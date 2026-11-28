@@ -7757,6 +7757,9 @@ object Http4s700 {
     // Groups: bring the members of a Group in line with its current Roles.
     resourceDocs ++= Http4s700Groups.resourceDocs
 
+    // Group Membership Requests: a user asks to join a Group, and someone who may add users to it answers.
+    resourceDocs ++= Http4s700GroupMembershipRequests.resourceDocs
+
     // Where traffic is coming from: the busiest Consumers, addresses, and callers and endpoints.
     resourceDocs ++= Http4s700TrafficSources.resourceDocs
 

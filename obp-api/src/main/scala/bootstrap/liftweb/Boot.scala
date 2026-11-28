@@ -1161,6 +1161,7 @@ object ToSchemify extends MdcLoggable {
     BankAccountBalance,
     Group,
     code.group.GroupMembership,
+    code.group.GroupMembershipRequest,
     Tenant,
     code.organisation.Organisation,
     code.organisation.OrganisationMember,

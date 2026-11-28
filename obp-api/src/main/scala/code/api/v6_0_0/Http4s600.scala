@@ -2258,28 +2258,10 @@ object Http4s600 {
               .map(unboxFullOrFail(_, Some(cc), s"$UnknownError Group not found", 404))
             _ <- groupRoleCheck(group.bankId, user.userId, canAddUserToGroupAtOneBank, canAddUserToGroupAtAllBanks, cc)
             _ <- Helper.booleanToFuture(s"$UnknownError Group is not enabled", 400, Some(cc))(group.isEnabled)
-            // Recorded even when every Role is skipped below: the Entitlements alone would not show it.
-            _ <- Future(code.group.GroupMemberships.addMembership(group.groupId, userIdStr, Some(user.userId)))
+            // The membership is recorded even when every Role is skipped: the Entitlements alone would not show it.
+            added <- Future(code.group.GroupMemberships.addUser(group, userIdStr, user.userId))
               .map(unboxFullOrFail(_, Some(cc), s"$UnknownError Cannot record the group membership", 400))
-            existingEntitlements <- Future(Entitlement.entitlement.vend.getEntitlementsByUserId(userIdStr))
-            entitlementResults <- Future.sequence(group.listOfRoles.map { roleName =>
-              Future {
-                val alreadyHas = existingEntitlements.toOption.exists(_.exists { ent =>
-                  ent.roleName == roleName && ent.bankId == group.bankId.getOrElse("")
-                })
-                if (!alreadyHas) {
-                  // createdByProcess carries the provenance (was left at "manual", making
-                  // group-born rows read as hand-granted before the duplicate `process`
-                  // column was retired).
-                  Entitlement.entitlement.vend.addEntitlement(
-                    group.bankId.getOrElse(""), userIdStr, roleName, Constant.group_membership,
-                    Some(user.userId), Some(postJson.group_id))
-                  (roleName, true)
-                } else (roleName, false)
-              }
-            })
-            entitlementsAdded = entitlementResults.filter(_._2).map(_._1)
-            entitlementsAlreadyPresent = entitlementResults.filterNot(_._2).map(_._1)
+            (entitlementsAdded, entitlementsAlreadyPresent) = added
           } yield JSONFactory600.AddUserToGroupResponseJsonV600(
             group_id = group.groupId, user_id = userIdStr, bank_id = group.bankId,
             group_name = group.groupName, target_entitlements = group.listOfRoles,
@@ -5978,6 +5960,8 @@ object Http4s600 {
               .map(x => unboxFullOrFail(x, Some(cc), s"$UnknownError Cannot delete group", 400))
             _ <- Future(code.group.GroupMemberships.removeMembershipsOfGroup(groupId))
               .map(x => unboxFullOrFail(x, Some(cc), s"$UnknownError Cannot delete the group's memberships", 400))
+            _ <- Future(code.group.GroupMembershipRequests.deleteOfGroup(groupId))
+              .map(x => unboxFullOrFail(x, Some(cc), s"$UnknownError Cannot delete the group's membership requests", 400))
           } yield ""
         }
     }

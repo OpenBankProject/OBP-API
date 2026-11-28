@@ -883,6 +883,13 @@ object ErrorMessages {
   val BusinessJustificationRequired = "OBP-30280: Business justification is required."
   val CheckerCommentRequiredForRejection = "OBP-30281: A comment is required when rejecting an Account Access Request."
   val AccountAccessRequestCannotBeUpdated = "OBP-30282: Account Access Request could not be updated."
+  val GroupNotFound = "OBP-30284: Group not found. Please specify a valid value for GROUP_ID."
+  val GroupNotEnabled = "OBP-30285: The Group is not enabled, so nobody can join it."
+  val UserAlreadyInGroup = "OBP-30286: The user is already a member of the Group."
+  val GroupMembershipRequestAlreadyExists = "OBP-30287: The user has already asked to join the Group, and the request is waiting for an answer."
+  val GroupMembershipRequestNotFound = "OBP-30288: Group Membership Request not found. Please specify a valid value for GROUP_MEMBERSHIP_REQUEST_ID."
+  val GroupMembershipRequestNotInitiated = "OBP-30289: The Group Membership Request has already been answered. Only a request with the status INITIATED can be approved, rejected or withdrawn."
+  val GroupMembershipRequestCommentRequired = "OBP-30290: Say why the Group Membership Request is rejected: comment is required."
 
   val TaxResidenceNotFound = "OBP-30300: Tax Residence not found by TAX_RESIDENCE_ID. "
   val CustomerAddressNotFound = "OBP-30310: Customer's Address not found by CUSTOMER_ADDRESS_ID. "

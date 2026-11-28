@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.group
 
+import code.api.Constant
 import code.entitlement.{Entitlement, EntitlementProvider}
 import code.util.UUIDString
 import net.liftweb.common.{Box, Full}
@@ -61,6 +62,24 @@ object GroupMemberships {
             .CreatedByUserId(createdByUserId.getOrElse(""))
             .saveMe()
         }
+    }
+
+  /**
+   * Add a user to a Group. This records the membership, and grants each of the Group's Roles that the user does not
+   * hold yet at the Group's bank id. If the user asked to join the Group and is still waiting, the request is
+   * approved, unless `approveWaitingRequest` is false: Approve Group Membership Request answers it itself, with the
+   * approver's comment. Returns the Roles granted, and the Roles skipped because the user held them already.
+   */
+  def addUser(group: GroupTrait, userId: String, grantedByUserId: String,
+              approveWaitingRequest: Boolean = true): Box[(List[String], List[String])] =
+    addMembership(group.groupId, userId, Some(grantedByUserId)).map { _ =>
+      val bankId = group.bankId.getOrElse("")
+      val held = entitlements.getEntitlementsByUserId(userId).toList.flatten.filter(_.bankId == bankId).map(_.roleName).toSet
+      val (skipped, granted) = group.listOfRoles.distinct.partition(held.contains)
+      granted.foreach(role => entitlements.addEntitlement(
+        bankId, userId, role, Constant.group_membership, Some(grantedByUserId), Some(group.groupId)))
+      if (approveWaitingRequest) GroupMembershipRequests.approveInitiated(group.groupId, userId, grantedByUserId)
+      (granted, skipped)
     }
 
   def removeMembership(groupId: String, userId: String): Box[Boolean] =
