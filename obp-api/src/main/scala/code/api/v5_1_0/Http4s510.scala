@@ -1067,7 +1067,7 @@ object Http4s510 {
         |
       """.stripMargin,
       EmptyBody,
-      oAuth2ServerJwksUrisJson,
+      wellKnownUrisJsonV510,
       List(UnknownError),
       List(apiTagApi),
       None,

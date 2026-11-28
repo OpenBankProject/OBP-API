@@ -3136,6 +3136,14 @@
       "http4s_digest": "181a990959c91843d2617852d9247a24ae916364b5b3afa58fab87ddd6692130"
     },
     {
+      "version": "v5_1_0",
+      "endpoint": "getOAuth2ServerWellKnown",
+      "field": "successResponseBody",
+      "reason": "The Lift example was the JWKS one (jwks_uris); the endpoint answers well_known_uris, each with provider and url, so the example now shows that",
+      "lift_digest": "cd097c467261187bf6daea64721f2dfd8aa44b892e7521c1f41be3f2eaf5c8b3",
+      "http4s_digest": "38045ef5ca2345b8f5c3a9f23cf95b8c407e1aacfa5f6de4a506f38c3274fda1"
+    },
+    {
       "version": "v4_0_0",
       "endpoint": "callsLimit",
       "field": "description",
