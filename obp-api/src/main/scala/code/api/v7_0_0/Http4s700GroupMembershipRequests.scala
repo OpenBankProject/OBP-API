@@ -34,7 +34,7 @@ import code.api.util.ApiRole._
 import code.api.util.ApiTag._
 import code.api.util.ErrorMessages._
 import code.api.util.http4s.Http4sRequestAttributes.EndpointHelpers
-import code.api.util.{APIUtil, ApiRole, CallContext, CustomJsonFormats}
+import code.api.util.{APIUtil, CallContext, CustomJsonFormats}
 import code.api.v6_0_0.JSONFactory600.{GroupJsonV600, GroupsJsonV600}
 import code.entitlement.Entitlement
 import code.group.{GroupMembershipRequest, GroupMembershipRequestStatus, GroupMembershipRequests, GroupMemberships, GroupTrait}
@@ -79,18 +79,14 @@ object Http4s700GroupMembershipRequests {
   private val prefixPath = Root / ApiPathZero.toString / implementedInApiVersion.toString
   val resourceDocs = ArrayBuffer[ResourceDoc]()
 
-  private val addRoles: List[ApiRole] = canAddUserToGroupAtOneBank :: canAddUserToGroupAtAllBanks :: Nil
-  private val missingAddRoles = UserHasMissingRoles + addRoles.mkString(" or ")
+  private val missingAddRole = s"$UserHasMissingRoles$canAddUserToGroupAtOneBank"
 
-  /** The caller may add users to a Group at `bankId` (None: a system level Group, which needs the AllBanks Role). */
-  private def mayAdd(bankId: Option[String], userId: String): Boolean = bankId.filter(_.nonEmpty) match {
-    case Some(b) => APIUtil.hasAtLeastOneEntitlement(b, userId, addRoles)
-    case None => APIUtil.hasAtLeastOneEntitlement("", userId, canAddUserToGroupAtAllBanks :: Nil)
-  }
+  /** The caller may add users to a Group at `bankId`: they hold CanAddUserToGroupAtOneBank there, or at SYS for None. */
+  private def mayAdd(bankId: Option[String], userId: String): Boolean = GroupMemberships.mayAddUsers(bankId, userId)
 
-  /** The caller may add users to at least one Group somewhere, so may see requests at all. */
+  /** The caller may add users to the Groups of at least one space, so may see requests at all. */
   private def mayAddAnywhere(userId: String): Boolean =
-    mayAdd(None, userId) ||
+    APIUtil.isSuperAdmin(userId) ||
       Entitlement.entitlement.vend.getEntitlementsByUserId(userId).toList.flatten
         .exists(e => e.roleName == canAddUserToGroupAtOneBank.toString && e.bankId.nonEmpty)
 
@@ -212,8 +208,8 @@ object Http4s700GroupMembershipRequests {
        |its Roles. Use this endpoint to ask for that, rather than asking for each Role with an Entitlement Request.
        |
        |The request has the status INITIATED until someone who may add users to the Group answers it. They need
-       |CanAddUserToGroupAtOneBank at the Group's bank, or CanAddUserToGroupAtAllBanks. If they approve it, you are
-       |added to the Group. If they reject it, the request says why.
+       |CanAddUserToGroupAtOneBank at the Group's bank, which is SYS for a system level Group. If they approve it, you
+       |are added to the Group. If they reject it, the request says why.
        |
        |business_justification is optional. Say why you need the Group, so whoever answers knows.
        |
@@ -304,7 +300,7 @@ object Http4s700GroupMembershipRequests {
         val status = req.uri.query.params.get("status").map(_.trim.toUpperCase).filter(_.nonEmpty)
         val groupId = req.uri.query.params.get("group_id").map(_.trim).filter(_.nonEmpty)
         for {
-          _ <- Helper.booleanToFuture(missingAddRoles, 403, Some(cc))(mayAddAnywhere(user.userId))
+          _ <- Helper.booleanToFuture(missingAddRole, 403, Some(cc))(mayAddAnywhere(user.userId))
           _ <- Helper.booleanToFuture(s"$InvalidUrlParameters status must be one of ${statuses.mkString(", ")}.", 400, Some(cc))(
             status.forall(statuses.contains))
           requests <- Future(GroupMembershipRequests.all(status, groupId))
@@ -320,8 +316,8 @@ object Http4s700GroupMembershipRequests {
     "Get Group Membership Requests",
     s"""Get the requests to join the Groups you may add users to, newest first.
        |
-       |You see the requests for Groups at each bank where you hold CanAddUserToGroupAtOneBank. With
-       |CanAddUserToGroupAtAllBanks, you see the requests for every Group.
+       |You see the requests for Groups at each bank where you hold CanAddUserToGroupAtOneBank. Hold it at SYS to see
+       |the requests for system level Groups.
        |
        |Both URL parameters are optional:
        |
@@ -343,7 +339,7 @@ object Http4s700GroupMembershipRequests {
     for {
       request <- Future(found(GroupMembershipRequests.get(requestId), GroupMembershipRequestNotFound, 404, cc))
       g <- Future(found(GroupTrait.group.vend.getGroup(request.groupId), GroupNotFound, 404, cc))
-      _ <- Helper.booleanToFuture(missingAddRoles, 403, Some(cc))(mayAdd(g.bankId, userId))
+      _ <- Helper.booleanToFuture(GroupMemberships.missingAddRole(g.bankId), 403, Some(cc))(mayAdd(g.bankId, userId))
       _ <- Helper.booleanToFuture(GroupMembershipRequestNotInitiated, 400, Some(cc))(
         request.status == GroupMembershipRequestStatus.INITIATED.toString)
       _ <- Helper.booleanToFuture(MakerCheckerSameUser, 400, Some(cc))(request.userId != userId)
@@ -375,8 +371,8 @@ object Http4s700GroupMembershipRequests {
     s"""Approve a request to join a Group. The user who asked is added to the Group. They get each of the Group's
        |Roles that they do not hold yet, as with Grant User Membership to Group Entitlements.
        |
-       |You need CanAddUserToGroupAtOneBank at the Group's bank, or CanAddUserToGroupAtAllBanks. A system level Group
-       |needs CanAddUserToGroupAtAllBanks.
+       |You need CanAddUserToGroupAtOneBank at the Group's bank. For a system level Group, you need it at SYS, the
+       |system space.
        |
        |Only a request with the status INITIATED can be approved, and you cannot approve your own request. The Group
        |must be enabled. comment is optional.
@@ -415,8 +411,8 @@ object Http4s700GroupMembershipRequests {
     "Reject Group Membership Request",
     s"""Reject a request to join a Group. The user who asked is not added to it.
        |
-       |You need the same Roles as to approve it: CanAddUserToGroupAtOneBank at the Group's bank, or
-       |CanAddUserToGroupAtAllBanks.
+       |You need the same Role as to approve it: CanAddUserToGroupAtOneBank at the Group's bank, or at SYS for a system
+       |level Group.
        |
        |Only a request with the status INITIATED can be rejected, and you cannot reject your own request. Say why in
        |comment, because the user sees it in their requests.

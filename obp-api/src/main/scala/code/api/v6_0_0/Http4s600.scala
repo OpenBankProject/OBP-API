@@ -2256,7 +2256,8 @@ object Http4s600 {
               400, Some(cc))(!targetUser.isConsentUser)
             group <- Future(code.group.GroupTrait.group.vend.getGroup(postJson.group_id))
               .map(unboxFullOrFail(_, Some(cc), s"$UnknownError Group not found", 404))
-            _ <- groupRoleCheck(group.bankId, user.userId, canAddUserToGroupAtOneBank, canAddUserToGroupAtAllBanks, cc)
+            _ <- Helper.booleanToFuture(code.group.GroupMemberships.missingAddRole(group.bankId), 403, Some(cc))(
+              code.group.GroupMemberships.mayAddUsers(group.bankId, user.userId))
             _ <- Helper.booleanToFuture(s"$UnknownError Group is not enabled", 400, Some(cc))(group.isEnabled)
             // The membership is recorded even when every Role is skipped: the Entitlements alone would not show it.
             added <- Future(code.group.GroupMemberships.addUser(group, userIdStr, user.userId))
@@ -9805,9 +9806,9 @@ object Http4s600 {
         |
         |Note: target_entitlements = entitlements_created + entitlements_skipped
         |
-        |Requires either:
-        |- CanAddUserToGroupAtAllBanks (for any group)
-        |- CanAddUserToGroupAtOneBank (for groups at specific bank)
+        |Requires CanAddUserToGroupAtOneBank at the Group's bank. For a system level Group, hold it at SYS, the
+        |system space. A Group in SYS grants its system Roles, such as CanGetAnyUser, at the empty bank id, where
+        |system Roles are read.
         |
         |${userAuthenticationMessage(true)}
         |

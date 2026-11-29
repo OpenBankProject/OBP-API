@@ -273,6 +273,13 @@ object ApiRole extends MdcLoggable{
   case class CanUpdateOnwardRoutes(requiresBankId: Boolean = true) extends ApiRole
   lazy val canUpdateOnwardRoutes = CanUpdateOnwardRoutes()
 
+  // Open Corridor: read and replace a sending bank's routing policy, the hubs its payments may go through and the
+  // countries and OBP instances they must not go to. Held by a person at the bank, who sets it in API Manager.
+  case class CanGetOpenCorridorRoutingPolicy(requiresBankId: Boolean = true) extends ApiRole
+  lazy val canGetOpenCorridorRoutingPolicy = CanGetOpenCorridorRoutingPolicy()
+  case class CanUpdateOpenCorridorRoutingPolicy(requiresBankId: Boolean = true) extends ApiRole
+  lazy val canUpdateOpenCorridorRoutingPolicy = CanUpdateOpenCorridorRoutingPolicy()
+
   // Operator role for reading the generic message outbox (delivery states,
   // sticky failures) across all outbox types.
   case class CanGetMessageOutbox(requiresBankId: Boolean = false) extends ApiRole
@@ -1637,8 +1644,8 @@ object ApiRole extends MdcLoggable{
   lazy val canUpdateBankSupportedRoutingScheme = CanUpdateBankSupportedRoutingScheme()
 
   // Group membership management roles
-  case class CanAddUserToGroupAtAllBanks(requiresBankId: Boolean = false) extends ApiRole
-  lazy val canAddUserToGroupAtAllBanks = CanAddUserToGroupAtAllBanks()
+  // Adding users to a Group is authorised at the Group's space only: its bank, or SYS for a system level Group.
+  // There is deliberately no AllBanks version (ANY_BANK_ROLE_REMOVAL_PLAN.md).
   case class CanAddUserToGroupAtOneBank(requiresBankId: Boolean = true) extends ApiRole
   lazy val canAddUserToGroupAtOneBank = CanAddUserToGroupAtOneBank()
   

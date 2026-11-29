@@ -2467,9 +2467,9 @@
       "version": "v6_0_0",
       "endpoint": "addUserToGroup",
       "field": "description",
-      "reason": "Group memberships are recorded in the GroupMembership table (2026-09-29): the description says the membership is recorded even when every Role is skipped, and that removal keeps a Role another of the user's Groups still grants.",
+      "reason": "Group memberships are recorded in the GroupMembership table (2026-09-29): the description says the membership is recorded even when every Role is skipped, and that removal keeps a Role another of the user's Groups still grants. CanAddUserToGroupAtAllBanks was retired (2026-11-28): the description says to hold CanAddUserToGroupAtOneBank at SYS for a system level Group, and where a Group in SYS grants its system Roles.",
       "lift_digest": "2ea4d8ed48487fd253cf1633a68deb7a0ce5b2a6b554ecfb64ee798f4887297c",
-      "http4s_digest": "2766a28acb728f97343d2de181f5ddbe89ff62dfdf61d191453a1ce4b6cf602f"
+      "http4s_digest": "16a08cd2c4fd84019ebed606a10579a4c4b78ad83347800fc6bb7a5a30e211a9"
     },
     {
       "version": "v4_0_0",

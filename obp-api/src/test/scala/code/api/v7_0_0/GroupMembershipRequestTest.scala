@@ -26,6 +26,8 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v7_0_0
 
+import code.api.Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
+import code.api.util.APIUtil
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole
 import code.api.util.ApiRole._
@@ -213,6 +215,42 @@ class GroupMembershipRequestTest extends V600ServerSetup {
       GroupMemberships.groupIdsOfUser(resourceUser2.userId) should not contain g.groupId
       GroupMembershipRequests.all(None, Some(g.groupId)) should be(empty)
       user2Roles should not contain "CanGetSocialMediaHandles"
+    }
+  }
+
+  feature("Groups in SYS, the system space") {
+    scenario("CanAddUserToGroupAtOneBank at SYS answers requests for a SYS Group, and its system Roles work", AnswerRequest, VersionOfApi) {
+      val sys = DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
+      ApiRole.availableRoles should not contain "CanAddUserToGroupAtAllBanks"
+      val g = GroupTrait.group.vend.createGroup(Some(sys), "sys-group", "", List(canGetAnyUser.toString, "CanGetCustomer"), isEnabled = true)
+        .openOrThrowException("sys-group")
+      val requestId = (makePostRequest(mine.POST <@ (user2), ask(g.groupId)).body \ "group_membership_request_id").extract[String]
+
+      grant(canAddUserToGroupAtOneBank, bankId)
+      val atABank = makePostRequest((management / requestId / "approval").POST <@ (user1), comment(""))
+      atABank.code should equal(403)
+      message(atABank) should equal(s"$UserHasMissingRoles$canAddUserToGroupAtOneBank at $sys")
+
+      grant(canAddUserToGroupAtOneBank, sys)
+      makePostRequest((management / requestId / "approval").POST <@ (user1), comment("")).code should equal(201)
+
+      Then("the system Role is granted at the empty bank id, where it is read, and the other Role at SYS")
+      APIUtil.hasEntitlement("", resourceUser2.userId, canGetAnyUser) should be(true)
+      Entitlement.entitlement.vend.getEntitlement(sys, resourceUser2.userId, "CanGetCustomer").isDefined should be(true)
+      Entitlement.entitlement.vend.getEntitlement(sys, resourceUser2.userId, canGetAnyUser.toString).isDefined should be(false)
+    }
+
+    scenario("v6.0.0 Add User to Group needs CanAddUserToGroupAtOneBank at SYS for a system level Group", AnswerRequest, VersionOfApi) {
+      val v6Add = (baseRequest / "obp" / "v6.0.0" / "users" / resourceUser2.userId / "group-entitlements").POST <@ (user3)
+      val noBank = GroupTrait.group.vend.createGroup(None, "no-bank-group", "", List("CanGetCustomer"), isEnabled = true)
+        .openOrThrowException("no-bank-group")
+      val refused = makePostRequest(v6Add, compact(render("group_id" -> noBank.groupId)))
+      refused.code should equal(403)
+      message(refused) should equal(s"$UserHasMissingRoles$canAddUserToGroupAtOneBank at $DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID")
+
+      grant(canAddUserToGroupAtOneBank, DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, resourceUser3.userId)
+      makePostRequest(v6Add, compact(render("group_id" -> noBank.groupId))).code should equal(201)
+      GroupMemberships.groupIdsOfUser(resourceUser2.userId) should contain(noBank.groupId)
     }
   }
 }

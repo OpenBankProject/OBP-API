@@ -61,7 +61,6 @@ class AnyBankScopeSweepTest extends ServerSetupWithTestData {
    * Every line is a Role that ANY_BANK_ROLE_REMOVAL_PLAN.md exists to retire.
    */
   private val rolesThatReachEveryBank: Set[String] = Set(
-    "CanAddUserToGroupAtAllBanks",
     "CanCreateAccountAccessRequestAtAnyBank",
     "CanCreateAtmAtAnyBank",
     "CanCreateAtmAttributeAtAnyBank",
