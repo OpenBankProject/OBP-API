@@ -8332,11 +8332,29 @@ object Glossary extends MdcLoggable  {
 				 |
 				 |A member's Bank Node writes its routes with the Scope CanUpdateOnwardRoutes at its bank. The operator grants the Scope to the members that may carry payments between OBP instances.
 				 |
+				 |## Paying through a hub
+				 |
+				 |An Open Corridor payment always names the beneficiary's own bank. When that bank is a member, it is paid directly. When it is not, OBP-API pays it through a hub: a member with a valid onward route to it, in the currency sent. The sending bank does not choose the hub. OBP-API does, within the sending bank's routing policy:
+				 |
+				 |1. it finds the members with a valid onward route to the beneficiary bank;
+				 |2. it refuses the payment when those members disagree about which OBP instance or country the bank is in;
+				 |3. it keeps the routes that take the currency sent;
+				 |4. it keeps the hubs the sending bank approves, in the bank's order of preference;
+				 |5. it leaves out routes to a country or OBP instance the bank excludes;
+				 |6. when the beneficiary is to receive another currency, it keeps the routes with a current rate for it;
+				 |7. it uses the first route left.
+				 |
+				 |The payment is then made to the hub. The hub's credit notification names the beneficiary bank and what the beneficiary receives, and the hub's Bank Node carries the payment on. When the hub converts, OBP-API works out the amount received from the hub's rate before anything is sent. So the sending bank's customer knows it in advance.
+				 |
+				 |A sending bank's routing policy lists the hubs it approves, each by one of its bank routings. It also lists the countries and OBP instances its payments must not go to, for example because of sanctions. A person at the bank sets it with the Role CanUpdateOpenCorridorRoutingPolicy at the bank, normally in API Manager. A bank with no policy, or with no approved hubs, cannot pay through hubs.
+				 |
 				 |## Endpoints
 				 |
 				 |- [Get Onward Routes](${apiExplorerUrl}/resource-docs/OBPv7.0.0?operationid=OBPv7.0.0-getOnwardRoutes): `GET /obp/v7.0.0/banks/BANK_ID/open-corridor/onward-routes`
 				 |- [Update Onward Routes](${apiExplorerUrl}/resource-docs/OBPv7.0.0?operationid=OBPv7.0.0-updateOnwardRoutes): `PUT /obp/v7.0.0/banks/BANK_ID/open-corridor/onward-routes`
 				 |- [Get Banks](${apiExplorerUrl}/resource-docs/OBPv6.0.0?operationid=OBPv6.0.0-getBanks) and [Get Bank](${apiExplorerUrl}/resource-docs/OBPv6.0.0?operationid=OBPv6.0.0-getBank) show each bank's onward routes as `onward_routes`.
+				 |- [Get Open Corridor Routing Policy](${apiExplorerUrl}/resource-docs/OBPv7.0.0?operationid=OBPv7.0.0-getOpenCorridorRoutingPolicy): `GET /obp/v7.0.0/banks/BANK_ID/open-corridor/routing-policy`
+				 |- [Update Open Corridor Routing Policy](${apiExplorerUrl}/resource-docs/OBPv7.0.0?operationid=OBPv7.0.0-updateOpenCorridorRoutingPolicy): `PUT /obp/v7.0.0/banks/BANK_ID/open-corridor/routing-policy`
 				 |""".stripMargin)
 
 	///////////////////////////////////////////////////////////////////

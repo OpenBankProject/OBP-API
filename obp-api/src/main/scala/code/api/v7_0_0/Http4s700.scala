@@ -4761,11 +4761,11 @@ object Http4s700 {
             _ <- NewStyle.function.checkAuthorisationToCreateTransactionRequest(
               view.viewId, BankIdAccountId(fromAccount.bankId, fromAccount.accountId), user, callCtx
             )
-            (tr, _) <- code.bankconnectors.opencorridor.OpenCorridorProcessor.create(
+            (tr, routeJson, _) <- code.bankconnectors.opencorridor.OpenCorridorProcessor.create(
               user, fromAccount.bankId, fromAccount.accountId, view.viewId, fromAccount, body, callCtx
             )
             (originatorJson, _) <- JSONFactory700.buildTransactionRequestOriginatorJson(tr, callCtx)
-          } yield JSONFactory700.createTransactionRequestWithChargeOpenCorridorJsonV700(tr, body, originatorJson, Nil)
+          } yield JSONFactory700.createTransactionRequestWithChargeOpenCorridorJsonV700(tr, body, originatorJson, Nil, Some(routeJson))
         }
     }
 
@@ -4810,6 +4810,14 @@ object Http4s700 {
         |
         |Requires `open_corridor_enabled=true` on this instance. Whether it is on shows in GET /banks/BANK_ID/transaction-request-types, which lists OPEN_CORRIDOR_PROMISE exactly when it is.
         |
+        |**Paying a bank on another OBP instance.** `to` always names the beneficiary's own bank. When that bank is a member of this OBP instance, it is paid directly. When it is not, OBP-API pays it through a hub: a member with a valid onward route to it, in the currency sent. OBP-API chooses the hub among those the sending bank's routing policy approves, in the policy's order of preference. It never uses a route to a country or OBP instance the policy excludes. The payment is then made to the hub, which carries it on to the beneficiary bank. Its credit notification names the beneficiary bank and what the beneficiary receives. See Get and Update Open Corridor Routing Policy, and Get Onward Routes.
+        |
+        |`beneficiary_currency` is optional. Set it when the beneficiary is to receive a different currency from `value.currency`. Only a hub that converts can carry such a payment. Before anything is sent, OBP-API works out the amount received from the hub's current rate on its onward route. The amount is rounded down to the currency's smallest unit.
+        |
+        |`open_corridor_route` in the response shows the route. `next_bank_id` is the member this payment is made to, and `via_hub` says whether it is a hub. `beneficiary_bank`, `beneficiary_value` and `rate` describe the onward leg.
+        |
+        |A payment is refused with OBP-40070 when no member reaches the bank in the currency sent. It is refused with OBP-40071 when hubs reach the bank but the routing policy allows none of them. It is refused with OBP-40072 when members disagree about where the bank is. Each message gives the reason.
+        |
         |The caller is either a User with account access to VIEW_ID, or an application acting as itself (OAuth2 client credentials) whose Consumer has been given access to VIEW_ID of this account (see Consumer Account Access). The view needs `can_add_transaction_request_to_any_account` or `can_add_transaction_request_to_beneficiary`. The Transaction Request records the Consumer that created it.
         |
         |Authentication is Required.""".stripMargin,
@@ -4841,11 +4849,20 @@ object Http4s700 {
             address = "GB29 NWBK 6016 1331 9268 19"
           ),
           source = "explicit"
+        )),
+        open_corridor_route = Some(JSONFactory700.OpenCorridorRouteJsonV700(
+          via_hub = false,
+          next_bank_id = "deutde.bank",
+          beneficiary_bank = None,
+          beneficiary_value = com.openbankproject.commons.model.AmountOfMoneyJsonV121(currency = "EUR", amount = "100.00"),
+          rate = None
         ))
       ),
       List($AuthenticatedUserIsRequired, OpenCorridorDisabled, InvalidJsonFormat, InvalidJsonValue,
            CounterpartyBeneficiaryPermit, InvalidChargePolicy,
            InsufficientAuthorisationToCreateTransactionRequest,
+           OpenCorridorNoOnwardRoute, OpenCorridorRouteNotAllowedByPolicy, OpenCorridorConflictingOnwardRoutes,
+           OpenCorridorDirectPaymentCannotConvert,
            // NotPositiveAmount: the connector refuses an amount that is not above zero, so a negative promise is never netted.
            NotPositiveAmount,
            UnknownError),
@@ -7799,6 +7816,9 @@ object Http4s700 {
 
     // Onward routes: the banks on other OBP instances that can be reached through a member of this one.
     resourceDocs ++= Http4s700OnwardRoutes.resourceDocs
+
+    // The routing policy of a sending bank: the hubs its payments may go through, and where they must not go.
+    resourceDocs ++= Http4s700RoutingPolicy.resourceDocs
 
     // The order in which the routes are tried. ResourceDocMiddleware selects the doc of the first
     // route that serves a request, so it is given this same list: the doc that validates a request

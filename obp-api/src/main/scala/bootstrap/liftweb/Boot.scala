@@ -1151,6 +1151,7 @@ object ToSchemify extends MdcLoggable {
     MappedCardAttribute,
     BankAttribute,
     code.opencorridorroutes.OnwardRoute,
+    code.opencorridorroutes.OpenCorridorRoutingPolicy,
     RateLimiting,
     MappedCustomerDependant,
     AttributeDefinition,
