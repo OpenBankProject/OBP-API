@@ -113,12 +113,14 @@ object MappedDynamicEntityProvider extends DynamicEntityProvider with CustomJson
 
     tryo{
       try {
+        // Definition creator resolves to the on-behalf-of user (UserReference.DynamicEntity_UserId):
+        // a consent user owns nothing durable. ON_BEHALF_OF_USER_ID_PLAN.md, Phase 2.
+        // Only a new definition gets a creator: an update keeps the stored one.
+        if (existsDynamicEntity.isEmpty)
+          entityToPersist.UserId(code.users.Users.users.vend.attributedUserId(dynamicEntity.userId, code.users.UserReference.DynamicEntity_UserId).openOr(dynamicEntity.userId))
         val saved = entityToPersist
           .EntityName(dynamicEntity.entityName)
           .MetadataJson(dynamicEntity.metadataJson)
-          // Definition creator resolves to the on-behalf-of user (UserReference.DynamicEntity_UserId):
-          // a consent user owns nothing durable. ON_BEHALF_OF_USER_ID_PLAN.md, Phase 2.
-          .UserId(code.users.Users.users.vend.attributedUserId(dynamicEntity.userId, code.users.UserReference.DynamicEntity_UserId).openOr(dynamicEntity.userId))
           .BankId(storedBankId(dynamicEntity.bankId))
           .HasPersonalEntity(dynamicEntity.hasPersonalEntity)
           .HasPublicAccess(dynamicEntity.hasPublicAccess)
