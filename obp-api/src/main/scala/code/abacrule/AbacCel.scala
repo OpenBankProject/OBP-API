@@ -477,7 +477,7 @@ object AbacCel extends MdcLoggable {
   private def callContextView(callContext: CallContext): AnyRef = new ViewBuilder()
     .text("correlationId", callContext.correlationId).text("url", callContext.url).text("verb", callContext.verb)
     .text("ipAddress", callContext.ipAddress)
-    .text("userAgent", Option(callContext.requestHeaders).getOrElse(Nil).find(_.name.equalsIgnoreCase("User-Agent")).flatMap(_.values.headOption))
+    .text("userAgent", code.api.util.RequestHeadersUtil.find(Option(callContext.requestHeaders).getOrElse(Nil), "User-Agent").flatMap(_.values.headOption))
     .text("implementedInVersion", callContext.implementedInVersion)
     .text("operationId", callContext.operationId)
     .text("consumerId", callContext.consumer.toOption.flatMap(consumer => Option(consumer.consumerId.get)).filter(_.nonEmpty))
