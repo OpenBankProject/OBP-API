@@ -448,11 +448,13 @@ object Consent extends MdcLoggable {
         case true =>
           val role = ApiRole.valueOf(entitlement.role_name)
           existingEntitlements.exists(_.roleName == entitlement.role_name) match { // Check is a role already added to a user
+            // a bank Role needs a bank id and a system Role must have none
+            case false if role.requiresBankId != entitlement.bank_id.nonEmpty =>
+              (entitlement, InvalidEntitlement + entitlement)
             case false =>
-              val bankId = if (role.requiresBankId) entitlement.bank_id else ""
               // Tagged consent_user: this is the ONE writer allowed to target a consent
               // user — addEntitlement redirects untagged grants to the granting human.
-              Entitlement.entitlement.vend.addEntitlement(bankId, user.userId, entitlement.role_name,
+              Entitlement.entitlement.vend.addEntitlement(entitlement.bank_id, user.userId, entitlement.role_name,
                 createdByProcess = Constant.consent_user) match {
                 case Full(_) => (entitlement, "AddedOrExisted")
                 case _ =>
