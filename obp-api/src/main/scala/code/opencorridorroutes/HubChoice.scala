@@ -47,7 +47,7 @@ object HubChoiceOutcome {
   case class Chosen(chosenHub: ChosenHub) extends HubChoiceOutcome
   /** No member of this OBP instance reaches the bank in the payment's currency. */
   case class NoRoute(reason: String) extends HubChoiceOutcome
-  /** Members disagree about where the bank is, so none of them can be trusted with the payment. */
+  /** The sending bank's approved hubs disagree about where the bank is, so none of them can be trusted with the payment. */
   case class ConflictingRoutes(reason: String) extends HubChoiceOutcome
   /** Hubs reach the bank, but none that the sending bank's routing policy allows. */
   case class NotAllowedByPolicy(reason: String) extends HubChoiceOutcome
@@ -58,12 +58,15 @@ object HubChoiceOutcome {
  *
  * The steps, in order:
  *   1. find the members with a valid onward route to the bank, other than the sending bank itself;
- *   2. refuse when those routes disagree about the OBP instance or country the bank is in;
- *   3. keep the routes that take payments in the payment's currency;
- *   4. keep the hubs the sending bank's routing policy approves, in the policy's order of preference;
+ *   2. keep the routes that take payments in the payment's currency;
+ *   3. keep the hubs the sending bank's routing policy approves, in the policy's order of preference;
+ *   4. refuse when the approved hubs disagree about the OBP instance or country the bank is in;
  *   5. leave out routes to a country or OBP instance the policy excludes;
  *   6. when the beneficiary is to receive another currency, keep the routes with a current rate for it;
  *   7. take the first route left.
+ *
+ * Only the approved hubs' routes are compared in step 4. A route from a member the sending bank has not approved
+ * cannot block its payments, so one wrong or careless route on this OBP instance does not stop everyone paying the bank.
  *
  * Hub scores (how reliable each hub has been) are not built yet. Until they are, the sending bank's order of
  * preference decides.
@@ -109,14 +112,15 @@ object HubChoice {
         route.bankRoutings.exists(routing =>
           RoutingRules.sameScheme(routing.scheme, scheme) && routing.address.trim.equalsIgnoreCase(wantedAddress)))
 
-    // 2. Every route to one bank must place it on the same OBP instance, in the same country.
-    val placements = routesToBank.map(route => (route.obpHost.trim.toLowerCase, route.country.trim.toUpperCase)).distinct
-
-    // 3. The routes that take payments in the currency sent.
+    // 2. The routes that take payments in the currency sent.
     val routesInCurrency = routesToBank.filter(_.currencies.exists(_.equalsIgnoreCase(sentCurrency)))
 
-    // 4. The approved hubs' routes, in the order of the sending bank's preference.
+    // 3. The approved hubs' routes, in the order of the sending bank's preference.
     val approvedRoutes = approvedHubBankIds.distinct.flatMap(hubBankId => routesInCurrency.find(_.bankId == hubBankId))
+
+    // 4. Every approved hub's route to the bank, in any currency, must place it on the same OBP instance, in the same country.
+    val approvedRoutesToBank = routesToBank.filter(route => approvedHubBankIds.contains(route.bankId))
+    val placements = approvedRoutesToBank.map(route => (route.obpHost.trim.toLowerCase, route.country.trim.toUpperCase)).distinct
 
     // 5. The approved routes that go nowhere the policy excludes.
     val excludedCountries = policy.excludedCountries.map(_.trim.toUpperCase).toSet
@@ -134,9 +138,6 @@ object HubChoice {
 
     if (routesToBank.isEmpty)
       NoRoute(s"no member of this OBP instance has an onward route to the bank $beneficiaryBank")
-    else if (placements.size > 1)
-      ConflictingRoutes(s"the members that reach the bank $beneficiaryBank disagree about where it is: " +
-        routesToBank.map(route => s"${route.bankId} says ${route.obpHost} in ${route.country}").mkString(", "))
     else if (routesInCurrency.isEmpty)
       NoRoute(s"no onward route to the bank $beneficiaryBank takes payments in $sentCurrency. " +
         s"The routes take ${routesToBank.flatMap(_.currencies).distinct.sorted.mkString(", ")}")
@@ -146,6 +147,9 @@ object HubChoice {
     else if (approvedRoutes.isEmpty)
       NotAllowedByPolicy(s"the bank $beneficiaryBank is reached through ${routesInCurrency.map(_.bankId).mkString(", ")}, " +
         s"and the routing policy of $sendingBankId approves none of them")
+    else if (placements.size > 1)
+      ConflictingRoutes(s"the approved hubs that reach the bank $beneficiaryBank disagree about where it is: " +
+        approvedRoutesToBank.map(route => s"${route.bankId} says ${route.obpHost} in ${route.country}").mkString(", "))
     else if (allowedRoutes.isEmpty)
       NotAllowedByPolicy(s"every approved route to the bank $beneficiaryBank goes to a country or OBP instance " +
         s"the routing policy of $sendingBankId excludes: " +

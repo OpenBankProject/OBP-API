@@ -4816,7 +4816,7 @@ object Http4s700 {
         |
         |`open_corridor_route` in the response shows the route. `next_bank_id` is the member this payment is made to, and `via_hub` says whether it is a hub. `beneficiary_bank`, `beneficiary_value` and `rate` describe the onward leg.
         |
-        |A payment is refused with OBP-40070 when no member reaches the bank in the currency sent. It is refused with OBP-40071 when hubs reach the bank but the routing policy allows none of them. It is refused with OBP-40072 when members disagree about where the bank is. Each message gives the reason.
+        |A payment is refused with OBP-40070 when no member reaches the bank in the currency sent. It is refused with OBP-40071 when hubs reach the bank but the routing policy allows none of them. It is refused with OBP-40072 when the approved hubs disagree about where the bank is. Each message gives the reason.
         |
         |The caller is either a User with account access to VIEW_ID, or an application acting as itself (OAuth2 client credentials) whose Consumer has been given access to VIEW_ID of this account (see Consumer Account Access). The view needs `can_add_transaction_request_to_any_account` or `can_add_transaction_request_to_beneficiary`. The Transaction Request records the Consumer that created it.
         |

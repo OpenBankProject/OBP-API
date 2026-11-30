@@ -1053,6 +1053,7 @@ object ErrorMessages {
   val AbacRuleExecutionFailed = "OBP-38009: ABAC rule execution failed. An error occurred while executing the rule."
   val AbacRuleTooPermissive = "OBP-38010: ABAC rule is too permissive. The rule code contains a tautological expression (e.g. 'true', '1==1') that would always grant access. Please write a rule that checks specific attributes."
   val AbacRuleStatisticallyTooPermissive = "OBP-38011: ABAC rule is statistically too permissive. When evaluated against a sample of system users with no resource context, the rule grants access to more than 50% of users. Please write a more selective rule that checks specific attributes."
+  val InvalidAbacRuleLanguage = "OBP-38012: Invalid ABAC rule language. The rule_language must be scala or cel. Leave it out for scala."
 
   // Chat / Messaging related messages (OBP-39XXX)
   val ChatRoomNotFound = "OBP-39001: Chat Room not found. Please specify a valid value for CHAT_ROOM_ID."
@@ -1156,7 +1157,7 @@ object ErrorMessages {
   val OpenCorridorOnwardRouteNamesMember = "OBP-40069: An onward route names a bank that is a member of this OBP instance. Pay a member directly: it needs no onward route."
   val OpenCorridorNoOnwardRoute = "OBP-40070: The beneficiary bank is not a member of this OBP instance, and no member can carry the payment to it. "
   val OpenCorridorRouteNotAllowedByPolicy = "OBP-40071: The beneficiary bank can be reached through a hub, but not through one the sending bank's routing policy allows. "
-  val OpenCorridorConflictingOnwardRoutes = "OBP-40072: Members of this OBP instance disagree about where the beneficiary bank is, so the payment is refused. The operator should check their onward routes. "
+  val OpenCorridorConflictingOnwardRoutes = "OBP-40072: The hubs the sending bank approves disagree about where the beneficiary bank is, so the payment is refused. The operator should check those hubs' onward routes. "
   val OpenCorridorRoutingPolicyHubNotMember = "OBP-40073: An approved hub in the routing policy is not a member of this OBP instance, or is the bank itself. Approve members only, each by one of its bank routings. "
   val OpenCorridorDirectPaymentCannotConvert = "OBP-40074: The beneficiary bank is a member of this OBP instance, so it is paid directly, in the currency sent. A beneficiary_currency different from value.currency can only be paid through a hub that converts it. "
   val OpenCorridorSameBankNotAllowed = "OBP-40061: OPEN_CORRIDOR is inter-bank: the beneficiary bank must differ from the sending bank. Use an ordinary payment for intra-bank transfers."

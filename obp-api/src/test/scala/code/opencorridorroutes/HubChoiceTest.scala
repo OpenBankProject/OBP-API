@@ -143,11 +143,23 @@ class HubChoiceTest extends FeatureSpec with Matchers with GivenWhenThen {
       choose(List(routeToBankC("hub.b")), policy(List("hub.b"), excludedObpHosts = List("OBP-B.example.org"))) shouldBe a[NotAllowedByPolicy]
     }
 
-    scenario("Two members place the bank on different OBP instances", HubChoiceTag) {
+    scenario("Two approved hubs place the bank on different OBP instances", HubChoiceTag) {
       val routes = List(routeToBankC("hub.b"), routeToBankC("hub.d", obpHost = "obp-z.example.org"))
-      val outcome = choose(routes, policy(List("hub.b")))
+      val outcome = choose(routes, policy(List("hub.b", "hub.d")))
       outcome shouldBe a[ConflictingRoutes]
       outcome.asInstanceOf[ConflictingRoutes].reason should include("hub.d says obp-z.example.org")
+    }
+
+    scenario("Two approved hubs place the bank in different countries, even when one route is in another currency", HubChoiceTag) {
+      val routes = List(routeToBankC("hub.b"), routeToBankC("hub.d", country = "GH", currencies = List("USD")))
+      choose(routes, policy(List("hub.b", "hub.d"))) shouldBe a[ConflictingRoutes]
+    }
+  }
+
+  feature("Ignoring routes from members the sending bank has not approved") {
+    scenario("A route from a hub that is not approved cannot block the payment", HubChoiceTag) {
+      val routes = List(routeToBankC("hub.b"), routeToBankC("hub.d", obpHost = "obp-z.example.org", country = "GH"))
+      chosenHubOf(choose(routes, policy(List("hub.b")))) should equal("hub.b")
     }
   }
 
