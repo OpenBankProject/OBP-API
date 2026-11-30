@@ -252,5 +252,67 @@ class GroupMembershipRequestTest extends V600ServerSetup {
       makePostRequest(v6Add, compact(render("group_id" -> noBank.groupId))).code should equal(201)
       GroupMemberships.groupIdsOfUser(resourceUser2.userId) should contain(noBank.groupId)
     }
+
+    scenario("v6.0.0 Group management needs each Group Role at SYS for a SYS Group, and there are no AllBanks Roles", AnswerRequest, VersionOfApi) {
+      val sys = DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
+      val v6 = baseRequest / "obp" / "v6.0.0"
+      val groups = v6 / "management" / "groups"
+      val retired = List("CanCreateGroupAtAllBanks", "CanGetGroupsAtAllBanks", "CanUpdateGroupAtAllBanks",
+        "CanDeleteGroupAtAllBanks", "CanRemoveUserFromGroupAtAllBanks", "CanGetUserGroupMembershipsAtAllBanks")
+      retired.foreach(role => ApiRole.availableRoles should not contain role)
+      def holder(role: ApiRole, bank: String) = grant(role, bank, resourceUser3.userId)
+      val body = compact(render(("bank_id" -> sys) ~ ("group_name" -> "sys-managed") ~ ("group_description" -> "")
+        ~ ("list_of_roles" -> List("CanGetCustomer")) ~ ("is_enabled" -> true)))
+
+      When("the Role to create Groups is held only at a bank")
+      holder(canCreateGroupAtOneBank, bankId)
+      val refused = makePostRequest(groups.POST <@ (user3), body)
+      refused.code should equal(403)
+      message(refused) should equal(s"$UserHasMissingRoles$canCreateGroupAtOneBank at $sys")
+      Then("holding it at SYS creates the SYS Group")
+      holder(canCreateGroupAtOneBank, sys)
+      val created = makePostRequest(groups.POST <@ (user3), body)
+      created.code should equal(201)
+      val groupId = (created.body \ "group_id").extract[String]
+      val atBank = group("bank-managed", List("CanGetCustomer"))
+
+      When("the Role to see Groups is held only at the bank")
+      holder(canGetGroupsAtOneBank, bankId)
+      makeGetRequest((groups / groupId).GET <@ (user3)).code should equal(403)
+      def listed = (makeGetRequest(groups.GET <@ (user3)).body \ "groups").children.map(g => (g \ "group_id").extract[String])
+      Then("the list with no bank_id shows the bank's Groups but not the SYS Group")
+      listed should contain(atBank.groupId)
+      listed should not contain groupId
+      Then("holding it at SYS shows the SYS Group too")
+      holder(canGetGroupsAtOneBank, sys)
+      makeGetRequest((groups / groupId).GET <@ (user3)).code should equal(200)
+      listed should contain(groupId)
+      makeGetRequest(groups.GET <@ (user2)).code should equal(403)
+
+      Then("updating needs the Role at SYS")
+      val update = compact(render("group_description" -> "Changed."))
+      makePutRequest((groups / groupId).PUT <@ (user3), update).code should equal(403)
+      holder(canUpdateGroupAtOneBank, sys)
+      makePutRequest((groups / groupId).PUT <@ (user3), update).code should equal(200)
+
+      Then("seeing and removing a member needs the Roles at SYS")
+      holder(canAddUserToGroupAtOneBank, sys)
+      makePostRequest((v6 / "users" / resourceUser2.userId / "group-entitlements").POST <@ (user3),
+        compact(render("group_id" -> groupId))).code should equal(201)
+      val memberships = (v6 / "users" / resourceUser2.userId / "group-entitlements").GET <@ (user3)
+      makeGetRequest(memberships).code should equal(403)
+      holder(canGetUserGroupMembershipsAtOneBank, sys)
+      holder(canGetUserGroupMembershipsAtOneBank, bankId)
+      makeGetRequest(memberships).code should equal(200)
+      val remove = (v6 / "users" / resourceUser2.userId / "group-entitlements" / groupId).DELETE <@ (user3)
+      makeDeleteRequest(remove).code should equal(403)
+      holder(canRemoveUserFromGroupAtOneBank, sys)
+      makeDeleteRequest(remove).code should (equal(200) or equal(204))
+
+      Then("deleting needs the Role at SYS")
+      makeDeleteRequest((groups / groupId).DELETE <@ (user3)).code should equal(403)
+      holder(canDeleteGroupAtOneBank, sys)
+      makeDeleteRequest((groups / groupId).DELETE <@ (user3)).code should (equal(200) or equal(204))
+    }
   }
 }

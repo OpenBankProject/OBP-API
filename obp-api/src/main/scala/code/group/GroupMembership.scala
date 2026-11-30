@@ -70,15 +70,29 @@ object GroupMemberships {
   def spaceOf(groupBankId: Option[String]): String = groupBankId.filter(_.nonEmpty).getOrElse(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID)
 
   /**
-   * Whether the user may add users to a Group: they hold CanAddUserToGroupAtOneBank at the Group's space. For a
-   * system level Group, that is SYS. There is deliberately no Role to add users to the Groups at every bank.
+   * Whether the user holds one of the Group Roles, such as CanGetGroupsAtOneBank, at a Group's space. For a system
+   * level Group, that is SYS. There are deliberately no Group Roles that cover the Groups at every bank.
    */
+  def holdsAtSpace(groupBankId: Option[String], userId: String, role: ApiRole): Boolean =
+    APIUtil.hasAtLeastOneEntitlement(spaceOf(groupBankId), userId, role :: Nil)
+
+  /** Whether the user holds one of the Group Roles at some space, so may see the Groups of at least one. */
+  def holdsAtSomeSpace(userId: String, role: ApiRole): Boolean =
+    APIUtil.holdsVirtualRole(userId, role) ||
+      code.entitlement.Entitlement.entitlement.vend.getEntitlementsByUserId(userId).toList.flatten
+        .exists(e => e.roleName == role.toString && e.bankId.nonEmpty)
+
+  /** What a user who does not hold a Group Role at a Group's space is told. */
+  def missingRoleAtSpace(groupBankId: Option[String], role: ApiRole): String =
+    s"${code.api.util.ErrorMessages.UserHasMissingRoles}$role at ${spaceOf(groupBankId)}"
+
+  /** Whether the user may add users to a Group: they hold CanAddUserToGroupAtOneBank at the Group's space. */
   def mayAddUsers(groupBankId: Option[String], userId: String): Boolean =
-    APIUtil.hasAtLeastOneEntitlement(spaceOf(groupBankId), userId, ApiRole.canAddUserToGroupAtOneBank :: Nil)
+    holdsAtSpace(groupBankId, userId, ApiRole.canAddUserToGroupAtOneBank)
 
   /** What a user who may not add users to a Group is told. */
   def missingAddRole(groupBankId: Option[String]): String =
-    s"${code.api.util.ErrorMessages.UserHasMissingRoles}${ApiRole.canAddUserToGroupAtOneBank} at ${spaceOf(groupBankId)}"
+    missingRoleAtSpace(groupBankId, ApiRole.canAddUserToGroupAtOneBank)
 
   /**
    * The bank id a Group grants one of its Roles at. That is the Group's bank id, with one exception: a Group in SYS

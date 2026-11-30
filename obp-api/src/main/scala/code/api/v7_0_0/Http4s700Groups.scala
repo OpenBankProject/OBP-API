@@ -85,25 +85,20 @@ object Http4s700Groups {
   private val prefixPath = Root / ApiPathZero.toString / implementedInApiVersion.toString
   val resourceDocs = ArrayBuffer[ResourceDoc]()
 
-  private val removeRoles = canRemoveUserFromGroupAtOneBank :: canRemoveUserFromGroupAtAllBanks :: Nil
-
   /**
-   * The caller may add users to, and remove users from, a Group at `bankId` (None: a system level Group). Adding
-   * needs CanAddUserToGroupAtOneBank at the Group's space, which is SYS for a system level Group.
+   * The caller may add users to, and remove users from, a Group at `bankId` (None: a system level Group). That needs
+   * CanAddUserToGroupAtOneBank and CanRemoveUserFromGroupAtOneBank at the Group's space, which is SYS for a system
+   * level Group.
    */
-  private def mayAddAndRemove(bankId: Option[String], userId: String): Boolean = {
-    val mayRemove = bankId match {
-      case Some(b) if b.nonEmpty => APIUtil.hasAtLeastOneEntitlement(b, userId, removeRoles)
-      case _ => APIUtil.hasEntitlement("", userId, canRemoveUserFromGroupAtAllBanks)
-    }
-    APIUtil.isSuperAdmin(userId) || (GroupMemberships.mayAddUsers(bankId, userId) && mayRemove)
-  }
+  private def mayAddAndRemove(bankId: Option[String], userId: String): Boolean =
+    APIUtil.isSuperAdmin(userId) || (GroupMemberships.mayAddUsers(bankId, userId) &&
+      GroupMemberships.holdsAtSpace(bankId, userId, canRemoveUserFromGroupAtOneBank))
 
   private def isDryRun(req: Request[IO]): Boolean =
     req.uri.query.params.get("dry_run").exists(_.equalsIgnoreCase("true"))
 
   private def missingRolesMessage =
-    s"$UserHasMissingRoles$canAddUserToGroupAtOneBank at the Group's bank (SYS for a system level Group), and ${removeRoles.mkString(" or ")}"
+    s"$UserHasMissingRoles$canAddUserToGroupAtOneBank and $canRemoveUserFromGroupAtOneBank at the Group's bank (SYS for a system level Group)"
 
   private def usernameOf(userId: String): String = UserVend.users.vend.getUserByUserId(userId).map(_.name).getOrElse("")
 
@@ -182,8 +177,7 @@ object Http4s700Groups {
        |
        |With `dry_run=true` nothing is changed and the response says what would be.
        |
-       |Requires CanAddUserToGroupAtOneBank at the Group's bank, which is SYS for a system level Group. Also
-       |requires CanRemoveUserFromGroupAtOneBank at the Group's bank, or CanRemoveUserFromGroupAtAllBanks.
+       |Requires CanAddUserToGroupAtOneBank and CanRemoveUserFromGroupAtOneBank at the Group's bank. For a system level Group, that is SYS.
        |""".stripMargin,
     EmptyBody,
     GroupMembersSyncJsonV700(
@@ -272,8 +266,7 @@ object Http4s700Groups {
        |
        |With `dry_run=true` nothing is changed and the response says what would be.
        |
-       |Requires CanAddUserToGroupAtOneBank at the Group's bank, which is SYS for a system level Group. Also
-       |requires CanRemoveUserFromGroupAtOneBank at the Group's bank, or CanRemoveUserFromGroupAtAllBanks.
+       |Requires CanAddUserToGroupAtOneBank and CanRemoveUserFromGroupAtOneBank at the Group's bank. For a system level Group, that is SYS.
        |""".stripMargin,
     EmptyBody,
     GroupMembersSyncJsonV700(
@@ -354,9 +347,7 @@ object Http4s700Groups {
        |
        |With `dry_run=true` nothing is changed and the response says what would be.
        |
-       |Requires CanAddUserToGroupAtOneBank at the bank of every Group involved, which is SYS for a system level
-       |Group. Also requires CanRemoveUserFromGroupAtOneBank at each of those banks, or
-       |CanRemoveUserFromGroupAtAllBanks. If any is missing, nothing is changed.
+       |Requires CanAddUserToGroupAtOneBank and CanRemoveUserFromGroupAtOneBank at the bank of every Group involved. For a system level Group, that is SYS. If any is missing, nothing is changed.
        |""".stripMargin,
     EmptyBody,
     UserGroupsSyncJsonV700(
