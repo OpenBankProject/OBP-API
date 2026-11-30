@@ -122,6 +122,14 @@
       <artifactId>protobuf-java</artifactId>
       <version>3.25.5</version>
     </dependency>
+    <!-- CEL (Common Expression Language), one of the languages ABAC rules can be written in (code.abacrule.AbacCel).
+         The "-proto3" build is the one made for protobuf-java 3.25.5, the version pinned above. Later CEL releases
+         need protobuf-java 4.x, so moving to one means moving protobuf-java (and checking the gRPC connector) first. -->
+    <dependency>
+      <groupId>dev.cel</groupId>
+      <artifactId>cel</artifactId>
+      <version>0.9.1-proto3</version>
+    </dependency>
     <!-- Pin org.apache.avro:avro to 1.11.4 to override the 1.9.2 pulled in transitively
          by avro4s 4.1.2. Fixes CVE-2024-47561 (CVSS 9.8 — RCE via schema parsing). -->
     <dependency>

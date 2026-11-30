@@ -30,7 +30,7 @@ package code.dynamicchangerequest
 import java.net.URLDecoder
 import java.util.Date
 
-import code.abacrule.{AbacRule, AbacRuleEngine, MappedAbacRuleProvider}
+import code.abacrule.{AbacRule, AbacRuleEngine, AbacRuleLanguage, MappedAbacRuleProvider}
 import code.api.Constant
 import code.api.dynamic.domainapi.DomainApiPaths
 import code.api.dynamic.endpoint.helper.CompiledObjects
@@ -127,7 +127,7 @@ object MakerChecker extends MdcLoggable {
     case DYNAMIC_RESOURCE_DOC => DynamicResourceDoc.find(By(DynamicResourceDoc.DynamicResourceDocId, targetId)).map(r => bodyHashOf(r.Lang.get, r.MethodBody.get))
     case DYNAMIC_MESSAGE_DOC  => DynamicMessageDoc.find(By(DynamicMessageDoc.DynamicMessageDocId, targetId)).map(r => bodyHashOf(r.Lang.get, r.MethodBody.get))
     case CONNECTOR_METHOD     => ConnectorMethod.find(By(ConnectorMethod.ConnectorMethodId, targetId)).map(r => bodyHashOf(r.Lang.get, r.MethodBody.get))
-    case ABAC_RULE            => AbacRule.find(By(AbacRule.AbacRuleId, targetId)).map(r => sha256Hex(Option(r.RuleCode.get).getOrElse("")))
+    case ABAC_RULE            => AbacRule.find(By(AbacRule.AbacRuleId, targetId)).map(_.currentCodeHash)
     case _                    => Empty
   }
 
@@ -164,7 +164,7 @@ object MakerChecker extends MdcLoggable {
   def isApprovedAbacRule(abacRuleId: String): Boolean =
     if (!isManaged(ABAC_RULE)) true
     else AbacRule.find(By(AbacRule.AbacRuleId, abacRuleId))
-      .map(r => !blank(r.ApprovedHash.get) && sha256Hex(Option(r.RuleCode.get).getOrElse("")) == r.ApprovedHash.get)
+      .map(r => !blank(r.ApprovedHash.get) && r.currentCodeHash == r.ApprovedHash.get)
       .getOrElse(false)
 
   // ─── submission ────────────────────────────────────────────────────────────
@@ -459,15 +459,19 @@ object MakerChecker extends MdcLoggable {
     case CREATE =>
       for {
         body <- parseAs[CreateAbacRuleJsonV600](request.proposedPayload)
-        _ <- AbacRuleEngine.validateRuleCode(body.rule_code)
-        rule <- MappedAbacRuleProvider.createAbacRule(body.rule_name, body.rule_code, body.description, body.policy, body.is_active, request.requestorUserId)
+        ruleLanguage <- AbacRuleLanguage.fromRequest(body.rule_language) ?~! ErrorMessages.InvalidAbacRuleLanguage
+        _ <- AbacRuleEngine.validateRuleCode(body.rule_code, ruleLanguage)
+        rule <- MappedAbacRuleProvider.createAbacRule(body.rule_name, body.rule_code, ruleLanguage, body.description, body.policy, body.is_active, request.requestorUserId)
         _ <- markApproved(ABAC_RULE, rule.abacRuleId)
       } yield rule.abacRuleId
     case UPDATE =>
       for {
         body <- parseAs[UpdateAbacRuleJsonV600](request.proposedPayload)
-        _ <- AbacRuleEngine.validateRuleCode(body.rule_code)
-        _ <- MappedAbacRuleProvider.updateAbacRule(request.targetId, body.rule_name, body.rule_code, body.description, body.policy, body.is_active, request.requestorUserId)
+        // Without rule_language the rule keeps its current language, as the update endpoint does
+        currentLanguage = AbacRule.find(By(AbacRule.AbacRuleId, request.targetId)).map(_.ruleLanguage).toOption
+        ruleLanguage <- AbacRuleLanguage.fromRequest(body.rule_language.orElse(currentLanguage)) ?~! ErrorMessages.InvalidAbacRuleLanguage
+        _ <- AbacRuleEngine.validateRuleCode(body.rule_code, ruleLanguage)
+        _ <- MappedAbacRuleProvider.updateAbacRule(request.targetId, body.rule_name, body.rule_code, ruleLanguage, body.description, body.policy, body.is_active, request.requestorUserId)
         _ <- markApproved(ABAC_RULE, request.targetId)
       } yield request.targetId
     case DELETE   => MappedAbacRuleProvider.deleteAbacRule(request.targetId).map(_ => request.targetId)
@@ -495,7 +499,7 @@ object MakerChecker extends MdcLoggable {
         }
       case ABAC_RULE =>
         AbacRule.find(By(AbacRule.AbacRuleId, targetId)).map { r =>
-          r.ApprovedHash(sha256Hex(Option(r.RuleCode.get).getOrElse(""))).IsActive(true).save; ()
+          r.ApprovedHash(r.currentCodeHash).IsActive(true).save; ()
         }
       case _ => Empty
     }
@@ -629,7 +633,7 @@ object MakerChecker extends MdcLoggable {
           seed("ConnectorMethod", ConnectorMethod.findAll().filter(r => blank(r.ApprovedHash.get)))(
             r => bodyHashOf(r.Lang.get, r.MethodBody.get), (r, h) => { r.MethodBodyHash(h).ApprovedHash(h).save; () }),
           seed("AbacRule", AbacRule.findAll().filter(r => blank(r.ApprovedHash.get)))(
-            r => sha256Hex(Option(r.RuleCode.get).getOrElse("")), (r, h) => { r.ApprovedHash(h).save; () })
+            r => r.currentCodeHash, (r, h) => { r.ApprovedHash(h).save; () })
         ).mkString(", ")
       } match {
         case Full(summary) =>

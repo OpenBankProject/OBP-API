@@ -1883,9 +1883,9 @@
       "version": "v6_0_0",
       "endpoint": "getUserGroupMemberships",
       "field": "description",
-      "reason": "Deliberate, reasoned simplification (documented in a matching code comment): filtering by group_id alone is functionally equivalent to the old group_id + process==\"GROUP_MEMBERSHIP\" conjunct, since group_id is only ever set for that process. Group memberships are recorded in the GroupMembership table (2026-09-29): the description says the membership is recorded even when every Role is skipped, and that removal keeps a Role another of the user's Groups still grants.",
+      "reason": "Deliberate, reasoned simplification (documented in a matching code comment): filtering by group_id alone is functionally equivalent to the old group_id + process==\"GROUP_MEMBERSHIP\" conjunct, since group_id is only ever set for that process. Group memberships are recorded in the GroupMembership table (2026-09-29): the description says the membership is recorded even when every Role is skipped, and that removal keeps a Role another of the user's Groups still grants. The Group AllBanks Roles were retired (2026-11-29): the description says to hold the OneBank Role at the Group's bank, which is SYS for a system level Group.",
       "lift_digest": "00695d674cb901c588ec78f9a5c33e065363fa0a5ea55ae23bde960ac464aec4",
-      "http4s_digest": "54312a80eabf953dcfcb0b4c1b6e0135a4d432506dcd7e09bba188e755bc3571"
+      "http4s_digest": "2ab92a3ad04b6fad9831056e6e0dffd20a0c8829d98f336273a28e838c79a882"
     },
     {
       "version": "v6_0_0",
@@ -1923,9 +1923,9 @@
       "version": "v6_0_0",
       "endpoint": "removeUserFromGroup",
       "field": "description",
-      "reason": "Same deliberate group_id-only simplification as getUserGroupMemberships, verified via the same matching code comment. Group memberships are recorded in the GroupMembership table (2026-09-29): the description says the membership is recorded even when every Role is skipped, and that removal keeps a Role another of the user's Groups still grants.",
+      "reason": "Same deliberate group_id-only simplification as getUserGroupMemberships, verified via the same matching code comment. Group memberships are recorded in the GroupMembership table (2026-09-29): the description says the membership is recorded even when every Role is skipped, and that removal keeps a Role another of the user's Groups still grants. The Group AllBanks Roles were retired (2026-11-29): the description says to hold the OneBank Role at the Group's bank, which is SYS for a system level Group.",
       "lift_digest": "7ed803789f6d7fb0ee0622523f4e3835ab7cbc166efd9c2454882836224db13f",
-      "http4s_digest": "d73d70b3a441279c03890e68bcc7cd754c8a9ed4419d1e43b85e01bbee52a3ae"
+      "http4s_digest": "191c22b1c1c352c22e371ec5b6385eca744ca980401edb92162b0ed3c61c59d8"
     },
     {
       "version": "v6_0_0",
@@ -2467,9 +2467,9 @@
       "version": "v6_0_0",
       "endpoint": "addUserToGroup",
       "field": "description",
-      "reason": "Group memberships are recorded in the GroupMembership table (2026-09-29): the description says the membership is recorded even when every Role is skipped, and that removal keeps a Role another of the user's Groups still grants.",
+      "reason": "Group memberships are recorded in the GroupMembership table (2026-09-29): the description says the membership is recorded even when every Role is skipped, and that removal keeps a Role another of the user's Groups still grants. CanAddUserToGroupAtAllBanks was retired (2026-11-28): the description says to hold CanAddUserToGroupAtOneBank at SYS for a system level Group, and where a Group in SYS grants its system Roles.",
       "lift_digest": "2ea4d8ed48487fd253cf1633a68deb7a0ce5b2a6b554ecfb64ee798f4887297c",
-      "http4s_digest": "2766a28acb728f97343d2de181f5ddbe89ff62dfdf61d191453a1ce4b6cf602f"
+      "http4s_digest": "16a08cd2c4fd84019ebed606a10579a4c4b78ad83347800fc6bb7a5a30e211a9"
     },
     {
       "version": "v4_0_0",
@@ -3136,6 +3136,14 @@
       "http4s_digest": "181a990959c91843d2617852d9247a24ae916364b5b3afa58fab87ddd6692130"
     },
     {
+      "version": "v5_1_0",
+      "endpoint": "getOAuth2ServerWellKnown",
+      "field": "successResponseBody",
+      "reason": "The Lift example was the JWKS one (jwks_uris); the endpoint answers well_known_uris, each with provider and url, so the example now shows that",
+      "lift_digest": "cd097c467261187bf6daea64721f2dfd8aa44b892e7521c1f41be3f2eaf5c8b3",
+      "http4s_digest": "38045ef5ca2345b8f5c3a9f23cf95b8c407e1aacfa5f6de4a506f38c3274fda1"
+    },
+    {
       "version": "v4_0_0",
       "endpoint": "callsLimit",
       "field": "description",
@@ -3278,6 +3286,142 @@
       "reason": "The example is createViewJsonV300WithAllActions: this endpoint is authorised by a Role, so it shows every action, including the four the custom view example leaves out",
       "lift_digest": "3160673a74ea993e6b3fa4687da440d0e08708261c9d41950d3977de84606a12",
       "http4s_digest": "adc0446783cab7bffe95f4719398b789c7ee7b19a42a9febc970551e318716ff"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "createAbacRule",
+      "field": "description",
+      "reason": "ABAC rules can now be written in CEL as well as Scala (rule_language). The description says how to choose the language, and that CEL rules work when allow_user_generated_scala_code is false.",
+      "lift_digest": "d4cbb5bcdff7457519b6c3120a0d50b6d0908897024897d46f82622af77ec66c",
+      "http4s_digest": "001a78827998df7785a48b71771dcf942d1f200afbe9af1a4098e3d1f4ac4cf4"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "createAbacRule",
+      "field": "exampleRequestBody",
+      "reason": "The example now shows a CEL rule, with rule_language, using the authenticatedUser variable the rule engine provides.",
+      "lift_digest": "7ca6456870bffdc0482c0705ac5b194822243e405fbb74599a3f8ee137836789",
+      "http4s_digest": "3b7308dbb60441ec413817077ff43d4ccd46350361c04650e55b94b9f9ca4f46"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "createAbacRule",
+      "field": "successResponseBody",
+      "reason": "The example response now includes rule_language and shows the CEL rule from the example request.",
+      "lift_digest": "450f96c00b418ff2c9c8e9d9411349c82e13dfbc56d21738b62452d9b81975fb",
+      "http4s_digest": "535cc6fcd6d7aa99ab38b6723169e84d3d6ad3cba90d4f719a2dd9d81670b1bc"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "createAbacRule",
+      "field": "errorResponseBodies",
+      "reason": "Adds InvalidAbacRuleLanguage for an unknown rule_language, and DynamicCodeExecutionDisabled, which a Scala rule gets when allow_user_generated_scala_code is false.",
+      "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
+      "http4s_digest": "a18be24451bc4acf527afeaae3f11348472d23eb10b306a302cef5c863d66825"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "updateAbacRule",
+      "field": "description",
+      "reason": "ABAC rules can now be written in CEL as well as Scala (rule_language). The description says how to choose the language, and that CEL rules work when allow_user_generated_scala_code is false. An update without rule_language keeps the rule's language.",
+      "lift_digest": "f9a8a948be657e68b73a5c52def6dba6c0b9570d1de93d54c30b8a4652df9aaf",
+      "http4s_digest": "f44ed940c045bd984f143b35b409fd3a7fc519ceff4070b458f53a6458929743"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "updateAbacRule",
+      "field": "exampleRequestBody",
+      "reason": "The example now shows a CEL rule, with rule_language, using the authenticatedUser variable the rule engine provides.",
+      "lift_digest": "40cb5e2eb365d9db06866b645a40e2df0252ef3d4073fc2172bd63ce047dc354",
+      "http4s_digest": "ef95f08e488a5b9aac51ece1feb501aa35bbe9d4d2ef37a0b5506323253a8568"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "updateAbacRule",
+      "field": "successResponseBody",
+      "reason": "The example response now includes rule_language and shows the CEL rule from the example request.",
+      "lift_digest": "d70762b8fc22c33289e54d0394e6a6a74a60bc3befbf2e17e2c36fc5fc989e31",
+      "http4s_digest": "a821e10155f7d72984cb1887226b053a2de440e3fb3c42efca05208d94b22816"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "updateAbacRule",
+      "field": "errorResponseBodies",
+      "reason": "Adds InvalidAbacRuleLanguage for an unknown rule_language, and DynamicCodeExecutionDisabled, which a Scala rule gets when allow_user_generated_scala_code is false.",
+      "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
+      "http4s_digest": "a18be24451bc4acf527afeaae3f11348472d23eb10b306a302cef5c863d66825"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "validateAbacRule",
+      "field": "description",
+      "reason": "ABAC rules can now be written in CEL as well as Scala (rule_language). The description says how to choose the language, and that CEL rules work when allow_user_generated_scala_code is false.",
+      "lift_digest": "214e3df2ef6e92a11dd45d0455d3e2b520df0d3f315420b30fe6363009fc54dd",
+      "http4s_digest": "3fd9173de0e810979209f65a21e929a9b1629e2c6c80af46129661d59c7756f9"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "validateAbacRule",
+      "field": "exampleRequestBody",
+      "reason": "The example now validates a CEL rule, with rule_language. The old example used names the rule engine does not provide.",
+      "lift_digest": "523e6d9fa24f2ae0acfdb55595bae1baafe97781e63f0f6f791d5150d704decb",
+      "http4s_digest": "faccb4ca54efa6ed1b097a4a86b4a83634ecf41ef718e2be55d8d7ba702dd575"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "validateAbacRule",
+      "field": "errorResponseBodies",
+      "reason": "Adds InvalidAbacRuleLanguage for an unknown rule_language, and DynamicCodeExecutionDisabled, which a Scala rule gets when allow_user_generated_scala_code is false. Also lists AbacRuleCodeEmpty, which the endpoint already returned.",
+      "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
+      "http4s_digest": "7f4eee9368ce69bac77289a79337906b8208ab63f94b52780e31ebb18784ffad"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getAbacRuleSchema",
+      "field": "description",
+      "reason": "The schema response gained a cel section describing CEL rules; the description says so.",
+      "lift_digest": "e614157461a2a79b4ac13ffba582f54f4ebae911067b846c1b13cc5a5ef3711d",
+      "http4s_digest": "cdc63bc511f3b385e89b763ddb649f4e960b21de91790a33e84d35ffbb8b2c89"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "createGroup",
+      "field": "description",
+      "reason": "The Group AllBanks Roles were retired (2026-11-29): the description says to hold the OneBank Role at the Group's bank, which is SYS for a system level Group.",
+      "lift_digest": "71e6eb4c387018e61a355c2142eee3da0e3d15798561d7cdadaeb91e62ee7d16",
+      "http4s_digest": "7812ee03753c1fa5543c36824805e4d839382d07be62dbf1753cda88550bf74a"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getGroup",
+      "field": "description",
+      "reason": "The Group AllBanks Roles were retired (2026-11-29): the description says to hold the OneBank Role at the Group's bank, which is SYS for a system level Group.",
+      "lift_digest": "95a616e84ed820afadc32599d9fb15cf94fa31f3afd8b11c026345d046555d67",
+      "http4s_digest": "21b98d69aac21d2168e11aa85fd6a209c9db6d2fc6c09bc4c26608c9aac1abb9"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getGroups",
+      "field": "description",
+      "reason": "The Group AllBanks Roles were retired (2026-11-29): the description says to hold the OneBank Role at the Group's bank, which is SYS for a system level Group. Without bank_id it lists the Groups of each bank where the caller holds CanGetGroupsAtOneBank.",
+      "lift_digest": "4e8c79d32dde96f397992c1ab99dd5eff8b5e5ae63e17a2e7bac2bf86154a0e1",
+      "http4s_digest": "fc1b0580fb14a68a397da05648ac4f18fe50733c14b466ef035fb249fccf77de"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "updateGroup",
+      "field": "description",
+      "reason": "The Group AllBanks Roles were retired (2026-11-29): the description says to hold the OneBank Role at the Group's bank, which is SYS for a system level Group.",
+      "lift_digest": "cd07697fa2fe73ddaef85bf55cc9774f62175fb7a5f833e47f0599a6b9ae2090",
+      "http4s_digest": "0b80d595e694f3f0a664f117d44cf55327a668240b75bf27b96b9d67247da650"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "deleteGroup",
+      "field": "description",
+      "reason": "The Group AllBanks Roles were retired (2026-11-29): the description says to hold the OneBank Role at the Group's bank, which is SYS for a system level Group.",
+      "lift_digest": "110331602e8594fb8b58fe774d8c12ca77a8c4fa292ee221c1f2da734a4431a2",
+      "http4s_digest": "d94a3e0fd83e2eb676866b717e6be61185dede38908b8b1bbeeaf13c879aebbe"
     }
   ]
 }
