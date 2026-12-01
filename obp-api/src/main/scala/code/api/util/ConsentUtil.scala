@@ -2154,12 +2154,24 @@ object Consent extends MdcLoggable {
    * mistake it for a PSU -- doing so would refuse a legitimate TPP poll by comparing the TPP's own
    * pseudo-identity against the consent's real owner.
    *
-   * Berlin Group consent lodging filters the same way inline (see createConsent); that site was left
-   * duplicated deliberately while ConsentUtil was being edited on another branch. This is that
-   * extraction, used by the checks added here.
+   * The pseudo-user is recognised two ways. Its idGivenByProvider can be the Consumer's key, which is
+   * the client id whenever the Consumer was registered under it. A Consumer that OBP-API created on
+   * first sight of a token (a Keycloak client, or a client registered at OBP-OIDC by dynamic client
+   * registration) has a generated key and records the client id in azp instead, and its pseudo-user
+   * carries one of the client-credentials providers -- see APIUtil.isApplicationsOwnUser. Missing
+   * that second form let such a TPP's own identity become the owner of every consent it lodged, so
+   * the real PSU could neither read nor authorise it. No person signs up under those providers, so
+   * the second test cannot catch a real PSU.
+   *
+   * Consent lodging (Berlin Group, UK v3.1 and v4.0.1) uses this to decide who a new consent
+   * belongs to, and the access checks use it to decide whether the caller is acting as a person.
    */
   def genuinePsu(callContext: CallContext): Option[User] =
-    callContext.user.toOption.filterNot(u => callContext.consumer.map(_.key.get).contains(u.idGivenByProvider))
+    callContext.user.toOption.filterNot(u => isConsumersOwnUser(u, callContext.consumer.toOption))
+
+  /** True when `user` is the client-credentials identity of `consumer` rather than a person. See genuinePsu. */
+  def isConsumersOwnUser(user: User, consumer: Option[code.model.Consumer]): Boolean =
+    consumer.exists(c => c.key.get == user.idGivenByProvider || APIUtil.isApplicationsOwnUser(user, c))
 
   /**
    * Refuse a Berlin Group consent authorisation unless the PSU claiming it holds every account the

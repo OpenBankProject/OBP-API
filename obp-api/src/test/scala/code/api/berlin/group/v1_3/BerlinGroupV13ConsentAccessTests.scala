@@ -36,6 +36,7 @@ import code.api.util.{CallContext, Consent}
 import code.api.util.ErrorMessages.{BerlinGroupPsuNotIdentified, ConsentDoesNotMatchConsumer, ConsentDoesNotMatchUser}
 import code.consent.{ConsentStatus, Consents}
 import code.model.TokenType.Access
+import code.model.UserX
 import code.token.Tokens
 import code.userlocks.UserLocksProvider
 import code.transactionChallenge.Challenges
@@ -254,6 +255,25 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
     scenario("the Consumer's own pseudo-identity is not a PSU", BerlinGroupV13ConsentAccess) {
       Consent.genuinePsu(
         CallContext(user = Full(pseudoUserOfTestConsumer), consumer = Full(testConsumer))) should equal(None)
+    }
+
+    scenario("a client-credentials user named after the Consumer's azp, not its key, is not a PSU", BerlinGroupV13ConsentAccess) {
+      Consent.genuinePsu(
+        CallContext(user = Full(pseudoUserOfAzpOnlyConsumer), consumer = Full(azpOnlyConsumer))) should equal(None)
+    }
+
+    scenario("a person whose provider id happens to equal the azp is still a PSU", BerlinGroupV13ConsentAccess) {
+      val person = UserX.createResourceUser(
+        provider = defaultProvider,
+        providerId = Some(azpOnlyClientId),
+        createdByConsentId = None,
+        name = Some("person.named.like.a.client"),
+        email = None,
+        userId = None,
+        company = None
+      ).openOrThrowException("test user creation failed")
+      Consent.genuinePsu(CallContext(user = Full(person), consumer = Full(azpOnlyConsumer)))
+        .map(_.userId) should equal(Some(person.userId))
     }
 
     scenario("a real person authenticated in the session is a PSU", BerlinGroupV13ConsentAccess) {
