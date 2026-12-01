@@ -1,0 +1,161 @@
+/**
+Open Bank Project - API
+Copyright (C) 2011-2026, TESOBE GmbH.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+Email: contact@tesobe.com
+TESOBE GmbH.
+Osloer Strasse 16/17
+Berlin 13359, Germany
+
+This product includes software developed at
+TESOBE (http://www.tesobe.com/)
+
+  */
+
+package code.bankconnectors
+
+import code.api.util.APIUtil.OAuth._
+import code.api.util.ApiRole.canGetConnectorEndpoint
+import code.api.util.ErrorMessages.{AuthenticatedUserIsRequired, InvalidJsonFormat, InvalidUri, NotImplemented, UserHasMissingRoles}
+import code.entitlement.Entitlement
+import code.setup.{APIResponse, ServerSetupWithTestData}
+import com.openbankproject.commons.model.ErrorMessage
+import org.json4s._
+import com.openbankproject.commons.util.JsonAliases.compactRender
+import org.scalatest.Tag
+
+/**
+ * `POST /connector/METHOD_NAME`, served while `connector.name.export.as.endpoints` is set. The tests export
+ * the mapped connector, the connector the test server runs on.
+ */
+class ConnectorEndpointsTest extends ServerSetupWithTestData {
+
+  object ConnectorEndpointsTag extends Tag("ConnectorEndpoints")
+
+  private val outboundAdapterCallContext = """"outboundAdapterCallContext": {"correlationId": "connector-endpoints-test"}"""
+  private val getBanksBody = s"""{$outboundAdapterCallContext}"""
+  private def getBankBody(bankId: String) = s"""{$outboundAdapterCallContext, "bankId": {"value": "$bankId"}}"""
+
+  private def exportMappedConnector(): Unit = setPropsValues(ConnectorEndpoints.exportPropName -> "mapped")
+
+  private def grantRole(): Unit =
+    Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canGetConnectorEndpoint.toString)
+
+  private def callAsUser1(methodName: String, body: String): APIResponse =
+    makePostRequest((baseRequest / "connector" / methodName).POST <@ user1, body)
+
+  private def message(response: APIResponse): String = response.body.extract[ErrorMessage].message
+
+  feature("POST /connector/METHOD_NAME") {
+
+    scenario("is not served when connector.name.export.as.endpoints is not set", ConnectorEndpointsTag) {
+      Given("a logged-in user holding the role, and the prop not set")
+      grantRole()
+
+      When("the user calls getBanks")
+      val response = callAsUser1("getBanks", getBanksBody)
+
+      Then("the request is not found")
+      response.code should equal(404)
+      message(response) should startWith(InvalidUri)
+    }
+
+    scenario("refuses a caller who is not logged in", ConnectorEndpointsTag) {
+      exportMappedConnector()
+      val response = makePostRequest((baseRequest / "connector" / "getBanks").POST, getBanksBody)
+      response.code should equal(401)
+      message(response) should equal(AuthenticatedUserIsRequired)
+    }
+
+    scenario("refuses a caller without the CanGetConnectorEndpoint role", ConnectorEndpointsTag) {
+      exportMappedConnector()
+      val response = callAsUser1("getBanks", getBanksBody)
+      response.code should equal(403)
+      message(response) should equal(UserHasMissingRoles + canGetConnectorEndpoint)
+    }
+
+    scenario("calls getBanks on the mapped connector", ConnectorEndpointsTag) {
+      Given("the mapped connector exported and a user holding the role")
+      exportMappedConnector()
+      grantRole()
+
+      When("the user calls getBanks")
+      val response = callAsUser1("getBanks", getBanksBody)
+
+      Then("the connector's banks come back under data")
+      response.code should equal(200)
+      (response.body \ "inboundAdapterCallContext") should not equal JNothing
+      (response.body \ "status") should not equal JNothing
+      val data = response.body \ "data"
+      data shouldBe a[JArray]
+      data.asInstanceOf[JArray].arr should not be empty
+      compactRender(data) should include(testBankId1.value)
+    }
+
+    scenario("passes the fields of the OutBound body to the connector method", ConnectorEndpointsTag) {
+      exportMappedConnector()
+      grantRole()
+      val response = callAsUser1("getBank", getBankBody(testBankId1.value))
+      response.code should equal(200)
+      compactRender(response.body \ "data") should include(testBankId1.value)
+    }
+
+    scenario("reports an empty connector result as an error, not as not found", ConnectorEndpointsTag) {
+      exportMappedConnector()
+      grantRole()
+      val response = callAsUser1("getBank", getBankBody("no-such-bank-for-connector-endpoints"))
+      response.code should equal(400)
+    }
+
+    scenario("returns the connector's own failure message", ConnectorEndpointsTag) {
+      Given("a method the mapped connector does not implement, which fails with OBP-10010")
+      exportMappedConnector()
+      grantRole()
+      val body = s"""{$outboundAdapterCallContext, "customerId": "some-customer", "accountId": "some-account"}"""
+
+      When("the user calls it")
+      val response = callAsUser1("getCustomerAccountLink", body)
+
+      Then("the connector's message comes back, not a 404")
+      response.code should equal(400)
+      message(response) should startWith(NotImplemented)
+      message(response) should include("getCustomerAccountLink")
+    }
+
+    scenario("does not serve a method the connector does not have", ConnectorEndpointsTag) {
+      exportMappedConnector()
+      grantRole()
+      val response = callAsUser1("noSuchConnectorMethod", getBanksBody)
+      response.code should equal(404)
+      message(response) should startWith(InvalidUri)
+    }
+
+    scenario("does not serve a method when the body lacks a field the method needs", ConnectorEndpointsTag) {
+      exportMappedConnector()
+      grantRole()
+      val response = callAsUser1("getBank", getBanksBody)
+      response.code should equal(404)
+    }
+
+    scenario("refuses a body that is not JSON", ConnectorEndpointsTag) {
+      exportMappedConnector()
+      grantRole()
+      val response = callAsUser1("getBanks", "this is not json")
+      response.code should equal(400)
+      message(response) should startWith(InvalidJsonFormat)
+    }
+  }
+}
