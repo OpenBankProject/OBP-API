@@ -44,17 +44,127 @@ import org.json4s.JValue
 import org.json4s.JsonAST.JNothing
 import org.apache.commons.lang3.StringUtils
 
+import cats.data.OptionT
+import cats.effect.IO
+import code.api.util.ErrorMessages.{InvalidConnectorMethodName, InvalidJsonFormat}
+import code.api.util.http4s.Http4sRequestAttributes.EndpointHelpers
+import code.api.util.http4s.{ErrorResponseConverter, Http4sCallContextBuilder, Http4sRequestAttributes, RequestScopeConnection}
+import org.http4s.{HttpRoutes, Method, Request, Response}
+
+import java.lang.reflect.InvocationTargetException
 import scala.annotation.tailrec
 import com.openbankproject.commons.ExecutionContext.Implicits.global
 import scala.concurrent.Future
 import scala.language.postfixOps
 import scala.reflect.ManifestFactory
 import scala.reflect.runtime.{universe => ru}
+import scala.util.Try
 
+/**
+ * `POST /connector/METHOD_NAME` calls one method of a connector directly.
+ *
+ * The body is the OutBound message of that method (for example `OutBoundGetBank` for `getBank`), and the
+ * response holds what the connector returned, under `data`. Adapter developers use it to test one connector
+ * method at a time, without going through an API endpoint.
+ *
+ * The route exists only while the `connector.name.export.as.endpoints` prop names a connector. The caller
+ * must be logged in and hold the `CanGetConnectorEndpoint` role. A request for a method the connector does
+ * not have, or a body that lacks a field the method needs, is not answered here and gets the usual 404.
+ */
 object ConnectorEndpoints {
 
-  // Lift dispatch removed in Phase B; not yet migrated to http4s
-  def registerConnectorEndpoints = ()
+  val exportPropName = "connector.name.export.as.endpoints"
+
+  /** The connector whose methods are exported, when the prop is set. */
+  def exportedConnectorName: Box[String] = APIUtil.getPropsValue(exportPropName)
+
+  /**
+   * Checked once at startup. With `connector=star` the exported connector must be one of the types in
+   * `starConnector_supported_types`; with any other connector it must be that connector (or `mapped`).
+   */
+  def validateExportedConnectorName(): Unit = exportedConnectorName.foreach { connectorName =>
+    code.api.Constant.CONNECTOR match {
+      case Full("star") =>
+        val starConnectorTypes = APIUtil.getPropsValue("starConnector_supported_types", "mapped")
+          .trim
+          .split("""\s*,\s*""")
+        val allSupportedConnectors: List[String] = Connector.nameToConnector.keys.toList
+          .filter(it => starConnectorTypes.exists(it.startsWith(_)))
+        assert(allSupportedConnectors.contains(connectorName),
+          s"$exportPropName=$connectorName, this value should be one of ${allSupportedConnectors.mkString(",")}")
+      case _ if connectorName == "mapped" =>
+        ()
+      case connector =>
+        assert(connector == Full(connectorName),
+          s"When 'connector=${connector.openOr("")}', this props must be: $exportPropName=${connector.openOr("")}, but current it is $connectorName")
+    }
+  }
+
+  /** Wired into `Http4sApp.baseServices`. The prop is read on each request, so tests can switch it. */
+  lazy val routes: HttpRoutes[IO] = HttpRoutes[IO] { req =>
+    req.uri.path.segments.map(_.decoded()).toList match {
+      case "connector" :: methodName :: Nil if exportedConnectorName.isDefined && methodName.nonEmpty =>
+        OptionT(Http4sCallContextBuilder.fromRequest(req, apiVersion = "").flatMap { cc =>
+          cc.httpBody.filter(_.trim.nonEmpty) match {
+            // No body: the route does not apply, as before.
+            case None => IO.pure(Option.empty[Response[IO]])
+            case Some(rawBody) =>
+              Try(com.openbankproject.commons.util.JsonAliases.parse(rawBody)).toOption match {
+                case None =>
+                  ErrorResponseConverter.createErrorResponse(400, s"$InvalidJsonFormat The request body is not valid JSON.", cc).map(Some(_))
+                case Some(json) =>
+                  getMethod(methodName, json) match {
+                    case None => IO.pure(Option.empty[Response[IO]])
+                    case Some(methodSymbol) =>
+                      val reqWithCc = req.withAttribute(Http4sRequestAttributes.callContextKey, cc)
+                      val io = EndpointHelpers.executeAndRespond(reqWithCc) { callContext =>
+                        callConnectorMethod(methodName, methodSymbol, json, callContext)
+                      }
+                      (resolveCallerOutsideTheTransaction(cc) *> RequestScopeConnection.withBusinessDBTransaction(io)).map(Some(_))
+                  }
+              }
+          }
+        })
+      case _ => OptionT.none[IO, Response[IO]]
+    }
+  }
+
+  /**
+   * Authenticating a consent request writes the consent's user and Roles. Done before the write
+   * transaction opens, those writes are committed when the Role check reads them. Same as
+   * Http4sDynamicEntity and ResourceDocMiddleware; the outcome is not used here.
+   */
+  private def resolveCallerOutsideTheTransaction(cc: CallContext): IO[Unit] =
+    IO.fromFuture(IO(APIUtil.resolveCallerWithoutRateLimiting(cc))).attempt.void
+
+  private def callConnectorMethod(methodName: String, methodSymbol: ru.MethodSymbol, json: JValue, cc: CallContext): Future[Map[String, Any]] = {
+    val outBoundClassName = s"com.openbankproject.commons.dto.OutBound${methodName.capitalize}"
+    for {
+      (Full(user), callContext) <- authenticatedAccess(cc)
+      _ <- NewStyle.function.hasEntitlement("", user.userId, ApiRole.canGetConnectorEndpoint, callContext)
+      outBoundType <- NewStyle.function.tryons(s"$InvalidConnectorMethodName There is no $outBoundClassName for the method $methodName.", 400, callContext) {
+        Class.forName(outBoundClassName)
+      }
+      outBound <- NewStyle.function.tryons(s"$InvalidJsonFormat The Json body should be the ${outBoundType.getSimpleName}.", 400, callContext) {
+        json.extract[TopicTrait](CustomJsonFormats.nullTolerateFormats, ManifestFactory.classType[TopicTrait](outBoundType))
+      }
+      paramValues: Seq[Any] = getParamValues(outBound, methodSymbol, callContext)
+      // A connector that throws reports through the exception it threw, not the reflection wrapper.
+      value = try invokeMethod(methodSymbol, paramValues: _*) catch {
+        case e: InvocationTargetException if e.getCause != null => throw e.getCause
+      }
+      (boxedData, _) <- toStandardFuture(value)
+      data = APIUtil.fullBoxOrException(boxedData ~> APIFailureNewStyle("", 400, callContext.map(_.toLight)))
+    } yield {
+      val inboundAdapterCallContextKey = StringUtils.uncapitalize(nameOf(InboundAdapterCallContext))
+      val inboundAdapterCallContextValue = InboundAdapterCallContext(callContext.map(_.correlationId).getOrElse(""))
+      Map(
+        inboundAdapterCallContextKey -> inboundAdapterCallContextValue,
+        "status" -> Status("", List(InboundStatusMessage("", "", "", ""))),
+        "data" -> toValueObject(data)
+      )
+    }
+  }
 
   def extractOBPQueryParams(outBound: AnyRef): Seq[OBPQueryParam] = {
     val tp = ReflectUtils.getType(outBound)
@@ -123,7 +233,7 @@ object ConnectorEndpoints {
     Connector.getConnectorInstance(connectorName)
   }
   private val mirror: ru.Mirror = ru.runtimeMirror(getClass().getClassLoader)
-  private val mirrorObj: ru.InstanceMirror = mirror.reflect(connector)
+  private lazy val mirrorObj: ru.InstanceMirror = mirror.reflect(connector)
 
   // it is impossible to get the type of OBPQueryParam*, ru.typeOf[OBPQueryParam*] not work, it is Seq type indeed
   private val paramsType = ru.typeOf[Seq[OBPQueryParam]]
