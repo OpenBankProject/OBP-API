@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.util.migration
 
+import code.accountholders.MapperAccountHolders
 import code.api.util.APIUtil.{getPropsAsBoolValue, getPropsValue}
 import code.api.util.{APIUtil, ApiPropsWithAlias}
 import code.api.Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
@@ -34,6 +35,7 @@ import code.api.v4_0_0.DatabaseInfoJson
 import code.consumer.Consumers
 import code.context.MappedUserAuthContextUpdate
 import code.customer.CustomerX
+import code.entitlement.MappedEntitlement
 import code.migration.MigrationScriptLogProvider
 import code.util.Helper.MdcLoggable
 import com.github.dwickern.macros.NameOf.nameOf
@@ -370,7 +372,7 @@ object Migration extends MdcLoggable {
 
     /**
      * Remove natural-key duplicate rows so Schemifier's CREATE UNIQUE INDEX on
-     * `mapperaccountholder` (user_, bank, account) and `mappedentitlement` (bank, user, role)
+     * `mapperaccountholders` (user_c, bank, account) and `mappedentitlement` (bank, user, role)
      * cannot abort boot on an existing DB that still holds duplicates.
      *
      * Deliberately invoked directly from `Boot` BEFORE `schemifyAll()` and NOT routed through
@@ -381,15 +383,29 @@ object Migration extends MdcLoggable {
      * needs no `MigrationScriptLog` entry. See the call site in `Boot.scala` for the full rationale.
      */
     def deduplicateBeforeUniqueIndexSchemify(): Unit = {
+      // The table and column names come from the models, so they are the names Schemifier uses for
+      // the table and its index. A name written by hand can miss: the account holder table is
+      // mapperaccountholders, and its user column is user_c because user is a reserved word.
       deduplicateNaturalKeyDups(
-        tableName = "mapperaccountholder",
-        idCol     = "id",
-        groupCols = List("user_", "accountbankpermalink", "accountpermalink")
+        tableName = MapperAccountHolders._dbTableNameLC,
+        idCol     = MapperAccountHolders.id.dbColumnName,
+        groupCols = List(
+          MapperAccountHolders.user.dbColumnName,
+          MapperAccountHolders.accountBankPermalink.dbColumnName,
+          MapperAccountHolders.accountPermalink.dbColumnName)
       )
       deduplicateNaturalKeyDups(
-        tableName = "mappedentitlement",
-        idCol     = "id",
-        groupCols = List("mbankid", "muserid", "mrolename")
+        tableName = MappedEntitlement._dbTableNameLC,
+        idCol     = MappedEntitlement.id.dbColumnName,
+        groupCols = List(
+          MappedEntitlement.mBankId.dbColumnName,
+          MappedEntitlement.mUserId.dbColumnName,
+          MappedEntitlement.mRoleName.dbColumnName),
+        // A direct grant is kept before a Group's. Removing a user from a Group, or deleting the
+        // Group, deletes the entitlements recorded against it; a kept Group row would then take
+        // away a Role the user was also granted directly.
+        keepFirst = Some(s"CASE WHEN ${MappedEntitlement.mGroupId.dbColumnName} IS NULL OR " +
+          s"${MappedEntitlement.mGroupId.dbColumnName} = '' THEN 0 ELSE 1 END")
       )
     }
 
@@ -397,7 +413,8 @@ object Migration extends MdcLoggable {
      * Collapse natural-key duplicates in `tableName` down to one surviving row per key group.
      *
      * Survivor policy: KEEP the row with the lowest `idCol` (the oldest insert) per `groupCols`
-     * group, DELETE the rest. The discarded duplicates are NOT byte-identical to the survivor —
+     * group, DELETE the rest. When `keepFirst` is given, rows with a lower value of that SQL
+     * expression are kept first, and the lowest `idCol` decides among them. The discarded duplicates are NOT byte-identical to the survivor —
      * only the natural key matches — so this is lossy by design:
      *  - `mappedentitlement`: each duplicate carries its own `mentitlementid` UUID (the external
      *    handle returned by the API and used by `getEntitlementById`/`deleteEntitlement`), plus
@@ -405,7 +422,7 @@ object Migration extends MdcLoggable {
      *    Removing a duplicate invalidates any stale reference to *that* row's UUID. This is
      *    acceptable: the surviving row encodes the identical (bank, user, role) grant, so
      *    authorization is unaffected — only dead handles to the removed copies break.
-     *  - `mapperaccountholder`: duplicates may differ in `source` (provenance metadata). The
+     *  - `mapperaccountholders`: duplicates may differ in `source` (provenance metadata). The
      *    surviving row encodes the same (user, account) ownership link.
      *
      * Safe to run on every boot and under concurrent multi-node boot: the survivor set is a
@@ -416,9 +433,11 @@ object Migration extends MdcLoggable {
      * derived-table + ROW_NUMBER() form (see inline note) so it is portable across every driver OBP
      * ships, including MySQL/MariaDB, instead of the MySQL-incompatible `NOT IN (SELECT MIN ...)`.
      */
-    private def deduplicateNaturalKeyDups(tableName: String, idCol: String, groupCols: List[String]): Unit = {
+    private def deduplicateNaturalKeyDups(tableName: String, idCol: String, groupCols: List[String],
+                                          keepFirst: Option[String] = None): Unit = {
       if (DbFunction.tableExistsByName(tableName)) {
         val groupBy = groupCols.mkString(", ")
+        val keepOrder = (keepFirst.toList :+ s"$idCol ASC").mkString(", ")
         val hasDups = DB.use(net.liftweb.util.DefaultConnectionIdentifier) { conn =>
           val st = conn.createStatement()
           try {
@@ -427,7 +446,7 @@ object Migration extends MdcLoggable {
           } finally st.close()
         }
         if (hasDups) {
-          logger.warn(s"deduplicateBeforeUniqueIndexSchemify: duplicates found in $tableName – removing extras (keeping the lowest $idCol per [$groupBy])")
+          logger.warn(s"deduplicateBeforeUniqueIndexSchemify: duplicates found in $tableName – removing extras (keeping the first by [$keepOrder] per [$groupBy])")
           // Delete-set shape (target only the few extras), deliberately NOT survivor-set
           // (`... NOT IN (SELECT MIN(id) FROM sameTable ...)`): the survivor-set form has the
           // subquery's FROM name the very table being deleted, which throws MySQL/MariaDB
@@ -436,12 +455,12 @@ object Migration extends MdcLoggable {
           // Wrapping ROW_NUMBER() in a derived table (`(...) tmp`, no AS — Oracle-safe) is the one
           // form portable across every driver OBP ships: the derived table is materialised, which
           // sidesteps 1093, and window functions are supported by all of PostgreSQL, H2 2.x,
-          // MySQL 8+/MariaDB 10.2+, SQL Server and Oracle. `ORDER BY $idCol ASC` + `rn > 1` deletes
-          // all but the lowest id per group — the identical survivor the NOT IN/MIN form kept.
+          // MySQL 8+/MariaDB 10.2+, SQL Server and Oracle. `ORDER BY $keepOrder` + `rn > 1` deletes
+          // all but the first row per group; without `keepFirst` that is the lowest id.
           val deleteSql =
             s"""DELETE FROM $tableName WHERE $idCol IN (
                |  SELECT $idCol FROM (
-               |    SELECT $idCol, ROW_NUMBER() OVER (PARTITION BY $groupBy ORDER BY $idCol ASC) AS rn FROM $tableName
+               |    SELECT $idCol, ROW_NUMBER() OVER (PARTITION BY $groupBy ORDER BY $keepOrder) AS rn FROM $tableName
                |  ) tmp WHERE rn > 1
                |)""".stripMargin
           val deleted = DB.use(net.liftweb.util.DefaultConnectionIdentifier) { conn =>

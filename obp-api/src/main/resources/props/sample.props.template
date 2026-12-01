@@ -980,7 +980,7 @@ super_admin_user_ids=USER_ID1,USER_ID2,
 # Black List of Versions
 # Since December 2025 we are removing older versions of OBP standards by default. Note any endpoints defined in these versions are still
 # available via calling v5.1.0 or v6.0.0. We're doing this so API Explorer (II) loads faster etc.
-#api_disabled_versions=["OBPv1.2.1,OBPv1.3.0,OBPv1.4.0,OBPv2.0.0,OBPv2.1.0,OBPv2.2.0,OBPv3.0.0,OBPv3.1.0,OBPv4.0.0,OBPv5.0.0"]
+#api_disabled_versions=[OBPv1.2.1,OBPv1.3.0,OBPv1.4.0,OBPv2.0.0,OBPv2.1.0,OBPv2.2.0,OBPv3.0.0,OBPv3.1.0,OBPv4.0.0,OBPv5.0.0]
 
 # 2) Present here OR this entry must be empty:
 # Note the default is empty, not the example here.
@@ -1676,6 +1676,9 @@ outboundAdapterCallContext.generalContext
 # --- export one Connector as endpoint,the connector name should be fulfil these rule ------
 ## (1) if: connector=star, the connector should match props value of 'starConnector_supported_types'
 ## (2) else: connector name should be the same as props value of connector, e.g: connector=rest_vMar2019, then the connector should must also be rest_vMar2019
+## For development and testing only. It serves POST /connector/{methodName} for every method of the connector,
+## including the ones that write data or move money, to anyone holding CanGetConnectorEndpoint.
+## Do not set it on a production instance.
 ## example:
 #connector.name.export.as.endpoints=stored_procedure_vDec2019
 # ------------------------------------------------------------------------------------------
