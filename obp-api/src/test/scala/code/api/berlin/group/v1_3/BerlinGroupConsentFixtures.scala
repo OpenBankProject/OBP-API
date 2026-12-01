@@ -132,8 +132,8 @@ trait BerlinGroupConsentFixtures extends BerlinGroupServerSetupV1_3 with Default
    * An unclaimed (PSU-less) consent lodged under testConsumer, built straight through the provider
    * -- the shape POST /consents leaves behind for a client_credentials caller.
    */
-  def createUnclaimedBerlinGroupConsent(iban: Option[String] = None): ConsentTrait = {
-    val postJsonBody = bgConsentPostBody(iban)
+  def createUnclaimedBerlinGroupConsent(iban: Option[String] = None, body: Option[PostConsentJson] = None): ConsentTrait = {
+    val postJsonBody = body.getOrElse(bgConsentPostBody(iban))
     val validUntilDate = BgSpecValidation.getDate(postJsonBody.validUntil)
 
     val createdConsent = Consents.consentProvider.vend.createBerlinGroupConsent(
