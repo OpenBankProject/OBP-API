@@ -46,6 +46,7 @@ import scala.util.Try
  * (bank, user, role) be stored more than once. The current models declare a unique index on those
  * columns, so on the first boot of a current build Schemifier runs CREATE UNIQUE INDEX over the
  * existing rows. Boot removes the duplicate rows before that, keeping the lowest id of each key.
+ * Among duplicate entitlements, a direct grant is kept before a grant from a Group.
  *
  * Each scenario rebuilds the old shape: it drops the unique index and stores duplicate rows. It
  * then runs what Boot runs before and during schemifyAll().
@@ -92,13 +93,15 @@ class DeduplicateBeforeUniqueIndexTest extends ServerSetup with DefaultUsers {
 
   /**
    * Rebuild the old shape of `table`, run Boot's pre-Schemifier steps and Schemifier, and check
-   * that one row per key is left, the one with the lowest id, and that the unique index exists.
+   * that one row per key is left, the one `kept` picks from the duplicates (by default the lowest
+   * id), and that the unique index exists.
    */
   private def upgradeKeepsLowestIdPerKey(
     table: String,
     index: String,
     model: BaseMetaMapper,
-    storeRows: () => (Seq[Long], Seq[Long])
+    storeRows: () => (Seq[Long], Seq[Long]),
+    kept: Seq[Long] => Long = _.min
   ): Unit = {
     var stored: Seq[Long] = Nil
     try {
@@ -114,8 +117,8 @@ class DeduplicateBeforeUniqueIndexTest extends ServerSetup with DefaultUsers {
       Migration.database.prepareSchemaBeforeSchemifier()
       Schemifier.schemify(true, Schemifier.infoF _, model)
 
-      Then("only the duplicate with the higher id is removed")
-      remainingIds(table, stored) shouldBe (duplicates.min +: other).toSet
+      Then("only one of the duplicates is left")
+      remainingIds(table, stored) shouldBe (kept(duplicates) +: other).toSet
 
       And("the unique index exists")
       indexExists(table, index) shouldBe true
@@ -162,6 +165,32 @@ class DeduplicateBeforeUniqueIndexTest extends ServerSetup with DefaultUsers {
         index = "mappedentitlement_mbankid_muserid_mrolename",
         model = MappedEntitlement,
         storeRows = () => (Seq(entitlement(s"Role$run"), entitlement(s"Role$run")), Seq(entitlement(s"Other$run")))
+      )
+    }
+
+    scenario("entitlements: a direct grant is kept before an older grant from a Group", DeduplicateBeforeUniqueIndex) {
+      // Removing the user from the Group deletes the rows recorded against it. Had the Group's row
+      // been kept, the user would lose the Role that was also granted to them directly.
+      val run = APIUtil.generateUUID().take(8)
+      def entitlement(role: String, groupId: String): Long =
+        MappedEntitlement.create
+          .mBankId(s"bank-$run")
+          .mUserId(s"user-$run")
+          .mRoleName(role)
+          .mGroupId(groupId)
+          .saveMe().id.get
+      var direct = 0L
+
+      upgradeKeepsLowestIdPerKey(
+        table = "mappedentitlement",
+        index = "mappedentitlement_mbankid_muserid_mrolename",
+        model = MappedEntitlement,
+        storeRows = () => {
+          val fromGroup = entitlement(s"Role$run", s"group-$run")
+          direct = entitlement(s"Role$run", "")
+          (Seq(fromGroup, direct), Seq(entitlement(s"Other$run", s"group-$run")))
+        },
+        kept = _ => direct
       )
     }
   }
