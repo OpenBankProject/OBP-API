@@ -89,12 +89,14 @@ class BerlinGroupConsentClientTokenTest extends BerlinGroupConsentFixtures {
     super.afterAll()
   }
 
-  private def useTestIdentityProvider(): Unit =
+  // Called at the start of each scenario. PropsReset's afterEach puts the props back afterwards.
+  private def useTestIdentityProvider(): Unit = {
     setPropsValues(
       "oauth2.jwk_set.url" -> s"http://127.0.0.1:${jwks.getAddress.getPort}/certs",
       "consents.allowed" -> "true",
       "consumer_validation_method_for_consent" -> "CONSUMER_KEY_VALUE"
     )
+  }
 
   private def token(issuer: String, clientId: String, person: Option[String] = None,
                     expiresInSeconds: Long = 300, key: RSAKey = signingKey): String = {
