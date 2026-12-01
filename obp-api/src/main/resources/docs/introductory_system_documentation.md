@@ -1207,7 +1207,7 @@ Adapters listen to message queues or remote calls, parse incoming messages accor
 
 When building an adapter, you can use the `connector.name.export.as.endpoints` props setting to expose all of a connector's internal methods as REST endpoints. This is very useful during adapter development because it allows you to call individual connector methods directly (e.g. `getBank`, `getBankAccount`) and inspect their request/response payloads without needing to go through the full API layer.
 
-When this property is set, OBP-API registers endpoints at `/obp/connector/{methodName}` which accept JSON request bodies matching the corresponding OutBound DTO and return JSON responses matching the InBound DTO. This lets you test each connector method in isolation.
+When this property is set, OBP-API serves `POST /connector/{methodName}`. The request body is the OutBound message of that method (for example `OutBoundGetBank` for `getBank`), and the response holds `inboundAdapterCallContext`, `status` and the connector's result under `data`. This lets you test each connector method in isolation.
 
 ```properties
 # Export a connector's methods as REST endpoints for development/testing
@@ -1221,6 +1221,8 @@ connector.name.export.as.endpoints=rabbitmq_vOct2024
 - Otherwise, the value must match the `connector` props value (e.g. if `connector=rest_vMar2019`, set `connector.name.export.as.endpoints=rest_vMar2019`)
 
 **Access control:** Calling these endpoints requires the `CanGetConnectorEndpoint` entitlement.
+
+**Development only:** Every method of the connector can be called this way, including the ones that write data or move money, and the call skips the checks that the API endpoints make. Set `connector.name.export.as.endpoints` only on a development or test instance, never in production.
 
 **Debugging Adapters with Connector Traces:**
 

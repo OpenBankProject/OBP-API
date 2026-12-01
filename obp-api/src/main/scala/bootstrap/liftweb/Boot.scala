@@ -276,7 +276,7 @@ class Boot extends MdcLoggable {
      */
     MapperRules.createForeignKeys_? = (_) => APIUtil.getPropsAsBoolValue("mapper_rules.create_foreign_keys", false)
 
-    // Pre-Schemifier dedup: drop natural-key duplicate rows in mapperaccountholder /
+    // Pre-Schemifier dedup: drop natural-key duplicate rows in mapperaccountholders /
     // mappedentitlement BEFORE schemifyAll() issues their CREATE UNIQUE INDEX (declared in
     // MapperAccountHolders / MappedEntitlement dbIndexes). On a long-lived DB that still holds
     // duplicates the index DDL would otherwise abort boot.
@@ -650,8 +650,9 @@ class Boot extends MdcLoggable {
     code.scheduler.RetentionScheduler.startIfEnabled()
 
 
-    // ConnectorEndpoints (connector.name.export.as.endpoints) registered via Lift statelessDispatch
-    // which is no longer reachable (Lift bridge removed in Phase B). Disabled until migrated to http4s.
+    // connector.name.export.as.endpoints: check the exported connector fits the `connector` prop.
+    // The routes themselves are served by ConnectorEndpoints.routes in Http4sApp.
+    ConnectorEndpoints.validateExportedConnectorName()
   }
 
   def schemifyAll() = {
