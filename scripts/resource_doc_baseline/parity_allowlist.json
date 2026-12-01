@@ -3232,6 +3232,14 @@
       "http4s_digest": "fd8cf080eb4161518ab82177e082ad82f77bfe2c83895f754fceb5f5f6e1968a"
     },
     {
+      "version": "v4_0_0",
+      "endpoint": "createSettlementAccount",
+      "field": "errorResponseBodies",
+      "reason": "Added AccountIdAlreadyExists: an existing settlement account is refused with 409 instead of adding the caller as a holder",
+      "lift_digest": "376be28c944f027869ae02ac30f6240516ede2a37f688cf88cb39c2773f7a499",
+      "http4s_digest": "39c90466b022b6773558b4b43bcf58f6ebd600f59e35679d56373a81ced1c6f0"
+    },
+    {
       "version": "v6_0_0",
       "endpoint": "getBank",
       "field": "description",

@@ -10782,6 +10782,11 @@ object Http4s400 {
             }
             accountId = AccountId(
               createAccountJson.payment_system.toUpperCase + "_SETTLEMENT_ACCOUNT_" + currency.toUpperCase)
+            // only a new settlement account can be created, never an existing one
+            (existingAccount, _) <- Connector.connector.vend.checkBankAccountExists(bankId, accountId, callContext2)
+            _ <- code.util.Helper.booleanToFuture(AccountIdAlreadyExists, failCode = 409, cc = callContext2) {
+              existingAccount.isEmpty
+            }
             (bankAccount, callContext3) <- NewStyle.function.createBankAccount(
               bankId, accountId, "SETTLEMENT", accountLabel, currency, initialBalanceAsNumber,
               postedOrLoggedInUser.name, createAccountJson.branch_id,
@@ -11154,7 +11159,7 @@ object Http4s400 {
         settlementAccountResponseJson,
         List(InvalidJsonFormat, $AuthenticatedUserIsRequired, UserHasMissingRoles,
         $BankNotFound, InvalidAccountInitialBalance, InitialBalanceMustBeZero,
-        InvalidISOCurrencyCode, UnknownError),
+        InvalidISOCurrencyCode, AccountIdAlreadyExists, UnknownError),
         List(apiTagBank),
         Some(List(canCreateSettlementAccountAtOneBank)),
         http4sPartialFunction = Some(createSettlementAccount)
