@@ -49,7 +49,9 @@ class ConnectorEndpointsTest extends ServerSetupWithTestData {
   private val getBanksBody = s"""{$outboundAdapterCallContext}"""
   private def getBankBody(bankId: String) = s"""{$outboundAdapterCallContext, "bankId": {"value": "$bankId"}}"""
 
-  private def exportMappedConnector(): Unit = setPropsValues(ConnectorEndpoints.exportPropName -> "mapped")
+  private def exportMappedConnector(): Unit = {
+    setPropsValues(ConnectorEndpoints.exportPropName -> "mapped")
+  }
 
   private def grantRole(): Unit =
     Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canGetConnectorEndpoint.toString)
