@@ -706,7 +706,8 @@ object JSONFactory500 {
         account_id = account._1.accountId.value,
         label = account._1.label,
         product_code = account._1.accountType,
-        balance = AmountOfMoneyJsonV121(account._1.balance.toString(), account._1.currency),
+        // named, so the currency and the amount cannot change places
+        balance = AmountOfMoneyJsonV121(currency = account._1.currency, amount = account._1.balance.toString()),
         branch_id = account._1.branchId,
         contracts = createContracts(account._2),
         account_routings = account._1.accountRoutings.map(i => AccountRoutingJsonV121(scheme = i.scheme, address = i.address)),
