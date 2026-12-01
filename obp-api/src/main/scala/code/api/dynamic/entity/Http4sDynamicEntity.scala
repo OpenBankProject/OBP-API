@@ -426,13 +426,19 @@ object Http4sDynamicEntity extends MdcLoggable {
    */
   private def refuseUnreadableQueryFields(req: Request[IO], plan: QueryPlan, bankId: Option[String], entityName: String,
                                           userIdOpt: Option[String], viaPublicAccess: Boolean, cc: Option[CallContext]): Future[Box[Unit]] = {
-    val joinedEntityReader = DynamicEntityInfo.fieldReader(bankId, userIdOpt, code.api.util.APIUtil.getConsumerPrimaryKey(cc))
+    val consumerId = code.api.util.APIUtil.getConsumerPrimaryKey(cc)
+    val joinedEntityReader = DynamicEntityInfo.fieldReader(bankId, userIdOpt, consumerId)
+    // a join may only test entities whose records the caller may read
+    val missingRoles = plan.joins.map(_.childEntity).distinct
+      .filterNot(DynamicEntityInfo.mayReadRecords(bankId, _, userIdOpt, consumerId))
+      .map(DynamicEntityInfo.canGetRole(_, bankId).toString)
     val legacyFields = queryParams(req).keys.filter(k => k != PARAM_LOCALE && !k.startsWith("obp_")).map(_.takeWhile(_ != '.'))
     val ownFields = (legacyFields ++ ProjectionReadiness.planFields(plan)).toList.distinct
       .filterNot(f => DynamicEntityInfo.mayReadField(bankId, entityName, f, userIdOpt, viaPublicAccess)).map(f => s"$entityName.$f")
     val joinedFields = plan.joins.flatMap(j => j.predicate.map(_.field).distinct.filterNot(joinedEntityReader(j.childEntity, _)).map(f => s"${j.childEntity}.$f"))
     val unreadable = ownFields ++ joinedFields
-    Helper.booleanToFuture(s"$DynamicEntityFieldNotReadable${unreadable.mkString(", ")}.", 400, cc = cc) { unreadable.isEmpty }
+    Helper.booleanToFuture(s"$UserHasMissingRoles ${missingRoles.mkString(", ")}", 403, cc = cc) { missingRoles.isEmpty }
+      .flatMap(_ => Helper.booleanToFuture(s"$DynamicEntityFieldNotReadable${unreadable.mkString(", ")}.", 400, cc = cc) { unreadable.isEmpty })
   }
 
   // ----- DE_indexing: read-path backend selection (projection vs in-memory) -----

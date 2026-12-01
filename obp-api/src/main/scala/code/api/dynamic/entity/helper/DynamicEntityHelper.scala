@@ -681,7 +681,8 @@ object DynamicEntityHelper {
            |""".stripMargin,
         EmptyBody,
         listExample,
-        myErrorMessages,
+        // an obp_exists join needs the read Role of the entity it names
+        (AuthenticatedUserIsRequired :: UserHasMissingRoles :: myErrorMessages).distinct,
         List(apiTag, apiTagDynamicEntity, apiTagDynamic),
         if(personalRequiresRole) Some(List(dynamicEntityInfo.canGetRole)) else None,
         createdByBankId= dynamicEntityInfo.bankId
