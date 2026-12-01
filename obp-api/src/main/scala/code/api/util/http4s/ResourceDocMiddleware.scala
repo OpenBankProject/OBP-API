@@ -639,6 +639,8 @@ object ResourceDocMiddleware extends MdcLoggable {
               case Right((bank, Some(updatedCC))) => IO.pure(Right(ctx.copy(bank = Some(bank), callContext = updatedCC)))
               case Right((bank, None))             => IO.pure(Right(ctx.copy(bank = Some(bank))))
               case Left(e: APIFailureNewStyle)     => ErrorResponseConverter.createErrorResponse(e.failCode, e.failMsg, ctx.callContext).map(Left(_))
+              // What the lookup said (e.g. "... Current BankId is X", or the connector's own error), when it can be decoded.
+              case Left(e) if ErrorResponseConverter.carriesApiFailure(e) => ErrorResponseConverter.toHttp4sResponse(e, ctx.callContext).map(Left(_))
               case Left(_)                          => ErrorResponseConverter.createErrorResponse(404, BankNotFound + s": $bankId", ctx.callContext).map(Left(_))
             }
         )
@@ -657,6 +659,7 @@ object ResourceDocMiddleware extends MdcLoggable {
               case Right((acc, Some(updatedCC))) => IO.pure(Right(ctx.copy(account = Some(acc), callContext = updatedCC)))
               case Right((acc, None))            => IO.pure(Right(ctx.copy(account = Some(acc))))
               case Left(e: APIFailureNewStyle)   => ErrorResponseConverter.createErrorResponse(e.failCode, e.failMsg, ctx.callContext).map(Left(_))
+              case Left(e) if ErrorResponseConverter.carriesApiFailure(e) => ErrorResponseConverter.toHttp4sResponse(e, ctx.callContext).map(Left(_))
               case Left(_)                        => ErrorResponseConverter.createErrorResponse(404, BankAccountNotFound + s": bankId=$bankId, accountId=$accountId", ctx.callContext).map(Left(_))
             }
         )
@@ -674,6 +677,7 @@ object ResourceDocMiddleware extends MdcLoggable {
             .attempt.flatMap {
               case Right(view) => IO.pure(Right(ctx.copy(view = Some(view))))
               case Left(e: APIFailureNewStyle) => ErrorResponseConverter.createErrorResponse(e.failCode, e.failMsg, ctx.callContext).map(Left(_))
+              case Left(e) if ErrorResponseConverter.carriesApiFailure(e) => ErrorResponseConverter.toHttp4sResponse(e, ctx.callContext).map(Left(_))
               case Left(_) => ErrorResponseConverter.createErrorResponse(403, UserNoPermissionAccessView + s": viewId=$viewId", ctx.callContext).map(Left(_))
             }
         )

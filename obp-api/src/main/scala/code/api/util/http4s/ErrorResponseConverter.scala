@@ -102,7 +102,15 @@ object ErrorResponseConverter {
       None
     }
   }
-  
+
+  /**
+   * True when the exception carries an OBP failure that toHttp4sResponse answers with its own code and
+   * message: the JSON of an APIFailureNewStyle or an "OBP-XXXXX: ..." message, as thrown by
+   * APIUtil.fullBoxOrException.
+   */
+  def carriesApiFailure(error: Throwable): Boolean =
+    tryExtractApiFailureFromExceptionMessage(error).isDefined
+
   /**
    * OBP standard error response format.
    */
