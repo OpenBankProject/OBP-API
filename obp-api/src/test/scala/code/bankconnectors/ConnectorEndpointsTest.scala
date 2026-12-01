@@ -162,6 +162,19 @@ class ConnectorEndpointsTest extends ServerSetupWithTestData {
       response.code should equal(404)
     }
 
+    scenario("serves POST only", ConnectorEndpointsTag) {
+      Given("the mapped connector exported and a user holding the role")
+      exportMappedConnector()
+      grantRole()
+
+      When("the user sends the getBanks body with PUT")
+      val response = makePutRequest((baseRequest / "connector" / "getBanks").PUT <@ user1, getBanksBody)
+
+      Then("the request is not found, and the connector is not called")
+      response.code should equal(404)
+      message(response) should startWith(InvalidUri)
+    }
+
     scenario("refuses a body that is not JSON", ConnectorEndpointsTag) {
       exportMappedConnector()
       grantRole()
