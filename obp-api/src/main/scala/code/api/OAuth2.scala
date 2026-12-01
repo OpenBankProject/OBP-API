@@ -121,6 +121,21 @@ object OAuth2Login extends MdcLoggable {
   }
 
   /**
+    * The Consumer behind the client-credentials token in the Authorization header, or why there is none.
+    * Only the providers that issue access tokens to applications are asked, in the order getUserFuture
+    * asks them. See OAuth2Util.consumerOfClientToken.
+    */
+  def consumerOfClientCredentialsToken(cc: CallContext): Box[Consumer] =
+    if (!APIUtil.getPropsAsBoolValue("allow_oauth2_login", true)) Failure(Oauth2IsNotAllowed)
+    else {
+      val token = getValueOfOAuh2HeaderField(cc)
+      if (OBPOIDC.isIssuer(token)) OBPOIDC.consumerOfClientToken(token, cc)
+      else if (Keycloak.isIssuer(token)) Keycloak.consumerOfClientToken(token, cc)
+      else if (UnknownProvider.isIssuer(token)) UnknownProvider.consumerOfClientToken(token, cc)
+      else Failure(Oauth2IsNotRecognized)
+    }
+
+  /**
     * Surface insecure-but-working OAuth2 configuration at startup. Called from Boot.
     * Public identity providers (Google/Yahoo/Microsoft) issue tokens to any registered
     * application, so accepting their tokens without an audience allowlist means any
@@ -682,6 +697,31 @@ object OAuth2Login extends MdcLoggable {
     def applyAccessTokenRulesFuture(value: String, cc: CallContext): Future[(Box[User], Some[CallContext])] = Future {
       applyAccessTokenRules(value, cc)
     }
+
+    /** The signature and lifetime check this provider's own token path applies to its tokens. */
+    protected def validateClientToken(token: String): Box[Any] = validateAccessToken(token)
+
+    /**
+      * The Consumer of a client-credentials token, for a request on which the TPP proves who it is with
+      * its own token (a Berlin Group consent read). The token is checked as on this provider's token
+      * path -- enabled provider, signature and lifetime, certificate binding, audience -- and its
+      * Consumer is found by azp and iss as there. No user is created or returned: under a consent the
+      * consent alone says who the PSU is.
+      *
+      * A token with a person behind it is refused. Reading through a consent is the TPP's own act, and
+      * a PSU's access token in its hands would be a second way into the same data that the consent
+      * does not bound.
+      */
+    def consumerOfClientToken(token: String, cc: CallContext): Box[Consumer] =
+      for {
+        _ <- validateProviderEnabled
+        _ <- validateClientToken(token)
+        _ <- TokenBinding.verifyTokenBinding(token, cc)
+        _ <- validateAudience(token)
+        _ <- if (Keycloak.isServiceAccountToken(token) || isClientCredentials(token)) Full(())
+             else Failure(ConsentReadTokenIsNotAClients)
+        consumer <- getOrCreateConsumer(token, Empty, Some("OAuth 2.0"))
+      } yield consumer
   }
 
   object Google extends OAuth2Util {
@@ -840,6 +880,8 @@ object OAuth2Login extends MdcLoggable {
       )
     override def urlOfJwkSets: Box[String] = checkUrlOfJwkSets(identityProvider = obpOidcIssuer)
     def isIssuer(jwt: String): Boolean = isIssuer(jwtToken=jwt, identityProvider = obpOidcIssuer)
+    // getUserFuture validates OBP-OIDC tokens as ID tokens; a client's token gets the same check.
+    override protected def validateClientToken(token: String): Box[Any] = validateIdToken(token)
   }
 
 }
