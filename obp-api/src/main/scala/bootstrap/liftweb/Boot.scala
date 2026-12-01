@@ -650,8 +650,9 @@ class Boot extends MdcLoggable {
     code.scheduler.RetentionScheduler.startIfEnabled()
 
 
-    // ConnectorEndpoints (connector.name.export.as.endpoints) registered via Lift statelessDispatch
-    // which is no longer reachable (Lift bridge removed in Phase B). Disabled until migrated to http4s.
+    // connector.name.export.as.endpoints: check the exported connector fits the `connector` prop.
+    // The routes themselves are served by ConnectorEndpoints.routes in Http4sApp.
+    ConnectorEndpoints.validateExportedConnectorName()
   }
 
   def schemifyAll() = {
@@ -1151,6 +1152,7 @@ object ToSchemify extends MdcLoggable {
     MappedCardAttribute,
     BankAttribute,
     code.opencorridorroutes.OnwardRoute,
+    code.opencorridorroutes.OpenCorridorRoutingPolicy,
     RateLimiting,
     MappedCustomerDependant,
     AttributeDefinition,
@@ -1161,6 +1163,7 @@ object ToSchemify extends MdcLoggable {
     BankAccountBalance,
     Group,
     code.group.GroupMembership,
+    code.group.GroupMembershipRequest,
     Tenant,
     code.organisation.Organisation,
     code.organisation.OrganisationMember,

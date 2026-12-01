@@ -236,9 +236,15 @@ object JSONFactory700DynamicEntityAuditChains {
     chains_checked = 2,
     last_sequence = 5,
     last_hash = "9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b",
-    problem_count = 1,
-    problems = List(DynamicEntityAuditChainProblemJsonV700(Some(4), Some("5f0c6a8e-3c1d-4a4f-9a51-2f1f6f0c9b11"),
-      "Entry 2 of the chain of assessment is no longer the one recorded here: the chain was rewound or rewritten.")),
+    problem_count = 2,
+    // The typed schema is built from the first problem, so the first one shows every field. With include_chains=true,
+    // a problem found in an entity's own chain names that chain.
+    problems = List(
+      DynamicEntityAuditChainProblemJsonV700(Some(3), Some("0b6f1d2e-8a4c-4e7b-b1f3-6c2d9e0a5f47"),
+        "This record does not match its latest entry: it was changed without going through OBP-API.", chain_id = Some("5f0c6a8e-3c1d-4a4f-9a51-2f1f6f0c9b11")),
+      DynamicEntityAuditChainProblemJsonV700(Some(4), Some("5f0c6a8e-3c1d-4a4f-9a51-2f1f6f0c9b11"),
+        "Entry 2 of the chain of assessment is no longer the one recorded here: the chain was rewound or rewritten.")
+    ),
     checked_at = exampleDate
   )
 }

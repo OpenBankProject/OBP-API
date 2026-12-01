@@ -2256,30 +2256,13 @@ object Http4s600 {
               400, Some(cc))(!targetUser.isConsentUser)
             group <- Future(code.group.GroupTrait.group.vend.getGroup(postJson.group_id))
               .map(unboxFullOrFail(_, Some(cc), s"$UnknownError Group not found", 404))
-            _ <- groupRoleCheck(group.bankId, user.userId, canAddUserToGroupAtOneBank, canAddUserToGroupAtAllBanks, cc)
+            _ <- Helper.booleanToFuture(code.group.GroupMemberships.missingAddRole(group.bankId), 403, Some(cc))(
+              code.group.GroupMemberships.mayAddUsers(group.bankId, user.userId))
             _ <- Helper.booleanToFuture(s"$UnknownError Group is not enabled", 400, Some(cc))(group.isEnabled)
-            // Recorded even when every Role is skipped below: the Entitlements alone would not show it.
-            _ <- Future(code.group.GroupMemberships.addMembership(group.groupId, userIdStr, Some(user.userId)))
+            // The membership is recorded even when every Role is skipped: the Entitlements alone would not show it.
+            added <- Future(code.group.GroupMemberships.addUser(group, userIdStr, user.userId))
               .map(unboxFullOrFail(_, Some(cc), s"$UnknownError Cannot record the group membership", 400))
-            existingEntitlements <- Future(Entitlement.entitlement.vend.getEntitlementsByUserId(userIdStr))
-            entitlementResults <- Future.sequence(group.listOfRoles.map { roleName =>
-              Future {
-                val alreadyHas = existingEntitlements.toOption.exists(_.exists { ent =>
-                  ent.roleName == roleName && ent.bankId == group.bankId.getOrElse("")
-                })
-                if (!alreadyHas) {
-                  // createdByProcess carries the provenance (was left at "manual", making
-                  // group-born rows read as hand-granted before the duplicate `process`
-                  // column was retired).
-                  Entitlement.entitlement.vend.addEntitlement(
-                    group.bankId.getOrElse(""), userIdStr, roleName, Constant.group_membership,
-                    Some(user.userId), Some(postJson.group_id))
-                  (roleName, true)
-                } else (roleName, false)
-              }
-            })
-            entitlementsAdded = entitlementResults.filter(_._2).map(_._1)
-            entitlementsAlreadyPresent = entitlementResults.filterNot(_._2).map(_._1)
+            (entitlementsAdded, entitlementsAlreadyPresent) = added
           } yield JSONFactory600.AddUserToGroupResponseJsonV600(
             group_id = group.groupId, user_id = userIdStr, bank_id = group.bankId,
             group_name = group.groupName, target_entitlements = group.listOfRoles,
@@ -2297,7 +2280,7 @@ object Http4s600 {
             _ <- NewStyle.function.findByUserId(userIdStr, Some(cc))
             group <- Future(code.group.GroupTrait.group.vend.getGroup(groupId))
               .map(unboxFullOrFail(_, Some(cc), s"$UnknownError Group not found", 404))
-            _ <- groupRoleCheck(group.bankId, user.userId, canRemoveUserFromGroupAtOneBank, canRemoveUserFromGroupAtAllBanks, cc)
+            _ <- groupRoleCheck(group.bankId, user.userId, canRemoveUserFromGroupAtOneBank, cc)
             _ <- Future(code.group.GroupMemberships.removeMembership(groupId, userIdStr))
               .map(unboxFullOrFail(_, Some(cc), s"$UnknownError Cannot remove the group membership", 400))
             entitlements <- Future(Entitlement.entitlement.vend.getEntitlementsByUserId(userIdStr))
@@ -4825,6 +4808,8 @@ object Http4s600 {
       case req @ GET -> `prefixPath` / "users" / userId / "group-entitlements" =>
         EndpointHelpers.withUser(req) { (u, cc) =>
           for {
+            _ <- Helper.booleanToFuture(s"$UserHasMissingRoles$canGetUserGroupMembershipsAtOneBank", 403, Some(cc))(
+              code.group.GroupMemberships.holdsAtSomeSpace(u.userId, canGetUserGroupMembershipsAtOneBank))
             (_, _) <- NewStyle.function.findByUserId(userId, Some(cc))
             entitlements <- Future(code.entitlement.Entitlement.entitlement.vend.getEntitlementsByUserId(userId))
             // group_id alone identifies group-born rows (see removeUserFromGroup).
@@ -4834,13 +4819,9 @@ object Http4s600 {
             _ <- Future.sequence {
               groupIds.flatMap { gid =>
                 code.group.GroupTrait.group.vend.getGroup(gid).toOption.map { g =>
-                  g.bankId match {
-                    case Some(bid) =>
-                      NewStyle.function.hasAtLeastOneEntitlement(bid, u.userId,
-                        canGetUserGroupMembershipsAtOneBank :: canGetUserGroupMembershipsAtAllBanks :: Nil, Some(cc))
-                    case None =>
-                      NewStyle.function.hasEntitlement("", u.userId, canGetUserGroupMembershipsAtAllBanks, Some(cc))
-                  }
+                  Helper.booleanToFuture(
+                    code.group.GroupMemberships.missingRoleAtSpace(g.bankId, canGetUserGroupMembershipsAtOneBank), 403, Some(cc))(
+                    code.group.GroupMemberships.holdsAtSpace(g.bankId, u.userId, canGetUserGroupMembershipsAtOneBank))
                 }
               }
             }
@@ -5063,14 +5044,14 @@ object Http4s600 {
         EndpointHelpers.executeAndRespond(req) { implicit cc =>
           val rawBody = cc.httpBody.getOrElse("")
           for {
-            _ <- code.util.Helper.booleanToFuture(DynamicCodeExecutionDisabled, cc = Some(cc)) { DynamicUtil.dynamicCodeExecutionEnabled }
             validateJson <- NewStyle.function.tryons(InvalidJsonFormat, 400, Some(cc)) {
               com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[ValidateAbacRuleJsonV600]
             }
+            ruleLanguage <- abacRuleLanguageOf(validateJson.rule_language, cc)
             _ <- NewStyle.function.tryons(AbacRuleCodeEmpty, 400, Some(cc)) {
               validateJson.rule_code.trim.nonEmpty
             }
-            box <- code.abacrule.AbacRuleEngine.validateRuleCodeAsync(validateJson.rule_code)
+            box <- code.abacrule.AbacRuleEngine.validateRuleCodeAsync(validateJson.rule_code, ruleLanguage)
           } yield box match {
             case Full(msg) => ValidateAbacRuleSuccessJsonV600(valid = true, message = msg): Any
             case failed =>
@@ -5106,6 +5087,20 @@ object Http4s600 {
         (obpMsg, errorType, cleanError)
       case _ => (AbacRuleValidationFailed, "UnknownError", "Unknown validation error")
     }
+
+    /**
+     * The language of an ABAC rule in a request, Scala when the request leaves it out. Fails with 400 for a language
+     * that does not exist, and for a Scala rule when allow_user_generated_scala_code is not true. CEL rules are allowed
+     * on every instance, because they cannot run loops, call out or change anything.
+     */
+    private def abacRuleLanguageOf(ruleLanguage: Option[String], cc: CallContext): Future[String] =
+      for {
+        language <- Future(code.abacrule.AbacRuleLanguage.fromRequest(ruleLanguage))
+          .map(unboxFullOrFail(_, Some(cc), InvalidAbacRuleLanguage, 400))
+        _ <- Helper.booleanToFuture(DynamicCodeExecutionDisabled, cc = Some(cc)) {
+          language != code.abacrule.AbacRuleLanguage.Scala || DynamicUtil.dynamicCodeExecutionEnabled
+        }
+      } yield language
 
     /** Fails with the same OBP error the validate endpoint reports, followed by the engine's message. */
     private def failOnInvalidAbacRuleCode(validation: Box[String], cc: CallContext): Future[Box[Unit]] = {
@@ -5365,8 +5360,36 @@ object Http4s600 {
         "RETURN TYPE: Rule must return Boolean - true = access granted, false = access denied",
         "AUTO-FETCHING: Objects are automatically fetched based on IDs passed to execute endpoint",
         "COMMON MISTAKE: Writing 'user.user_id' instead of 'userOpt.get.userId' or 'authenticatedUser.userId'"
-      )
+      ),
+      cel = Some(buildAbacCelSchemaJson())
     )
+
+    /** The CEL part of the ABAC schema, built from the same definitions the CEL checker uses (code.abacrule.AbacCel). */
+    private def buildAbacCelSchemaJson(): AbacCelSchemaJsonV600 = {
+      import code.abacrule.AbacCel
+      AbacCelSchemaJsonV600(
+        variables = AbacCel.variables.map(variable =>
+          AbacParameterJsonV600(variable.name, variable.typeName, variable.description, required = variable.alwaysPresent, variable.category)),
+        object_types = AbacCel.objectTypes.map(objectType =>
+          AbacObjectTypeJsonV600(objectType.name, objectType.description,
+            objectType.fields.map(field => AbacObjectPropertyJsonV600(field.name, field.typeName, field.description)))),
+        examples = AbacCel.examples.map { case (ruleName, policy, ruleCode, description) =>
+          AbacRuleExampleJsonV600(rule_name = ruleName, rule_code = ruleCode, description = description,
+            policy = policy, is_active = true, rule_language = code.abacrule.AbacRuleLanguage.Cel)
+        },
+        notes = List(
+          "LANGUAGE: Send \"rule_language\": \"cel\" when creating, updating or validating a CEL rule. A rule without rule_language is a Scala rule.",
+          "ALLOWED EVERYWHERE: CEL rules work even when allow_user_generated_scala_code is false, because CEL cannot run loops, call out or change anything.",
+          "NULL OBJECTS: An object the request does not include (such as account) is null. Check it first: account != null && account.balance < 0",
+          "MISSING FIELDS: A field with no value is left out. Check it first: has(transaction.status) && transaction.status == \"COMPLETED\"",
+          "LISTS: Attributes, auth context and entitlements are lists, empty when there are none. Use exists, all, filter or map: authenticatedUserEntitlements.exists(e, e.roleName == \"CanReadAccountsAtOneBank\")",
+          "AMOUNTS: Amounts and balances are numbers. Compare them with any number, such as transaction.amount > 10000. Avoid adding them up, because that can round.",
+          "DATES: Dates are timestamps. Compare them with timestamp(\"2026-01-01T00:00:00Z\").",
+          "CHECKED WHEN SAVED: A misspelt field, a comparison of text with a number, or a rule that does not give true or false is refused with its line and column.",
+          "ERRORS DENY: An error while the rule runs, such as reading a field of a null object, denies access."
+        )
+      )
+    }
 
     lazy val getAbacRuleSchema: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "management" / "abac-rules-schema" =>
@@ -5854,19 +5877,14 @@ object Http4s600 {
 
 
     // ─── Phase 2: management/groups bucket (6 endpoints) ──────────────────
-    // Doc roles are kept None and the bank-scoped vs system-scoped role check
-    // is done inline (it depends on whether bank_id is supplied in the body or
-    // on the existing group).
+    // Doc roles are kept None and the role check is done inline, because the space the Role is needed at comes from
+    // the body or from the existing Group.
 
-    private def groupRoleCheck(bankId: Option[String], userId: String,
-                                bankRole: code.api.util.ApiRole,
-                                allBanksRole: code.api.util.ApiRole,
-                                cc: CallContext): Future[Any] = bankId match {
-      case Some(b) if b.nonEmpty =>
-        NewStyle.function.hasAtLeastOneEntitlement(b, userId, bankRole :: allBanksRole :: Nil, Some(cc))
-      case _ =>
-        NewStyle.function.hasEntitlement("", userId, allBanksRole, Some(cc))
-    }
+    /** Fails with 403 unless the user holds the Role at the Group's space: its bank, or SYS for a system level Group. */
+    private def groupRoleCheck(bankId: Option[String], userId: String, role: code.api.util.ApiRole,
+                               cc: CallContext): Future[Any] =
+      Helper.booleanToFuture(code.group.GroupMemberships.missingRoleAtSpace(bankId, role), 403, Some(cc))(
+        code.group.GroupMemberships.holdsAtSpace(bankId, userId, role))
 
     private def groupToJsonV600(group: GroupT): GroupJsonV600 =
       GroupJsonV600(
@@ -5888,7 +5906,7 @@ object Http4s600 {
             _ <- Helper.booleanToFuture(s"$InvalidJsonFormat group_name cannot be empty", cc = Some(cc)) {
               postJson.group_name.nonEmpty
             }
-            _ <- groupRoleCheck(postJson.bank_id, user.userId, canCreateGroupAtOneBank, canCreateGroupAtAllBanks, cc)
+            _ <- groupRoleCheck(postJson.bank_id, user.userId, canCreateGroupAtOneBank, cc)
             group <- Future(code.group.GroupTrait.group.vend.createGroup(
               postJson.bank_id.filter(_.nonEmpty), postJson.group_name,
               postJson.group_description, postJson.list_of_roles, postJson.is_enabled
@@ -5905,7 +5923,7 @@ object Http4s600 {
           for {
             group <- Future(code.group.GroupTrait.group.vend.getGroup(groupId))
               .map(x => unboxFullOrFail(x, Some(cc), s"$UnknownError Group not found", 404))
-            _ <- groupRoleCheck(group.bankId, user.userId, canGetGroupsAtOneBank, canGetGroupsAtAllBanks, cc)
+            _ <- groupRoleCheck(group.bankId, user.userId, canGetGroupsAtOneBank, cc)
           } yield groupToJsonV600(group)
         }
     }
@@ -5921,14 +5939,22 @@ object Http4s600 {
             case Some(id) => Some(id)
             case None => None
           }
+          // With no bank_id, the caller sees the Groups of each space where they hold CanGetGroupsAtOneBank.
+          val everySpace = bankIdParam.isEmpty
           for {
-            _ <- groupRoleCheck(bankIdFilter, user.userId, canGetGroupsAtOneBank, canGetGroupsAtAllBanks, cc)
+            _ <- if (everySpace)
+                   Helper.booleanToFuture(s"$UserHasMissingRoles$canGetGroupsAtOneBank", 403, Some(cc))(
+                     code.group.GroupMemberships.holdsAtSomeSpace(user.userId, canGetGroupsAtOneBank))
+                 else groupRoleCheck(bankIdFilter, user.userId, canGetGroupsAtOneBank, cc)
             groups <- (bankIdFilter match {
               case Some(b) => code.group.GroupTrait.group.vend.getGroupsByBankId(Some(b))
-              case None if bankIdParam.isDefined => code.group.GroupTrait.group.vend.getGroupsByBankId(None)
+              case None if !everySpace => code.group.GroupTrait.group.vend.getGroupsByBankId(None)
               case None => code.group.GroupTrait.group.vend.getAllGroups()
             }).map(x => unboxFullOrFail(x, Some(cc), s"$UnknownError Cannot get groups", 400))
-          } yield GroupsJsonV600(groups.map(groupToJsonV600))
+            visible = if (everySpace)
+                        groups.filter(g => code.group.GroupMemberships.holdsAtSpace(g.bankId, user.userId, canGetGroupsAtOneBank))
+                      else groups
+          } yield GroupsJsonV600(visible.map(groupToJsonV600))
         }
     }
 
@@ -5945,7 +5971,7 @@ object Http4s600 {
             }
             existing <- Future(code.group.GroupTrait.group.vend.getGroup(groupId))
               .map(x => unboxFullOrFail(x, Some(cc), s"$UnknownError Group not found", 404))
-            _ <- groupRoleCheck(existing.bankId, user.userId, canUpdateGroupAtOneBank, canUpdateGroupAtAllBanks, cc)
+            _ <- groupRoleCheck(existing.bankId, user.userId, canUpdateGroupAtOneBank, cc)
             updated <- Future(code.group.GroupTrait.group.vend.updateGroup(
               groupId, putJson.group_name, putJson.group_description,
               putJson.list_of_roles, putJson.is_enabled
@@ -5963,7 +5989,7 @@ object Http4s600 {
           for {
             existing <- Future(code.group.GroupTrait.group.vend.getGroup(groupId))
               .map(x => unboxFullOrFail(x, Some(cc), s"$UnknownError Group not found", 404))
-            _ <- groupRoleCheck(existing.bankId, user.userId, canDeleteGroupAtOneBank, canDeleteGroupAtAllBanks, cc)
+            _ <- groupRoleCheck(existing.bankId, user.userId, canDeleteGroupAtOneBank, cc)
             // The Entitlements this Group granted, loaded while the Group still exists, so its members do not keep its Roles after the delete.
             groupEntitlements <- Entitlement.entitlement.vend.getEntitlementsByGroupId(groupId)
               .map(x => unboxFullOrFail(x, Some(cc), s"$UnknownError Cannot get entitlements", 400))
@@ -5978,6 +6004,8 @@ object Http4s600 {
               .map(x => unboxFullOrFail(x, Some(cc), s"$UnknownError Cannot delete group", 400))
             _ <- Future(code.group.GroupMemberships.removeMembershipsOfGroup(groupId))
               .map(x => unboxFullOrFail(x, Some(cc), s"$UnknownError Cannot delete the group's memberships", 400))
+            _ <- Future(code.group.GroupMembershipRequests.deleteOfGroup(groupId))
+              .map(x => unboxFullOrFail(x, Some(cc), s"$UnknownError Cannot delete the group's membership requests", 400))
           } yield ""
         }
     }
@@ -6018,13 +6046,13 @@ object Http4s600 {
           val rawBody = cc.httpBody.getOrElse("")
           val user = cc.user.openOrThrowException(AuthenticatedUserIsRequired)
           for {
-            _ <- Helper.booleanToFuture(DynamicCodeExecutionDisabled, cc = Some(cc)) { DynamicUtil.dynamicCodeExecutionEnabled }
             createJson <- NewStyle.function.tryons(InvalidJsonFormat, 400, Some(cc)) {
               com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[CreateAbacRuleJsonV600]
             }
+            ruleLanguage <- abacRuleLanguageOf(createJson.rule_language, cc)
             _ <- Helper.booleanToFuture("Rule name must not be empty", cc = Some(cc)) { createJson.rule_name.nonEmpty }
             _ <- Helper.booleanToFuture("Rule code must not be empty", cc = Some(cc)) { createJson.rule_code.nonEmpty }
-            validation <- AbacRuleEngine.validateRuleCodeAsync(createJson.rule_code)
+            validation <- AbacRuleEngine.validateRuleCodeAsync(createJson.rule_code, ruleLanguage)
             _ <- failOnInvalidAbacRuleCode(validation, cc)
             // Maker/checker: a managed instance queues the rule for a second user's approval (202)
             intercepted <- Future(MakerChecker.intercept(
@@ -6034,7 +6062,7 @@ object Http4s600 {
             result <- intercepted match {
               case Some(changeRequest) => Future.successful((createDynamicChangeRequestJsonV700(changeRequest), 202))
               case None => Future(MappedAbacRuleProvider.createAbacRule(
-                ruleName = createJson.rule_name, ruleCode = createJson.rule_code,
+                ruleName = createJson.rule_name, ruleCode = createJson.rule_code, ruleLanguage = ruleLanguage,
                 description = createJson.description, policy = createJson.policy,
                 isActive = createJson.is_active, createdBy = user.userId
               )).map(unboxFullOrFail(_, Some(cc), "Could not create ABAC rule", 400)).map(rule => (createAbacRuleJsonV600(rule), 201))
@@ -6082,11 +6110,13 @@ object Http4s600 {
           val rawBody = cc.httpBody.getOrElse("")
           val user = cc.user.openOrThrowException(AuthenticatedUserIsRequired)
           for {
-            _ <- Helper.booleanToFuture(DynamicCodeExecutionDisabled, cc = Some(cc)) { DynamicUtil.dynamicCodeExecutionEnabled }
             updateJson <- NewStyle.function.tryons(InvalidJsonFormat, 400, Some(cc)) {
               com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[UpdateAbacRuleJsonV600]
             }
-            validation <- AbacRuleEngine.validateRuleCodeAsync(updateJson.rule_code)
+            // Without rule_language the rule keeps its current language (Scala when the rule does not exist; that answers 404 below)
+            currentLanguage <- Future(MappedAbacRuleProvider.getAbacRuleById(ruleId).map(_.ruleLanguage).toOption)
+            ruleLanguage <- abacRuleLanguageOf(updateJson.rule_language.orElse(currentLanguage), cc)
+            validation <- AbacRuleEngine.validateRuleCodeAsync(updateJson.rule_code, ruleLanguage)
             _ <- failOnInvalidAbacRuleCode(validation, cc)
             _ <- Future(MappedAbacRuleProvider.getAbacRuleById(ruleId))
               .map(unboxFullOrFail(_, Some(cc), s"ABAC Rule not found with ID: $ruleId", 404))
@@ -6099,7 +6129,7 @@ object Http4s600 {
               case None => for {
                 rule <- Future(MappedAbacRuleProvider.updateAbacRule(
                   ruleId = ruleId, ruleName = updateJson.rule_name,
-                  ruleCode = updateJson.rule_code, description = updateJson.description,
+                  ruleCode = updateJson.rule_code, ruleLanguage = ruleLanguage, description = updateJson.description,
                   policy = updateJson.policy, isActive = updateJson.is_active,
                   updatedBy = user.userId
                 )).map(unboxFullOrFail(_, Some(cc), s"Could not update ABAC rule with ID: $ruleId", 400))
@@ -9821,9 +9851,9 @@ object Http4s600 {
         |
         |Note: target_entitlements = entitlements_created + entitlements_skipped
         |
-        |Requires either:
-        |- CanAddUserToGroupAtAllBanks (for any group)
-        |- CanAddUserToGroupAtOneBank (for groups at specific bank)
+        |Requires CanAddUserToGroupAtOneBank at the Group's bank. For a system level Group, hold it at SYS, the
+        |system space. A Group in SYS grants its system Roles, such as CanGetAnyUser, at the empty bank id, where
+        |system Roles are read.
         |
         |${userAuthenticationMessage(true)}
         |
@@ -9861,12 +9891,9 @@ object Http4s600 {
         |Only removes entitlements with:
         |- group_id matching GROUP_ID
         |
-        |An entitlement for a Role that another Group the user is in (at the same bank) also grants is kept,
-        |and recorded against that Group instead.
+        |If another of the user's Groups at the same bank also grants a Role, the user keeps that entitlement. It is then recorded against the other Group.
         |
-        |Requires either:
-        |- CanRemoveUserFromGroupAtAllBanks (for any group)
-        |- CanRemoveUserFromGroupAtOneBank (for groups at specific bank)
+        |Requires CanRemoveUserFromGroupAtOneBank at the Group's bank. For a system level Group, that is SYS, the system space.
         |
         |${userAuthenticationMessage(true)}
         |
@@ -13079,9 +13106,7 @@ object Http4s600 {
           |The response includes:
           |- list_of_entitlements: entitlements the user currently has from this group membership
           |
-          |Requires either:
-          |- CanGetUserGroupMembershipsAtAllBanks (for any user)
-          |- CanGetUserGroupMembershipsAtOneBank (for users at specific bank)
+          |Requires CanGetUserGroupMembershipsAtOneBank at the bank of each of the user's Groups. For a system level Group, that is SYS, the system space.
           |
           |${userAuthenticationMessage(true)}
           |
@@ -13104,7 +13129,7 @@ object Http4s600 {
             UnknownError
           ),
           apiTagGroup :: apiTagUser :: apiTagEntitlement :: Nil,
-          Some(canGetUserGroupMembershipsAtAllBanks :: canGetUserGroupMembershipsAtOneBank :: Nil),
+          None,
           http4sPartialFunction = Some(getUserGroupMemberships)
         )
         resourceDocs += ResourceDoc(
@@ -13304,8 +13329,10 @@ object Http4s600 {
           "Validate ABAC Rule",
           s"""Validate ABAC rule code syntax and structure without creating or executing the rule.
           |
+          |A rule is written in Scala or in CEL (Common Expression Language). Send `"rule_language": "cel"` to validate a CEL rule. A request without rule_language validates a Scala rule. Scala rules can be validated only when allow_user_generated_scala_code is true. CEL rules can be validated on every instance. See ${Glossary.getGlossaryItemLink("ABAC_CEL_Rules")} for writing rules in CEL.
+          |
           |This endpoint performs the following validations:
-          |- Parse the rule_code as a Scala expression
+          |- Parse the rule_code as a Scala or CEL expression
           |- Validate syntax - check for parsing errors
           |- Validate field references - check if referenced objects/fields exist
           |- Check type consistency - verify the expression returns a Boolean
@@ -13328,7 +13355,8 @@ object Http4s600 {
           |
           |""".stripMargin,
           ValidateAbacRuleJsonV600(
-            rule_code = """AuthenticatedUser.user_id == Account.owner_id"""
+            rule_code = """account != null && authenticatedUserEntitlements.exists(e, e.roleName == "CanReadAccountsAtOneBank") && account.balance < 0""",
+            rule_language = Some("cel")
           ),
           ValidateAbacRuleSuccessJsonV600(
             valid = true,
@@ -13338,6 +13366,9 @@ object Http4s600 {
             AuthenticatedUserIsRequired,
             UserHasMissingRoles,
             InvalidJsonFormat,
+            InvalidAbacRuleLanguage,
+            DynamicCodeExecutionDisabled,
+            AbacRuleCodeEmpty,
             UnknownError
           ),
           apiTagABAC :: Nil,
@@ -13450,6 +13481,8 @@ object Http4s600 {
           |- Object types (User, Bank, Account, etc.) and their properties
           |- Available operators and syntax
           |- Example rules
+          |
+          |The parameters, object types, operators, examples and notes describe Scala rules. The `cel` section describes CEL (Common Expression Language) rules in the same way. It lists the variables a CEL rule can use, the fields of their objects, examples and notes. See ${Glossary.getGlossaryItemLink("ABAC_CEL_Rules")}.
           |
           |This schema information is useful for:
           |- Building rule editors with auto-completion
@@ -14192,9 +14225,9 @@ object Http4s600 {
         "Create Group",
         s"""Create a new group of roles.
         |
-        |Groups can be either:
-        |- System-level (bank_id = null) - requires CanCreateGroupAtAllBanks role
-        |- Bank-level (bank_id provided) - requires CanCreateGroupAtOneBank role
+        |A Group belongs to one space. Give a bank id for a Group at a bank, or SYS for a system level Group. A Group with no bank id is also a system level Group.
+        |
+        |Requires CanCreateGroupAtOneBank at the Group's bank, or at SYS for a system level Group.
         |
         |A group contains a list of role names that can be assigned together.
         |
@@ -14234,9 +14267,7 @@ object Http4s600 {
         "Get Group",
         s"""Get a group by its ID.
         |
-        |Requires either:
-        |- CanGetGroupsAtAllBanks (for any group)
-        |- CanGetGroupsAtOneBank (for groups at specific bank)
+        |Requires CanGetGroupsAtOneBank at the Group's bank. For a system level Group, that is SYS, the system space.
         |
         |${userAuthenticationMessage(true)}
         |
@@ -14268,11 +14299,11 @@ object Http4s600 {
         s"""Get all groups. Optionally filter by bank_id.
         |
         |Query parameters:
-        |- bank_id (optional): Filter groups by bank. Use "null" or omit for system-level groups.
+        |- bank_id (optional): the Groups at this bank. Use SYS for the Groups in the system space, and "null" or an empty value for the Groups with no bank id.
         |
-        |Requires either:
-        |- CanGetGroupsAtAllBanks (for any/all groups)
-        |- CanGetGroupsAtOneBank (for groups at specific bank with bank_id parameter)
+        |With bank_id, this requires CanGetGroupsAtOneBank at that bank. For SYS, "null" or an empty value, it requires it at SYS.
+        |
+        |Without bank_id, you get the Groups of each bank where you hold CanGetGroupsAtOneBank. The Groups with no bank id are included when you hold it at SYS.
         |
         |${userAuthenticationMessage(true)}
         |
@@ -14307,9 +14338,7 @@ object Http4s600 {
         "Update Group",
         s"""Update a group. All fields are optional.
         |
-        |Requires either:
-        |- CanUpdateGroupAtAllBanks (for any group)
-        |- CanUpdateGroupAtOneBank (for groups at specific bank)
+        |Requires CanUpdateGroupAtOneBank at the Group's bank. For a system level Group, that is SYS, the system space.
         |
         |${userAuthenticationMessage(true)}
         |
@@ -14346,9 +14375,7 @@ object Http4s600 {
         "Delete Group",
         s"""Delete a Group.
         |
-        |Requires either:
-        |- CanDeleteGroupAtAllBanks (for any group)
-        |- CanDeleteGroupAtOneBank (for groups at specific bank)
+        |Requires CanDeleteGroupAtOneBank at the Group's bank. For a system level Group, that is SYS, the system space.
         |
         |${userAuthenticationMessage(true)}
         |
@@ -14413,6 +14440,8 @@ object Http4s600 {
         |
         |ABAC rules are Scala functions that return a Boolean value indicating whether access should be granted.
         |
+        |A rule can also be written in CEL (Common Expression Language). Send `"rule_language": "cel"` to create a CEL rule. A request without rule_language creates a Scala rule. Scala rules can be created only when allow_user_generated_scala_code is true. CEL rules can be created on every instance, because CEL cannot run loops, call out or change anything. See ${Glossary.getGlossaryItemLink("ABAC_CEL_Rules")} for writing rules in CEL.
+        |
         |**Documentation:**
         |- ${Glossary.getGlossaryItemLink("ABAC_Simple_Guide")} - Getting started with ABAC rules
         |- ${Glossary.getGlossaryItemLink("ABAC_Parameters_Summary")} - Complete list of all 18 parameters
@@ -14432,30 +14461,39 @@ object Http4s600 {
         |accountOpt.exists(_.balance.toDouble > 1000.0)
         |```
         |
+        |The same rule in CEL:
+        |```
+        |account != null && account.balance > 1000
+        |```
+        |
         |${userAuthenticationMessage(true)}
         |
         |""".stripMargin,
         CreateAbacRuleJsonV600(
           rule_name = "admin_only",
-          rule_code = """user.emailAddress.contains("admin")""",
+          rule_code = """authenticatedUser.emailAddress.contains("admin")""",
           description = "Only allow access to users with admin email",
           policy = "user-access,admin",
-          is_active = true
+          is_active = true,
+          rule_language = Some("cel")
         ),
         AbacRuleJsonV600(
           abac_rule_id = "abc123",
           rule_name = "admin_only",
-          rule_code = """user.emailAddress.contains("admin")""",
+          rule_code = """authenticatedUser.emailAddress.contains("admin")""",
           is_active = true,
           description = "Only allow access to users with admin email",
           policy = "user-access,admin",
           created_by_user_id = "user123",
-          updated_by_user_id = "user123"
+          updated_by_user_id = "user123",
+          rule_language = "cel"
         ),
         List(
           AuthenticatedUserIsRequired,
           UserHasMissingRoles,
           InvalidJsonFormat,
+          InvalidAbacRuleLanguage,
+          DynamicCodeExecutionDisabled,
           UnknownError
         ),
         apiTagABAC :: Nil,
@@ -14599,6 +14637,8 @@ object Http4s600 {
         "Update ABAC Rule",
         s"""Update an existing ABAC rule.
         |
+        |Send `"rule_language": "cel"` or `"rule_language": "scala"` to set the language of the rule's code. A request without rule_language keeps the rule's current language. Scala rules can be updated only when allow_user_generated_scala_code is true. CEL (Common Expression Language) rules can be updated on every instance. See ${Glossary.getGlossaryItemLink("ABAC_CEL_Rules")} for writing rules in CEL.
+        |
         |**Documentation:**
         |- ${Glossary.getGlossaryItemLink("ABAC_Simple_Guide")} - Getting started with ABAC rules
         |- ${Glossary.getGlossaryItemLink("ABAC_Parameters_Summary")} - Complete list of all 18 parameters
@@ -14609,25 +14649,29 @@ object Http4s600 {
         |""".stripMargin,
         UpdateAbacRuleJsonV600(
           rule_name = "admin_only_updated",
-          rule_code = """user.emailAddress.contains("admin") && user.provider == "obp"""",
+          rule_code = """authenticatedUser.emailAddress.contains("admin") && authenticatedUser.provider == "obp"""",
           description = "Only allow access to OBP admin users",
           policy = "user-access,admin,obp",
-          is_active = true
+          is_active = true,
+          rule_language = Some("cel")
         ),
         AbacRuleJsonV600(
           abac_rule_id = "abc123",
           rule_name = "admin_only_updated",
-          rule_code = """user.emailAddress.contains("admin") && user.provider == "obp"""",
+          rule_code = """authenticatedUser.emailAddress.contains("admin") && authenticatedUser.provider == "obp"""",
           is_active = true,
           description = "Only allow access to OBP admin users",
           policy = "user-access,admin,obp",
           created_by_user_id = "user123",
-          updated_by_user_id = "user456"
+          updated_by_user_id = "user456",
+          rule_language = "cel"
         ),
         List(
           AuthenticatedUserIsRequired,
           UserHasMissingRoles,
           InvalidJsonFormat,
+          InvalidAbacRuleLanguage,
+          DynamicCodeExecutionDisabled,
           UnknownError
         ),
         apiTagABAC :: Nil,

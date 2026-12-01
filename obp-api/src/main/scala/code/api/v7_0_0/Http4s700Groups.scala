@@ -85,45 +85,42 @@ object Http4s700Groups {
   private val prefixPath = Root / ApiPathZero.toString / implementedInApiVersion.toString
   val resourceDocs = ArrayBuffer[ResourceDoc]()
 
-  private val addRoles = canAddUserToGroupAtOneBank :: canAddUserToGroupAtAllBanks :: Nil
-  private val removeRoles = canRemoveUserFromGroupAtOneBank :: canRemoveUserFromGroupAtAllBanks :: Nil
-
-  /** The caller may add users to, and remove users from, a Group at `bankId` (None: a system level Group). */
-  private def mayAddAndRemove(bankId: Option[String], userId: String): Boolean = {
-    def holds(roles: List[ApiRole]) = bankId match {
-      case Some(b) => APIUtil.hasAtLeastOneEntitlement(b, userId, roles)
-      case None => APIUtil.hasEntitlement("", userId, roles.last) // the AllBanks Role
-    }
-    APIUtil.isSuperAdmin(userId) || (holds(addRoles) && holds(removeRoles))
-  }
+  /**
+   * The caller may add users to, and remove users from, a Group at `bankId` (None: a system level Group). That needs
+   * CanAddUserToGroupAtOneBank and CanRemoveUserFromGroupAtOneBank at the Group's space, which is SYS for a system
+   * level Group.
+   */
+  private def mayAddAndRemove(bankId: Option[String], userId: String): Boolean =
+    APIUtil.isSuperAdmin(userId) || (GroupMemberships.mayAddUsers(bankId, userId) &&
+      GroupMemberships.holdsAtSpace(bankId, userId, canRemoveUserFromGroupAtOneBank))
 
   private def isDryRun(req: Request[IO]): Boolean =
     req.uri.query.params.get("dry_run").exists(_.equalsIgnoreCase("true"))
 
-  private def missingRolesMessage = UserHasMissingRoles + addRoles.mkString(" or ") + " and " + removeRoles.mkString(" or ")
+  private def missingRolesMessage =
+    s"$UserHasMissingRoles$canAddUserToGroupAtOneBank and $canRemoveUserFromGroupAtOneBank at the Group's bank (SYS for a system level Group)"
 
   private def usernameOf(userId: String): String = UserVend.users.vend.getUserByUserId(userId).map(_.name).getOrElse("")
 
   /**
    * Bring one member's Entitlements in line with the Group's Roles. Changes nothing when `dryRun`.
-   * `alsoHeld`: Roles at the Group's bank id an earlier Group of this dry run would have granted.
+   * `alsoHeld`: the (bank id, Role) pairs an earlier Group of this dry run would have granted.
    */
   private def syncMember(group: GroupTrait, userId: String, grantedBy: String, dryRun: Boolean,
-                         alsoHeld: Set[String] = Set.empty): GroupMemberSyncJsonV700 = {
-    val bankId = group.bankId.getOrElse("")
-    val held = Entitlement.entitlement.vend.getEntitlementsByUserId(userId).toList.flatten.filter(_.bankId == bankId)
-    val heldRoles = held.map(_.roleName).toSet ++ alsoHeld
+                         alsoHeld: Set[(String, String)] = Set.empty): GroupMemberSyncJsonV700 = {
+    val held = Entitlement.entitlement.vend.getEntitlementsByUserId(userId).toList.flatten
+    val heldPairs = held.map(e => (e.bankId, e.roleName)).toSet ++ alsoHeld
 
-    val toCreate = group.listOfRoles.filterNot(heldRoles.contains).distinct
+    val toCreate = group.listOfRoles.distinct.filterNot(role => heldPairs.contains((GroupMemberships.grantBankId(group, role), role)))
     val noLongerGranted = held.filter(e => e.groupId.contains(group.groupId) && !group.listOfRoles.contains(e.roleName))
     val (toMove, toDelete) = noLongerGranted
-      .map(e => (e, GroupMemberships.otherGroupGranting(userId, bankId, e.roleName, group.groupId)))
+      .map(e => (e, GroupMemberships.otherGroupGranting(userId, e.bankId, e.roleName, group.groupId)))
       .partition(_._2.isDefined)
 
     if (!dryRun) {
       GroupMemberships.addMembership(group.groupId, userId, Some(grantedBy))
       toCreate.foreach(role => Entitlement.entitlement.vend.addEntitlement(
-        bankId, userId, role, Constant.group_membership, Some(grantedBy), Some(group.groupId)))
+        GroupMemberships.grantBankId(group, role), userId, role, Constant.group_membership, Some(grantedBy), Some(group.groupId)))
       toMove.foreach { case (e, other) => Entitlement.entitlement.vend.setEntitlementGroupId(e.entitlementId, other.get.groupId) }
       toDelete.foreach { case (e, _) => Entitlement.entitlement.vend.deleteEntitlement(Full(e)) }
     }
@@ -166,11 +163,12 @@ object Http4s700Groups {
        |A Group grants its Roles when a user is added to it, so changing a Group's Roles does not change
        |what its existing members hold. This endpoint does that, for each member:
        |
-       |- a Role of the Group the member does not hold at the Group's bank id is granted (the member gets
-       |  an email for it), recorded against this Group;
-       |- an Entitlement this Group granted, for a Role the Group no longer has, is deleted, unless another
-       |  Group the member is in, at the same bank id, still grants that Role: then it is kept and recorded
-       |  against that Group (no email; the member's Roles do not change).
+       |- a Role of the Group that the member does not hold yet is granted, and recorded against this Group.
+       |  The member gets an email for it. A Group in SYS grants its system Roles at the empty bank id, where
+       |  system Roles are read, and its other Roles at SYS;
+       |- an Entitlement this Group granted, for a Role the Group no longer has, is deleted. If another of
+       |  the member's Groups still grants that Role at that bank id, the Entitlement is kept and recorded
+       |  against it instead. The member's Roles do not change, so they get no email.
        |
        |Entitlements granted by hand, or by other Groups, are not touched. Nobody is added to or removed
        |from the Group.
@@ -179,9 +177,7 @@ object Http4s700Groups {
        |
        |With `dry_run=true` nothing is changed and the response says what would be.
        |
-       |Requires CanAddUserToGroupAtOneBank or CanAddUserToGroupAtAllBanks, and
-       |CanRemoveUserFromGroupAtOneBank or CanRemoveUserFromGroupAtAllBanks (the AllBanks Roles for a
-       |system level Group).
+       |Requires CanAddUserToGroupAtOneBank and CanRemoveUserFromGroupAtOneBank at the Group's bank. For a system level Group, that is SYS.
        |""".stripMargin,
     EmptyBody,
     GroupMembersSyncJsonV700(
@@ -256,11 +252,12 @@ object Http4s700Groups {
        |
        |The same as Sync Group Members (POST /management/groups/GROUP_ID/sync-members), for one member only:
        |
-       |- a Role of the Group the member does not hold at the Group's bank id is granted (the member gets
-       |  an email for it), recorded against this Group;
-       |- an Entitlement this Group granted, for a Role the Group no longer has, is deleted, unless another
-       |  Group the member is in, at the same bank id, still grants that Role: then it is kept and recorded
-       |  against that Group (no email; the member's Roles do not change).
+       |- a Role of the Group that the member does not hold yet is granted, and recorded against this Group.
+       |  The member gets an email for it. A Group in SYS grants its system Roles at the empty bank id, where
+       |  system Roles are read, and its other Roles at SYS;
+       |- an Entitlement this Group granted, for a Role the Group no longer has, is deleted. If another of
+       |  the member's Groups still grants that Role at that bank id, the Entitlement is kept and recorded
+       |  against it instead. The member's Roles do not change, so they get no email.
        |
        |Entitlements granted by hand, or by other Groups, are not touched. The user is not added to or
        |removed from the Group.
@@ -269,9 +266,7 @@ object Http4s700Groups {
        |
        |With `dry_run=true` nothing is changed and the response says what would be.
        |
-       |Requires CanAddUserToGroupAtOneBank or CanAddUserToGroupAtAllBanks, and
-       |CanRemoveUserFromGroupAtOneBank or CanRemoveUserFromGroupAtAllBanks (the AllBanks Roles for a
-       |system level Group).
+       |Requires CanAddUserToGroupAtOneBank and CanRemoveUserFromGroupAtOneBank at the Group's bank. For a system level Group, that is SYS.
        |""".stripMargin,
     EmptyBody,
     GroupMembersSyncJsonV700(
@@ -309,13 +304,12 @@ object Http4s700Groups {
           synced <- Future {
             val fromDeleted = deleted.map { case (id, orphans) => syncDeletedGroup(id, orphans, userId, dryRun) }
             // In a dry run nothing is granted, so a Role an earlier Group would grant is passed on to the later ones.
-            val (fromGroups, _) = groups.foldLeft((List.empty[UserGroupSyncJsonV700], Map.empty[String, Set[String]])) {
+            val (fromGroups, _) = groups.foldLeft((List.empty[UserGroupSyncJsonV700], Set.empty[(String, String)])) {
               case ((done, planned), g) =>
-                val bankId = g.bankId.getOrElse("")
-                val m = syncMember(g, userId, user.userId, dryRun, planned.getOrElse(bankId, Set.empty))
+                val m = syncMember(g, userId, user.userId, dryRun, planned)
                 (done :+ UserGroupSyncJsonV700(g.groupId, g.bankId, group_deleted = false,
                   m.entitlements_created, m.entitlements_deleted, m.entitlements_moved),
-                  planned.updated(bankId, planned.getOrElse(bankId, Set.empty) ++ m.entitlements_created))
+                  planned ++ m.entitlements_created.map(role => (GroupMemberships.grantBankId(g, role), role)))
             }
             fromDeleted ++ fromGroups
           }
@@ -332,27 +326,28 @@ object Http4s700Groups {
     s"""Bring a user's Entitlements in line with every Group they are in, and clear what is left of
        |Groups that have been deleted.
        |
-       |For each enabled Group the user is in (added to it, or holding an Entitlement it granted), at any
-       |bank id, the same as Sync Group Member (POST /management/groups/GROUP_ID/users/USER_ID/sync):
+       |This covers each enabled Group the user is in, at any bank id. A user is in a Group if they were added
+       |to it, or hold an Entitlement it granted. Each Group is synced as Sync Group Member does it
+       |(POST /management/groups/GROUP_ID/users/USER_ID/sync):
        |
-       |- a Role of the Group the user does not hold at the Group's bank id is granted (the user gets an
-       |  email for it), recorded against that Group;
-       |- an Entitlement the Group granted, for a Role the Group no longer has, is deleted, unless another
-       |  Group the user is in, at the same bank id, still grants that Role: then it is kept and recorded
-       |  against that Group.
+       |- a Role of the Group that the user does not hold yet is granted, and recorded against that Group.
+       |  The user gets an email for it. A Group in SYS grants its system Roles at the empty bank id, where
+       |  system Roles are read, and its other Roles at SYS;
+       |- an Entitlement the Group granted, for a Role the Group no longer has, is deleted. If another of
+       |  the user's Groups still grants that Role at that bank id, the Entitlement is kept and recorded
+       |  against it instead.
        |
-       |Deleting a Group leaves the Entitlements it granted in place. Each of the user's Entitlements
-       |recorded against a deleted Group is moved to another Group the user is in that grants the Role at
-       |that bank id, or else deleted. These are listed with `group_deleted: true`.
+       |Deleting a Group leaves the Entitlements it granted in place. This endpoint deals with each of the
+       |user's Entitlements recorded against a deleted Group. If another Group the user is in grants the Role
+       |at that bank id, the Entitlement is moved to it. Otherwise it is deleted. These are listed with
+       |`group_deleted: true`.
        |
        |Disabled Groups are left as they are. Entitlements granted by hand are not touched. The user is not
        |added to or removed from any Group.
        |
        |With `dry_run=true` nothing is changed and the response says what would be.
        |
-       |Requires CanAddUserToGroupAtOneBank or CanAddUserToGroupAtAllBanks, and
-       |CanRemoveUserFromGroupAtOneBank or CanRemoveUserFromGroupAtAllBanks, at the bank id of every Group
-       |involved (the AllBanks Roles for a system level Group). If any is missing, nothing is changed.
+       |Requires CanAddUserToGroupAtOneBank and CanRemoveUserFromGroupAtOneBank at the bank of every Group involved. For a system level Group, that is SYS. If any is missing, nothing is changed.
        |""".stripMargin,
     EmptyBody,
     UserGroupsSyncJsonV700(
