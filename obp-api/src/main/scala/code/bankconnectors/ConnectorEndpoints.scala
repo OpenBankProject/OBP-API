@@ -69,6 +69,10 @@ import scala.util.Try
  * The route exists only while the `connector.name.export.as.endpoints` prop names a connector. The caller
  * must be logged in and hold the `CanGetConnectorEndpoint` role. A request for a method the connector does
  * not have, or a body that lacks a field the method needs, is not answered here and gets the usual 404.
+ * Only POST is served.
+ *
+ * Every method of the connector can be called, including the ones that write data or move money, and the
+ * call skips the checks the API endpoints make. Set the prop only on a development or test instance.
  */
 object ConnectorEndpoints {
 
@@ -102,7 +106,8 @@ object ConnectorEndpoints {
   /** Wired into `Http4sApp.baseServices`. The prop is read on each request, so tests can switch it. */
   lazy val routes: HttpRoutes[IO] = HttpRoutes[IO] { req =>
     req.uri.path.segments.map(_.decoded()).toList match {
-      case "connector" :: methodName :: Nil if exportedConnectorName.isDefined && methodName.nonEmpty =>
+      case "connector" :: methodName :: Nil
+        if req.method == Method.POST && exportedConnectorName.isDefined && methodName.nonEmpty =>
         OptionT(Http4sCallContextBuilder.fromRequest(req, apiVersion = "").flatMap { cc =>
           cc.httpBody.filter(_.trim.nonEmpty) match {
             // No body: the route does not apply, as before.
