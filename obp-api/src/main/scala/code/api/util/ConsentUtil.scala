@@ -293,6 +293,12 @@ object Consent extends MdcLoggable {
     val consumerBox = Consumers.consumers.vend.getConsumerByConsumerId(consent.aud)
     logger.debug(s"code.api.util.Consent.checkConsumerIsActiveAndMatched.getConsumerByConsumerId consumerBox:: consumerBox($consumerBox)")
     consumerBox match {
+      // The caller proved this Consumer with its own client-credentials token (a Berlin Group read with an
+      // Authorization header), and checkConsent has already found it to be the consent's. A second proof by
+      // consumer_validation_method_for_consent would only compare a header the token makes redundant.
+      case Full(consumerFromConsent) if consumerFromConsent.isActive.get == true && callContext.consumerAuthenticatedByToken &&
+        callContext.consumer.exists(_.consumerId.get == consumerFromConsent.consumerId.get) =>
+        Full(true)
       case Full(consumerFromConsent) if consumerFromConsent.isActive.get == true => // Consumer is active
         val validationMethod = APIUtil.getPropsValue(nameOfProperty = "consumer_validation_method_for_consent", defaultValue = "CONSUMER_CERTIFICATE")
         if(validationMethod != "CONSUMER_CERTIFICATE" && Props.mode == Props.RunModes.Production) {

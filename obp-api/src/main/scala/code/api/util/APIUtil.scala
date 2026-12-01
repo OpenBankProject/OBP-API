@@ -2857,6 +2857,18 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
       } else if (BerlinGroupCheck.hasUnwantedConsentIdHeaderForBGEndpoint(url, reqHeaders)) {
         val message = ErrorMessages.InvalidConsentIdUsage
         Future { (fullBoxOrException(Empty ~> APIFailureNewStyle(message, 400, Some(cc.toLight))), Some(cc)) }
+      } else if (url.contains(ConstantsBG.berlinGroupVersion1.urlPrefix) && APIUtil.`hasConsent-ID`(reqHeaders) &&
+        hasAnOAuth2Header(cc.authReqHeaderField)) { // Berlin Group's Consent, read by a TPP that proves itself with its own token
+        // The TPP is the Consumer of its client-credentials token, found by the token's azp and iss, never one
+        // named in a header. The token's own user takes no part: under a consent, the consent says who the PSU
+        // is. A token issued to a person is refused rather than quietly read as the TPP's.
+        OAuth2Login.consumerOfClientCredentialsToken(cc) match {
+          case Full(consumer) =>
+            Consent.applyBerlinGroupRules(APIUtil.`getConsent-ID`(reqHeaders),
+              cc.copy(consumer = Full(consumer), consumerAuthenticatedByToken = true))
+          case failure: Failure => Future((fullBoxOrException(failure ~> APIFailureNewStyle(failure.msg, 401, Some(cc.toLight))), Some(cc)))
+          case _ => Future((fullBoxOrException(Empty ~> APIFailureNewStyle(ErrorMessages.Oauth2IJwtCannotBeVerified, 401, Some(cc.toLight))), Some(cc)))
+        }
       } else if (url.contains(ConstantsBG.berlinGroupVersion1.urlPrefix) && APIUtil.`hasConsent-ID`(reqHeaders)) { // Berlin Group's Consent
         // Choose consumer based on validation method configuration
         val consumerForConsent = if (method == "CONSUMER_KEY_VALUE" && consumerByConsumerKey.isDefined) {
