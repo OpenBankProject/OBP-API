@@ -32,7 +32,6 @@ import code.api.APIFailureNewStyle
 import code.api.util.APIUtil._
 import code.api.util.NewStyle.HttpCode
 import code.api.util.{APIUtil, ApiRole, CallContext, CustomJsonFormats, NewStyle, OBPQueryParam}
-import code.bankconnectors.ConnectorEndpoints.getMethod
 import code.bankconnectors.rest.RestConnector_vMar2019
 import code.util.Helper
 import com.openbankproject.commons.model._
@@ -113,12 +112,13 @@ object ConnectorEndpoints {
                 case None =>
                   ErrorResponseConverter.createErrorResponse(400, s"$InvalidJsonFormat The request body is not valid JSON.", cc).map(Some(_))
                 case Some(json) =>
-                  getMethod(methodName, json) match {
+                  val connector = exportedConnector(exportedConnectorName.openOr("mapped"))
+                  connector.getMethod(methodName, json) match {
                     case None => IO.pure(Option.empty[Response[IO]])
                     case Some(methodSymbol) =>
                       val reqWithCc = req.withAttribute(Http4sRequestAttributes.callContextKey, cc)
                       val io = EndpointHelpers.executeAndRespond(reqWithCc) { callContext =>
-                        callConnectorMethod(methodName, methodSymbol, json, callContext)
+                        callConnectorMethod(connector, methodName, methodSymbol, json, callContext)
                       }
                       (resolveCallerOutsideTheTransaction(cc) *> RequestScopeConnection.withBusinessDBTransaction(io)).map(Some(_))
                   }
@@ -137,20 +137,20 @@ object ConnectorEndpoints {
   private def resolveCallerOutsideTheTransaction(cc: CallContext): IO[Unit] =
     IO.fromFuture(IO(APIUtil.resolveCallerWithoutRateLimiting(cc))).attempt.void
 
-  private def callConnectorMethod(methodName: String, methodSymbol: ru.MethodSymbol, json: JValue, cc: CallContext): Future[Map[String, Any]] = {
-    val outBoundClassName = s"com.openbankproject.commons.dto.OutBound${methodName.capitalize}"
+  private def callConnectorMethod(connector: ExportedConnector, methodName: String, methodSymbol: ru.MethodSymbol, json: JValue, cc: CallContext): Future[Map[String, Any]] = {
+    val className = outBoundClassName(methodName)
     for {
       (Full(user), callContext) <- authenticatedAccess(cc)
       _ <- NewStyle.function.hasEntitlement("", user.userId, ApiRole.canGetConnectorEndpoint, callContext)
-      outBoundType <- NewStyle.function.tryons(s"$InvalidConnectorMethodName There is no $outBoundClassName for the method $methodName.", 400, callContext) {
-        Class.forName(outBoundClassName)
+      outBoundType <- NewStyle.function.tryons(s"$InvalidConnectorMethodName There is no $className for the method $methodName.", 400, callContext) {
+        Class.forName(className)
       }
       outBound <- NewStyle.function.tryons(s"$InvalidJsonFormat The Json body should be the ${outBoundType.getSimpleName}.", 400, callContext) {
-        json.extract[TopicTrait](CustomJsonFormats.nullTolerateFormats, ManifestFactory.classType[TopicTrait](outBoundType))
+        extractOutBound(outBoundType, json)
       }
-      paramValues: Seq[Any] = getParamValues(outBound, methodSymbol, callContext)
+      paramValues: Seq[Any] = connector.getParamValues(outBound, methodSymbol, callContext)
       // A connector that throws reports through the exception it threw, not the reflection wrapper.
-      value = try invokeMethod(methodSymbol, paramValues: _*) catch {
+      value = try connector.invokeMethod(methodSymbol, paramValues: _*) catch {
         case e: InvocationTargetException if e.getCause != null => throw e.getCause
       }
       (boxedData, _) <- toStandardFuture(value)
@@ -214,68 +214,77 @@ object ConnectorEndpoints {
     }
   }
 
-  def getParamValues(outBound: AnyRef, methodSymbol: ru.MethodSymbol, optionCC: Option[CallContext]): Seq[Any] = {
-    Helper.convertToId(outBound) // convert reference to customerId and accountId
-    val paramNameToValue: Map[String, Any] = ReflectUtils.getConstructorArgs(outBound)
-
-    val paramValues: Seq[Any] = allMethods.find(_._3 == methodSymbol)
-      .map(_._4).get
-      .map(it => it match {
-        case "queryParams" => extractOBPQueryParams(outBound)
-        case "callContext" => optionCC
-        case name => paramNameToValue(name)
-      })
-
-      paramValues
-  }
-  private lazy val connector: Connector = {
-    val connectorName = APIUtil.getPropsValue("connector.name.export.as.endpoints", "mapped")
-    Connector.getConnectorInstance(connectorName)
-  }
   private val mirror: ru.Mirror = ru.runtimeMirror(getClass().getClassLoader)
-  private lazy val mirrorObj: ru.InstanceMirror = mirror.reflect(connector)
 
   // it is impossible to get the type of OBPQueryParam*, ru.typeOf[OBPQueryParam*] not work, it is Seq type indeed
   private val paramsType = ru.typeOf[Seq[OBPQueryParam]]
 
-  // (methodName, paramNames, method, allParamNames, fn: paramName => isOption)
-  lazy val allMethods: List[(String, List[String], ru.MethodSymbol, List[String], String => Boolean)] = {
-     val mirror: ru.Mirror = ru.runtimeMirror(this.getClass.getClassLoader)
+  /**
+   * The methods of one connector, found by reflection. Built once per connector name and cached, so the
+   * exported connector follows the prop.
+   */
+  final class ExportedConnector(connector: Connector) {
+    private val mirrorObj: ru.InstanceMirror = mirror.reflect(connector)
 
-     val isCallContextOrQueryParams = (tp: ru.Type) => {
-       tp <:< ru.typeOf[Option[CallContext]] || tp <:< paramsType
-     }
-    mirrorObj.symbol.toType.members
-       .filter(_.isMethod)
-       .map(it => {
-         val allParams = it.asMethod.paramLists.headOption.getOrElse(Nil)
-         val allNames = allParams.map(_.name.toString.trim)
-         // names exclude callContext and queryParams
-         val names = allParams
-           .filterNot(symbol => isCallContextOrQueryParams(symbol.info))
-           .map(_.name.toString.trim)
-         val paramNameToIsOption: Map[String, Boolean] = allParams.map(it => (it.name.toString.trim, it.info <:< ru.typeOf[Option[_]])).toMap
-         val isParamOption: String => Boolean = name => paramNameToIsOption.get(name).filter(true ==).isDefined
-         (it.name.toString, names, it.asMethod, allNames, isParamOption)
-       })
-      .toList
-  }
-
-  def getMethod(methodName: String, json: JValue): Option[ru.MethodSymbol] = {
-    this.allMethods.filter { quadruple =>
-      val (mName, paramNames, _, _, isParamOption) = quadruple
-      mName == methodName && paramNames.forall(paramName => isParamOption(paramName) || (json \ paramName) != JNothing)
+    // (methodName, paramNames, method, allParamNames, fn: paramName => isOption)
+    val allMethods: List[(String, List[String], ru.MethodSymbol, List[String], String => Boolean)] = {
+      val isCallContextOrQueryParams = (tp: ru.Type) => {
+        tp <:< ru.typeOf[Option[CallContext]] || tp <:< paramsType
+      }
+      mirrorObj.symbol.toType.members
+        .filter(_.isMethod)
+        .map(it => {
+          val allParams = it.asMethod.paramLists.headOption.getOrElse(Nil)
+          val allNames = allParams.map(_.name.toString.trim)
+          // names exclude callContext and queryParams
+          val names = allParams
+            .filterNot(symbol => isCallContextOrQueryParams(symbol.info))
+            .map(_.name.toString.trim)
+          val paramNameToIsOption: Map[String, Boolean] = allParams.map(it => (it.name.toString.trim, it.info <:< ru.typeOf[Option[_]])).toMap
+          val isParamOption: String => Boolean = name => paramNameToIsOption.get(name).filter(true ==).isDefined
+          (it.name.toString, names, it.asMethod, allNames, isParamOption)
+        })
+        .toList
     }
-      .sortBy(_._2.size)
-      .lastOption
-      .map(_._3)
+
+    /** The method of that name whose parameters the body supplies; with overloads, the one with the most. */
+    def getMethod(methodName: String, json: JValue): Option[ru.MethodSymbol] = {
+      allMethods.filter { quadruple =>
+        val (mName, paramNames, _, _, isParamOption) = quadruple
+        mName == methodName && paramNames.forall(paramName => isParamOption(paramName) || (json \ paramName) != JNothing)
+      }
+        .sortBy(_._2.size)
+        .lastOption
+        .map(_._3)
+    }
+
+    def getParamValues(outBound: AnyRef, methodSymbol: ru.MethodSymbol, optionCC: Option[CallContext]): Seq[Any] = {
+      Helper.convertToId(outBound) // convert reference to customerId and accountId
+      val paramNameToValue: Map[String, Any] = ReflectUtils.getConstructorArgs(outBound)
+
+      allMethods.find(_._3 == methodSymbol)
+        .map(_._4).get
+        .map {
+          case "queryParams" => extractOBPQueryParams(outBound)
+          case "callContext" => optionCC
+          case name => paramNameToValue(name)
+        }
+    }
+
+    def invokeMethod(method: ru.MethodSymbol, args: Any*): Any =
+      mirrorObj.reflectMethod(method).apply(args: _*)
   }
 
-  def hashMethod(methodName: String, json: JValue): Boolean = getMethod(methodName, json).isDefined
+  private val exportedConnectors = scala.collection.concurrent.TrieMap.empty[String, ExportedConnector]
 
-  def invokeMethod(method: ru.MethodSymbol, args: Any*) = {
-    mirrorObj.reflectMethod(method).apply(args :_*)
-  }
+  def exportedConnector(connectorName: String): ExportedConnector =
+    exportedConnectors.getOrElseUpdate(connectorName, new ExportedConnector(Connector.getConnectorInstance(connectorName)))
+
+  def outBoundClassName(methodName: String): String = s"com.openbankproject.commons.dto.OutBound${methodName.capitalize}"
+
+  /** Reads the body as the OutBound message of the method, the way the endpoint does. */
+  def extractOutBound(outBoundType: Class[_], json: JValue): TopicTrait =
+    json.extract[TopicTrait](CustomJsonFormats.nullTolerateFormats, ManifestFactory.classType[TopicTrait](outBoundType))
 
   @tailrec
   def toStandardFuture(obj: Any): Future[(Box[_], Option[CallContext])] = {
