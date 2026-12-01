@@ -1676,6 +1676,9 @@ outboundAdapterCallContext.generalContext
 # --- export one Connector as endpoint,the connector name should be fulfil these rule ------
 ## (1) if: connector=star, the connector should match props value of 'starConnector_supported_types'
 ## (2) else: connector name should be the same as props value of connector, e.g: connector=rest_vMar2019, then the connector should must also be rest_vMar2019
+## For development and testing only. It serves POST /connector/{methodName} for every method of the connector,
+## including the ones that write data or move money, to anyone holding CanGetConnectorEndpoint.
+## Do not set it on a production instance.
 ## example:
 #connector.name.export.as.endpoints=stored_procedure_vDec2019
 # ------------------------------------------------------------------------------------------

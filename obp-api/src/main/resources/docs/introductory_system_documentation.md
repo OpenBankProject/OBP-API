@@ -1222,6 +1222,8 @@ connector.name.export.as.endpoints=rabbitmq_vOct2024
 
 **Access control:** Calling these endpoints requires the `CanGetConnectorEndpoint` entitlement.
 
+**Development only:** Every method of the connector can be called this way, including the ones that write data or move money, and the call skips the checks that the API endpoints make. Set `connector.name.export.as.endpoints` only on a development or test instance, never in production.
+
 **Debugging Adapters with Connector Traces:**
 
 Connector traces capture the full outbound (request) and inbound (response) messages for every connector call. This is invaluable when building an adapter because you can see exactly what OBP-API sent to your adapter and what it received back, making it easy to diagnose serialization issues, missing fields, or unexpected responses.
