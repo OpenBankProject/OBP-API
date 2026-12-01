@@ -29,7 +29,7 @@ package code.bankconnectors
 
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.canGetConnectorEndpoint
-import code.api.util.ErrorMessages.{AuthenticatedUserIsRequired, InvalidJsonFormat, InvalidUri, NotImplemented, UserHasMissingRoles}
+import code.api.util.ErrorMessages.{AdapterUnknownError, AuthenticatedUserIsRequired, InvalidJsonFormat, InvalidUri, NotImplemented, UserHasMissingRoles}
 import code.entitlement.Entitlement
 import code.setup.{APIResponse, ServerSetupWithTestData}
 import com.openbankproject.commons.model.ErrorMessage
@@ -37,9 +37,13 @@ import org.json4s._
 import com.openbankproject.commons.util.JsonAliases.compactRender
 import org.scalatest.Tag
 
+import scala.util.Try
+
 /**
- * `POST /connector/METHOD_NAME`, served while `connector.name.export.as.endpoints` is set. The tests export
- * the mapped connector, the connector the test server runs on.
+ * `POST /connector/METHOD_NAME`, served while `connector.name.export.as.endpoints` is set. Most tests export
+ * the mapped connector, the connector the test server runs on. The stored procedure tests run without a stored
+ * procedure database: they check that every stored procedure method can be reached through the endpoint, and
+ * that a failing stored procedure call comes back with the adapter's error.
  */
 class ConnectorEndpointsTest extends ServerSetupWithTestData {
 
@@ -51,6 +55,12 @@ class ConnectorEndpointsTest extends ServerSetupWithTestData {
 
   private def exportMappedConnector(): Unit = {
     setPropsValues(ConnectorEndpoints.exportPropName -> "mapped")
+  }
+
+  private val storedProcedureConnectorName = "stored_procedure_vDec2019"
+
+  private def exportStoredProcedureConnector(): Unit = {
+    setPropsValues(ConnectorEndpoints.exportPropName -> storedProcedureConnectorName)
   }
 
   private def grantRole(): Unit =
@@ -158,6 +168,50 @@ class ConnectorEndpointsTest extends ServerSetupWithTestData {
       val response = callAsUser1("getBanks", "this is not json")
       response.code should equal(400)
       message(response) should startWith(InvalidJsonFormat)
+    }
+  }
+
+  feature("POST /connector/METHOD_NAME with the stored procedure connector exported") {
+
+    scenario("returns the adapter's error when the stored procedure call fails", ConnectorEndpointsTag) {
+      Given("the stored procedure connector exported, with no stored procedure database configured")
+      exportStoredProcedureConnector()
+      grantRole()
+
+      When("the user calls getBanks")
+      val response = callAsUser1("getBanks", getBanksBody)
+
+      Then("the connector's OBP-60013 comes back with its details, not a 404")
+      response.code should equal(400)
+      message(response) should startWith(AdapterUnknownError)
+      message(response) should include("stored_procedure_connector")
+    }
+
+    scenario("every stored procedure method can be called with its example OutBound message", ConnectorEndpointsTag) {
+      Given("the message docs of the stored procedure connector")
+      val connector = ConnectorEndpoints.exportedConnector(storedProcedureConnectorName)
+      val allDocs = code.bankconnectors.storedprocedure.StoredProcedureConnector_vDec2019.messageDocs.toList
+      // A few docs show a simplified example class (OutBound...Doc) instead of the message the connector reads.
+      val (docOnlyExamples, docs) = allDocs.partition(_.exampleOutboundMessage.getClass.getSimpleName.endsWith("Doc"))
+      docs should not be empty
+
+      When("each example OutBound message is sent as the body for its method")
+      val problems = docs.flatMap { doc =>
+        val methodName = doc.process.stripPrefix("obp.")
+        val json = Extraction.decompose(doc.exampleOutboundMessage)
+        val outBoundType = doc.exampleOutboundMessage.getClass
+        if (ConnectorEndpoints.outBoundClassName(methodName) != outBoundType.getName)
+          Some(s"$methodName: the example is a ${outBoundType.getName}")
+        else if (connector.getMethod(methodName, json).isEmpty)
+          Some(s"$methodName: no connector method matches the example body")
+        else Try(ConnectorEndpoints.extractOutBound(outBoundType, json)).failed.toOption
+          .map(e => s"$methodName: the example body is not read as ${outBoundType.getSimpleName}: ${e.getMessage}")
+      }
+
+      Then("every one finds its connector method and is read as that method's OutBound message")
+      info(s"${docs.size} stored procedure methods checked; skipped, their example is documentation only: " +
+        docOnlyExamples.map(_.process).mkString(", "))
+      problems shouldBe empty
     }
   }
 }
