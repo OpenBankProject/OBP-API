@@ -187,8 +187,9 @@ class ConnectorEndpointsTest extends ServerSetupWithTestData {
   feature("POST /connector/METHOD_NAME with the stored procedure connector exported") {
 
     scenario("returns the adapter's error when the stored procedure call fails", ConnectorEndpointsTag) {
-      Given("the stored procedure connector exported, with no stored procedure database configured")
+      Given("the stored procedure connector exported, with no stored procedure database configured, and internal errors displayed")
       exportStoredProcedureConnector()
+      setPropsValues("display_internal_errors" -> "true")
       grantRole()
 
       When("the user calls getBanks")
@@ -196,8 +197,24 @@ class ConnectorEndpointsTest extends ServerSetupWithTestData {
 
       Then("the connector's OBP-60013 comes back with its details, not a 404")
       response.code should equal(400)
-      message(response) should startWith(AdapterUnknownError)
+      // With internal errors displayed the whole failure chain is returned, so OBP-60013 is part of it.
+      message(response) should include(AdapterUnknownError)
       message(response) should include("stored_procedure_connector")
+    }
+
+    scenario("returns the adapter's error without the backend's message when internal errors are not displayed", ConnectorEndpointsTag) {
+      Given("the stored procedure connector exported, with no stored procedure database configured")
+      exportStoredProcedureConnector()
+      setPropsValues("display_internal_errors" -> "false")
+      grantRole()
+
+      When("the user calls getBanks")
+      val response = callAsUser1("getBanks", getBanksBody)
+
+      Then("the connector's OBP-60013 comes back without the backend's message")
+      response.code should equal(400)
+      message(response) should startWith(AdapterUnknownError)
+      message(response) should not include ("stored_procedure_connector")
     }
 
     scenario("every stored procedure method can be called with its example OutBound message", ConnectorEndpointsTag) {
