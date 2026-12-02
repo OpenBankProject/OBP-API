@@ -281,13 +281,18 @@ object Http4sBGv13PIS extends MdcLoggable {
     val given = tppRedirectHeaders.flatMap(name =>
       RequestHeadersUtil.find(headers, name).flatMap(_.values.headOption).map(_.trim).filter(_.nonEmpty).map(name -> _))
     if (given.isEmpty) Future.successful(())
-    else for {
+    else (for {
       (payment, _) <- NewStyle.function.getTransactionRequestImpl(paymentId, callContext)
       _ <- Future.sequence(given.map { case (name, value) =>
         NewStyle.function.createOrUpdateTransactionRequestAttribute(BankId(payment.from.bank_id), paymentId, None, name,
           com.openbankproject.commons.model.enums.TransactionRequestAttributeType.STRING, value, callContext)
       })
-    } yield ()
+    } yield ()).recover { case scala.util.control.NonFatal(e) =>
+      // The payment is lodged by now, and the request's transaction keeps it whatever is answered, so
+      // it is answered as lodged. Without the addresses the front end has nowhere to send the PSU
+      // back to; the TPP still learns the outcome from the payment's status.
+      logger.warn(s"recordTppRedirects says: could not keep the TPP redirect addresses of payment ${paymentId.value}: ${e.getMessage}")
+    }
   }
 
   /** The return addresses recordTppRedirects kept, as `_links` the SCA front end can follow. */
@@ -300,15 +305,23 @@ object Http4sBGv13PIS extends MdcLoggable {
 
   /**
    * Binds a payment lodged without a PSU to the PSU who started its authorisation at the ASPSP, and
-   * records what that PSU is charged for it.
+   * records what that PSU is charged for it. One statement changes the row, and only while it is
+   * still unbound (its on-behalf-of user is empty or the TPP's own) or already bound to this PSU: of
+   * two PSUs who passed the access check at the same moment, the second finds it bound and is refused.
    */
-  private def bindPsu(paymentId: TransactionRequestId, psu: User, charge: TransactionRequestCharge): Boolean =
-    TransactionRequests.transactionRequestProvider.vend.getMappedTransactionRequest(paymentId)
-      .map(_.mOnBehalfOfUserId(psu.userId)
-        .mCharge_Summary(charge.summary)
-        .mCharge_Amount(charge.value.amount)
-        .mCharge_Currency(charge.value.currency)
-        .save).openOr(false)
+  private[v1_3] def bindPsu(payment: TransactionRequest, psu: User, charge: TransactionRequestCharge): Boolean = {
+    val row = code.transactionrequests.MappedTransactionRequest
+    val onBehalfOf = row.mOnBehalfOfUserId._dbColumnNameLC
+    tryo {
+      net.liftweb.db.DB.runUpdate(
+        s"UPDATE ${row.dbTableName} SET $onBehalfOf = ?, ${row.mCharge_Summary._dbColumnNameLC} = ?, " +
+          s"${row.mCharge_Amount._dbColumnNameLC} = ?, ${row.mCharge_Currency._dbColumnNameLC} = ? " +
+          s"WHERE ${row.mTransactionRequestId._dbColumnNameLC} = ? " +
+          s"AND ($onBehalfOf IS NULL OR $onBehalfOf = '' OR $onBehalfOf = ? OR $onBehalfOf = ?)",
+        List(psu.userId, charge.summary, charge.value.amount, charge.value.currency,
+          payment.id.value, psu.userId, payment.user_id.getOrElse(""))) == 1
+    }.openOr(false)
+  }
 
   /**
    * Shared business logic for all three initiate-payment variants (payments / periodic-payments /
@@ -488,15 +501,15 @@ object Http4sBGv13PIS extends MdcLoggable {
           }
           // The ASPSP's SCA front end shows the PSU this payment and then sends them back to the TPP,
           // to the address the TPP gave when it lodged the payment.
-          redirects <- if (Consent.isScaFrontEnd(cc.consumer.map(_.consumerId.get)) && lodgingOf(transactionRequest).awaitingPsu)
-            tppRedirectLinks(transactionRequest, callContext)
-          else Future.successful(Nil)
+          forFrontEnd = Consent.isScaFrontEnd(cc.consumer.map(_.consumerId.get)) && lodgingOf(transactionRequest).awaitingPsu
+          redirects <- if (forFrontEnd) tppRedirectLinks(transactionRequest, callContext) else Future.successful(Nil)
         } yield {
           val body = LiftExtraction.decompose(transactionRequestBody)
-          if (redirects.isEmpty) body
+          if (!forFrontEnd) body
           else body merge JObject(
-            JField("transactionStatus", JString(mapTransactionStatus(transactionRequest.status))),
-            JField("_links", JObject(redirects.map { case (link, href) => JField(link, JObject(JField("href", JString(href)))) })))
+            JField("transactionStatus", JString(mapTransactionStatus(transactionRequest.status))) ::
+              (if (redirects.isEmpty) Nil
+               else List(JField("_links", JObject(redirects.map { case (link, href) => JField(link, JObject(JField("href", JString(href)))) })))))
         }
       }
   }
@@ -663,7 +676,7 @@ object Http4sBGv13PIS extends MdcLoggable {
               psu <- authorisingPsu(callContext)
               _ <- payerMayInitiate(psu, payment, callContext)
               charge <- payerChargeWithinLimit(psu, payment, callContext)
-              bound <- Future(bindPsu(payment.id, psu, charge))
+              bound <- Future(bindPsu(payment, psu, charge))
               _ <- Helper.booleanToFuture(s"$UnknownError Could not record the PSU authorising payment $paymentId.", 500, callContext)(bound)
             } yield () else Future.successful(())
             (challenges, _) <- NewStyle.function.createChallengesC2(

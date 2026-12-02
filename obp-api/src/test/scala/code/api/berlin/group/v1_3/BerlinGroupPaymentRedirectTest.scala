@@ -38,7 +38,8 @@ import code.setup.{APIResponse, DefaultUsers}
 import code.token.Tokens
 import code.views.Views
 import com.openbankproject.commons.model.enums.{AccountRoutingScheme, PaymentServiceTypes, TransactionRequestTypes}
-import com.openbankproject.commons.model.{SepaCreditTransfers, User, ViewId}
+import code.transactionrequests.TransactionRequests
+import com.openbankproject.commons.model.{AmountOfMoney, SepaCreditTransfers, TransactionRequestCharge, TransactionRequestId, User, ViewId}
 import net.liftweb.mapper.By
 import net.liftweb.util.Helpers.randomString
 import net.liftweb.util.TimeHelpers.TimeSpan
@@ -105,7 +106,7 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
   private def payment(paymentId: String) = payments / paymentId
 
   /** The TPP lodges a 2001 EUR payment from the first IBAN account to the last, as itself. */
-  private def lodgeAsTpp(): (String, BankAccountRouting, BankAccountRouting, APIResponse) = {
+  private def lodgeAsTpp(withRedirects: Boolean = true): (String, BankAccountRouting, BankAccountRouting, APIResponse) = {
     val from = ibanAccounts.head
     val to = ibanAccounts.last
     val body =
@@ -116,7 +117,7 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
          | "creditorName": "70charname"
          |}""".stripMargin
     val response = makePostRequest(payments.POST <@ (application1), body,
-      List("TPP-Redirect-URI" -> tppRedirectUri, "TPP-Nok-Redirect-URI" -> tppNokRedirectUri))
+      if (withRedirects) List("TPP-Redirect-URI" -> tppRedirectUri, "TPP-Nok-Redirect-URI" -> tppNokRedirectUri) else Nil)
     response.code should equal(201)
     (response.body.extract[InitiatePaymentResponseJson].paymentId, from, to, response)
   }
@@ -203,6 +204,18 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
 
       And("the TPP itself does not get those links: they are its own")
       (makeGetRequest(payment(paymentId).GET <@ (application1)).body \ "_links") should equal(JNothing)
+    }
+
+    scenario("the front end gets the payment's status even when the TPP gave no address to send the PSU back", BerlinGroupV1_3, PaymentRedirect) {
+      declareFrontEnd()
+      val (paymentId, from, _, _) = lodgeAsTpp(withRedirects = false)
+      mayPayFrom(from, resourceUser1)
+
+      val response = makeGetRequest(payment(paymentId).GET <@ (psuAtFrontEnd))
+
+      response.code should equal(200)
+      (response.body \ "transactionStatus").extract[String] should equal(TransactionStatus.RCVD.code)
+      (response.body \ "_links") should equal(JNothing)
     }
 
     scenario("the PSU authorises the payment and it is executed", BerlinGroupV1_3, PaymentRedirect) {
@@ -308,6 +321,19 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
       And("the payment still waits for its PSU")
       val status = makeGetRequest((payment(paymentId) / "status").GET <@ (application1))
       (status.body \ "transactionStatus").extract[String] should equal(TransactionStatus.RCVD.code)
+    }
+
+    scenario("a payment is bound to one PSU only, even when a second one passed the check at the same time", BerlinGroupV1_3, PaymentRedirect) {
+      declareFrontEnd()
+      val (paymentId, _, _, _) = lodgeAsTpp()
+      def stored = TransactionRequests.transactionRequestProvider.vend.getTransactionRequest(TransactionRequestId(paymentId))
+        .openOrThrowException("the lodged payment is stored")
+      val noCharge = TransactionRequestCharge("Total charges for completed transaction", AmountOfMoney("EUR", "0"))
+
+      Http4sBGv13PIS.bindPsu(stored, resourceUser1, noCharge) should be(true)
+      Http4sBGv13PIS.bindPsu(stored, resourceUser2, noCharge) should be(false)
+      Http4sBGv13PIS.bindPsu(stored, resourceUser1, noCharge) should be(true)
+      stored.on_behalf_of_user_id should equal(Some(resourceUser1.userId))
     }
 
     scenario("a consumer that is not declared as the SCA front end gets nothing, PSU or not", BerlinGroupV1_3, PaymentRedirect) {
