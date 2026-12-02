@@ -2845,6 +2845,27 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
     }
     //logger.debug(s"getUserAndSessionContextFuture says consumerByConsumerKey is: $consumerByConsumerKey")
 
+    // The consent in the Consent-Id or Consent-JWT header, checked for the Consumer already in ccWithConsumer.
+    def applyObpOrUkConsentRules(ccWithConsumer: CallContext): Future[(Box[User], Option[CallContext])] = {
+      val consentValue = APIUtil.getConsentJWT(reqHeaders)
+      Consent.getConsentByHeaderValue(consentValue.getOrElse("")) match {
+        // A UK consent normally travels as a consent_id claim inside an OAuth2 access token. It may
+        // also be presented on its own here -- the same shape Berlin Group and OBP-native clients use.
+        // applyUKRules applies every gate checkUKConsent does.
+        case Some(consent) if consent.apiStandard == Consent.ConsentStandardUK =>
+          Consent.applyUKRules(consent, consentValue.getOrElse(""), ccWithConsumer)
+        case Some(consent) => // JWT value obtained via "Consent-Id" request header
+          Consent.applyRules(Some(consent.jsonWebToken), ccWithConsumer)
+        case _ =>
+          JwtUtil.checkIfStringIsJWTValue(consentValue.getOrElse("")).isDefined match {
+            case true => // It's JWT obtained via "Consent-JWT" request header
+              Consent.applyRules(APIUtil.getConsentJWT(reqHeaders), ccWithConsumer)
+            case false => // Unrecognised consent value
+              Future { (Failure(ErrorMessages.ConsentHeaderValueInvalid), None) }
+          }
+      }
+    }
+
     val res =
       if (authHeadersWithEmptyValues.nonEmpty) { // Check Authorization Headers Empty Values
         val message = ErrorMessages.EmptyRequestHeaders + s"Header names: ${authHeadersWithEmptyValues.mkString(", ")}"
@@ -2877,28 +2898,21 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
           consumerByCertificate
         }
         Consent.applyBerlinGroupRules(APIUtil.`getConsent-ID`(reqHeaders), cc.copy(consumer = consumerForConsent))
+      } else if (APIUtil.hasConsentJWT(reqHeaders) && hasAnOAuth2Header(cc.authReqHeaderField)) { // Open Bank Project's or UK Open Banking's Consent, read by a TPP that proves itself with its own token
+        // As for Berlin Group above: the TPP is the Consumer of its client-credentials token, found by the
+        // token's azp and iss, so a client whose Consumer key is not its client id can still present its
+        // consent. The consent says who the PSU is; a token issued to a person is refused.
+        OAuth2Login.consumerOfClientCredentialsToken(cc) match {
+          case Full(consumer) =>
+            applyObpOrUkConsentRules(cc.copy(consumer = Full(consumer), consumerAuthenticatedByToken = true))
+          case failure: Failure => Future((fullBoxOrException(failure ~> APIFailureNewStyle(failure.msg, 401, Some(cc.toLight))), Some(cc)))
+          case _ => Future((fullBoxOrException(Empty ~> APIFailureNewStyle(ErrorMessages.Oauth2IJwtCannotBeVerified, 401, Some(cc.toLight))), Some(cc)))
+        }
       } else if (APIUtil.hasConsentJWT(reqHeaders)) { // Open Bank Project's or UK Open Banking's Consent
-        val consentValue = APIUtil.getConsentJWT(reqHeaders)
         // Note: At this point we are getting the Consumer from the Consumer in the Consent.
         // This may later be cross checked via the value in consumer_validation_method_for_consent.
         // Get the source of truth for Consumer (e.g. CONSUMER_CERTIFICATE) as early as possible.
-        val ccWithConsumer = cc.copy(consumer = consumerByCertificate.orElse(consumerByConsumerKey))
-        Consent.getConsentByHeaderValue(consentValue.getOrElse("")) match {
-          // A UK consent normally travels as a consent_id claim inside an OAuth2 access token. It may
-          // also be presented on its own here, with no Authorization header -- the same shape Berlin
-          // Group and OBP-native clients use. applyUKRules applies every gate checkUKConsent does.
-          case Some(consent) if consent.apiStandard == Consent.ConsentStandardUK =>
-            Consent.applyUKRules(consent, consentValue.getOrElse(""), ccWithConsumer)
-          case Some(consent) => // JWT value obtained via "Consent-Id" request header
-            Consent.applyRules(Some(consent.jsonWebToken), ccWithConsumer)
-          case _ =>
-            JwtUtil.checkIfStringIsJWTValue(consentValue.getOrElse("")).isDefined match {
-              case true => // It's JWT obtained via "Consent-JWT" request header
-                Consent.applyRules(APIUtil.getConsentJWT(reqHeaders), ccWithConsumer)
-              case false => // Unrecognised consent value
-                Future { (Failure(ErrorMessages.ConsentHeaderValueInvalid), None) }
-            }
-        }
+        applyObpOrUkConsentRules(cc.copy(consumer = consumerByCertificate.orElse(consumerByConsumerKey)))
       } else if (hasAnOAuth2Header(cc.authReqHeaderField)) { // OAuth 2
         for {
           (user, callContext) <- OAuth2Login.getUserFuture(cc.copy(consumer = consumerByCertificate))
