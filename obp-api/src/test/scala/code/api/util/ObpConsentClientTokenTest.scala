@@ -197,12 +197,25 @@ class ObpConsentClientTokenTest extends ServerSetup with DefaultUsers {
       read(consentId, Some(token(realm, clientId)), None).isRight shouldBe true
     }
 
-    scenario("a token issued to a person is refused", ObpConsentClientToken) {
+    scenario("a token issued to a person proves no TPP: it is ignored, as before, and Consumer-Key decides", ObpConsentClientToken) {
       useTestIdentityProvider()
+      val clientId = "tpp-" + randomString(10).toLowerCase
+      val tpp = consumerFor(clientId, realm)
+      val consentId = acceptedConsentOf(tpp)
+      val persons = token(realm, clientId, person = Some(resourceUser1Name))
+
+      read(consentId, Some(persons), Some(tpp.key.get)).isRight shouldBe true
+      And("and it does not stand in for a wrong key")
+      read(consentId, Some(persons), Some("not-a-key")).isLeft shouldBe true
+    }
+
+    scenario("a client token does not stand in for the certificate this instance checks a consent's TPP by", ObpConsentClientToken) {
+      useTestIdentityProvider()
+      setPropsValues("consumer_validation_method_for_consent" -> "CONSUMER_CERTIFICATE")
       val clientId = "tpp-" + randomString(10).toLowerCase
       val consentId = acceptedConsentOf(consumerFor(clientId, realm))
 
-      refusal(read(consentId, Some(token(realm, clientId, person = Some(resourceUser1Name))), Some(clientId))) should include("OBP-20263")
+      read(consentId, Some(token(realm, clientId)), None).isLeft shouldBe true
     }
 
     scenario("an expired token is refused", ObpConsentClientToken) {

@@ -296,11 +296,14 @@ object Consent extends MdcLoggable {
     val consumerBox = Consumers.consumers.vend.getConsumerByConsumerId(consent.aud)
     logger.debug(s"code.api.util.Consent.checkConsumerIsActiveAndMatched.getConsumerByConsumerId consumerBox:: consumerBox($consumerBox)")
     consumerBox match {
-      // The caller proved this Consumer with its own client-credentials token (a Berlin Group read with an
-      // Authorization header), and checkConsent has already found it to be the consent's. A second proof by
-      // consumer_validation_method_for_consent would only compare a header the token makes redundant.
+      // The caller proved this Consumer with its own client-credentials token, and checkConsent has already
+      // found it to be the consent's. Where consumer_validation_method_for_consent compares the Consumer-Key
+      // header, the token is the stronger proof and the header is not asked for. A certificate method is
+      // still applied below: a token is no certificate.
       case Full(consumerFromConsent) if consumerFromConsent.isActive.get == true && callContext.consumerAuthenticatedByToken &&
-        callContext.consumer.exists(_.consumerId.get == consumerFromConsent.consumerId.get) =>
+        callContext.consumer.exists(_.consumerId.get == consumerFromConsent.consumerId.get) &&
+        Set("CONSUMER_KEY_VALUE", "NONE").contains(
+          APIUtil.getPropsValue(nameOfProperty = "consumer_validation_method_for_consent", defaultValue = "CONSUMER_CERTIFICATE")) =>
         Full(true)
       case Full(consumerFromConsent) if consumerFromConsent.isActive.get == true => // Consumer is active
         val validationMethod = APIUtil.getPropsValue(nameOfProperty = "consumer_validation_method_for_consent", defaultValue = "CONSUMER_CERTIFICATE")

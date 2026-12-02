@@ -202,12 +202,14 @@ class UKConsentClientTokenTest extends UKOpenBankingV401ServerSetup {
       read(consentId, Some(token(realm, clientId)), None).isRight shouldBe true
     }
 
-    scenario("a token issued to a person is refused", UKConsentClientToken) {
+    scenario("a token issued to a person proves no TPP: it is ignored, as before, and Consumer-Key decides", UKConsentClientToken) {
       useTestIdentityProvider()
-      val clientId = "tpp-" + randomString(10).toLowerCase
-      val consentId = authorisedConsentOf(consumerFor(clientId, realm))
+      val consentId = authorisedConsentOf(testConsumer)
+      val persons = token(realm, testConsumer.key.get, person = Some(resourceUser1Name))
 
-      refusal(read(consentId, Some(token(realm, clientId, person = Some(resourceUser1Name))), Some(clientId))) should include("OBP-20263")
+      read(consentId, Some(persons), Some(testConsumer.key.get)).isRight shouldBe true
+      And("and it does not stand in for a wrong key")
+      read(consentId, Some(persons), Some("not-a-key")).isLeft shouldBe true
     }
 
     scenario("an expired token is refused", UKConsentClientToken) {
