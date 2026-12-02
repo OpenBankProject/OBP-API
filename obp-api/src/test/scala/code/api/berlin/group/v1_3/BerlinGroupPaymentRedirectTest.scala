@@ -61,9 +61,11 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
   private val tppRedirectUri = "https://tpp.example.com/bg-payment-return"
   private val tppNokRedirectUri = "https://tpp.example.com/bg-payment-refused"
 
-  private def declareFrontEnd(): Unit = setPropsValues(
-    "sca_front_end_consumer_ids" -> testConsumer2.consumerId.get,
-    "psu_make_payment_sca_redirect_url" -> "https://portal.example.com/confirm-bg-payment?paymentId=PLACEHOLDER")
+  private def declareFrontEnd(): Unit = {
+    setPropsValues(
+      "sca_front_end_consumer_ids" -> testConsumer2.consumerId.get,
+      "psu_make_payment_sca_redirect_url" -> "https://portal.example.com/confirm-bg-payment?paymentId=PLACEHOLDER")
+  }
 
   // The PSU signed in at the SCA front end: resourceUser1's own token, issued to the front end's consumer.
   private lazy val psuAtFrontEnd = tokenOf(testConsumer2, resourceUser1.id.get, consumer2)
