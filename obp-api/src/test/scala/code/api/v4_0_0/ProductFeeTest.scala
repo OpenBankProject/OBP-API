@@ -259,6 +259,24 @@ class ProductFeeTest extends V400ServerSetup {
 
     }
 
+    scenario("We will call Get Product Fees without a user", ApiEndpoint3, VersionOfApi) {
+      Entitlement.entitlement.vend.addEntitlement(testBankId, resourceUser1.userId, CanCreateProduct.toString)
+      val product: ProductJsonV400 = createProduct(code = "ANONYMOUS_FEES_CODE", json = parentPutProductJsonV400)
+      When("We get the fees with no login")
+      val request = (v4_0_0_Request / "banks" / testBankId / "products" / product.product_code / "fees").GET
+      val response = makeGetRequest(request)
+      // anyone may read fees when products are public, else a login is needed
+      if (code.api.util.APIUtil.getProductsIsPublic) {
+        Then("We should get a 200")
+        response.code should equal(200)
+        response.body.extract[ProductFeesResponseJsonV400].product_fees shouldBe empty
+      } else {
+        Then("We should get a 401")
+        response.code should equal(401)
+        response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      }
+    }
+
     scenario("We will call the Update endpoint with a fee of another bank or another product", ApiEndpoint4, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement(testBankId, resourceUser1.userId, CanCreateProduct.toString)
       Entitlement.entitlement.vend.addEntitlement(testBankId, resourceUser1.userId, CanUpdateProductFee.toString)

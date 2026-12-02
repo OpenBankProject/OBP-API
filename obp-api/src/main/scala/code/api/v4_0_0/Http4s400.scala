@@ -6771,8 +6771,8 @@ object Http4s400 {
         |""",
         EmptyBody,
         productFeesResponseJsonV400,
-        // the description says login is required when apiOptions.getProductsIsPublic=false; AuthenticatedUserIsRequired is then returned to anonymous callers
-        List(AuthenticatedUserIsRequired, $BankNotFound, UnknownError),
+        // login is needed only when products are not public
+        (if (getProductsIsPublic) Nil else List(AuthenticatedUserIsRequired)) ::: List($BankNotFound, UnknownError),
         List(apiTagProduct),
         None,
         http4sPartialFunction = Some(getProductFees)
