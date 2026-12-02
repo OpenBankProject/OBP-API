@@ -890,6 +890,7 @@ object ErrorMessages {
   val GroupMembershipRequestNotFound = "OBP-30288: Group Membership Request not found. Please specify a valid value for GROUP_MEMBERSHIP_REQUEST_ID."
   val GroupMembershipRequestNotInitiated = "OBP-30289: The Group Membership Request has already been answered. Only a request with the status INITIATED can be approved, rejected or withdrawn."
   val GroupMembershipRequestCommentRequired = "OBP-30290: Say why the Group Membership Request is rejected: comment is required."
+  val CardNotUsable = "OBP-30291: The Card cannot be used to pay. It is not enabled, or it is cancelled, or it is on the hot list."
 
   val TaxResidenceNotFound = "OBP-30300: Tax Residence not found by TAX_RESIDENCE_ID. "
   val CustomerAddressNotFound = "OBP-30310: Customer's Address not found by CUSTOMER_ADDRESS_ID. "

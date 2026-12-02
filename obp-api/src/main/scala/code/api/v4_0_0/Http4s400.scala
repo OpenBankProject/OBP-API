@@ -3607,6 +3607,7 @@ object Http4s400 {
         AccountNotFound,
         $BankAccountNotFound,
         InsufficientAuthorisationToCreateTransactionRequest,
+        CardNotUsable,
         CounterpartyNotFoundByCounterpartyId,
         InvalidTransactionRequestType,
         InvalidJsonFormat,
