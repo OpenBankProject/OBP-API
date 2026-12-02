@@ -133,10 +133,14 @@ object LocalMappedConnectorInternal extends MdcLoggable {
       // A TPP acting as itself (a client-credentials token, no PSU in the session) lodges the payment
       // for a PSU who is not known yet: under Berlin Group's Redirect approach the PSU signs in at
       // the ASPSP and authorises it there. Nothing in this call can stand in for that PSU, so the
-      // checks that depend on who pays (the payment initiation view, the payment limit, the
-      // challenge threshold) are left to the authorisation, and the payment is only recorded as
-      // received. It is never executed here.
+      // checks that depend on who pays (the payment initiation view, the payment limit, the charge)
+      // are made when the PSU authorises it, and the payment is only recorded as received. It is
+      // never executed here, and always needs the PSU's strong customer authentication.
       awaitingPsu = Consent.isConsumersOwnUser(user, callContext.flatMap(_.consumer.toOption))
+      // Only a single payment is authorised this way: a standing order or a bulk payment needs the PSU at initiation.
+      _ <- Helper.booleanToFuture(PaymentServiceNeedsPsu, 400, callContext) {
+        !awaitingPsu || paymentServiceType == PaymentServiceTypes.payments
+      }
       (transactionRequest, callContext) <-
         if (awaitingPsu)
           lodgeBerlinGroupPaymentAwaitingPsu(fromAccount, toAccount, paymentServiceType, transactionRequestType,
@@ -193,6 +197,70 @@ object LocalMappedConnectorInternal extends MdcLoggable {
   }
 
   /**
+   * Refuses a Berlin Group payment of `instructedAmount` from `fromAccount` that is over the payment
+   * limit `payer` has there through the payment initiation view. Checked when the PSU initiates a
+   * payment, and for a payment a TPP lodged without a PSU, when the PSU authorises it.
+   */
+  def checkBerlinGroupPaymentLimit(
+    payer: User,
+    fromAccount: BankAccount,
+    transactionRequestType: String,
+    instructedAmount: AmountOfMoneyJsonV121,
+    callContext: Option[CallContext]
+  ): Future[Unit] =
+    for {
+      (paymentLimit, callContext) <- Connector.connector.vend.getPaymentLimit(
+        fromAccount.bankId.value,
+        fromAccount.accountId.value,
+        SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_VIEW_ID,
+        transactionRequestType,
+        instructedAmount.currency,
+        payer.userId,
+        payer.name,
+        callContext
+      ) map { i =>
+        (unboxFullOrFail(i._1, callContext, s"$InvalidConnectorResponseForGetPaymentLimit ", 400), i._2)
+      }
+      paymentLimitAmount <- NewStyle.function.tryons(s"$InvalidConnectorResponseForGetPaymentLimit. payment limit amount ${paymentLimit.amount} not convertible to number", 400, callContext) {
+        BigDecimal(paymentLimit.amount)
+      }
+      _ <- Helper.booleanToFuture(s"$InvalidJsonValue the payment amount is over the payment limit($paymentLimit)", 400, callContext) {
+        BigDecimal(instructedAmount.amount) <= paymentLimitAmount
+      }
+    } yield ()
+
+  /** The charge `payer` pays for a Berlin Group payment of `instructedAmount` from `fromAccount` to `toAccount`. */
+  def berlinGroupPaymentCharge(
+    payer: User,
+    fromAccount: BankAccount,
+    toAccount: BankAccount,
+    transactionRequestType: String,
+    instructedAmount: AmountOfMoneyJsonV121,
+    callContext: Option[CallContext]
+  ): Future[TransactionRequestCharge] =
+    for {
+      (chargeLevel, callContext) <- Connector.connector.vend.getChargeLevelC2(
+        BankId(fromAccount.bankId.value),
+        AccountId(fromAccount.accountId.value),
+        ViewId(SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_VIEW_ID),
+        payer.userId,
+        payer.name,
+        transactionRequestType,
+        instructedAmount.currency,
+        instructedAmount.amount,
+        toAccount.accountRoutings,
+        Nil,
+        callContext
+      ) map { i =>
+        (unboxFullOrFail(i._1, callContext, s"$InvalidConnectorResponseForGetChargeLevel ", 400), i._2)
+      }
+      chargeLevelAmount <- NewStyle.function.tryons(s"$InvalidNumber chargeLevel.amount: ${chargeLevel.amount} can not be transferred to decimal !", 400, callContext) {
+        BigDecimal(chargeLevel.amount)
+      }
+      (chargeValue, _) <- NewStyle.function.getChargeValue(chargeLevelAmount, BigDecimal(instructedAmount.amount), callContext)
+    } yield TransactionRequestCharge("Total charges for completed transaction", AmountOfMoney(instructedAmount.currency, chargeValue))
+
+  /**
    * Creates a Berlin Group payment initiated by the PSU who pays it, and executes it at once when it
    * is under the challenge threshold.
    */
@@ -217,29 +285,11 @@ object LocalMappedConnectorInternal extends MdcLoggable {
         allowed_actions.exists(_ ==CAN_ADD_TRANSACTION_REQUEST_TO_ANY_ACCOUNT)
       }
 
-      (paymentLimit, callContext) <- Connector.connector.vend.getPaymentLimit(
-        fromAccount.bankId.value,
-        fromAccount.accountId.value,
-        viewId.value,
-        transactionRequestType.toString,
-        transactionRequestBody.instructedAmount.currency,
-        user.userId,
-        user.name,
-        callContext
-      ) map { i =>
-        (unboxFullOrFail(i._1, callContext, s"$InvalidConnectorResponseForGetPaymentLimit ", 400), i._2)
-      }
-
-      paymentLimitAmount <- NewStyle.function.tryons(s"$InvalidConnectorResponseForGetPaymentLimit. payment limit amount ${paymentLimit.amount} not convertible to number", 400, callContext) {
-        BigDecimal(paymentLimit.amount)
-      }
+      _ <- checkBerlinGroupPaymentLimit(user, fromAccount, transactionRequestType.toString,
+        transactionRequestBody.instructedAmount, callContext)
 
       //We already checked the value in API level.
       transactionAmount = BigDecimal(transactionRequestBody.instructedAmount.amount)
-
-      _ <- Helper.booleanToFuture(s"$InvalidJsonValue the payment amount is over the payment limit($paymentLimit)", 400, callContext) {
-        transactionAmount <= paymentLimitAmount
-      }
 
       // Prevent default value for transaction request type (at least).
       _ <- Helper.booleanToFuture(s"$InvalidTransactionRequestCurrency From Account Currency is ${fromAccount.currency}, but Requested instructedAmount.currency is: ${transactionRequestBody.instructedAmount.currency}", cc = callContext) {
@@ -268,29 +318,8 @@ object LocalMappedConnectorInternal extends MdcLoggable {
         TransactionRequestType(transactionRequestType.toString),
         callContext
       )
-      (chargeLevel, callContext) <- Connector.connector.vend.getChargeLevelC2(
-        BankId(fromAccount.bankId.value),
-        AccountId(fromAccount.accountId.value),
-        viewId,
-        user.userId,
-        user.name,
-        transactionRequestType.toString,
-        transactionRequestBody.instructedAmount.currency,
-        transactionRequestBody.instructedAmount.amount,
-        toAccount.accountRoutings,
-        Nil,
-        callContext
-      ) map { i =>
-        (unboxFullOrFail(i._1, callContext, s"$InvalidConnectorResponseForGetChargeLevel ", 400), i._2)
-      }
-
-      chargeLevelAmount <- NewStyle.function.tryons(s"$InvalidNumber chargeLevel.amount: ${chargeLevel.amount} can not be transferred to decimal !", 400, callContext) {
-        BigDecimal(chargeLevel.amount)
-      }
-
-      (chargeValue, callContext) <- NewStyle.function.getChargeValue(chargeLevelAmount, transactionAmount, callContext)
-      
-      charge = TransactionRequestCharge("Total charges for completed transaction", AmountOfMoney(transactionRequestBody.instructedAmount.currency, chargeValue))
+      charge <- berlinGroupPaymentCharge(user, fromAccount, toAccount, transactionRequestType.toString,
+        transactionRequestBody.instructedAmount, callContext)
 
       // Always create a new Transaction Request
       transactionRequest <- Future {

@@ -156,6 +156,31 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
       response.code should equal(403)
       tppMessage(response) should startWith(PaymentNeedsPsuAuthorisation)
     }
+
+    scenario("a periodic payment cannot be lodged without a PSU", BerlinGroupV1_3, PaymentRedirect) {
+      declareFrontEnd()
+      val from = ibanAccounts.head
+      val to = ibanAccounts.last
+      val body =
+        s"""{
+           | "debtorAccount": { "iban": "${from.accountRouting.address}" },
+           | "instructedAmount": { "currency": "EUR", "amount": "12" },
+           | "creditorAccount": { "iban": "${to.accountRouting.address}" },
+           | "creditorName": "70charname",
+           | "startDate": "2030-03-01",
+           | "executionRule": "preceding",
+           | "frequency": "Monthly",
+           | "dayOfExecution": "01"
+           |}""".stripMargin
+      val periodicPayments = V1_3_BG / PaymentServiceTypes.periodic_payments.toString.replace("_", "-") /
+        TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString
+
+      val response = makePostRequest(periodicPayments.POST <@ (application1), body,
+        List("TPP-Redirect-URI" -> tppRedirectUri))
+
+      response.code should equal(400)
+      tppMessage(response) should startWith(PaymentServiceNeedsPsu)
+    }
   }
 
   feature("Berlin Group payment authorisation by the PSU at the ASPSP's SCA front end") {
@@ -163,6 +188,7 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
     scenario("the front end shows the PSU the payment and where to send them back", BerlinGroupV1_3, PaymentRedirect) {
       declareFrontEnd()
       val (paymentId, from, to, _) = lodgeAsTpp()
+      mayPayFrom(from, resourceUser1)
 
       val response = makeGetRequest(payment(paymentId).GET <@ (psuAtFrontEnd))
 
@@ -233,6 +259,55 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
         response.code should equal(403)
         tppMessage(response) should startWith(PaymentNotInitiatedByCaller)
       }
+    }
+
+    scenario("a payment over the PSU's payment limit is refused before a code is sent, and again before it is executed", BerlinGroupV1_3, PaymentRedirect) {
+      declareFrontEnd()
+      val (paymentId, from, _, _) = lodgeAsTpp()
+      mayPayFrom(from, resourceUser1)
+      val fromBefore = balanceOf(from)
+
+      Given("the PSU may pay at most 2000, and the payment is 2001")
+      setPropsValues("transactionRequests_payment_limit" -> "2000")
+      val refused = startAuthorisation(paymentId, psuAtFrontEnd)
+      refused.code should equal(400)
+      tppMessage(refused) should include("over the payment limit")
+
+      When("the limit is raised, the authorisation starts, and the limit is lowered again before the code is answered")
+      setPropsValues("transactionRequests_payment_limit" -> "100000")
+      val started = startAuthorisation(paymentId, psuAtFrontEnd)
+      started.code should equal(201)
+      val authorisationId = started.body.extract[StartPaymentAuthorisationJson].authorisationId
+      setPropsValues("transactionRequests_payment_limit" -> "2000")
+      val answered = makePutRequest((payment(paymentId) / "authorisations" / authorisationId).PUT <@ (psuAtFrontEnd),
+        """{"scaAuthenticationData":"123"}""")
+
+      Then("nothing is executed")
+      answered.code should equal(400)
+      tppMessage(answered) should include("over the payment limit")
+      balanceOf(from) should equal(fromBefore)
+      val status = makeGetRequest((payment(paymentId) / "status").GET <@ (application1))
+      (status.body \ "transactionStatus").extract[String] should equal(TransactionStatus.RCVD.code)
+    }
+
+    scenario("a PSU at the front end who may not pay from the account can neither read nor cancel the payment", BerlinGroupV1_3, PaymentRedirect) {
+      declareFrontEnd()
+      val (paymentId, from, _, _) = lodgeAsTpp()
+      mayPayFrom(from, resourceUser1)
+
+      List(
+        makeGetRequest(payment(paymentId).GET <@ (otherPsuAtFrontEnd)),
+        makeGetRequest((payment(paymentId) / "status").GET <@ (otherPsuAtFrontEnd)),
+        makeGetRequest((payment(paymentId) / "authorisations").GET <@ (otherPsuAtFrontEnd)),
+        makeDeleteRequest(payment(paymentId) <@ (otherPsuAtFrontEnd))
+      ).foreach { response =>
+        response.code should equal(403)
+        tppMessage(response) should startWith(PaymentNotInitiatedByCaller)
+      }
+
+      And("the payment still waits for its PSU")
+      val status = makeGetRequest((payment(paymentId) / "status").GET <@ (application1))
+      (status.body \ "transactionStatus").extract[String] should equal(TransactionStatus.RCVD.code)
     }
 
     scenario("a consumer that is not declared as the SCA front end gets nothing, PSU or not", BerlinGroupV1_3, PaymentRedirect) {

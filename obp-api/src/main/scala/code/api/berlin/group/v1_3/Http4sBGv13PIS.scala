@@ -130,12 +130,18 @@ object Http4sBGv13PIS extends MdcLoggable {
       initiators = Set(transactionRequest.user_id, transactionRequest.on_behalf_of_user_id).flatten.filter(_.nonEmpty)
       callers = callContext.toSet[CallContext].flatMap(cc => cc.user.toOption.map(_.userId) ++ Consent.actingPsu(cc).map(_.userId))
       callingConsumer = callContext.flatMap(_.consumer.map(_.consumerId.get))
+      callerPsu = callContext.flatMap(Consent.genuinePsu)
+      asLodgingTpp = lodgingTppMayAddress(lodging.consumerId, initiators, callers, callingConsumer)
+      asPsuAtTheAspsp = !asLodgingTpp && psuAtTheAspspMayAddress(
+        lodging.awaitingPsu, lodging.boundPsu, callerPsu.map(_.userId), Consent.isScaFrontEnd(callingConsumer))
+      // The PSU at the ASPSP is let in only to a payment from an account they can pay from. Without
+      // that, anyone signed in at the front end could read, or cancel, a payment lodged for somebody else.
+      payerAtTheAspsp <- callerPsu match {
+        case Some(psu) if asPsuAtTheAspsp => holdsPaymentInitiationView(psu, transactionRequest, callContext)
+        case _ => Future.successful(false)
+      }
       _ <- Helper.booleanToFuture(s"$PaymentNotInitiatedByCaller Payment id: $paymentId.", 403, callContext) {
-        mayAddressPayment(
-          lodging.consumerId, initiators, callers, callingConsumer,
-          lodging.awaitingPsu, lodging.boundPsu,
-          callContext.flatMap(Consent.genuinePsu).map(_.userId),
-          Consent.isScaFrontEnd(callingConsumer))
+        asLodgingTpp || payerAtTheAspsp
       }
     } yield (transactionRequest, callContext)
 
@@ -194,12 +200,30 @@ object Http4sBGv13PIS extends MdcLoggable {
     boundPsu: Option[String],
     callerPsu: Option[String],
     callerIsScaFrontEnd: Boolean
-  ): Boolean = {
-    val sameTpp = lodgedByConsumer.forall(lodgedBy => callingConsumer.contains(lodgedBy))
-    val lodgingTpp = sameTpp && initiators.exists(callers)
-    val psuAtTheAspsp = callerIsScaFrontEnd && awaitingPsu && callerPsu.isDefined && boundPsu.forall(psu => callerPsu.contains(psu))
-    lodgingTpp || psuAtTheAspsp
-  }
+  ): Boolean =
+    lodgingTppMayAddress(lodgedByConsumer, initiators, callers, callingConsumer) ||
+      psuAtTheAspspMayAddress(awaitingPsu, boundPsu, callerPsu, callerIsScaFrontEnd)
+
+  /** The first party of mayAddressPayment: the TPP that lodged the payment. */
+  def lodgingTppMayAddress(
+    lodgedByConsumer: Option[String],
+    initiators: Set[String],
+    callers: Set[String],
+    callingConsumer: Option[String]
+  ): Boolean =
+    lodgedByConsumer.forall(lodgedBy => callingConsumer.contains(lodgedBy)) && initiators.exists(callers)
+
+  /**
+   * The second party of mayAddressPayment: the PSU at the ASPSP's SCA front end. getOwnPaymentImpl
+   * also requires them to hold the payment initiation view on the payer's account.
+   */
+  def psuAtTheAspspMayAddress(
+    awaitingPsu: Boolean,
+    boundPsu: Option[String],
+    callerPsu: Option[String],
+    callerIsScaFrontEnd: Boolean
+  ): Boolean =
+    callerIsScaFrontEnd && awaitingPsu && callerPsu.isDefined && boundPsu.forall(psu => callerPsu.contains(psu))
 
   /**
    * For a payment lodged without a PSU, the PSU who authorises it must be able to pay from its
@@ -216,6 +240,28 @@ object Http4sBGv13PIS extends MdcLoggable {
         view.allowed_actions.exists(_ == code.api.Constant.CAN_ADD_TRANSACTION_REQUEST_TO_ANY_ACCOUNT)
       }
     } yield true
+
+  /** payerMayInitiate as a yes or no, for a guard that answers with its own error. */
+  private def holdsPaymentInitiationView(psu: User, transactionRequest: TransactionRequest, callContext: Option[CallContext]): Future[Boolean] =
+    payerMayInitiate(psu, transactionRequest, callContext).recover { case _ => false }
+
+  /**
+   * The payment limit and the charge for the PSU authorising a payment lodged without one: refused
+   * when the amount is over that PSU's limit, else the charge to record on the payment.
+   */
+  private def payerChargeWithinLimit(psu: User, transactionRequest: TransactionRequest, callContext: Option[CallContext]): Future[TransactionRequestCharge] =
+    for {
+      body <- NewStyle.function.tryons(s"${UnknownError} No data for Payment Body ", 400, callContext) {
+        transactionRequest.body.to_sepa_credit_transfers.get
+      }
+      (fromAccount, _) <- NewStyle.function.checkBankAccountExists(
+        BankId(transactionRequest.from.bank_id), AccountId(transactionRequest.from.account_id), callContext)
+      (toAccount, _) <- NewStyle.function.getToBankAccountByIban(body.creditorAccount.iban, callContext)
+      _ <- code.bankconnectors.LocalMappedConnectorInternal.checkBerlinGroupPaymentLimit(
+        psu, fromAccount, transactionRequest.`type`, body.instructedAmount, callContext)
+      charge <- code.bankconnectors.LocalMappedConnectorInternal.berlinGroupPaymentCharge(
+        psu, fromAccount, toAccount, transactionRequest.`type`, body.instructedAmount, callContext)
+    } yield charge
 
   /** The PSU authorising a payment lodged without one: refused unless a person is signed in. */
   private def authorisingPsu(callContext: Option[CallContext]): Future[User] =
@@ -252,10 +298,17 @@ object Http4sBGv13PIS extends MdcLoggable {
       }
     }
 
-  /** Binds a payment lodged without a PSU to the PSU who started its authorisation at the ASPSP. */
-  private def bindPsu(paymentId: TransactionRequestId, psu: User): Boolean =
+  /**
+   * Binds a payment lodged without a PSU to the PSU who started its authorisation at the ASPSP, and
+   * records what that PSU is charged for it.
+   */
+  private def bindPsu(paymentId: TransactionRequestId, psu: User, charge: TransactionRequestCharge): Boolean =
     TransactionRequests.transactionRequestProvider.vend.getMappedTransactionRequest(paymentId)
-      .map(_.mOnBehalfOfUserId(psu.userId).save).openOr(false)
+      .map(_.mOnBehalfOfUserId(psu.userId)
+        .mCharge_Summary(charge.summary)
+        .mCharge_Amount(charge.value.amount)
+        .mCharge_Currency(charge.value.currency)
+        .save).openOr(false)
 
   /**
    * Shared business logic for all three initiate-payment variants (payments / periodic-payments /
@@ -604,12 +657,14 @@ object Http4sBGv13PIS extends MdcLoggable {
             }
             (payment, _) <- getOwnPaymentImpl(paymentId, callContext)
             // A payment lodged without a PSU is authorised by the PSU it is for, signed in at the
-            // ASPSP: they must be able to pay from the account, the challenge goes to them, and the
-            // payment is bound to them from here on.
+            // ASPSP: they must be able to pay from the account and the amount must be within their
+            // payment limit, the challenge goes to them, and the payment is bound to them from here on.
             _ <- if (lodgingOf(payment).awaitingPsu) for {
               psu <- authorisingPsu(callContext)
               _ <- payerMayInitiate(psu, payment, callContext)
-              _ <- Future(bindPsu(payment.id, psu))
+              charge <- payerChargeWithinLimit(psu, payment, callContext)
+              bound <- Future(bindPsu(payment.id, psu, charge))
+              _ <- Helper.booleanToFuture(s"$UnknownError Could not record the PSU authorising payment $paymentId.", 500, callContext)(bound)
             } yield () else Future.successful(())
             (challenges, _) <- NewStyle.function.createChallengesC2(
               List(u.userId),
@@ -846,10 +901,12 @@ object Http4sBGv13PIS extends MdcLoggable {
             _ <- Helper.booleanToFuture(failMsg = CannotUpdatePSUData, cc = callContext) {
               existingTransactionRequest.status == TransactionStatus.RCVD.code
             }
-            // Checked again here, as the PSU's access may have changed since the authorisation started.
-            _ <- if (lodgingOf(existingTransactionRequest).awaitingPsu)
-              authorisingPsu(callContext).flatMap(payerMayInitiate(_, existingTransactionRequest, callContext))
-            else Future.successful(true)
+            // Checked again here, as the PSU's access or limit may have changed since the authorisation started.
+            _ <- if (lodgingOf(existingTransactionRequest).awaitingPsu) for {
+              psu <- authorisingPsu(callContext)
+              _ <- payerMayInitiate(psu, existingTransactionRequest, callContext)
+              _ <- payerChargeWithinLimit(psu, existingTransactionRequest, callContext)
+            } yield () else Future.successful(())
             (_, _) <- NewStyle.function.getChallenge(authorisationId, callContext)
             (challenge, _) <- NewStyle.function.validateChallengeAnswerC4(
               ChallengeType.BERLIN_GROUP_PAYMENT_CHALLENGE,
