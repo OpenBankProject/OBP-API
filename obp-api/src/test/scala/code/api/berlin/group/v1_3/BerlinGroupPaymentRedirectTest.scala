@@ -158,6 +158,46 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
       tppMessage(response) should startWith(PaymentNeedsPsuAuthorisation)
     }
 
+    scenario("a payment waiting for its PSU cannot be put in a signing basket, by the TPP or at the front end", BerlinGroupV1_3, PaymentRedirect) {
+      declareFrontEnd()
+      setPropsValues("signing_basket_authorisation_enabled" -> "true")
+      val (paymentId, from, _, _) = lodgeAsTpp()
+      mayPayFrom(from, resourceUser1)
+      val basket = s"""{"paymentIds":["$paymentId"]}"""
+
+      val byTpp = makePostRequest((V1_3_BG / "signing-baskets").POST <@ (application1), basket)
+      byTpp.code should equal(403)
+      tppMessage(byTpp) should startWith(PaymentNeedsPsuAuthorisation)
+
+      val atFrontEnd = makePostRequest((V1_3_BG / "signing-baskets").POST <@ (psuAtFrontEnd), basket)
+      atFrontEnd.code should equal(403)
+      tppMessage(atFrontEnd) should startWith(PaymentNeedsPsuAuthorisation)
+    }
+
+    scenario("a payment in another currency than the debtor account's is refused without naming the account's currency", BerlinGroupV1_3, PaymentRedirect) {
+      declareFrontEnd()
+      val from = ibanAccounts.head
+      val to = ibanAccounts.last
+      val accountCurrency = MappedBankAccount.find(
+        By(MappedBankAccount.bank, from.bankId.value),
+        By(MappedBankAccount.theAccountId, from.accountId.value))
+        .map(_.currency).openOrThrowException("Can not be empty here")
+      val other = if (accountCurrency == "GBP") "EUR" else "GBP"
+      val body =
+        s"""{
+           | "debtorAccount": { "iban": "${from.accountRouting.address}" },
+           | "instructedAmount": { "currency": "$other", "amount": "12" },
+           | "creditorAccount": { "iban": "${to.accountRouting.address}" },
+           | "creditorName": "70charname"
+           |}""".stripMargin
+
+      val response = makePostRequest(payments.POST <@ (application1), body, List("TPP-Redirect-URI" -> tppRedirectUri))
+
+      response.code should equal(400)
+      tppMessage(response) should startWith(InvalidTransactionRequestCurrency)
+      tppMessage(response) should not include (accountCurrency)
+    }
+
     scenario("a periodic payment cannot be lodged without a PSU", BerlinGroupV1_3, PaymentRedirect) {
       declareFrontEnd()
       val from = ibanAccounts.head

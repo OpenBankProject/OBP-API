@@ -30,7 +30,7 @@ package code.api.util.newstyle
 import code.api.berlin.group.v1_3.Http4sBGv13PIS
 import code.api.util.APIUtil.unboxFullOrFail
 import code.api.util.CallContext
-import code.api.util.ErrorMessages.{SigningBasketMemberNotFound, SigningBasketMemberStatusInvalid, SigningBasketNotFound}
+import code.api.util.ErrorMessages.{PaymentNeedsPsuAuthorisation, SigningBasketMemberNotFound, SigningBasketMemberStatusInvalid, SigningBasketNotFound}
 import code.signingbaskets.SigningBasketX
 import code.util.Helper.booleanToFuture
 import com.openbankproject.commons.model.SigningBasketContent
@@ -63,7 +63,9 @@ object SigningBasketNewStyle {
 
   /**
    * A payment may join a basket if the caller lodged it (the rule the payment routes use) and it is still
-   * waiting for SCA. One that does not exist and one that is somebody else's answer alike.
+   * waiting for SCA. One that does not exist and one that is somebody else's answer alike. A payment a TPP
+   * lodged without a PSU is authorised only through its own authorisation, by the PSU at the ASPSP, where
+   * that PSU's right to pay and payment limit are checked; a basket's SCA checks neither.
    */
   def admitPayments(paymentIds: List[String], callContext: Option[CallContext]): Future[Unit] =
     paymentIds.foldLeft(Future.successful(())) { (previous, paymentId) =>
@@ -73,9 +75,14 @@ object SigningBasketNewStyle {
   private def admitPayment(paymentId: String, callContext: Option[CallContext]): Future[Unit] =
     Http4sBGv13PIS.getOwnPaymentImpl(paymentId, callContext).transformWith {
       case Success((payment, _)) =>
-        booleanToFuture(SigningBasketMemberStatusInvalid, failCode = 409, cc = callContext) {
-          awaitingScaPaymentStatuses.contains(payment.status)
-        }.map(_ => ())
+        for {
+          _ <- booleanToFuture(PaymentNeedsPsuAuthorisation, failCode = 403, cc = callContext) {
+            !Http4sBGv13PIS.lodgingOf(payment).awaitingPsu
+          }
+          _ <- booleanToFuture(SigningBasketMemberStatusInvalid, failCode = 409, cc = callContext) {
+            awaitingScaPaymentStatuses.contains(payment.status)
+          }
+        } yield ()
       case Failure(_) =>
         Future(unboxFullOrFail(Empty: Box[Unit], callContext, SigningBasketMemberNotFound, 400))
     }

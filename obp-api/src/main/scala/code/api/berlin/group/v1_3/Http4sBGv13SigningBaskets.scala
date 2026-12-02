@@ -530,6 +530,11 @@ This applies in the following scenarios:
           _ <- booleanToFuture(SigningBasketMemberStatusInvalid, failCode = 409, cc = callContext) {
             payments.forall(_.exists(payment => SigningBasketNewStyle.awaitingScaPaymentStatuses.contains(payment._1.status)))
           }
+          // A payment lodged without a PSU is booked only through its own authorisation by that PSU, even
+          // when it got into a basket before baskets refused it.
+          _ <- booleanToFuture(PaymentNeedsPsuAuthorisation, failCode = 403, cc = callContext) {
+            payments.forall(_.forall(payment => !Http4sBGv13PIS.lodgingOf(payment._1).awaitingPsu))
+          }
           (boxedChallenge, _) <- NewStyle.function.validateChallengeAnswerC5(
             ChallengeType.BERLIN_GROUP_SIGNING_BASKETS_CHALLENGE,
             None,

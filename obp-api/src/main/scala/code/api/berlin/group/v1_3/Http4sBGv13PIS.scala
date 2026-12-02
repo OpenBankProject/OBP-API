@@ -280,6 +280,8 @@ object Http4sBGv13PIS extends MdcLoggable {
     val headers = callContext.map(_.requestHeaders).getOrElse(Nil)
     val given = tppRedirectHeaders.flatMap(name =>
       RequestHeadersUtil.find(headers, name).flatMap(_.values.headOption).map(_.trim).filter(_.nonEmpty).map(name -> _))
+    // A failure here fails the request, so a TPP is never told a payment was lodged whose addresses
+    // were not kept, or one the request's transaction then rolled back.
     if (given.isEmpty) Future.successful(())
     else (for {
       (payment, _) <- NewStyle.function.getTransactionRequestImpl(paymentId, callContext)
@@ -287,12 +289,7 @@ object Http4sBGv13PIS extends MdcLoggable {
         NewStyle.function.createOrUpdateTransactionRequestAttribute(BankId(payment.from.bank_id), paymentId, None, name,
           com.openbankproject.commons.model.enums.TransactionRequestAttributeType.STRING, value, callContext)
       })
-    } yield ()).recover { case scala.util.control.NonFatal(e) =>
-      // The payment is lodged by now, and the request's transaction keeps it whatever is answered, so
-      // it is answered as lodged. Without the addresses the front end has nowhere to send the PSU
-      // back to; the TPP still learns the outcome from the payment's status.
-      logger.warn(s"recordTppRedirects says: could not keep the TPP redirect addresses of payment ${paymentId.value}: ${e.getMessage}")
-    }
+    } yield ())
   }
 
   /** The return addresses recordTppRedirects kept, as `_links` the SCA front end can follow. */
@@ -677,7 +674,8 @@ object Http4sBGv13PIS extends MdcLoggable {
               _ <- payerMayInitiate(psu, payment, callContext)
               charge <- payerChargeWithinLimit(psu, payment, callContext)
               bound <- Future(bindPsu(payment, psu, charge))
-              _ <- Helper.booleanToFuture(s"$UnknownError Could not record the PSU authorising payment $paymentId.", 500, callContext)(bound)
+              // Bound to another PSU between the access check and here: theirs now, not this caller's.
+              _ <- Helper.booleanToFuture(s"$PaymentNotInitiatedByCaller Payment id: $paymentId.", 403, callContext)(bound)
             } yield () else Future.successful(())
             (challenges, _) <- NewStyle.function.createChallengesC2(
               List(u.userId),

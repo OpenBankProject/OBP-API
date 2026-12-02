@@ -170,7 +170,8 @@ object LocalMappedConnectorInternal extends MdcLoggable {
   ): OBPReturnType[TransactionRequest] = {
     val currency = transactionRequestBody.instructedAmount.currency
     for {
-      _ <- Helper.booleanToFuture(s"$InvalidTransactionRequestCurrency From Account Currency is ${fromAccount.currency}, but Requested instructedAmount.currency is: $currency", cc = callContext) {
+      // No PSU has consented to anything yet, so the account's currency is not named to the TPP.
+      _ <- Helper.booleanToFuture(s"$InvalidTransactionRequestCurrency Requested instructedAmount.currency is: $currency", cc = callContext) {
         code.asset.CurrencyCodes.same(currency, fromAccount.currency)
       }
       transactionRequest <- Future {
