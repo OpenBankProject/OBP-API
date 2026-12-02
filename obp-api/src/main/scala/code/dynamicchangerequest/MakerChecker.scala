@@ -462,7 +462,7 @@ object MakerChecker extends MdcLoggable {
         ruleLanguage <- AbacRuleLanguage.fromRequest(body.rule_language) ?~! ErrorMessages.InvalidAbacRuleLanguage
         _ <- AbacRuleEngine.validateRuleCode(body.rule_code, ruleLanguage)
         rule <- MappedAbacRuleProvider.createAbacRule(body.rule_name, body.rule_code, ruleLanguage, body.description, body.policy, body.is_active, request.requestorUserId)
-        _ <- markApproved(ABAC_RULE, rule.abacRuleId)
+        _ <- markApproved(ABAC_RULE, rule.abacRuleId, body.is_active)
       } yield rule.abacRuleId
     case UPDATE =>
       for {
@@ -472,15 +472,16 @@ object MakerChecker extends MdcLoggable {
         ruleLanguage <- AbacRuleLanguage.fromRequest(body.rule_language.orElse(currentLanguage)) ?~! ErrorMessages.InvalidAbacRuleLanguage
         _ <- AbacRuleEngine.validateRuleCode(body.rule_code, ruleLanguage)
         _ <- MappedAbacRuleProvider.updateAbacRule(request.targetId, body.rule_name, body.rule_code, ruleLanguage, body.description, body.policy, body.is_active, request.requestorUserId)
-        _ <- markApproved(ABAC_RULE, request.targetId)
+        _ <- markApproved(ABAC_RULE, request.targetId, body.is_active)
       } yield request.targetId
     case DELETE   => MappedAbacRuleProvider.deleteAbacRule(request.targetId).map(_ => request.targetId)
     case ACTIVATE => markApproved(ABAC_RULE, request.targetId).map(_ => request.targetId)
     case other    => Failure(s"${ErrorMessages.InvalidJsonFormat} operation $other is not a request operation")
   }
 
-  /** Record that the row's current body is the approved one, and make it active. */
-  private def markApproved(targetType: DynamicChangeRequestTargetType, targetId: String): Box[Unit] = tryo {
+  /** Record that the row's current body is the approved one, and make it active
+    * (an ABAC rule takes the active flag from its approved body). */
+  private def markApproved(targetType: DynamicChangeRequestTargetType, targetId: String, active: Boolean = true): Box[Unit] = tryo {
     targetType match {
       case DYNAMIC_RESOURCE_DOC =>
         DynamicResourceDoc.find(By(DynamicResourceDoc.DynamicResourceDocId, targetId)).map { r =>
@@ -499,7 +500,7 @@ object MakerChecker extends MdcLoggable {
         }
       case ABAC_RULE =>
         AbacRule.find(By(AbacRule.AbacRuleId, targetId)).map { r =>
-          r.ApprovedHash(r.currentCodeHash).IsActive(true).save; ()
+          r.ApprovedHash(r.currentCodeHash).IsActive(active).save; ()
         }
       case _ => Empty
     }
