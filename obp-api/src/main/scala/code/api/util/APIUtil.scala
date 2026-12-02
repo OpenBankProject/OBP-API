@@ -2866,6 +2866,25 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
       }
     }
 
+    // A consent presented without a TPP token of a known identity provider: the Consumer comes from the
+    // certificate or the Consumer-Key header, as configured.
+    def berlinGroupConsentWithoutToken = {
+      // Choose consumer based on validation method configuration
+      val consumerForConsent = if (method == "CONSUMER_KEY_VALUE" && consumerByConsumerKey.isDefined) {
+        consumerByConsumerKey
+      } else {
+        consumerByCertificate
+      }
+      Consent.applyBerlinGroupRules(APIUtil.`getConsent-ID`(reqHeaders), cc.copy(consumer = consumerForConsent))
+    }
+    // Note: At this point we are getting the Consumer from the Consumer in the Consent.
+    // This may later be cross checked via the value in consumer_validation_method_for_consent.
+    // Get the source of truth for Consumer (e.g. CONSUMER_CERTIFICATE) as early as possible.
+    def obpOrUkConsentWithoutToken =
+      applyObpOrUkConsentRules(cc.copy(consumer = consumerByCertificate.orElse(consumerByConsumerKey)))
+    def tokenOfNoKnownProvider(message: String): Boolean =
+      message == ErrorMessages.Oauth2IsNotRecognized || message == ErrorMessages.Oauth2IsNotAllowed
+
     val res =
       if (authHeadersWithEmptyValues.nonEmpty) { // Check Authorization Headers Empty Values
         val message = ErrorMessages.EmptyRequestHeaders + s"Header names: ${authHeadersWithEmptyValues.mkString(", ")}"
@@ -2887,17 +2906,14 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
           case Full(consumer) =>
             Consent.applyBerlinGroupRules(APIUtil.`getConsent-ID`(reqHeaders),
               cc.copy(consumer = Full(consumer), consumerAuthenticatedByToken = true))
+          // Not a token of an identity provider this instance knows, or OAuth2 is off here: it proves
+          // nothing about the TPP, and the consent is read as it is without a token.
+          case Failure(msg, _, _) if tokenOfNoKnownProvider(msg) => berlinGroupConsentWithoutToken
           case failure: Failure => Future((fullBoxOrException(failure ~> APIFailureNewStyle(failure.msg, 401, Some(cc.toLight))), Some(cc)))
           case _ => Future((fullBoxOrException(Empty ~> APIFailureNewStyle(ErrorMessages.Oauth2IJwtCannotBeVerified, 401, Some(cc.toLight))), Some(cc)))
         }
       } else if (url.contains(ConstantsBG.berlinGroupVersion1.urlPrefix) && APIUtil.`hasConsent-ID`(reqHeaders)) { // Berlin Group's Consent
-        // Choose consumer based on validation method configuration
-        val consumerForConsent = if (method == "CONSUMER_KEY_VALUE" && consumerByConsumerKey.isDefined) {
-          consumerByConsumerKey
-        } else {
-          consumerByCertificate
-        }
-        Consent.applyBerlinGroupRules(APIUtil.`getConsent-ID`(reqHeaders), cc.copy(consumer = consumerForConsent))
+        berlinGroupConsentWithoutToken
       } else if (APIUtil.hasConsentJWT(reqHeaders) && hasAnOAuth2Header(cc.authReqHeaderField)) { // Open Bank Project's or UK Open Banking's Consent, read by a TPP that proves itself with its own token
         // As for Berlin Group above: the TPP is the Consumer of its client-credentials token, found by the
         // token's azp and iss, so a client whose Consumer key is not its client id can still present its
@@ -2905,14 +2921,13 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
         OAuth2Login.consumerOfClientCredentialsToken(cc) match {
           case Full(consumer) =>
             applyObpOrUkConsentRules(cc.copy(consumer = Full(consumer), consumerAuthenticatedByToken = true))
+          // As for Berlin Group above.
+          case Failure(msg, _, _) if tokenOfNoKnownProvider(msg) => obpOrUkConsentWithoutToken
           case failure: Failure => Future((fullBoxOrException(failure ~> APIFailureNewStyle(failure.msg, 401, Some(cc.toLight))), Some(cc)))
           case _ => Future((fullBoxOrException(Empty ~> APIFailureNewStyle(ErrorMessages.Oauth2IJwtCannotBeVerified, 401, Some(cc.toLight))), Some(cc)))
         }
       } else if (APIUtil.hasConsentJWT(reqHeaders)) { // Open Bank Project's or UK Open Banking's Consent
-        // Note: At this point we are getting the Consumer from the Consumer in the Consent.
-        // This may later be cross checked via the value in consumer_validation_method_for_consent.
-        // Get the source of truth for Consumer (e.g. CONSUMER_CERTIFICATE) as early as possible.
-        applyObpOrUkConsentRules(cc.copy(consumer = consumerByCertificate.orElse(consumerByConsumerKey)))
+        obpOrUkConsentWithoutToken
       } else if (hasAnOAuth2Header(cc.authReqHeaderField)) { // OAuth 2
         for {
           (user, callContext) <- OAuth2Login.getUserFuture(cc.copy(consumer = consumerByCertificate))

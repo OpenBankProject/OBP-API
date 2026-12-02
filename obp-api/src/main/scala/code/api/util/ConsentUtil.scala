@@ -98,7 +98,10 @@ case class ConsentJWT(createdByUserId: String,
                       entitlements: List[Role],
                       views: List[ConsentView],
                       access: Option[ConsentAccessJson],
-                      my_resources: Option[ConsentMyResources] = None) {
+                      my_resources: Option[ConsentMyResources] = None,
+                      // A bank-offered Berlin Group consent's access as the TPP lodged it, kept once the PSU
+                      // has chosen its accounts so that a later choice is measured against the offer.
+                      bank_offered_access: Option[ConsentAccessJson] = None) {
   def toConsent(): Consent = {
     Consent(
       createdByUserId=this.createdByUserId, 
@@ -1633,7 +1636,8 @@ object Consent extends MdcLoggable {
   }
   def updateAccountAccessOfBerlinGroupConsentJWT(access: ConsentAccessJson,
                                                  consent: MappedConsent,
-                                                 callContext: Option[CallContext]): Future[Box[String]] = {
+                                                 callContext: Option[CallContext],
+                                                 bankOfferedAccess: Option[ConsentAccessJson] = None): Future[Box[String]] = {
     implicit val dateFormats = CustomJsonFormats.formats
     val payloadToUpdate: Box[ConsentJWT] = JwtUtil.getSignedPayloadAsJson(consent.jsonWebToken) // Payload as JSON string
       .map(com.openbankproject.commons.util.JsonAliases.parse(_).extract[ConsentJWT]) // Extract case class
@@ -1684,6 +1688,7 @@ object Consent extends MdcLoggable {
         val updatedPayload = payloadToUpdate.map(i =>
           i.copy(views = views) // Update the field "views"
             .copy(access = Some(access)) // Update the field "access"
+            .copy(bank_offered_access = bankOfferedAccess) // What the TPP offered, if the PSU made this choice
         )
         val jwtPayloadAsJson = compactRender(Extraction.decompose(updatedPayload))
         val jwtClaims: JWTClaimsSet = JWTClaimsSet.parse(jwtPayloadAsJson)
@@ -2177,7 +2182,16 @@ object Consent extends MdcLoggable {
 
   /** True when `user` is the client-credentials identity of `consumer` rather than a person. See genuinePsu. */
   def isConsumersOwnUser(user: User, consumer: Option[code.model.Consumer]): Boolean =
-    consumer.exists(c => c.key.get == user.idGivenByProvider || APIUtil.isApplicationsOwnUser(user, c))
+    consumer.exists(c => APIUtil.isApplicationsOwnUser(user, c) ||
+      (c.key.get == user.idGivenByProvider && !isLocalSignUp(user)))
+
+  /** A person who signed up at this instance. Their username is their idGivenByProvider, and anyone may pick
+   *  a username equal to some client id, so a key match alone does not make them that client's own user. */
+  private def isLocalSignUp(user: User): Boolean =
+    user.provider == Constant.localIdentityProvider &&
+      code.model.dataAccess.AuthUser.find(
+        By(code.model.dataAccess.AuthUser.username, user.idGivenByProvider),
+        By(code.model.dataAccess.AuthUser.provider, Constant.localIdentityProvider)).isDefined
 
   /**
    * Refuse a Berlin Group consent authorisation unless the PSU claiming it holds every account the

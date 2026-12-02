@@ -32,11 +32,14 @@ import code.api.berlin.group.v1_3.JSONFactory_BERLIN_GROUP_1_3.{ConsentAccessAcc
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ErrorMessages._
 import code.api.v5_1_0.PutConsentPayloadJsonV510
+import code.accountholders.AccountHolders
 import code.api.v7_0_0.Http4s700MyConsents
+import code.consent.MappedConsent
 import code.consent.{ConsentStatus, Consents}
 import code.model.dataAccess.BankAccountRouting
 import code.setup.APIResponse
 import com.github.dwickern.macros.NameOf.nameOf
+import com.openbankproject.commons.model.BankIdAccountId
 import com.openbankproject.commons.model.enums.AccountRoutingScheme
 import net.liftweb.mapper.By
 import org.json4s.native.Serialization.write
@@ -136,13 +139,61 @@ class MyConsentAccountAccessTest extends BerlinGroupConsentFixtures {
 
       response.code should equal(403)
       messageOf(response) should startWith("OBP-35037")
+      And("the refusal names no account, so it says nothing about accounts the caller does not hold")
+      val account = ibanAddressableAccountsHeldBy(resourceUser1).find(a => ibanOf(a) == heldIban).get
+      messageOf(response) should not include account._2
       consentViewsOf(consentId) should be(empty)
     }
 
-    scenario("an IBAN no account has is refused", UpdateMyConsentAccountAccess) {
+    scenario("an IBAN no account has is refused exactly as an account the PSU does not hold", UpdateMyConsentAccountAccess) {
       val consentId = bankOfferedConsent()
 
-      choose(consentId, ConsentAccessJson(accounts = Some(List(ref("DE00000000000000000000"))))).code should equal(404)
+      val unknown = choose(consentId, ConsentAccessJson(accounts = Some(List(ref("DE00000000000000000000")))))
+      val notHeld = choose(consentId, ConsentAccessJson(accounts = Some(List(ref(heldIban)))), user2)
+
+      unknown.code should equal(403)
+      messageOf(unknown) should equal(messageOf(notHeld))
+    }
+
+    scenario("the accounts can be chosen again while the consent waits for authorisation", UpdateMyConsentAccountAccess) {
+      val consentId = bankOfferedConsent()
+      choose(consentId, ConsentAccessJson(accounts = Some(List(ref(heldIban))))).code should equal(200)
+
+      Then("a second choice is measured against what the TPP offered, so balances can still be chosen")
+      val response = choose(consentId, ConsentAccessJson(accounts = Some(List(ref(heldIban))), balances = Some(List(ref(heldIban)))))
+
+      withClue(response.body.toString) { response.code should equal(200) }
+      consentViewsOf(consentId).map(_.view_id).toSet should equal(Set(
+        SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID, SYSTEM_READ_BALANCES_BERLIN_GROUP_VIEW_ID))
+    }
+
+    scenario("another PSU who chooses first does not lock out the PSU the consent is for", UpdateMyConsentAccountAccess) {
+      val consentId = bankOfferedConsent()
+      Given("another PSU who holds an account too: here user2 is made a co-holder of user1's account")
+      val held = ibanAddressableAccountsHeldBy(resourceUser1).find(a => ibanOf(a) == heldIban).get
+      val account = BankIdAccountId(com.openbankproject.commons.model.BankId(held._1), com.openbankproject.commons.model.AccountId(held._2))
+      AccountHolders.accountHolders.vend.getOrCreateAccountHolder(resourceUser2, account)
+      try {
+        choose(consentId, ConsentAccessJson(accounts = Some(List(ref(heldIban)))), user2).code should equal(200)
+      } finally {
+        AccountHolders.accountHolders.vend.deleteAccountHolder(resourceUser2, account)
+      }
+
+      Then("the PSU the consent is for can still make their own choice")
+      val response = choose(consentId, ConsentAccessJson(accounts = Some(List(ref(heldIban))), balances = Some(List(ref(heldIban)))))
+
+      withClue(response.body.toString) { response.code should equal(200) }
+      consentViewsOf(consentId).map(v => (v.bank_id, v.account_id)).toSet should equal(Set(held))
+    }
+
+    scenario("a consent whose stored JWT cannot be read is not reported as missing", UpdateMyConsentAccountAccess) {
+      val consentId = bankOfferedConsent()
+      MappedConsent.find(By(MappedConsent.mConsentId, consentId)).map(_.mJsonWebToken("not-a-jwt").saveMe())
+
+      val response = choose(consentId, ConsentAccessJson(accounts = Some(List(ref(heldIban)))))
+
+      response.code should equal(500)
+      messageOf(response) should startWith("OBP-35064")
     }
 
     scenario("a consent bound to another user is refused", UpdateMyConsentAccountAccess) {

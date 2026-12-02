@@ -276,6 +276,23 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
         .map(_.userId) should equal(Some(person.userId))
     }
 
+    scenario("a person who signed up with a Consumer's key as username is still a PSU", BerlinGroupV13ConsentAccess) {
+      val key = "client-" + randomString(20).toLowerCase
+      val keyedConsumer = code.consumer.Consumers.consumers.vend.createConsumer(
+        key = Some(key), secret = Some(randomString(40).toLowerCase), isActive = Some(true),
+        name = Some("client whose key a person took as username"), appType = None, description = Some("test"),
+        developerEmail = Some("eveline@example.com"), redirectURL = None, createdByUserId = Some(resourceUser1.userId),
+        None, None, None
+      ).openOrThrowException("test consumer creation failed")
+      code.model.dataAccess.AuthUser.create.email(s"$key@example.com").username(key)
+        .password(code.setup.TestPasswordConfig.VALID_PASSWORD).validated(true).firstName("x").lastName("y").saveMe()
+      val person = code.users.Users.users.vend.getUserByProviderId(code.api.Constant.localIdentityProvider, key)
+        .openOrThrowException("sign-up made no user")
+
+      Consent.genuinePsu(CallContext(user = Full(person), consumer = Full(keyedConsumer)))
+        .map(_.userId) should equal(Some(person.userId))
+    }
+
     scenario("a real person authenticated in the session is a PSU", BerlinGroupV13ConsentAccess) {
       Consent.genuinePsu(CallContext(user = Full(resourceUser1), consumer = Full(testConsumer)))
         .map(_.userId) should equal(Some(resourceUser1.userId))

@@ -241,6 +241,16 @@ class BerlinGroupConsentClientTokenTest extends BerlinGroupConsentFixtures {
       read(consentId, Some(token(realm, clientId, key = strangerKey)), Some(clientId)).isLeft shouldBe true
     }
 
+    scenario("a token from an issuer OBP-API does not know is ignored, as before, and Consumer-Key decides", ConsentClientToken) {
+      useTestIdentityProvider()
+      val consentId = validConsentOf(testConsumer)
+      val foreign = token("https://idp.elsewhere.example.com/realms/x", testConsumer.key.get, key = strangerKey)
+
+      read(consentId, Some(foreign), Some(testConsumer.key.get)).isRight shouldBe true
+      And("and it does not stand in for a wrong key")
+      read(consentId, Some(foreign), Some("not-a-key")).isLeft shouldBe true
+    }
+
     scenario("without a token, a Consumer whose key is the client id is still found by Consumer-Key", ConsentClientToken) {
       useTestIdentityProvider()
       val consentId = validConsentOf(testConsumer)

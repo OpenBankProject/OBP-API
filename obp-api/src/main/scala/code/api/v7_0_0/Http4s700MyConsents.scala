@@ -33,14 +33,14 @@ import code.api.util.APIUtil.{Http4sRoute, _}
 import code.api.util.ApiTag._
 import code.api.util.ErrorMessages._
 import code.api.util.http4s.Http4sRequestAttributes.EndpointHelpers
-import code.api.util.{Consent, ConsentJWT, CustomJsonFormats, ExampleValue, JwtUtil, NewStyle}
+import code.api.util.{Consent, ConsentJWT, CustomJsonFormats, ExampleValue, JwtUtil}
 import code.api.v3_1_0.ConsentJsonV310
 import code.api.v5_1_0.PutConsentPayloadJsonV510
+import code.bankconnectors.Connector
 import code.consent.{ConsentStatus, Consents}
 import code.util.Helper
 import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.ExecutionContext.Implicits.global
-import com.openbankproject.commons.model.BankId
 import com.openbankproject.commons.util.ApiVersion
 import net.liftweb.util.Helpers.tryo
 import org.http4s._
@@ -120,30 +120,37 @@ object Http4s700MyConsents {
           _ <- Helper.booleanToFuture(ConsentDoesNotMatchUser, 403, Some(cc)) {
             Option(consent.userId).forall(_.isBlank) || consent.userId == user.userId
           }
-          stored <- Future(tryo {
+          // A consent that exists but cannot be read is a broken record, not a missing consent.
+          storedJwt <- Future(tryo {
             JwtUtil.getSignedPayloadAsJson(consent.jsonWebToken)
               .map(com.openbankproject.commons.util.JsonAliases.parse(_).extract[ConsentJWT])
-          }.flatMap(box => box).toOption.flatMap(_.access))
-            .map(unboxFullOrFail(_, Some(cc), s"$ConsentNotFound ($consentId)", 403))
+          }.flatMap(box => box))
+            .map(unboxFullOrFail(_, Some(cc), ConsentJwtUnreadable, 500))
+          // What the TPP offered. Once a choice is made the access holds that choice, and the offer is
+          // kept beside it, so the choice can be made again until the consent is authorised: whoever
+          // chooses first cannot lock out the PSU the consent is for, and SCA binds only a PSU who holds
+          // every chosen account.
+          offered = storedJwt.bank_offered_access.orElse(storedJwt.access).getOrElse(ConsentAccessJson(accounts = None))
           _ <- Helper.booleanToFuture(ConsentAccountsAlreadyNamed, 400, Some(cc)) {
-            isBankOffered(stored)
+            isBankOffered(offered)
           }
           _ <- Helper.booleanToFuture(ConsentAccountAccessDoesNotFit, 400, Some(cc)) {
-            fitsBankOfferedConsent(putJson.access, stored)
+            fitsBankOfferedConsent(putJson.access, offered)
           }
           ibans = listsOf(putJson.access).flatten.flatten.flatMap(_.iban).map(_.trim).distinct
-          accounts <- Future.sequence(ibans.map(iban => NewStyle.function.getBankAccountByIban(iban, Some(cc)).map(_._1)))
-          // The bank comes from the accounts. A consent is given to one ASPSP.
-          banks = accounts.map(_.bankId.value).distinct
+          found <- Future.sequence(ibans.map(iban => Connector.connector.vend.getBankAccountByIban(iban, Some(cc)).map(_._1)))
+          // An IBAN no account has and an account someone else holds get one answer, naming no account,
+          // so the endpoint tells the caller nothing about accounts that are not theirs.
+          held = found.flatMap(_.toList).filter(account =>
+            AccountHolders.accountHolders.vend.getAccountsHeld(account.bankId, user).exists(_.accountId == account.accountId))
+          _ <- Helper.booleanToFuture(ConsentAccountNotHeldByUser, 403, Some(cc)) {
+            held.size == ibans.size
+          }
+          // A consent is given to one ASPSP.
           _ <- Helper.booleanToFuture(s"$ConsentAccountAccessDoesNotFit The accounts are at more than one bank.", 400, Some(cc)) {
-            banks.size == 1
+            held.map(_.bankId.value).distinct.size == 1
           }
-          held = AccountHolders.accountHolders.vend.getAccountsHeld(BankId(banks.head), user).map(_.accountId.value)
-          notHeld = accounts.map(_.accountId.value).filterNot(held.contains)
-          _ <- Helper.booleanToFuture(s"$ConsentAccountNotHeldByUser Account(s): ${notHeld.mkString(", ")}", 403, Some(cc)) {
-            notHeld.isEmpty
-          }
-          consentJWT <- Consent.updateAccountAccessOfBerlinGroupConsentJWT(putJson.access, consent, Some(cc))
+          consentJWT <- Consent.updateAccountAccessOfBerlinGroupConsentJWT(putJson.access, consent, Some(cc), Some(offered))
             .map(i => connectorEmptyResponse(i, Some(cc)))
           // The consent is not bound to the caller here. Binding happens where it always does, when the
           // PSU answers the SCA challenge, and that step checks again that the PSU holds every account.
@@ -169,11 +176,15 @@ object Http4s700MyConsents {
        |
        |* be a Berlin Group consent with status `${ConsentStatus.received}`,
        |* not be bound to another user,
-       |* be bank offered: no account named in any list, and no `availableAccounts` or `allPsd2`.
+       |* be bank offered: no account named in any list, and no `availableAccounts` or `allPsd2`, as the TPP
+       |  lodged it.
        |
-       |The request must fill only lists the consent has, name every account by `iban`, and name at least one.
-       |Every account must be one you hold, and all of them must be at the same bank. The bank is taken from the
-       |accounts.
+       |The request must fill only lists the TPP's consent has, name every account by `iban`, and name at least
+       |one. Every account must be one you hold, and all of them must be at the same bank. The bank is taken from
+       |the accounts. An IBAN that is not one of your accounts is refused the same way whether or not an account
+       |has it.
+       |
+       |Until the consent is authorised the accounts can be chosen again; each choice replaces the one before.
        |
        |The consent is not bound to you here; it is bound when you answer the SCA challenge, which checks again
        |that you hold every account.
@@ -198,8 +209,8 @@ object Http4s700MyConsents {
       status = ConsentStatus.received.toString
     ),
     List($AuthenticatedUserIsRequired, InvalidJsonFormat, ConsentNotFound, ConsentDoesNotMatchStandard,
-      ConsentStatusIssue, ConsentDoesNotMatchUser, ConsentAccountsAlreadyNamed, ConsentAccountAccessDoesNotFit,
-      BankAccountNotFoundByIban, ConsentAccountNotHeldByUser, InvalidConnectorResponse, UnknownError),
+      ConsentStatusIssue, ConsentDoesNotMatchUser, ConsentJwtUnreadable, ConsentAccountsAlreadyNamed,
+      ConsentAccountAccessDoesNotFit, ConsentAccountNotHeldByUser, InvalidConnectorResponse, UnknownError),
     List(apiTagConsent, apiTagPSD2AIS),
     None,
     http4sPartialFunction = Some(updateMyConsentAccountAccess)
