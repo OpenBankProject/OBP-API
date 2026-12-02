@@ -130,6 +130,84 @@ object LocalMappedConnectorInternal extends MdcLoggable {
       }
       (toAccount, callContext) <- NewStyle.function.getToBankAccountByIban(toAccountIban, callContext)
 
+      // A TPP acting as itself (a client-credentials token, no PSU in the session) lodges the payment
+      // for a PSU who is not known yet: under Berlin Group's Redirect approach the PSU signs in at
+      // the ASPSP and authorises it there. Nothing in this call can stand in for that PSU, so the
+      // checks that depend on who pays (the payment initiation view, the payment limit, the
+      // challenge threshold) are left to the authorisation, and the payment is only recorded as
+      // received. It is never executed here.
+      awaitingPsu = Consent.isConsumersOwnUser(user, callContext.flatMap(_.consumer.toOption))
+      (transactionRequest, callContext) <-
+        if (awaitingPsu)
+          lodgeBerlinGroupPaymentAwaitingPsu(fromAccount, toAccount, paymentServiceType, transactionRequestType,
+            transactionRequestBody, transDetailsSerialized, callContext)
+        else
+          createBerlinGroupPaymentForInitiator(user, fromAccount, toAccount, paymentServiceType, transactionRequestType,
+            transactionRequestBody, transDetailsSerialized, callContext)
+    } yield {
+      logger.debug(transactionRequest)
+      (Full(TransactionRequestBGV1(transactionRequest.id, transactionRequest.status)), callContext)
+    }
+  }
+
+  /**
+   * Records a Berlin Group payment lodged by a TPP acting as itself, for the PSU who will authorise
+   * it at the ASPSP. Its status is received (RCVD), and it carries no charge yet: who pays it, and so
+   * what is charged, is only known once a PSU authorises it.
+   */
+  private def lodgeBerlinGroupPaymentAwaitingPsu(
+    fromAccount: BankAccount,
+    toAccount: BankAccount,
+    paymentServiceType: PaymentServiceTypes,
+    transactionRequestType: TransactionRequestTypes,
+    transactionRequestBody: BerlinGroupTransactionRequestCommonBodyJson,
+    transDetailsSerialized: String,
+    callContext: Option[CallContext]
+  ): OBPReturnType[TransactionRequest] = {
+    val currency = transactionRequestBody.instructedAmount.currency
+    for {
+      _ <- Helper.booleanToFuture(s"$InvalidTransactionRequestCurrency From Account Currency is ${fromAccount.currency}, but Requested instructedAmount.currency is: $currency", cc = callContext) {
+        code.asset.CurrencyCodes.same(currency, fromAccount.currency)
+      }
+      transactionRequest <- Future {
+        TransactionRequests.transactionRequestProvider.vend.createTransactionRequestImpl210(
+          TransactionRequestId(generateUUID()),
+          TransactionRequestType(transactionRequestType.toString),
+          fromAccount,
+          toAccount,
+          TransactionRequestCommonBodyJSONCommons(transactionRequestBody.instructedAmount, ""),
+          transDetailsSerialized,
+          mapTransactionStatus(TransactionRequestStatus.INITIATED.toString),
+          TransactionRequestCharge("Total charges for completed transaction", AmountOfMoney(currency, "0")),
+          "", // chargePolicy is not used in BG so far.
+          Some(paymentServiceType.toString),
+          Some(transactionRequestBody),
+          Some(ConstantsBG.berlinGroupVersion1.apiStandard),
+          Some(ConstantsBG.berlinGroupVersion1.apiShortVersion),
+          callContext
+        )
+      } map {
+        unboxFullOrFail(_, callContext, s"$InvalidConnectorResponseForCreateTransactionRequestImpl210")
+      }
+    } yield (transactionRequest, callContext)
+  }
+
+  /**
+   * Creates a Berlin Group payment initiated by the PSU who pays it, and executes it at once when it
+   * is under the challenge threshold.
+   */
+  private def createBerlinGroupPaymentForInitiator(
+    user: User,
+    fromAccount: BankAccount,
+    toAccount: BankAccount,
+    paymentServiceType: PaymentServiceTypes,
+    transactionRequestType: TransactionRequestTypes,
+    transactionRequestBody: BerlinGroupTransactionRequestCommonBodyJson,
+    transDetailsSerialized: String,
+    callContext: Option[CallContext]
+  ): OBPReturnType[TransactionRequest] = {
+    for {
+      _ <- Future.successful(())
       // Removed view SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_VIEW_ID
       viewId = ViewId(SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_VIEW_ID)
       fromBankIdAccountId = BankIdAccountId(fromAccount.bankId, fromAccount.accountId)
@@ -272,10 +350,7 @@ object LocalMappedConnectorInternal extends MdcLoggable {
           }
         case _ => Future(transactionRequest, callContext)
       }
-    } yield {
-      logger.debug(transactionRequest)
-      (Full(TransactionRequestBGV1(transactionRequest.id, transactionRequest.status)), callContext)
-    }
+    } yield (transactionRequest, callContext)
   }
 
 

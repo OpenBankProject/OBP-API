@@ -39,7 +39,8 @@ import code.api.util.ApiTag._
 import code.api.util.ErrorMessages._
 import code.api.util.CustomJsonFormats
 import code.api.util.APIUtil.OBPReturnType
-import code.api.util.{ApiTag, CallContext, Consent, NewStyle}
+import code.api.RequestHeader
+import code.api.util.{ApiTag, CallContext, Consent, NewStyle, RequestHeadersUtil}
 import code.api.util.http4s.Http4sRequestAttributes.{EndpointHelpers, RequestOps}
 import code.api.util.http4s.{ErrorResponseConverter, RequestScopeConnection}
 import code.fx.fx
@@ -125,20 +126,136 @@ object Http4sBGv13PIS extends MdcLoggable {
   def getOwnPaymentImpl(paymentId: String, callContext: Option[CallContext]): OBPReturnType[TransactionRequest] =
     for {
       (transactionRequest, callContext) <- NewStyle.function.getTransactionRequestImpl(TransactionRequestId(paymentId), callContext)
+      lodging = lodgingOf(transactionRequest)
       initiators = Set(transactionRequest.user_id, transactionRequest.on_behalf_of_user_id).flatten.filter(_.nonEmpty)
       callers = callContext.toSet[CallContext].flatMap(cc => cc.user.toOption.map(_.userId) ++ Consent.actingPsu(cc).map(_.userId))
       callingConsumer = callContext.flatMap(_.consumer.map(_.consumerId.get))
-      // Read straight off the stored row rather than through the TransactionRequest model: which
-      // TPP lodged a payment is this guard's business, not something every REST connector needs on
-      // the wire, and that model's shape is a frozen contract.
-      lodgedByConsumer = TransactionRequests.transactionRequestProvider.vend
-        .getMappedTransactionRequest(TransactionRequestId(paymentId))
-        .toOption.flatMap(tr => Consent.present(tr.mConsumerId.get))
-      sameTpp = lodgedByConsumer.forall(lodgedBy => callingConsumer.contains(lodgedBy))
       _ <- Helper.booleanToFuture(s"$PaymentNotInitiatedByCaller Payment id: $paymentId.", 403, callContext) {
-        sameTpp && initiators.exists(callers)
+        mayAddressPayment(
+          lodging.consumerId, initiators, callers, callingConsumer,
+          lodging.awaitingPsu, lodging.boundPsu,
+          callContext.flatMap(Consent.genuinePsu).map(_.userId),
+          Consent.isScaFrontEnd(callingConsumer))
       }
     } yield (transactionRequest, callContext)
+
+  /**
+   * Who lodged a payment, and whether a PSU still has to authorise it at the ASPSP.
+   *
+   * `consumerId` is read straight off the stored row rather than through the TransactionRequest
+   * model: which TPP lodged a payment is this guard's business, not something every REST connector
+   * needs on the wire, and that model's shape is a frozen contract.
+   *
+   * `awaitingPsu` is true for a payment a TPP lodged as itself, with a client-credentials token: its
+   * initiator is that TPP's own user, not a person. `boundPsu` is the PSU who has since started its
+   * authorisation at the ASPSP, if any; until then the on-behalf-of user is the TPP's own user too.
+   */
+  case class PaymentLodging(consumerId: Option[String], awaitingPsu: Boolean, boundPsu: Option[String])
+
+  def lodgingOf(transactionRequest: TransactionRequest): PaymentLodging = {
+    val consumerId = TransactionRequests.transactionRequestProvider.vend
+      .getMappedTransactionRequest(transactionRequest.id)
+      .toOption.flatMap(tr => Consent.present(tr.mConsumerId.get))
+    val initiator = transactionRequest.user_id.filter(_.nonEmpty)
+    val awaitingPsu = (for {
+      lodgedBy <- consumerId
+      userId <- initiator
+      consumer <- code.consumer.Consumers.consumers.vend.getConsumerByConsumerId(lodgedBy).toOption
+      user <- code.users.Users.users.vend.getUserByUserId(userId).toOption
+    } yield Consent.isConsumersOwnUser(user, Some(consumer))).getOrElse(false)
+    val boundPsu = if (awaitingPsu) transactionRequest.on_behalf_of_user_id.filter(_.nonEmpty).filterNot(initiator.contains) else None
+    PaymentLodging(consumerId, awaitingPsu, boundPsu)
+  }
+
+  /**
+   * The rule getOwnPaymentImpl applies, kept apart from the lookups so it can be checked on its own.
+   *
+   * Two parties may address a payment.
+   *
+   *  - The TPP that lodged it. The consumer that lodged the payment is recorded on it, and a caller
+   *    presenting a different one is refused even when it is acting for the same PSU: one TPP's
+   *    mandate over a payment is not another's. Payments lodged before the consumer was recorded
+   *    carry none, and fall back to the person check alone rather than becoming unaddressable. The
+   *    person: a payment records the principal that lodged it and, when it was lodged under a
+   *    consent, the PSU it was lodged for; a caller presents the same two, and any overlap is enough.
+   *  - The PSU, signed in at the ASPSP's own SCA front end, for a payment a TPP lodged without a PSU
+   *    (Berlin Group's Redirect approach). That front end arrives under its own consumer, never the
+   *    TPP's, so the consumer check above would refuse the only caller Redirect has. Once a PSU has
+   *    started the authorisation the payment is bound to them, and no other PSU gets in this way.
+   *    The front end is declared by the ASPSP (sca_front_end_consumer_ids): nothing in a request tells
+   *    it apart from a second TPP holding a PSU session.
+   */
+  def mayAddressPayment(
+    lodgedByConsumer: Option[String],
+    initiators: Set[String],
+    callers: Set[String],
+    callingConsumer: Option[String],
+    awaitingPsu: Boolean,
+    boundPsu: Option[String],
+    callerPsu: Option[String],
+    callerIsScaFrontEnd: Boolean
+  ): Boolean = {
+    val sameTpp = lodgedByConsumer.forall(lodgedBy => callingConsumer.contains(lodgedBy))
+    val lodgingTpp = sameTpp && initiators.exists(callers)
+    val psuAtTheAspsp = callerIsScaFrontEnd && awaitingPsu && callerPsu.isDefined && boundPsu.forall(psu => callerPsu.contains(psu))
+    lodgingTpp || psuAtTheAspsp
+  }
+
+  /**
+   * For a payment lodged without a PSU, the PSU who authorises it must be able to pay from its
+   * account: they hold the payment initiation view on it, and that view may add transaction
+   * requests. This is the check the initiation could not make.
+   */
+  private def payerMayInitiate(psu: User, transactionRequest: TransactionRequest, callContext: Option[CallContext]): Future[Boolean] =
+    for {
+      view <- code.api.util.newstyle.ViewNewStyle.checkAccountAccessAndGetView(
+        ViewId(code.api.Constant.SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_VIEW_ID),
+        BankIdAccountId(BankId(transactionRequest.from.bank_id), AccountId(transactionRequest.from.account_id)),
+        Full(psu), callContext)
+      _ <- Helper.booleanToFuture(InsufficientAuthorisationToCreateTransactionRequest, 403, callContext) {
+        view.allowed_actions.exists(_ == code.api.Constant.CAN_ADD_TRANSACTION_REQUEST_TO_ANY_ACCOUNT)
+      }
+    } yield true
+
+  /** The PSU authorising a payment lodged without one: refused unless a person is signed in. */
+  private def authorisingPsu(callContext: Option[CallContext]): Future[User] =
+    Helper.booleanToFuture(PaymentNeedsPsuAuthorisation, 403, callContext) {
+      callContext.flatMap(Consent.genuinePsu).isDefined
+    }.map(_ => callContext.flatMap(Consent.genuinePsu).get)
+
+  private val tppRedirectHeaders = List(RequestHeader.`TPP-Redirect-URI`, RequestHeader.`TPP-Nok-Redirect-URI`)
+
+  /**
+   * Keeps the addresses the TPP gave for sending the PSU back, on a payment lodged without a PSU, so
+   * the ASPSP's SCA front end can send the PSU there once they have authorised it (or refused to).
+   * The values already passed the redirect URL rules every Berlin Group request is held to.
+   */
+  private def recordTppRedirects(paymentId: TransactionRequestId, callContext: Option[CallContext]): Future[Unit] = {
+    val headers = callContext.map(_.requestHeaders).getOrElse(Nil)
+    val given = tppRedirectHeaders.flatMap(name =>
+      RequestHeadersUtil.find(headers, name).flatMap(_.values.headOption).map(_.trim).filter(_.nonEmpty).map(name -> _))
+    if (given.isEmpty) Future.successful(())
+    else for {
+      (payment, _) <- NewStyle.function.getTransactionRequestImpl(paymentId, callContext)
+      _ <- Future.sequence(given.map { case (name, value) =>
+        NewStyle.function.createOrUpdateTransactionRequestAttribute(BankId(payment.from.bank_id), paymentId, None, name,
+          com.openbankproject.commons.model.enums.TransactionRequestAttributeType.STRING, value, callContext)
+      })
+    } yield ()
+  }
+
+  /** The return addresses recordTppRedirects kept, as `_links` the SCA front end can follow. */
+  private def tppRedirectLinks(payment: TransactionRequest, callContext: Option[CallContext]): Future[List[(String, String)]] =
+    NewStyle.function.getTransactionRequestAttributes(BankId(payment.from.bank_id), payment.id, callContext).map { case (attributes, _) =>
+      List(RequestHeader.`TPP-Redirect-URI` -> "tppRedirect", RequestHeader.`TPP-Nok-Redirect-URI` -> "tppNokRedirect").flatMap {
+        case (name, link) => attributes.find(_.name == name).map(attribute => link -> attribute.value)
+      }
+    }
+
+  /** Binds a payment lodged without a PSU to the PSU who started its authorisation at the ASPSP. */
+  private def bindPsu(paymentId: TransactionRequestId, psu: User): Boolean =
+    TransactionRequests.transactionRequestProvider.vend.getMappedTransactionRequest(paymentId)
+      .map(_.mOnBehalfOfUserId(psu.userId).save).openOr(false)
 
   /**
    * Shared business logic for all three initiate-payment variants (payments / periodic-payments /
@@ -192,6 +309,9 @@ object Http4sBGv13PIS extends MdcLoggable {
             callContext
           )
       }
+      _ <- if (u.exists(user => Consent.isConsumersOwnUser(user, callContext.flatMap(_.consumer.toOption))))
+        recordTppRedirects(createdTransactionRequest.id, callContext)
+      else Future.successful(())
     } yield {
       LiftExtraction.decompose(JSONFactory_BERLIN_GROUP_1_3.createTransactionRequestJson(createdTransactionRequest))
     }
@@ -313,8 +433,17 @@ object Http4sBGv13PIS extends MdcLoggable {
           transactionRequestBody <- NewStyle.function.tryons(s"${UnknownError} No data for Payment Body ", 400, callContext) {
             transactionRequest.body.to_sepa_credit_transfers.get
           }
+          // The ASPSP's SCA front end shows the PSU this payment and then sends them back to the TPP,
+          // to the address the TPP gave when it lodged the payment.
+          redirects <- if (Consent.isScaFrontEnd(cc.consumer.map(_.consumerId.get)) && lodgingOf(transactionRequest).awaitingPsu)
+            tppRedirectLinks(transactionRequest, callContext)
+          else Future.successful(Nil)
         } yield {
-          transactionRequestBody
+          val body = LiftExtraction.decompose(transactionRequestBody)
+          if (redirects.isEmpty) body
+          else body merge JObject(
+            JField("transactionStatus", JString(mapTransactionStatus(transactionRequest.status))),
+            JField("_links", JObject(redirects.map { case (link, href) => JField(link, JObject(JField("href", JString(href)))) })))
         }
       }
   }
@@ -473,7 +602,15 @@ object Http4sBGv13PIS extends MdcLoggable {
             _ <- NewStyle.function.tryons(checkPaymentProductError(paymentProduct), 404, callContext) {
               TransactionRequestTypes.withName(paymentProduct.replaceAll("-", "_").toUpperCase)
             }
-            (_, _) <- getOwnPaymentImpl(paymentId, callContext)
+            (payment, _) <- getOwnPaymentImpl(paymentId, callContext)
+            // A payment lodged without a PSU is authorised by the PSU it is for, signed in at the
+            // ASPSP: they must be able to pay from the account, the challenge goes to them, and the
+            // payment is bound to them from here on.
+            _ <- if (lodgingOf(payment).awaitingPsu) for {
+              psu <- authorisingPsu(callContext)
+              _ <- payerMayInitiate(psu, payment, callContext)
+              _ <- Future(bindPsu(payment.id, psu))
+            } yield () else Future.successful(())
             (challenges, _) <- NewStyle.function.createChallengesC2(
               List(u.userId),
               ChallengeType.BERLIN_GROUP_PAYMENT_CHALLENGE,
@@ -709,6 +846,10 @@ object Http4sBGv13PIS extends MdcLoggable {
             _ <- Helper.booleanToFuture(failMsg = CannotUpdatePSUData, cc = callContext) {
               existingTransactionRequest.status == TransactionStatus.RCVD.code
             }
+            // Checked again here, as the PSU's access may have changed since the authorisation started.
+            _ <- if (lodgingOf(existingTransactionRequest).awaitingPsu)
+              authorisingPsu(callContext).flatMap(payerMayInitiate(_, existingTransactionRequest, callContext))
+            else Future.successful(true)
             (_, _) <- NewStyle.function.getChallenge(authorisationId, callContext)
             (challenge, _) <- NewStyle.function.validateChallengeAnswerC4(
               ChallengeType.BERLIN_GROUP_PAYMENT_CHALLENGE,

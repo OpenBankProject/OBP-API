@@ -4940,8 +4940,9 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
    * working without being edited.
    *
    * Empty by default, which is what makes every use of it a no-op unless an ASPSP opts in.
+   * Read on each use, like the other props, so a change to them is seen without a restart.
    */
-  val scaFrontEndConsumerIds: List[String] = {
+  def scaFrontEndConsumerIds: List[String] = {
     def read(key: String) = APIUtil.getPropsValue(key)
       .map(_.split(",").toList.map(_.trim).filter(_.nonEmpty))
       .getOrElse(Nil)
