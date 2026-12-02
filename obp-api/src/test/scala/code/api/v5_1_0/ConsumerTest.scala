@@ -337,6 +337,23 @@ class ConsumerTest extends V510ServerSetup {
       response.code should equal(403)
       (response.body \ "message").extract[String] should equal(UserHasMissingRoles + canUpdateConsumerRedirectUrl)
     }
+
+    scenario("a disabled Consumer stays disabled after its redirect URL changes", UpdateConsumerRedirectURL, VersionOfApi) {
+      val consumerId = consumerCreatedByUser1()
+      val consumer = Consumers.consumers.vend.getConsumerByConsumerId(consumerId).openOrThrowException("the test consumer is gone")
+      Consumers.consumers.vend.updateConsumer(consumer.id.get, isActive = Some(false))
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canUpdateConsumerRedirectUrl.toString)
+      setPropsValues("consumers_enabled_by_default" -> "true")
+
+      When("user1, the creator, changes the redirect URL of the disabled Consumer")
+      val response = makePutRequest(redirectUrlRequest(consumerId).PUT <@ (user1), write(ConsumerRedirectUrlJSON(newRedirectUrl)))
+
+      Then("the redirect URL changes and the Consumer is still disabled")
+      response.code should equal(200)
+      val after = Consumers.consumers.vend.getConsumerByConsumerId(consumerId).openOrThrowException("the test consumer is gone")
+      after.redirectURL.get should equal(newRedirectUrl)
+      after.isActive.get should equal(false)
+    }
   }
 
 }
