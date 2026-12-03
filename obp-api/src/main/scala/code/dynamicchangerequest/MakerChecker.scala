@@ -161,10 +161,11 @@ object MakerChecker extends MdcLoggable {
   }
 
   /** AbacRuleEngine already checks IsActive; this adds the approved-hash check for managed instances. */
-  def isApprovedAbacRule(abacRuleId: String): Boolean =
+  def isApprovedAbacRule(abacRuleId: String, codeHash: String): Boolean =
     if (!isManaged(ABAC_RULE)) true
     else AbacRule.find(By(AbacRule.AbacRuleId, abacRuleId))
-      .map(r => !blank(r.ApprovedHash.get) && r.currentCodeHash == r.ApprovedHash.get)
+      // the approval must match the code about to run, not just the row
+      .map(r => !blank(r.ApprovedHash.get) && codeHash == r.ApprovedHash.get)
       .getOrElse(false)
 
   // ─── submission ────────────────────────────────────────────────────────────
