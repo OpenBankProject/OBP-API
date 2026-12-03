@@ -138,6 +138,18 @@ object NewStyle extends MdcLoggable{
     }
   }
 
+  // text that stops a regular expression match once the time is up
+  private class DeadlineCharSequence(text: CharSequence, deadlineNanos: Long) extends CharSequence {
+    override def charAt(index: Int): Char = {
+      if (System.nanoTime() > deadlineNanos)
+        throw new IllegalArgumentException("the pattern took too long to match")
+      text.charAt(index)
+    }
+    override def length(): Int = text.length()
+    override def subSequence(start: Int, end: Int): CharSequence =
+      new DeadlineCharSequence(text.subSequence(start, end), deadlineNanos)
+    override def toString: String = text.toString
+  }
 
   object function {
 
@@ -476,6 +488,30 @@ object NewStyle extends MdcLoggable{
     def getAccountRoutingsByScheme(bankId: Option[BankId], scheme: String, callContext: Option[CallContext]) : OBPReturnType[List[BankAccountRouting]] = {
       Connector.connector.vend.getAccountRoutingsByScheme(bankId: Option[BankId], scheme: String, callContext: Option[CallContext]) map { i =>
         (unboxFullOrFail(i._1, callContext,s"$AccountRoutingNotFound Current scheme is $scheme, current bankId is $bankId", 404 ), i._2)
+      }
+    }
+
+    // a caller's pattern must be short, so it stays quick to compile and match
+    def compileAccountRoutingAddressRegex(
+      addressRegex: String,
+      callContext: Option[CallContext]
+    ): Future[java.util.regex.Pattern] = {
+      tryons(InvalidAccountRoutingAddressRegex, 400, callContext) {
+        require(addressRegex.length <= 100, "the pattern is longer than 100 characters")
+        java.util.regex.Pattern.compile(addressRegex)
+      }
+    }
+
+    // all matching for one request gets 100 milliseconds, so it cannot hold a thread
+    def filterAccountRoutingsByAddressRegex(
+      accountRoutings: List[BankAccountRouting],
+      pattern: java.util.regex.Pattern,
+      callContext: Option[CallContext]
+    ): Future[List[BankAccountRouting]] = {
+      tryons(InvalidAccountRoutingAddressRegex, 400, callContext) {
+        val deadline = System.nanoTime() + 100L * 1000 * 1000
+        accountRoutings.filter(routing =>
+          pattern.matcher(new DeadlineCharSequence(routing.accountRouting.address, deadline)).find())
       }
     }
 

@@ -977,6 +977,14 @@
     },
     {
       "version": "v4_0_0",
+      "endpoint": "getAccountsByAccountRoutingRegex",
+      "field": "errorResponseBodies",
+      "reason": "Added InvalidAccountRoutingAddressRegex: a pattern that is invalid, longer than 100 characters or too slow to match now gets 400",
+      "lift_digest": "86bc4572566bcf1dd26b36429bd2e18bcea94b288b76100f9c842a383f6ca8a6",
+      "http4s_digest": "4ab555107beb06c7bff1a7a5b06c6d560f1c71f2de660b017dc6a17b883b7072"
+    },
+    {
+      "version": "v4_0_0",
       "endpoint": "updateAtmAccessibilityFeatures",
       "field": "errorResponseBodies",
       "reason": "Added UserHasMissingRoles: the endpoint now requires canUpdateAtm or canUpdateAtmAtAnyBank, so any logged-in user can no longer change any bank's ATM",

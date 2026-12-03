@@ -4335,6 +4335,8 @@ object Http4s400 {
       case req @ POST -> `prefixPath` / "management" / "accounts" / "account-routing-regex-query" =>
         EndpointHelpers.withUserAndBody[BankAccountRoutingJson, Any](req) { (user, postJson, cc) =>
           for {
+            addressRegex <- NewStyle.function.compileAccountRoutingAddressRegex(
+              postJson.account_routing.address, Some(cc))
             (accountRoutings, _) <- NewStyle.function.getAccountRoutingsByScheme(
               postJson.bank_id.map(BankId(_)),
               postJson.account_routing.scheme,
@@ -4344,13 +4346,12 @@ object Http4s400 {
             ownerViewAccounts <- Views.views.vend.getPrivateBankAccountsFuture(
               user, List(ViewId(Constant.SYSTEM_OWNER_VIEW_ID)))
             ownerViewAccountSet = ownerViewAccounts.toSet
-            accountRoutingAddressRegex = postJson.account_routing.address.r
             // Other users' accounts are skipped silently before the regex runs, as if they did not exist.
-            filteredAccountRoutings = accountRoutings
+            ownAccountRoutings = accountRoutings
               .filter(accountRouting => ownerViewAccountSet.contains(
                 BankIdAccountId(accountRouting.bankId, accountRouting.accountId)))
-              .filter(accountRouting =>
-                accountRoutingAddressRegex.findFirstIn(accountRouting.accountRouting.address).isDefined)
+            filteredAccountRoutings <- NewStyle.function.filterAccountRoutingsByAddressRegex(
+              ownAccountRoutings, addressRegex, Some(cc))
             accountsJson <- Future.sequence(
               filteredAccountRoutings.map(accountRouting =>
                 for {
@@ -4651,7 +4652,7 @@ object Http4s400 {
         bankAccountRoutingJson,
         moderatedAccountsJSON400,
         List($AuthenticatedUserIsRequired, $BankNotFound, $BankAccountNotFound,
-        $UserNoPermissionAccessView, UnknownError),
+        $UserNoPermissionAccessView, InvalidAccountRoutingAddressRegex, UnknownError),
         List(apiTagAccount),
         None,
         http4sPartialFunction = Some(getAccountsByAccountRoutingRegex)
