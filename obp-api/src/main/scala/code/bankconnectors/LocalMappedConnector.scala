@@ -498,7 +498,6 @@ object LocalMappedConnector extends Connector with MdcLoggable {
           (Failure(ChallengeRecipientNotFound), callContext)
         } else {
           val challengeAnswer = SecureRandomUtil.csprng.nextInt(99999999).toString()
-          logger.debug(s"${scaMethod.toString} challengeAnswer is $challengeAnswer")
           // The caller may not be the owner of the phone number, so the number stays in the log.
           val sendFailed = s"${SmsServerNotResponding.stripSuffix(":")}. Please use EMAIL instead."
           val sendingResult: Seq[Box[Boolean]] = phoneNumbers map {
@@ -519,7 +518,8 @@ object LocalMappedConnector extends Connector with MdcLoggable {
                     Failure(sendFailed)
                 }
                 
-                _ = logger.debug(s"createChallengeInternal.send message to $phoneNumber, detail is $message")
+                // the message text holds the passcode, so only its id and status
+                _ = logger.debug(s"createChallengeInternal.send message to $phoneNumber, sid is ${message.getSid}, status is ${message.getStatus}")
                 
                 _ = if (message.getErrorMessage != null)
                   logger.warn(s"createChallengeInternal could not send the passcode to $phoneNumber: ${message.getErrorMessage}")

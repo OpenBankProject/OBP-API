@@ -280,7 +280,8 @@ object Consent extends MdcLoggable {
 
 
   private def verifyHmacSignedJwt(jwtToken: String, c: MappedConsent): Boolean = {
-    logger.debug(s"code.api.util.Consent.verifyHmacSignedJwt beginning:: jwtToken($jwtToken), MappedConsent($c)")
+    // only the consent reference id: the consent id, the JWT and the consent's secret are credentials
+    logger.debug(s"code.api.util.Consent.verifyHmacSignedJwt beginning:: consentReferenceId(${c.consentReferenceId})")
     val result = JwtUtil.verifyHmacSignedJwt(jwtToken, c.secret)
     logger.debug(s"code.api.util.Consent.verifyHmacSignedJwt result:: result($result)")
     result
