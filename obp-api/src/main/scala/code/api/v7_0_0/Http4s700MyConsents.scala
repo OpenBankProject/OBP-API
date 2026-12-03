@@ -53,7 +53,7 @@ import scala.concurrent.Future
 /**
  * The PSU's own side of a bank-offered Berlin Group consent: recording which of their accounts it covers.
  *
- * A TPP that leaves the choice of accounts to the PSU lodges the consent with empty accounts, balances or
+ * A TPP that leaves the choice of accounts to the PSU creates the consent with empty accounts, balances or
  * transactions lists. Until now the only way to fill them was PUT /management/banks/BANK_ID/consents/CONSENT_ID/account-access,
  * which needs a bank role, so the PSU's own front end could not complete the journey on the PSU's token.
  *
@@ -177,7 +177,7 @@ object Http4s700MyConsents {
        |* be a Berlin Group consent with status `${ConsentStatus.received}`,
        |* not be bound to another user,
        |* be bank offered: no account named in any list, and no `availableAccounts` or `allPsd2`, as the TPP
-       |  lodged it.
+       |  created it.
        |
        |The request must fill only lists the TPP's consent has, name every account by `iban`, and name at least
        |one. Every account must be one you hold, and all of them must be at the same bank. The bank is taken from

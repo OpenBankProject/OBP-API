@@ -41,7 +41,7 @@ import code.api.util.http4s.Http4sRequestAttributes.{EndpointHelpers, RequestOps
 import code.api.util.newstyle.SigningBasketNewStyle
 import code.bankconnectors.Connector
 import code.signingbaskets.SigningBasketX
-import code.util.Helper.{MdcLoggable, booleanToFuture}
+import code.util.Helper.{MdcLoggable, booleanToFuture, failIf}
 import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.ExecutionContext.Implicits.global
 import com.openbankproject.commons.model.enums.TransactionRequestStatus.{COMPLETED, REJECTED}
@@ -87,7 +87,7 @@ object Http4sBGv13SigningBaskets extends MdcLoggable {
       checkUpdatePsuAuthentication(parsed) || checkSelectPsuAuthenticationMethod(parsed) ||
         checkAuthorisationConfirmation(parsed) || (answering && parsed == json.JObject(Nil)))
     for {
-      _ <- booleanToFuture(SigningBasketAuthorisationVariantNotSupported, cc = callContext)(!knownButUnsupported)
+      _ <- failIf(knownButUnsupported, SigningBasketAuthorisationVariantNotSupported, 400, callContext)
       _ <- booleanToFuture(failMsg, cc = callContext)(supported)
     } yield true
   }
@@ -125,7 +125,7 @@ object Http4sBGv13SigningBaskets extends MdcLoggable {
           // The basket belongs to the TPP that creates it; nothing else identifies who may address it later.
           consumerId <- Future.successful(cc.consumer.toOption.map(_.consumerId.get))
             .map(unboxFullOrFail(_, callContext, AuthenticatedUserIsRequired, 401))
-          // Every payment must be one this TPP lodged and SCA can still authorise.
+          // Every payment must be one this TPP initiated and SCA can still authorise.
           _ <- SigningBasketNewStyle.admitPayments(postJson.paymentIds.getOrElse(Nil), callContext)
           signingBasket <- Future {
             SigningBasketX.signingBasketProvider.vend.createSigningBasket(postJson.paymentIds, None, consumerId)
@@ -530,11 +530,10 @@ This applies in the following scenarios:
           _ <- booleanToFuture(SigningBasketMemberStatusInvalid, failCode = 409, cc = callContext) {
             payments.forall(_.exists(payment => SigningBasketNewStyle.awaitingScaPaymentStatuses.contains(payment._1.status)))
           }
-          // A payment lodged without a PSU is booked only through its own authorisation by that PSU, even
+          // A payment initiated without a PSU is booked only through its own authorisation by that PSU, even
           // when it got into a basket before baskets refused it.
-          _ <- booleanToFuture(PaymentNeedsPsuAuthorisation, failCode = 403, cc = callContext) {
-            payments.forall(_.forall(payment => !Http4sBGv13PIS.lodgingOf(payment._1).awaitingPsu))
-          }
+          _ <- failIf(payments.exists(_.exists(payment => Http4sBGv13PIS.initiationOf(payment._1).waitingForPsu)),
+            PaymentNeedsPsuAuthorisation, 403, callContext)
           (boxedChallenge, _) <- NewStyle.function.validateChallengeAnswerC5(
             ChallengeType.BERLIN_GROUP_SIGNING_BASKETS_CHALLENGE,
             None,

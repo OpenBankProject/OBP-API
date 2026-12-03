@@ -661,18 +661,18 @@ Date          Commit        Action
                             not need no action.
 
 13/08/2026    7bfefcb9f     BEHAVIOUR CHANGE: a consent is now resolved against the Consumer that
-                            lodged it, which makes sca_front_end_consumer_ids REQUIRED for anyone
+                            created it, which makes sca_front_end_consumer_ids REQUIRED for anyone
                             running Redirect SCA or their own approval screen.
                             Berlin Group scopes a dynamically created resource to "the same TPP"
                             that created it (Implementation Guidelines 4.11) and UK scopes GET and
                             DELETE of an account-access-consent to one "that they have created".
                             Previously a PSU match ended the enquiry before the Consumer was ever
                             compared, so a second TPP holding a session for the same PSU could read
-                            and revoke a consent the first TPP had lodged. That short circuit is
+                            and revoke a consent the first TPP had created. That short circuit is
                             gone.
 
                             Who is affected: any instance whose Strong Customer Authentication
-                            screen is served by a different Consumer than the TPP that lodges the
+                            screen is served by a different Consumer than the TPP that creates the
                             consent — which is every Berlin Group Redirect deployment, because under
                             Redirect the PSU authenticates at the ASPSP and the authorisation calls
                             therefore arrive from the ASPSP's own front end. Nothing in the request
@@ -693,7 +693,7 @@ Date          Commit        Action
                             Comma separate several. The older
                             berlin_group_sca_front_end_consumer_ids is still read, so an instance
                             already configured for Berlin Group Redirect SCA needs no edit. Empty
-                            stays the default, and empty keeps the lodging-TPP rule applying to
+                            stays the default, and empty keeps the creating-TPP rule applying to
                             every caller.
 
                             Note APIUtil.scaFrontEndConsumerIds is a val read at class
@@ -701,12 +701,12 @@ Date          Commit        Action
                             needs a rebuild before restarting — a plain restart keeps the old value.
 
                             Also added props consent_allow_legacy_unrecorded_tpp (default false).
-                            A consent recording no lodging Consumer now matches no caller and is
+                            A consent recording no creating Consumer now matches no caller and is
                             refused; rows like that predate the Consumer being recorded at all.
                             Turning this on restores the old behaviour for them, and the old
                             behaviour is that ANY authenticated caller can read and revoke them,
                             which is why it warns on every use. It is a migration window, not a
-                            setting: re-lodge the affected consents and turn it back off.
+                            setting: create again the affected consents and turn it back off.
 
 12/08/2026    5f1f90694     Added props uk_open_banking_expired_consents_interval_in_seconds
                             (default 601) and system_views.reconcile_permissions_at_boot.

@@ -47,7 +47,7 @@ import org.json4s._
 import org.scalatest.Tag
 
 /**
- * Berlin Group's Redirect approach for a payment: the TPP lodges it with its own client-credentials
+ * Berlin Group's Redirect approach for a payment: the TPP initiates it with its own client-credentials
  * token, no PSU involved; the PSU signs in at the ASPSP's own SCA front end, which shows them the
  * payment and starts its authorisation as the PSU; the payment is executed once the PSU answers the
  * challenge, and the TPP reads the outcome with its own token again.
@@ -105,8 +105,8 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
   private def payments = V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString
   private def payment(paymentId: String) = payments / paymentId
 
-  /** The TPP lodges a 2001 EUR payment from the first IBAN account to the last, as itself. */
-  private def lodgeAsTpp(withRedirects: Boolean = true): (String, BankAccountRouting, BankAccountRouting, APIResponse) = {
+  /** The TPP initiates a 2001 EUR payment from the first IBAN account to the last, as itself. */
+  private def initiateAsTpp(withRedirects: Boolean = true): (String, BankAccountRouting, BankAccountRouting, APIResponse) = {
     val from = ibanAccounts.head
     val to = ibanAccounts.last
     val body =
@@ -132,12 +132,12 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
     scenario("the payment is recorded as received and waits for the PSU", BerlinGroupV1_3, PaymentRedirect) {
       declareFrontEnd()
       Given("nobody holds the payment initiation view on the payer's account")
-      val (paymentId, from, to, response) = lodgeAsTpp()
+      val (paymentId, from, to, response) = initiateAsTpp()
       val fromBefore = balanceOf(from)
 
       Then("the payment is received, not executed, and the PSU is sent to the SCA front end")
-      val lodged = response.body.extract[InitiatePaymentResponseJson]
-      lodged.transactionStatus should equal(TransactionStatus.RCVD.code)
+      val initiated = response.body.extract[InitiatePaymentResponseJson]
+      initiated.transactionStatus should equal(TransactionStatus.RCVD.code)
       (response.body \ "_links" \ "scaRedirect" \ "href").extract[String] should equal(
         s"https://portal.example.com/confirm-bg-payment?paymentId=$paymentId")
       balanceOf(from) should equal(fromBefore)
@@ -150,7 +150,7 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
 
     scenario("the TPP cannot authorise the payment itself", BerlinGroupV1_3, PaymentRedirect) {
       declareFrontEnd()
-      val (paymentId, _, _, _) = lodgeAsTpp()
+      val (paymentId, _, _, _) = initiateAsTpp()
 
       val response = startAuthorisation(paymentId, application1)
 
@@ -161,7 +161,7 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
     scenario("a payment waiting for its PSU cannot be put in a signing basket, by the TPP or at the front end", BerlinGroupV1_3, PaymentRedirect) {
       declareFrontEnd()
       setPropsValues("signing_basket_authorisation_enabled" -> "true")
-      val (paymentId, from, _, _) = lodgeAsTpp()
+      val (paymentId, from, _, _) = initiateAsTpp()
       mayPayFrom(from, resourceUser1)
       val basket = s"""{"paymentIds":["$paymentId"]}"""
 
@@ -198,7 +198,7 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
       tppMessage(response) should not include (accountCurrency)
     }
 
-    scenario("a periodic payment cannot be lodged without a PSU", BerlinGroupV1_3, PaymentRedirect) {
+    scenario("a periodic payment cannot be initiated without a PSU", BerlinGroupV1_3, PaymentRedirect) {
       declareFrontEnd()
       val from = ibanAccounts.head
       val to = ibanAccounts.last
@@ -228,7 +228,7 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
 
     scenario("the front end shows the PSU the payment and where to send them back", BerlinGroupV1_3, PaymentRedirect) {
       declareFrontEnd()
-      val (paymentId, from, to, _) = lodgeAsTpp()
+      val (paymentId, from, to, _) = initiateAsTpp()
       mayPayFrom(from, resourceUser1)
 
       val response = makeGetRequest(payment(paymentId).GET <@ (psuAtFrontEnd))
@@ -248,7 +248,7 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
 
     scenario("the front end gets the payment's status even when the TPP gave no address to send the PSU back", BerlinGroupV1_3, PaymentRedirect) {
       declareFrontEnd()
-      val (paymentId, from, _, _) = lodgeAsTpp(withRedirects = false)
+      val (paymentId, from, _, _) = initiateAsTpp(withRedirects = false)
       mayPayFrom(from, resourceUser1)
 
       val response = makeGetRequest(payment(paymentId).GET <@ (psuAtFrontEnd))
@@ -260,7 +260,7 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
 
     scenario("the PSU authorises the payment and it is executed", BerlinGroupV1_3, PaymentRedirect) {
       declareFrontEnd()
-      val (paymentId, from, to, _) = lodgeAsTpp()
+      val (paymentId, from, to, _) = initiateAsTpp()
       mayPayFrom(from, resourceUser1)
       val fromBefore = balanceOf(from)
       val toBefore = balanceOf(to)
@@ -288,7 +288,7 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
 
     scenario("a PSU who may not pay from the account is refused, and does not claim the payment", BerlinGroupV1_3, PaymentRedirect) {
       declareFrontEnd()
-      val (paymentId, from, _, _) = lodgeAsTpp()
+      val (paymentId, from, _, _) = initiateAsTpp()
       mayPayFrom(from, resourceUser1)
 
       val refused = startAuthorisation(paymentId, otherPsuAtFrontEnd)
@@ -300,7 +300,7 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
 
     scenario("once a PSU has started the authorisation, no other PSU can address the payment", BerlinGroupV1_3, PaymentRedirect) {
       declareFrontEnd()
-      val (paymentId, from, _, _) = lodgeAsTpp()
+      val (paymentId, from, _, _) = initiateAsTpp()
       mayPayFrom(from, resourceUser1)
       mayPayFrom(from, resourceUser2)
       startAuthorisation(paymentId, psuAtFrontEnd).code should equal(201)
@@ -316,7 +316,7 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
 
     scenario("a payment over the PSU's payment limit is refused before a code is sent, and again before it is executed", BerlinGroupV1_3, PaymentRedirect) {
       declareFrontEnd()
-      val (paymentId, from, _, _) = lodgeAsTpp()
+      val (paymentId, from, _, _) = initiateAsTpp()
       mayPayFrom(from, resourceUser1)
       val fromBefore = balanceOf(from)
 
@@ -345,7 +345,7 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
 
     scenario("a PSU at the front end who may not pay from the account can neither read nor cancel the payment", BerlinGroupV1_3, PaymentRedirect) {
       declareFrontEnd()
-      val (paymentId, from, _, _) = lodgeAsTpp()
+      val (paymentId, from, _, _) = initiateAsTpp()
       mayPayFrom(from, resourceUser1)
 
       List(
@@ -365,9 +365,9 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
 
     scenario("a payment is bound to one PSU only, even when a second one passed the check at the same time", BerlinGroupV1_3, PaymentRedirect) {
       declareFrontEnd()
-      val (paymentId, _, _, _) = lodgeAsTpp()
+      val (paymentId, _, _, _) = initiateAsTpp()
       def stored = TransactionRequests.transactionRequestProvider.vend.getTransactionRequest(TransactionRequestId(paymentId))
-        .openOrThrowException("the lodged payment is stored")
+        .openOrThrowException("the initiated payment is stored")
       val noCharge = TransactionRequestCharge("Total charges for completed transaction", AmountOfMoney("EUR", "0"))
 
       Http4sBGv13PIS.bindPsu(stored, resourceUser1, noCharge) should be(true)
@@ -378,7 +378,7 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
 
     scenario("a consumer that is not declared as the SCA front end gets nothing, PSU or not", BerlinGroupV1_3, PaymentRedirect) {
       setPropsValues("sca_front_end_consumer_ids" -> "")
-      val (paymentId, from, _, _) = lodgeAsTpp()
+      val (paymentId, from, _, _) = initiateAsTpp()
       mayPayFrom(from, resourceUser1)
 
       List(
@@ -407,38 +407,38 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
       response.code should equal(201)
       response.body.extract[InitiatePaymentResponseJson].transactionStatus should equal(TransactionStatus.ACCP.code)
 
-      And("the front end cannot address it: it was not lodged for a PSU to authorise there")
+      And("the front end cannot address it: it was not created for a PSU to authorise there")
       val paymentId = response.body.extract[InitiatePaymentResponseJson].paymentId
       makeGetRequest(payment(paymentId).GET <@ (psuAtFrontEnd)).code should equal(403)
     }
   }
 
   feature("Http4sBGv13PIS.mayAddressPayment") {
-    val tpp = Some("lodging-consumer")
+    val tpp = Some("initiating-consumer")
     val frontEnd = Some("front-end-consumer")
     val tppUser = "tpp-own-user"
     val psu = "psu"
     val otherPsu = "other-psu"
 
-    scenario("the TPP that lodged it", PaymentRedirect) {
-      Http4sBGv13PIS.mayAddressPayment(tpp, Set(tppUser), Set(tppUser), tpp, awaitingPsu = true, None, None, callerIsScaFrontEnd = false) should be(true)
+    scenario("the TPP that initiated it", PaymentRedirect) {
+      Http4sBGv13PIS.mayAddressPayment(tpp, Set(tppUser), Set(tppUser), tpp, waitingForPsu = true, None, None, callerIsScaFrontEnd = false) should be(true)
     }
     scenario("a second TPP", PaymentRedirect) {
-      Http4sBGv13PIS.mayAddressPayment(tpp, Set(tppUser), Set(tppUser), Some("second"), awaitingPsu = true, None, None, callerIsScaFrontEnd = false) should be(false)
+      Http4sBGv13PIS.mayAddressPayment(tpp, Set(tppUser), Set(tppUser), Some("second"), waitingForPsu = true, None, None, callerIsScaFrontEnd = false) should be(false)
     }
     scenario("the PSU at the declared front end, before and after binding", PaymentRedirect) {
-      Http4sBGv13PIS.mayAddressPayment(tpp, Set(tppUser), Set(psu), frontEnd, awaitingPsu = true, None, Some(psu), callerIsScaFrontEnd = true) should be(true)
-      Http4sBGv13PIS.mayAddressPayment(tpp, Set(tppUser, psu), Set(psu), frontEnd, awaitingPsu = true, Some(psu), Some(psu), callerIsScaFrontEnd = true) should be(true)
+      Http4sBGv13PIS.mayAddressPayment(tpp, Set(tppUser), Set(psu), frontEnd, waitingForPsu = true, None, Some(psu), callerIsScaFrontEnd = true) should be(true)
+      Http4sBGv13PIS.mayAddressPayment(tpp, Set(tppUser, psu), Set(psu), frontEnd, waitingForPsu = true, Some(psu), Some(psu), callerIsScaFrontEnd = true) should be(true)
     }
     scenario("another PSU at the front end once the payment is bound", PaymentRedirect) {
-      Http4sBGv13PIS.mayAddressPayment(tpp, Set(tppUser, psu), Set(otherPsu), frontEnd, awaitingPsu = true, Some(psu), Some(otherPsu), callerIsScaFrontEnd = true) should be(false)
+      Http4sBGv13PIS.mayAddressPayment(tpp, Set(tppUser, psu), Set(otherPsu), frontEnd, waitingForPsu = true, Some(psu), Some(otherPsu), callerIsScaFrontEnd = true) should be(false)
     }
-    scenario("the front end without a PSU, or for a payment a PSU lodged", PaymentRedirect) {
-      Http4sBGv13PIS.mayAddressPayment(tpp, Set(tppUser), Set("front-end-own-user"), frontEnd, awaitingPsu = true, None, None, callerIsScaFrontEnd = true) should be(false)
-      Http4sBGv13PIS.mayAddressPayment(tpp, Set(psu), Set(otherPsu), frontEnd, awaitingPsu = false, None, Some(otherPsu), callerIsScaFrontEnd = true) should be(false)
+    scenario("the front end without a PSU, or for a payment a PSU initiated", PaymentRedirect) {
+      Http4sBGv13PIS.mayAddressPayment(tpp, Set(tppUser), Set("front-end-own-user"), frontEnd, waitingForPsu = true, None, None, callerIsScaFrontEnd = true) should be(false)
+      Http4sBGv13PIS.mayAddressPayment(tpp, Set(psu), Set(otherPsu), frontEnd, waitingForPsu = false, None, Some(otherPsu), callerIsScaFrontEnd = true) should be(false)
     }
     scenario("an undeclared consumer with a PSU", PaymentRedirect) {
-      Http4sBGv13PIS.mayAddressPayment(tpp, Set(tppUser), Set(psu), Some("second"), awaitingPsu = true, None, Some(psu), callerIsScaFrontEnd = false) should be(false)
+      Http4sBGv13PIS.mayAddressPayment(tpp, Set(tppUser), Set(psu), Some("second"), waitingForPsu = true, None, Some(psu), callerIsScaFrontEnd = false) should be(false)
     }
   }
 }

@@ -263,8 +263,8 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
     }
 
     scenario("A VRP consent with too long a time to live leaves no mandate behind", ApiEndpoint1, ApiEndpoint3, VersionOfApi) {
-      When("consents.max_time_to_live is lowered after a VRP consent request was lodged, and the PSU then converts it")
-      // Lodging the request checks the same limit, so only a limit lowered in between reaches this check.
+      When("consents.max_time_to_live is lowered after a VRP consent request was created, and the PSU then converts it")
+      // Creating the request checks the same limit, so only a limit lowered in between reaches this check.
       val createConsentResponse = makePostRequest(createVRPConsentRequestUrl, write(postVRPConsentRequestMonthlyGuardJson.copy(time_to_live = Some(1000L))))
       createConsentResponse.code should equal(201)
       val consentRequestId = createConsentResponse.body.extract[ConsentRequestResponseJson].consent_request_id

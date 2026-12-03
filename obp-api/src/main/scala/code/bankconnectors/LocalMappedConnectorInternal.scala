@@ -130,20 +130,20 @@ object LocalMappedConnectorInternal extends MdcLoggable {
       }
       (toAccount, callContext) <- NewStyle.function.getToBankAccountByIban(toAccountIban, callContext)
 
-      // A TPP acting as itself (a client-credentials token, no PSU in the session) lodges the payment
+      // A TPP acting as itself (a client-credentials token, no PSU in the session) initiates the payment
       // for a PSU who is not known yet: under Berlin Group's Redirect approach the PSU signs in at
       // the ASPSP and authorises it there. Nothing in this call can stand in for that PSU, so the
       // checks that depend on who pays (the payment initiation view, the payment limit, the charge)
       // are made when the PSU authorises it, and the payment is only recorded as received. It is
       // never executed here, and always needs the PSU's strong customer authentication.
-      awaitingPsu = Consent.isConsumersOwnUser(user, callContext.flatMap(_.consumer.toOption))
+      waitingForPsu = Consent.isConsumersOwnUser(user, callContext.flatMap(_.consumer.toOption))
       // Only a single payment is authorised this way: a standing order or a bulk payment needs the PSU at initiation.
       _ <- Helper.booleanToFuture(PaymentServiceNeedsPsu, 400, callContext) {
-        !awaitingPsu || paymentServiceType == PaymentServiceTypes.payments
+        !waitingForPsu || paymentServiceType == PaymentServiceTypes.payments
       }
       (transactionRequest, callContext) <-
-        if (awaitingPsu)
-          lodgeBerlinGroupPaymentAwaitingPsu(fromAccount, toAccount, paymentServiceType, transactionRequestType,
+        if (waitingForPsu)
+          initiateBerlinGroupPaymentWaitingForPsu(fromAccount, toAccount, paymentServiceType, transactionRequestType,
             transactionRequestBody, transDetailsSerialized, callContext)
         else
           createBerlinGroupPaymentForInitiator(user, fromAccount, toAccount, paymentServiceType, transactionRequestType,
@@ -155,11 +155,11 @@ object LocalMappedConnectorInternal extends MdcLoggable {
   }
 
   /**
-   * Records a Berlin Group payment lodged by a TPP acting as itself, for the PSU who will authorise
+   * Records a Berlin Group payment initiated by a TPP acting as itself, for the PSU who will authorise
    * it at the ASPSP. Its status is received (RCVD), and it carries no charge yet: who pays it, and so
    * what is charged, is only known once a PSU authorises it.
    */
-  private def lodgeBerlinGroupPaymentAwaitingPsu(
+  private def initiateBerlinGroupPaymentWaitingForPsu(
     fromAccount: BankAccount,
     toAccount: BankAccount,
     paymentServiceType: PaymentServiceTypes,
@@ -200,7 +200,7 @@ object LocalMappedConnectorInternal extends MdcLoggable {
   /**
    * Refuses a Berlin Group payment of `instructedAmount` from `fromAccount` that is over the payment
    * limit `payer` has there through the payment initiation view. Checked when the PSU initiates a
-   * payment, and for a payment a TPP lodged without a PSU, when the PSU authorises it.
+   * payment, and for a payment a TPP initiated without a PSU, when the PSU authorises it.
    */
   def checkBerlinGroupPaymentLimit(
     payer: User,

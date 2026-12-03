@@ -742,7 +742,7 @@ object NewStyle extends MdcLoggable{
      * application (Opey, OBP-MCP) to use: the caller is the grantor, consumer_id is the grantee, and
      * skip_consent_sca_for_consumer_id_pairs keys off that pair. Omitting it therefore means "for
      * myself", which is also what the consent-request flow has always done with the Consumer that
-     * lodged the request.
+     * created the request.
      *
      * ==Why the "Any application" consent is gone==
      *

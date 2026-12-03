@@ -555,7 +555,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       responsePost.code should equal(201)
       val consentId = responsePost.body.extract[PostConsentResponseJson].consentId
 
-      Then("Nothing can be resolved at creation: the consent is lodged with an empty view list")
+      Then("Nothing can be resolved at creation: the consent is created with an empty view list")
       consentViewsOf(consentId) should be (Nil)
 
       When("The PSU answers the SCA challenge")
@@ -946,7 +946,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
   }
 
   feature(s"BG v1.3 - $createConsent consent ownership") {
-    scenario("A consent lodged on a client-credentials session is left unowned, not bound to the consumer's own pseudo-user", BerlinGroupV1_3, createConsent) {
+    scenario("A consent created on a client-credentials session is left unowned, not bound to the consumer's own pseudo-user", BerlinGroupV1_3, createConsent) {
       val requestPost = (V1_3_BG / "consents").POST <@ (clientCredentialsSession)
       val response: APIResponse = makePostRequest(requestPost, write(bgConsentPostBody()))
 
@@ -962,7 +962,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       createdConsent.status should be (ConsentStatus.received.toString)
     }
 
-    scenario("A consent lodged by a client whose Consumer key is not its client id is left unowned too", BerlinGroupV1_3, createConsent) {
+    scenario("A consent created by a client whose Consumer key is not its client id is left unowned too", BerlinGroupV1_3, createConsent) {
       val requestPost = (V1_3_BG / "consents").POST <@ (azpOnlyClientCredentialsSession)
       val response: APIResponse = makePostRequest(requestPost, write(bgConsentPostBody()))
 
@@ -980,7 +980,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       read.code should equal(200)
     }
 
-    scenario("A consent lodged on a genuine PSU session is still owned by that PSU", BerlinGroupV1_3, createConsent) {
+    scenario("A consent created on a genuine PSU session is still owned by that PSU", BerlinGroupV1_3, createConsent) {
       val requestPost = (V1_3_BG / "consents").POST <@ (user1)
       val response: APIResponse = makePostRequest(requestPost, write(bgConsentPostBody()))
 

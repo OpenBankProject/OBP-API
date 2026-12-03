@@ -53,13 +53,13 @@ import java.util.Date
  * Two endpoints decide who a consent ends up belonging to: POST /consents/CONSENTID/authorisations
  * mints the SCA challenge, and PUT .../AUTHORISATIONID answers it and writes the PSU onto the
  * consent row. Neither had any ownership guard, so any authenticated caller could raise a challenge
- * on any consent id and then answer their own -- claiming a consent lodged by a different TPP, or
+ * on any consent id and then answer their own -- claiming a consent created by a different TPP, or
  * re-binding one another PSU had already authorised, since updateConsentUser overwrites mUserId
  * unconditionally.
  *
  * The rule and its derivation from the standard live in Consent.checkBerlinGroupConsentAccess. This
- * suite pins both halves of it, and pins the two ways it must NOT bite: the lodging TPP's own PSU
- * completing SCA, and the lodging TPP polling on a client-credentials session, where cc.user is an
+ * suite pins both halves of it, and pins the two ways it must NOT bite: the creating TPP's own PSU
+ * completing SCA, and the creating TPP polling on a client-credentials session, where cc.user is an
  * auto-vivified pseudo-user rather than a person.
  */
 class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
@@ -68,7 +68,7 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
 
   private val psu = "psu-user-id"
   private val otherPsu = "someone-else-user-id"
-  private val tpp = "lodging-consumer-id"
+  private val tpp = "creating-consumer-id"
   private val otherTpp = "second-consumer-id"
 
   // The rule is unit-tested as well as driven over HTTP because the interesting caller shapes -- a
@@ -76,16 +76,16 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
   // attaches a user. Same reasoning as UKOpenBankingV401ConsentAccessTests.
   feature("Consent.checkBerlinGroupConsentAccess") {
 
-    scenario("the TPP that lodged an unowned consent may authorise it", BerlinGroupV13ConsentAccess) {
+    scenario("the TPP that created an unowned consent may authorise it", BerlinGroupV13ConsentAccess) {
       Consent.checkBerlinGroupConsentAccess("", tpp, Some(psu), Some(tpp), callerIsScaFrontEnd = false) should equal(None)
     }
 
-    scenario("a second TPP may not authorise a consent it did not lodge", BerlinGroupV13ConsentAccess) {
+    scenario("a second TPP may not authorise a consent it did not create", BerlinGroupV13ConsentAccess) {
       Consent.checkBerlinGroupConsentAccess("", tpp, Some(psu), Some(otherTpp), callerIsScaFrontEnd = false) should
         equal(Some(ConsentDoesNotMatchConsumer))
     }
 
-    scenario("a PSU-less call may drive a consent its own Consumer lodged", BerlinGroupV13ConsentAccess) {
+    scenario("a PSU-less call may drive a consent its own Consumer created", BerlinGroupV13ConsentAccess) {
       Consent.checkBerlinGroupConsentAccess("", tpp, None, Some(tpp), callerIsScaFrontEnd = false) should equal(None)
       Consent.checkBerlinGroupConsentAccess(psu, tpp, None, Some(tpp), callerIsScaFrontEnd = false) should equal(None)
     }
@@ -118,7 +118,7 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
 
     // Matching the PSU is necessary, not sufficient. It used to be sufficient: the rule returned
     // None the moment the two PSU ids agreed, without ever looking at the Consumer, so a second TPP
-    // holding a session for the same person could read and revoke the consent a first TPP lodged.
+    // holding a session for the same person could read and revoke the consent a first TPP created.
     // One TPP's mandate over a consent is not another's -- the same principle the payment guard in
     // Http4sBGv13PIS states, and IG 4.11's "may only apply to resources which have been created by
     // the same TPP before" admits no PSU exception.
@@ -145,7 +145,7 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
     // Group today, by accident -- the hand-rolled `null == "None"` compare in the five reads is
     // false for everyone -- so refusing them here changes nothing for those callers and only stops
     // the UK pair, and the reads once they move onto this rule, from opening up.
-    scenario("a consent that records no lodging TPP belongs to nobody", BerlinGroupV13ConsentAccess) {
+    scenario("a consent that records no creating TPP belongs to nobody", BerlinGroupV13ConsentAccess) {
       Consent.checkBerlinGroupConsentAccess(null, null, None, None, callerIsScaFrontEnd = false) should
         equal(Some(ConsentDoesNotMatchConsumer))
       Consent.checkBerlinGroupConsentAccess(null, "  ", Some(psu), Some(tpp), callerIsScaFrontEnd = false) should
@@ -159,14 +159,14 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
   }
 
   // The Redirect approach: the PSU authenticates at the ASPSP, so these calls arrive from the
-  // ASPSP's own front end under its own Consumer -- never the one that lodged the consent. The
+  // ASPSP's own front end under its own Consumer -- never the one that created the consent. The
   // same-TPP rule would refuse the only caller Redirect has, which is what blocked the scaRedirect
   // ceremony outright. Nothing in the request separates that front end from a second TPP holding a
   // PSU session, so it is declared rather than inferred; these pin that the declaration is the only
   // thing that changes, and that it does not reach the PSU half.
   feature("Consent.checkBerlinGroupConsentAccess and the ASPSP's declared SCA front end") {
 
-    scenario("a declared front end may start an authorisation on a consent it did not lodge", BerlinGroupV13ConsentAccess) {
+    scenario("a declared front end may start an authorisation on a consent it did not create", BerlinGroupV13ConsentAccess) {
       Consent.checkBerlinGroupConsentAccess("", tpp, Some(psu), Some(otherTpp), callerIsScaFrontEnd = false) should
         equal(Some(ConsentDoesNotMatchConsumer))
       Consent.checkBerlinGroupConsentAccess("", tpp, Some(psu), Some(otherTpp), callerIsScaFrontEnd = true) should
@@ -338,7 +338,7 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
     }
 
     // "the ASPSP might check whether PSU-ID and token match" -- Implementation Guidelines V1.3.12,
-    // section 6.3.1, p.134. Refused rather than resolved by precedence: otherwise a lodging TPP
+    // section 6.3.1, p.134. Refused rather than resolved by precedence: otherwise a creating TPP
     // could name a third party and have the bound PSU's OTP mailed to them instead.
     scenario("a PSU-ID contradicting what the ASPSP already knows is refused", BerlinGroupV13ConsentAccess) {
       Consent.resolveBerlinGroupPsu(psu, None, Some(otherPsu)) should equal(Left(ConsentDoesNotMatchUser))
@@ -350,7 +350,7 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
     }
   }
 
-  // resourceUser2 under testConsumer: a genuine second PSU of the *lodging* TPP, which is the only
+  // resourceUser2 under testConsumer: a genuine second PSU of the *creating* TPP, which is the only
   // way to reach the PSU half of the rule over HTTP -- user2 in the shared fixtures carries
   // testConsumer2, so it would be refused on the Consumer half first.
   private lazy val secondPsuOfTestConsumerToken = Tokens.tokens.vend.createToken(
@@ -440,26 +440,26 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
       }
     }
 
-    scenario("the lodging TPP acting for a second PSU cannot read a consent bound to the first", BerlinGroupV13ConsentAccess) {
+    scenario("the creating TPP acting for a second PSU cannot read a consent bound to the first", BerlinGroupV13ConsentAccess) {
       val consentId = createUnclaimedBerlinGroupConsent().consentId
       Consents.consentProvider.vend.updateConsentUser(consentId, resourceUser1)
 
       Then("the same TPP, but acting for a different person, is refused on every read")
-      // The Consumer matches -- this IS the TPP that lodged it -- so a Consumer-only compare says
+      // The Consumer matches -- this IS the TPP that created it -- so a Consumer-only compare says
       // yes. The consent is bound to resourceUser1 and the session is resourceUser2's, and once a
       // consent names a PSU the rule requires that PSU, which is what the authorisation pair has
       // enforced all along and these reads did not.
       consentReads(consentId, secondPsuOfTestConsumerSession).foreach { case (what, response) =>
-        withClue(s"a second PSU of the lodging TPP was allowed to $what: ") {
+        withClue(s"a second PSU of the creating TPP was allowed to $what: ") {
           response.code should equal(403)
         }
       }
 
-      And("the lodging TPP on a client-credentials session still can")
+      And("the creating TPP on a client-credentials session still can")
       // The normal Berlin Group caller: no genuine PSU in the session at all, so the PSU half does
       // not apply and the Consumer decides. This is the half that must not regress.
       consentReads(consentId, clientCredentialsSession).foreach { case (what, response) =>
-        withClue(s"the lodging TPP could not $what: ") {
+        withClue(s"the creating TPP could not $what: ") {
           response.code should equal(200)
         }
       }
@@ -472,13 +472,13 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
     }
   }
 
-  feature("BG v1.3 - a consent's authorisation sub-resources answer only to the TPP that lodged it") {
+  feature("BG v1.3 - a consent's authorisation sub-resources answer only to the TPP that created it") {
 
-    scenario("A second TPP cannot start an authorisation on a consent it did not lodge", BerlinGroupV13ConsentAccess) {
+    scenario("A second TPP cannot start an authorisation on a consent it did not create", BerlinGroupV13ConsentAccess) {
       setPropsValues("suggested_default_sca_method" -> "DUMMY")
       val consentId = createUnclaimedBerlinGroupConsent().consentId
 
-      Then("user2 carries testConsumer2, which did not lodge this consent")
+      Then("user2 carries testConsumer2, which did not create this consent")
       val response = startAuthorisation(consentId, user2)
       response.code should equal(403)
       response.body.extract[ErrorMessagesBG].tppMessages.head.text should include(ConsentDoesNotMatchConsumer)
@@ -490,7 +490,7 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
       consent.status should be (ConsentStatus.received.toString)
     }
 
-    scenario("A second TPP cannot answer an authorisation the lodging TPP started", BerlinGroupV13ConsentAccess) {
+    scenario("A second TPP cannot answer an authorisation the creating TPP started", BerlinGroupV13ConsentAccess) {
       setPropsValues("suggested_default_sca_method" -> "DUMMY")
       val consentId = createUnclaimedBerlinGroupConsent().consentId
 
@@ -509,7 +509,7 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
       Option(consent.userId).forall(_.isBlank) should be (true)
     }
 
-    scenario("A second PSU of the lodging TPP cannot re-bind a consent another PSU authorised", BerlinGroupV13ConsentAccess) {
+    scenario("A second PSU of the creating TPP cannot re-bind a consent another PSU authorised", BerlinGroupV13ConsentAccess) {
       setPropsValues("suggested_default_sca_method" -> "DUMMY")
       val consentId = createUnclaimedBerlinGroupConsent().consentId
 
@@ -534,7 +534,7 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
 
   feature("BG v1.3 - the guard does not bite the flows Berlin Group actually describes") {
 
-    scenario("The lodging TPP's PSU completes SCA and the consent is bound to them", BerlinGroupV13ConsentAccess) {
+    scenario("The creating TPP's PSU completes SCA and the consent is bound to them", BerlinGroupV13ConsentAccess) {
       setPropsValues("suggested_default_sca_method" -> "DUMMY")
       val consentId = createUnclaimedBerlinGroupConsent().consentId
 
@@ -557,7 +557,7 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
     // consent's real owner and a legitimate TPP poll on its own bound consent turns into a 403 --
     // which is exactly what Berlin Group's Redirect approach does, the PSU having authenticated at
     // the ASPSP rather than through the TPP.
-    scenario("The lodging TPP may still drive a bound consent on a client-credentials session", BerlinGroupV13ConsentAccess) {
+    scenario("The creating TPP may still drive a bound consent on a client-credentials session", BerlinGroupV13ConsentAccess) {
       setPropsValues("suggested_default_sca_method" -> "DUMMY")
       val consentId = createUnclaimedBerlinGroupConsent().consentId
 
@@ -717,7 +717,7 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
         consentId, started.body.extract[StartConsentAuthorisationJson].authorisationId, user1, "123"
       ).code should equal(200)
 
-      Then("The lodging TPP may not now name a different PSU")
+      Then("The creating TPP may not now name a different PSU")
       val response = startAuthorisation(consentId, clientCredentialsSession, psuIdHeader(resourceUser2Name))
       response.code should equal(403)
       response.body.extract[ErrorMessagesBG].tppMessages.head.text should include(ConsentDoesNotMatchUser)
