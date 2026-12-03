@@ -297,6 +297,22 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
       storedRule(ruleId).IsActive.get should be(false)
     }
 
+    scenario("a queued ABAC rule create does not run the maker's rule code before a checker approves it", VersionOfApi) {
+      enableMakerChecker()
+      grant(resourceUser1.userId, ApiRole.canCreateAbacRule)
+      val probe = "mc_abac_rule_ran_before_approval"
+      System.clearProperty(probe)
+      val rule = write(code.api.v6_0_0.CreateAbacRuleJsonV600(rule_name = "mc-unapproved-code",
+        rule_code = s"""{ System.setProperty("$probe", "yes"); false }""", description = "has a side effect", policy = "account-access", is_active = true))
+
+      When("the maker POSTs the rule via v6.0.0")
+      val resp = makePostRequest((baseRequest / "obp" / "v6.0.0" / "management" / "abac-rules").POST <@ (user1), rule)
+      Then("it is queued for approval and its code has not been run")
+      resp.codeIs(202)
+      str(resp.body, "target_type") should equal("ABAC_RULE")
+      Option(System.getProperty(probe)) should be(None)
+    }
+
     scenario("seeding the approved hash of pre-existing rows runs once per database, not at every boot", VersionOfApi) {
       makerRoles(); checkerRoles()
       val logProvider = code.migration.MigrationScriptLogProvider.migrationScriptLogProvider.vend

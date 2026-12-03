@@ -593,6 +593,9 @@ object AbacRuleEngine {
     syncResult match {
       case f @ Failure(_, _, _) =>
         Future.successful(f)
+      // when a checker must approve rules, unapproved code is only compiled, never run
+      case ok @ Full(_) if code.dynamicchangerequest.MakerChecker.isManaged(com.openbankproject.commons.model.enums.DynamicChangeRequestTargetType.ABAC_RULE) =>
+        Future.successful(ok)
       case Full(_) =>
         isStatisticallyTooPermissive(ruleCode, ruleLanguage).map { tooPermissive =>
           if (tooPermissive)
