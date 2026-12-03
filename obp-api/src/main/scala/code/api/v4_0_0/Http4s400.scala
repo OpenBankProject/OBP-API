@@ -2142,6 +2142,10 @@ object Http4s400 {
         duplicatedUrl = DynamicEndpointHelper.findExistingDynamicEndpoints(openAPI).map(kv => s"${kv._1}:${kv._2}")
         errorMsg = s"""$DynamicEndpointExists Duplicated ${if (duplicatedUrl.size > 1) "endpoints" else "endpoint"}: ${duplicatedUrl.mkString("; ")}"""
         _ <- code.util.Helper.booleanToFuture(errorMsg, cc = Some(cc)) { duplicatedUrl.isEmpty }
+        // a bank's endpoints may not forward into this instance's own network
+        _ <- code.util.Helper.booleanToFuture(InvalidBankLevelDynamicEndpointHost, 400, Some(cc)) {
+          bankId.isEmpty || DynamicEndpointHelper.serverUrlOf(openAPI).forall(DynamicEndpointHelper.isAllowedBankLevelServerUrl)
+        }
         dynamicEndpointInfo <- NewStyle.function.tryons(
           InvalidJsonFormat + "Can not convert to OBP Internal Resource Docs", 400, Some(cc)) {
           DynamicEndpointHelper.buildDynamicEndpointInfo(openAPI, "current_request_json_body", bankId)
@@ -2169,11 +2173,19 @@ object Http4s400 {
 
     private def updateDynamicEndpointHostImpl(bankId: Option[String], dynamicEndpointId: String, json: JValue, cc: CallContext): Future[code.api.v4_0_0.DynamicEndpointHostJson400] =
       for {
-        (_, _) <- NewStyle.function.getDynamicEndpoint(bankId, dynamicEndpointId, Some(cc))
+        (dynamicEndpoint, _) <- NewStyle.function.getDynamicEndpoint(bankId, dynamicEndpointId, Some(cc))
         postedData <- NewStyle.function.tryons(
           s"$InvalidJsonFormat The Json body should be the $DynamicEndpointHostJson400",
           400, Some(cc)) {
           json.extract[code.api.v4_0_0.DynamicEndpointHostJson400]
+        }
+        // the new host of a bank's endpoint follows the same rule as at creation
+        _ <- code.util.Helper.booleanToFuture(InvalidBankLevelDynamicEndpointHost, 400, Some(cc)) {
+          dynamicEndpoint.bankId.forall(_.isEmpty) || scala.util.Try {
+            val updated = DynamicEndpointHelper.changeOpenApiVersionHost(dynamicEndpoint.swaggerString, postedData.host)
+            DynamicEndpointHelper.serverUrlOf(DynamicEndpointHelper.parseSwaggerContent(updated))
+              .forall(DynamicEndpointHelper.isAllowedBankLevelServerUrl)
+          }.getOrElse(false)
         }
         (_, _) <- NewStyle.function.updateDynamicEndpointHost(bankId, dynamicEndpointId, postedData.host, Some(cc))
       } yield postedData
@@ -2287,6 +2299,7 @@ object Http4s400 {
         $AuthenticatedUserIsRequired,
         UserHasMissingRoles,
         DynamicEndpointExists,
+        InvalidBankLevelDynamicEndpointHost,
         InvalidJsonFormat,
         UnknownError
       ),
@@ -2325,6 +2338,7 @@ object Http4s400 {
         UserHasMissingRoles,
         DynamicEntityNotFoundByDynamicEntityId,
         InvalidJsonFormat,
+        InvalidBankLevelDynamicEndpointHost,
         UnknownError
       ),
       List(apiTagManageDynamicEndpoint, apiTagApi),
@@ -2364,6 +2378,7 @@ object Http4s400 {
         UserHasMissingRoles,
         DynamicEntityNotFoundByDynamicEntityId,
         InvalidJsonFormat,
+        InvalidBankLevelDynamicEndpointHost,
         UnknownError
       ),
       List(apiTagManageDynamicEndpoint, apiTagApi),

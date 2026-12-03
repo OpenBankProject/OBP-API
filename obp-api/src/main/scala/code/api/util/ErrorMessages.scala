@@ -134,6 +134,8 @@ object ErrorMessages {
   val DynamicEntityAuditChainNotStarted = "OBP-09043: This Dynamic Entity has no audit chain. Start one first."
   val DynamicEntityHasAuditChain = "OBP-09044: This Dynamic Entity has an audit chain, so it cannot be deleted or renamed. An audit chain cannot be stopped, so that it always covers every change to the entity's records. "
   val DynamicEntityAuditRootChainNotStarted = "OBP-09045: There is no root audit chain yet. It is created when the first Dynamic Entity audit chain is started, or by sealing."
+  // A bank's Dynamic Endpoints may only forward to public https hosts.
+  val InvalidBankLevelDynamicEndpointHost = "OBP-09046: Invalid host. The host of a bank level Dynamic Endpoint must be obp_mock, dynamic_entity, or an absolute https URL with a host name, at most 1024 characters, that does not point at this OBP instance or at a loopback, private, link-local or cloud metadata address. "
 
 
   // General messages (OBP-10XXX)

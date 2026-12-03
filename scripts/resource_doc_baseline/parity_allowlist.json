@@ -945,6 +945,30 @@
     },
     {
       "version": "v4_0_0",
+      "endpoint": "createBankLevelDynamicEndpoint",
+      "field": "errorResponseBodies",
+      "reason": "Added InvalidBankLevelDynamicEndpointHost: a bank level dynamic endpoint's host must not be in this instance's own network",
+      "lift_digest": "58ba1f7aa2b477c4ede89a83f5f6ad7d872cdbdf3d60881d36de79b61a5bb3a5",
+      "http4s_digest": "428103f7245dfe43f73dd544ff9d99aa0e44d99bacfec306be4ceb2fe76da2a2"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "updateBankLevelDynamicEndpointHost",
+      "field": "errorResponseBodies",
+      "reason": "Added InvalidBankLevelDynamicEndpointHost: the new host of a bank level dynamic endpoint must not be in this instance's own network",
+      "lift_digest": "969eed1927bd44f1c63f39a7cd0c55b1e8b703813c58df33a4002b3cac88d4c6",
+      "http4s_digest": "82d468c2adc6fc4cc00dbfe1c57a634f6f7c55d27174a4fecd5f301cd9f31829"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "updateDynamicEndpointHost",
+      "field": "errorResponseBodies",
+      "reason": "Added InvalidBankLevelDynamicEndpointHost: when the endpoint belongs to a bank, its new host must not be in this instance's own network",
+      "lift_digest": "22b8b3cdbd788717a3b3f696e106fb035930d0462dc4567c30d5a777193d0f99",
+      "http4s_digest": "6e8b0cea55cf75b3f917270035520fcf37b7d228b94992adc19fe743dcfd5efc"
+    },
+    {
+      "version": "v4_0_0",
       "endpoint": "deleteExplicitCounterparty",
       "field": "requestVerb",
       "reason": "Lift's doc wrongly listed POST for a delete operation; http4s DELETE is the correct verb (RESTful bug fix)",
