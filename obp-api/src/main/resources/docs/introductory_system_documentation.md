@@ -640,7 +640,7 @@ node build
 # .env file
 # LLM Configuration
 MODEL_PROVIDER=anthropic
-MODEL_NAME=claude-sonnet-4
+MODEL_NAME=claude-sonnet-5.5
 ANTHROPIC_API_KEY=your-api-key
 
 # OBP Configuration
@@ -4712,7 +4712,7 @@ OBP_LOG_LEVEL=INFO
 ```bash
 # LLM Provider
 MODEL_PROVIDER=anthropic
-MODEL_NAME=claude-sonnet-4
+MODEL_NAME=claude-sonnet-5.5
 ANTHROPIC_API_KEY=sk-...
 
 # OBP API

@@ -924,6 +924,34 @@ class DynamicEntityTest extends V400ServerSetup {
         dynamicEntitiesGetJson.values should have size 0
       }
     }
+
+    scenario("Updating another user's entity does not make the updater its owner", ApiEndpoint5, ApiEndpoint7, ApiEndpoint9, ApiEndpoint11, VersionOfApi) {
+      Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, CanCreateDynamicEntityDefinition.toString)
+      Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser2.userId, CanUpdateDynamicEntityDefinition.toString)
+      When("user1 creates a bank level entity")
+      val requestCreate = (v4_0_0_Request / "management" / "banks" / testBankId1.value / "dynamic-entities").POST <@(user1)
+      val responseCreate = makePostRequest(requestCreate, write(rightEntity))
+      responseCreate.code should equal(201)
+      val dynamicEntityId = (responseCreate.body \ "dynamicEntityId").asInstanceOf[JString].s
+
+      When("user2 updates it with the Role " + canUpdateDynamicEntityDefinition)
+      val requestUpdate = (v4_0_0_Request / "management" / "banks" / testBankId1.value / "dynamic-entities" / dynamicEntityId).PUT <@(user2)
+      val responseUpdate = makePutRequest(requestUpdate, write(rightEntity))
+      responseUpdate.code should equal(200)
+      (responseUpdate.body \ "userId") should equal(JString(resourceUser1.userId))
+
+      Then("user2 can not delete it as their own")
+      val requestDelete = (v4_0_0_Request / "my" / "dynamic-entities" / dynamicEntityId).DELETE <@(user2)
+      val responseDelete = makeDeleteRequest(requestDelete)
+      responseDelete.code should equal(400)
+      responseDelete.body.extract[ErrorMessage].message should startWith (InvalidMyDynamicEntityUser)
+
+      And("user1 still sees it as their own")
+      val requestGet = (v4_0_0_Request / "my" / "dynamic-entities").GET <@(user1)
+      val responseGet = makeGetRequest(requestGet)
+      responseGet.code should equal(200)
+      responseGet.body.toString contains(dynamicEntityId) shouldBe (true)
+    }
   }
 
   feature("Test CRUD Dynamic Entities Mixed System, Bank and my endpoints") {

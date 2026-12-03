@@ -2836,6 +2836,13 @@ object Http4s600 {
         }
     }
 
+    // true when both ids act for different people; false if either is unknown
+    private def actForDifferentPeople(userIdA: String, userIdB: String): Boolean =
+      (Users.users.vend.resolveOnBehalfOfUserId(userIdA), Users.users.vend.resolveOnBehalfOfUserId(userIdB)) match {
+        case (Full(a), Full(b)) => a != b
+        case _ => false
+      }
+
     // POST /obp/v6.0.0/banks/BANK_ID/accounts/ACCOUNT_ID/account-access-requests/.../approval (201)
     lazy val approveAccountAccessRequest: Http4sRoute = Http4sRoute {
       case req @ POST -> `prefixPath` / "banks" / bankIdStr / "accounts" / accountIdStr / "account-access-requests" / requestIdStr / "approval" =>
@@ -2860,10 +2867,11 @@ object Http4s600 {
             _ <- Helper.booleanToFuture(AccountAccessRequestStatusNotInitiated, cc = Some(cc)) {
               request.status == com.openbankproject.commons.model.enums.AccountAccessRequestStatus.INITIATED.toString
             }
+            // the person behind the checker must not be the person behind the maker
             _ <- Helper.booleanToFuture(MakerCheckerSameUser, cc = Some(cc)) {
-              u.userId != request.requestorUserId
+              actForDifferentPeople(u.userId, request.requestorUserId)
             }
-            (targetUser, _) <- NewStyle.function.findByUserId(request.targetUserId, Some(cc))
+            (targetUser, _) <-NewStyle.function.findByUserId(request.targetUserId, Some(cc))
             // Belt and braces with the creation-side guard: a request stored before that guard
             // existed (or written another way) must still not be granted to a consent user.
             _ <- Helper.booleanToFuture(
@@ -2921,9 +2929,9 @@ object Http4s600 {
               request.status == com.openbankproject.commons.model.enums.AccountAccessRequestStatus.INITIATED.toString
             }
             _ <- Helper.booleanToFuture(MakerCheckerSameUser, cc = Some(cc)) {
-              u.userId != request.requestorUserId
+              actForDifferentPeople(u.userId, request.requestorUserId)
             }
-            updatedBox <- Future {
+            updatedBox <-Future {
               code.accountaccessrequest.AccountAccessRequestTrait.accountAccessRequest.vend.updateStatus(
                 requestIdStr,
                 com.openbankproject.commons.model.enums.AccountAccessRequestStatus.REJECTED.toString,

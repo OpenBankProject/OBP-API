@@ -2917,7 +2917,8 @@ object Http4s510 {
             _ <- code.api.util.RedirectUrlValidation.checkRedirectUrls(postJson.redirect_url, Some(cc))
             updatedConsumer <- NewStyle.function.updateConsumer(
               id = consumer.id.get,
-              isActive = Some(APIUtil.getPropsAsBoolValue("consumers_enabled_by_default", defaultValue = false)),
+              // may disable the Consumer until checked, but never enables it
+              isActive = if (APIUtil.getPropsAsBoolValue("consumers_enabled_by_default", defaultValue = false)) None else Some(false),
               redirectURL = Some(postJson.redirect_url),
               callContext = Some(cc))
           } yield JSONFactory510.createRedactedConsumerJSON(updatedConsumer)

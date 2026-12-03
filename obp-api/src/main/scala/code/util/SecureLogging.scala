@@ -109,6 +109,10 @@ object SecureLogging {
       conditionalPattern("securelogging_mask_token") {
         (Pattern.compile("(?i)(token\\s*->\\s*)([^,\\s&\\)]+)"), staticReplacement("$1***"))
       },
+      // anything shaped like a JWT, whatever text comes before it
+      conditionalPattern("securelogging_mask_jwt") {
+        (Pattern.compile("(eyJ[A-Za-z0-9_-]+\\.)(eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*)"), staticReplacement("$1***"))
+      },
 
       // Passwords
       conditionalPattern("securelogging_mask_password") {
