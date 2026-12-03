@@ -891,6 +891,7 @@ object ErrorMessages {
   val GroupMembershipRequestNotFound = "OBP-30288: Group Membership Request not found. Please specify a valid value for GROUP_MEMBERSHIP_REQUEST_ID."
   val GroupMembershipRequestNotInitiated = "OBP-30289: The Group Membership Request has already been answered. Only a request with the status INITIATED can be approved, rejected or withdrawn."
   val GroupMembershipRequestCommentRequired = "OBP-30290: Say why the Group Membership Request is rejected: comment is required."
+  val CardNotUsable = "OBP-30291: The Card cannot be used to pay. It is not enabled, or it is cancelled, or it is on the hot list."
 
   val TaxResidenceNotFound = "OBP-30300: Tax Residence not found by TAX_RESIDENCE_ID. "
   val CustomerAddressNotFound = "OBP-30310: Customer's Address not found by CUSTOMER_ADDRESS_ID. "
@@ -1155,7 +1156,7 @@ object ErrorMessages {
   val OpenCorridorPromiseEvidenceConflict = "OBP-40053: Open Corridor promise evidence is already attached to this Transaction Request with different values. Evidence cannot be overwritten."
   val AmqpBankBrokerNotConfigured = "OBP-40054: No AMQP broker is configured for this bank. Register the bank's AMQP coordinates first."
   val OpenCorridorPublishFailed = "OBP-40055: Could not publish the Open Corridor message to the bank's broker or no reply arrived in time."
-  val OpenCorridorSettlementAddressMissing = "OBP-40056: The creditor bank has no settlement address registered in its Open Corridor broker registration, so the settlement instruction cannot be addressed."
+  val OpenCorridorSettlementAddressMissing = "OBP-40056: The bank to be paid has no settlement address, so the settlement instruction cannot be addressed. Give the bank's OBP-INCOMING-SETTLEMENT-ACCOUNT an account routing with the scheme CARDANO."
   val OpenCorridorDisabled = "OBP-40057: Open Corridor is not enabled on this API instance. Set open_corridor_enabled=true in the props."
   val OpenCorridorSettlementNotFound = "OBP-40058: No Open Corridor settlement with this SETTLEMENT_ID exists for this bank."
   val OpenCorridorOnwardRouteNamesMember = "OBP-40069: An onward route names a bank that is a member of this OBP instance. Pay a member directly: it needs no onward route."

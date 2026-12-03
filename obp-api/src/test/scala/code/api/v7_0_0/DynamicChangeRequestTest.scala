@@ -33,10 +33,12 @@ import code.api.util.{APIUtil, ApiRole}
 import code.api.util.ErrorMessages._
 import code.api.v7_0_0.Http4s700.Implementations7_0_0
 import code.dynamicResourceDoc.DynamicResourceDoc
+import code.abacrule.AbacRule
 import code.dynamicchangerequest.MakerChecker
 import code.entitlement.Entitlement
 import code.setup.ServerSetupWithTestData
 import com.github.dwickern.macros.NameOf.nameOf
+import com.openbankproject.commons.model.enums.{DynamicChangeRequestOperation, DynamicChangeRequestTargetType}
 import com.openbankproject.commons.util.{ApiShortVersions, ApiVersion}
 import net.liftweb.mapper.By
 import org.json4s.JsonAST.{JArray, JObject}
@@ -265,6 +267,34 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
         s"""{"payload_hash":"${str(activate.body, "payload_hash")}"}""").codeIs(200)
       storedDoc(doc.requestUrl).get.IsActive.get should be(true)
       callDynamicEndpoint("guard").codeIs(200)
+    }
+
+    scenario("an approved ABAC rule create or update keeps is_active false when the approved body says so", ApiEndpoint4, VersionOfApi) {
+      enableMakerChecker(); checkerRoles()
+      def approve(request: code.dynamicchangerequest.DynamicChangeRequestTrait) =
+        makePostRequest((v7 / "management" / "dynamic-change-requests" / request.dynamicChangeRequestId / "approval").POST <@ (user2),
+          s"""{"payload_hash":"${request.payloadHash}"}""")
+      def body(userId: String) = write(code.api.v6_0_0.CreateAbacRuleJsonV600(rule_name = "mc-inactive-rule",
+        rule_code = s"""authenticatedUser.userId == "$userId"""", description = "kept off", policy = "account-access", is_active = false))
+      def storedRule(id: String) = AbacRule.find(By(AbacRule.AbacRuleId, id)).getOrElse(fail("rule not stored"))
+
+      When("a create with is_active false is approved")
+      val created = MakerChecker.submit(DynamicChangeRequestTargetType.ABAC_RULE, DynamicChangeRequestOperation.CREATE, None,
+        "POST", "/obp/v6.0.0/management/abac-rules", body("mc-user-a"), resourceUser1.userId, "").getOrElse(fail("not queued"))
+      val ok = approve(created)
+      ok.codeIs(200)
+      val ruleId = str(ok.body, "target_id")
+      Then("the rule exists, approved, but stays inactive")
+      storedRule(ruleId).IsActive.get should be(false)
+      storedRule(ruleId).ApprovedHash.get should be(storedRule(ruleId).currentCodeHash)
+
+      When("an update with is_active false is approved on the inactive rule")
+      val updated = MakerChecker.submit(DynamicChangeRequestTargetType.ABAC_RULE, DynamicChangeRequestOperation.UPDATE, Some(ruleId),
+        "PUT", s"/obp/v6.0.0/management/abac-rules/$ruleId", body("mc-user-b"), resourceUser1.userId, "").getOrElse(fail("not queued"))
+      approve(updated).codeIs(200)
+      Then("the new code is approved and the rule is still inactive")
+      storedRule(ruleId).RuleCode.get should include("mc-user-b")
+      storedRule(ruleId).IsActive.get should be(false)
     }
 
     scenario("seeding the approved hash of pre-existing rows runs once per database, not at every boot", VersionOfApi) {

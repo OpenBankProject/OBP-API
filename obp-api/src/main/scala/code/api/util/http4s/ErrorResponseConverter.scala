@@ -102,7 +102,14 @@ object ErrorResponseConverter {
       None
     }
   }
-  
+
+  /**
+   * The message of the OBP failure an exception carries (the JSON of an APIFailureNewStyle or an
+   * "OBP-XXXXX: ..." message, as thrown by APIUtil.fullBoxOrException), or None when it carries none.
+   */
+  def apiFailureMessage(error: Throwable): Option[String] =
+    tryExtractApiFailureFromExceptionMessage(error).map(_.failMsg)
+
   /**
    * OBP standard error response format.
    */

@@ -759,6 +759,10 @@ object LocalMappedConnectorInternal extends MdcLoggable {
             }
             // the card was found just above
             cardFromCbs = cardBox.openOrThrowException(InvalidCardNumber)
+            // only a card that is enabled, not cancelled and not on the hot list can pay
+            _ <- Helper.booleanToFuture(CardNotUsable, 400, callContext) {
+              cardFromCbs.enabled && !cardFromCbs.cancelled && !cardFromCbs.onHotList
+            }
 
             // 1.2 check card name/expire month. year.
             calendar = Calendar.getInstance

@@ -1774,6 +1774,30 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     }
 
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
+      ignore("A blocked card cannot pay", ApiEndpoint10) {}
+    } else {
+      scenario("A blocked card cannot pay", ApiEndpoint10) {
+        setPropsValues("transactionRequests_supported_types" -> "SEPA,SANDBOX_TAN,FREE_FORM,COUNTERPARTY,ACCOUNT,ACCOUNT_OTP,SIMPLE,CARD")
+        setPropsValues("CARD_OTP_INSTRUCTION_TRANSPORT" -> "DUMMY")
+        val helper = defaultSetup(CARD.toString)
+
+        Given("the card is put on the hot list")
+        val card = code.cards.MappedPhysicalCard.find(
+          net.liftweb.mapper.By(code.cards.MappedPhysicalCard.mBankCardNumber, helper.transactionRequestBodyCard.card.card_number)
+        ).openOrThrowException("the test card was not created")
+        card.mOnHotList(true).saveMe()
+
+        When("the owner of the card's account presents the right card details")
+        val response = helper.makeCreateTransReqRequestCard
+
+        Then("it is refused and no money moves")
+        response.code should equal(400)
+        (response.body \ "message").extract[String] should include(CardNotUsable)
+        helper.checkBankAccountBalance(false)
+      }
+    }
+
+    if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("No challenge, No FX ", ApiEndpoint10) {}
     } else {
       scenario("No challenge, No FX ", ApiEndpoint10) {

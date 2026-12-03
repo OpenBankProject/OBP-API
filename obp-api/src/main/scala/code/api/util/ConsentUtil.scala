@@ -283,7 +283,8 @@ object Consent extends MdcLoggable {
 
 
   private def verifyHmacSignedJwt(jwtToken: String, c: MappedConsent): Boolean = {
-    logger.debug(s"code.api.util.Consent.verifyHmacSignedJwt beginning:: jwtToken($jwtToken), MappedConsent($c)")
+    // only the consent reference id: the consent id, the JWT and the consent's secret are credentials
+    logger.debug(s"code.api.util.Consent.verifyHmacSignedJwt beginning:: consentReferenceId(${c.consentReferenceId})")
     val result = JwtUtil.verifyHmacSignedJwt(jwtToken, c.secret)
     logger.debug(s"code.api.util.Consent.verifyHmacSignedJwt result:: result($result)")
     result
@@ -372,9 +373,10 @@ object Consent extends MdcLoggable {
   }
 
   private def checkConsent(consent: ConsentJWT, consentIdAsJwt: String, callContext: CallContext): Box[Boolean] = {
-    logger.debug(s"code.api.util.Consent.checkConsent beginning: consent($consent), consentIdAsJwt($consentIdAsJwt)")
+    // A consent is named in the log by its consent reference id only: its consent id (the JWT's jti), its JWT and its secret are credentials.
+    logger.debug("code.api.util.Consent.checkConsent beginning")
     val consentBox = Consents.consentProvider.vend.getConsentByConsentId(consent.jti)
-    logger.debug(s"code.api.util.Consent.checkConsent.getConsentByConsentId: consentBox($consentBox)")
+    logger.debug(s"code.api.util.Consent.checkConsent.getConsentByConsentId: consent reference id ${consentBox.map(_.consentReferenceId).openOr("none")}")
     val result = consentBox match {
       case Full(c) =>
         if (!tppIsConsentHolder(c.mConsumerId.get, callContext)) { // Always check TPP first
@@ -382,11 +384,11 @@ object Consent extends MdcLoggable {
           val requestConsumerId = callContext.consumer.map(_.consumerId.get).getOrElse("NONE")
           val consumerValidationMethodForConsent = APIUtil.getPropsValue("consumer_validation_method_for_consent").openOr("")
           if(requestConsumerId == "NONE" || consumerValidationMethodForConsent.isEmpty) {
-            logger.warn(s"consumer_validation_method_for_consent is empty while request consumer_id=NONE - consent_id=${consent.jti}, aud=${consent.aud}")
+            logger.warn(s"consumer_validation_method_for_consent is empty while request consumer_id=NONE - consent reference id ${c.consentReferenceId}, aud=${consent.aud}")
           }
           // Consumers are identified by consumer_id: the key is a credential and never goes into a log
           val detailedErrorMsg = s"${ErrorMessages.ConsentNotFound} Consumer mismatch: consent has consumer_id='$consentConsumerId', but current request has consumer_id='$requestConsumerId'"
-          logger.debug(s"ConsentNotFound: TPP/Consumer mismatch. Consent holder consumer_id=$consentConsumerId, Request consumer_id=$requestConsumerId, consent_id=${consent.jti}")
+          logger.debug(s"ConsentNotFound: TPP/Consumer mismatch. Consent holder consumer_id=$consentConsumerId, Request consumer_id=$requestConsumerId, consent reference id ${c.consentReferenceId}")
           logger.debug(s"ConsentNotFound: $detailedErrorMsg")
           ErrorUtil.apiFailureToBox(ErrorMessages.ConsentNotFound, 401)(Some(callContext))
         } else if (!verifyHmacSignedJwt(consentIdAsJwt, c)) { // verify signature
@@ -407,7 +409,7 @@ object Consent extends MdcLoggable {
               c.mStatus.toString.toUpperCase != ConsentStatus.ACCEPTED.toString) {
               Failure(s"${ErrorMessages.ConsentStatusIssue}${ConsentStatus.ACCEPTED.toString}.")
             } else {
-              logger.debug(s"start code.api.util.Consent.checkConsent.checkConsumerIsActiveAndMatched(consent($consent))")
+              logger.debug(s"start code.api.util.Consent.checkConsent.checkConsumerIsActiveAndMatched(consent reference id ${c.consentReferenceId})")
               val consumerResult = checkConsumerIsActiveAndMatched(consent, callContext)
               logger.debug(s"end code.api.util.Consent.checkConsent.checkConsumerIsActiveAndMatched: result($consumerResult)")
               consumerResult
@@ -415,13 +417,13 @@ object Consent extends MdcLoggable {
           }
         }
       case Empty =>
-        logger.info(s"ConsentNotFound: Consent does not exist in database. consent_id=${consent.jti}")
+        logger.info("ConsentNotFound: Consent does not exist in database.")
         Failure(ErrorMessages.ConsentNotFound)
       case Failure(msg, _, _) =>
-        logger.info(s"ConsentNotFound: Failed to retrieve consent from database. consent_id=${consent.jti}, error=$msg")
+        logger.info(s"ConsentNotFound: Failed to retrieve consent from database. error=$msg")
         Failure(ErrorMessages.ConsentNotFound)
       case _ =>
-        logger.info(s"ConsentNotFound: Unexpected error retrieving consent. consent_id=${consent.jti}")
+        logger.info("ConsentNotFound: Unexpected error retrieving consent.")
         Failure(ErrorMessages.ConsentNotFound)
     }
     logger.debug(s"code.api.util.Consent.checkConsent.result: result($result)")
@@ -429,7 +431,7 @@ object Consent extends MdcLoggable {
   }
 
   private def getOrCreateUser(subject: String, issuer: String, consentId: Option[String], name: Option[String], email: Option[String]): Future[(Box[User], Boolean)] = {
-    logger.debug(s"getOrCreateUser(subject($subject), issuer($issuer), consentId($consentId), name($name), email($email))")
+    logger.debug(s"getOrCreateUser(subject($subject), issuer($issuer), name($name), email($email))")
     Users.users.vend.getOrCreateUserByProviderIdFuture(
       provider = issuer,
       idGivenByProvider = subject,
@@ -460,11 +462,13 @@ object Consent extends MdcLoggable {
         case true =>
           val role = ApiRole.valueOf(entitlement.role_name)
           existingEntitlements.exists(_.roleName == entitlement.role_name) match { // Check is a role already added to a user
+            // a bank Role needs a bank id and a system Role must have none
+            case false if role.requiresBankId != entitlement.bank_id.nonEmpty =>
+              (entitlement, InvalidEntitlement + entitlement)
             case false =>
-              val bankId = if (role.requiresBankId) entitlement.bank_id else ""
               // Tagged consent_user: this is the ONE writer allowed to target a consent
               // user — addEntitlement redirects untagged grants to the granting human.
-              Entitlement.entitlement.vend.addEntitlement(bankId, user.userId, entitlement.role_name,
+              Entitlement.entitlement.vend.addEntitlement(entitlement.bank_id, user.userId, entitlement.role_name,
                 createdByProcess = Constant.consent_user) match {
                 case Full(_) => (entitlement, "AddedOrExisted")
                 case _ =>
@@ -610,9 +614,9 @@ object Consent extends MdcLoggable {
     JwtUtil.getSignedPayloadAsJson(consentIdAsJwt) match {
       case Full(jsonAsString) =>
         try {
-          logger.debug(s"applyConsentRulesCommonOldStyle.getSignedPayloadAsJson.Start of com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT]: $jsonAsString")
+          logger.debug("applyConsentRulesCommonOldStyle.getSignedPayloadAsJson.Start of com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT]")
           val consent = com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT]
-          logger.debug(s"applyConsentRulesCommonOldStyle.getSignedPayloadAsJson.End of com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT]: $consent")
+          logger.debug("applyConsentRulesCommonOldStyle.getSignedPayloadAsJson.End of com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT]")
           checkConsent(consent, consentIdAsJwt, calContext) match { // Check is it Consent-JWT expired
             case (Full(true)) => // OK
               // A Consent-JWT / Consent-Id is an OBP-native gate: reject a consent created by
@@ -700,9 +704,9 @@ object Consent extends MdcLoggable {
     JwtUtil.getSignedPayloadAsJson(consentAsJwt) match {
       case Full(jsonAsString) =>
         try {
-          logger.debug(s"applyConsentRulesCommon.Start of com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT]: $jsonAsString")
+          logger.debug("applyConsentRulesCommon.Start of com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT]")
           val consent = com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT]
-          logger.debug(s"applyConsentRulesCommon.End of com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT]: $consent")
+          logger.debug("applyConsentRulesCommon.End of com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT]")
           checkConsent(consent, consentAsJwt, callContext) match { // Check is it Consent-JWT expired
             case (Full(true)) => // OK
               // A Consent-JWT / Consent-Id is an OBP-native gate: reject a consent created by
@@ -879,11 +883,11 @@ object Consent extends MdcLoggable {
           JwtUtil.getSignedPayloadAsJson(storedConsent.jsonWebToken) match {
             case Full(jsonAsString) =>
               try {
-                logger.debug(s"applyBerlinGroupConsentRulesCommon.Start of com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT]: $jsonAsString")
+                logger.debug(s"applyBerlinGroupConsentRulesCommon.Start of com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT]: consent reference id ${storedConsent.consentReferenceId}")
                 val consent = com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT]
-                logger.debug(s"applyBerlinGroupConsentRulesCommon.End of com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT]: $consent")
+                logger.debug("applyBerlinGroupConsentRulesCommon.End of com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT]")
                 val consentBox = checkConsent(consent, storedConsent.jsonWebToken, updatedCallContext)
-                logger.debug(s"End of com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT].checkConsent.consentBox: $consent")
+                logger.debug(s"End of com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT].checkConsent.consentBox: $consentBox")
                 consentBox match { // Check is it Consent-JWT expired
                   case (Full(true)) => // OK
                     if(isTheServingPass && BerlinGroupCheck.isTppRequestsWithoutPsuInvolvement(callContext.requestHeaders)) {
@@ -1046,7 +1050,7 @@ object Consent extends MdcLoggable {
     revoked match {
       case Full((count, stuck)) =>
         if (count > 0) {
-          logger.info(s"revokeConsentAccountAccess: dropped $count account access rows for consent ${consent.consentId}")
+          logger.info(s"revokeConsentAccountAccess: dropped $count account access rows for consent with consent reference id ${consent.consentReferenceId}")
         }
         // revokeAccessToViewForUserAndConsumer can fail (for example when the row is not found), so
         // counting the attempts rather than the successes would report rows as gone while they were
@@ -1155,19 +1159,19 @@ object Consent extends MdcLoggable {
                 }
               case other =>
                 logger.warn(s"releaseVrpMandateArtefacts: could not list counterparties on " +
-                  s"${viewId.value} for consent ${consent.consentId}, limits left in place: $other")
+                  s"${viewId.value} for consent with consent reference id ${consent.consentReferenceId}, limits left in place: $other")
             }
 
             Views.views.vend.removeCustomView(viewId, BankIdAccountId(bankId, accountId)) match {
               case Full(_) =>
-                logger.info(s"releaseVrpMandateArtefacts: released ${viewId.value} for consent ${consent.consentId}")
+                logger.info(s"releaseVrpMandateArtefacts: released ${viewId.value} for consent with consent reference id ${consent.consentReferenceId}")
               case other =>
                 // Something still holds the view. Its authority is gone either way; say so and stop.
-                logger.info(s"releaseVrpMandateArtefacts: kept ${viewId.value} for consent ${consent.consentId}: $other")
+                logger.info(s"releaseVrpMandateArtefacts: kept ${viewId.value} for consent with consent reference id ${consent.consentReferenceId}: $other")
             }
           }
         case _ =>
-          logger.warn(s"releaseVrpMandateArtefacts: no PSU on consent ${consent.consentId}, mandate views left in place")
+          logger.warn(s"releaseVrpMandateArtefacts: no PSU on consent with consent reference id ${consent.consentReferenceId}, mandate views left in place")
       }
     }
   }
@@ -1288,7 +1292,7 @@ object Consent extends MdcLoggable {
             // the data-read endpoints call -- the consent-management endpoints stay reachable so the
             // TPP can still inspect and revoke the consent this is about. See CallContext.
             logger.warn(
-              s"applyUKConsentPrincipalFromToken: UK consent ${storedConsent.consentId} could not be " +
+              s"applyUKConsentPrincipalFromToken: UK consent with consent reference id ${storedConsent.consentReferenceId} could not be " +
               s"resolved to its shadow user, so this request is NOT scoped to it. Data access is " +
               s"refused by checkUKConsent. Reason: $reason" +
               outcome.failed.map(e => s" (threw ${e.getClass.getSimpleName}: ${e.getMessage})").getOrElse(""))
@@ -1348,14 +1352,14 @@ object Consent extends MdcLoggable {
     if (!namesRealAccounts) {
       if (APIUtil.getPropsAsBoolValue(nameOfProperty = "uk_consent_allow_unbound_legacy", defaultValue = false)) {
         logger.warn(
-          s"UK consent ${storedConsent.consentId} names no real account in its JWT views -- it predates " +
+          s"UK consent with consent reference id ${storedConsent.consentReferenceId} names no real account in its JWT views -- it predates " +
           s"account binding. uk_consent_allow_unbound_legacy is set, so it runs as the PSU: this consent's " +
           s"declared Permissions place no limit on what it can read. Re-authorise it to bind it to accounts, " +
           s"then unset the property.")
         Full(psu)
       } else {
         logger.warn(
-          s"UK consent ${storedConsent.consentId} names no real account in its JWT views -- it predates " +
+          s"UK consent with consent reference id ${storedConsent.consentReferenceId} names no real account in its JWT views -- it predates " +
           s"account binding, so there is nothing it can be scoped to and it is refused. Re-authorise it to " +
           s"bind it to accounts. Set uk_consent_allow_unbound_legacy=true to serve it as the PSU meanwhile, " +
           s"which places no limit on what it can read.")
@@ -1771,7 +1775,7 @@ object Consent extends MdcLoggable {
           // The PSU holds no IBAN-addressable account, or every one of them is already named. Not
           // an error -- an "allAccounts" consent over an empty estate is a consent over nothing --
           // so leave the JWT alone rather than re-signing it to the same content.
-          logger.debug(s"grantBerlinGroupAvailableAccountsAccess: consent ${storedConsent.consentId} " +
+          logger.debug(s"grantBerlinGroupAvailableAccountsAccess: consent with consent reference id ${storedConsent.consentReferenceId} " +
             s"gained no view; the PSU holds ${heldWithIban.size} IBAN-addressable account(s).")
           Full(storedConsent)
         } else {
@@ -2258,7 +2262,7 @@ object Consent extends MdcLoggable {
         403, callContext)(notHeld.isEmpty)
     case unreadable =>
       logger.warn(
-        s"assertBerlinGroupConsentAccountsHeld: consent ${storedConsent.consentId} has no readable " +
+        s"assertBerlinGroupConsentAccountsHeld: consent with consent reference id ${storedConsent.consentReferenceId} has no readable " +
         s"JWT, so which accounts it covers cannot be established and the authorisation is refused: " +
         s"$unreadable")
       Helper.booleanToFuture(ErrorMessages.ConsentNotFound, 403, callContext)(false)
@@ -2621,7 +2625,7 @@ object Consent extends MdcLoggable {
   def assertConsentStandard(storedConsent: MappedConsent, expectedStandard: String): Option[Failure] = {
     val actualStandard = Option(storedConsent.apiStandard).map(_.trim).getOrElse("")
     if (actualStandard.isEmpty) {
-      logger.warn(s"assertConsentStandard: consent ${storedConsent.consentId} has no apiStandard; " +
+      logger.warn(s"assertConsentStandard: consent with consent reference id ${storedConsent.consentReferenceId} has no apiStandard; " +
         s"grandfathering it for '$expectedStandard' access. Consider backfilling mApiStandard.")
       None
     } else if (actualStandard == expectedStandard) {

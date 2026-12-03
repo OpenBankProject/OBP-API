@@ -116,6 +116,20 @@ class ConsumerV700Test extends V600ServerSetup {
       }
     }
 
+    scenario("A disabled Consumer stays disabled after its redirect URL changes", UpdateConsumerRedirectURL, VersionOfApi) {
+      val (consumerId, _) = createConsumerAsUser1()
+      val consumer = code.consumer.Consumers.consumers.vend.getConsumerByConsumerId(consumerId).openOrThrowException("the test consumer is gone")
+      code.consumer.Consumers.consumers.vend.updateConsumer(consumer.id.get, isActive = Some(false))
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canUpdateConsumerRedirectUrl.toString)
+      setPropsValues("consumers_enabled_by_default" -> "true")
+
+      val response = makePutRequest((v7_0_0_Request / "management" / "consumers" / consumerId / "consumer" / "redirect_url").PUT <@ (user1),
+        write(SwaggerDefinitionsJSON.consumerRedirectUrlJSON))
+      response.code should equal(200)
+      code.consumer.Consumers.consumers.vend.getConsumerByConsumerId(consumerId)
+        .openOrThrowException("the test consumer is gone").isActive.get should equal(false)
+    }
+
     scenario("The v5.1.0 updates keep the field but redact the key", UpdateConsumerName, VersionOfApi) {
       val (consumerId, consumerKey) = createConsumerAsUser1()
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canUpdateConsumerName.toString)

@@ -213,6 +213,46 @@ object MapperCounterparties extends Counterparties with MdcLoggable {
   
   
   
+  override def getCounterpartyByRoutingsAtAccount(
+    thisBankId: String,
+    thisAccountId: String,
+    thisViewId: String,
+    otherBankRoutingScheme: String,
+    otherBankRoutingAddress: String,
+    otherBranchRoutingScheme: String,
+    otherBranchRoutingAddress: String,
+    otherAccountRoutingScheme: String,
+    otherAccountRoutingAddress: String
+  ): Box[CounterpartyTrait] = {
+    MappedCounterparty.find(
+      By(MappedCounterparty.mThisBankId, thisBankId),
+      By(MappedCounterparty.mThisAccountId, thisAccountId),
+      By(MappedCounterparty.mThisViewId, thisViewId),
+      By(MappedCounterparty.mOtherBankRoutingScheme, otherBankRoutingScheme),
+      By(MappedCounterparty.mOtherBankRoutingAddress, otherBankRoutingAddress),
+      By(MappedCounterparty.mOtherBranchRoutingScheme, otherBranchRoutingScheme),
+      By(MappedCounterparty.mOtherBranchRoutingAddress, otherBranchRoutingAddress),
+      By(MappedCounterparty.mOtherAccountRoutingScheme, otherAccountRoutingScheme),
+      By(MappedCounterparty.mOtherAccountRoutingAddress, otherAccountRoutingAddress)
+    )
+  }
+
+  override def getCounterpartyBySecondaryRoutingAtAccount(
+    thisBankId: String,
+    thisAccountId: String,
+    thisViewId: String,
+    otherAccountSecondaryRoutingScheme: String,
+    otherAccountSecondaryRoutingAddress: String
+  ): Box[CounterpartyTrait] = {
+    MappedCounterparty.find(
+      By(MappedCounterparty.mThisBankId, thisBankId),
+      By(MappedCounterparty.mThisAccountId, thisAccountId),
+      By(MappedCounterparty.mThisViewId, thisViewId),
+      By(MappedCounterparty.mOtherAccountSecondaryRoutingScheme, otherAccountSecondaryRoutingScheme),
+      By(MappedCounterparty.mOtherAccountSecondaryRoutingAddress, otherAccountSecondaryRoutingAddress)
+    )
+  }
+
   override def getCounterparties(thisBankId: BankId, thisAccountId: AccountId, viewId: ViewId): Box[List[CounterpartyTrait]] = {
     Full(MappedCounterparty.findAll(By(MappedCounterparty.mThisAccountId, thisAccountId.value),
       By(MappedCounterparty.mThisBankId, thisBankId.value),

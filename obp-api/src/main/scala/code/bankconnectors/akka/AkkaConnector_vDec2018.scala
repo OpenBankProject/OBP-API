@@ -62,7 +62,7 @@ object AkkaConnector_vDec2018 extends Connector with AkkaConnectorActorInit {
     case e: ClassCastException =>
       Future.failed(new Exception(AdapterFunctionNotImplemented, e))
     case e: Exception =>
-      Future.failed(new Exception(s"$AdapterUnknownError Please Check Adapter Side! Details: ${e.getMessage}", e))
+      Future.failed(new Exception(ErrorUtil.adapterUnknownError(e), e))
   }
 
   messageDocs += MessageDoc(

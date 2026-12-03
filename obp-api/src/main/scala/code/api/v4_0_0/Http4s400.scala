@@ -3607,6 +3607,7 @@ object Http4s400 {
         AccountNotFound,
         $BankAccountNotFound,
         InsufficientAuthorisationToCreateTransactionRequest,
+        CardNotUsable,
         CounterpartyNotFoundByCounterpartyId,
         InvalidTransactionRequestType,
         InvalidJsonFormat,
@@ -6779,8 +6780,8 @@ object Http4s400 {
         |""",
         EmptyBody,
         productFeesResponseJsonV400,
-        // the description says login is required when apiOptions.getProductsIsPublic=false; AuthenticatedUserIsRequired is then returned to anonymous callers
-        List(AuthenticatedUserIsRequired, $BankNotFound, UnknownError),
+        // login is needed only when products are not public
+        (if (getProductsIsPublic) Nil else List(AuthenticatedUserIsRequired)) ::: List($BankNotFound, UnknownError),
         List(apiTagProduct),
         None,
         http4sPartialFunction = Some(getProductFees)
@@ -10790,6 +10791,11 @@ object Http4s400 {
             }
             accountId = AccountId(
               createAccountJson.payment_system.toUpperCase + "_SETTLEMENT_ACCOUNT_" + currency.toUpperCase)
+            // only a new settlement account can be created, never an existing one
+            (existingAccount, _) <- Connector.connector.vend.checkBankAccountExists(bankId, accountId, callContext2)
+            _ <- code.util.Helper.booleanToFuture(AccountIdAlreadyExists, failCode = 409, cc = callContext2) {
+              existingAccount.isEmpty
+            }
             (bankAccount, callContext3) <- NewStyle.function.createBankAccount(
               bankId, accountId, "SETTLEMENT", accountLabel, currency, initialBalanceAsNumber,
               postedOrLoggedInUser.name, createAccountJson.branch_id,
@@ -11162,7 +11168,7 @@ object Http4s400 {
         settlementAccountResponseJson,
         List(InvalidJsonFormat, $AuthenticatedUserIsRequired, UserHasMissingRoles,
         $BankNotFound, InvalidAccountInitialBalance, InitialBalanceMustBeZero,
-        InvalidISOCurrencyCode, UnknownError),
+        InvalidISOCurrencyCode, AccountIdAlreadyExists, UnknownError),
         List(apiTagBank),
         Some(List(canCreateSettlementAccountAtOneBank)),
         http4sPartialFunction = Some(createSettlementAccount)

@@ -29,6 +29,7 @@ package code.bankconnectors.rabbitmq
 
 import org.json4s._
 import code.api.util.ErrorMessages.AdapterUnknownError
+import code.api.util.ErrorUtil
 import code.bankconnectors.Connector
 import code.util.Helper.MdcLoggable
 import code.api.util.APIUtil
@@ -197,7 +198,7 @@ object RabbitMQUtils extends MdcLoggable{
           throw e
         case e: Throwable =>
           logger.debug(s"${RabbitMQConnector_vOct2024.toString} inBoundJson exception: $messageId = ${e}")
-          throw new RuntimeException(s"$AdapterUnknownError Please Check Adapter Side! Details: ${e.getMessage}")//TODO error handling to API level
+          throw new RuntimeException(ErrorUtil.adapterUnknownError(e), e)//TODO error handling to API level
       }
       finally {
         connectionOpt.foreach(RabbitMQConnectionPool.returnConnection)

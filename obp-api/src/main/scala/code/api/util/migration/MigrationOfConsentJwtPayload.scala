@@ -55,7 +55,7 @@ object MigrationOfConsentJwtPayload extends MdcLoggable {
               consent.mJsonWebTokenPayload(payload).save
               count += 1
             case _ =>
-              logger.warn(s"MigrationOfConsentJwtPayload says: failed to decode JWT for consent ${consent.mConsentId.get}")
+              logger.warn(s"MigrationOfConsentJwtPayload says: failed to decode JWT for consent with consent reference id ${consent.mConsentReferenceId.get}")
           }
         }
       }
