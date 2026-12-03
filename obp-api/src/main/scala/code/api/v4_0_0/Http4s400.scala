@@ -7849,10 +7849,15 @@ object Http4s400 {
     // }
 
     lazy val deleteProductFee: Http4sRoute = Http4sRoute {
-      case req @ DELETE -> `prefixPath` / "banks" / _ / "products" / _ / "fees" / productFeeId =>
-        EndpointHelpers.withUserAndBankDelete(req) { (_, _, cc) =>
+      case req @ DELETE -> `prefixPath` / "banks" / _ / "products" / productCode / "fees" / productFeeId =>
+        EndpointHelpers.withUserAndBankDelete(req) { (_, bank, cc) =>
           for {
-            (_, _) <- NewStyle.function.getProductFeeById(productFeeId, Some(cc))
+            (existingFee, _) <- NewStyle.function.getProductFeeById(productFeeId, Some(cc))
+            // delete the fee only if it belongs to this bank and product
+            _ <- code.util.Helper.booleanToFuture(ProductFeeNotFoundById + " {" + productFeeId + "}", 404, Some(cc)) {
+              existingFee.bankId == bank.bankId &&
+                existingFee.productCode.value == productCode
+            }
             (productFee, _) <- NewStyle.function.deleteProductFee(productFeeId, Some(cc))
           } yield productFee
         }
@@ -8292,6 +8297,7 @@ object Http4s400 {
           $AuthenticatedUserIsRequired,
           $BankNotFound,
           UserHasMissingRoles,
+          ProductFeeNotFoundById,
           UnknownError
         ),
         List(apiTagProduct),
