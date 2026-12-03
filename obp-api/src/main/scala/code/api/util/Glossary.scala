@@ -34,6 +34,7 @@ import code.api.util.APIUtil.{getObpApiRoot, getServerUrl}
 import code.api.util.ExampleValue.{accountIdExample, bankIdExample, customerIdExample, transactionIdExample, userIdExample, viewIdExample}
 import code.util.Helper.MdcLoggable
 import net.liftweb.common.Full
+import net.liftweb.util.Helpers.tryo
 import code.webuiprops.MappedWebUiPropsProvider.getWebUiPropsValue
 
 import java.io.File
@@ -358,7 +359,12 @@ object Glossary extends MdcLoggable  {
 	/** Every Dynamic Glossary Item, rendered into the same GlossaryItem shape as the static ones. */
 	def dynamicGlossaryItems: List[GlossaryItem] = {
 		code.glossaryitem.DynamicGlossaryItems.dynamicGlossaryItem.vend.getAllDynamicGlossaryItems match {
-			case Full(rows) => rows.map(row => GlossaryItem.dynamic(row.title, row.description, row.overridesStaticItem))
+			// A row that cannot be rendered is logged and left out, so the rest are still served.
+			case Full(rows) => rows.flatMap { row =>
+				val item = tryo(GlossaryItem.dynamic(row.title, row.description, row.overridesStaticItem))
+				if (item.isEmpty) logger.warn(s"Glossary.dynamicGlossaryItems left out ${row.title}: $item")
+				item.toList
+			}
 			case failure =>
 				// The Glossary must still be served if the table is unreachable, so fall back to static only.
 				logger.warn(s"Glossary.dynamicGlossaryItems could not read Dynamic Glossary Items: $failure")

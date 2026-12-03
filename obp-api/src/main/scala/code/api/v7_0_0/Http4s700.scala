@@ -4041,6 +4041,8 @@ object Http4s700 {
           val title = Option(body.title).map(_.trim).getOrElse("")
           for {
             _ <- Helper.booleanToFuture(InvalidGlossaryItemTitle, 400, Some(cc))(isValidGlossaryItemTitle(title))
+            // the Glossary can only show an Item that has a description
+            _ <- Helper.booleanToFuture(s"$InvalidJsonFormat description is required.", 400, Some(cc))(body.description != null)
             existing <- Future(DynamicGlossaryItems.dynamicGlossaryItem.vend.getDynamicGlossaryItemByTitle(title))
             _ <- Helper.booleanToFuture(GlossaryItemAlreadyExists, 409, Some(cc))(existing.isEmpty)
             overridesStaticItem = body.overrides_static_item.getOrElse(false)
@@ -4112,6 +4114,7 @@ object Http4s700 {
           for {
             _ <- Future(DynamicGlossaryItems.dynamicGlossaryItem.vend.getDynamicGlossaryItemByTitle(titleSegment))
               .map(unboxFullOrFail(_, Some(cc), GlossaryItemNotFound, 404))
+            _ <- Helper.booleanToFuture(s"$InvalidJsonFormat description is required.", 400, Some(cc))(body.description != null)
             updated <- Future {
               DynamicGlossaryItems.dynamicGlossaryItem.vend.updateDynamicGlossaryItem(
                 titleSegment, body.description, body.overrides_static_item)

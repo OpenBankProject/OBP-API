@@ -174,6 +174,28 @@ class DynamicGlossaryItemTest extends ServerSetupWithTestData {
       blank.code should equal(400)
       errorOf(blank) should startWith(InvalidGlossaryItemTitle)
     }
+
+    scenario("A null description is refused with 400, and nothing is stored", ApiEndpoint1, ApiEndpoint4, VersionOfApi) {
+      grantSystemRole(resourceUser1.userId, CanCreateGlossaryItem.toString)
+      grantSystemRole(resourceUser1.userId, CanUpdateGlossaryItem.toString)
+      val title = newTitle()
+
+      When("an item is created with \"description\": null")
+      val createNull = makePostRequest((v7 / "api" / "glossary").POST <@ (user1),
+        s"""{"title": "$title", "description": null}""")
+      Then("it is refused with 400 and not stored")
+      createNull.code should equal(400)
+      errorOf(createNull) should startWith(InvalidJsonFormat)
+      makeGetRequest((v7 / "api" / "glossary" / title).GET <@ (user1)).code should equal(404)
+
+      When("an existing item is updated with \"description\": null")
+      created(title, "kept", user1)
+      val updateNull = makePutRequest((v7 / "api" / "glossary" / title).PUT <@ (user1), """{"description": null}""")
+      Then("it is refused with 400, the description is kept and the Glossary is still served")
+      updateNull.code should equal(400)
+      errorOf(updateNull) should startWith(InvalidJsonFormat)
+      glossaryTitled(title) should equal(List("kept"))
+    }
   }
 
   feature("Update and delete Dynamic Glossary Items") {
