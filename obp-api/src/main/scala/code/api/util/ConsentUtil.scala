@@ -98,7 +98,10 @@ case class ConsentJWT(createdByUserId: String,
                       entitlements: List[Role],
                       views: List[ConsentView],
                       access: Option[ConsentAccessJson],
-                      my_resources: Option[ConsentMyResources] = None) {
+                      my_resources: Option[ConsentMyResources] = None,
+                      // A bank-offered Berlin Group consent's access as the TPP lodged it, kept once the PSU
+                      // has chosen its accounts so that a later choice is measured against the offer.
+                      bank_offered_access: Option[ConsentAccessJson] = None) {
   def toConsent(): Consent = {
     Consent(
       createdByUserId=this.createdByUserId, 
@@ -294,6 +297,15 @@ object Consent extends MdcLoggable {
     val consumerBox = Consumers.consumers.vend.getConsumerByConsumerId(consent.aud)
     logger.debug(s"code.api.util.Consent.checkConsumerIsActiveAndMatched.getConsumerByConsumerId consumerBox:: consumerBox($consumerBox)")
     consumerBox match {
+      // The caller proved this Consumer with its own client-credentials token, and checkConsent has already
+      // found it to be the consent's. Where consumer_validation_method_for_consent compares the Consumer-Key
+      // header, the token is the stronger proof and the header is not asked for. A certificate method is
+      // still applied below: a token is no certificate.
+      case Full(consumerFromConsent) if consumerFromConsent.isActive.get == true && callContext.consumerAuthenticatedByToken &&
+        callContext.consumer.exists(_.consumerId.get == consumerFromConsent.consumerId.get) &&
+        Set("CONSUMER_KEY_VALUE", "NONE").contains(
+          APIUtil.getPropsValue(nameOfProperty = "consumer_validation_method_for_consent", defaultValue = "CONSUMER_CERTIFICATE")) =>
+        Full(true)
       case Full(consumerFromConsent) if consumerFromConsent.isActive.get == true => // Consumer is active
         val validationMethod = APIUtil.getPropsValue(nameOfProperty = "consumer_validation_method_for_consent", defaultValue = "CONSUMER_CERTIFICATE")
         if(validationMethod != "CONSUMER_CERTIFICATE" && Props.mode == Props.RunModes.Production) {
@@ -1631,7 +1643,8 @@ object Consent extends MdcLoggable {
   }
   def updateAccountAccessOfBerlinGroupConsentJWT(access: ConsentAccessJson,
                                                  consent: MappedConsent,
-                                                 callContext: Option[CallContext]): Future[Box[String]] = {
+                                                 callContext: Option[CallContext],
+                                                 bankOfferedAccess: Option[ConsentAccessJson] = None): Future[Box[String]] = {
     implicit val dateFormats = CustomJsonFormats.formats
     val payloadToUpdate: Box[ConsentJWT] = JwtUtil.getSignedPayloadAsJson(consent.jsonWebToken) // Payload as JSON string
       .map(com.openbankproject.commons.util.JsonAliases.parse(_).extract[ConsentJWT]) // Extract case class
@@ -1682,6 +1695,7 @@ object Consent extends MdcLoggable {
         val updatedPayload = payloadToUpdate.map(i =>
           i.copy(views = views) // Update the field "views"
             .copy(access = Some(access)) // Update the field "access"
+            .copy(bank_offered_access = bankOfferedAccess) // What the TPP offered, if the PSU made this choice
         )
         val jwtPayloadAsJson = compactRender(Extraction.decompose(updatedPayload))
         val jwtClaims: JWTClaimsSet = JWTClaimsSet.parse(jwtPayloadAsJson)
@@ -2158,12 +2172,33 @@ object Consent extends MdcLoggable {
    * mistake it for a PSU -- doing so would refuse a legitimate TPP poll by comparing the TPP's own
    * pseudo-identity against the consent's real owner.
    *
-   * Berlin Group consent lodging filters the same way inline (see createConsent); that site was left
-   * duplicated deliberately while ConsentUtil was being edited on another branch. This is that
-   * extraction, used by the checks added here.
+   * The pseudo-user is recognised two ways. Its idGivenByProvider can be the Consumer's key, which is
+   * the client id whenever the Consumer was registered under it. A Consumer that OBP-API created on
+   * first sight of a token (a Keycloak client, or a client registered at OBP-OIDC by dynamic client
+   * registration) has a generated key and records the client id in azp instead, and its pseudo-user
+   * carries one of the client-credentials providers -- see APIUtil.isApplicationsOwnUser. Missing
+   * that second form let such a TPP's own identity become the owner of every consent it lodged, so
+   * the real PSU could neither read nor authorise it. No person signs up under those providers, so
+   * the second test cannot catch a real PSU.
+   *
+   * Consent lodging (Berlin Group, UK v3.1 and v4.0.1) uses this to decide who a new consent
+   * belongs to, and the access checks use it to decide whether the caller is acting as a person.
    */
   def genuinePsu(callContext: CallContext): Option[User] =
-    callContext.user.toOption.filterNot(u => callContext.consumer.map(_.key.get).contains(u.idGivenByProvider))
+    callContext.user.toOption.filterNot(u => isConsumersOwnUser(u, callContext.consumer.toOption))
+
+  /** True when `user` is the client-credentials identity of `consumer` rather than a person. See genuinePsu. */
+  def isConsumersOwnUser(user: User, consumer: Option[code.model.Consumer]): Boolean =
+    consumer.exists(c => APIUtil.isApplicationsOwnUser(user, c) ||
+      (c.key.get == user.idGivenByProvider && !isLocalSignUp(user)))
+
+  /** A person who signed up at this instance. Their username is their idGivenByProvider, and anyone may pick
+   *  a username equal to some client id, so a key match alone does not make them that client's own user. */
+  private def isLocalSignUp(user: User): Boolean =
+    user.provider == Constant.localIdentityProvider &&
+      code.model.dataAccess.AuthUser.find(
+        By(code.model.dataAccess.AuthUser.username, user.idGivenByProvider),
+        By(code.model.dataAccess.AuthUser.provider, Constant.localIdentityProvider)).isDefined
 
   /**
    * Refuse a Berlin Group consent authorisation unless the PSU claiming it holds every account the

@@ -5448,11 +5448,13 @@ object Http4s400 {
             consent <- Future(
               code.consent.Consents.consentProvider.vend.getConsentByConsentId(consentId)
             ) map { box => connectorEmptyResponse(box, Some(cc)) }
-            // the consent must belong to the caller, else any user reads any consent's JWT and changes its status
+            // the consent must belong to the caller, else any user reads any consent's JWT and changes its status.
+            // A consent a TPP lodged with its client token belongs to no PSU until one authorises it; the PSU
+            // it was lodged for may still refuse it at the ASPSP's SCA front end, as Portal's Deny does.
             _ <- code.util.Helper.booleanToFuture(
               s"$ConsentNotFound Current CONSENT_ID($consentId) ",
               404, cc = Some(cc)) {
-              consent.userId == user.userId
+              consent.userId == user.userId || refusedAtScaFrontEnd(consent, consentJson.status, user, cc)
             }
             status = code.consent.ConsentStatus.withName(consentJson.status)
             updated <- (refusalOf(consent, status), APIUtil.getPropsAsBoolValue("consents.sca.enabled", true)) match {
@@ -5471,6 +5473,12 @@ object Http4s400 {
     // under the consent's own standard's name for it: Berlin Group reads `rejected`, the others REJECTED.
     private val awaitingAuthorisation = Set(ConsentStatus.INITIATED, ConsentStatus.received,
       ConsentStatus.AWAITINGAUTHORISATION).map(_.toString)
+    private def refusedAtScaFrontEnd(consent: code.consent.ConsentTrait, requested: String, user: User, cc: CallContext): Boolean =
+      Option(consent.userId).forall(_.trim.isEmpty) &&
+        scala.util.Try(ConsentStatus.withName(requested)).toOption.exists(status => refusalOf(consent, status).isDefined) &&
+        code.api.util.Consent.isScaFrontEnd(cc.consumer.toOption.map(_.consumerId.get)) &&
+        code.api.util.Consent.genuinePsu(cc).exists(_.userId == user.userId)
+
     private def refusalOf(consent: code.consent.ConsentTrait, requested: ConsentStatus.Value): Option[ConsentStatus.Value] =
       if ((requested == ConsentStatus.REJECTED || requested == ConsentStatus.rejected) &&
           awaitingAuthorisation.contains(consent.status))

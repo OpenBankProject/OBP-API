@@ -962,6 +962,24 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       createdConsent.status should be (ConsentStatus.received.toString)
     }
 
+    scenario("A consent lodged by a client whose Consumer key is not its client id is left unowned too", BerlinGroupV1_3, createConsent) {
+      val requestPost = (V1_3_BG / "consents").POST <@ (azpOnlyClientCredentialsSession)
+      val response: APIResponse = makePostRequest(requestPost, write(bgConsentPostBody()))
+
+      Then("We should get a 201")
+      response.code should equal(201)
+      val consentId = response.body.extract[PostConsentResponseJson].consentId
+
+      Then("The client's own user, named after the client id kept in azp, must not become the owner")
+      val createdConsent = Consents.consentProvider.vend.getConsentByConsentId(consentId).openOrThrowException("test consent lookup failed")
+      Option(createdConsent.userId).forall(_.isBlank) should be (true)
+      createdConsent.consumerId should be (azpOnlyConsumer.consumerId.get)
+
+      Then("So the PSU can read it before authorising it")
+      val read = makeGetRequest((baseRequest / "obp" / "v5.1.0" / "user" / "current" / "consents" / consentId).GET <@ (user1))
+      read.code should equal(200)
+    }
+
     scenario("A consent lodged on a genuine PSU session is still owned by that PSU", BerlinGroupV1_3, createConsent) {
       val requestPost = (V1_3_BG / "consents").POST <@ (user1)
       val response: APIResponse = makePostRequest(requestPost, write(bgConsentPostBody()))

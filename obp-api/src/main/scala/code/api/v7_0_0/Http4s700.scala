@@ -7818,6 +7818,9 @@ object Http4s700 {
     // The caller's own accounts whose account routing matches a pattern.
     resourceDocs ++= Http4s700MyAccounts.resourceDocs
 
+    // The PSU choosing the accounts of a bank-offered Berlin Group consent before authorising it.
+    resourceDocs ++= Http4s700MyConsents.resourceDocs
+
     // Onward routes: the banks on other OBP instances that can be reached through a member of this one.
     resourceDocs ++= Http4s700OnwardRoutes.resourceDocs
 

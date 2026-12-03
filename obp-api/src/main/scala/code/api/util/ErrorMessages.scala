@@ -407,6 +407,7 @@ object ErrorMessages {
   val Oauth2TokenBindingCertificateMissing = "OBP-20260: The access token is certificate-bound (cnf.x5t#S256) but no client certificate was presented with the request. "
   val Oauth2TokenBindingCertificateMismatch = "OBP-20261: The presented client certificate does not match the certificate binding (cnf.x5t#S256) of the access token. "
   val Oauth2TokenBindingRequired = "OBP-20262: This instance requires certificate-bound access tokens (oauth2.token_binding.mode=REQUIRED) but the token carries no cnf.x5t#S256 claim. "
+  val ConsentReadTokenIsNotAClients = "OBP-20263: A consent is read with the application's own client-credentials token. A token issued to a person is not accepted together with a Consent-ID. "
 
 
   // X.509
@@ -1024,6 +1025,9 @@ object ErrorMessages {
   val PlatformAppNotFound = "OBP-35046: This Consumer is not a Platform App. An administrator marks a Consumer as a Platform App first (POST /management/platform-apps)."
   val InvalidPlatformApp = "OBP-35047: Invalid Platform App. label must be between 1 and 100 characters."
   val InvalidConsumerGrantTypes = "OBP-35061: Invalid grant types. Each value must be authorization_code, refresh_token, client_credentials or direct_login, and refresh_token requires authorization_code. Send an empty list to remove the grant types. "
+  val ConsentAccountsAlreadyNamed = "OBP-35062: This consent already says which accounts it covers: it names them, or asks for all of them. Only a consent that leaves the choice to the PSU, with empty accounts, balances or transactions lists, can have its accounts chosen. "
+  val ConsentJwtUnreadable = "OBP-35064: The stored consent cannot be read, so what it covers cannot be established. "
+  val ConsentAccountAccessDoesNotFit = "OBP-35063: The chosen account access does not fit the consent. Fill only the lists the consent has, name every account by IBAN, name at least one, and choose accounts at one bank. "
   val InvalidPlatformAppDeclaration = "OBP-35048: Invalid Platform App declaration. Send at most 100 required_scopes, each with a known role_name, a bank_id that suits the Role (empty for a system Role), and needed_for between 1 and 1000 characters; version is at most 100 characters."
 
   //Authorisations
@@ -1171,6 +1175,8 @@ object ErrorMessages {
   // the published side. Both call sites name the constant rather than the literal, so nothing but
   // the number moves.
   val PaymentNotInitiatedByCaller = "OBP-40062: The addressed payment was not initiated by you. "
+  val PaymentNeedsPsuAuthorisation = "OBP-40075: This payment was initiated without a PSU. Only the PSU it is for, signed in at the ASPSP, can authorise it. "
+  val PaymentServiceNeedsPsu = "OBP-40076: Only a payment of the payments service can be initiated without a PSU. Initiate periodic and bulk payments with a token issued to the PSU. "
   val ChallengeNotAddressedToCaller = "OBP-40063: This Strong Customer Authentication challenge is addressed to another user and cannot be answered by you. " +
     "A payment started on somebody else's behalf is authorised by that person, not by the caller that started it."
   val PaymentChallengeHasNoOnBehalfOfUser = "OBP-40064: This payment needs Strong Customer Authentication, but the user it is being made for could not be determined, " +
