@@ -42,6 +42,7 @@ import code.bankconnectors.{DynamicConnector, InternalConnector}
 import code.connectormethod.{ConnectorMethod, ConnectorMethodProvider, JsonConnectorMethod, JsonConnectorMethodMethodBody}
 import code.dynamicMessageDoc.{DynamicMessageDoc, DynamicMessageDocProvider, JsonDynamicMessageDoc}
 import code.dynamicResourceDoc.{DynamicResourceDoc, DynamicResourceDocProvider, JsonDynamicResourceDoc}
+import code.users.Users
 import code.util.Helper.MdcLoggable
 import com.openbankproject.commons.model.enums.DynamicChangeRequestOperation._
 import com.openbankproject.commons.model.enums.DynamicChangeRequestStatus
@@ -241,7 +242,7 @@ object MakerChecker extends MdcLoggable {
     val operation = tryo(DynamicChangeRequestOperation.withName(request.operation)).toOption
     for {
       _ <- boolBox(request.status == DynamicChangeRequestStatus.INITIATED.toString, ErrorMessages.DynamicChangeRequestNotInitiated)
-      _ <- boolBox(checkerUserId != request.requestorUserId, ErrorMessages.MakerCheckerSameUser)
+      _ <- boolBox(actForDifferentPeople(checkerUserId, request.requestorUserId), ErrorMessages.MakerCheckerSameUser)
       _ <- boolBox(normaliseHash(payloadHashFromChecker) == request.payloadHash, ErrorMessages.DynamicChangeRequestHashMismatch)
       tt <- Box(targetType) ?~! s"${ErrorMessages.DynamicChangeRequestTargetTypeNotManaged} ${request.targetType}"
       op <- Box(operation) ?~! s"${ErrorMessages.InvalidJsonFormat} operation ${request.operation}"
@@ -273,7 +274,7 @@ object MakerChecker extends MdcLoggable {
   def reject(request: DynamicChangeRequestTrait, checkerUserId: String, comment: String): Box[DynamicChangeRequestTrait] =
     for {
       _ <- boolBox(request.status == DynamicChangeRequestStatus.INITIATED.toString, ErrorMessages.DynamicChangeRequestNotInitiated)
-      _ <- boolBox(checkerUserId != request.requestorUserId, ErrorMessages.MakerCheckerSameUser)
+      _ <- boolBox(actForDifferentPeople(checkerUserId, request.requestorUserId), ErrorMessages.MakerCheckerSameUser)
       updated <- provider.updateStatus(request.dynamicChangeRequestId, DynamicChangeRequestStatus.REJECTED.toString, checkerUserId, comment)
     } yield updated
 
@@ -309,6 +310,13 @@ object MakerChecker extends MdcLoggable {
     }
 
   private def boolBox(condition: Boolean, failMsg: => String): Box[Unit] = if (condition) Full(()) else Failure(failMsg)
+
+  // true when both ids act for different people; false if either is unknown
+  private def actForDifferentPeople(userIdA: String, userIdB: String): Boolean =
+    (Users.users.vend.resolveOnBehalfOfUserId(userIdA), Users.users.vend.resolveOnBehalfOfUserId(userIdB)) match {
+      case (Full(a), Full(b)) => a != b
+      case _ => false
+    }
 
   // ─── apply ─────────────────────────────────────────────────────────────────
 

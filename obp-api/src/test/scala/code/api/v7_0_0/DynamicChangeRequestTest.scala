@@ -162,6 +162,51 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
       storedDoc(doc.requestUrl) should be(None)
     }
 
+    scenario("a maker cannot approve or reject their own change through one of their own Consents, in either direction", ApiEndpoint4, ApiEndpoint5, VersionOfApi) {
+      enableMakerChecker()
+      grant(resourceUser1.userId, ApiRole.canApproveDynamicChangeRequest, ApiRole.canGetDynamicChangeRequests)
+      // a user minted by a Consent that user1 gave, so it acts for user1
+      val consent = code.consent.MappedConsent.create.mUserId(resourceUser1.userId).saveMe()
+      val consentUserId = code.users.Users.users.vend.createResourceUser(
+        provider = "maker-checker-test-provider", providerId = Some(APIUtil.generateUUID()),
+        createdByConsentId = Some(consent.consentId), name = Some("maker-checker-test-agent"), email = None,
+        userId = None, createdByUserInvitationId = None, company = None, lastMarketingAgreementSignedDate = None
+      ).openOrThrowException("expected the consent user to be created").userId
+      def submitAs(userId: String, suffix: String) = {
+        val doc = newDoc(suffix)
+        val r = MakerChecker.submit(DynamicChangeRequestTargetType.DYNAMIC_RESOURCE_DOC, DynamicChangeRequestOperation.CREATE, None,
+          "POST", "/obp/v4.0.0/management/dynamic-resource-docs", write(doc), userId, "").getOrElse(fail("not queued"))
+        (r, doc)
+      }
+
+      When("user1's Consent submits and user1 approves")
+      val (byConsent, doc1) = submitAs(consentUserId, "consentmaker")
+      val approve = makePostRequest((v7 / "management" / "dynamic-change-requests" / byConsent.dynamicChangeRequestId / "approval").POST <@ (user1),
+        s"""{"payload_hash":"${byConsent.payloadHash}","checker_comment":"self"}""")
+      Then("maker/checker separation is enforced")
+      approve.codeIs(400)
+      approve.body.extract[com.openbankproject.commons.model.ErrorMessage].message should include(MakerCheckerSameUser)
+      storedDoc(doc1.requestUrl) should be(None)
+
+      When("user1 rejects it")
+      val reject = makePostRequest((v7 / "management" / "dynamic-change-requests" / byConsent.dynamicChangeRequestId / "rejection").POST <@ (user1),
+        """{"comment":"self"}""")
+      reject.codeIs(400)
+      reject.body.extract[com.openbankproject.commons.model.ErrorMessage].message should include(MakerCheckerSameUser)
+
+      When("user1 submits and user1's Consent approves or rejects")
+      val (byUser1, doc2) = submitAs(resourceUser1.userId, "consentchecker")
+      MakerChecker.approve(byUser1, consentUserId, byUser1.payloadHash, "self") match {
+        case net.liftweb.common.Failure(msg, _, _) => msg should equal(MakerCheckerSameUser)
+        case other => fail(s"expected a refusal, got $other")
+      }
+      MakerChecker.reject(byUser1, consentUserId, "self") match {
+        case net.liftweb.common.Failure(msg, _, _) => msg should equal(MakerCheckerSameUser)
+        case other => fail(s"expected a refusal, got $other")
+      }
+      storedDoc(doc2.requestUrl) should be(None)
+    }
+
     scenario("a second user approves by hash: wrong hash fails, right hash applies, the endpoint runs, a second approval fails", ApiEndpoint4, VersionOfApi) {
       enableMakerChecker(); makerRoles(); checkerRoles()
       val doc = newDoc("ok")
