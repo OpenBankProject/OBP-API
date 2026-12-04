@@ -275,4 +275,18 @@ object DoobieConsentQueries {
 
     dataQuery.query[ConsentRow].to[List]
   }
+
+  /**
+   * Sets a Berlin Group consent's daily access counter to `newValue` only if it still holds `expected`.
+   * Answers whether the row was changed, i.e. whether this caller's read of the counter was still current.
+   */
+  def compareAndSetUsesSoFarToday(consentId: String, expected: Int, newValue: Int): Boolean = {
+    val now = new Timestamp(System.currentTimeMillis())
+    DoobieUtil.runUpdate(
+      sql"""UPDATE mappedconsent
+            SET musessofartodaycounter = $newValue, musessofartodaycounterupdatedat = $now
+            WHERE mconsentid = $consentId AND musessofartodaycounter = $expected""".update.run
+    ) == 1
+  }
+
 }

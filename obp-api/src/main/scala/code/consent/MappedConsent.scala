@@ -292,14 +292,7 @@ object MappedConsentProvider extends ConsentProvider with code.util.Helper.MdcLo
   }
 
   override def compareAndSetBerlinGroupUsesSoFarToday(consentId: String, expected: Int, newValue: Int): Box[Boolean] =
-    tryo {
-      DB.runUpdate(
-        s"UPDATE ${MappedConsent.dbTableName} SET " +
-          s"${MappedConsent.mUsesSoFarTodayCounter._dbColumnNameLC} = ?, " +
-          s"${MappedConsent.mUsesSoFarTodayCounterUpdatedAt._dbColumnNameLC} = ? " +
-          s"WHERE ${MappedConsent.mConsentId._dbColumnNameLC} = ? AND ${MappedConsent.mUsesSoFarTodayCounter._dbColumnNameLC} = ?",
-        List(newValue, new java.sql.Timestamp(System.currentTimeMillis()), consentId, expected)) == 1
-    }
+    tryo(DoobieConsentQueries.compareAndSetUsesSoFarToday(consentId, expected, newValue))
 
   override def saveUKConsent(
     user: Option[User],
