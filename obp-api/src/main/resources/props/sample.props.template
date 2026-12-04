@@ -1773,6 +1773,11 @@ default_auth_context_update_request_key=CUSTOMER_NUMBER
 # Turn it off only for clients that read accounts with a PSU's own token and no consent.
 #berlin_group_require_consent_id_for_ais = true
 
+# Require the PSU-IP-Address header on payment initiation, consent creation and signing basket creation,
+# where the standard gives it as mandatory. Without it they answer 400 FORMAT_ERROR.
+# Turn it off only for clients that do not send it yet.
+#berlin_group_require_psu_ip_address = true
+
 # A signed Berlin Group request must sign digest and x-request-id, and psu-id, psu-corporate-id and
 # tpp-redirect-uri exactly when it sends them; no other entries are accepted in the Signature header's
 # headers list (NextGenPSD2 IG 1.3.12, 12.2), and a list that breaks this is 401 SIGNATURE_INVALID.
