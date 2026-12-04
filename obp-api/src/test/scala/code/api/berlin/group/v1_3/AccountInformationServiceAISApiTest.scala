@@ -46,7 +46,8 @@ import code.model.dataAccess.{BankAccountRouting, ResourceUser}
 import code.setup.{APIResponse, DefaultUsers}
 import code.token.Tokens
 import com.github.dwickern.macros.NameOf.nameOf
-import com.openbankproject.commons.model.ErrorMessage
+import com.openbankproject.commons.model.{AccountId, AccountRouting, BankAccount, BankIdAccountId, ErrorMessage}
+import code.accountholders.AccountHolders
 import com.openbankproject.commons.model.enums.AccountRoutingScheme
 import org.json4s.native.Serialization.write
 import net.liftweb.mapper.By
@@ -90,6 +91,45 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
   object getConsentInformation extends Tag(nameOf(Http4sBGv13AIS.getConsentInformation))
 
   object getConsentStatus extends Tag(nameOf(Http4sBGv13AIS.getConsentStatus))
+
+  /**
+   * Runs `body` with a connector that answers getBankAccounts and checkBankAccountExists as the one in use
+   * does, except that `account` carries `routing` among its routings. That is a deployment whose core
+   * banking system keeps the account's IBAN: the local routing table never sees it.
+   */
+  private def withConnectorRoutings[A](account: BankIdAccountId, routing: AccountRouting)(body: => A): A = {
+    import scala.concurrent.ExecutionContext.Implicits.global
+    val original = code.bankconnectors.Connector.connector.vend
+    def withRouting(bankAccount: BankAccount): BankAccount =
+      if (bankAccount.bankId != account.bankId || bankAccount.accountId != account.accountId) bankAccount
+      else java.lang.reflect.Proxy.newProxyInstance(classOf[BankAccount].getClassLoader, Array(classOf[BankAccount]),
+        new java.lang.reflect.InvocationHandler {
+          override def invoke(proxy: AnyRef, method: java.lang.reflect.Method, args: Array[AnyRef]): AnyRef =
+            if (method.getName == "accountRoutings") routing :: bankAccount.accountRoutings.filterNot(_.scheme == routing.scheme)
+            else try method.invoke(bankAccount, Option(args).getOrElse(Array.empty[AnyRef]): _*)
+            catch { case e: java.lang.reflect.InvocationTargetException => throw e.getCause }
+        }).asInstanceOf[BankAccount]
+    val handler = new java.lang.reflect.InvocationHandler {
+      override def invoke(proxy: AnyRef, method: java.lang.reflect.Method, args: Array[AnyRef]): AnyRef = {
+        val result = try method.invoke(original, Option(args).getOrElse(Array.empty[AnyRef]): _*)
+          catch { case e: java.lang.reflect.InvocationTargetException => throw e.getCause }
+        method.getName match {
+          case "getBankAccounts" =>
+            result.asInstanceOf[scala.concurrent.Future[(net.liftweb.common.Box[List[BankAccount]], Option[code.api.util.CallContext])]]
+              .map { case (accounts, cc) => (accounts.map(_.map(withRouting)), cc) }
+          case "checkBankAccountExists" =>
+            result.asInstanceOf[scala.concurrent.Future[(net.liftweb.common.Box[BankAccount], Option[code.api.util.CallContext])]]
+              .map { case (found, cc) => (found.map(withRouting), cc) }
+          case _ => result
+        }
+      }
+    }
+    val replacement = java.lang.reflect.Proxy
+      .newProxyInstance(classOf[code.bankconnectors.Connector].getClassLoader, Array(classOf[code.bankconnectors.Connector]), handler)
+      .asInstanceOf[code.bankconnectors.Connector]
+    code.bankconnectors.Connector.connector.default.set(replacement)
+    try body finally code.bankconnectors.Connector.connector.default.set(original)
+  }
 
   // body-dispatch variants — use string literals since handlers are unified in http4s
   object startConsentAuthorisationTransactionAuthorisation extends Tag("startConsentAuthorisationTransactionAuthorisation")
@@ -586,6 +626,38 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
 
       And("The account list it serves is not empty — before the views were materialised here, an authorised availableAccounts consent answered with nothing")
       ibanAddressableAccountsHeldBy(resourceUser1) should not be (empty)
+    }
+
+    scenario("An availableAccounts consent gains an account whose IBAN only the connector knows", BerlinGroupV1_3, updateConsentsPsuDataTransactionAuthorisation) {
+      setPropsValues("suggested_default_sca_method" -> "DUMMY")
+
+      Given("An account the PSU holds whose IBAN is kept by the core banking system, not in the local routing table")
+      val accountId = AccountId("connector-iban-" + randomString(8))
+      createAccountRelevantResource(Some(resourceUser1), testBankId1, accountId, "EUR")
+      BankAccountRouting.findAll(By(BankAccountRouting.BankId, testBankId1.value), By(BankAccountRouting.AccountId, accountId.value))
+        .foreach(_.delete_!)
+      val connectorIban = AccountRouting(AccountRoutingScheme.IBAN.toString, "DE89370400440532013000")
+
+      try withConnectorRoutings(BankIdAccountId(testBankId1, accountId), connectorIban) {
+        val requestPost = (V1_3_BG / "consents").POST <@ (user1)
+        val responsePost = makePostRequest(requestPost, write(postJsonBody))
+        responsePost.code should equal(201)
+        val consentId = responsePost.body.extract[PostConsentResponseJson].consentId
+
+        When("The PSU answers the SCA challenge")
+        val requestStartAuthorisation = (V1_3_BG / "consents" / consentId / "authorisations").POST <@ (user1)
+        val responseStartAuthorisation = makePostRequest(requestStartAuthorisation, """{"scaAuthenticationData":""}""")
+        responseStartAuthorisation.code should be (201)
+        val authorisationId = responseStartAuthorisation.body.extract[StartConsentAuthorisationJson].authorisationId
+        val requestUpdatePsuData = (V1_3_BG / "consents" / consentId / "authorisations" / authorisationId).PUT <@ (user1)
+        makePutRequest(requestUpdatePsuData, """{"scaAuthenticationData":"123"}""").code should be (200)
+
+        Then("The consent covers that account too, because its IBAN is read from the account the connector returns")
+        consentViewsOf(consentId).map(v => (v.bank_id, v.account_id, v.view_id)) should contain(
+          (testBankId1.value, accountId.value, SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID))
+      } finally {
+        AccountHolders.accountHolders.vend.deleteAccountHolder(resourceUser1, BankIdAccountId(testBankId1, accountId))
+      }
     }
 
     scenario("Authorising a consent that names one IBAN does not widen it to the PSU's other accounts", BerlinGroupV1_3, updateConsentsPsuDataTransactionAuthorisation) {

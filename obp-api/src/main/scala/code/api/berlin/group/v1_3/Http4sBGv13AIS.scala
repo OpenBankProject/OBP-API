@@ -723,7 +723,7 @@ object Http4sBGv13AIS extends MdcLoggable {
             // serves nothing, with no way to repair it through the API. Refuse first, commit after,
             // same ordering as the UK twin in Http4s510.authoriseUKConsent.
             _ <- if (challenge.scaStatus.contains(StrongCustomerAuthenticationStatus.finalised)) {
-              Consent.grantBerlinGroupAvailableAccountsAccess(psu, storedConsent)
+              Consent.grantBerlinGroupAvailableAccountsAccess(psu, storedConsent, callContext)
                 .map(unboxFullOrFail(_, callContext, ConsentAccountAccessCannotBeGranted))
             } else {
               Future.successful(storedConsent)
