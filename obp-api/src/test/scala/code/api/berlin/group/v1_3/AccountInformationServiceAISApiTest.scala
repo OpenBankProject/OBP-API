@@ -624,7 +624,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       val requestUpdatePsuData = (V1_3_BG / "consents" / consentId / "authorisations" / authorisationId).PUT <@ (user1)
       val responseUpdatePsuData = makePutRequest(requestUpdatePsuData, """{"scaAuthenticationData":"123"}""")
       responseUpdatePsuData.code should be (200)
-      responseUpdatePsuData.body.extract[ScaStatusResponse].scaStatus should be ("valid")
+      responseUpdatePsuData.body.extract[ScaStatusResponse].scaStatus should be ("finalised")
 
       Then("The consent covers every IBAN-addressable account the authorising PSU holds, and only for reading the account list")
       val grantedViews = consentViewsOf(consentId)
@@ -1005,7 +1005,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       val requestUpdatePsuData = (V1_3_BG / "consents" / consentId / "authorisations" / authorisationId).PUT <@ (user1)
       val responseUpdatePsuData = makePutRequest(requestUpdatePsuData, """{"scaAuthenticationData":"123"}""")
       responseUpdatePsuData.code should be (200)
-      responseUpdatePsuData.body.extract[ScaStatusResponse].scaStatus should be ("valid")
+      responseUpdatePsuData.body.extract[ScaStatusResponse].scaStatus should be ("finalised")
 
       val updatedConsent = Consents.consentProvider.vend.getConsentByConsentId(consentId).openOrThrowException("test consent lookup failed")
       updatedConsent.userId should be (resourceUser1.userId)
