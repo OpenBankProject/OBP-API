@@ -62,6 +62,13 @@ import scala.concurrent.duration._
 
 class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
 
+  // OBP implements the Redirect and Decoupled approaches, answered with scaAuthenticationData. The
+  // Embedded approach's steps are refused rather than answered with an example of a successful step.
+  private def expectEmbeddedRefused(response: APIResponse): Unit = {
+    response.code should equal(400)
+    response.body.toString should include("OBP-35068")
+  }
+
   object getAccountList extends Tag(nameOf(Http4sBGv13AIS.getAccountList))
 
   object getAccountDetails extends Tag(nameOf(Http4sBGv13AIS.getAccountDetails))
@@ -789,18 +796,18 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
     }
   
     feature(s"BG v1.3 - ${startConsentAuthorisationUpdatePsuAuthentication.name} ") {
-      scenario("Authentication User, only mocked data, so only test successful case", BerlinGroupV1_3, startConsentAuthorisationUpdatePsuAuthentication) {
+      scenario("updatePsuAuthentication is refused: the Embedded approach is not implemented", BerlinGroupV1_3, startConsentAuthorisationUpdatePsuAuthentication) {
         val requestStartConsentAuthorisation = (V1_3_BG / "consents"/"consentId" /"authorisations" ).POST <@ (user1)
         val responseStartConsentAuthorisation = makePostRequest(requestStartConsentAuthorisation, """{ "psuData": { "password": "start12"}}""")
-        responseStartConsentAuthorisation.code should be (201)
+        expectEmbeddedRefused(responseStartConsentAuthorisation)
       }
     }
   
     feature(s"BG v1.3 - ${startConsentAuthorisationSelectPsuAuthenticationMethod.name} ") {
-      scenario("Authentication User, only mocked data, so only test successful case", BerlinGroupV1_3, startConsentAuthorisationSelectPsuAuthenticationMethod) {
+      scenario("selectPsuAuthenticationMethod is refused: the Embedded approach is not implemented", BerlinGroupV1_3, startConsentAuthorisationSelectPsuAuthenticationMethod) {
         val requestStartConsentAuthorisation = (V1_3_BG / "consents"/"consentId" /"authorisations" ).POST <@ (user1)
         val responseStartConsentAuthorisation = makePostRequest(requestStartConsentAuthorisation, """{"authenticationMethodId":"authenticationMethodId"}""")
-        responseStartConsentAuthorisation.code should be (201)
+        expectEmbeddedRefused(responseStartConsentAuthorisation)
       }
     }
 
@@ -869,20 +876,20 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       }
       
       
-      scenario("Authentication User, only mocked data, just test succeed -updateConsentsPsuDataUpdatePsuAuthentication", BerlinGroupV1_3, updateConsentsPsuDataUpdatePsuAuthentication) {
+      scenario("updatePsuAuthentication is refused: the Embedded approach is not implemented", BerlinGroupV1_3, updateConsentsPsuDataUpdatePsuAuthentication) {
         val requestStartConsentAuthorisation = (V1_3_BG / "consents"/"consentId" /"authorisations"/ "AUTHORISATIONID" ).PUT <@ (user1)
         val responseStartConsentAuthorisation = makePutRequest(requestStartConsentAuthorisation, """{  "psuData":{"password":"start12"  }}""")
-        responseStartConsentAuthorisation.code should be (200)
+        expectEmbeddedRefused(responseStartConsentAuthorisation)
       }
-      scenario("Authentication User, only mocked data, just test succeed-updateConsentsPsuDataUpdateSelectPsuAuthenticationMethod", BerlinGroupV1_3, updateConsentsPsuDataUpdateSelectPsuAuthenticationMethod) {
+      scenario("selectPsuAuthenticationMethod is refused: the Embedded approach is not implemented", BerlinGroupV1_3, updateConsentsPsuDataUpdateSelectPsuAuthenticationMethod) {
         val requestStartConsentAuthorisation = (V1_3_BG / "consents"/"consentId" /"authorisations"/ "AUTHORISATIONID" ).PUT <@ (user1)
         val responseStartConsentAuthorisation = makePutRequest(requestStartConsentAuthorisation, """{ "authenticationMethodId":""}""")
-        responseStartConsentAuthorisation.code should be (200)
+        expectEmbeddedRefused(responseStartConsentAuthorisation)
       }
-      scenario("Authentication User, only mocked data, just test succeed-updateConsentsPsuDataUpdateAuthorisationConfirmation", BerlinGroupV1_3, updateConsentsPsuDataUpdateAuthorisationConfirmation) {
+      scenario("authorisationConfirmation is refused: the Embedded approach is not implemented", BerlinGroupV1_3, updateConsentsPsuDataUpdateAuthorisationConfirmation) {
         val requestStartConsentAuthorisation = (V1_3_BG / "consents"/"consentId" /"authorisations"/ "AUTHORISATIONID" ).PUT <@ (user1)
         val responseStartConsentAuthorisation = makePutRequest(requestStartConsentAuthorisation, """{"confirmationCode":"confirmationCode"}""")
-        responseStartConsentAuthorisation.code should be (200)
+        expectEmbeddedRefused(responseStartConsentAuthorisation)
       }
     }
 

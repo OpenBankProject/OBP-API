@@ -57,6 +57,13 @@ import org.scalatest.Tag
 
 class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with DefaultUsers {
 
+  // OBP implements the Redirect and Decoupled approaches, answered with scaAuthenticationData. The
+  // Embedded approach's steps are refused rather than answered with an example of a successful step.
+  private def expectEmbeddedRefused(response: APIResponse): Unit = {
+    response.code should equal(400)
+    response.body.toString should include("OBP-35068")
+  }
+
   object PIS extends Tag("Payment Initiation Service (PIS)")
   object initiatePayment extends Tag(nameOf(Http4sBGv13PIS.initiatePayments))
   object getPaymentInformation extends Tag(nameOf(Http4sBGv13PIS.getPaymentInformation))
@@ -447,8 +454,8 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
 
       val requestPost = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / "PAYMENT_ID" / "authorisations" / "AUTHORISATION_ID").PUT <@ (user1)
       val response: APIResponse = makePutRequest(requestPost, """{"psuData": {"password": "start12"}}""".stripMargin)
-      Then("We should get a 200 ")
-      response.code should equal(200)
+      Then("We should get a 400, the Embedded approach is not implemented")
+      expectEmbeddedRefused(response)
     }
   }
 
@@ -456,8 +463,8 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
     scenario(s"${startPaymentAuthorisationTransactionAuthorisation.name}" , BerlinGroupV1_3, PIS, updatePaymentPsuDataSelectPsuAuthenticationMethod) {
       val requestPut = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / "PAYMENT_ID" / "authorisations" / "AUTHORISATION_ID").PUT <@ (user1)
       val response: APIResponse = makePutRequest(requestPut, """{"authenticationMethodId":""}""".stripMargin)
-      Then("We should get a 200 ")
-      response.code should equal(200)
+      Then("We should get a 400, the Embedded approach is not implemented")
+      expectEmbeddedRefused(response)
     }
   }
 
@@ -466,8 +473,8 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
 
       val requestPost = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / "PAYMENT_ID" / "authorisations"/"AUTHORISATION_ID").PUT <@ (user1)
       val response: APIResponse = makePutRequest(requestPost, """{"confirmationCode":"confirmationCode"}""".stripMargin)
-      Then("We should get a 200 ")
-      response.code should equal(200)
+      Then("We should get a 400, the Embedded approach is not implemented")
+      expectEmbeddedRefused(response)
     }
   }
 
@@ -477,8 +484,8 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
 
       val requestPost = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / "PAYMENT_ID" / "authorisations").POST <@ (user1)
       val response: APIResponse = makePostRequest(requestPost, """{  "psuData":{"password":"start12"  }}""".stripMargin)
-      Then("We should get a 201")
-      response.code should equal(201)
+      Then("We should get a 400, the Embedded approach is not implemented")
+      expectEmbeddedRefused(response)
     }
   }
   feature(s"test the BG v1.3 ${startPaymentAuthorisationSelectPsuAuthenticationMethod.name}") {
@@ -486,8 +493,8 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
 
       val requestPost = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / "PAYMENT_ID" / "authorisations").POST <@ (user1)
       val response: APIResponse = makePostRequest(requestPost, """{"authenticationMethodId":""}""".stripMargin)
-      Then("We should get a 201")
-      response.code should equal(201)
+      Then("We should get a 400, the Embedded approach is not implemented")
+      expectEmbeddedRefused(response)
     }
   }
 
@@ -710,8 +717,8 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
 
       val requestPost = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / "PAYMENT_ID" / "cancellation-authorisations" /"authorisationId").PUT <@ (user1)
       val response: APIResponse = makePutRequest(requestPost, """{"psuData":{"password":"start12"}}""")
-      Then("We should get a 200 ")
-      response.code should equal(200)
+      Then("We should get a 400, the Embedded approach is not implemented")
+      expectEmbeddedRefused(response)
     }
   }
 
@@ -719,8 +726,8 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
     scenario(s"${updatePaymentCancellationPsuDataSelectPsuAuthenticationMethod.name}", BerlinGroupV1_3, PIS, updatePaymentCancellationPsuDataSelectPsuAuthenticationMethod) {
       val requestPost = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / "PAYMENT_ID" / "cancellation-authorisations"/"authorisationId").PUT <@ (user1)
       val response: APIResponse = makePutRequest(requestPost, """{"authenticationMethodId":""}""")
-      Then("We should get a 200 ")
-      response.code should equal(200)
+      Then("We should get a 400, the Embedded approach is not implemented")
+      expectEmbeddedRefused(response)
     }
   }
 
@@ -728,8 +735,8 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
     scenario(s"${updatePaymentCancellationPsuDataAuthorisationConfirmation.name}", BerlinGroupV1_3, PIS, updatePaymentCancellationPsuDataAuthorisationConfirmation) {
       val requestPost = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / "PAYMENT_ID" / "cancellation-authorisations"/"authorisationId").PUT <@ (user1)
       val response: APIResponse = makePutRequest(requestPost, """{"confirmationCode":"confirmationCode"}""")
-      Then("We should get a 200 ")
-      response.code should equal(200)
+      Then("We should get a 400, the Embedded approach is not implemented")
+      expectEmbeddedRefused(response)
     }
   }
 
@@ -737,8 +744,8 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
     scenario(s"${startPaymentInitiationCancellationAuthorisationUpdatePsuAuthentication.name}", BerlinGroupV1_3, PIS, startPaymentInitiationCancellationAuthorisationUpdatePsuAuthentication) {
       val requestPost = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / "PAYMENT_ID" / "cancellation-authorisations").POST <@ (user1)
       val response: APIResponse = makePostRequest(requestPost, """{"psuData":{"password":"start12"}}""")
-      Then("We should get a 201 ")
-      response.code should equal(201)
+      Then("We should get a 400, the Embedded approach is not implemented")
+      expectEmbeddedRefused(response)
     }
   }
 
@@ -746,8 +753,8 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
     scenario(s"${startPaymentInitiationCancellationAuthorisationSelectPsuAuthenticationMethod.name}", BerlinGroupV1_3, PIS, startPaymentInitiationCancellationAuthorisationSelectPsuAuthenticationMethod) {
       val requestPost = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / "PAYMENT_ID" / "cancellation-authorisations").POST <@ (user1)
       val response: APIResponse = makePostRequest(requestPost, """{"authenticationMethodId":""}""")
-      Then("We should get a 201 ")
-      response.code should equal(201)
+      Then("We should get a 400, the Embedded approach is not implemented")
+      expectEmbeddedRefused(response)
     }
   }
 
