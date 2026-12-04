@@ -48,7 +48,6 @@ import code.consumer.Consumers
 import code.context.{ConsentAuthContextProvider, UserAuthContextProvider}
 import code.entitlement.Entitlement
 import code.model.Consumer
-import code.model.dataAccess.BankAccountRouting
 import code.scheduler.ConsentScheduler.currentDate
 import code.users.Users
 import code.util.Helper
@@ -1745,7 +1744,11 @@ object Consent extends MdcLoggable {
    *
    * Only accounts with an IBAN routing are included. Berlin Group addresses accounts by IBAN
    * throughout, so an account with no IBAN is not addressable through this API and granting a view
-   * on it would widen the consent without making anything reachable.
+   * on it would widen the consent without making anything reachable. The routings are read from the
+   * accounts the connector returns, the same call GET /accounts serves the list from: where the core
+   * banking system keeps the routings, the local routing table is empty. An account the connector
+   * does not return is left out, and a connector that cannot answer refuses the authorisation rather
+   * than letting the consent go valid with nothing bound to it.
    *
    * A JWT that cannot be read is refused rather than treated as "not this shape". This function's
    * whole job is to write the consent's next JWT, and it cannot do that from a payload it could not
@@ -1755,7 +1758,8 @@ object Consent extends MdcLoggable {
    * the caller happens to run its checks in.
    */
   def grantBerlinGroupAvailableAccountsAccess(psu: User,
-                                              storedConsent: consent.ConsentTrait): Future[Box[consent.ConsentTrait]] = Future {
+                                              storedConsent: consent.ConsentTrait,
+                                              callContext: Option[CallContext]): Future[Box[consent.ConsentTrait]] = {
     implicit val dateFormats: Formats = CustomJsonFormats.formats
     val payload: Box[ConsentJWT] = JwtUtil.getSignedPayloadAsJson(storedConsent.jsonWebToken)
       .map(com.openbankproject.commons.util.JsonAliases.parse(_).extract[ConsentJWT])
@@ -1763,48 +1767,50 @@ object Consent extends MdcLoggable {
     payload match {
       case Full(consentJwt) if !isAvailableAccountsConsent(consentJwt) =>
         // Nothing to do: this consent named its accounts, and they were resolved at creation.
-        Full(storedConsent)
+        Future.successful(Full(storedConsent))
       case Full(consentJwt) =>
         // .exists, not .isDefined: the predecessor of this function asked
         // `access.map(_.availableAccounts.contains("allAccounts")).isDefined`, which is true
         // whenever `access` is present at all -- and createBerlinGroupConsentJWT always writes
         // `access`. Every consent would have taken this branch, so a consent narrowed to one IBAN
         // would have been widened to the PSU's whole estate. See isAvailableAccountsConsent.
-        val heldWithIban: List[ConsentView] = AccountHolders.accountHolders.vend
-          .getAccountsHeldByUser(psu).toList
-          .filter { held =>
-            BankAccountRouting.find(
-              By(BankAccountRouting.BankId, held.bankId.value),
-              By(BankAccountRouting.AccountId, held.accountId.value),
-              By(BankAccountRouting.AccountRoutingScheme, AccountRoutingScheme.IBAN.toString)
-            ).isDefined
+        val held: List[BankIdAccountId] = AccountHolders.accountHolders.vend.getAccountsHeldByUser(psu).toList
+        val heldAccounts: Future[Box[List[BankAccount]]] =
+          if (held.isEmpty) Future.successful(Full(Nil))
+          else Connector.connector.vend.getBankAccounts(held, callContext).map(_._1)
+        heldAccounts.map(_.flatMap { accounts =>
+          val heldSet = held.toSet
+          val heldWithIban: List[ConsentView] = accounts
+            // Only what the PSU holds: the connector's answer is not allowed to widen the consent.
+            .filter(account => heldSet.contains(BankIdAccountId(account.bankId, account.accountId)))
+            .filter(_.accountRoutings.exists(_.scheme.equalsIgnoreCase(AccountRoutingScheme.IBAN.toString)))
+            .map { account =>
+              ConsentView(
+                bank_id = account.bankId.value,
+                account_id = account.accountId.value,
+                view_id = Constant.SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID,
+                None
+              )
+            }
+          val merged = (consentJwt.views ::: heldWithIban).distinct
+          if (merged == consentJwt.views) {
+            // The PSU holds no IBAN-addressable account, or every one of them is already named. Not
+            // an error -- an "allAccounts" consent over an empty estate is a consent over nothing --
+            // so leave the JWT alone rather than re-signing it to the same content.
+            logger.debug(s"grantBerlinGroupAvailableAccountsAccess: consent with consent reference id ${storedConsent.consentReferenceId} " +
+              s"gained no view; the PSU holds ${held.size} account(s), ${heldWithIban.size} of them IBAN-addressable.")
+            Full(storedConsent)
+          } else {
+            val jwtPayloadAsJson = compactRender(Extraction.decompose(consentJwt.copy(views = merged)))
+            val jwtClaims: JWTClaimsSet = JWTClaimsSet.parse(jwtPayloadAsJson)
+            val jwt = CertificateUtil.jwtWithHmacProtection(jwtClaims, storedConsent.secret)
+            Consents.consentProvider.vend.setJsonWebToken(storedConsent.consentId, jwt)
           }
-          .map { held =>
-            ConsentView(
-              bank_id = held.bankId.value,
-              account_id = held.accountId.value,
-              view_id = Constant.SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID,
-              None
-            )
-          }
-        val merged = (consentJwt.views ::: heldWithIban).distinct
-        if (merged == consentJwt.views) {
-          // The PSU holds no IBAN-addressable account, or every one of them is already named. Not
-          // an error -- an "allAccounts" consent over an empty estate is a consent over nothing --
-          // so leave the JWT alone rather than re-signing it to the same content.
-          logger.debug(s"grantBerlinGroupAvailableAccountsAccess: consent with consent reference id ${storedConsent.consentReferenceId} " +
-            s"gained no view; the PSU holds ${heldWithIban.size} IBAN-addressable account(s).")
-          Full(storedConsent)
-        } else {
-          val jwtPayloadAsJson = compactRender(Extraction.decompose(consentJwt.copy(views = merged)))
-          val jwtClaims: JWTClaimsSet = JWTClaimsSet.parse(jwtPayloadAsJson)
-          val jwt = CertificateUtil.jwtWithHmacProtection(jwtClaims, storedConsent.secret)
-          Consents.consentProvider.vend.setJsonWebToken(storedConsent.consentId, jwt)
-        }
+        })
       case failure @ Failure(_, _, _) =>
-        failure
+        Future.successful(failure)
       case _ =>
-        Failure(s"$InvalidConnectorResponse The consent's JWT could not be read.")
+        Future.successful(Failure(s"$InvalidConnectorResponse The consent's JWT could not be read."))
     }
   }
 
