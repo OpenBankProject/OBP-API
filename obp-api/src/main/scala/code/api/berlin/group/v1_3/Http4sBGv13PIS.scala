@@ -103,21 +103,31 @@ object Http4sBGv13PIS extends MdcLoggable {
     PaymentServiceTypes.withName(paymentService.replaceAll("-", "_"))
   }.isDefined
 
+  /** Authorises executing a payment. */
+  private val InitiationChallenge = ChallengeType.BERLIN_GROUP_PAYMENT_CHALLENGE
+
+  /** Authorises cancelling a payment. */
+  private val CancellationChallenge = ChallengeType.BERLIN_GROUP_PAYMENT_CANCELLATION_CHALLENGE
+
+  private def challengesOfKind(challenges: List[ChallengeTrait], kind: ChallengeType.Value): List[ChallengeTrait] =
+    challenges.filter(_.challengeType == kind.toString)
+
   /**
-   * A challenge belongs to the one payment it was raised for. The connector's validateChallengeAnswerC4
-   * matches on the challenge id and the addressed user only and ignores the payment it is handed, so
-   * the endpoints have to check the binding themselves: otherwise a challenge raised for one payment,
-   * or for a consent, answers for another payment of the same user.
+   * A challenge belongs to the one payment it was raised for, and to the one purpose: executing the
+   * payment or cancelling it. The connector's validateChallengeAnswerC4 matches on the challenge id
+   * and the addressed user only and ignores the payment it is handed, so the endpoints have to check
+   * the binding themselves: otherwise a challenge raised for one payment, or for a consent, answers
+   * for another payment of the same user, and a code the PSU was sent to cancel a payment executes it.
    */
-  private def challengeBelongsToPayment(challenge: ChallengeTrait, paymentId: String): Boolean =
-    challenge.challengeType == ChallengeType.BERLIN_GROUP_PAYMENT_CHALLENGE.toString &&
-      challenge.transactionRequestId == paymentId
+  private def challengeBelongsToPayment(challenge: ChallengeTrait, paymentId: String, kind: ChallengeType.Value): Boolean =
+    challenge.challengeType == kind.toString && challenge.transactionRequestId == paymentId
 
   private def requireChallengeOfPayment(challenge: ChallengeTrait, authorisationId: String, paymentId: String,
-                                        failCode: Int, callContext: Option[CallContext]): Future[Unit] =
+                                        kind: ChallengeType.Value, failCode: Int,
+                                        callContext: Option[CallContext]): Future[Unit] =
     Helper.booleanToFuture(
       failMsg = s"$InvalidChallengeChallengeId Current challengeId($authorisationId) does not belong to payment ($paymentId) ",
-      failCode = failCode, cc = callContext)(challengeBelongsToPayment(challenge, paymentId)).map(_ => ())
+      failCode = failCode, cc = callContext)(challengeBelongsToPayment(challenge, paymentId, kind)).map(_ => ())
 
   /**
    * Fetch a payment the caller is entitled to address.
@@ -501,6 +511,7 @@ object Http4sBGv13PIS extends MdcLoggable {
           }
           (_, _) <- getOwnPaymentImpl(paymentId, callContext)
           (challenge, _) <- NewStyle.function.getChallenge(cancellationId, callContext)
+          _ <- requireChallengeOfPayment(challenge, cancellationId, paymentId, CancellationChallenge, 404, callContext)
         } yield {
           JSONFactory_BERLIN_GROUP_1_3.ScaStatusJsonV13(challenge.scaStatus.map(_.toString).getOrElse("None"))
         }
@@ -555,7 +566,7 @@ object Http4sBGv13PIS extends MdcLoggable {
           (_, _) <- getOwnPaymentImpl(paymentId, callContext)
           (challenges, _) <- NewStyle.function.getChallengesByTransactionRequestId(paymentId, callContext)
         } yield {
-          JSONFactory_BERLIN_GROUP_1_3.createStartPaymentAuthorisationsJson(challenges)
+          JSONFactory_BERLIN_GROUP_1_3.createStartPaymentAuthorisationsJson(challengesOfKind(challenges, InitiationChallenge))
         }
       }
   }
@@ -576,7 +587,7 @@ object Http4sBGv13PIS extends MdcLoggable {
           (_, _) <- getOwnPaymentImpl(paymentId, callContext)
           (challenges, _) <- NewStyle.function.getChallengesByTransactionRequestId(paymentId, callContext)
         } yield {
-          JSONFactory_BERLIN_GROUP_1_3.CancellationJsonV13(challenges.map(_.challengeId))
+          JSONFactory_BERLIN_GROUP_1_3.CancellationJsonV13(challengesOfKind(challenges, CancellationChallenge).map(_.challengeId))
         }
       }
   }
@@ -596,7 +607,7 @@ object Http4sBGv13PIS extends MdcLoggable {
           }
           (_, _) <- getOwnPaymentImpl(paymentId, callContext)
           (challenge, _) <- NewStyle.function.getChallenge(authorisationId, callContext)
-          _ <- requireChallengeOfPayment(challenge, authorisationId, paymentId, 404, callContext)
+          _ <- requireChallengeOfPayment(challenge, authorisationId, paymentId, InitiationChallenge, 404, callContext)
         } yield {
           json.parse(s"""{"scaStatus" : "${challenge.scaStatus.getOrElse("None")}"}""")
         }
@@ -704,8 +715,7 @@ object Http4sBGv13PIS extends MdcLoggable {
             (payment, _) <- getOwnPaymentImpl(paymentId, callContext)
             (startedChallenges, _) <- NewStyle.function.getChallengesByTransactionRequestId(paymentId, callContext)
             _ <- Helper.booleanToFuture(TooManyOpenAuthorisations, 409, callContext)(
-              BgOpenAuthorisations.roomForAnother(
-                startedChallenges.filter(_.challengeType == ChallengeType.BERLIN_GROUP_PAYMENT_CHALLENGE.toString)))
+              BgOpenAuthorisations.roomForAnother(challengesOfKind(startedChallenges, InitiationChallenge)))
             // A payment initiated without a PSU is authorised by the PSU it is for, signed in at the
             // ASPSP: they must be able to pay from the account and the amount must be within their
             // payment limit, the challenge goes to them, and the payment is bound to them from here on.
@@ -719,7 +729,7 @@ object Http4sBGv13PIS extends MdcLoggable {
             } yield () else Future.successful(())
             (challenges, _) <- NewStyle.function.createChallengesC2(
               List(u.userId),
-              ChallengeType.BERLIN_GROUP_PAYMENT_CHALLENGE,
+              InitiationChallenge,
               Some(paymentId),
               getScaMethodAtInstance(SEPA_CREDIT_TRANSFERS.toString).toOption,
               Some(StrongCustomerAuthenticationStatus.received),
@@ -782,9 +792,12 @@ object Http4sBGv13PIS extends MdcLoggable {
             _ <- Helper.booleanToFuture(failMsg = CannotStartTheAuthorisationProcessForTheCancellation, cc = callContext) {
               transactionRequest.status == TransactionRequestStatus.CANCELLATION_PENDING.toString
             }
+            (startedChallenges, _) <- NewStyle.function.getChallengesByTransactionRequestId(paymentId, callContext)
+            _ <- Helper.booleanToFuture(TooManyOpenAuthorisations, 409, callContext)(
+              BgOpenAuthorisations.roomForAnother(challengesOfKind(startedChallenges, CancellationChallenge)))
             (challenges, _) <- NewStyle.function.createChallengesC2(
               List(u.userId),
-              ChallengeType.BERLIN_GROUP_PAYMENT_CHALLENGE,
+              CancellationChallenge,
               Some(paymentId),
               getScaMethodAtInstance(SEPA_CREDIT_TRANSFERS.toString).toOption,
               Some(StrongCustomerAuthenticationStatus.received),
@@ -856,9 +869,9 @@ object Http4sBGv13PIS extends MdcLoggable {
             }
             (_, _) <- getOwnPaymentImpl(paymentId, callContext)
             (startedChallenge, _) <- NewStyle.function.getChallenge(authorisationId, callContext)
-            _ <- requireChallengeOfPayment(startedChallenge, authorisationId, paymentId, 400, callContext)
+            _ <- requireChallengeOfPayment(startedChallenge, authorisationId, paymentId, CancellationChallenge, 400, callContext)
             (challenge, _) <- NewStyle.function.validateChallengeAnswerC4(
-              ChallengeType.BERLIN_GROUP_PAYMENT_CHALLENGE,
+              CancellationChallenge,
               Some(paymentId),
               None,
               authorisationId,
@@ -961,9 +974,9 @@ object Http4sBGv13PIS extends MdcLoggable {
               _ <- payerChargeWithinLimit(psu, existingTransactionRequest, callContext)
             } yield () else Future.successful(())
             (startedChallenge, _) <- NewStyle.function.getChallenge(authorisationId, callContext)
-            _ <- requireChallengeOfPayment(startedChallenge, authorisationId, paymentId, 400, callContext)
+            _ <- requireChallengeOfPayment(startedChallenge, authorisationId, paymentId, InitiationChallenge, 400, callContext)
             (challenge, _) <- NewStyle.function.validateChallengeAnswerC4(
-              ChallengeType.BERLIN_GROUP_PAYMENT_CHALLENGE,
+              InitiationChallenge,
               Some(paymentId),
               None,
               authorisationId,
