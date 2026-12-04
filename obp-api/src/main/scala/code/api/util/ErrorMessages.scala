@@ -1038,6 +1038,9 @@ object ErrorMessages {
   val ConsentAccountAccessDoesNotFit = "OBP-35063: The chosen account access does not fit the consent. Fill only the lists the consent has, name every account by IBAN, name at least one, and choose accounts at one bank. "
   val ConsentNotAwaitingAuthorisation = "OBP-35065: The consent is finished (terminated, rejected, revoked or expired), so it cannot be authorised or given a new authorisation. "
   val TooManyOpenAuthorisations = "OBP-35066: Too many authorisations have already been started on this resource. Answer one of them. "
+  val EmbeddedScaStepNotSupported = "OBP-35068: The Embedded SCA approach is not supported at this instance, so PSU authentication, " +
+    "authentication method selection and authorisation confirmation requests are refused. " +
+    "Start the authorisation with {\"scaAuthenticationData\": \"\"} and answer it with {\"scaAuthenticationData\": ...}. "
   val ConsentAccessNotRecorded = "OBP-35067: The use of this consent could not be recorded against its daily allowance. Try the request again. "
   val InvalidPlatformAppDeclaration = "OBP-35048: Invalid Platform App declaration. Send at most 100 required_scopes, each with a known role_name, a bank_id that suits the Role (empty for a system Role), and needed_for between 1 and 1000 characters; version is at most 100 characters."
 
