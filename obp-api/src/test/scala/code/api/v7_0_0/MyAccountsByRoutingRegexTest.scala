@@ -98,6 +98,15 @@ class MyAccountsByRoutingRegexTest extends V600ServerSetup {
       response.code should equal(400)
       message(response) should include(InvalidAccountRoutingAddressRegex)
     }
+
+    scenario("A pattern that is too long or too slow to match gets 400", ApiEndpoint1, VersionOfApi) {
+      routedAccount()
+      List("A" * 101, ".*" * 20 + "!").foreach { address =>
+        val response = makePostRequest(query.POST <@ user1, body(address))
+        response.code should equal(400)
+        message(response) should include(InvalidAccountRoutingAddressRegex)
+      }
+    }
   }
 
   feature("The v4.0.0 endpoint it replaces") {

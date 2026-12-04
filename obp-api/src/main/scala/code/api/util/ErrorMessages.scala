@@ -134,6 +134,8 @@ object ErrorMessages {
   val DynamicEntityAuditChainNotStarted = "OBP-09043: This Dynamic Entity has no audit chain. Start one first."
   val DynamicEntityHasAuditChain = "OBP-09044: This Dynamic Entity has an audit chain, so it cannot be deleted or renamed. An audit chain cannot be stopped, so that it always covers every change to the entity's records. "
   val DynamicEntityAuditRootChainNotStarted = "OBP-09045: There is no root audit chain yet. It is created when the first Dynamic Entity audit chain is started, or by sealing."
+  // A bank's Dynamic Endpoints may only forward to public https hosts.
+  val InvalidBankLevelDynamicEndpointHost = "OBP-09046: Invalid host. The host of a bank level Dynamic Endpoint must be obp_mock, dynamic_entity, or an absolute https URL with a host name, at most 1024 characters, that does not point at this OBP instance or at a loopback, private, link-local or cloud metadata address. "
 
 
   // General messages (OBP-10XXX)
@@ -407,6 +409,7 @@ object ErrorMessages {
   val Oauth2TokenBindingCertificateMissing = "OBP-20260: The access token is certificate-bound (cnf.x5t#S256) but no client certificate was presented with the request. "
   val Oauth2TokenBindingCertificateMismatch = "OBP-20261: The presented client certificate does not match the certificate binding (cnf.x5t#S256) of the access token. "
   val Oauth2TokenBindingRequired = "OBP-20262: This instance requires certificate-bound access tokens (oauth2.token_binding.mode=REQUIRED) but the token carries no cnf.x5t#S256 claim. "
+  val ConsentReadTokenIsNotAClients = "OBP-20263: A consent is read with the application's own client-credentials token. A token issued to a person is not accepted together with a Consent-ID. "
 
 
   // X.509
@@ -550,7 +553,7 @@ object ErrorMessages {
   val BankAccountNotFoundByAccountRouting = "OBP-30073: Bank Account not found. Please specify valid values for account routing scheme and address."
   val BankAccountNotFoundByIban = "OBP-30074: Bank Account not found. Please specify a valid value for iban."
   val AccountRoutingNotFound = "OBP-30075: Account routing not found, Please specify valid values for account routing scheme and address"
-  val InvalidAccountRoutingAddressRegex = "OBP-30649: Invalid account_routing.address. It must be a valid regular expression."
+  val InvalidAccountRoutingAddressRegex = "OBP-30649: Invalid account_routing.address. It must be a valid regular expression of at most 100 characters that matches within 100 milliseconds."
   val AccountRoutingNotUnique = "OBP-31075: Routing is not unique at this instance"
   val BankBicConflict = "OBP-31076: The bank has two different BICs. The BIC in its bank routing and the BIC in its deprecated swift_bic field must be the same."
   val BankRoutingNotUnique = "OBP-31077: More than one bank has this bank routing."
@@ -883,6 +886,14 @@ object ErrorMessages {
   val BusinessJustificationRequired = "OBP-30280: Business justification is required."
   val CheckerCommentRequiredForRejection = "OBP-30281: A comment is required when rejecting an Account Access Request."
   val AccountAccessRequestCannotBeUpdated = "OBP-30282: Account Access Request could not be updated."
+  val GroupNotFound = "OBP-30284: Group not found. Please specify a valid value for GROUP_ID."
+  val GroupNotEnabled = "OBP-30285: The Group is not enabled, so nobody can join it."
+  val UserAlreadyInGroup = "OBP-30286: The user is already a member of the Group."
+  val GroupMembershipRequestAlreadyExists = "OBP-30287: The user has already asked to join the Group, and the request is waiting for an answer."
+  val GroupMembershipRequestNotFound = "OBP-30288: Group Membership Request not found. Please specify a valid value for GROUP_MEMBERSHIP_REQUEST_ID."
+  val GroupMembershipRequestNotInitiated = "OBP-30289: The Group Membership Request has already been answered. Only a request with the status INITIATED can be approved, rejected or withdrawn."
+  val GroupMembershipRequestCommentRequired = "OBP-30290: Say why the Group Membership Request is rejected: comment is required."
+  val CardNotUsable = "OBP-30291: The Card cannot be used to pay. It is not enabled, or it is cancelled, or it is on the hot list."
 
   val TaxResidenceNotFound = "OBP-30300: Tax Residence not found by TAX_RESIDENCE_ID. "
   val CustomerAddressNotFound = "OBP-30310: Customer's Address not found by CUSTOMER_ADDRESS_ID. "
@@ -1016,6 +1027,9 @@ object ErrorMessages {
   val PlatformAppNotFound = "OBP-35046: This Consumer is not a Platform App. An administrator marks a Consumer as a Platform App first (POST /management/platform-apps)."
   val InvalidPlatformApp = "OBP-35047: Invalid Platform App. label must be between 1 and 100 characters."
   val InvalidConsumerGrantTypes = "OBP-35061: Invalid grant types. Each value must be authorization_code, refresh_token, client_credentials or direct_login, and refresh_token requires authorization_code. Send an empty list to remove the grant types. "
+  val ConsentAccountsAlreadyNamed = "OBP-35062: This consent already says which accounts it covers: it names them, or asks for all of them. Only a consent that leaves the choice to the PSU, with empty accounts, balances or transactions lists, can have its accounts chosen. "
+  val ConsentJwtUnreadable = "OBP-35064: The stored consent cannot be read, so what it covers cannot be established. "
+  val ConsentAccountAccessDoesNotFit = "OBP-35063: The chosen account access does not fit the consent. Fill only the lists the consent has, name every account by IBAN, name at least one, and choose accounts at one bank. "
   val InvalidPlatformAppDeclaration = "OBP-35048: Invalid Platform App declaration. Send at most 100 required_scopes, each with a known role_name, a bank_id that suits the Role (empty for a system Role), and needed_for between 1 and 1000 characters; version is at most 100 characters."
 
   //Authorisations
@@ -1046,6 +1060,7 @@ object ErrorMessages {
   val AbacRuleExecutionFailed = "OBP-38009: ABAC rule execution failed. An error occurred while executing the rule."
   val AbacRuleTooPermissive = "OBP-38010: ABAC rule is too permissive. The rule code contains a tautological expression (e.g. 'true', '1==1') that would always grant access. Please write a rule that checks specific attributes."
   val AbacRuleStatisticallyTooPermissive = "OBP-38011: ABAC rule is statistically too permissive. When evaluated against a sample of system users with no resource context, the rule grants access to more than 50% of users. Please write a more selective rule that checks specific attributes."
+  val InvalidAbacRuleLanguage = "OBP-38012: Invalid ABAC rule language. The rule_language must be scala or cel. Leave it out for scala."
 
   // Chat / Messaging related messages (OBP-39XXX)
   val ChatRoomNotFound = "OBP-39001: Chat Room not found. Please specify a valid value for CHAT_ROOM_ID."
@@ -1143,10 +1158,17 @@ object ErrorMessages {
   val OpenCorridorPromiseEvidenceConflict = "OBP-40053: Open Corridor promise evidence is already attached to this Transaction Request with different values. Evidence cannot be overwritten."
   val AmqpBankBrokerNotConfigured = "OBP-40054: No AMQP broker is configured for this bank. Register the bank's AMQP coordinates first."
   val OpenCorridorPublishFailed = "OBP-40055: Could not publish the Open Corridor message to the bank's broker or no reply arrived in time."
-  val OpenCorridorSettlementAddressMissing = "OBP-40056: The creditor bank has no settlement address registered in its Open Corridor broker registration, so the settlement instruction cannot be addressed."
+  val OpenCorridorSettlementAddressMissing = "OBP-40056: The bank to be paid has no settlement address, so the settlement instruction cannot be addressed. Give the bank's OBP-INCOMING-SETTLEMENT-ACCOUNT an account routing with the scheme CARDANO."
   val OpenCorridorDisabled = "OBP-40057: Open Corridor is not enabled on this API instance. Set open_corridor_enabled=true in the props."
   val OpenCorridorSettlementNotFound = "OBP-40058: No Open Corridor settlement with this SETTLEMENT_ID exists for this bank."
   val OpenCorridorOnwardRouteNamesMember = "OBP-40069: An onward route names a bank that is a member of this OBP instance. Pay a member directly: it needs no onward route."
+  val OpenCorridorNoOnwardRoute = "OBP-40070: The beneficiary bank is not a member of this OBP instance, and no member can carry the payment to it. "
+  val OpenCorridorRouteNotAllowedByPolicy = "OBP-40071: The beneficiary bank can be reached through a hub, but not through one the sending bank's routing policy allows. "
+  val OpenCorridorConflictingOnwardRoutes = "OBP-40072: The hubs the sending bank approves disagree about where the beneficiary bank is, so the payment is refused. The operator should check those hubs' onward routes. "
+  val OpenCorridorRoutingPolicyHubNotMember = "OBP-40073: An approved hub in the routing policy is not a member of this OBP instance, or is the bank itself. Approve members only, each by one of its bank routings. "
+  val OpenCorridorDirectPaymentCannotConvert = "OBP-40074: The beneficiary bank is a member of this OBP instance, so it is paid directly, in the currency sent. A beneficiary_currency different from value.currency can only be paid through a hub that converts it. "
+  // 40075 and 40076 belong to the payments initiated without a PSU
+  val OpenCorridorOnwardRoutesNotInSelfServiceBank = "OBP-40077:A self-service bank cannot carry payments on, so it cannot state onward routes."
   val OpenCorridorSameBankNotAllowed = "OBP-40061: OPEN_CORRIDOR is inter-bank: the beneficiary bank must differ from the sending bank. Use an ordinary payment for intra-bank transfers."
   val OpenCorridorNetBelowMinimum = "OBP-40068: The net of this Open Corridor pair is below the minimum settlement amount for its currency (open_corridor.min_settlement_amount.<CURRENCY>). Nothing was netted: the promises stay PENDING and are settled together once their net reaches the minimum."
   val MessageOutboxRowNotFound = "OBP-40059: No message outbox row with this OUTBOX_ID exists."
@@ -1157,6 +1179,8 @@ object ErrorMessages {
   // the published side. Both call sites name the constant rather than the literal, so nothing but
   // the number moves.
   val PaymentNotInitiatedByCaller = "OBP-40062: The addressed payment was not initiated by you. "
+  val PaymentNeedsPsuAuthorisation = "OBP-40075: This payment was initiated without a PSU. Only the PSU it is for, signed in at the ASPSP, can authorise it. "
+  val PaymentServiceNeedsPsu = "OBP-40076: Only a payment of the payments service can be initiated without a PSU. Initiate periodic and bulk payments with a token issued to the PSU. "
   val ChallengeNotAddressedToCaller = "OBP-40063: This Strong Customer Authentication challenge is addressed to another user and cannot be answered by you. " +
     "A payment started on somebody else's behalf is authorised by that person, not by the caller that started it."
   val PaymentChallengeHasNoOnBehalfOfUser = "OBP-40064: This payment needs Strong Customer Authentication, but the user it is being made for could not be determined, " +

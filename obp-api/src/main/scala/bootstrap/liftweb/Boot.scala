@@ -549,8 +549,9 @@ class Boot extends MdcLoggable {
     code.scheduler.RetentionScheduler.startIfEnabled()
 
 
-    // ConnectorEndpoints (connector.name.export.as.endpoints) registered via Lift statelessDispatch
-    // which is no longer reachable (Lift bridge removed in Phase B). Disabled until migrated to http4s.
+    // connector.name.export.as.endpoints: check the exported connector fits the `connector` prop.
+    // The routes themselves are served by ConnectorEndpoints.routes in Http4sApp.
+    ConnectorEndpoints.validateExportedConnectorName()
   }
 
   // Used to also run Schemifier.schemify(true, Schemifier.infoF _, ToSchemify.models: _*) here -

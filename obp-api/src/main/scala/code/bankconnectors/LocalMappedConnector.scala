@@ -126,6 +126,17 @@ object LocalMappedConnector extends Connector with MdcLoggable {
   
   val getTransactionsTTL = APIUtil.getPropsValue("connector.cache.ttl.seconds.getTransactions", "0").toInt * 1000 // Miliseconds
 
+  // The highest number getOrCreateCounterparty adds to a payee name that is already taken.
+  val maxCounterpartyNameNumber = 100
+
+  // A payee name with a number, such as "John Smith (2)". The name is shortened when needed, so the
+  // number still fits in the Counterparty name column.
+  def numberedCounterpartyName(name: String, number: Int): String = {
+    val suffix = s" ($number)"
+    val maxNameLength = 36 // the width of mappedcounterparty.mname
+    name.trim.take(maxNameLength - suffix.length) + suffix
+  }
+
   // Trading offer storage
   private val tradingOffers = new java.util.concurrent.ConcurrentHashMap[String, TradingOffer]()
 
@@ -480,7 +491,6 @@ object LocalMappedConnector extends Connector with MdcLoggable {
           (Failure(ChallengeRecipientNotFound), callContext)
         } else {
           val challengeAnswer = SecureRandomUtil.csprng.nextInt(99999999).toString()
-          logger.debug(s"${scaMethod.toString} challengeAnswer is $challengeAnswer")
           // The caller may not be the owner of the phone number, so the number stays in the log.
           val sendFailed = s"${SmsServerNotResponding.stripSuffix(":")}. Please use EMAIL instead."
           val sendingResult: Seq[Box[Boolean]] = phoneNumbers map {
@@ -501,7 +511,8 @@ object LocalMappedConnector extends Connector with MdcLoggable {
                     Failure(sendFailed)
                 }
                 
-                _ = logger.debug(s"createChallengeInternal.send message to $phoneNumber, detail is $message")
+                // the message text holds the passcode, so only its id and status
+                _ = logger.debug(s"createChallengeInternal.send message to $phoneNumber, sid is ${message.getSid}, status is ${message.getStatus}")
                 
                 _ = if (message.getErrorMessage != null)
                   logger.warn(s"createChallengeInternal could not send the passcode to $phoneNumber: ${message.getErrorMessage}")
@@ -1715,54 +1726,65 @@ object LocalMappedConnector extends Connector with MdcLoggable {
     otherAccountSecondaryRoutingAddress: String,
     callContext: Option[CallContext]
   ): OBPReturnType[Box[CounterpartyTrait]] = Future {
-    
-    // Empty routing values must never be used as a lookup key: matching on ("", "")
-    // returns an arbitrary counterparty that happens to have the field empty — the
-    // caller would silently get a beneficiary pointing at the wrong bank/account.
+
+    // A payee is looked for only among the Counterparties this bank, account and view saved.
+    // Looking across all accounts could hand this payment another account's payee.
+    // Empty routing values must never be used as a lookup key: matching on ("", "") returns an
+    // arbitrary counterparty that happens to have the field empty, pointing at the wrong bank or account.
     lazy val counterpartyFromRoutings =
       if (otherAccountRoutingScheme.trim.nonEmpty && otherAccountRoutingAddress.trim.nonEmpty)
-        Counterparties.counterparties.vend.getCounterpartyByRoutings(
-          otherBankRoutingScheme: String,
-          otherBankRoutingAddress: String,
-          otherBranchRoutingScheme: String,
-          otherBranchRoutingAddress: String,
-          otherAccountRoutingScheme: String,
-          otherAccountRoutingAddress: String
+        Counterparties.counterparties.vend.getCounterpartyByRoutingsAtAccount(
+          thisBankId = thisBankId,
+          thisAccountId = thisAccountId,
+          thisViewId = thisViewId,
+          otherBankRoutingScheme = otherBankRoutingScheme,
+          otherBankRoutingAddress = otherBankRoutingAddress,
+          otherBranchRoutingScheme = otherBranchRoutingScheme,
+          otherBranchRoutingAddress = otherBranchRoutingAddress,
+          otherAccountRoutingScheme = otherAccountRoutingScheme,
+          otherAccountRoutingAddress = otherAccountRoutingAddress
         )
       else Empty
 
     lazy val counterpartyFromSecondaryRouting =
       if (otherAccountSecondaryRoutingScheme.trim.nonEmpty && otherAccountSecondaryRoutingAddress.trim.nonEmpty)
-        Counterparties.counterparties.vend.getCounterpartyBySecondaryRouting(
-          otherAccountSecondaryRoutingScheme: String,
-          otherAccountSecondaryRoutingAddress: String
+        Counterparties.counterparties.vend.getCounterpartyBySecondaryRoutingAtAccount(
+          thisBankId = thisBankId,
+          thisAccountId = thisAccountId,
+          thisViewId = thisViewId,
+          otherAccountSecondaryRoutingScheme = otherAccountSecondaryRoutingScheme,
+          otherAccountSecondaryRoutingAddress = otherAccountSecondaryRoutingAddress
         )
       else Empty
-
 
     if(counterpartyFromRoutings.isDefined) {
       (counterpartyFromRoutings, callContext)
     } else if(counterpartyFromSecondaryRouting.isDefined) {
       (counterpartyFromSecondaryRouting, callContext)
     } else{
+      // A name is used only once per bank, account and view. The name is what the payer typed, so a
+      // new payee whose name is taken (two people called John Smith, or new bank details) gets a
+      // number instead of failing the payment: "John Smith (2)", "John Smith (3)", and so on.
+      val nameIsFree = (candidateName: String) =>
+        Counterparties.counterparties.vend.checkCounterpartyExists(
+          candidateName, thisBankId, thisAccountId, thisViewId
+        ).isEmpty
+      val freeName: Box[String] =
+        if (nameIsFree(name)) Full(name)
+        else Box((2 to LocalMappedConnector.maxCounterpartyNameNumber).iterator
+          .map(number => LocalMappedConnector.numberedCounterpartyName(name, number))
+          .find(nameIsFree)) ?~! CounterpartyAlreadyExists.replace(
+            "value for BANK_ID or ACCOUNT_ID or VIEW_ID or NAME.",
+            s"COUNTERPARTY_NAME(${name}) for the BANK_ID(${thisBankId}) and ACCOUNT_ID(${thisAccountId}) and VIEW_ID($thisViewId)"
+          )
       val newCounterparty = for{
-        _ <- Helper.booleanToBox(
-          Counterparties.counterparties.vend.checkCounterpartyExists(
-            name: String,
-            thisBankId: String,
-            thisAccountId: String,
-            thisViewId: String
-          ).isEmpty, 
-          CounterpartyAlreadyExists.replace("value for BANK_ID or ACCOUNT_ID or VIEW_ID or NAME.",
-          s"COUNTERPARTY_NAME(${name}) for the BANK_ID(${thisBankId}) and ACCOUNT_ID(${thisAccountId}) and VIEW_ID($thisViewId)")
-        )
-        
+        counterpartyName <- freeName
         counterparty <- Counterparties.counterparties.vend.createCounterparty(
           createdByUserId = createdByUserId,
           thisBankId = thisBankId,
           thisAccountId = thisAccountId,
           thisViewId = thisViewId,
-          name = name,
+          name = counterpartyName,
           otherAccountRoutingScheme = otherAccountRoutingScheme,
           otherAccountRoutingAddress = otherAccountRoutingAddress,
           otherBankRoutingScheme = otherBankRoutingScheme,

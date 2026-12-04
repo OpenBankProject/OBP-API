@@ -54,7 +54,7 @@ import scala.concurrent.Await
 import scala.concurrent.duration._
 
 /**
- * Fixtures shared by the Berlin Group consent suites: a consent body, a consent lodged without a
+ * Fixtures shared by the Berlin Group consent suites: a consent body, a consent created without a
  * PSU, and a session shaped like a client_credentials caller's.
  *
  * Extracted here because more than one suite needs them and two copies would have to be kept in
@@ -128,11 +128,11 @@ trait BerlinGroupConsentFixtures extends BerlinGroupServerSetupV1_3 with Default
       .map(held => (held.bankId.value, held.accountId.value))
 
   /**
-   * An unclaimed (PSU-less) consent lodged under testConsumer, built straight through the provider
+   * An unclaimed (PSU-less) consent created under testConsumer, built straight through the provider
    * -- the shape POST /consents leaves behind for a client_credentials caller.
    */
-  def createUnclaimedBerlinGroupConsent(iban: Option[String] = None): ConsentTrait = {
-    val postJsonBody = bgConsentPostBody(iban)
+  def createUnclaimedBerlinGroupConsent(iban: Option[String] = None, body: Option[PostConsentJson] = None): ConsentTrait = {
+    val postJsonBody = body.getOrElse(bgConsentPostBody(iban))
     val validUntilDate = BgSpecValidation.getDate(postJsonBody.validUntil)
 
     val createdConsent = Consents.consentProvider.vend.createBerlinGroupConsent(
@@ -199,4 +199,52 @@ trait BerlinGroupConsentFixtures extends BerlinGroupServerSetupV1_3 with Default
 
   // Same consumer as user1, different token: cc.consumer is testConsumer, cc.user is the pseudo-user.
   lazy val clientCredentialsSession = Some(consumer, Token(pseudoUserToken.key, pseudoUserToken.secret))
+
+  // The other shape a client-credentials caller comes in. A Consumer that OBP-API created on first
+  // sight of a token -- a Keycloak client, or one registered at OBP-OIDC by dynamic client
+  // registration -- has a generated key and records the client id in azp, with the issuer in iss.
+  // Its token resolves to a user of the client-credentials provider named after that client id, so
+  // idGivenByProvider matches azp and not the key.
+  lazy val azpOnlyClientId: String = "client-" + randomString(20).toLowerCase
+  lazy val azpOnlyConsumer: code.model.Consumer =
+    code.consumer.Consumers.consumers.vend.getOrCreateConsumer(
+      consumerId = None,
+      key = Some(randomString(40).toLowerCase),
+      secret = Some(randomString(40).toLowerCase),
+      aud = None,
+      azp = Some(azpOnlyClientId),
+      iss = Some("https://idp.example.com/realms/obp"),
+      sub = None,
+      isActive = Some(true),
+      name = Some("azp-only client"),
+      appType = None,
+      description = Some("consumer whose key is not its client id"),
+      developerEmail = Some("eveline@example.com"),
+      redirectURL = None,
+      createdByUserId = Some(resourceUser1.userId)
+    ).openOrThrowException("test azp-only consumer creation failed")
+  lazy val pseudoUserOfAzpOnlyConsumer: ResourceUser =
+    UserX.createResourceUser(
+      provider = code.api.OAuth2Login.Keycloak.clientCredentialsProvider,
+      providerId = Some(azpOnlyClientId),
+      createdByConsentId = None,
+      name = Some(azpOnlyClientId),
+      email = None,
+      userId = None,
+      company = None
+    ).openOrThrowException("test azp-only pseudo user creation failed")
+  lazy val azpOnlyClientCredentialsSession = {
+    val token = Tokens.tokens.vend.createToken(
+      Access,
+      Some(azpOnlyConsumer.id),
+      Some(pseudoUserOfAzpOnlyConsumer.id),
+      Some(randomString(40).toLowerCase),
+      Some(randomString(40).toLowerCase),
+      Some(tokenDuration),
+      Some(TimeSpan(tokenDuration + System.currentTimeMillis())),
+      Some(new Date(System.currentTimeMillis())),
+      None
+    ).openOrThrowException("test azp-only token creation failed")
+    Some(Consumer(azpOnlyConsumer.key, azpOnlyConsumer.secret), Token(token.key, token.secret))
+  }
 }

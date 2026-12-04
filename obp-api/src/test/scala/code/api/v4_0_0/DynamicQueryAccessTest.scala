@@ -393,4 +393,21 @@ class DynamicQueryAccessTest extends V400ServerSetup {
       messageOf(byTax) shouldBe s"$DynamicEntityFieldNotReadable${r.operator}.tax_number."
     }
   }
+
+  feature("obp_exists on a Dynamic Entity list: the caller must be able to read the entity it names") {
+
+    scenario("a caller who may read the activities but not the certificates cannot ask which activities have one") {
+      val r = registry(public = Set.empty)
+      grantRead(resourceUser2.userId, r.activity)
+      val byCertificate = dynamicEntityRequest / r.activity <@ (user2) <<? List(s"obp_exists[${r.certificate}]" -> "")
+
+      val refused = makeGetRequest(byCertificate)
+      refused.code should equal(403)
+      messageOf(refused) shouldBe s"$UserHasMissingRoles CanGetDynamicEntityRecord_${r.certificate}"
+
+      When("the caller may read the certificates too")
+      grantRead(resourceUser2.userId, r.certificate)
+      makeGetRequest(byCertificate).code should not equal(403)
+    }
+  }
 }

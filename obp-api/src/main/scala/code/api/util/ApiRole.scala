@@ -273,6 +273,13 @@ object ApiRole extends MdcLoggable{
   case class CanUpdateOnwardRoutes(requiresBankId: Boolean = true) extends ApiRole
   lazy val canUpdateOnwardRoutes = CanUpdateOnwardRoutes()
 
+  // Open Corridor: read and replace a sending bank's routing policy, the hubs its payments may go through and the
+  // countries and OBP instances they must not go to. Held by a person at the bank, who sets it in API Manager.
+  case class CanGetOpenCorridorRoutingPolicy(requiresBankId: Boolean = true) extends ApiRole
+  lazy val canGetOpenCorridorRoutingPolicy = CanGetOpenCorridorRoutingPolicy()
+  case class CanUpdateOpenCorridorRoutingPolicy(requiresBankId: Boolean = true) extends ApiRole
+  lazy val canUpdateOpenCorridorRoutingPolicy = CanUpdateOpenCorridorRoutingPolicy()
+
   // Operator role for reading the generic message outbox (delivery states,
   // sticky failures) across all outbox types.
   case class CanGetMessageOutbox(requiresBankId: Boolean = false) extends ApiRole
@@ -1586,23 +1593,17 @@ object ApiRole extends MdcLoggable{
   lazy val canGetProviders = CanGetProviders()
 
   // Group management roles
-  case class CanCreateGroupAtAllBanks(requiresBankId: Boolean = false) extends ApiRole
-  lazy val canCreateGroupAtAllBanks = CanCreateGroupAtAllBanks()
+  // Each is authorised at the Group's space only: its bank, or SYS for a system level Group. There are deliberately
+  // no AllBanks versions (ANY_BANK_ROLE_REMOVAL_PLAN.md).
   case class CanCreateGroupAtOneBank(requiresBankId: Boolean = true) extends ApiRole
   lazy val canCreateGroupAtOneBank = CanCreateGroupAtOneBank()
   
-  case class CanUpdateGroupAtAllBanks(requiresBankId: Boolean = false) extends ApiRole
-  lazy val canUpdateGroupAtAllBanks = CanUpdateGroupAtAllBanks()
   case class CanUpdateGroupAtOneBank(requiresBankId: Boolean = true) extends ApiRole
   lazy val canUpdateGroupAtOneBank = CanUpdateGroupAtOneBank()
   
-  case class CanDeleteGroupAtAllBanks(requiresBankId: Boolean = false) extends ApiRole
-  lazy val canDeleteGroupAtAllBanks = CanDeleteGroupAtAllBanks()
   case class CanDeleteGroupAtOneBank(requiresBankId: Boolean = true) extends ApiRole
   lazy val canDeleteGroupAtOneBank = CanDeleteGroupAtOneBank()
   
-  case class CanGetGroupsAtAllBanks(requiresBankId: Boolean = false) extends ApiRole
-  lazy val canGetGroupsAtAllBanks = CanGetGroupsAtAllBanks()
   case class CanGetGroupsAtOneBank(requiresBankId: Boolean = true) extends ApiRole
   lazy val canGetGroupsAtOneBank = CanGetGroupsAtOneBank()
 
@@ -1636,19 +1637,13 @@ object ApiRole extends MdcLoggable{
   case class CanUpdateBankSupportedRoutingScheme(requiresBankId: Boolean = true) extends ApiRole
   lazy val canUpdateBankSupportedRoutingScheme = CanUpdateBankSupportedRoutingScheme()
 
-  // Group membership management roles
-  case class CanAddUserToGroupAtAllBanks(requiresBankId: Boolean = false) extends ApiRole
-  lazy val canAddUserToGroupAtAllBanks = CanAddUserToGroupAtAllBanks()
+  // Group membership management roles, authorised at the Group's space like the Group management roles above
   case class CanAddUserToGroupAtOneBank(requiresBankId: Boolean = true) extends ApiRole
   lazy val canAddUserToGroupAtOneBank = CanAddUserToGroupAtOneBank()
   
-  case class CanRemoveUserFromGroupAtAllBanks(requiresBankId: Boolean = false) extends ApiRole
-  lazy val canRemoveUserFromGroupAtAllBanks = CanRemoveUserFromGroupAtAllBanks()
   case class CanRemoveUserFromGroupAtOneBank(requiresBankId: Boolean = true) extends ApiRole
   lazy val canRemoveUserFromGroupAtOneBank = CanRemoveUserFromGroupAtOneBank()
   
-  case class CanGetUserGroupMembershipsAtAllBanks(requiresBankId: Boolean = false) extends ApiRole
-  lazy val canGetUserGroupMembershipsAtAllBanks = CanGetUserGroupMembershipsAtAllBanks()
   case class CanGetUserGroupMembershipsAtOneBank(requiresBankId: Boolean = true) extends ApiRole
   lazy val canGetUserGroupMembershipsAtOneBank = CanGetUserGroupMembershipsAtOneBank()
 

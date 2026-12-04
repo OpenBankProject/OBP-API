@@ -1129,7 +1129,7 @@ object Http4s500 {
                 }.map(p => (p, false))
               }
             // Every Consent names the Consumer it is for: the body's consumer_id, else the Consumer that
-            // lodged the consent request, else the caller. NewStyle.function.resolveConsentConsumer says
+            // created the consent request, else the caller. NewStyle.function.resolveConsentConsumer says
             // why a Consent may not be created without one. One resolution feeds both the JWT's aud and
             // the stored row, so the two can no longer disagree about who the Consent is for.
             consentConsumer <- NewStyle.function.resolveConsentConsumer(

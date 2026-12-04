@@ -35,6 +35,8 @@ import code.api.util.ErrorMessages.{ConsentNotFound, UserHasMissingRoles}
 import code.api.v6_0_0.V600ServerSetup
 import code.consent.Consents
 import code.entitlement.Entitlement
+import code.model.Consumer
+import net.liftweb.util.Helpers.randomString
 import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
@@ -111,6 +113,41 @@ class GetOidcConsentTest extends V600ServerSetup {
       body.user_id should equal(resourceUser2.userId)
       body.username should equal(resourceUser2.name)
       body.provider should equal(resourceUser2.provider)
+      And("no consumer_azp or consumer_iss, because testConsumer2 was not created from a token and has no iss")
+      body.consumer_azp should equal(None)
+      body.consumer_iss should equal(None)
+    }
+
+    scenario("A consent of a Consumer matched to an OIDC client returns the Consumer's azp and iss", ApiEndpoint, VersionOfApi) {
+      Given("A Consumer whose key is its own and whose azp and iss name an OIDC client and its issuer")
+      val azp = "dcr-" + java.util.UUID.randomUUID().toString
+      val iss = "https://oidc.example.com/obp-oidc"
+      val consumer = code.consumer.Consumers.consumers.vend.getOrCreateConsumer(
+        consumerId = None,
+        key = Some(randomString(40).toLowerCase),
+        secret = Some(randomString(40).toLowerCase),
+        aud = None, azp = Some(azp), iss = Some(iss), sub = None,
+        isActive = Some(true),
+        name = Some("oidc-client-" + randomString(8)),
+        appType = None,
+        description = Some("oidc client"),
+        developerEmail = None, redirectURL = None, createdByUserId = None
+      ).openOrThrowException("test consumer creation failed")
+      val consent = Consents.consentProvider.vend
+        .createObpConsent(resourceUser2, "12345678", None, Some(consumer))
+        .openOrThrowException("test consent could not be created")
+
+      When("A caller holding CanGetOidcConsent reads it")
+      val request = (v7_0_0_Request / "oidc" / "consents" / consent.consentId).GET <@ (user1)
+      val response = withRole(makeGetRequest(request))
+
+      Then("client_id is the Consumer Key, and consumer_azp and consumer_iss are the client and its issuer")
+      response.code should equal(200)
+      val body = response.body.extract[OpenIdConnectConsentJsonV700]
+      body.consumer_id should equal(consumer.consumerId)
+      body.client_id should equal(Some(consumer.key))
+      body.consumer_azp should equal(Some(azp))
+      body.consumer_iss should equal(Some(iss))
     }
   }
 }

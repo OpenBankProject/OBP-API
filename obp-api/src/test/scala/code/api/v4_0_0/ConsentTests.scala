@@ -156,5 +156,41 @@ class ConsentTests extends V400ServerSetup with DefaultUsers {
       Then("Its status is unchanged: ending an authorised consent is a revocation, not a refusal")
       storedStatus(consent.consentId) should equal(ConsentStatus.ACCEPTED.toString)
     }
+
+    // A consent a TPP created with its own client token belongs to no PSU until one authorises it.
+    def unboundBerlinGroupConsent() = Consents.consentProvider.vend.createBerlinGroupConsent(
+      user = None, consumer = Some(testConsumer2), recurringIndicator = false,
+      validUntil = new java.util.Date(System.currentTimeMillis() + 86400000L), frequencyPerDay = 1,
+      combinedServiceIndicator = false, apiStandard = Some(ConstantsBG.berlinGroupVersion1.apiStandard),
+      apiVersion = Some(ConstantsBG.berlinGroupVersion1.apiShortVersion)
+    ).openOrThrowException("consent")
+
+    scenario(s"A PSU at the ASPSP's SCA front end refuses a consent no PSU has authorised yet - $ApiEndpoint2", ApiEndpoint2, VersionOfApi) {
+      setPropsValues("consents.sca.enabled" -> "true", "sca_front_end_consumer_ids" -> testConsumer.consumerId)
+      Given("A Berlin Group consent a TPP created with its client token, still received and bound to nobody")
+      val consent = unboundBerlinGroupConsent()
+      When("user1, signed in at the declared SCA front end, refuses it, as Portal's Deny does")
+      val response = reject(consent.consentId)
+      Then("The consent is rejected")
+      response.code should equal(200)
+      storedStatus(consent.consentId) should equal(ConsentStatus.rejected.toString)
+    }
+
+    scenario(s"A consent no PSU has authorised can only be refused, and only at the SCA front end - $ApiEndpoint2", ApiEndpoint2, VersionOfApi) {
+      setPropsValues("consents.sca.enabled" -> "false", "sca_front_end_consumer_ids" -> testConsumer.consumerId)
+      val consent = unboundBerlinGroupConsent()
+      When("user1 tries to set it to valid")
+      val toValid = makePutRequest(
+        (v4_0_0_Request / "banks" / testBankId1.value / "consents" / consent.consentId).PUT <@ (user1),
+        write(PutConsentStatusJsonV400(status = ConsentStatus.valid.toString)))
+      Then("It is not theirs to change: 404, as if it did not exist")
+      toValid.code should equal(404)
+      storedStatus(consent.consentId) should equal(ConsentStatus.received.toString)
+
+      When("the front end is not declared, a refusal is not accepted either")
+      setPropsValues("sca_front_end_consumer_ids" -> "")
+      reject(consent.consentId).code should equal(404)
+      storedStatus(consent.consentId) should equal(ConsentStatus.received.toString)
+    }
   }
  }

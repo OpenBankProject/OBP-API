@@ -12,7 +12,7 @@ class AbacRuleSeedApprovalTest extends ServerSetup {
   Feature("recording an approved hash") {
 
     Scenario("the seed keeps a deactivated rule deactivated") {
-      val rule = AbacRule.insert("seed-keeps-inactive", "true", "d", "account-access", isActive = false, createdBy = "u1")
+      val rule = AbacRule.insert("seed-keeps-inactive", "true", code.abacrule.AbacRuleLanguage.Scala, "d", "account-access", isActive = false, createdBy = "u1")
 
       AbacRule.setApproved(rule.abacRuleId, "hash-1", makeActive = false) shouldBe true
 
@@ -22,7 +22,7 @@ class AbacRuleSeedApprovalTest extends ServerSetup {
     }
 
     Scenario("an approval makes the rule live") {
-      val rule = AbacRule.insert("approval-activates", "true", "d", "account-access", isActive = false, createdBy = "u1")
+      val rule = AbacRule.insert("approval-activates", "true", code.abacrule.AbacRuleLanguage.Scala, "d", "account-access", isActive = false, createdBy = "u1")
 
       AbacRule.setApproved(rule.abacRuleId, "hash-2") shouldBe true
 

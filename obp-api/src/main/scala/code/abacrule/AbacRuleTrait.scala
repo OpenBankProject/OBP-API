@@ -37,10 +37,50 @@ import net.liftweb.util.Helpers.tryo
 
 import java.util.Date
 
+/**
+ * The languages an ABAC rule can be written in.
+ *
+ * Scala rules are compiled into the running server, so they are allowed only when allow_user_generated_scala_code=true.
+ * CEL (Common Expression Language) rules cannot run loops, call out or change anything, so they are allowed on every instance.
+ * A rule saved before rule languages existed has no language stored, and is a Scala rule.
+ */
+object AbacRuleLanguage {
+  val Scala = "scala"
+  val Cel = "cel"
+  val all: List[String] = List(Scala, Cel)
+
+  /** The language as stored and compared: trimmed and lower case, with a missing or blank value meaning Scala. */
+  def normalise(ruleLanguage: String): String =
+    Option(ruleLanguage).map(_.trim.toLowerCase).filter(_.nonEmpty).getOrElse(Scala)
+
+  /** The language a request asks for (Scala when it does not say), or Empty when it names a language that does not exist. */
+  def fromRequest(ruleLanguage: Option[String]): Box[String] = {
+    val language = normalise(ruleLanguage.orNull)
+    if (all.contains(language)) Full(language) else Empty
+  }
+
+  /**
+   * The hash a maker/checker approval is bound to. It covers the language as well as the code, so changing only the
+   * language of an approved rule needs a new approval.
+   *
+   * A Scala rule keeps the hash of its code alone, the form every approval was made in before rule languages existed,
+   * so those approvals stay valid. Every other language uses APIUtil.dynamicCodeHash, which starts with the language name.
+   */
+  def codeHash(ruleLanguage: String, ruleCode: String): String = {
+    val code = Option(ruleCode).getOrElse("")
+    normalise(ruleLanguage) match {
+      case Scala => APIUtil.sha256Hex(code)
+      case language => APIUtil.dynamicCodeHash(language, code)
+    }
+  }
+}
+
 trait AbacRuleTrait {
   def abacRuleId: String
   def ruleName: String
   def ruleCode: String
+  /** See AbacRuleLanguage: "scala" or "cel". */
+  def ruleLanguage: String
   def isActive: Boolean
   def description: String
   def policy: String
@@ -62,34 +102,40 @@ case class AbacRule(
   abacRuleId: String,
   ruleName: String,
   ruleCode: String,
+  // Empty on rows saved before rule languages existed; ruleLanguage reads those as Scala.
+  storedRuleLanguage: Option[String],
   isActive: Boolean,
   description: String,
   policy: String,
   createdByUserId: String,
   updatedByUserId: String,
-  // Maker/checker (upstream commit 5d4af81c3): SHA-256 of the RuleCode a checker approved. When
+  // Maker/checker: AbacRuleLanguage.codeHash of the language and code a checker approved. When
   // maker/checker is enabled for ABAC_RULE the engine refuses to compile a rule whose current
-  // code hash differs from this. isActive above already existed on this entity.
+  // hash differs from this. isActive above already existed on this entity.
   approvedHash: Option[String] = None
-) extends AbacRuleTrait
+) extends AbacRuleTrait {
+  override def ruleLanguage: String = AbacRuleLanguage.normalise(storedRuleLanguage.orNull)
+  /** The hash of the rule's language and code as they are now (see AbacRuleLanguage.codeHash). */
+  def currentCodeHash: String = AbacRuleLanguage.codeHash(storedRuleLanguage.orNull, ruleCode)
+}
 
 object AbacRule {
 
   private val selectColumns =
-    fr"""SELECT abacruleid, rulename, rulecode, isactive, description, policy, createdbyuserid,
+    fr"""SELECT abacruleid, rulename, rulecode, rulelanguage, isactive, description, policy, createdbyuserid,
                 updatedbyuserid, approvedhash
          FROM abacrule"""
 
-  private type Row = (Option[String], Option[String], Option[String], Option[Boolean],
+  private type Row = (Option[String], Option[String], Option[String], Option[String], Option[Boolean],
     Option[String], Option[String], Option[String], Option[String], Option[String])
 
   private def fromRow(row: Row): AbacRule = row match {
-    case (abacRuleId, ruleName, ruleCode, isActive, description, policy, createdByUserId,
+    case (abacRuleId, ruleName, ruleCode, ruleLanguage, isActive, description, policy, createdByUserId,
           updatedByUserId, approvedHash) =>
         // MappedBoolean read a NULL column as false - `data openOr false`, with a NULL
         // setting `data = Empty` - so it never failed the read and never returned the
         // field's declared defaultValue. Binding the column as Option keeps both halves.
-      AbacRule(abacRuleId.orNull, ruleName.orNull, ruleCode.orNull, isActive.getOrElse(false),
+      AbacRule(abacRuleId.orNull, ruleName.orNull, ruleCode.orNull, ruleLanguage, isActive.getOrElse(false),
         description.orNull, policy.orNull, createdByUserId.orNull, updatedByUserId.orNull,
         approvedHash)
   }
@@ -103,25 +149,27 @@ object AbacRule {
       case None => Empty
     }
 
-  def insert(ruleName: String, ruleCode: String, description: String, policy: String,
+  def insert(ruleName: String, ruleCode: String, ruleLanguage: String, description: String, policy: String,
              isActive: Boolean, createdBy: String): AbacRule = {
+    val language = AbacRuleLanguage.normalise(ruleLanguage)
     val abacRuleId = APIUtil.generateUUID()
     val now = new java.sql.Timestamp(System.currentTimeMillis())
     DoobieUtil.runUpdate(
       sql"""INSERT INTO abacrule
-            (abacruleid, rulename, rulecode, isactive, description, policy, createdbyuserid,
+            (abacruleid, rulename, rulecode, rulelanguage, isactive, description, policy, createdbyuserid,
              updatedbyuserid, createdat, updatedat)
-            VALUES ($abacRuleId, $ruleName, $ruleCode, $isActive, $description, $policy,
+            VALUES ($abacRuleId, $ruleName, $ruleCode, $language, $isActive, $description, $policy,
              $createdBy, $createdBy, $now, $now)"""
         .update.run)
-    AbacRule(abacRuleId, ruleName, ruleCode, isActive, description, policy, createdBy, createdBy)
+    AbacRule(abacRuleId, ruleName, ruleCode, Some(language), isActive, description, policy, createdBy, createdBy)
   }
 
   /** createdByUserId is deliberately left alone — only updatedByUserId moves on an edit. */
-  def update(abacRuleId: String, ruleName: String, ruleCode: String, description: String,
+  def update(abacRuleId: String, ruleName: String, ruleCode: String, ruleLanguage: String, description: String,
              policy: String, isActive: Boolean, updatedBy: String): Box[AbacRule] = {
+    val language = AbacRuleLanguage.normalise(ruleLanguage)
     DoobieUtil.runUpdate(
-      sql"""UPDATE abacrule SET rulename = $ruleName, rulecode = $ruleCode,
+      sql"""UPDATE abacrule SET rulename = $ruleName, rulecode = $ruleCode, rulelanguage = $language,
               description = $description, policy = $policy, isactive = $isActive,
               updatedbyuserid = $updatedBy,
               updatedat = ${new java.sql.Timestamp(System.currentTimeMillis())}
@@ -172,6 +220,7 @@ trait AbacRuleProvider {
   def createAbacRule(
     ruleName: String,
     ruleCode: String,
+    ruleLanguage: String,
     description: String,
     policy: String,
     isActive: Boolean,
@@ -181,6 +230,7 @@ trait AbacRuleProvider {
     ruleId: String,
     ruleName: String,
     ruleCode: String,
+    ruleLanguage: String,
     description: String,
     policy: String,
     isActive: Boolean,
@@ -214,17 +264,19 @@ object MappedAbacRuleProvider extends AbacRuleProvider {
   override def createAbacRule(
     ruleName: String,
     ruleCode: String,
+    ruleLanguage: String,
     description: String,
     policy: String,
     isActive: Boolean,
     createdBy: String
   ): Box[AbacRuleTrait] =
-    tryo(AbacRule.insert(ruleName, ruleCode, description, policy, isActive, createdBy))
+    tryo(AbacRule.insert(ruleName, ruleCode, ruleLanguage, description, policy, isActive, createdBy))
 
   override def updateAbacRule(
     ruleId: String,
     ruleName: String,
     ruleCode: String,
+    ruleLanguage: String,
     description: String,
     policy: String,
     isActive: Boolean,
@@ -232,7 +284,7 @@ object MappedAbacRuleProvider extends AbacRuleProvider {
   ): Box[AbacRuleTrait] =
     for {
       _ <- AbacRule.findById(ruleId)
-      updatedRule <- tryo(AbacRule.update(ruleId, ruleName, ruleCode, description, policy, isActive,
+      updatedRule <- tryo(AbacRule.update(ruleId, ruleName, ruleCode, ruleLanguage, description, policy, isActive,
         updatedBy)).flatMap(identity)
     } yield updatedRule
 

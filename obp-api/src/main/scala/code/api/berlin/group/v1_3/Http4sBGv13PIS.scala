@@ -39,7 +39,8 @@ import code.api.util.ApiTag._
 import code.api.util.ErrorMessages._
 import code.api.util.CustomJsonFormats
 import code.api.util.APIUtil.OBPReturnType
-import code.api.util.{ApiTag, CallContext, Consent, NewStyle}
+import code.api.RequestHeader
+import code.api.util.{ApiTag, CallContext, Consent, NewStyle, RequestHeadersUtil}
 import code.api.util.http4s.Http4sRequestAttributes.{EndpointHelpers, RequestOps}
 import code.api.util.http4s.{ErrorResponseConverter, RequestScopeConnection}
 import code.fx.fx
@@ -105,7 +106,7 @@ object Http4sBGv13PIS extends MdcLoggable {
    *
    * Berlin Group names a payment by its id alone — there is no account in the path — so nothing in
    * the route ties the payment to whoever is calling. Fetching one must therefore also establish
-   * that the caller is the party that lodged it; otherwise any authenticated TPP holding a paymentId
+   * that the caller is the party that initiated it; otherwise any authenticated TPP holding a paymentId
    * could read another TPP's payment, list or start authorisations on it, or cancel it. Under
    * NextGenPSD2 a payment initiation resource belongs to the TPP that created it, and only that TPP
    * addresses it afterwards.
@@ -113,32 +114,205 @@ object Http4sBGv13PIS extends MdcLoggable {
    * Two things have to line up, because Berlin Group binds a payment to the TPP and the ASPSP
    * separately knows which PSU it is for.
    *
-   *  - The TPP. The consumer that lodged the payment is recorded on it, and a caller presenting a
+   *  - The TPP. The consumer that initiated the payment is recorded on it, and a caller presenting a
    *    different one is refused even when it is acting for the same PSU: one TPP's mandate over a
-   *    payment is not another's. Payments lodged before the consumer was recorded carry none, and
+   *    payment is not another's. Payments initiated before the consumer was recorded carry none, and
    *    fall back to the person check alone rather than becoming unaddressable.
-   *  - The person. A payment records the principal that lodged it and, when it was lodged under a
-   *    consent, the PSU it was lodged for; a caller presents the same two. Any overlap is enough, so
-   *    a payment lodged on a client-credentials token can still be authorised under the PSU's token
+   *  - The person. A payment records the principal that initiated it and, when it was initiated under a
+   *    consent, the PSU it was created for; a caller presents the same two. Any overlap is enough, so
+   *    a payment initiated on a client-credentials token can still be authorised under the PSU's token
    *    and the other way round. A payment carrying neither identity belongs to nobody.
    */
   def getOwnPaymentImpl(paymentId: String, callContext: Option[CallContext]): OBPReturnType[TransactionRequest] =
     for {
       (transactionRequest, callContext) <- NewStyle.function.getTransactionRequestImpl(TransactionRequestId(paymentId), callContext)
+      initiation = initiationOf(transactionRequest)
       initiators = Set(transactionRequest.user_id, transactionRequest.on_behalf_of_user_id).flatten.filter(_.nonEmpty)
       callers = callContext.toSet[CallContext].flatMap(cc => cc.user.toOption.map(_.userId) ++ Consent.actingPsu(cc).map(_.userId))
       callingConsumer = callContext.flatMap(_.consumer.map(_.consumerId))
-      // Read straight off the stored row rather than through the TransactionRequest model: which
-      // TPP lodged a payment is this guard's business, not something every REST connector needs on
-      // the wire, and that model's shape is a frozen contract.
-      lodgedByConsumer = TransactionRequests.transactionRequestProvider.vend
-        .getMappedTransactionRequest(TransactionRequestId(paymentId))
-        .toOption.flatMap(tr => Consent.present(tr.consumerId))
-      sameTpp = lodgedByConsumer.forall(lodgedBy => callingConsumer.contains(lodgedBy))
+      callerPsu = callContext.flatMap(Consent.genuinePsu)
+      asInitiatingTpp = initiatingTppMayAddress(initiation.consumerId, initiators, callers, callingConsumer)
+      asPsuAtTheAspsp = !asInitiatingTpp && psuAtTheAspspMayAddress(
+        initiation.waitingForPsu, initiation.authorisingPsu, callerPsu.map(_.userId), Consent.isScaFrontEnd(callingConsumer))
+      // The PSU at the ASPSP is let in only to a payment from an account they can pay from. Without
+      // that, anyone signed in at the front end could read, or cancel, a payment initiated for somebody else.
+      payerAtTheAspsp <- callerPsu match {
+        case Some(psu) if asPsuAtTheAspsp => holdsPaymentInitiationView(psu, transactionRequest, callContext)
+        case _ => Future.successful(false)
+      }
       _ <- Helper.booleanToFuture(s"$PaymentNotInitiatedByCaller Payment id: $paymentId.", 403, callContext) {
-        sameTpp && initiators.exists(callers)
+        asInitiatingTpp || payerAtTheAspsp
       }
     } yield (transactionRequest, callContext)
+
+  /**
+   * Who initiated a payment, and whether a PSU still has to authorise it at the ASPSP.
+   *
+   * `consumerId` is read straight off the stored row rather than through the TransactionRequest
+   * model: which TPP initiated a payment is this guard's business, not something every REST connector
+   * needs on the wire, and that model's shape is a frozen contract.
+   *
+   * `waitingForPsu` is true for a payment a TPP initiated as itself, with a client-credentials token: its
+   * initiator is that TPP's own user, not a person. `authorisingPsu` is the PSU who has since started its
+   * authorisation at the ASPSP, if any; until then the on-behalf-of user is the TPP's own user too.
+   */
+  case class PaymentInitiation(consumerId: Option[String], waitingForPsu: Boolean, authorisingPsu: Option[String])
+
+  def initiationOf(transactionRequest: TransactionRequest): PaymentInitiation = {
+    val consumerId = TransactionRequests.transactionRequestProvider.vend
+      .getMappedTransactionRequest(transactionRequest.id)
+      .toOption.flatMap(tr => Consent.present(tr.consumerId))
+    val initiator = transactionRequest.user_id.filter(_.nonEmpty)
+    val waitingForPsu = (for {
+      initiatedBy <- consumerId
+      userId <- initiator
+      consumer <- code.consumer.Consumers.consumers.vend.getConsumerByConsumerId(initiatedBy).toOption
+      user <- code.users.Users.users.vend.getUserByUserId(userId).toOption
+    } yield Consent.isConsumersOwnUser(user, Some(consumer))).getOrElse(false)
+    val authorisingPsu = if (waitingForPsu) transactionRequest.on_behalf_of_user_id.filter(_.nonEmpty).filterNot(initiator.contains) else None
+    PaymentInitiation(consumerId, waitingForPsu, authorisingPsu)
+  }
+
+  /**
+   * The rule getOwnPaymentImpl applies, kept apart from the lookups so it can be checked on its own.
+   *
+   * Two parties may address a payment.
+   *
+   *  - The TPP that initiated it. The consumer that initiated the payment is recorded on it, and a caller
+   *    presenting a different one is refused even when it is acting for the same PSU: one TPP's
+   *    mandate over a payment is not another's. Payments initiated before the consumer was recorded
+   *    carry none, and fall back to the person check alone rather than becoming unaddressable. The
+   *    person: a payment records the principal that initiated it and, when it was initiated under a
+   *    consent, the PSU it was created for; a caller presents the same two, and any overlap is enough.
+   *  - The PSU, signed in at the ASPSP's own SCA front end, for a payment a TPP initiated without a PSU
+   *    (Berlin Group's Redirect approach). That front end arrives under its own consumer, never the
+   *    TPP's, so the consumer check above would refuse the only caller Redirect has. Once a PSU has
+   *    started the authorisation the payment is bound to them, and no other PSU gets in this way.
+   *    The front end is declared by the ASPSP (sca_front_end_consumer_ids): nothing in a request tells
+   *    it apart from a second TPP holding a PSU session.
+   */
+  def mayAddressPayment(
+    initiatedByConsumer: Option[String],
+    initiators: Set[String],
+    callers: Set[String],
+    callingConsumer: Option[String],
+    waitingForPsu: Boolean,
+    authorisingPsu: Option[String],
+    callerPsu: Option[String],
+    callerIsScaFrontEnd: Boolean
+  ): Boolean =
+    initiatingTppMayAddress(initiatedByConsumer, initiators, callers, callingConsumer) ||
+      psuAtTheAspspMayAddress(waitingForPsu, authorisingPsu, callerPsu, callerIsScaFrontEnd)
+
+  /** The first party of mayAddressPayment: the TPP that initiated the payment. */
+  def initiatingTppMayAddress(
+    initiatedByConsumer: Option[String],
+    initiators: Set[String],
+    callers: Set[String],
+    callingConsumer: Option[String]
+  ): Boolean =
+    initiatedByConsumer.forall(initiatedBy => callingConsumer.contains(initiatedBy)) && initiators.exists(callers)
+
+  /**
+   * The second party of mayAddressPayment: the PSU at the ASPSP's SCA front end. getOwnPaymentImpl
+   * also requires them to hold the payment initiation view on the payer's account.
+   */
+  def psuAtTheAspspMayAddress(
+    waitingForPsu: Boolean,
+    authorisingPsu: Option[String],
+    callerPsu: Option[String],
+    callerIsScaFrontEnd: Boolean
+  ): Boolean =
+    callerIsScaFrontEnd && waitingForPsu && callerPsu.isDefined && authorisingPsu.forall(psu => callerPsu.contains(psu))
+
+  /**
+   * For a payment initiated without a PSU, the PSU who authorises it must be able to pay from its
+   * account: they hold the payment initiation view on it, and that view may add transaction
+   * requests. This is the check the initiation could not make.
+   */
+  private def payerMayInitiate(psu: User, transactionRequest: TransactionRequest, callContext: Option[CallContext]): Future[Boolean] =
+    for {
+      view <- code.api.util.newstyle.ViewNewStyle.checkAccountAccessAndGetView(
+        ViewId(code.api.Constant.SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_VIEW_ID),
+        BankIdAccountId(BankId(transactionRequest.from.bank_id), AccountId(transactionRequest.from.account_id)),
+        Full(psu), callContext)
+      _ <- Helper.booleanToFuture(InsufficientAuthorisationToCreateTransactionRequest, 403, callContext) {
+        view.allowed_actions.exists(_ == code.api.Constant.CAN_ADD_TRANSACTION_REQUEST_TO_ANY_ACCOUNT)
+      }
+    } yield true
+
+  /** payerMayInitiate as a yes or no, for a guard that answers with its own error. */
+  private def holdsPaymentInitiationView(psu: User, transactionRequest: TransactionRequest, callContext: Option[CallContext]): Future[Boolean] =
+    payerMayInitiate(psu, transactionRequest, callContext).recover { case _ => false }
+
+  /**
+   * The payment limit and the charge for the PSU authorising a payment initiated without one: refused
+   * when the amount is over that PSU's limit, else the charge to record on the payment.
+   */
+  private def payerChargeWithinLimit(psu: User, transactionRequest: TransactionRequest, callContext: Option[CallContext]): Future[TransactionRequestCharge] =
+    for {
+      body <- NewStyle.function.tryons(s"${UnknownError} No data for Payment Body ", 400, callContext) {
+        transactionRequest.body.to_sepa_credit_transfers.get
+      }
+      (fromAccount, _) <- NewStyle.function.checkBankAccountExists(
+        BankId(transactionRequest.from.bank_id), AccountId(transactionRequest.from.account_id), callContext)
+      (toAccount, _) <- NewStyle.function.getToBankAccountByIban(body.creditorAccount.iban, callContext)
+      _ <- code.bankconnectors.LocalMappedConnectorInternal.checkBerlinGroupPaymentLimit(
+        psu, fromAccount, transactionRequest.`type`, body.instructedAmount, callContext)
+      charge <- code.bankconnectors.LocalMappedConnectorInternal.berlinGroupPaymentCharge(
+        psu, fromAccount, toAccount, transactionRequest.`type`, body.instructedAmount, callContext)
+    } yield charge
+
+  /** The PSU authorising a payment initiated without one: refused unless a person is signed in. */
+  private def authorisingPsu(callContext: Option[CallContext]): Future[User] =
+    Helper.booleanToFuture(PaymentNeedsPsuAuthorisation, 403, callContext) {
+      callContext.flatMap(Consent.genuinePsu).isDefined
+    }.map(_ => callContext.flatMap(Consent.genuinePsu).get)
+
+  private val tppRedirectHeaders = List(RequestHeader.`TPP-Redirect-URI`, RequestHeader.`TPP-Nok-Redirect-URI`)
+
+  /**
+   * Keeps the addresses the TPP gave for sending the PSU back, on a payment initiated without a PSU, so
+   * the ASPSP's SCA front end can send the PSU there once they have authorised it (or refused to).
+   * The values already passed the redirect URL rules every Berlin Group request is held to.
+   */
+  private def recordTppRedirects(paymentId: TransactionRequestId, callContext: Option[CallContext]): Future[Unit] = {
+    val headers = callContext.map(_.requestHeaders).getOrElse(Nil)
+    val kept = tppRedirectHeaders.flatMap(name =>
+      RequestHeadersUtil.find(headers, name).flatMap(_.values.headOption).map(_.trim).filter(_.nonEmpty).map(name -> _))
+    // A failure here fails the request, so a TPP is never told a payment was initiated whose addresses
+    // were not kept, or one the request's transaction then rolled back.
+    if (kept.isEmpty) Future.successful(())
+    else (for {
+      (payment, _) <- NewStyle.function.getTransactionRequestImpl(paymentId, callContext)
+      _ <- Future.sequence(kept.map { case (name, value) =>
+        NewStyle.function.createOrUpdateTransactionRequestAttribute(BankId(payment.from.bank_id), paymentId, None, name,
+          com.openbankproject.commons.model.enums.TransactionRequestAttributeType.STRING, value, callContext)
+      })
+    } yield ())
+  }
+
+  /** The return addresses recordTppRedirects kept, as `_links` the SCA front end can follow. */
+  private def tppRedirectLinks(payment: TransactionRequest, callContext: Option[CallContext]): Future[List[(String, String)]] =
+    NewStyle.function.getTransactionRequestAttributes(BankId(payment.from.bank_id), payment.id, callContext).map { case (attributes, _) =>
+      List(RequestHeader.`TPP-Redirect-URI` -> "tppRedirect", RequestHeader.`TPP-Nok-Redirect-URI` -> "tppNokRedirect").flatMap {
+        case (name, link) => attributes.find(_.name == name).map(attribute => link -> attribute.value)
+      }
+    }
+
+  /**
+   * Binds a payment initiated without a PSU to the PSU who started its authorisation at the ASPSP, and
+   * records what that PSU is charged for it. One statement changes the row, and only while it is
+   * still unbound (its on-behalf-of user is empty or the TPP's own) or already bound to this PSU: of
+   * two PSUs who passed the access check at the same moment, the second finds it bound and is refused.
+   */
+  private[v1_3] def bindPsu(payment: TransactionRequest, psu: User, charge: TransactionRequestCharge): Boolean = {
+    tryo {
+      code.transactionrequests.MappedTransactionRequest.bindOnBehalfOfUser(
+        payment.id.value, psu.userId, payment.user_id.getOrElse(""),
+        charge.summary, charge.value.amount, charge.value.currency)
+    }.openOr(false)
+  }
 
   /**
    * Shared business logic for all three initiate-payment variants (payments / periodic-payments /
@@ -192,6 +366,9 @@ object Http4sBGv13PIS extends MdcLoggable {
             callContext
           )
       }
+      _ <- if (u.exists(user => Consent.isConsumersOwnUser(user, callContext.flatMap(_.consumer.toOption))))
+        recordTppRedirects(createdTransactionRequest.id, callContext)
+      else Future.successful(())
     } yield {
       LiftExtraction.decompose(JSONFactory_BERLIN_GROUP_1_3.createTransactionRequestJson(createdTransactionRequest))
     }
@@ -313,8 +490,17 @@ object Http4sBGv13PIS extends MdcLoggable {
           transactionRequestBody <- NewStyle.function.tryons(s"${UnknownError} No data for Payment Body ", 400, callContext) {
             transactionRequest.body.to_sepa_credit_transfers.get
           }
+          // The ASPSP's SCA front end shows the PSU this payment and then sends them back to the TPP,
+          // to the address the TPP gave when it initiated the payment.
+          forFrontEnd = Consent.isScaFrontEnd(cc.consumer.map(_.consumerId)) && initiationOf(transactionRequest).waitingForPsu
+          redirects <- if (forFrontEnd) tppRedirectLinks(transactionRequest, callContext) else Future.successful(Nil)
         } yield {
-          transactionRequestBody
+          val body = LiftExtraction.decompose(transactionRequestBody)
+          if (!forFrontEnd) body
+          else body merge JObject(
+            JField("transactionStatus", JString(mapTransactionStatus(transactionRequest.status))) ::
+              (if (redirects.isEmpty) Nil
+               else List(JField("_links", JObject(redirects.map { case (link, href) => JField(link, JObject(JField("href", JString(href)))) })))))
         }
       }
   }
@@ -473,7 +659,18 @@ object Http4sBGv13PIS extends MdcLoggable {
             _ <- NewStyle.function.tryons(checkPaymentProductError(paymentProduct), 404, callContext) {
               TransactionRequestTypes.withName(paymentProduct.replaceAll("-", "_").toUpperCase)
             }
-            (_, _) <- getOwnPaymentImpl(paymentId, callContext)
+            (payment, _) <- getOwnPaymentImpl(paymentId, callContext)
+            // A payment initiated without a PSU is authorised by the PSU it is for, signed in at the
+            // ASPSP: they must be able to pay from the account and the amount must be within their
+            // payment limit, the challenge goes to them, and the payment is bound to them from here on.
+            _ <- if (initiationOf(payment).waitingForPsu) for {
+              psu <- authorisingPsu(callContext)
+              _ <- payerMayInitiate(psu, payment, callContext)
+              charge <- payerChargeWithinLimit(psu, payment, callContext)
+              bound <- Future(bindPsu(payment, psu, charge))
+              // Bound to another PSU between the access check and here: theirs now, not this caller's.
+              _ <- Helper.booleanToFuture(s"$PaymentNotInitiatedByCaller Payment id: $paymentId.", 403, callContext)(bound)
+            } yield () else Future.successful(())
             (challenges, _) <- NewStyle.function.createChallengesC2(
               List(u.userId),
               ChallengeType.BERLIN_GROUP_PAYMENT_CHALLENGE,
@@ -709,6 +906,12 @@ object Http4sBGv13PIS extends MdcLoggable {
             _ <- Helper.booleanToFuture(failMsg = CannotUpdatePSUData, cc = callContext) {
               existingTransactionRequest.status == TransactionStatus.RCVD.code
             }
+            // Checked again here, as the PSU's access or limit may have changed since the authorisation started.
+            _ <- if (initiationOf(existingTransactionRequest).waitingForPsu) for {
+              psu <- authorisingPsu(callContext)
+              _ <- payerMayInitiate(psu, existingTransactionRequest, callContext)
+              _ <- payerChargeWithinLimit(psu, existingTransactionRequest, callContext)
+            } yield () else Future.successful(())
             (_, _) <- NewStyle.function.getChallenge(authorisationId, callContext)
             (challenge, _) <- NewStyle.function.validateChallengeAnswerC4(
               ChallengeType.BERLIN_GROUP_PAYMENT_CHALLENGE,

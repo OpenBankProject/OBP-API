@@ -76,19 +76,18 @@ object Http4sUKOBv310AccountAccess extends MdcLoggable {
         implicit val cc: CallContext = req.callContext
         for {
           _ <- code.api.util.Consent.checkConsentsAllowed(Some(cc))
-          // Client-credentials lodging: require some authentication (consumer or user) but not a
+          // Creating a consent with client credentials: require some authentication (consumer or user) but not a
           // PSU specifically; reject only a fully anonymous request. The PSU is bound later at
           // authorise time. Mirrors the Berlin Group native consent flow and the v4.0.1 handler.
           _ <- if (cc.user.isEmpty && cc.consumer.isEmpty)
                  Future.failed(new RuntimeException(AuthenticatedUserIsRequired))
                else Future.successful(())
           // A pure client-credentials token still resolves cc.user to an auto-vivified
-          // pseudo-user (idGivenByProvider == the calling consumer's own client key) rather than
+          // pseudo-user (named after its client id, see Consent.genuinePsu) rather than
           // leaving it Empty -- that pseudo-user is not a PSU, so it must not become the
           // consent's owner (it would permanently block the real PSU's authorise-time
           // ConsentDoesNotMatchUser check). Only carry a genuine PSU session through.
-          createdByUser = cc.user.toOption
-            .filterNot(u => cc.consumer.map(_.key).contains(u.idGivenByProvider))
+          createdByUser = code.api.util.Consent.genuinePsu(cc)
           consentJson <- Future.fromTry(scala.util.Try(
             com.openbankproject.commons.util.JsonAliases.parse(cc.httpBody.getOrElse("{}")).extract[ConsentPostBodyUKV310]
           ))
@@ -197,7 +196,7 @@ object Http4sUKOBv310AccountAccess extends MdcLoggable {
 }"""),
     List(ApplicationNotIdentified, UnknownError),
     ApiTag("Account Access") :: Nil,
-    // Consent lodging is a client-credentials call: the TPP is authenticated as an app, and there
+    // Creating a consent is a client-credentials call: the TPP is authenticated as an app, and there
     // is no PSU yet. The error list says so: ApplicationNotIdentified without AuthenticatedUserIsRequired
     // means an identified application is required and a user is optional (requiresApplicationButNotUser).
     http4sPartialFunction = Some(createAccountAccessConsents)
@@ -234,7 +233,7 @@ object Http4sUKOBv310AccountAccess extends MdcLoggable {
     EmptyBody,
     List(ApplicationNotIdentified, UnknownError),
     ApiTag("Account Access") :: Nil,
-    // As with the POST that lodges the consent: revoking is a client-credentials call in the
+    // As with the POST that creates the consent: revoking is a client-credentials call in the
     // standard's AISP flow, so a PSU cannot be required. See Consent.checkUKConsentAccess.
     http4sPartialFunction = Some(deleteAccountAccessConsentsConsentId)
   )

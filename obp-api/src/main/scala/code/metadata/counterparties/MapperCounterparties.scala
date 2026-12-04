@@ -172,7 +172,33 @@ object MapperCounterparties extends Counterparties with MdcLoggable {
     MappedCounterparty.findBySecondaryRouting(
       otherAccountSecondaryRoutingScheme, otherAccountSecondaryRoutingAddress)
 
+  override def getCounterpartyByRoutingsAtAccount(
+    thisBankId: String,
+    thisAccountId: String,
+    thisViewId: String,
+    otherBankRoutingScheme: String,
+    otherBankRoutingAddress: String,
+    otherBranchRoutingScheme: String,
+    otherBranchRoutingAddress: String,
+    otherAccountRoutingScheme: String,
+    otherAccountRoutingAddress: String
+  ): Box[CounterpartyTrait] =
+    MappedCounterparty.findByRoutingsOfAccountAndView(
+      thisBankId, thisAccountId, thisViewId,
+      otherBankRoutingScheme, otherBankRoutingAddress,
+      otherBranchRoutingScheme, otherBranchRoutingAddress,
+      otherAccountRoutingScheme, otherAccountRoutingAddress)
 
+  override def getCounterpartyBySecondaryRoutingAtAccount(
+    thisBankId: String,
+    thisAccountId: String,
+    thisViewId: String,
+    otherAccountSecondaryRoutingScheme: String,
+    otherAccountSecondaryRoutingAddress: String
+  ): Box[CounterpartyTrait] =
+    MappedCounterparty.findBySecondaryRoutingOfAccountAndView(
+      thisBankId, thisAccountId, thisViewId,
+      otherAccountSecondaryRoutingScheme, otherAccountSecondaryRoutingAddress)
 
   override def getCounterparties(thisBankId: BankId, thisAccountId: AccountId, viewId: ViewId): Box[List[CounterpartyTrait]] =
     Full(MappedCounterparty.findAllByAccountAndView(thisBankId.value, thisAccountId.value, viewId.value))
@@ -719,6 +745,30 @@ object MappedCounterparty {
                                       otherAccountSecondaryRoutingScheme: String,
                                       otherAccountSecondaryRoutingAddress: String): Box[MappedCounterparty] =
     one(fr"""WHERE mthisbankid = ${opt(thisBankId)} AND mthisaccountid = ${opt(thisAccountId)}
+               AND motheraccountsecondaryroutingscheme = ${opt(otherAccountSecondaryRoutingScheme)}
+               AND motheraccountsecondaryroutingaddress = ${opt(otherAccountSecondaryRoutingAddress)}""")
+
+  /** As findByRoutingsOfAccount, and only among the counterparties the account saved on this view. */
+  def findByRoutingsOfAccountAndView(thisBankId: String, thisAccountId: String, thisViewId: String,
+                                     otherBankRoutingScheme: String, otherBankRoutingAddress: String,
+                                     otherBranchRoutingScheme: String, otherBranchRoutingAddress: String,
+                                     otherAccountRoutingScheme: String,
+                                     otherAccountRoutingAddress: String): Box[MappedCounterparty] =
+    one(fr"""WHERE mthisbankid = ${opt(thisBankId)} AND mthisaccountid = ${opt(thisAccountId)}
+               AND mthisviewid = ${opt(thisViewId)}
+               AND motherbankroutingscheme = ${opt(otherBankRoutingScheme)}
+               AND motherbankroutingaddress = ${opt(otherBankRoutingAddress)}
+               AND motherbranchroutingscheme = ${opt(otherBranchRoutingScheme)}
+               AND motherbranchroutingaddress = ${opt(otherBranchRoutingAddress)}
+               AND motheraccountroutingscheme = ${opt(otherAccountRoutingScheme)}
+               AND motheraccountroutingaddress = ${opt(otherAccountRoutingAddress)}""")
+
+  /** As findBySecondaryRoutingOfAccount, and only among the counterparties the account saved on this view. */
+  def findBySecondaryRoutingOfAccountAndView(thisBankId: String, thisAccountId: String, thisViewId: String,
+                                             otherAccountSecondaryRoutingScheme: String,
+                                             otherAccountSecondaryRoutingAddress: String): Box[MappedCounterparty] =
+    one(fr"""WHERE mthisbankid = ${opt(thisBankId)} AND mthisaccountid = ${opt(thisAccountId)}
+               AND mthisviewid = ${opt(thisViewId)}
                AND motheraccountsecondaryroutingscheme = ${opt(otherAccountSecondaryRoutingScheme)}
                AND motheraccountsecondaryroutingaddress = ${opt(otherAccountSecondaryRoutingAddress)}""")
 

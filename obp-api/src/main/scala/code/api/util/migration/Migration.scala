@@ -27,12 +27,14 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.util.migration
 
+import code.accountholders.MapperAccountHolders
 import code.api.util.APIUtil.{getPropsAsBoolValue, getPropsValue}
 import code.api.util.{APIUtil, ApiPropsWithAlias}
 import code.api.Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
 import code.api.v4_0_0.DatabaseInfoJson
 import code.consumer.Consumers
 import code.customer.CustomerX
+import code.entitlement.MappedEntitlement
 import code.migration.MigrationScriptLogProvider
 import code.util.Helper.MdcLoggable
 import com.github.dwickern.macros.NameOf.nameOf

@@ -110,7 +110,6 @@ object GatewayLogin extends MdcLoggable {
 
   def parseJwt(parameters: Map[String, String]): Box[String] = {
     val jwt = getToken(parameters)
-    logger.debug("parseJwt says jwt.toString is: " + jwt.toString)
     logger.debug("parseJwt says: validateJwtToken(jwt) is:" +  validateJwtToken(jwt))
     validateJwtToken(jwt) match {
       case Full(jwtPayload) =>
@@ -125,15 +124,16 @@ object GatewayLogin extends MdcLoggable {
   def validateJwtToken(token: String): Box[PayloadOfJwtJSON] = {
     APIUtil.getPropsAsBoolValue("jwt.use.ssl", false) match {
       case true =>
-        logger.debug("validateJwtToken says: verifying jwt token with RSA: " + token)
+        // the token is a login credential, so it stays out of the log
+        logger.debug("validateJwtToken says: verifying jwt token with RSA")
         val claim = CertificateUtil.decryptJwtWithRsa(token)
         Box(parse(claim.toString).extractOpt[PayloadOfJwtJSON])
       case false =>
-        logger.debug("validateJwtToken says: verifying jwt token with HmacProtection: " + token)
+        logger.debug("validateJwtToken says: verifying jwt token with HmacProtection")
         logger.debug(CertificateUtil.verifywtWithHmacProtection(token).toString)
         CertificateUtil.verifywtWithHmacProtection(token) match {
           case true =>
-            logger.debug("validateJwtToken says: jwt is verified: " + token)
+            logger.debug("validateJwtToken says: jwt is verified")
             val claim = CertificateUtil.parseJwtWithHmacProtection(token)
             logger.debug("validateJwtToken says: this is claim of verified jwt: " + claim.toString())
             Box(parse(claim.toString).extractOpt[PayloadOfJwtJSON])

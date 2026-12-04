@@ -178,6 +178,14 @@
       <artifactId>protobuf-java</artifactId>
       <version>3.25.5</version>
     </dependency>
+    <!-- CEL (Common Expression Language), one of the languages ABAC rules can be written in (code.abacrule.AbacCel).
+         The "-proto3" build is the one made for protobuf-java 3.25.5, the version pinned above. Later CEL releases
+         need protobuf-java 4.x, so moving to one means moving protobuf-java (and checking the gRPC connector) first. -->
+    <dependency>
+      <groupId>dev.cel</groupId>
+      <artifactId>cel</artifactId>
+      <version>0.9.1-proto3</version>
+    </dependency>
     <!-- Pin lz4-java, pulled in by elasticsearch through elasticsearch-lz4.
          The maintained line is the at.yawk.lz4 fork (org.lz4 stopped at 1.8.x).
          1.11.4 fixes GHSA-mcr4-qmvw-px4g and the other 1.10.x / 1.11.x advisories. -->

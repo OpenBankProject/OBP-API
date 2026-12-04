@@ -117,8 +117,11 @@ object MigrationOfConsentReferenceIdUuid {
           val backfillConsents = if (isMssql) {
             "UPDATE mappedconsent SET consent_reference_id = LOWER(CONVERT(varchar(36), NEWID())) WHERE consent_reference_id IS NULL;"
           } else {
-            // gen_random_uuid() requires pgcrypto on older Postgres; built-in on PG13+.
-            "UPDATE mappedconsent SET consent_reference_id = gen_random_uuid()::text WHERE consent_reference_id IS NULL;"
+            // md5 over random input, cast to uuid, works on every Postgres version. gen_random_uuid() needs
+            // Postgres 13 or the pgcrypto extension, and Postgres looks it up when it plans the statement, so
+            // it would fail even with no rows to fill. The row id in the input keeps two rows apart even if
+            // random() and the clock were to repeat.
+            "UPDATE mappedconsent SET consent_reference_id = CAST(CAST(md5(random()::text || clock_timestamp()::text || id::text) AS uuid) AS VARCHAR(36)) WHERE consent_reference_id IS NULL;"
           }
           sqlLog.append(DbFunction.maybeWrite(true)(() => backfillConsents)).append("\n")
 

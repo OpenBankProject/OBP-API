@@ -98,9 +98,11 @@ object MappedDynamicEntityProvider extends DynamicEntityProvider with CustomJson
           metadataJson = dynamicEntity.metadataJson,
           // Definition creator resolves to the on-behalf-of user (UserReference.DynamicEntity_UserId):
           // a consent user owns nothing durable. ON_BEHALF_OF_USER_ID_PLAN.md, Phase 2.
-          userId = code.users.Users.users.vend
-            .attributedUserId(dynamicEntity.userId, code.users.UserReference.DynamicEntity_UserId)
-            .openOr(dynamicEntity.userId),
+          // Only a new definition gets a creator: an update keeps the stored one.
+          userId = existsDynamicEntity.toOption.map(_.userId).getOrElse(
+            code.users.Users.users.vend
+              .attributedUserId(dynamicEntity.userId, code.users.UserReference.DynamicEntity_UserId)
+              .openOr(dynamicEntity.userId)),
           bankId = dynamicEntity.bankId,
           hasPersonalEntity = dynamicEntity.hasPersonalEntity,
           hasPublicAccess = dynamicEntity.hasPublicAccess,

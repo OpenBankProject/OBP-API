@@ -740,12 +740,14 @@ case class CustomerWithAttributesJsonV600(
 )
 
 // ABAC Rule JSON models
+// rule_language is "scala" or "cel" (see code.abacrule.AbacRuleLanguage). A request that leaves it out is for a Scala rule.
 case class CreateAbacRuleJsonV600(
     rule_name: String,
     rule_code: String,
     description: String,
     policy: String,
-    is_active: Boolean
+    is_active: Boolean,
+    rule_language: Option[String] = None
 )
 
 case class UpdateAbacRuleJsonV600(
@@ -753,7 +755,8 @@ case class UpdateAbacRuleJsonV600(
     rule_code: String,
     description: String,
     policy: String,
-    is_active: Boolean
+    is_active: Boolean,
+    rule_language: Option[String] = None
 )
 
 case class AbacRuleJsonV600(
@@ -764,7 +767,9 @@ case class AbacRuleJsonV600(
     description: String,
     policy: String,
     created_by_user_id: String,
-    updated_by_user_id: String
+    updated_by_user_id: String,
+    // Every rule saved before rule languages existed is a Scala rule
+    rule_language: String = code.abacrule.AbacRuleLanguage.Scala
 )
 
 case class AbacRulesJsonV600(abac_rules: List[AbacRuleJsonV600])
@@ -904,7 +909,8 @@ case class AbacRuleResultJsonV600(
 )
 
 case class ValidateAbacRuleJsonV600(
-    rule_code: String
+    rule_code: String,
+    rule_language: Option[String] = None
 )
 
 case class ValidateAbacRuleSuccessJsonV600(
@@ -964,15 +970,26 @@ case class AbacRuleExampleJsonV600(
     rule_code: String,
     description: String,
     policy: String,
-    is_active: Boolean
+    is_active: Boolean,
+    rule_language: String = code.abacrule.AbacRuleLanguage.Scala
 )
 
+/** What a CEL rule can see: its variables, the fields of their objects, and examples (see code.abacrule.AbacCel). */
+case class AbacCelSchemaJsonV600(
+    variables: List[AbacParameterJsonV600],
+    object_types: List[AbacObjectTypeJsonV600],
+    examples: List[AbacRuleExampleJsonV600],
+    notes: List[String]
+)
+
+// parameters, object_types, examples, available_operators and notes describe Scala rules; cel describes CEL rules
 case class AbacRuleSchemaJsonV600(
     parameters: List[AbacParameterJsonV600],
     object_types: List[AbacObjectTypeJsonV600],
     examples: List[AbacRuleExampleJsonV600],
     available_operators: List[String],
-    notes: List[String]
+    notes: List[String],
+    cel: Option[AbacCelSchemaJsonV600] = None
 )
 
 case class AbacPolicyJsonV600(
@@ -2257,7 +2274,8 @@ object JSONFactory600 extends CustomJsonFormats with MdcLoggable {
       description = rule.description,
       policy = rule.policy,
       created_by_user_id = rule.createdByUserId,
-      updated_by_user_id = rule.updatedByUserId
+      updated_by_user_id = rule.updatedByUserId,
+      rule_language = rule.ruleLanguage
     )
   }
 

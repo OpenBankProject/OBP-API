@@ -83,6 +83,10 @@ case class CallContext(
                         // consents. Read by personal (my) endpoints. ideas/CONSENT_MY_RESOURCES.md
                         consentMyResources: Option[ConsentMyResources] = None,
                         consumer: Box[Consumer] = Empty,
+                        // True when `consumer` was proven by the caller's own client-credentials token (a Berlin
+                        // Group consent read with an Authorization header). The consent check then needs no
+                        // second proof from consumer_validation_method_for_consent: the token already is one.
+                        consumerAuthenticatedByToken: Boolean = false,
                         ipAddress: String = "",
                         // The hops the request passed through: the X-Forwarded-For chain it arrived
                         // with, followed by the TCP peer. Recorded in API Metrics; see RemoteIpUtil.

@@ -34,6 +34,7 @@ import code.api.util.APIUtil.{getObpApiRoot, getServerUrl}
 import code.api.util.ExampleValue.{accountIdExample, bankIdExample, customerIdExample, transactionIdExample, userIdExample, viewIdExample}
 import code.util.Helper.MdcLoggable
 import net.liftweb.common.Full
+import net.liftweb.util.Helpers.tryo
 import code.webuiprops.MappedWebUiPropsProvider.getWebUiPropsValue
 
 import java.io.File
@@ -358,7 +359,12 @@ object Glossary extends MdcLoggable  {
     /** Every Dynamic Glossary Item, rendered into the same GlossaryItem shape as the static ones. */
     def dynamicGlossaryItems: List[GlossaryItem] = {
         code.glossaryitem.DynamicGlossaryItems.dynamicGlossaryItem.vend.getAllDynamicGlossaryItems match {
-            case Full(rows) => rows.map(row => GlossaryItem.dynamic(row.title, row.description, row.overridesStaticItem))
+            // A row that cannot be rendered is logged and left out, so the rest are still served.
+            case Full(rows) => rows.flatMap { row =>
+                val item = tryo(GlossaryItem.dynamic(row.title, row.description, row.overridesStaticItem))
+                if (item.isEmpty) logger.warn(s"Glossary.dynamicGlossaryItems left out ${row.title}: $item")
+                item.toList
+            }
             case failure =>
                 // The Glossary must still be served if the table is unreachable, so fall back to static only.
                 logger.warn(s"Glossary.dynamicGlossaryItems could not read Dynamic Glossary Items: $failure")
@@ -5612,7 +5618,7 @@ object Glossary extends MdcLoggable  {
                  |
                  |## Overview
                  |
-                 |The ABAC (Attribute-Based Access Control) Rules Engine allows you to create dynamic access control rules in Scala that evaluate whether a user should have access to a resource.
+                 |The ABAC (Attribute-Based Access Control) Rules Engine allows you to create dynamic access control rules. A rule decides whether a user should have access to a resource. Rules are written in Scala or in CEL (see ABAC_CEL_Rules). The examples in this guide are in Scala.
                  |
                  |## API Usage
                  |
@@ -5698,6 +5704,102 @@ object Glossary extends MdcLoggable  {
                  |- ABAC_Object_Properties_Reference - Detailed property reference
                  |- ABAC_Testing_Examples - More testing examples
                  |- ABAC_Account_Access_Enforcement - Runtime gate model
+                 |- ABAC_CEL_Rules - Writing rules in CEL
+                 |""".stripMargin)
+
+    glossaryItems += GlossaryItem(
+        title = "ABAC_CEL_Rules",
+        description =
+            s"""
+                 |# ABAC Rules in CEL
+                 |
+                 |## Overview
+                 |
+                 |An ABAC rule can be written in Scala or in CEL, the Common Expression Language. CEL is a small language made for rules like these. It decides yes or no from the data it is given. Kubernetes, Google Cloud and Envoy use it for the same job. The language itself is described at https://cel.dev .
+                 |
+                 |A CEL rule:
+                 |
+                 |- always finishes, because it has no loops, only list checks such as `exists` and `all`
+                 |- cannot read files, call out over the network or change anything
+                 |- is checked when it is saved. A rule with a mistake, such as a misspelt field, is refused with its line and column
+                 |
+                 |Because of this, CEL rules can be created on every OBP instance. Scala rules can be created only when `allow_user_generated_scala_code=true`.
+                 |
+                 |## Choosing the language
+                 |
+                 |Send `rule_language` when you create, update or validate a rule:
+                 |
+                 |```json
+                 |{
+                 |  "rule_name": "Branch staff read overdrawn accounts",
+                 |  "rule_code": "authenticatedUserEntitlements.exists(e, e.roleName == \"CanReadAccountsAtOneBank\") && account != null && account.balance < 0",
+                 |  "rule_language": "cel",
+                 |  "description": "Users with CanReadAccountsAtOneBank may read overdrawn accounts",
+                 |  "policy": "account-access",
+                 |  "is_active": true
+                 |}
+                 |```
+                 |
+                 |A create or validate request without `rule_language` is for a Scala rule. An update without it keeps the rule's current language.
+                 |
+                 |## What a rule can use
+                 |
+                 |A CEL rule uses these variables. `GET /obp/v6.0.0/management/abac-rules-schema` lists them, with every field of every object, in its `cel` section.
+                 |
+                 || Variable | Type | When there is none |
+                 ||---|---|---|
+                 || authenticatedUser | User | never: the logged-in user is always there |
+                 || authenticatedUserAttributes, authenticatedUserAuthContext, authenticatedUserEntitlements | lists | empty list |
+                 || onBehalfOfUser | User | null |
+                 || onBehalfOfUserAttributes, onBehalfOfUserAuthContext, onBehalfOfUserEntitlements | lists | empty list |
+                 || user | User | null |
+                 || userAttributes | list(Attribute) | empty list |
+                 || bank, account, transaction, transactionRequest, customer | objects | null |
+                 || bankAttributes, accountAttributes, transactionAttributes, transactionRequestAttributes, customerAttributes | list(Attribute) | empty list |
+                 || callContext | CallContext | null |
+                 |
+                 |Field names are the same camelCase names Scala rules use, for example `authenticatedUser.userId`, `account.balance` and `entitlement.roleName`. Identifiers end in `Id`: a transaction's ID is `transaction.transactionId`.
+                 |
+                 |## Things to know
+                 |
+                 |- **Check objects for null first.** `account != null && account.balance < 0`. Reading a field of a null object is an error.
+                 |- **Check optional fields with has().** A field with no value is left out: `has(transaction.status) && transaction.status != "COMPLETED"`.
+                 |- **Lists use exists, all, filter and map.** `accountAttributes.exists(a, a.name == "tier" && a.value in ["gold", "platinum"])`.
+                 |- **Amounts are numbers.** Compare them with any number: `transaction.amount > 10000`. Avoid adding amounts up, because that can round.
+                 |- **Dates are timestamps.** `account.lastUpdate > timestamp("2026-01-01T00:00:00Z")`.
+                 |- **Text that holds a number** can be turned into one: `int(attribute.value) >= 75`.
+                 |- **An error denies access.** If a rule cannot be evaluated, for example because it reads a missing field, it gives no access.
+                 |
+                 |## Examples
+                 |
+                 |```
+                 |// Branch staff read current accounts of their own branch
+                 |authenticatedUserEntitlements.exists(e, e.roleName == "CanReadAccountsAtOneBank") &&
+                 |account != null && account.accountType == "CURRENT" &&
+                 |authenticatedUserAttributes.exists(ua, ua.name == "branch" &&
+                 |  accountAttributes.exists(aa, aa.name == "branch" && aa.value == ua.value))
+                 |```
+                 |
+                 |```
+                 |// Large transactions, from the internal network only
+                 |callContext != null && callContext.ipAddress.startsWith("10.") &&
+                 |transaction != null && transaction.amount > 10000
+                 |```
+                 |
+                 |```
+                 |// An assistant acting for their manager
+                 |onBehalfOfUser != null &&
+                 |authenticatedUserAttributes.exists(a, a.name == "assistant_of" && a.value == onBehalfOfUser.userId)
+                 |```
+                 |
+                 |## Rules that are too permissive
+                 |
+                 |As with Scala rules, a CEL rule that always gives true is refused, for example `true`, `1 == 1` or `account.balance < 0 || true`. A rule that gives true for more than half of a sample of users is refused too.
+                 |
+                 |**Related Documentation:**
+                 |- ABAC_Simple_Guide - Getting started with ABAC rules
+                 |- ABAC_Object_Properties_Reference - The properties Scala rules can read
+                 |- ABAC_Testing_Examples - Testing examples
                  |""".stripMargin)
 
     glossaryItems += GlossaryItem(
@@ -8332,11 +8434,31 @@ object Glossary extends MdcLoggable  {
                  |
                  |A member's Bank Node writes its routes with the Scope CanUpdateOnwardRoutes at its bank. The operator grants the Scope to the members that may carry payments between OBP instances.
                  |
+                 |## Paying through a hub
+                 |
+                 |An Open Corridor payment always names the beneficiary's own bank. When that bank is a member, it is paid directly. When it is not, OBP-API pays it through a hub: a member with a valid onward route to it, in the currency sent. The sending bank does not choose the hub. OBP-API does, within the sending bank's routing policy:
+                 |
+                 |1. it finds the members with a valid onward route to the beneficiary bank;
+                 |2. it keeps the routes that take the currency sent;
+                 |3. it keeps the hubs the sending bank approves, in the bank's order of preference;
+                 |4. it refuses the payment when those approved hubs disagree about which OBP instance or country the bank is in;
+                 |5. it leaves out routes to a country or OBP instance the bank excludes;
+                 |6. when the beneficiary is to receive another currency, it keeps the routes with a current rate for it;
+                 |7. it uses the first route left.
+                 |
+                 |The payment is then made to the hub. The hub's credit notification names the beneficiary bank and what the beneficiary receives, and the hub's Bank Node carries the payment on. When the hub converts, OBP-API works out the amount received from the hub's rate before anything is sent. So the sending bank's customer knows it in advance.
+                 |
+                 |A sending bank's routing policy lists the hubs it approves, each by one of its bank routings. It also lists the countries and OBP instances its payments must not go to, for example because of sanctions. A person at the bank sets it with the Role CanUpdateOpenCorridorRoutingPolicy at the bank, normally in API Manager. A bank with no policy, or with no approved hubs, cannot pay through hubs.
+                 |
+                 |Only the approved hubs' routes are compared in step 4. A route from a member the bank has not approved cannot block its payments.
+                 |
                  |## Endpoints
                  |
                  |- [Get Onward Routes](${apiExplorerUrl}/resource-docs/OBPv7.0.0?operationid=OBPv7.0.0-getOnwardRoutes): `GET /obp/v7.0.0/banks/BANK_ID/open-corridor/onward-routes`
                  |- [Update Onward Routes](${apiExplorerUrl}/resource-docs/OBPv7.0.0?operationid=OBPv7.0.0-updateOnwardRoutes): `PUT /obp/v7.0.0/banks/BANK_ID/open-corridor/onward-routes`
                  |- [Get Banks](${apiExplorerUrl}/resource-docs/OBPv6.0.0?operationid=OBPv6.0.0-getBanks) and [Get Bank](${apiExplorerUrl}/resource-docs/OBPv6.0.0?operationid=OBPv6.0.0-getBank) show each bank's onward routes as `onward_routes`.
+                 |- [Get Open Corridor Routing Policy](${apiExplorerUrl}/resource-docs/OBPv7.0.0?operationid=OBPv7.0.0-getOpenCorridorRoutingPolicy): `GET /obp/v7.0.0/banks/BANK_ID/open-corridor/routing-policy`
+                 |- [Update Open Corridor Routing Policy](${apiExplorerUrl}/resource-docs/OBPv7.0.0?operationid=OBPv7.0.0-updateOpenCorridorRoutingPolicy): `PUT /obp/v7.0.0/banks/BANK_ID/open-corridor/routing-policy`
                  |""".stripMargin)
 
     ///////////////////////////////////////////////////////////////////

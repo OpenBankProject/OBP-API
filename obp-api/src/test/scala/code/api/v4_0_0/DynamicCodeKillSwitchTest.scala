@@ -211,6 +211,28 @@ class DynamicCodeKillSwitchTest extends V400ServerSetup with EnvVarOverride {
       }
     }
 
+    Scenario("OFF: create ABAC rule written in CEL still returns 201, because CEL is not Scala code", VersionOfApi) {
+      withEnvOverride("OBP_ALLOW_USER_GENERATED_SCALA_CODE" -> "false") {
+        setPropsValues("allow_user_generated_scala_code" -> "false")
+        Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canCreateAbacRule.toString)
+
+        val createJson = code.api.v6_0_0.CreateAbacRuleJsonV600(
+          rule_name = "kill-switch-off-cel-test",
+          rule_code = "account != null && account.balance < 0",
+          description = "CEL does not need the Scala switch",
+          policy = "account-access",
+          is_active = true,
+          rule_language = Some("cel")
+        )
+        val request = (v6_0_0_Request / "management" / "abac-rules").POST <@ (user1)
+        val response = makePostRequest(request, write(createJson))
+
+        Then("We should get a 201")
+        response.code should equal(201)
+        (response.body \ "rule_language").extract[String] should be("cel")
+      }
+    }
+
     Scenario("ON: create ABAC rule returns 201", VersionOfApi) {
       setPropsValues("allow_user_generated_scala_code" -> "true")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canCreateAbacRule.toString)

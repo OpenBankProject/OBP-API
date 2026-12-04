@@ -641,7 +641,10 @@ object ResourceDocMiddleware extends MdcLoggable {
             .attempt.flatMap {
               case Right((bank, Some(updatedCC))) => IO.pure(Right(ctx.copy(bank = Some(bank), callContext = updatedCC)))
               case Right((bank, None))             => IO.pure(Right(ctx.copy(bank = Some(bank))))
-              case Left(_)                          => ErrorResponseConverter.createErrorResponse(404, BankNotFound + s": $bankId", ctx.callContext).map(Left(_))
+              // Same status as always; the message is what the lookup said (e.g. "... Current BankId is X", or the
+              // connector's own error), when it can be decoded.
+              case Left(e) => ErrorResponseConverter.createErrorResponse(404,
+                ErrorResponseConverter.apiFailureMessage(e).getOrElse(BankNotFound + s": $bankId"), ctx.callContext).map(Left(_))
             }
         )
       case None => DSL.success(ctx)
@@ -658,7 +661,8 @@ object ResourceDocMiddleware extends MdcLoggable {
             .attempt.flatMap {
               case Right((acc, Some(updatedCC))) => IO.pure(Right(ctx.copy(account = Some(acc), callContext = updatedCC)))
               case Right((acc, None))            => IO.pure(Right(ctx.copy(account = Some(acc))))
-              case Left(_)                        => ErrorResponseConverter.createErrorResponse(404, BankAccountNotFound + s": bankId=$bankId, accountId=$accountId", ctx.callContext).map(Left(_))
+              case Left(e) => ErrorResponseConverter.createErrorResponse(404,
+                ErrorResponseConverter.apiFailureMessage(e).getOrElse(BankAccountNotFound + s": bankId=$bankId, accountId=$accountId"), ctx.callContext).map(Left(_))
             }
         )
       case _ => DSL.success(ctx)
@@ -674,7 +678,8 @@ object ResourceDocMiddleware extends MdcLoggable {
           IO.fromFuture(IO(ViewNewStyle.checkViewAccessAndReturnView(ViewId(viewId), BankIdAccountId(BankId(bankId), AccountId(accountId)), ctx.user.toOption, Some(ctx.callContext))))
             .attempt.flatMap {
               case Right(view) => IO.pure(Right(ctx.copy(view = Some(view))))
-              case Left(_) => ErrorResponseConverter.createErrorResponse(403, UserNoPermissionAccessView + s": viewId=$viewId", ctx.callContext).map(Left(_))
+              case Left(e) => ErrorResponseConverter.createErrorResponse(403,
+                ErrorResponseConverter.apiFailureMessage(e).getOrElse(UserNoPermissionAccessView + s": viewId=$viewId"), ctx.callContext).map(Left(_))
             }
         )
       case _ => DSL.success(ctx)

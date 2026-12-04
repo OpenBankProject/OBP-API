@@ -1064,7 +1064,7 @@ object Http4s510 {
         |
       """.stripMargin,
       EmptyBody,
-      oAuth2ServerJwksUrisJson,
+      wellKnownUrisJsonV510,
       List(UnknownError),
       List(apiTagApi),
       None,
@@ -2914,7 +2914,8 @@ object Http4s510 {
             _ <- code.api.util.RedirectUrlValidation.checkRedirectUrls(postJson.redirect_url, Some(cc))
             updatedConsumer <- NewStyle.function.updateConsumer(
               id = consumer.id,
-              isActive = Some(APIUtil.getPropsAsBoolValue("consumers_enabled_by_default", defaultValue = false)),
+              // may disable the Consumer until checked, but never enables it
+              isActive = if (APIUtil.getPropsAsBoolValue("consumers_enabled_by_default", defaultValue = false)) None else Some(false),
               redirectURL = Some(postJson.redirect_url),
               callContext = Some(cc))
           } yield JSONFactory510.createRedactedConsumerJSON(updatedConsumer)
@@ -4520,7 +4521,7 @@ object Http4s510 {
 
     // Authorise a UK Open Banking account-access consent as the current PSU, after SCA.
     //
-    // UK consents are lodged by the TPP via client_credentials (no user, status
+    // UK consents are created by the TPP via client_credentials (no user, status
     // AWAITINGAUTHORISATION). After the PSU authenticates and answers the SCA challenge
     // (started via .../authorise/challenge), Portal calls this endpoint with the PSU's own
     // access token + the challenge answer to verify SCA, bind the consent to that user, and
@@ -4611,7 +4612,7 @@ object Http4s510 {
             // after updateConsentUser, and a refused authorisation therefore left the consent bound
             // to whoever attempted it -- status still AWAITINGAUTHORISATION, mUserId now the
             // caller. The ConsentDoesNotMatchUser guard above then locked the real PSU out of their
-            // own consent, and the lodging TPP lost it too, with no way back through the API. A
+            // own consent, and the creating TPP lost it too, with no way back through the API. A
             // consent id travels to the browser in the authorisation redirect, so a single failing
             // request from anyone who had seen one was enough. Nothing here is transactional, so
             // ordering is what has to carry it: refuse first, commit afterwards.
@@ -4637,7 +4638,7 @@ object Http4s510 {
               .map(i => connectorEmptyResponse(i, Some(cc)))
             // Also stamp the PSU into the consent JWT's createdByUserId, so consent-scoped
             // identity resolution (e.g. GET /users/current) reports the authorising user
-            // rather than the client_credentials pseudo-user the consent was lodged under.
+            // rather than the client_credentials pseudo-user the consent was created under.
             // Despite its name, updateUserIdOfBerlinGroupConsentJWT only rewrites
             // createdByUserId (via ConsentJWT.copy) — the UK permission views are preserved.
             // updateConsentUser re-reads the row from the database, so the JWT copied here is the
@@ -4661,15 +4662,18 @@ object Http4s510 {
       |
       |Authorise a UK Open Banking account-access consent as the current (PSU) user, after SCA.
       |
-      |The TPP first lodges the intent via `POST /account-access-consents`; the consent is
+      |The TPP first creates the intent via `POST /account-access-consents`; the consent is
       |created in ${ConsentStatus.AWAITINGAUTHORISATION} state with no bound user and no bound
-      |accounts. The PSU then starts SCA via `POST .../authorise/challenge` and submits the
-      |resulting `challenge_id` plus the OTP `answer`, together with the `account_ids` the PSU
-      |is selecting for this consent, here. On a valid answer this binds the consent to the PSU
-      |and to those accounts — every permission the consent declared is granted on each selected
-      |account — and transitions it to ${ConsentStatus.AUTHORISED}, so subsequent UK data calls
-      |whose access token carries the `consent_id` claim pass the consent check and are scoped to
-      |exactly the accounts and permissions the PSU approved.
+      |accounts. The PSU then starts SCA via `POST .../authorise/challenge`.
+      |
+      |Here, the PSU sends the resulting `challenge_id` and the OTP `answer`. It also sends the
+      |`account_ids` it chooses for this consent.
+      |
+      |A valid answer binds the consent to the PSU and to those accounts. Every permission the
+      |consent declared is granted on each chosen account, and the consent becomes
+      |${ConsentStatus.AUTHORISED}. After that, a UK data call whose access token carries the
+      |`consent_id` claim passes the consent check. It can reach only the accounts and permissions
+      |the PSU approved.
       |
       |${userAuthenticationMessage(true)}
       |

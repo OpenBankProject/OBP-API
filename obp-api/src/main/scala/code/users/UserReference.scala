@@ -173,6 +173,7 @@ object UserReference {
   case object RetentionRun_RequestedByUserId                   extends UserReference(UseAuthenticatedUserId, "code.retention.RetentionRun", List("RequestedByUserId", "ApprovedByUserId"), "audit: who requested a run and who approved it; the two must differ, which is only meaningful for the users who actually acted")
   case object RetentionArchive_OwnerUserId                     extends UserReference(UseAuthenticatedUserId, "code.retention.RetentionArchive", List("OwnerUserId"), "copied from the archived resource as it was stored there; never written from the caller")
   case object RetentionRunItem_OwnerUserId                     extends UserReference(UseAuthenticatedUserId, "code.retention.RetentionRunItem", List("OwnerUserId"), "disposal register: copied from the disposed resource as it was stored there; never written from the caller")
+  case object OpenCorridorRoutingPolicy_UpdatedByUserId        extends UserReference(UseAuthenticatedUserId, "code.opencorridorroutes.OpenCorridorRoutingPolicy", List("UpdatedByUserId"), "audit: who last replaced the bank's routing policy")
 
   // ---- UseOnBehalfOfUserId: the row belongs to the person, so it must outlive the Consent that
   // ---- created it. A handful of these tables keep both ids, and those name two fields.
@@ -186,6 +187,8 @@ object UserReference {
   case object AccountAccessRequest_RequestorUserId             extends UserReference(UseOnBehalfOfUserId   , "code.accountaccessrequest.AccountAccessRequest", List("RequestorUserId"), "who asked for access; the request outlives the session it was made in")
   case object AccountAccessRequest_TargetUserId                extends UserReference(UseOnBehalfOfUserId   , "code.accountaccessrequest.AccountAccessRequest", List("TargetUserId"), "explicit target: a consent user named here is rejected at the endpoint")
   case object AccountAccessRequest_CheckerUserId               extends UserReference(UseOnBehalfOfUserId   , "code.accountaccessrequest.AccountAccessRequest", List("CheckerUserId"), "who approved; maker/checker evidence has to name a human")
+  case object GroupMembershipRequest_UserId                    extends UserReference(UseOnBehalfOfUserId   , "code.group.GroupMembershipRequest", List("UserId"), "who asked to join the Group; the request outlives the session it was made in, as AccountAccessRequest_RequestorUserId")
+  case object GroupMembershipRequest_CheckerUserId             extends UserReference(UseOnBehalfOfUserId   , "code.group.GroupMembershipRequest", List("CheckerUserId"), "who answered; maker/checker evidence has to name a human, as AccountAccessRequest_CheckerUserId")
   case object DynamicChangeRequest_RequestorUserId             extends UserReference(UseOnBehalfOfUserId   , "code.dynamicchangerequest.DynamicChangeRequest", List("RequestorUserId"), "maker of a dynamic-code change")
   case object DynamicChangeRequest_CheckerUserId               extends UserReference(UseOnBehalfOfUserId   , "code.dynamicchangerequest.DynamicChangeRequest", List("CheckerUserId"), "checker; must differ from the requestor")
   case object EntitlementRequest_UserId                        extends UserReference(UseOnBehalfOfUserId   , "code.entitlementrequest.MappedEntitlementRequest", List("mUserId"), "who asked for the role; the grant that follows lands on a human")
@@ -288,6 +291,7 @@ object UserReference {
     RetentionRun_RequestedByUserId,
     RetentionArchive_OwnerUserId,
     RetentionRunItem_OwnerUserId,
+    OpenCorridorRoutingPolicy_UpdatedByUserId,
     TransactionRequest_UserId,
     Entitlement_UserId,
     GroupMembership_UserId,
@@ -297,6 +301,8 @@ object UserReference {
     AccountAccessRequest_RequestorUserId,
     AccountAccessRequest_TargetUserId,
     AccountAccessRequest_CheckerUserId,
+    GroupMembershipRequest_UserId,
+    GroupMembershipRequest_CheckerUserId,
     DynamicChangeRequest_RequestorUserId,
     DynamicChangeRequest_CheckerUserId,
     EntitlementRequest_UserId,
@@ -411,6 +417,8 @@ object UserReference {
     AccountApplication_UserId              -> mechanicalBatch,
     AccountAccessRequest_RequestorUserId   -> mechanicalBatch,
     AccountAccessRequest_CheckerUserId     -> mechanicalBatch,
+    GroupMembershipRequest_UserId          -> mechanicalBatch,
+    GroupMembershipRequest_CheckerUserId   -> mechanicalBatch,
     DynamicChangeRequest_RequestorUserId   -> mechanicalBatch,
     DynamicChangeRequest_CheckerUserId     -> mechanicalBatch,
     EntitlementRequest_UserId              -> mechanicalBatch,

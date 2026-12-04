@@ -213,7 +213,12 @@ databaseChangeLog:
       author: obp
       comment: >-
         Collapses duplicates on mappedentitlement's (mbankid, muserid, mrolename) natural key before
-        its unique index is created, keeping the lowest id.
+        its unique index is created, keeping the lowest id, and a direct grant before a Group's:
+        removing a user from a Group, or deleting the Group, deletes the entitlements recorded
+        against it, so a kept Group row would take away a Role the user was also granted directly.
+      # The statement changed after it first shipped (the direct-grant ordering). A database that
+      # ran the earlier text has already built the index, so nothing is left to de-duplicate there.
+      validCheckSum: ANY
       preConditions:
         - onFail: MARK_RAN
         - tableExists:
@@ -225,7 +230,8 @@ databaseChangeLog:
               DELETE FROM mappedentitlement WHERE id IN (
                 SELECT id FROM (
                   SELECT id, ROW_NUMBER() OVER (
-                           PARTITION BY mbankid, muserid, mrolename ORDER BY id ASC) AS rn
+                           PARTITION BY mbankid, muserid, mrolename
+                           ORDER BY CASE WHEN group_id IS NULL OR group_id = '' THEN 0 ELSE 1 END, id ASC) AS rn
                   FROM mappedentitlement
                   WHERE mbankid IS NOT NULL
                     AND muserid IS NOT NULL

@@ -1412,7 +1412,10 @@ object JSONFactory700 extends MdcLoggable with code.api.util.CustomJsonFormats {
     /// the beneficiary bank's CBS refused: the original transaction_request_id.
     /// Carried opaque onto the credit notification so the receiving bank knows
     /// it is being repaid (and never returns a return — one hop only).
-    return_of: Option[String] = None
+    return_of: Option[String] = None,
+    /// The currency the beneficiary is to receive, when it differs from value.currency. Only a payment through a hub
+    /// that converts currencies can use it: OBP-API works out the amount received from the hub's current rate.
+    beneficiary_currency: Option[String] = None
   ) extends TransactionRequestCommonBodyJSON
 
   // Outbound originator block emitted on v7 TR responses. `source` discriminates:
@@ -1444,14 +1447,38 @@ object JSONFactory700 extends MdcLoggable with code.api.util.CustomJsonFormats {
     end_date: java.util.Date,
     challenges: List[code.api.v4_0_0.ChallengeJsonV400],
     charge: code.api.v2_0_0.TransactionRequestChargeJsonV200,
-    originator: Option[TransactionRequestOriginatorJsonV700]
+    originator: Option[TransactionRequestOriginatorJsonV700],
+    open_corridor_route: Option[OpenCorridorRouteJsonV700] = None
+  )
+
+  /** The beneficiary bank of a payment through a hub, as the hub's onward route describes it. */
+  case class OpenCorridorBeneficiaryBankJsonV700(
+    full_name: String,
+    bank_routings: List[code.api.v1_2_1.BankRoutingJsonV121],
+    obp_host: String,
+    country: String
+  )
+
+  /**
+   * The route an Open Corridor payment takes. `next_bank_id` is the member this payment is made to. For a direct
+   * payment it is the beneficiary bank, and `via_hub` is false. For a payment through a hub it is the hub, and
+   * `beneficiary_bank` names the bank on the other OBP instance that the hub carries the payment on to.
+   * `beneficiary_value` is what the beneficiary receives, and `rate` the hub's rate when it converts.
+   */
+  case class OpenCorridorRouteJsonV700(
+    via_hub: Boolean,
+    next_bank_id: String,
+    beneficiary_bank: Option[OpenCorridorBeneficiaryBankJsonV700],
+    beneficiary_value: AmountOfMoneyJsonV121,
+    rate: Option[String]
   )
 
   def createTransactionRequestWithChargeOpenCorridorJsonV700(
     tr: com.openbankproject.commons.model.TransactionRequest,
     requestBody: TransactionRequestBodyOpenCorridorJsonV700,
     originator: Option[TransactionRequestOriginatorJsonV700],
-    challenges: List[com.openbankproject.commons.model.ChallengeTrait]
+    challenges: List[com.openbankproject.commons.model.ChallengeTrait],
+    route: Option[OpenCorridorRouteJsonV700] = None
   ): TransactionRequestWithChargeOpenCorridorJsonV700 = {
     val v4 = code.api.v4_0_0.JSONFactory400.createTransactionRequestWithChargeJSON(tr, challenges, Nil)
     TransactionRequestWithChargeOpenCorridorJsonV700(
@@ -1467,7 +1494,8 @@ object JSONFactory700 extends MdcLoggable with code.api.util.CustomJsonFormats {
       end_date = v4.end_date,
       challenges = v4.challenges,
       charge = v4.charge,
-      originator = originator
+      originator = originator,
+      open_corridor_route = route
     )
   }
 

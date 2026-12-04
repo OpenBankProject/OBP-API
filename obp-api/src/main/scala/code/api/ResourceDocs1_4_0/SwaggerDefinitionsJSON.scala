@@ -4765,6 +4765,11 @@ object SwaggerDefinitionsJSON {
   lazy val oAuth2ServerJWKURIJson = OAuth2ServerJWKURIJson("https://www.googleapis.com/oauth2/v3/certs")
   
   lazy val oAuth2ServerJwksUrisJson = OAuth2ServerJwksUrisJson(List(oAuth2ServerJWKURIJson))
+
+  lazy val wellKnownUrisJsonV510 = WellKnownUrisJsonV510(List(
+    WellKnownUriJsonV510("obp-oidc", "https://oidc.example.com/obp-oidc/.well-known/openid-configuration"),
+    WellKnownUriJsonV510("keycloak", "https://keycloak.example.com/realms/obp/.well-known/openid-configuration")
+  ))
   
   lazy val updateAccountRequestJsonV310 = UpdateAccountRequestJsonV310(
     label = "Label",

@@ -27,7 +27,7 @@ import code.api.ResourceDocs1_4_0.MessageDocsSwaggerDefinitions
 import code.api.util.APIUtil.{AdapterImplementation, MessageDoc, OBPReturnType, _}
 import code.api.util.ErrorMessages._
 import code.api.util.ExampleValue._
-import code.api.util.{CallContext, OBPQueryParam}
+import code.api.util.{CallContext, ErrorUtil, OBPQueryParam}
 import code.bankconnectors._
 import code.util.Helper
 import code.util.Helper.MdcLoggable
@@ -7555,7 +7555,7 @@ trait StoredProcedureConnector_vDec2019 extends Connector with MdcLoggable {
     Future{
       StoredProcedureUtils.callProcedure[T](procedureName, outBound)
     }.map(Helper.convertToId(_)) recoverWith {
-      case e: Exception => Future(Failure(s"$AdapterUnknownError Please Check Adapter Side! Details: ${e.getMessage}"))
+      case e: Exception => Future(Failure(ErrorUtil.adapterUnknownError(e)))
     }
   }
 

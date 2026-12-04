@@ -778,12 +778,12 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
 
   // Berlin Group addresses a payment by its id alone. Nothing in the route ties the payment to the
   // caller, so without an explicit check a paymentId is a bearer token: whoever holds it can read
-  // the payment, list and start authorisations on it, and cancel it. The payment records who lodged
+  // the payment, list and start authorisations on it, and cancel it. The payment records who initiated
   // it; these scenarios hold every payment-scoped route to that record.
-  // Every scenario in the feature below needs the same starting point: one payment lodged by user1
+  // Every scenario in the feature below needs the same starting point: one payment initiated by user1
   // over the challenge threshold, so it sits awaiting SCA — the state in which a hijacked
   // authorisation would actually move money. Shared rather than repeated because what each scenario
-  // is about is what happens *after* this, and three copies of the lodging made that hard to see.
+  // is about is what happens *after* this, and three copies of initiating it made that hard to see.
   private def ibanAccounts = DoobieBankAccountRoutingQueries
     .findAllByScheme(AccountRoutingScheme.IBAN.toString)
     .filterNot(_.bankId.value == "DEFAULT_BANK_ID_NOT_SET")
@@ -793,7 +793,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
 
   Feature("test the BG v1.3 - the passcode of a payment authorisation sent by EMAIL") {
     def startAuthorisationAsUser1(): APIResponse = {
-      val (paymentId, _, _) = lodgePaymentAsUser1()
+      val (paymentId, _, _) = initiatePaymentAsUser1()
       makePostRequest(
         (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / paymentId / "authorisations").POST <@ (user1),
         """{"scaAuthenticationData":""}""")
@@ -919,8 +919,8 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
   private def paymentUrl(paymentId: String) =
     V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / paymentId
 
-  /** Lodges a payment as user1 and returns its id alongside the two accounts it moves between. */
-  private def lodgePaymentAsUser1(): (String, BankAccountRoutingRow, BankAccountRoutingRow) = {
+  /** Initiates a payment as user1 and returns its id alongside the two accounts it moves between. */
+  private def initiatePaymentAsUser1(): (String, BankAccountRoutingRow, BankAccountRoutingRow) = {
     val ibanFrom = ibanAccounts.head
     val ibanTo = ibanAccounts.last
     grantAccountAccess(ibanFrom)
@@ -941,7 +941,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
   Feature("test the BG v1.3 - a payment is only addressable by the party that initiated it") {
     Scenario("a second TPP can neither read, authorise, nor cancel a payment it did not initiate", BerlinGroupV1_3, PIS, initiatePayment) {
       When("user1 initiates a payment")
-      val (paymentId, ibanFrom, ibanTo) = lodgePaymentAsUser1()
+      val (paymentId, ibanFrom, ibanTo) = initiatePaymentAsUser1()
 
       val fromBalanceBefore = balanceOf(ibanFrom)
       val toBalanceBefore = balanceOf(ibanTo)
@@ -973,35 +973,35 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       ownerResponse.code should equal(200)
     }
     Scenario("a second TPP acting for the same PSU is refused too", BerlinGroupV1_3, PIS, initiatePayment) {
-      When("the PSU lodges a payment through one TPP")
-      val (paymentId, _, _) = lodgePaymentAsUser1()
+      When("the PSU initiates a payment through one TPP")
+      val (paymentId, _, _) = initiatePaymentAsUser1()
       val payment = paymentUrl(paymentId)
 
       Then("the same PSU acting through a second TPP still cannot address it")
       // The person matches and only the TPP differs -- the case a person-only check waves through,
-      // and the reason the payment has to record which consumer lodged it.
+      // and the reason the payment has to record which consumer initiated it.
       val response = makeGetRequest((payment / "status").GET <@ (samePsuUnderSecondConsumer))
       response.code should equal(403)
       response.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith (PaymentNotInitiatedByCaller)
 
-      And("the TPP that lodged it still can")
+      And("the TPP that created it still can")
       makeGetRequest((payment / "status").GET <@ (user1)).code should equal(200)
     }
-    Scenario("a payment lodged before the consumer was recorded is still readable", BerlinGroupV1_3, PIS, initiatePayment) {
-      When("a payment is lodged")
-      val (paymentId, _, _) = lodgePaymentAsUser1()
+    Scenario("a payment initiated before the consumer was recorded is still readable", BerlinGroupV1_3, PIS, initiatePayment) {
+      When("a payment is initiated")
+      val (paymentId, _, _) = initiatePaymentAsUser1()
       val payment = paymentUrl(paymentId)
 
-      And("the recorded consumer is cleared, as it is on every payment lodged before the field existed")
+      And("the recorded consumer is cleared, as it is on every payment initiated before the field existed")
       // Not "": MappedTransactionRequestProvider writes the absent consumer as a literal null, so
       // the column is SQL NULL and MappedString reads a null back out. The overwhelming majority of
       // rows on any long-lived instance are in this state, so whatever the guard does with them it
       // must not be to throw.
       MappedTransactionRequest.findByTransactionRequestId(paymentId)
         .map(_ => MappedTransactionRequest.setConsumerId(paymentId, null))
-        .openOrThrowException("the payment just lodged must be findable")
+        .openOrThrowException("the payment just initiated must be findable")
 
-      Then("the party that lodged it can still read it, its status and its authorisations")
+      Then("the party that created it can still read it, its status and its authorisations")
       List("read the payment" -> payment, "read its status" -> (payment / "status"),
         "list its authorisations" -> (payment / "authorisations")).foreach { case (what, url) =>
         withClue(s"the initiator could not $what: ") {

@@ -103,12 +103,11 @@ object Http4sBGv13AIS extends MdcLoggable {
         val cc = req.callContext
         val callContext = Some(cc)
         // A pure client-credentials token still resolves cc.user to an auto-vivified
-        // pseudo-user (idGivenByProvider == the calling consumer's own client key) rather than
+        // pseudo-user (named after its client id, see Consent.genuinePsu) rather than
         // leaving it Empty -- that pseudo-user is not a PSU, so it must not become the
         // consent's owner (it would permanently block the real PSU's authorise-time
         // ConsentDoesNotMatchUser check). Only carry a genuine PSU session through.
-        val createdByUser: Option[User] = cc.user.toOption
-          .filterNot(u => cc.consumer.map(_.key).contains(u.idGivenByProvider))
+        val createdByUser: Option[User] = Consent.genuinePsu(cc)
         for {
           _ <- code.api.util.Consent.checkConsentsAllowed(callContext)
           _ <- passesPsd2Aisp(callContext)
@@ -343,7 +342,7 @@ object Http4sBGv13AIS extends MdcLoggable {
         for {
           _ <- passesPsd2Aisp(callContext)
           // The same ownership test its sibling GET /consents/CONSENTID applies twelve lines below.
-          // Without it any PSD2-AISP caller could list the authorisation ids of a consent lodged by
+          // Without it any PSD2-AISP caller could list the authorisation ids of a consent created by
           // somebody else -- the PUT that answers one is guarded, so this leaked identifiers rather
           // than access, but the asymmetry between two neighbouring reads of the same consent was an
           // oversight, not a decision.

@@ -27,7 +27,7 @@ import code.api.ResourceDocs1_4_0.MessageDocsSwaggerDefinitions
 import code.api.util.APIUtil.{AdapterImplementation, MessageDoc, OBPReturnType, _}
 import code.api.util.ErrorMessages._
 import code.api.util.ExampleValue._
-import code.api.util.{CallContext, OBPQueryParam}
+import code.api.util.{CallContext, ErrorUtil, OBPQueryParam}
 import code.bankconnectors._
 import code.util.Helper
 import code.util.Helper.MdcLoggable
@@ -7366,7 +7366,9 @@ trait RabbitMQConnector_vOct2024 extends Connector with MdcLoggable {
       "AMQP messageId on the wire: obp_credit_notification. " +
       "Carries the commit–reveal evidence triplet (promise_commitment, promise_salt, promise_preimage) " +
       "relayed verbatim from the originating Bank Node's promise report-back, so the beneficiary can verify " +
-      "SHA-256(salt ‖ preimage) against the on-chain commitment. Published to the creditor bank's vhost.",
+      "SHA-256(salt ‖ preimage) against the on-chain commitment. Published to the creditor bank's vhost. " +
+      "When the creditor bank is a hub, `onward` names the bank on another OBP instance it is to carry the payment on to, " +
+      "and the value the beneficiary receives there; the hub credits no customer of its own.",
     outboundTopic = None,
     inboundTopic = None,
     exampleOutboundMessage = (
@@ -7384,7 +7386,14 @@ trait RabbitMQConnector_vOct2024 extends Connector with MdcLoggable {
         promise_blockchain = Some("cardano"),
         promise_commitment = Some("9c56cc51b374c3ba189210d5b6d4bf57790d351c96c47c02190ecf1e430ba0d1"),
         promise_salt = Some("5f4dcc3b5aa765d61d8327deb882cf99"),
-        promise_preimage = Some("""{"tx_request_id":"tr-abc-123","instruction":"..."}""")
+        promise_preimage = Some("""{"tx_request_id":"tr-abc-123","instruction":"..."}"""),
+        onward = Some(OpenCorridorOnward(
+          beneficiary_bank_full_name = "Bank C",
+          beneficiary_bank_routings = List(OpenCorridorBankRouting(scheme = "BIC", address = "DEMCZZ22")),
+          obp_host = "obp-b.example.org",
+          country = "NG",
+          beneficiary_value = OpenCorridorMoneyValue(currency = "NGN", amount = "16800.00"),
+          rate = Some("11.20")))
       )
     ),
     exampleInboundMessage = (
@@ -7532,7 +7541,7 @@ trait RabbitMQConnector_vOct2024 extends Connector with MdcLoggable {
       .sendRequestUndGetResponseFromRabbitMQ[T](process, outBound)
       .map(Helper.convertToId(_))
       .recoverWith {
-        case e: Exception => Future(Failure(s"$AdapterUnknownError Please Check Adapter Side! Details: ${e.getMessage}"))
+        case e: Exception => Future(Failure(ErrorUtil.adapterUnknownError(e)))
       }
   }
 

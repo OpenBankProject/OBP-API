@@ -73,18 +73,16 @@ object Http4s700MyAccounts {
     case req @ POST -> `prefixPath` / "my" / "accounts" / "account-routing-regex-query" =>
       EndpointHelpers.withUserAndBody[BankAccountRoutingJson, ModeratedAccountsJSON400](req) { (user, postJson, cc) =>
         for {
-          // a pattern that is not a valid regular expression is the caller's mistake, not a server error
-          addressRegex <- NewStyle.function.tryons(InvalidAccountRoutingAddressRegex, 400, Some(cc)) {
-            postJson.account_routing.address.r
-          }
+          addressRegex <- NewStyle.function.compileAccountRoutingAddressRegex(postJson.account_routing.address, Some(cc))
           (accountRoutings, _) <- NewStyle.function.getAccountRoutingsByScheme(
             postJson.bank_id.map(BankId(_)), postJson.account_routing.scheme, Some(cc))
           // only the caller's own accounts: those they reach through the owner view
           myAccounts <- Views.views.vend.getPrivateBankAccountsFuture(user, List(ViewId(Constant.SYSTEM_OWNER_VIEW_ID)))
           myAccountSet = myAccounts.toSet
-          matching = accountRoutings
+          myRoutings = accountRoutings
             .filter(routing => myAccountSet.contains(BankIdAccountId(routing.bankId, routing.accountId)))
-            .filter(routing => addressRegex.findFirstIn(routing.accountRouting.address).isDefined)
+          matching <- NewStyle.function.filterAccountRoutingsByAddressRegex(
+            myRoutings, addressRegex, Some(cc))
           accountsJson <- Future.sequence(matching.map { routing =>
             val bankIdAccountId = BankIdAccountId(routing.bankId, routing.accountId)
             for {

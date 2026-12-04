@@ -35,7 +35,7 @@ import code.api.util.APIUtil._
 import code.api.util.ErrorMessages._
 import code.api.util.ExampleValue._
 import code.api.util.RSAUtil.{computeXSign, getPrivateKeyFromString}
-import code.api.util.{APIUtil, CallContext, OBPQueryParam}
+import code.api.util.{APIUtil, CallContext, ErrorUtil, OBPQueryParam}
 import code.bankconnectors._
 import code.context.UserAuthContextProvider
 import code.util.AkkaHttpClient._
@@ -7168,7 +7168,7 @@ trait RestConnector_vMar2019 extends Connector with MdcLoggable {
         logger.error(s"dynamic endpoint corresponding adapter function not available, the http method is: $method, url is ${method.value}", e)
         Future.failed(new Exception(s"$AdapterFunctionNotImplemented Please Check Rest Adapter Side! http method: ${method.value}, url: $paramUrl", e))
       case e: Exception =>
-        Future.failed(new Exception(s"$AdapterUnknownError Please Check Adapter Side! Details: ${e.getMessage}", e))
+        Future.failed(new Exception(ErrorUtil.adapterUnknownError(e), e))
     }
 
     result
@@ -7341,7 +7341,7 @@ trait RestConnector_vMar2019 extends Connector with MdcLoggable {
     }.map(Helper.convertToId(_)) recoverWith {
       //Can not catch the `StreamTcpException` here, so I used the contains to show the error.
       case e: Exception if (e.getMessage.contains(s"$httpRequestTimeout seconds")) => Future.failed(new Exception(s"$AdapterTimeOurError Please Check Adapter Side, the response should be returned to OBP-Side in $httpRequestTimeout seconds. Details: ${e.getMessage}", e))
-      case e: Exception => Future.failed(new Exception(s"$AdapterUnknownError Please Check Adapter Side! Details: ${e.getMessage}", e))
+      case e: Exception => Future.failed(new Exception(ErrorUtil.adapterUnknownError(e), e))
     }
   }
 

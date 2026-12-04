@@ -746,6 +746,24 @@ object MappedTransactionRequest {
   def setConsumerId(transactionRequestId: String, consumerId: String): Boolean =
     update(transactionRequestId, fr"mconsumerid = ${opt(consumerId)}")
 
+  /**
+   * Binds the request to a PSU and records the charge, in one statement and only while the request is
+   * still unbound (its on-behalf-of user is empty, or the given previous owner) or already bound to
+   * this PSU. Of two PSUs who pass the access check at the same moment, the second finds it bound and
+   * is refused: the statement then changes no row.
+   */
+  def bindOnBehalfOfUser(transactionRequestId: String, psuUserId: String, previousOwnerUserId: String,
+                         chargeSummary: String, chargeAmount: String, chargeCurrency: String): Boolean =
+    DoobieUtil.runUpdate(
+      sql"""UPDATE mappedtransactionrequest
+            SET monbehalfofuserid = ${opt(psuUserId)}, mcharge_summary = ${opt(chargeSummary)},
+                mcharge_amount = ${opt(chargeAmount)}, mcharge_currency = ${opt(chargeCurrency)},
+                updatedat = ${new java.sql.Timestamp(System.currentTimeMillis())}
+            WHERE mtransactionrequestid = ${opt(transactionRequestId)}
+              AND (monbehalfofuserid IS NULL OR monbehalfofuserid = ''
+                   OR monbehalfofuserid = ${opt(psuUserId)} OR monbehalfofuserid = ${opt(previousOwnerUserId)})"""
+        .update.run) == 1
+
   // Nothing left to delete is still success: the account cascade removes an account's requests before
   // it removes its transactions, so by then there is none to find.
   def deleteByTransactionIds(transactionIds: String): Boolean = {

@@ -42,10 +42,11 @@ import code.cardattribute.DoobieCardAttributeProvider
 import code.cards.MappedPhysicalCard
 import code.entitlement.{Entitlement, MappedEntitlement}
 import code.model.dataAccess.MappedBankAccount
+import code.transactionRequestAttribute.DoobieTransactionRequestAttributeProvider
 import code.views.system.AccountAccess
 import com.github.dwickern.macros.NameOf.nameOf
-import com.openbankproject.commons.model.{AccountId, AmountOfMoneyJsonV121, BankId, CardAttribute, ErrorMessage}
-import com.openbankproject.commons.model.enums.CardAttributeType
+import com.openbankproject.commons.model.{AccountId, AmountOfMoneyJsonV121, BankId, CardAttribute, ErrorMessage, TransactionRequestId}
+import com.openbankproject.commons.model.enums.{CardAttributeType, TransactionRequestAttributeType}
 import com.openbankproject.commons.util.ApiVersion
 import net.liftweb.util.Helpers.randomString
 import org.json4s.native.Serialization.write
@@ -174,6 +175,19 @@ class DeleteAccountCascadeTest extends V400ServerSetup {
       val (transactionRequestsBefore, challengesBefore) = transactionRequestsAndChallenges(transactionRequestIds)
       transactionRequestsBefore.size should equal(2)
       challengesBefore should not be empty
+      And("Each transaction request has an attribute, as the TPP addresses of a Berlin Group payment are kept")
+      def addAttribute(transactionRequestId: String) = Await.result(
+        DoobieTransactionRequestAttributeProvider.createOrUpdateTransactionRequestAttribute(
+          BankId(paymentsBankId), TransactionRequestId(transactionRequestId), None,
+          "TPP-Redirect-URI", TransactionRequestAttributeType.STRING, "https://tpp.example/ok"),
+        Duration(10, TimeUnit.SECONDS))
+      transactionRequestIds.foreach(addAttribute)
+      val otherTransactionRequestId = APIUtil.generateUUID()
+      addAttribute(otherTransactionRequestId)
+      def attributesOf(ids: List[String]) = ids.flatMap(id => Await.result(
+        DoobieTransactionRequestAttributeProvider.getTransactionRequestAttributesFromProvider(TransactionRequestId(id)),
+        Duration(10, TimeUnit.SECONDS)).openOr(Nil))
+      attributesOf(transactionRequestIds).size should equal(transactionRequestIds.size)
 
       When("We grant the role")
       Entitlement.entitlement.vend.addEntitlement(paymentsBankId, resourceUser1.userId, ApiRole.canDeleteAccountCascade.toString)
@@ -187,6 +201,9 @@ class DeleteAccountCascadeTest extends V400ServerSetup {
       val (transactionRequestsAfter, challengesAfter) = transactionRequestsAndChallenges(transactionRequestIds)
       transactionRequestsAfter shouldBe empty
       challengesAfter shouldBe empty
+      And("So are the attributes of those transaction requests, while another transaction request keeps its attribute")
+      attributesOf(transactionRequestIds) shouldBe empty
+      attributesOf(List(otherTransactionRequestId)).size should equal(1)
       And("The double-entry book row is gone for the receiving account as well, since it was one row for both sides")
       doubleEntryBookTransactionsOfAccount(paymentsBankId, toAccountId) shouldBe empty
     }

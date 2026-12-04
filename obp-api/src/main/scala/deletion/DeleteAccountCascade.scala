@@ -56,11 +56,12 @@ import org.json4s.jvalue2extractable
 object DeleteAccountCascade {
 
   def delete(bankId: BankId, accountId: AccountId): Boolean = {
-    // The tasks run in list order: the challenges are found through the account's transaction
-    // requests, so they must go before deleteTransactionRequests and deleteTransactions remove them.
+    // The tasks run in list order: the challenges and attributes are found through the account's
+    // transaction requests, so they must go before deleteTransactionRequests and deleteTransactions remove them.
     val doneTasks =
       deleteConsentChallenges(bankId, accountId) ::
         deleteTransactionRequestChallenges(bankId, accountId) ::
+        deleteTransactionRequestAttributes(bankId, accountId) ::
         deleteTransactionRequests(bankId, accountId) ::
         deleteDoubleEntryBookTransactions(bankId, accountId) ::
         deleteTransactions(bankId, accountId) ::
@@ -221,13 +222,21 @@ object DeleteAccountCascade {
     consentIds.isEmpty || run(fr"DELETE FROM expectedchallengeanswer WHERE" ++ in(fr"consentid", consentIds))
   }
   private def deleteTransactionRequestChallenges(bankId: BankId, accountId: AccountId): Boolean = {
-    val transactionRequestIds = DoobieUtil.runQuery(
-      sql"""SELECT mtransactionrequestid FROM mappedtransactionrequest
-            WHERE mfrom_bankid = ${bankId.value} AND mfrom_accountid = ${accountId.value}"""
-        .query[Option[String]].to[List]).flatten
+    val transactionRequestIds = fromAccountTransactionRequestIds(bankId, accountId)
     transactionRequestIds.isEmpty ||
       run(fr"DELETE FROM expectedchallengeanswer WHERE" ++ in(fr"transactionrequestid", transactionRequestIds))
   }
+  private def deleteTransactionRequestAttributes(bankId: BankId, accountId: AccountId): Boolean = {
+    val transactionRequestIds = fromAccountTransactionRequestIds(bankId, accountId)
+    transactionRequestIds.isEmpty ||
+      run(fr"DELETE FROM transactionrequestattribute WHERE bankid = ${bankId.value} AND" ++
+        in(fr"transactionrequestid", transactionRequestIds))
+  }
+  private def fromAccountTransactionRequestIds(bankId: BankId, accountId: AccountId): List[String] =
+    DoobieUtil.runQuery(
+      sql"""SELECT mtransactionrequestid FROM mappedtransactionrequest
+            WHERE mfrom_bankid = ${bankId.value} AND mfrom_accountid = ${accountId.value}"""
+        .query[Option[String]].to[List]).flatten
   private def deleteTransactionRequests(bankId: BankId, accountId: AccountId): Boolean =
     run(sql"""DELETE FROM mappedtransactionrequest
               WHERE mfrom_bankid = ${bankId.value} AND mfrom_accountid = ${accountId.value}""")

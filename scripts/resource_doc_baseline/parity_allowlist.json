@@ -939,9 +939,33 @@
       "version": "v4_0_0",
       "endpoint": "getProductFees",
       "field": "errorResponseBodies",
-      "reason": "Added AuthenticatedUserIsRequired: the fees need a logged-in user when apiOptions.getProductsIsPublic=false, as Lift's authenticatedAccess required",
+      "reason": "AuthenticatedUserIsRequired is added only when apiOptions.getProductsIsPublic=false, so the middleware requires a login then, as Lift's authenticatedAccess did",
       "lift_digest": "ad61d5a742fbbdb23c6f9c1b5a094c268b229b3489f9a36a5d38c24a42e7b39d",
-      "http4s_digest": "258e59c1dbd6bc624b2c26bc1db7b62eedebccc8a159cc0446075809fbe9fc71"
+      "http4s_digest": "ec15fdc2692e038b0d18d747fe89d0399c133b0b8c422d1f11b9eefb83b077be"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "createBankLevelDynamicEndpoint",
+      "field": "errorResponseBodies",
+      "reason": "Added InvalidBankLevelDynamicEndpointHost: a bank level dynamic endpoint's host must not be in this instance's own network",
+      "lift_digest": "58ba1f7aa2b477c4ede89a83f5f6ad7d872cdbdf3d60881d36de79b61a5bb3a5",
+      "http4s_digest": "428103f7245dfe43f73dd544ff9d99aa0e44d99bacfec306be4ceb2fe76da2a2"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "updateBankLevelDynamicEndpointHost",
+      "field": "errorResponseBodies",
+      "reason": "Added InvalidBankLevelDynamicEndpointHost: the new host of a bank level dynamic endpoint must not be in this instance's own network",
+      "lift_digest": "969eed1927bd44f1c63f39a7cd0c55b1e8b703813c58df33a4002b3cac88d4c6",
+      "http4s_digest": "82d468c2adc6fc4cc00dbfe1c57a634f6f7c55d27174a4fecd5f301cd9f31829"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "updateDynamicEndpointHost",
+      "field": "errorResponseBodies",
+      "reason": "Added InvalidBankLevelDynamicEndpointHost: when the endpoint belongs to a bank, its new host must not be in this instance's own network",
+      "lift_digest": "22b8b3cdbd788717a3b3f696e106fb035930d0462dc4567c30d5a777193d0f99",
+      "http4s_digest": "6e8b0cea55cf75b3f917270035520fcf37b7d228b94992adc19fe743dcfd5efc"
     },
     {
       "version": "v4_0_0",
@@ -974,6 +998,14 @@
       "reason": "Added ApiCollectionNotFound and ApiCollectionEndpointNotFound: the collection must be the caller's and the endpoint must be in it, else any user deletes endpoints from another user's collection",
       "lift_digest": "d70bf075f3595bea6dcb3581b21a21b49717cc52e5b327a7978e126132667fb4",
       "http4s_digest": "b5eb1f8977a5966b9b435c6a52b30ca7a7eed51efaaaa6bab5b63b213c03f931"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "getAccountsByAccountRoutingRegex",
+      "field": "errorResponseBodies",
+      "reason": "Added InvalidAccountRoutingAddressRegex: a pattern that is invalid, longer than 100 characters or too slow to match now gets 400",
+      "lift_digest": "86bc4572566bcf1dd26b36429bd2e18bcea94b288b76100f9c842a383f6ca8a6",
+      "http4s_digest": "4ab555107beb06c7bff1a7a5b06c6d560f1c71f2de660b017dc6a17b883b7072"
     },
     {
       "version": "v4_0_0",
@@ -1883,9 +1915,9 @@
       "version": "v6_0_0",
       "endpoint": "getUserGroupMemberships",
       "field": "description",
-      "reason": "Deliberate, reasoned simplification (documented in a matching code comment): filtering by group_id alone is functionally equivalent to the old group_id + process==\"GROUP_MEMBERSHIP\" conjunct, since group_id is only ever set for that process. Group memberships are recorded in the GroupMembership table (2026-09-29): the description says the membership is recorded even when every Role is skipped, and that removal keeps a Role another of the user's Groups still grants.",
+      "reason": "Deliberate, reasoned simplification (documented in a matching code comment): filtering by group_id alone is functionally equivalent to the old group_id + process==\"GROUP_MEMBERSHIP\" conjunct, since group_id is only ever set for that process. Group memberships are recorded in the GroupMembership table (2026-09-29): the description says the membership is recorded even when every Role is skipped, and that removal keeps a Role another of the user's Groups still grants. The Group AllBanks Roles were retired (2026-11-29): the description says to hold the OneBank Role at the Group's bank, which is SYS for a system level Group.",
       "lift_digest": "00695d674cb901c588ec78f9a5c33e065363fa0a5ea55ae23bde960ac464aec4",
-      "http4s_digest": "54312a80eabf953dcfcb0b4c1b6e0135a4d432506dcd7e09bba188e755bc3571"
+      "http4s_digest": "2ab92a3ad04b6fad9831056e6e0dffd20a0c8829d98f336273a28e838c79a882"
     },
     {
       "version": "v6_0_0",
@@ -1923,9 +1955,9 @@
       "version": "v6_0_0",
       "endpoint": "removeUserFromGroup",
       "field": "description",
-      "reason": "Same deliberate group_id-only simplification as getUserGroupMemberships, verified via the same matching code comment. Group memberships are recorded in the GroupMembership table (2026-09-29): the description says the membership is recorded even when every Role is skipped, and that removal keeps a Role another of the user's Groups still grants.",
+      "reason": "Same deliberate group_id-only simplification as getUserGroupMemberships, verified via the same matching code comment. Group memberships are recorded in the GroupMembership table (2026-09-29): the description says the membership is recorded even when every Role is skipped, and that removal keeps a Role another of the user's Groups still grants. The Group AllBanks Roles were retired (2026-11-29): the description says to hold the OneBank Role at the Group's bank, which is SYS for a system level Group.",
       "lift_digest": "7ed803789f6d7fb0ee0622523f4e3835ab7cbc166efd9c2454882836224db13f",
-      "http4s_digest": "d73d70b3a441279c03890e68bcc7cd754c8a9ed4419d1e43b85e01bbee52a3ae"
+      "http4s_digest": "191c22b1c1c352c22e371ec5b6385eca744ca980401edb92162b0ed3c61c59d8"
     },
     {
       "version": "v6_0_0",
@@ -2411,9 +2443,9 @@
       "version": "v4_0_0",
       "endpoint": "createTransactionRequestCard",
       "field": "errorResponseBodies",
-      "reason": "Adds PaymentChallengeHasNoOnBehalfOfUser (OBP-40064): a payment needing Strong Customer Authentication is refused when no person can be determined to address the challenge to, instead of being parked behind a challenge nobody can answer. See ON_BEHALF_OF_USER_ID_PLAN.md Decision 9. Also adds CounterpartyNotFoundByCounterpartyId, returned when the payee is not a counterparty of the card's account.",
+      "reason": "Adds PaymentChallengeHasNoOnBehalfOfUser (OBP-40064): a payment needing Strong Customer Authentication is refused when no person can be determined to address the challenge to, instead of being parked behind a challenge nobody can answer. See ON_BEHALF_OF_USER_ID_PLAN.md Decision 9. Also adds CounterpartyNotFoundByCounterpartyId, returned when the payee is not a counterparty of the card's account. Also adds CardNotUsable: a card that is not enabled, is cancelled or is on the hot list cannot pay.",
       "lift_digest": "4eac30b6b708ad9f30e688ef1327a01ff7f4280f982f77063851c9483e3179c2",
-      "http4s_digest": "8723ffa249614fed5a40227e79508a1dcbec5e5009357455d6a3204fe0db61fd"
+      "http4s_digest": "c6bfe8678ac4ea190a14ac157261ad253a6db76064b64dfc56dbc051b3d2c5b1"
     },
     {
       "version": "v4_0_0",
@@ -2467,9 +2499,9 @@
       "version": "v6_0_0",
       "endpoint": "addUserToGroup",
       "field": "description",
-      "reason": "Group memberships are recorded in the GroupMembership table (2026-09-29): the description says the membership is recorded even when every Role is skipped, and that removal keeps a Role another of the user's Groups still grants.",
+      "reason": "Group memberships are recorded in the GroupMembership table (2026-09-29): the description says the membership is recorded even when every Role is skipped, and that removal keeps a Role another of the user's Groups still grants. CanAddUserToGroupAtAllBanks was retired (2026-11-28): the description says to hold CanAddUserToGroupAtOneBank at SYS for a system level Group, and where a Group in SYS grants its system Roles.",
       "lift_digest": "2ea4d8ed48487fd253cf1633a68deb7a0ce5b2a6b554ecfb64ee798f4887297c",
-      "http4s_digest": "2766a28acb728f97343d2de181f5ddbe89ff62dfdf61d191453a1ce4b6cf602f"
+      "http4s_digest": "16a08cd2c4fd84019ebed606a10579a4c4b78ad83347800fc6bb7a5a30e211a9"
     },
     {
       "version": "v4_0_0",
@@ -3136,6 +3168,14 @@
       "http4s_digest": "181a990959c91843d2617852d9247a24ae916364b5b3afa58fab87ddd6692130"
     },
     {
+      "version": "v5_1_0",
+      "endpoint": "getOAuth2ServerWellKnown",
+      "field": "successResponseBody",
+      "reason": "The Lift example was the JWKS one (jwks_uris); the endpoint answers well_known_uris, each with provider and url, so the example now shows that",
+      "lift_digest": "cd097c467261187bf6daea64721f2dfd8aa44b892e7521c1f41be3f2eaf5c8b3",
+      "http4s_digest": "38045ef5ca2345b8f5c3a9f23cf95b8c407e1aacfa5f6de4a506f38c3274fda1"
+    },
+    {
       "version": "v4_0_0",
       "endpoint": "callsLimit",
       "field": "description",
@@ -3224,6 +3264,22 @@
       "http4s_digest": "fd8cf080eb4161518ab82177e082ad82f77bfe2c83895f754fceb5f5f6e1968a"
     },
     {
+      "version": "v4_0_0",
+      "endpoint": "deleteProductFee",
+      "field": "errorResponseBodies",
+      "reason": "Added ProductFeeNotFoundById: a fee of another bank or product is answered with 404, as if it did not exist.",
+      "lift_digest": "539a3f33f0d6ea0276b6e3f0171b796a54a6fa2ac67753776dc74c63f7599b3d",
+      "http4s_digest": "fd8cf080eb4161518ab82177e082ad82f77bfe2c83895f754fceb5f5f6e1968a"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "createSettlementAccount",
+      "field": "errorResponseBodies",
+      "reason": "Added AccountIdAlreadyExists: an existing settlement account is refused with 409 instead of adding the caller as a holder",
+      "lift_digest": "376be28c944f027869ae02ac30f6240516ede2a37f688cf88cb39c2773f7a499",
+      "http4s_digest": "39c90466b022b6773558b4b43bcf58f6ebd600f59e35679d56373a81ced1c6f0"
+    },
+    {
       "version": "v6_0_0",
       "endpoint": "getBank",
       "field": "description",
@@ -3278,6 +3334,142 @@
       "reason": "The example is createViewJsonV300WithAllActions: this endpoint is authorised by a Role, so it shows every action, including the four the custom view example leaves out",
       "lift_digest": "3160673a74ea993e6b3fa4687da440d0e08708261c9d41950d3977de84606a12",
       "http4s_digest": "adc0446783cab7bffe95f4719398b789c7ee7b19a42a9febc970551e318716ff"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "createAbacRule",
+      "field": "description",
+      "reason": "ABAC rules can now be written in CEL as well as Scala (rule_language). The description says how to choose the language, and that CEL rules work when allow_user_generated_scala_code is false.",
+      "lift_digest": "d4cbb5bcdff7457519b6c3120a0d50b6d0908897024897d46f82622af77ec66c",
+      "http4s_digest": "001a78827998df7785a48b71771dcf942d1f200afbe9af1a4098e3d1f4ac4cf4"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "createAbacRule",
+      "field": "exampleRequestBody",
+      "reason": "The example now shows a CEL rule, with rule_language, using the authenticatedUser variable the rule engine provides.",
+      "lift_digest": "7ca6456870bffdc0482c0705ac5b194822243e405fbb74599a3f8ee137836789",
+      "http4s_digest": "3b7308dbb60441ec413817077ff43d4ccd46350361c04650e55b94b9f9ca4f46"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "createAbacRule",
+      "field": "successResponseBody",
+      "reason": "The example response now includes rule_language and shows the CEL rule from the example request.",
+      "lift_digest": "450f96c00b418ff2c9c8e9d9411349c82e13dfbc56d21738b62452d9b81975fb",
+      "http4s_digest": "535cc6fcd6d7aa99ab38b6723169e84d3d6ad3cba90d4f719a2dd9d81670b1bc"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "createAbacRule",
+      "field": "errorResponseBodies",
+      "reason": "Adds InvalidAbacRuleLanguage for an unknown rule_language, and DynamicCodeExecutionDisabled, which a Scala rule gets when allow_user_generated_scala_code is false.",
+      "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
+      "http4s_digest": "a18be24451bc4acf527afeaae3f11348472d23eb10b306a302cef5c863d66825"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "updateAbacRule",
+      "field": "description",
+      "reason": "ABAC rules can now be written in CEL as well as Scala (rule_language). The description says how to choose the language, and that CEL rules work when allow_user_generated_scala_code is false. An update without rule_language keeps the rule's language.",
+      "lift_digest": "f9a8a948be657e68b73a5c52def6dba6c0b9570d1de93d54c30b8a4652df9aaf",
+      "http4s_digest": "f44ed940c045bd984f143b35b409fd3a7fc519ceff4070b458f53a6458929743"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "updateAbacRule",
+      "field": "exampleRequestBody",
+      "reason": "The example now shows a CEL rule, with rule_language, using the authenticatedUser variable the rule engine provides.",
+      "lift_digest": "40cb5e2eb365d9db06866b645a40e2df0252ef3d4073fc2172bd63ce047dc354",
+      "http4s_digest": "ef95f08e488a5b9aac51ece1feb501aa35bbe9d4d2ef37a0b5506323253a8568"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "updateAbacRule",
+      "field": "successResponseBody",
+      "reason": "The example response now includes rule_language and shows the CEL rule from the example request.",
+      "lift_digest": "d70762b8fc22c33289e54d0394e6a6a74a60bc3befbf2e17e2c36fc5fc989e31",
+      "http4s_digest": "a821e10155f7d72984cb1887226b053a2de440e3fb3c42efca05208d94b22816"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "updateAbacRule",
+      "field": "errorResponseBodies",
+      "reason": "Adds InvalidAbacRuleLanguage for an unknown rule_language, and DynamicCodeExecutionDisabled, which a Scala rule gets when allow_user_generated_scala_code is false.",
+      "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
+      "http4s_digest": "a18be24451bc4acf527afeaae3f11348472d23eb10b306a302cef5c863d66825"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "validateAbacRule",
+      "field": "description",
+      "reason": "ABAC rules can now be written in CEL as well as Scala (rule_language). The description says how to choose the language, and that CEL rules work when allow_user_generated_scala_code is false.",
+      "lift_digest": "214e3df2ef6e92a11dd45d0455d3e2b520df0d3f315420b30fe6363009fc54dd",
+      "http4s_digest": "3fd9173de0e810979209f65a21e929a9b1629e2c6c80af46129661d59c7756f9"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "validateAbacRule",
+      "field": "exampleRequestBody",
+      "reason": "The example now validates a CEL rule, with rule_language. The old example used names the rule engine does not provide.",
+      "lift_digest": "523e6d9fa24f2ae0acfdb55595bae1baafe97781e63f0f6f791d5150d704decb",
+      "http4s_digest": "faccb4ca54efa6ed1b097a4a86b4a83634ecf41ef718e2be55d8d7ba702dd575"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "validateAbacRule",
+      "field": "errorResponseBodies",
+      "reason": "Adds InvalidAbacRuleLanguage for an unknown rule_language, and DynamicCodeExecutionDisabled, which a Scala rule gets when allow_user_generated_scala_code is false. Also lists AbacRuleCodeEmpty, which the endpoint already returned.",
+      "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
+      "http4s_digest": "7f4eee9368ce69bac77289a79337906b8208ab63f94b52780e31ebb18784ffad"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getAbacRuleSchema",
+      "field": "description",
+      "reason": "The schema response gained a cel section describing CEL rules; the description says so.",
+      "lift_digest": "e614157461a2a79b4ac13ffba582f54f4ebae911067b846c1b13cc5a5ef3711d",
+      "http4s_digest": "cdc63bc511f3b385e89b763ddb649f4e960b21de91790a33e84d35ffbb8b2c89"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "createGroup",
+      "field": "description",
+      "reason": "The Group AllBanks Roles were retired (2026-11-29): the description says to hold the OneBank Role at the Group's bank, which is SYS for a system level Group.",
+      "lift_digest": "71e6eb4c387018e61a355c2142eee3da0e3d15798561d7cdadaeb91e62ee7d16",
+      "http4s_digest": "7812ee03753c1fa5543c36824805e4d839382d07be62dbf1753cda88550bf74a"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getGroup",
+      "field": "description",
+      "reason": "The Group AllBanks Roles were retired (2026-11-29): the description says to hold the OneBank Role at the Group's bank, which is SYS for a system level Group.",
+      "lift_digest": "95a616e84ed820afadc32599d9fb15cf94fa31f3afd8b11c026345d046555d67",
+      "http4s_digest": "21b98d69aac21d2168e11aa85fd6a209c9db6d2fc6c09bc4c26608c9aac1abb9"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getGroups",
+      "field": "description",
+      "reason": "The Group AllBanks Roles were retired (2026-11-29): the description says to hold the OneBank Role at the Group's bank, which is SYS for a system level Group. Without bank_id it lists the Groups of each bank where the caller holds CanGetGroupsAtOneBank.",
+      "lift_digest": "4e8c79d32dde96f397992c1ab99dd5eff8b5e5ae63e17a2e7bac2bf86154a0e1",
+      "http4s_digest": "fc1b0580fb14a68a397da05648ac4f18fe50733c14b466ef035fb249fccf77de"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "updateGroup",
+      "field": "description",
+      "reason": "The Group AllBanks Roles were retired (2026-11-29): the description says to hold the OneBank Role at the Group's bank, which is SYS for a system level Group.",
+      "lift_digest": "cd07697fa2fe73ddaef85bf55cc9774f62175fb7a5f833e47f0599a6b9ae2090",
+      "http4s_digest": "0b80d595e694f3f0a664f117d44cf55327a668240b75bf27b96b9d67247da650"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "deleteGroup",
+      "field": "description",
+      "reason": "The Group AllBanks Roles were retired (2026-11-29): the description says to hold the OneBank Role at the Group's bank, which is SYS for a system level Group.",
+      "lift_digest": "110331602e8594fb8b58fe774d8c12ca77a8c4fa292ee221c1f2da734a4431a2",
+      "http4s_digest": "d94a3e0fd83e2eb676866b717e6be61185dede38908b8b1bbeeaf13c879aebbe"
     }
   ]
 }

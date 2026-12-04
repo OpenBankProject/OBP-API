@@ -302,7 +302,7 @@ object MappedConsentProvider extends ConsentProvider with code.util.Helper.MdcLo
   }
   override def setJsonWebToken(consentId: String, jwt: String): Box[MappedConsent] = {
     MappedConsent.findByConsentId(consentId) match {
-      case Full(_) =>
+      case Full(consent) =>
         val payload = JwtUtil.getSignedPayloadAsJson(jwt).openOr(null)
         // Parse JWT payload to denormalise exp and consent items
         val consentJWTParsed: Option[ConsentJWT] = if (payload != null) {
@@ -313,7 +313,7 @@ object MappedConsentProvider extends ConsentProvider with code.util.Helper.MdcLo
             Some(parse(payload).extract[ConsentJWT])
           } catch {
             case e: Exception =>
-              logger.error(s"setJsonWebToken says: Failed to parse JWT payload for consent $consentId: ${e.getMessage}")
+              logger.error(s"setJsonWebToken says: Failed to parse JWT payload for consent with consent reference id ${consent.consentReferenceId}: ${e.getMessage}")
               None
           }
         } else None
@@ -333,7 +333,7 @@ object MappedConsentProvider extends ConsentProvider with code.util.Helper.MdcLo
             }
           } catch {
             case e: Exception =>
-              logger.error(s"setJsonWebToken says: Failed to populate consent_item for consent $consentId: ${e.getMessage}")
+              logger.error(s"setJsonWebToken says: Failed to populate consent_item for consent with consent reference id ${savedConsent.consentReferenceId}: ${e.getMessage}")
           }
         }
         result

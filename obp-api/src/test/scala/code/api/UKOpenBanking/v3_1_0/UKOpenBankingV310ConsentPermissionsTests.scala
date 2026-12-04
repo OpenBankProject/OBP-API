@@ -33,7 +33,7 @@ import org.json4s.jvalue2monadic
 import com.openbankproject.commons.model.ErrorMessage
 import org.scalatest.Tag
 
-// v3.1 lodges account-access consents through its own handler, so the permission-combination rules
+// v3.1 creates account-access consents through its own handler, so the permission-combination rules
 // have to be asserted here as well as on v4.0.1 -- the rule function being shared is not by itself
 // evidence that this endpoint calls it. The rules themselves, and why an unusable consent is worth
 // refusing outright, are covered in UKOpenBankingV401ConsentPermissionsTests.

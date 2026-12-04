@@ -56,6 +56,26 @@ object RoleRows {
         .query[(Long, Option[String], Option[String])].to[List])
       .map { case (id, role, bank) => RoleRow(table, id, role.getOrElse(""), bank.getOrElse("")) }
 
+  /** An Entitlement row, with the user it belongs to: the unique index is over (bank id, user id, role name). */
+  case class EntitlementRow(id: Long, userId: String, roleName: String, bankId: String)
+
+  def entitlements(): List[EntitlementRow] =
+    DoobieUtil.runQuery(
+      sql"SELECT id, muserid, mrolename, mbankid FROM mappedentitlement ORDER BY id ASC"
+        .query[(Long, Option[String], Option[String], Option[String])].to[List])
+      .map { case (id, user, role, bank) => EntitlementRow(id, user.getOrElse(""), role.getOrElse(""), bank.getOrElse("")) }
+
+  def saveEntitlement(row: EntitlementRow, roleName: String, bankId: String): Unit = {
+    DoobieUtil.runUpdate(
+      sql"UPDATE mappedentitlement SET mrolename = $roleName, mbankid = $bankId WHERE id = ${row.id}".update.run)
+    ()
+  }
+
+  def deleteEntitlement(row: EntitlementRow): Unit = {
+    DoobieUtil.runUpdate(sql"DELETE FROM mappedentitlement WHERE id = ${row.id}".update.run)
+    ()
+  }
+
   def save(row: RoleRow, roleName: String, bankId: String): Unit = {
     DoobieUtil.runUpdate(
       (Fragment.const(s"UPDATE ${row.table} SET") ++ fr"mrolename = $roleName, mbankid = $bankId" ++

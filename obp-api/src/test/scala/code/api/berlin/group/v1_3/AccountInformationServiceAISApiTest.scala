@@ -555,7 +555,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       responsePost.code should equal(201)
       val consentId = responsePost.body.extract[PostConsentResponseJson].consentId
 
-      Then("Nothing can be resolved at creation: the consent is lodged with an empty view list")
+      Then("Nothing can be resolved at creation: the consent is created with an empty view list")
       consentViewsOf(consentId) should be (Nil)
 
       When("The PSU answers the SCA challenge")
@@ -946,7 +946,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
   }
 
   Feature(s"BG v1.3 - $createConsent consent ownership") {
-    Scenario("A consent lodged on a client-credentials session is left unowned, not bound to the consumer's own pseudo-user", BerlinGroupV1_3, createConsent) {
+    Scenario("A consent created on a client-credentials session is left unowned, not bound to the consumer's own pseudo-user", BerlinGroupV1_3, createConsent) {
       val requestPost = (V1_3_BG / "consents").POST <@ (clientCredentialsSession)
       val response: APIResponse = makePostRequest(requestPost, write(bgConsentPostBody()))
 
@@ -962,7 +962,25 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       createdConsent.status should be (ConsentStatus.received.toString)
     }
 
-    Scenario("A consent lodged on a genuine PSU session is still owned by that PSU", BerlinGroupV1_3, createConsent) {
+    Scenario("A consent created by a client whose Consumer key is not its client id is left unowned too", BerlinGroupV1_3, createConsent) {
+      val requestPost = (V1_3_BG / "consents").POST <@ (azpOnlyClientCredentialsSession)
+      val response: APIResponse = makePostRequest(requestPost, write(bgConsentPostBody()))
+
+      Then("We should get a 201")
+      response.code should equal(201)
+      val consentId = response.body.extract[PostConsentResponseJson].consentId
+
+      Then("The client's own user, named after the client id kept in azp, must not become the owner")
+      val createdConsent = Consents.consentProvider.vend.getConsentByConsentId(consentId).openOrThrowException("test consent lookup failed")
+      Option(createdConsent.userId).forall(_.isBlank) should be (true)
+      createdConsent.consumerId should be (azpOnlyConsumer.consumerId)
+
+      Then("So the PSU can read it before authorising it")
+      val read = makeGetRequest((baseRequest / "obp" / "v5.1.0" / "user" / "current" / "consents" / consentId).GET <@ (user1))
+      read.code should equal(200)
+    }
+
+    Scenario("A consent created on a genuine PSU session is still owned by that PSU", BerlinGroupV1_3, createConsent) {
       val requestPost = (V1_3_BG / "consents").POST <@ (user1)
       val response: APIResponse = makePostRequest(requestPost, write(bgConsentPostBody()))
 

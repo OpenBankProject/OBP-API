@@ -32,7 +32,7 @@ import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON.accountAttributeJson
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.{CanCreateAccountAttributeAtOneBank, CanCreateUserCustomerLink, CanGetAccountsMinimalForCustomerAtAnyBank, canGetCustomersMinimalAtAllBanks}
-import code.api.util.ErrorMessages.{BankAccountNotFoundByAccountRouting, UserHasMissingRoles, AuthenticatedUserIsRequired}
+import code.api.util.ErrorMessages.{BankAccountNotFoundByAccountRouting, UserHasMissingRoles, AuthenticatedUserIsRequired, InvalidAccountRoutingAddressRegex}
 import code.api.util.{APIUtil, ApiRole}
 import code.api.v2_0_0.BasicAccountJSON
 import code.api.v3_1_0.{CreateAccountResponseJsonV310, CustomerJsonV310, PostCustomerNumberJsonV310, PostPutProductJsonV310, ProductJsonV310}
@@ -460,6 +460,26 @@ class AccountTest extends V400ServerSetup {
       Then("We should get a 200 with that account")
       responseOwner.code should equal(200)
       responseOwner.body.extract[ModeratedAccountsJSON400].accounts.map(_.id) should be(List(createdAccount.account_id))
+    }
+
+    scenario("An invalid, too long or too slow pattern gets 400", ApiEndpoint6, VersionOfApi) {
+      Given("user1 has an account with a routing address")
+      val uniquePrefix = "SLOWREGEX" + APIUtil.generateUUID().replace("-", "").take(12).toUpperCase
+      val createdAccountJson = SwaggerDefinitionsJSON.createAccountRequestJsonV310
+        .copy(user_id = resourceUser1.userId, balance = AmountOfMoneyJsonV121("EUR", "0"),
+          account_routings = List(AccountRoutingJsonV121("AccountNumber", uniquePrefix + "-EUR")))
+      createAccountViaEndpoint(testBankId.value, createdAccountJson, user1)
+      val request = (v4_0_0_Request / "management" / "accounts" / "account-routing-regex-query").POST <@ (user1)
+      def query(address: String) = makePostRequest(request, write(getAccountByRoutingJson.copy(
+        bank_id = None, account_routing = AccountRoutingJsonV121("AccountNumber", address))))
+
+      List("123456789-[A-Z", "A" * 101, ".*" * 20 + "!").foreach { address =>
+        When(s"user1 queries with a pattern of ${address.length} characters")
+        val response = query(address)
+        Then("We should get a 400")
+        response.code should equal(400)
+        response.body.extract[ErrorMessage].message should include(InvalidAccountRoutingAddressRegex)
+      }
     }
   }
 
