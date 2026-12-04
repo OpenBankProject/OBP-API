@@ -28,6 +28,7 @@ TESOBE (http://www.tesobe.com/)
 package code.api.berlin.group.v1_3
 
 import code.api.util.APIUtil.HTTPParam
+import code.api.util.APIUtil.OAuth._
 import code.api.util.{BerlinGroupCheck, CallContext}
 import code.metrics.MappedMetric
 import net.liftweb.common.{Box, Empty, Failure, Full}
@@ -158,6 +159,72 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
     scenario("a fresh X-Request-ID is accepted on a GET", BerlinGroupV13HeaderChecks) {
       val result = validate(AccountsUrl, "GET", Map(RequestIdHeader -> UUID.randomUUID().toString))
       result shouldBe Empty
+    }
+  }
+
+  feature("the AIS reads that 1.3.12 gives a mandatory Consent-ID header require it") {
+
+    val consentIdReads = List(
+      "/berlin-group/v1.3/accounts",
+      "/berlin-group/v1.3/accounts/ACCOUNT_1",
+      "/berlin-group/v1.3/accounts/ACCOUNT_1/balances",
+      "/berlin-group/v1.3/accounts/ACCOUNT_1/transactions",
+      "/berlin-group/v1.3/accounts/ACCOUNT_1/transactions/TRANSACTION_1",
+      "/berlin-group/v1.3/card-accounts",
+      "/berlin-group/v1.3/card-accounts/ACCOUNT_1",
+      "/berlin-group/v1.3/card-accounts/ACCOUNT_1/balances",
+      "/berlin-group/v1.3/card-accounts/ACCOUNT_1/transactions"
+    )
+
+    scenario("each of them without Consent-ID is refused as a missing mandatory header", BerlinGroupV13HeaderChecks) {
+      setPropsValues("berlin_group_require_consent_id_for_ais" -> "true")
+      (consentIdReads ++ consentIdReads.map(_ + "?withBalance=true")).foreach { url =>
+        validate(url, "GET", Map(RequestIdHeader -> UUID.randomUUID().toString)) match {
+          case Failure(message, _, _) =>
+            withClue(s"GET $url: ") {
+              message should include("OBP-20251")
+              message should include("Consent-ID")
+            }
+          case other => fail(s"GET $url without Consent-ID was accepted: $other")
+        }
+      }
+    }
+
+    scenario("each of them with Consent-ID passes the header checks", BerlinGroupV13HeaderChecks) {
+      setPropsValues("berlin_group_require_consent_id_for_ais" -> "true")
+      consentIdReads.foreach { url =>
+        withClue(s"GET $url: ") {
+          validate(url, "GET", Map(RequestIdHeader -> UUID.randomUUID().toString, "Consent-ID" -> UUID.randomUUID().toString)) shouldBe Empty
+        }
+      }
+    }
+
+    scenario("other Berlin Group endpoints do not need it", BerlinGroupV13HeaderChecks) {
+      setPropsValues("berlin_group_require_consent_id_for_ais" -> "true")
+      List(
+        "GET" -> "/berlin-group/v1.3/consents/CONSENT_1/status",
+        "GET" -> "/berlin-group/v1.3/payments/sepa-credit-transfers/PAYMENT_1/status",
+        "POST" -> "/berlin-group/v1.3/funds-confirmations",
+        "GET" -> "/berlin-group/v1.3/accounts/ACCOUNT_1/transactions/TRANSACTION_1/extra"
+      ).foreach { case (verb, url) =>
+        withClue(s"$verb $url: ") {
+          validate(url, verb, Map(RequestIdHeader -> UUID.randomUUID().toString)) shouldBe Empty
+        }
+      }
+    }
+
+    scenario("an instance that turns the rule off accepts them without Consent-ID", BerlinGroupV13HeaderChecks) {
+      setPropsValues("berlin_group_require_consent_id_for_ais" -> "false")
+      validate(AccountsUrl, "GET", Map(RequestIdHeader -> UUID.randomUUID().toString)) shouldBe Empty
+    }
+
+    scenario("GET /accounts without Consent-ID answers 400 FORMAT_ERROR naming the header", BerlinGroupV13HeaderChecks) {
+      setPropsValues("berlin_group_require_consent_id_for_ais" -> "true")
+      val response = makeGetRequest((V1_3_BG / "accounts").GET <@ (user1), List(RequestIdHeader -> UUID.randomUUID().toString))
+      response.code should equal(400)
+      val message = response.body.extract[JSONFactory_BERLIN_GROUP_1_3.ErrorMessagesBG].tppMessages.head
+      message.code should equal("FORMAT_ERROR")
+      message.text should include("Consent-ID")
     }
   }
 }
