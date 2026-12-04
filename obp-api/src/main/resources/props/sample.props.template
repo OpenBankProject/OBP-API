@@ -1768,6 +1768,11 @@ default_auth_context_update_request_key=CUSTOMER_NUMBER
 #berlin_group_mandatory_headers = Content-Type,Date,Digest,PSU-Device-ID,PSU-Device-Name,PSU-IP-Address,Signature,TPP-Signature-Certificate,X-Request-ID
 #berlin_group_mandatory_header_consent = TPP-Redirect-URI
 
+# Require the Consent-ID header on the AIS reads that the standard gives it as mandatory (account and
+# card-account lists, details, balances and transactions). Without it they answer 400 FORMAT_ERROR.
+# Turn it off only for clients that read accounts with a PSU's own token and no consent.
+#berlin_group_require_consent_id_for_ais = true
+
 # Require the TPP signature to cover TPP-Redirect-URI and TPP-Nok-Redirect-URI whenever they are sent.
 # When true, the Signature header's headers list must include each of them that the request carries.
 #berlin_group_require_signed_tpp_redirect_uri = false
