@@ -90,6 +90,32 @@ object BerlinGroupCheck extends MdcLoggable {
     }
   }
 
+  // Default true: PSU-IP-Address is a mandatory header of these requests in the standard. An instance
+  // whose clients do not send it yet can turn it off.
+  private def requirePsuIpAddress: Boolean =
+    APIUtil.getPropsAsBoolValue("berlin_group_require_psu_ip_address", defaultValue = true)
+
+  private val PaymentServices = Set("payments", "bulk-payments", "periodic-payments")
+
+  /**
+   * Whether the request is one that NextGenPSD2 1.3.12 declares with a mandatory PSU-IP-Address header
+   * (PSU-IP-Address_mandatory; IG 5.3.1, 6.3.1.1 and 8.1): a payment initiation, consent creation or signing
+   * basket creation.
+   */
+  def requiresPsuIpAddressHeader(verb: String, url: String): Boolean = {
+    val prefix = s"/${ConstantsBG.berlinGroupVersion1.urlPrefix}/${ConstantsBG.berlinGroupVersion1.apiShortVersion}/"
+    val path = url.takeWhile(_ != '?').stripSuffix("/")
+    val start = path.indexOf(prefix)
+    verb.equalsIgnoreCase("POST") && start >= 0 && {
+      path.substring(start + prefix.length).split("/").toList match {
+        case "consents" :: Nil => true
+        case "signing-baskets" :: Nil => true
+        case service :: _ :: Nil => PaymentServices.contains(service)
+        case _ => false
+      }
+    }
+  }
+
   def hasUnwantedConsentIdHeaderForBGEndpoint(path: String, reqHeaders: List[HTTPParam]): Boolean = {
     val hasConsentIdId = RequestHeadersUtil.find(reqHeaders, RequestHeader.`Consent-ID`).flatMap(_.values.headOption).isDefined
 
@@ -141,6 +167,11 @@ object BerlinGroupCheck extends MdcLoggable {
       val consentIdMissing = requireConsentIdForAis && requiresConsentIdHeader(verb, url) &&
         RequestHeadersUtil.find(reqHeaders, RequestHeader.`Consent-ID`).flatMap(_.values.headOption).forall(_.trim.isEmpty)
       if (consentIdMissing) List(RequestHeader.`Consent-ID`) else Nil
+    } ++ {
+      val psuIpAddressMissing = requirePsuIpAddress && requiresPsuIpAddressHeader(verb, url) &&
+        RequestHeadersUtil.find(reqHeaders, RequestHeader.`PSU-IP-Address`).flatMap(_.values.headOption).forall(_.trim.isEmpty) &&
+        !berlinGroupMandatoryHeaders.contains(RequestHeader.`PSU-IP-Address`.toLowerCase) // otherwise it is reported already
+      if (psuIpAddressMissing) List(RequestHeader.`PSU-IP-Address`) else Nil
     } ++ {
       // A signed request carries the Digest it signs (IG 1.3.12, 12.1): a Signature without one is
       // malformed, not an unsigned request.

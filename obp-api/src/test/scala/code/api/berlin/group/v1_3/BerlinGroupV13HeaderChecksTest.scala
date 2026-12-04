@@ -228,4 +228,74 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
       message.text should include(ConsentIdHeader)
     }
   }
+
+  feature("the creating requests that 1.3.12 gives a mandatory PSU-IP-Address header require it") {
+
+    val PsuIpAddressHeader = "PSU-IP-Address"
+    val creatingRequests = List(
+      "/berlin-group/v1.3/consents",
+      "/berlin-group/v1.3/payments/sepa-credit-transfers",
+      "/berlin-group/v1.3/periodic-payments/sepa-credit-transfers",
+      "/berlin-group/v1.3/bulk-payments/sepa-credit-transfers",
+      "/berlin-group/v1.3/signing-baskets"
+    )
+    // This suite also requires TPP-Redirect-URI on consent creation; send it, so only PSU-IP-Address is at stake.
+    def otherHeaders = Map(RequestIdHeader -> UUID.randomUUID().toString, "TPP-Redirect-URI" -> "https://tpp.example.com/ok")
+
+    scenario("each of them without PSU-IP-Address is refused as a missing mandatory header", BerlinGroupV13HeaderChecks) {
+      setPropsValues("berlin_group_require_psu_ip_address" -> "true")
+      (creatingRequests ++ creatingRequests.map(_ + "?x=1")).foreach { url =>
+        validate(url, "POST", otherHeaders) match {
+          case Failure(message, _, _) =>
+            withClue(s"POST $url: ") {
+              message should include("OBP-20251")
+              message should include(PsuIpAddressHeader)
+            }
+          case other => fail(s"POST $url without PSU-IP-Address was accepted: $other")
+        }
+      }
+    }
+
+    scenario("each of them with PSU-IP-Address passes the header checks", BerlinGroupV13HeaderChecks) {
+      setPropsValues("berlin_group_require_psu_ip_address" -> "true")
+      creatingRequests.foreach { url =>
+        withClue(s"POST $url: ") {
+          validate(url, "POST", otherHeaders + (PsuIpAddressHeader -> "10.1.1.1")) shouldBe Empty
+        }
+      }
+    }
+
+    scenario("other requests do not need it", BerlinGroupV13HeaderChecks) {
+      setPropsValues("berlin_group_require_psu_ip_address" -> "true")
+      List(
+        "GET" -> "/berlin-group/v1.3/consents/CONSENT_1/status",
+        "POST" -> "/berlin-group/v1.3/consents/CONSENT_1/authorisations",
+        "POST" -> "/berlin-group/v1.3/payments/sepa-credit-transfers/PAYMENT_1/authorisations",
+        "POST" -> "/berlin-group/v1.3/signing-baskets/BASKET_1/authorisations",
+        "POST" -> "/berlin-group/v1.3/funds-confirmations"
+      ).foreach { case (verb, url) =>
+        withClue(s"$verb $url: ") {
+          validate(url, verb, otherHeaders) shouldBe Empty
+        }
+      }
+    }
+
+    scenario("an instance that turns the rule off accepts them without PSU-IP-Address", BerlinGroupV13HeaderChecks) {
+      setPropsValues("berlin_group_require_psu_ip_address" -> "false")
+      creatingRequests.foreach { url =>
+        withClue(s"POST $url: ") {
+          validate(url, "POST", otherHeaders) shouldBe Empty
+        }
+      }
+    }
+
+    scenario("POST /consents without PSU-IP-Address answers 400 FORMAT_ERROR naming the header", BerlinGroupV13HeaderChecks) {
+      setPropsValues("berlin_group_require_psu_ip_address" -> "true")
+      val response = makePostRequest((V1_3_BG / "consents").POST <@ (user1), "{}", otherHeaders.toList)
+      response.code should equal(400)
+      val message = response.body.extract[JSONFactory_BERLIN_GROUP_1_3.ErrorMessagesBG].tppMessages.head
+      message.code should equal("FORMAT_ERROR")
+      message.text should include(PsuIpAddressHeader)
+    }
+  }
 }
