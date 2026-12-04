@@ -88,7 +88,8 @@ object BerlinGroupCheck extends MdcLoggable {
     val maybeRequestId: Option[String] = RequestHeadersUtil.find(reqHeaders, RequestHeader.`X-Request-ID`).flatMap(_.values.headOption)
 
     val missingHeaders: List[String] = {
-      if (url.contains(ConstantsBG.berlinGroupVersion1.urlPrefix) && url.endsWith("/consents"))
+      // The path decides, not the raw url: "/consents?x=1" is still the consent-creation endpoint.
+      if (url.contains(ConstantsBG.berlinGroupVersion1.urlPrefix) && url.takeWhile(_ != '?').stripSuffix("/").endsWith("/consents"))
         (berlinGroupMandatoryHeaders ++ berlinGroupMandatoryHeaderConsent).filterNot(RequestHeadersUtil.exists(reqHeaders, _))
       else
         berlinGroupMandatoryHeaders.filterNot(RequestHeadersUtil.exists(reqHeaders, _))
