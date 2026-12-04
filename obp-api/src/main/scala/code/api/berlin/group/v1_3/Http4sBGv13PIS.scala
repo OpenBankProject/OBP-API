@@ -387,6 +387,11 @@ object Http4sBGv13PIS extends MdcLoggable {
       _ <- Helper.booleanToFuture(s"${InvalidISOCurrencyCode} Current input is: '${sepaCreditTransfersBerlinGroupV13.instructedAmount.currency}'", cc = callContext) {
         isValidCurrencyISOCode(sepaCreditTransfersBerlinGroupV13.instructedAmount.currency)
       }
+      // Only the SEPA credit transfer is implemented. A product the enum knows but this endpoint does not
+      // is a client error, not an unmatched case.
+      _ <- Helper.booleanToFuture(checkPaymentProductError(paymentProduct), 404, callContext) {
+        transactionRequestType == TransactionRequestTypes.SEPA_CREDIT_TRANSFERS
+      }
       _ <- NewStyle.function.isEnabledTransactionRequests(callContext)
       (createdTransactionRequest, _) <- transactionRequestType match {
         case TransactionRequestTypes.SEPA_CREDIT_TRANSFERS =>
