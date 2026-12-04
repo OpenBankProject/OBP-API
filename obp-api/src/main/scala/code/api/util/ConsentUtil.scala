@@ -893,26 +893,25 @@ object Consent extends MdcLoggable {
                     // Spend one access. The counter was read at the top of this call, so another request may
                     // have spent in between: the write only succeeds if the counter is still what was read,
                     // and otherwise the allowance is worked out again from the fresh value.
-                    @scala.annotation.tailrec
-                    def spendAccess(observed: code.consent.ConsentTrait, attempt: Int): Boolean = {
-                      val (allowed, counterState) = checkFrequencyPerDay(observed)
-                      allowed && (Consents.consentProvider.vend.compareAndSetBerlinGroupUsesSoFarToday(
-                        consentId, observed.usesSoFarTodayCounter, counterState + 1) match {
-                        case Full(true) => true
-                        case _ if attempt < 5 =>
-                          Consents.consentProvider.vend.getConsentByConsentId(consentId) match {
-                            case Full(fresh) => spendAccess(fresh, attempt + 1)
-                            case _ => false
-                          }
-                        case _ => false
-                      })
-                    }
-                    val spent = !(isTheServingPass && BerlinGroupCheck.isTppRequestsWithoutPsuInvolvement(callContext.requestHeaders)) ||
-                      spendAccess(storedConsent, 0)
-                    if (spent) applyConsentRules(consent, updatedCallContext)
-                    else {
-                      val errorMessage = ErrorMessages.TooManyRequests + s" ${RequestHeader.`Consent-ID`}: $consentId"
-                      Future(fullBoxOrException(Empty ~> APIFailureNewStyle(errorMessage, 429, Some(callContext.toLight))), Some(callContext))
+                    val spendsAccess = isTheServingPass && BerlinGroupCheck.isTppRequestsWithoutPsuInvolvement(callContext.requestHeaders)
+                    val outcome =
+                      if (!spendsAccess) ConsentAccessCounter.Spent
+                      else ConsentAccessCounter.spend[code.consent.ConsentTrait](
+                        storedConsent,
+                        c => checkFrequencyPerDay(c),
+                        _.usesSoFarTodayCounter,
+                        (expected, newValue) => Consents.consentProvider.vend.compareAndSetBerlinGroupUsesSoFarToday(consentId, expected, newValue),
+                        () => Consents.consentProvider.vend.getConsentByConsentId(consentId))
+                    outcome match {
+                      case ConsentAccessCounter.Spent =>
+                        applyConsentRules(consent, updatedCallContext)
+                      case ConsentAccessCounter.AllowanceUsedUp =>
+                        val errorMessage = ErrorMessages.TooManyRequests + s" ${RequestHeader.`Consent-ID`}: $consentId"
+                        Future(fullBoxOrException(Empty ~> APIFailureNewStyle(errorMessage, 429, Some(callContext.toLight))), Some(callContext))
+                      case ConsentAccessCounter.NotRecorded =>
+                        // Not the TPP's doing: the allowance may well have room, the server just could not record the access.
+                        val errorMessage = ErrorMessages.ConsentAccessNotRecorded + s" ${RequestHeader.`Consent-ID`}: $consentId"
+                        Future(fullBoxOrException(Empty ~> APIFailureNewStyle(errorMessage, 503, Some(callContext.toLight))), Some(callContext))
                     }
                   case failure@Failure(_, _, _) => // Handled errors
                     Future(failure, Some(updatedCallContext))
