@@ -46,7 +46,7 @@ import code.api.util.ErrorMessages._
 import code.api.util.{ApiTag, Consent, NewStyle}
 import code.api.util.newstyle.ViewNewStyle
 import code.api.util.http4s.Http4sRequestAttributes.{EndpointHelpers, RequestOps}
-import code.consent.{ConsentStatus, Consents}
+import code.consent.{ConsentStatus, ConsentTrait, Consents}
 import code.context.{ConsentAuthContextProvider, UserAuthContextProvider}
 import code.model
 import code.model._
@@ -559,6 +559,22 @@ object Http4sBGv13AIS extends MdcLoggable {
         }
     }
 
+  /** Statuses a consent never leaves: no authorisation, old or new, may bring it back to `valid`. */
+  private val finishedConsentStatuses: Set[String] = List(
+    ConsentStatus.rejected, ConsentStatus.REJECTED, ConsentStatus.terminatedByTpp, ConsentStatus.revokedByPsu,
+    ConsentStatus.REVOKED, ConsentStatus.expired, ConsentStatus.EXPIRED
+  ).map(_.toString.toLowerCase).toSet
+
+  /**
+   * A consent the TPP terminated, the PSU rejected or revoked, or that expired, is finished and must not be
+   * brought back to `valid` by a fresh authorisation. A consent that is still received or already valid can
+   * be authorised again (a further PSU, or a re-authorisation).
+   */
+  private def assertConsentNotFinished(consent: ConsentTrait, callContext: Option[CallContext]): Future[Unit] =
+    booleanToFuture(
+      failMsg = s"$ConsentNotAwaitingAuthorisation Current status is ${consent.status}. ",
+      failCode = 409, cc = callContext)(!finishedConsentStatuses.contains(consent.status.toLowerCase)).map(_ => ())
+
   // ── POST /consents/CONSENTID/authorisations (3 body-guard variants) ─────
   lazy val startConsentAuthorisationAll: Http4sRoute = Http4sRoute {
     case req @ POST -> `bgV13Prefix` / "consents" / consentId / "authorisations" =>
@@ -582,6 +598,7 @@ object Http4sBGv13AIS extends MdcLoggable {
               case Some(reason) => booleanToFuture(failMsg = reason, failCode = 403, cc = callContext)(false)
               case None => Future.successful(true)
             }
+            _ <- assertConsentNotFinished(consent, callContext)
             headerPsuUserId <- resolvePsuIdHeader(cc, callContext)
             // Whose challenge this is, which is also where the OTP gets sent. Not the session's
             // principal: in Berlin Group the caller is the TPP. See Consent.resolveBerlinGroupPsu.
@@ -666,6 +683,7 @@ object Http4sBGv13AIS extends MdcLoggable {
               case Some(reason) => booleanToFuture(failMsg = reason, failCode = 403, cc = callContext)(false)
               case None => Future.successful(true)
             }
+            _ <- assertConsentNotFinished(storedConsent, callContext)
             failMsg = s"$InvalidJsonFormat The Json body should be the $TransactionAuthorisation "
             updateJson <- NewStyle.function.tryons(failMsg, 400, callContext) {
               parsedJson.extract[TransactionAuthorisation]
