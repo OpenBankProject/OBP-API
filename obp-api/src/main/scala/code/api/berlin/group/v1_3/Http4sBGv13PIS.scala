@@ -151,10 +151,16 @@ object Http4sBGv13PIS extends MdcLoggable {
    *    consent, the PSU it was created for; a caller presents the same two. Any overlap is enough, so
    *    a payment initiated on a client-credentials token can still be authorised under the PSU's token
    *    and the other way round. A payment carrying neither identity belongs to nobody.
+   *
+   * A payment that does not exist and one the caller may not address get the same answer, 404
+   * RESOURCE_UNKNOWN, so these routes do not tell a caller which payment ids exist.
    */
-  def getOwnPaymentImpl(paymentId: String, callContext: Option[CallContext]): OBPReturnType[TransactionRequest] =
+  def getOwnPaymentImpl(paymentId: String, callContext: Option[CallContext]): OBPReturnType[TransactionRequest] = {
+    val unknownPayment = s"$InvalidTransactionRequestId Payment id: $paymentId."
     for {
-      (transactionRequest, callContext) <- NewStyle.function.getTransactionRequestImpl(TransactionRequestId(paymentId), callContext)
+      (transactionRequest, callContext) <- Future(
+        code.bankconnectors.Connector.connector.vend.getTransactionRequestImpl(TransactionRequestId(paymentId), callContext)
+      ).map(code.api.util.APIUtil.unboxFullOrFail(_, callContext, unknownPayment, 404))
       initiation = initiationOf(transactionRequest)
       initiators = Set(transactionRequest.user_id, transactionRequest.on_behalf_of_user_id).flatten.filter(_.nonEmpty)
       callers = callContext.toSet[CallContext].flatMap(cc => cc.user.toOption.map(_.userId) ++ Consent.actingPsu(cc).map(_.userId))
@@ -169,10 +175,11 @@ object Http4sBGv13PIS extends MdcLoggable {
         case Some(psu) if asPsuAtTheAspsp => holdsPaymentInitiationView(psu, transactionRequest, callContext)
         case _ => Future.successful(false)
       }
-      _ <- Helper.booleanToFuture(s"$PaymentNotInitiatedByCaller Payment id: $paymentId.", 403, callContext) {
+      _ <- Helper.booleanToFuture(unknownPayment, 404, callContext) {
         asInitiatingTpp || payerAtTheAspsp
       }
     } yield (transactionRequest, callContext)
+  }
 
   /**
    * Who initiated a payment, and whether a PSU still has to authorise it at the ASPSP.
