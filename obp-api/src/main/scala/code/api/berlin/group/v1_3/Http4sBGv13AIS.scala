@@ -559,6 +559,12 @@ object Http4sBGv13AIS extends MdcLoggable {
         }
     }
 
+  /** Most authorisations a consent may have started on it; each one sends the PSU a code out of band. */
+  private val MaxAuthorisationsPerConsent = 10
+
+  /** An authorisation that has been answered either way no longer counts towards the cap. */
+  private val finishedScaStatuses = Set(StrongCustomerAuthenticationStatus.finalised, StrongCustomerAuthenticationStatus.failed)
+
   /** Statuses a consent never leaves: no authorisation, old or new, may bring it back to `valid`. */
   private val finishedConsentStatuses: Set[String] = List(
     ConsentStatus.rejected, ConsentStatus.REJECTED, ConsentStatus.terminatedByTpp, ConsentStatus.revokedByPsu,
@@ -599,6 +605,9 @@ object Http4sBGv13AIS extends MdcLoggable {
               case None => Future.successful(true)
             }
             _ <- assertConsentNotFinished(consent, callContext)
+            (openChallenges, callContext) <- NewStyle.function.getChallengesByConsentId(consentId, callContext)
+            _ <- booleanToFuture(failMsg = TooManyOpenAuthorisations, failCode = 409, cc = callContext)(
+              openChallenges.count(c => !c.scaStatus.exists(finishedScaStatuses.contains)) < MaxAuthorisationsPerConsent)
             headerPsuUserId <- resolvePsuIdHeader(cc, callContext)
             // Whose challenge this is, which is also where the OTP gets sent. Not the session's
             // principal: in Berlin Group the caller is the TPP. See Consent.resolveBerlinGroupPsu.

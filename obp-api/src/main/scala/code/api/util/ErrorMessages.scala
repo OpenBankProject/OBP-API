@@ -1029,6 +1029,7 @@ object ErrorMessages {
   val ConsentJwtUnreadable = "OBP-35064: The stored consent cannot be read, so what it covers cannot be established. "
   val ConsentAccountAccessDoesNotFit = "OBP-35063: The chosen account access does not fit the consent. Fill only the lists the consent has, name every account by IBAN, name at least one, and choose accounts at one bank. "
   val ConsentNotAwaitingAuthorisation = "OBP-35065: The consent is finished (terminated, rejected, revoked or expired), so it cannot be authorised or given a new authorisation. "
+  val TooManyOpenAuthorisations = "OBP-35066: Too many authorisations have already been started on this resource. Answer one of them. "
   val InvalidPlatformAppDeclaration = "OBP-35048: Invalid Platform App declaration. Send at most 100 required_scopes, each with a known role_name, a bank_id that suits the Role (empty for a system Role), and needed_for between 1 and 1000 characters; version is at most 100 characters."
 
   //Authorisations
