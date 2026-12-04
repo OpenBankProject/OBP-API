@@ -346,7 +346,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
      
       val requestPost = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / "PAYMENT_ID" / "authorisations").POST <@ (user1)
       val response: APIResponse = makePostRequest(requestPost, """{"scaAuthenticationData":"123"}""".stripMargin)
-      Then("We should get a 404 RESOURCE_UNKNOWN")
+      Then(Expect404ResourceUnknown)
       expectUnknownPayment(response, "PAYMENT_ID")
     }
     scenario(s"Successful Case ", BerlinGroupV1_3, PIS, startPaymentAuthorisationTransactionAuthorisation) {
@@ -505,7 +505,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       val requestDelete = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / "INVALID_PAYMENT_ID").DELETE <@ (user1)
       val responseDelete: APIResponse = makeDeleteRequest(requestDelete)
       
-      Then("We should get a 404 RESOURCE_UNKNOWN")
+      Then(Expect404ResourceUnknown)
       expectUnknownPayment(responseDelete, "INVALID_PAYMENT_ID")
     }
     
@@ -516,7 +516,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       val requestDelete = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / nonExistentPaymentId).DELETE <@ (user1)
       val responseDelete: APIResponse = makeDeleteRequest(requestDelete)
       
-      Then("We should get a 404 RESOURCE_UNKNOWN")
+      Then(Expect404ResourceUnknown)
       expectUnknownPayment(responseDelete, nonExistentPaymentId)
     }
     
@@ -761,7 +761,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
         "cancellation-authorisations" /
         cancellationId).POST <@ (user1)
       val response: APIResponse = makeGetRequest(requestGet)
-      Then("We should get a 404 RESOURCE_UNKNOWN")
+      Then(Expect404ResourceUnknown)
       expectUnknownPayment(response, "PAYMENT_ID")
     }
   }
@@ -774,7 +774,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
         "NON_EXISTING_PAYMENT_ID" /
         "authorisations").POST <@ (user1)
       val response: APIResponse = makeGetRequest(requestGet)
-      Then("We should get a 404 RESOURCE_UNKNOWN")
+      Then(Expect404ResourceUnknown)
       expectUnknownPayment(response, "NON_EXISTING_PAYMENT_ID")
     }
   }
@@ -950,6 +950,8 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
     message.code should equal("RESOURCE_UNKNOWN")
     message.text should equal(s"$InvalidTransactionRequestId Payment id: $paymentId.")
   }
+
+  private val Expect404ResourceUnknown = "We should get a 404 RESOURCE_UNKNOWN"
 
   private def paymentUrl(paymentId: String) =
     V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / paymentId

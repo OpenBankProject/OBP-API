@@ -73,21 +73,23 @@ object BerlinGroupCheck extends MdcLoggable {
    * Consent-ID header (consentId_HEADER_mandatory): the account and card-account lists, one account,
    * its balances, its transactions and, for accounts, one transaction.
    */
+  private val AccountsSegment = "accounts"
+  private val CardAccountsSegment = "card-accounts"
+
   def requiresConsentIdHeader(verb: String, url: String): Boolean = {
     val prefix = s"/${ConstantsBG.berlinGroupVersion1.urlPrefix}/${ConstantsBG.berlinGroupVersion1.apiShortVersion}/"
     val path = url.takeWhile(_ != '?').stripSuffix("/")
     val start = path.indexOf(prefix)
     verb.equalsIgnoreCase("GET") && start >= 0 && {
       path.substring(start + prefix.length).split("/").toList match {
-        case "accounts" :: Nil => true
-        case "accounts" :: _ :: Nil => true
-        case "accounts" :: _ :: "balances" :: Nil => true
-        case "accounts" :: _ :: "transactions" :: Nil => true
-        case "accounts" :: _ :: "transactions" :: _ :: Nil => true
-        case "card-accounts" :: Nil => true
-        case "card-accounts" :: _ :: Nil => true
-        case "card-accounts" :: _ :: "balances" :: Nil => true
-        case "card-accounts" :: _ :: "transactions" :: Nil => true
+        case kind :: rest if kind == AccountsSegment || kind == CardAccountsSegment =>
+          rest match {
+            case Nil | _ :: Nil => true
+            case _ :: ("balances" | "transactions") :: Nil => true
+            // One transaction is a read of an account only; card accounts have no such endpoint.
+            case _ :: "transactions" :: _ :: Nil => kind == AccountsSegment
+            case _ => false
+          }
         case _ => false
       }
     }
