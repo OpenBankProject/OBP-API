@@ -954,7 +954,8 @@ object ReflectUtils {
       case scala.util.Failure(v) => v
       case it: Iterable[_] => it.map(toValueObject)
       case array: Array[_] => array.map(toValueObject)
-      case v if getType(v).typeSymbol.asClass.isCaseClass => v
+      // Every case class is a Product; asking Scala runtime reflection instead fails for classes compiled by Scala 3.
+      case v: Product => v
       case obpObj if ReflectUtils.isObpObject(obpObj) => {
         val mirrorObj = mirror.reflect(obpObj)
         mirrorObj.symbol.info.decls
