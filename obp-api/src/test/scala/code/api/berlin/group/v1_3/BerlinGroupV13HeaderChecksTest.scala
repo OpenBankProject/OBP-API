@@ -29,12 +29,13 @@ package code.api.berlin.group.v1_3
 
 import code.api.util.APIUtil.HTTPParam
 import code.api.util.{BerlinGroupCheck, CallContext}
+import code.metrics.MappedMetric
 import net.liftweb.common.{Box, Empty, Failure, Full}
 import org.scalatest.Tag
 
 import java.time.{ZoneOffset, ZonedDateTime}
 import java.time.format.DateTimeFormatter
-import java.util.{Locale, UUID}
+import java.util.{Date, Locale, UUID}
 import scala.concurrent.Await
 import scala.concurrent.duration._
 
@@ -98,6 +99,41 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
       withClue("only the format of Date is checked, so a captured request never goes stale: ") {
         result shouldBe a[Failure]
       }
+    }
+  }
+
+  feature("an X-Request-ID that created a resource is not accepted again") {
+
+    def recordCreatedBy(requestId: String): Unit =
+      MappedMetric.create
+        .url("/berlin-group/v1.3/consents")
+        .date(new Date())
+        .verb("POST")
+        .httpCode(201)
+        .correlationId(requestId)
+        .save
+
+    scenario("a POST reusing it is refused", BerlinGroupV13HeaderChecks) {
+      val requestId = UUID.randomUUID().toString
+      recordCreatedBy(requestId)
+      val result = validate("/berlin-group/v1.3/payments/sepa-credit-transfers", "POST", Map(RequestIdHeader -> requestId))
+      result shouldBe a[Failure]
+    }
+
+    scenario("a GET, PUT or DELETE reusing it is refused as well", BerlinGroupV13HeaderChecks) {
+      val requestId = UUID.randomUUID().toString
+      recordCreatedBy(requestId)
+      List("GET", "PUT", "DELETE").foreach { verb =>
+        val result = validate("/berlin-group/v1.3/consents/" + UUID.randomUUID().toString, verb, Map(RequestIdHeader -> requestId))
+        withClue(s"$verb with an X-Request-ID already used is let through: ") {
+          result shouldBe a[Failure]
+        }
+      }
+    }
+
+    scenario("a fresh X-Request-ID is accepted on a GET", BerlinGroupV13HeaderChecks) {
+      val result = validate("/berlin-group/v1.3/accounts", "GET", Map(RequestIdHeader -> UUID.randomUUID().toString))
+      result shouldBe Empty
     }
   }
 }
