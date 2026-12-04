@@ -198,6 +198,11 @@ object Http4sBGv13AIS extends MdcLoggable {
       }
   }
 
+  /** The accounts behind `ids`, asking the connector only when there is something to ask for. */
+  private def bankAccountsOf(ids: List[BankIdAccountId], callContext: Option[CallContext]): code.api.util.APIUtil.OBPReturnType[List[BankAccount]] =
+    if (ids.isEmpty) Future.successful((Nil, callContext))
+    else NewStyle.function.getBankAccounts(ids, callContext)
+
   // ── GET /accounts ───────────────────────────────────────────────────────
   lazy val getAccountList: Http4sRoute = Http4sRoute {
     case req @ GET -> `bgV13Prefix` / "accounts" =>
@@ -213,17 +218,18 @@ object Http4sBGv13AIS extends MdcLoggable {
           (availablePrivateAccounts, callContext) <- NewStyle.function.getAccountListOfBerlinGroup(u, callContext)
           (canReadBalancesAccounts, callContext) <- NewStyle.function.getAccountCanReadBalancesOfBerlinGroup(u, callContext)
           (canReadTransactionsAccounts, callContext) <- NewStyle.function.getAccountCanReadTransactionsOfBerlinGroup(u, callContext)
-          (accounts, callContext) <- NewStyle.function.getBankAccounts(availablePrivateAccounts, callContext)
+          (accounts, callContext) <- bankAccountsOf(availablePrivateAccounts, callContext)
           bankAccountsFiltered = accounts.filter(bankAccount =>
             bankAccount.attributes.toList.flatten.find(attribute =>
               attribute.name.equals("CashAccountTypeCode") &&
                 attribute.`type`.equals("STRING") &&
                 attribute.value.equalsIgnoreCase("card")
             ).isEmpty)
-          (balances, callContext) <- code.api.util.newstyle.BankAccountBalanceNewStyle.getBankAccountsBalances(
-            bankAccountsFiltered.map(_.accountId),
-            callContext
-          )
+          (balances, callContext) <- if (bankAccountsFiltered.isEmpty) Future.successful((Nil, callContext))
+            else code.api.util.newstyle.BankAccountBalanceNewStyle.getBankAccountsBalances(
+              bankAccountsFiltered.map(_.accountId),
+              callContext
+            )
         } yield {
           JSONFactory_BERLIN_GROUP_1_3.createAccountListJson(
             bankAccountsFiltered,
@@ -265,11 +271,11 @@ object Http4sBGv13AIS extends MdcLoggable {
         val u = cc.user.openOrThrowException(AuthenticatedUserIsRequired)
         for {
           _ <- passesPsd2Aisp(callContext)
-          // only accounts the user reaches through the ReadAccountsBerlinGroup view (403 if none), as getAccountList
-          // and readCardAccount do, else any private view (owner, accountant, ...) would list a card account
+          // only accounts the user reaches through the ReadAccountsBerlinGroup view (an empty list if none), as
+          // getAccountList and readCardAccount do, else any private view (owner, accountant, ...) would list a card account
           (availablePrivateAccounts, callContext) <- NewStyle.function.getAccountListOfBerlinGroup(u, callContext)
           (_, callContext) <- NewStyle.function.getPhysicalCardsForUser(u, callContext)
-          (accounts, callContext) <- NewStyle.function.getBankAccounts(availablePrivateAccounts, callContext)
+          (accounts, callContext) <- bankAccountsOf(availablePrivateAccounts, callContext)
           (canReadBalancesAccounts, callContext) <- NewStyle.function.getAccountCanReadBalancesOfBerlinGroup(u, callContext)
           (canReadTransactionsAccounts, callContext) <- NewStyle.function.getAccountCanReadTransactionsOfBerlinGroup(u, callContext)
           bankAccountsFiltered = accounts.filter(bankAccount =>
@@ -1224,8 +1230,7 @@ respectively the OAuth2 access token.
     }
   ]
 }""")),
-      // 403 NoViewReadAccountsBerlinGroup when the user has no account through the ReadAccountsBerlinGroup view
-      List(AuthenticatedUserIsRequired, NoViewReadAccountsBerlinGroup, UnknownError),
+      List(AuthenticatedUserIsRequired, UnknownError),
       ApiTag("Account Information Service (AIS)") :: apiTagMockedData :: Nil,
       http4sPartialFunction = Some(getCardAccounts)
     )

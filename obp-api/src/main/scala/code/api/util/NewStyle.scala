@@ -432,15 +432,14 @@ object NewStyle extends MdcLoggable{
       }
     }
 
+    /**
+     * The accounts the user reaches through the ReadAccountsBerlinGroup view. None is an empty list, not an
+     * error: NextGenPSD2 IG 1.3.12, 6.5.1, answers an account list with no accessible account with 200 and an
+     * empty array.
+     */
     def getAccountListOfBerlinGroup(user : User, callContext: Option[CallContext]): OBPReturnType[List[BankIdAccountId]] = {
       val viewIds = List(ViewId(SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID))
-      Views.views.vend.getPrivateBankAccountsFuture(user, viewIds) map { i =>
-        if(i.isEmpty) {
-          (unboxFullOrFail(Empty, callContext, s"$NoViewReadAccountsBerlinGroup {$SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID}" , 403), callContext)
-        } else {
-          (i, callContext )
-        }
-      }
+      Views.views.vend.getPrivateBankAccountsFuture(user, viewIds) map { i => (i, callContext) }
     }
 
     def getBankAccountsWithAttributes(bankId: BankId, queryParams: List[OBPQueryParam], callContext: Option[CallContext]): OBPReturnType[List[FastFirehoseAccount]] = {
