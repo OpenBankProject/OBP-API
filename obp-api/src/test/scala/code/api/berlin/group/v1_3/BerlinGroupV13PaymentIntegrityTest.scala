@@ -35,6 +35,7 @@ import code.setup.{APIResponse, DefaultUsers}
 import code.views.Views
 import com.openbankproject.commons.model.ViewId
 import com.openbankproject.commons.model.enums.{AccountRoutingScheme, PaymentServiceTypes, TransactionRequestTypes}
+import net.liftweb.common.Full
 import net.liftweb.mapper.By
 import org.scalatest.Tag
 
@@ -206,6 +207,22 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
           // had already left RCVD.
           codes should (equal(List(200, 400)) or equal(List(200, 409)))
         }
+      }
+    }
+  }
+
+  feature("a payment is claimed for booking where the mapped store holds it") {
+
+    scenario("a payment in the mapped store is claimed once, and one held elsewhere is not mistaken for a claimed one", BerlinGroupV13PaymentIntegrity) {
+      import Http4sBGv13PIS.BookingClaim
+      val lodged = initiateAsPsu("2001")
+      lodged.code should equal(201)
+      val paymentId = lodged.body.extract[InitiatePaymentResponseJson].paymentId
+
+      Http4sBGv13PIS.claimForBooking(paymentId, "RCVD") should equal(Full(BookingClaim.Claimed))
+      Http4sBGv13PIS.claimForBooking(paymentId, "RCVD") should equal(Full(BookingClaim.TakenAlready))
+      withClue("a payment a connector keeps outside the mapped store would be refused on every answer and never booked: ") {
+        Http4sBGv13PIS.claimForBooking(java.util.UUID.randomUUID().toString, "RCVD") should equal(Full(BookingClaim.NotInMappedStore))
       }
     }
   }
