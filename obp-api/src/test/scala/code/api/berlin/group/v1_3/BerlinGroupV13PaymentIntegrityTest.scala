@@ -59,6 +59,8 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
 
   private val sepa = TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString
   private val payments = PaymentServiceTypes.payments.toString
+  private val StartAuthorisationBody = """{"scaAuthenticationData":""}"""
+  private val CorrectAnswerBody = """{"scaAuthenticationData":"123"}"""
 
   private def ibanAccounts = BankAccountRouting
     .findAll(By(BankAccountRouting.AccountRoutingScheme, AccountRoutingScheme.IBAN.toString))
@@ -165,14 +167,14 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
       lodged.code should equal(201)
       val paymentId = lodged.body.extract[InitiatePaymentResponseJson].paymentId
       val started = makePostRequest((V1_3_BG / payments / sepa / paymentId / "authorisations").POST <@ (user1),
-        """{"scaAuthenticationData":""}""")
+        StartAuthorisationBody)
       started.code should equal(201)
       val authorisationId = started.body.extract[StartPaymentAuthorisationJson].authorisationId
       val debited = ibanAccounts.head
       val balanceBefore = balanceOf(debited)
       val request = (V1_3_BG / payments / sepa / paymentId / "authorisations" / authorisationId)
 
-      val answers = (1 to 8).map(_ => makePutRequestAsync(request.PUT <@ (user1), """{"scaAuthenticationData":"123"}"""))
+      val answers = (1 to 8).map(_ => makePutRequestAsync(request.PUT <@ (user1), CorrectAnswerBody))
       answers.foreach(Await.result(_, 60.seconds))
 
       withClue("every concurrent answer was accepted and booked: ") {
@@ -191,14 +193,14 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
         // one when the first code did not arrive. Each is answered with its own, correct, code.
         val authorisationIds = (1 to 2).map { _ =>
           val started = makePostRequest((V1_3_BG / payments / sepa / paymentId / "authorisations").POST <@ (user1),
-            """{"scaAuthenticationData":""}""")
+            StartAuthorisationBody)
           started.code should equal(201)
           started.body.extract[StartPaymentAuthorisationJson].authorisationId
         }
         val balanceBefore = balanceOf(debited)
 
         val answers = authorisationIds.map(id => makePutRequestAsync(
-          (V1_3_BG / payments / sepa / paymentId / "authorisations" / id).PUT <@ (user1), """{"scaAuthenticationData":"123"}"""))
+          (V1_3_BG / payments / sepa / paymentId / "authorisations" / id).PUT <@ (user1), CorrectAnswerBody))
         val codes = answers.map(Await.result(_, 60.seconds).code).sorted
 
         withClue(s"round $round, answers $codes: ") {
@@ -244,7 +246,7 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
       List("""{"psuData":{"password":"start12"}}""", """{"authenticationMethodId":"sms"}""").foreach { body =>
         refused(makePostRequest(authorisations.POST <@ (user1), body), s"starting an authorisation with $body")
       }
-      val authorisationId = makePostRequest(authorisations.POST <@ (user1), """{"scaAuthenticationData":""}""")
+      val authorisationId = makePostRequest(authorisations.POST <@ (user1), StartAuthorisationBody)
         .body.extract[StartPaymentAuthorisationJson].authorisationId
       val balanceBefore = balanceOf(debited)
       List("""{"psuData":{"password":"start12"}}""", """{"authenticationMethodId":"sms"}""", """{"confirmationCode":"123"}""").foreach { body =>
@@ -256,7 +258,7 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
         (statusAs(paymentId, user1).body \ "transactionStatus").extract[String] should equal("RCVD")
       }
       And("the authorisation can still be answered")
-      makePutRequest((authorisations / authorisationId).PUT <@ (user1), """{"scaAuthenticationData":"123"}""").code should equal(200)
+      makePutRequest((authorisations / authorisationId).PUT <@ (user1), CorrectAnswerBody).code should equal(200)
       balanceOf(debited) should equal(balanceBefore - BigDecimal(2001))
     }
   }
