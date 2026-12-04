@@ -41,6 +41,8 @@ import net.liftweb.mapper.By
 import org.scalatest.Tag
 
 import java.util.Date
+import scala.concurrent.Await
+import scala.concurrent.duration._
 
 /**
  * A strong-customer-authentication challenge belongs to the one resource it was raised for.
@@ -181,6 +183,25 @@ class BerlinGroupV13ChallengeBindingTest extends BerlinGroupConsentFixtures {
       }
       Challenges.ChallengeProvider.vend.getChallengesByConsentId(consentId)
         .openOrThrowException("challenge lookup").size should be <= 10
+    }
+
+    scenario("authorisations started at the same moment do not go past the cap", BerlinGroupV13ChallengeBinding) {
+      setPropsValues("suggested_default_sca_method" -> "DUMMY")
+      val consentId = createUnclaimedBerlinGroupConsent().consentId
+      val payment = lodgePayment()
+
+      val consentStarts = (1 to 40).map(_ => makePostRequestAsync(
+        (V1_3_BG / "consents" / consentId / "authorisations").POST <@ (user1), """{"scaAuthenticationData":""}"""))
+      val paymentStarts = (1 to 40).map(_ => makePostRequestAsync(
+        (V1_3_BG / payments / sepa / payment / "authorisations").POST <@ (user1), """{"scaAuthenticationData":""}"""))
+      (consentStarts ++ paymentStarts).foreach(Await.result(_, 2.minutes))
+
+      withClue("concurrent starts each read fewer than 10 open authorisations and all went ahead: ") {
+        Challenges.ChallengeProvider.vend.getChallengesByConsentId(consentId)
+          .openOrThrowException("challenge lookup").size should be <= 10
+        Challenges.ChallengeProvider.vend.getChallengesByTransactionRequestId(payment)
+          .openOrThrowException("challenge lookup").size should be <= 10
+      }
     }
   }
 
