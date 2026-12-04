@@ -128,7 +128,8 @@ object Http4sBGv13SigningBaskets extends MdcLoggable {
           // Every payment must be one this TPP initiated and SCA can still authorise.
           _ <- SigningBasketNewStyle.admitPayments(postJson.paymentIds.getOrElse(Nil), callContext)
           signingBasket <- Future {
-            SigningBasketX.signingBasketProvider.vend.createSigningBasket(postJson.paymentIds, None, consumerId)
+            SigningBasketX.signingBasketProvider.vend.createSigningBasket(
+              postJson.paymentIds, None, consumerId, cc.user.toOption.map(_.userId))
           }.map(unboxFullOrFail(_, callContext, UnknownError))
         } yield {
           createSigningBasketResponseJson(signingBasket)
@@ -359,6 +360,10 @@ Returns the status of a signing basket object.
         for {
           _ <- passesPsd2Pisp(callContext)
           basket <- SigningBasketNewStyle.getOwnBasket(basketId, callContext)
+          // An authorisation that could never be answered must not send the PSU a passcode either.
+          _ <- booleanToFuture(SigningBasketAuthorisationDisabled, failCode = 403, cc = callContext) {
+            getPropsAsBoolValue("signing_basket_authorisation_enabled", false)
+          }
           failMsg = s"$InvalidJsonFormat The Json body should be empty, or one of updatePsuAuthentication, selectPsuAuthenticationMethod or transactionAuthorisation."
           _ <- requireSupportedAuthorisationBody(cc.httpBody.getOrElse(""), answering = false, failMsg, callContext)
           // Only a basket still waiting for its authorisation can be given one.
@@ -523,7 +528,12 @@ This applies in the following scenarios:
             !startedChallenge.scaStatus.exists(status =>
               status == StrongCustomerAuthenticationStatus.finalised || status == StrongCustomerAuthenticationStatus.failed)
           }
+          // Consents cannot be authorised through a basket yet, and a basket must not claim they were.
+          _ <- booleanToFuture(SigningBasketConsentsNotSupported, cc = callContext)(basket.consents.forall(_.isEmpty))
           paymentIds = basket.payments.getOrElse(Nil)
+          // The members are checked again against the caller, as they were when the basket was created: a
+          // basket stored before that check, or one whose payments changed hands since, books nothing.
+          _ <- SigningBasketNewStyle.admitPayments(paymentIds, callContext)
           payments <- Future(paymentIds.map(id => Connector.connector.vend.getTransactionRequestImpl(TransactionRequestId(id), callContext)))
           _ <- booleanToFuture(SigningBasketMemberNotFound, failCode = 400, cc = callContext)(payments.forall(_.isDefined))
           // Every payment has to be waiting for SCA now, so that the answer does not book some of them and then stop.
