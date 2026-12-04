@@ -750,7 +750,7 @@ object Http4sBGv13AIS extends MdcLoggable {
               unboxFullOrFail(_, callContext, ConsentUserCannotBeAdded)
             }
           } yield {
-            createPutConsentResponseJson(consent.toList.head)
+            createPutConsentResponseJson(consent.toList.head, challenge)
           }
         } else if (checkUpdatePsuAuthentication(parsedJson) || checkSelectPsuAuthenticationMethod(parsedJson) ||
             checkAuthorisationConfirmation(parsedJson)) {

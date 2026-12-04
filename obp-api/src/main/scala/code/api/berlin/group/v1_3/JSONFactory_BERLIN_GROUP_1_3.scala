@@ -732,9 +732,13 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
     }
 
   }
-  def createPutConsentResponseJson(consent: ConsentTrait) : ScaStatusResponse = {
+  /**
+   * The answer to a consent authorisation's PSU data. scaStatus is the status of that authorisation (e.g.
+   * finalised, failed), not of the consent, which has its own consentStatus and status endpoint.
+   */
+  def createPutConsentResponseJson(consent: ConsentTrait, challenge: ChallengeTrait) : ScaStatusResponse = {
     ScaStatusResponse(
-      scaStatus = consent.status.toLowerCase(),
+      scaStatus = challenge.scaStatus.map(_.toString).getOrElse(""),
       _links = Some(LinksAll(scaStatus = Some(HrefType(Some(s"/${ConstantsBG.berlinGroupVersion1.apiShortVersion}/consents/${consent.consentId}/authorisations")))))
     )
   }

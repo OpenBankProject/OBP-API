@@ -560,7 +560,7 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
 
       val answered = answerAuthorisation(consentId, authorisationId, user1, "123")
       answered.code should equal(200)
-      answered.body.extract[ScaStatusResponse].scaStatus should be ("valid")
+      answered.body.extract[ScaStatusResponse].scaStatus should be ("finalised")
 
       val consent = Consents.consentProvider.vend.getConsentByConsentId(consentId)
         .openOrThrowException("test consent lookup failed")
@@ -683,7 +683,7 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
       Then("The TPP relays the PSU's OTP and the consent binds to the PSU")
       val answered = answerAuthorisation(consentId, authorisationId, clientCredentialsSession, "123")
       answered.code should equal(200)
-      answered.body.extract[ScaStatusResponse].scaStatus should be ("valid")
+      answered.body.extract[ScaStatusResponse].scaStatus should be ("finalised")
 
       val consent = Consents.consentProvider.vend.getConsentByConsentId(consentId)
         .openOrThrowException("test consent lookup failed")
