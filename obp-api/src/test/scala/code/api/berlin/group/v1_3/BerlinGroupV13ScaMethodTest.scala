@@ -34,9 +34,9 @@ import code.transactionChallenge.Challenges
 import org.scalatest.Tag
 
 /**
- * The passcode of a challenge is either sent to the PSU or, for the DUMMY method, fixed. A fixed
- * passcode is only for test and sandbox instances, so it has to be switched on explicitly; and a
- * method this instance has no sender for must not fall back to a fixed passcode either.
+ * The passcode of a challenge is either sent to the PSU or, for the DUMMY method, fixed. DUMMY is an
+ * explicit choice in the instance's props; a method this instance has no sender for must not fall back
+ * to a fixed passcode.
  */
 class BerlinGroupV13ScaMethodTest extends BerlinGroupConsentFixtures {
 
@@ -53,27 +53,16 @@ class BerlinGroupV13ScaMethodTest extends BerlinGroupConsentFixtures {
 
   feature("which SCA methods may issue a fixed passcode") {
 
-    scenario("DUMMY issues its fixed passcode only when sca_allow_dummy is on", BerlinGroupV13ScaMethod) {
-      setPropsValues("suggested_default_sca_method" -> "DUMMY", "sca_allow_dummy" -> "true")
+    scenario("DUMMY issues its fixed passcode when it is the instance's method", BerlinGroupV13ScaMethod) {
+      setPropsValues("suggested_default_sca_method" -> "DUMMY")
       val consentId = createUnclaimedBerlinGroupConsent().consentId
       startConsentAuthorisation(consentId).code should equal(201)
       storedChallengeCount(consentId) should equal(1)
     }
 
-    scenario("DUMMY is refused when sca_allow_dummy is off, and no challenge is stored", BerlinGroupV13ScaMethod) {
-      setPropsValues("suggested_default_sca_method" -> "DUMMY", "sca_allow_dummy" -> "false")
-      val consentId = createUnclaimedBerlinGroupConsent().consentId
-      val response = startConsentAuthorisation(consentId)
-      withClue("a production instance left on DUMMY accepts 123 as every PSU's passcode: ") {
-        response.code should equal(400)
-        response.body.toString should include(ScaMethodNotDefinedCode)
-        storedChallengeCount(consentId) should equal(0)
-      }
-    }
-
     scenario("a method this instance has no sender for is refused, not answered with a fixed passcode", BerlinGroupV13ScaMethod) {
       Seq("CHIP_OTP", "PHOTO_OTP", "PUSH_OTP") foreach { method =>
-        setPropsValues("suggested_default_sca_method" -> method, "sca_allow_dummy" -> "true")
+        setPropsValues("suggested_default_sca_method" -> method)
         val consentId = createUnclaimedBerlinGroupConsent().consentId
         val response = startConsentAuthorisation(consentId)
         withClue(s"$method fell back to the fixed passcode 123: ") {

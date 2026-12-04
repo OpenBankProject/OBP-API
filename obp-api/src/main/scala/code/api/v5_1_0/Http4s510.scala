@@ -4474,8 +4474,7 @@ object Http4s510 {
     // Uses the shared OBP challenge engine (createChallengesC2) — the same one Berlin Group
     // uses — with ChallengeType.OBP_CONSENT_CHALLENGE, which is status-agnostic and so works
     // on an AWAITINGAUTHORISATION consent. The OTP is delivered per the configured SCA method
-    // (props suggested_default_sca_method: DUMMY answers "123" on dev instances that also set
-    // sca_allow_dummy=true, EMAIL/SMS for prod).
+    // (props suggested_default_sca_method: DUMMY answers "123" on dev instances, EMAIL/SMS for prod).
     val authoriseUKConsentChallenge: Http4sRoute = Http4sRoute {
       case req @ POST -> `prefixPath` / "banks" / _ / "consents" / consentId / "authorise" / "challenge" =>
         EndpointHelpers.executeFuture(req) {

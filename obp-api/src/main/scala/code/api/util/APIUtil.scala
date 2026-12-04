@@ -4327,13 +4327,6 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
     }
   }
   
-  /**
-   * Whether the DUMMY SCA method may issue its fixed passcode "123". Off by default: only a test or
-   * sandbox instance should turn it on, since with it every challenge raised by DUMMY can be answered
-   * by anyone.
-   */
-  def scaAllowDummy: Boolean = getPropsAsBoolValue("sca_allow_dummy", false)
-
   def getSuggestedDefaultScaMethod(): Full[SCA] = {
     val propsName = "suggested_default_sca_method"
     APIUtil.getPropsValue(propsName).map(_.toUpperCase()) match {

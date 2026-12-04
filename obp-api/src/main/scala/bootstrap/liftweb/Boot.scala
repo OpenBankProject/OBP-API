@@ -370,10 +370,6 @@ class Boot extends MdcLoggable {
         SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID,
         SYSTEM_READ_BALANCES_BERLIN_GROUP_VIEW_ID
       )
-      if (APIUtil.scaAllowDummy) {
-        logger.warn("sca_allow_dummy is true: the DUMMY SCA method issues the fixed passcode 123, which anyone " +
-          "can answer. Use it on test and sandbox instances only.")
-      }
       // Default true: a permission set the code tightened must reach the installations that have
       // the problem, not only fresh ones. An operator who has deliberately hand-tuned these rows
       // turns it off and takes responsibility for keeping them current.
