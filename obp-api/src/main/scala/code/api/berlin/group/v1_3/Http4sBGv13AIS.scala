@@ -600,6 +600,8 @@ object Http4sBGv13AIS extends MdcLoggable {
               case None => Future.successful(true)
             }
             _ <- assertConsentNotFinished(consent, callContext)
+            _ <- booleanToFuture(failMsg = s"$UnknownError ${BgOpenAuthorisations.LockFailed}", failCode = 500, cc = callContext)(
+              BgOpenAuthorisations.lockConsent(consentId))
             (openChallenges, callContext) <- NewStyle.function.getChallengesByConsentId(consentId, callContext)
             _ <- booleanToFuture(failMsg = TooManyOpenAuthorisations, failCode = 409, cc = callContext)(
               BgOpenAuthorisations.roomForAnother(openChallenges))

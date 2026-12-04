@@ -28,6 +28,8 @@ TESOBE (http://www.tesobe.com/)
 package code.api.berlin.group.v1_3
 
 import code.api.util.APIUtil
+import code.bankconnectors.DoobieTransactionRequestQueries
+import code.consent.DoobieConsentQueries
 import code.transactionChallenge.MappedExpectedChallengeAnswer
 import com.openbankproject.commons.model.ChallengeTrait
 import com.openbankproject.commons.model.enums.StrongCustomerAuthenticationStatus
@@ -39,6 +41,10 @@ import com.openbankproject.commons.model.enums.StrongCustomerAuthenticationStatu
  * capped. An authorisation stops counting once nobody can complete it any more: it was answered
  * (finalised or failed), SCA was exempted, its code expired, or its answer attempts are used up.
  * Otherwise a PSU who abandons enough of them locks the resource out for good.
+ *
+ * Counting and starting are one step only if no other request starts an authorisation on the same
+ * resource in between, and a challenge started by another request is not visible until that request
+ * commits. So the resource's row is locked before counting, and held until the request ends.
  */
 object BgOpenAuthorisations {
 
@@ -73,4 +79,14 @@ object BgOpenAuthorisations {
     val now = System.currentTimeMillis()
     challenges.count(isOpen(_, now)) < MaxOpenPerResource
   }
+
+  /** Locks the consent's row for the rest of the request; false only when the lock could not be taken. */
+  def lockConsent(consentId: String): Boolean =
+    DoobieConsentQueries.lockConsent(consentId).isDefined
+
+  /** Locks the payment's row for the rest of the request; false only when the lock could not be taken. */
+  def lockPayment(paymentId: String): Boolean =
+    DoobieTransactionRequestQueries.lockTransactionRequest(paymentId).isDefined
+
+  val LockFailed = "The authorisations already started could not be counted. Try the request again."
 }
