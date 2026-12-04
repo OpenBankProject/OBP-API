@@ -103,7 +103,7 @@ object Http4sBGv13SigningBaskets extends MdcLoggable {
   // ── POST /signing-baskets ──────────────────────────────────────────────
   val createSigningBasket: Http4sRoute = Http4sRoute {
     case req @ POST -> `bgV13Prefix` / "signing-baskets" =>
-      EndpointHelpers.executeFutureCreated(req) {
+      EndpointHelpers.executeFutureCreatedAt(req) {
         val cc = req.callContext
         val callContext = Some(cc)
         val failMsg = s"$InvalidJsonFormat The Json body should be the $PostSigningBasketJsonV13 "
@@ -134,7 +134,7 @@ object Http4sBGv13SigningBaskets extends MdcLoggable {
         } yield {
           createSigningBasketResponseJson(signingBasket)
         }
-      }
+      }(created => Some((bgV13Prefix / "signing-baskets" / created.basketId).renderString))
   }
 
   resourceDocs += ResourceDoc(

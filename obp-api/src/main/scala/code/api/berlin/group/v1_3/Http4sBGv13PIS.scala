@@ -414,6 +414,13 @@ object Http4sBGv13PIS extends MdcLoggable {
    * bulk-payments). Mirrors `initiatePaymentImplementation` from the Lift builder; auth is handled
    * by middleware (the error list names ApplicationNotIdentified), so no inline applicationAccess call.
    */
+  /** Where an initiated payment can be read: the Location of its 201. */
+  private def createdPaymentLocation(paymentService: String, paymentProduct: String)(created: org.json4s.JValue): Option[String] =
+    created \ "paymentId" match {
+      case org.json4s.JString(paymentId) => Some((bgV13Prefix / paymentService / paymentProduct / paymentId).renderString)
+      case _ => None
+    }
+
   private def initiatePaymentImpl(
     paymentService: String,
     paymentProduct: String,
@@ -730,25 +737,25 @@ object Http4sBGv13PIS extends MdcLoggable {
   // Auth: applicationAccess in Lift → ApplicationNotIdentified in the ResourceDoc's error list
   lazy val initiatePayments: Http4sRoute = Http4sRoute {
     case req @ POST -> `bgV13Prefix` / "payments" / paymentProduct =>
-      EndpointHelpers.executeFutureCreated(req) {
+      EndpointHelpers.executeFutureCreatedAt(req) {
         initiatePaymentImpl("payments", paymentProduct, Some(req.callContext))
-      }
+      }(createdPaymentLocation("payments", paymentProduct))
   }
 
   // ── POST /periodic-payments/{paymentProduct} ──────────────────────────────────────────────────────
   lazy val initiatePeriodicPayments: Http4sRoute = Http4sRoute {
     case req @ POST -> `bgV13Prefix` / "periodic-payments" / paymentProduct =>
-      EndpointHelpers.executeFutureCreated(req) {
+      EndpointHelpers.executeFutureCreatedAt(req) {
         initiatePaymentImpl("periodic-payments", paymentProduct, Some(req.callContext))
-      }
+      }(createdPaymentLocation("periodic-payments", paymentProduct))
   }
 
   // ── POST /bulk-payments/{paymentProduct} ──────────────────────────────────────────────────────────
   lazy val initiateBulkPayments: Http4sRoute = Http4sRoute {
     case req @ POST -> `bgV13Prefix` / "bulk-payments" / paymentProduct =>
-      EndpointHelpers.executeFutureCreated(req) {
+      EndpointHelpers.executeFutureCreatedAt(req) {
         initiatePaymentImpl("bulk-payments", paymentProduct, Some(req.callContext))
-      }
+      }(createdPaymentLocation("bulk-payments", paymentProduct))
   }
 
   // ── POST /{paymentService}/{paymentProduct}/{paymentId}/authorisations (3 body-guard variants) ───

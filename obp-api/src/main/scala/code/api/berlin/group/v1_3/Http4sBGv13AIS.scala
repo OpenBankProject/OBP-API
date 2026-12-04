@@ -99,7 +99,7 @@ object Http4sBGv13AIS extends MdcLoggable {
   // ── POST /consents ──────────────────────────────────────────────────────
   lazy val createConsent: Http4sRoute = Http4sRoute {
     case req @ POST -> `bgV13Prefix` / "consents" =>
-      EndpointHelpers.executeFutureCreated(req) {
+      EndpointHelpers.executeFutureCreatedAt(req) {
         val cc = req.callContext
         val callContext = Some(cc)
         // A pure client-credentials token still resolves cc.user to an auto-vivified
@@ -177,7 +177,7 @@ object Http4sBGv13AIS extends MdcLoggable {
         } yield {
           createPostConsentResponseJson(createdConsent)
         }
-      }
+      }(created => Some((bgV13Prefix / "consents" / created.consentId).renderString))
   }
 
   // ── DELETE /consents/CONSENTID ──────────────────────────────────────────
