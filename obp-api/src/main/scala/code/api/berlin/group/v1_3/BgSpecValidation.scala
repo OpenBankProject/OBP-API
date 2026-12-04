@@ -40,7 +40,7 @@ object BgSpecValidation {
 
   // Max 180 days from today. A def: as a val it was fixed when the object was first used, so a server
   // that had been up for a while compared every validUntil against a ceiling already in the past.
-  def MaxValidDays: LocalDate = LocalDate.now().plusDays(180)
+  def maxValidDays: LocalDate = LocalDate.now().plusDays(180)
   val DateFormat: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE
 
   def getErrorMessage(dateStr: String): String = {
@@ -66,8 +66,8 @@ object BgSpecValidation {
 
       if (date.isBefore(today)) {
         Left(s"$InvalidDateFormat The `validUntil` date ($dateStr) cannot be in the past!")
-      } else if (date.isAfter(MaxValidDays)) {
-        Left(s"$InvalidDateFormat The `validUntil` date ($dateStr) exceeds the maximum allowed period of 180 days (until $MaxValidDays).")
+      } else if (date.isAfter(maxValidDays)) {
+        Left(s"$InvalidDateFormat The `validUntil` date ($dateStr) exceeds the maximum allowed period of 180 days (until $maxValidDays).")
       } else {
         Right(date) // Valid date (inclusive of 180 days)
       }
