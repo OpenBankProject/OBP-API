@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.berlin.group.v1_3
 
+import code.api.util.APIUtil
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ErrorMessages.ScaMethodNotDefined
 import code.setup.APIResponse
@@ -58,6 +59,19 @@ class BerlinGroupV13ScaMethodTest extends BerlinGroupConsentFixtures {
       val consentId = createUnclaimedBerlinGroupConsent().consentId
       startConsentAuthorisation(consentId).code should equal(201)
       storedChallengeCount(consentId) should equal(1)
+    }
+
+    scenario("the props that select DUMMY are named, so boot can warn about them", BerlinGroupV13ScaMethod) {
+      setPropsValues(
+        "suggested_default_sca_method" -> "DUMMY",
+        "MOBILE_WALLET_OTP_INSTRUCTION_TRANSPORT" -> "dummy",
+        "UTILITY_OTP_INSTRUCTION_TRANSPORT" -> "SMS")
+      val named = APIUtil.propsSelectingDummySca()
+      named should contain allOf ("suggested_default_sca_method", "MOBILE_WALLET_OTP_INSTRUCTION_TRANSPORT")
+      named should not contain "UTILITY_OTP_INSTRUCTION_TRANSPORT"
+
+      setPropsValues("suggested_default_sca_method" -> "SMS")
+      APIUtil.propsSelectingDummySca() should not contain "suggested_default_sca_method"
     }
 
     scenario("a method this instance has no sender for is refused, not answered with a fixed passcode", BerlinGroupV13ScaMethod) {

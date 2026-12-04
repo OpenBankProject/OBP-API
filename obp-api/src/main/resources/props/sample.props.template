@@ -1516,7 +1516,8 @@ database_messages_scheduler_interval=3600
 
 # -- SCA (Strong Customer Authentication) method for OTP challenge-------
 # The DUMMY method issues the fixed passcode 123, which anyone can answer: use it on test and sandbox
-# instances only. CHIP_OTP, PHOTO_OTP and PUSH_OTP have no sender here and are refused with OBP-10030.
+# instances only. OBP-API logs a warning at boot naming every prop below that selects it. CHIP_OTP,
+# PHOTO_OTP and PUSH_OTP have no sender here and are refused with OBP-10030.
 # ACCOUNT_OTP_INSTRUCTION_TRANSPORT=DUMMY
 # SIMPLE_OTP_INSTRUCTION_TRANSPORT=DUMMY
 # HOLD_OTP_INSTRUCTION_TRANSPORT=DUMMY
