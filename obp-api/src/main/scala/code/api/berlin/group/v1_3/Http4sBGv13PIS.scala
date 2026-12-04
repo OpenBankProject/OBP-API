@@ -101,6 +101,9 @@ object Http4sBGv13PIS extends MdcLoggable {
     PaymentServiceTypes.withName(paymentService.replaceAll("-", "_"))
   }.isDefined
 
+  /** Most authorisations a payment may have started on it; each one sends the PSU a code out of band. */
+  private val MaxAuthorisationsPerPayment = 10
+
   /**
    * A challenge belongs to the one payment it was raised for. The connector's validateChallengeAnswerC4
    * matches on the challenge id and the addressed user only and ignores the payment it is handed, so
@@ -683,6 +686,10 @@ object Http4sBGv13PIS extends MdcLoggable {
               TransactionRequestTypes.withName(paymentProduct.replaceAll("-", "_").toUpperCase)
             }
             (payment, _) <- getOwnPaymentImpl(paymentId, callContext)
+            (startedChallenges, _) <- NewStyle.function.getChallengesByTransactionRequestId(paymentId, callContext)
+            _ <- Helper.booleanToFuture(TooManyOpenAuthorisations, 409, callContext)(
+              startedChallenges.count(c => c.challengeType == ChallengeType.BERLIN_GROUP_PAYMENT_CHALLENGE.toString &&
+                !c.scaStatus.exists(Set(StrongCustomerAuthenticationStatus.finalised, StrongCustomerAuthenticationStatus.failed).contains)) < MaxAuthorisationsPerPayment)
             // A payment lodged without a PSU is authorised by the PSU it is for, signed in at the
             // ASPSP: they must be able to pay from the account and the amount must be within their
             // payment limit, the challenge goes to them, and the payment is bound to them from here on.
