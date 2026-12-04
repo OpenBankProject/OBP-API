@@ -51,6 +51,7 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
   object BerlinGroupV13HeaderChecks extends Tag("BerlinGroupV13HeaderChecks")
 
   private val RequestIdHeader = "X-Request-ID"
+  private val AccountsUrl = "/berlin-group/v1.3/accounts"
 
   override def beforeEach(): Unit = {
     super.beforeEach()
@@ -88,14 +89,14 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
   feature("the Date header is compared with the clock") {
 
     scenario("a Date of this minute is accepted", BerlinGroupV13HeaderChecks) {
-      val result = validate("/berlin-group/v1.3/accounts", "GET",
+      val result = validate(AccountsUrl, "GET",
         Map(RequestIdHeader -> UUID.randomUUID().toString, "Date" -> rfc7231(ZonedDateTime.now(ZoneOffset.UTC))))
       result shouldBe Empty
     }
 
     scenario("a Date from a year ago is refused", BerlinGroupV13HeaderChecks) {
       setPropsValues("berlin_group_date_header_max_skew_seconds" -> "3600")
-      val result = validate("/berlin-group/v1.3/accounts", "GET",
+      val result = validate(AccountsUrl, "GET",
         Map(RequestIdHeader -> UUID.randomUUID().toString, "Date" -> rfc7231(ZonedDateTime.now(ZoneOffset.UTC).minusYears(1))))
       withClue("only the format of Date is checked, so a captured request never goes stale: ") {
         result shouldBe a[Failure]
@@ -104,7 +105,7 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
 
     scenario("a stale Date is reported as stale, not as badly formatted", BerlinGroupV13HeaderChecks) {
       setPropsValues("berlin_group_date_header_max_skew_seconds" -> "3600")
-      val result = validate("/berlin-group/v1.3/accounts", "GET",
+      val result = validate(AccountsUrl, "GET",
         Map(RequestIdHeader -> UUID.randomUUID().toString, "Date" -> rfc7231(ZonedDateTime.now(ZoneOffset.UTC).minusYears(1))))
       result match {
         case Failure(message, _, _) =>
@@ -117,7 +118,7 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
     }
 
     scenario("without a configured window, a Date from a year ago is accepted as before", BerlinGroupV13HeaderChecks) {
-      val result = validate("/berlin-group/v1.3/accounts", "GET",
+      val result = validate(AccountsUrl, "GET",
         Map(RequestIdHeader -> UUID.randomUUID().toString, "Date" -> rfc7231(ZonedDateTime.now(ZoneOffset.UTC).minusYears(1))))
       withClue("the skew check is on by default, so existing TPPs with a skewed clock are refused after an upgrade: ") {
         result shouldBe Empty
@@ -155,7 +156,7 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
     }
 
     scenario("a fresh X-Request-ID is accepted on a GET", BerlinGroupV13HeaderChecks) {
-      val result = validate("/berlin-group/v1.3/accounts", "GET", Map(RequestIdHeader -> UUID.randomUUID().toString))
+      val result = validate(AccountsUrl, "GET", Map(RequestIdHeader -> UUID.randomUUID().toString))
       result shouldBe Empty
     }
   }

@@ -59,6 +59,12 @@ class BerlinGroupV13ChallengeBindingTest extends BerlinGroupConsentFixtures {
 
   private val sepa = TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString
   private val payments = PaymentServiceTypes.payments.toString
+  private val CancellationAuthorisations = "cancellation-authorisations"
+  /** Starts an authorisation: no SCA data yet. */
+  private val StartAuthorisationBody = """{"scaAuthenticationData":""}"""
+  /** Answers a challenge with the passcode the DUMMY SCA method issues. */
+  private val DummyAnswerBody = """{"scaAuthenticationData":"123"}"""
+  private val ChallengeLookup = "challenge lookup"
 
   private def ibanAccounts = BankAccountRouting
     .findAll(By(BankAccountRouting.AccountRoutingScheme, AccountRoutingScheme.IBAN.toString))
@@ -89,14 +95,14 @@ class BerlinGroupV13ChallengeBindingTest extends BerlinGroupConsentFixtures {
 
   private def startPaymentAuthorisation(paymentId: String): String = {
     val response = makePostRequest((V1_3_BG / payments / sepa / paymentId / "authorisations").POST <@ (user1),
-      """{"scaAuthenticationData":""}""")
+      StartAuthorisationBody)
     response.code should equal(201)
     response.body.extract[StartPaymentAuthorisationJson].authorisationId
   }
 
   private def startConsentAuthorisation(consentId: String): APIResponse =
     makePostRequest((V1_3_BG / "consents" / consentId / "authorisations").POST <@ (user1),
-      """{"scaAuthenticationData":""}""")
+      StartAuthorisationBody)
 
   private def paymentStatusOf(paymentId: String): String = {
     val response = makeGetRequest((V1_3_BG / payments / sepa / paymentId / "status").GET <@ (user1))
@@ -118,7 +124,7 @@ class BerlinGroupV13ChallengeBindingTest extends BerlinGroupConsentFixtures {
       When("the first payment is authorised with the second payment's authorisation id")
       val response = makePutRequest(
         (V1_3_BG / payments / sepa / paymentA / "authorisations" / authorisationOfB).PUT <@ (user1),
-        """{"scaAuthenticationData":"123"}""")
+        DummyAnswerBody)
 
       Then("the request is refused")
       response.code should (be >= 400 and be < 500)
@@ -142,7 +148,7 @@ class BerlinGroupV13ChallengeBindingTest extends BerlinGroupConsentFixtures {
       When("the payment is authorised with the consent's authorisation id")
       val response = makePutRequest(
         (V1_3_BG / payments / sepa / payment / "authorisations" / authorisationOfConsent).PUT <@ (user1),
-        """{"scaAuthenticationData":"123"}""")
+        DummyAnswerBody)
 
       Then("the request is refused and no money moved")
       response.code should (be >= 400 and be < 500)
@@ -182,7 +188,7 @@ class BerlinGroupV13ChallengeBindingTest extends BerlinGroupConsentFixtures {
         codes.count(_ == 201) should be <= 10
       }
       Challenges.ChallengeProvider.vend.getChallengesByConsentId(consentId)
-        .openOrThrowException("challenge lookup").size should be <= 10
+        .openOrThrowException(ChallengeLookup).size should be <= 10
     }
 
     scenario("authorisations started at the same moment do not go past the cap", BerlinGroupV13ChallengeBinding) {
@@ -191,16 +197,16 @@ class BerlinGroupV13ChallengeBindingTest extends BerlinGroupConsentFixtures {
       val payment = lodgePayment()
 
       val consentStarts = (1 to 40).map(_ => makePostRequestAsync(
-        (V1_3_BG / "consents" / consentId / "authorisations").POST <@ (user1), """{"scaAuthenticationData":""}"""))
+        (V1_3_BG / "consents" / consentId / "authorisations").POST <@ (user1), StartAuthorisationBody))
       val paymentStarts = (1 to 40).map(_ => makePostRequestAsync(
-        (V1_3_BG / payments / sepa / payment / "authorisations").POST <@ (user1), """{"scaAuthenticationData":""}"""))
+        (V1_3_BG / payments / sepa / payment / "authorisations").POST <@ (user1), StartAuthorisationBody))
       (consentStarts ++ paymentStarts).foreach(Await.result(_, 2.minutes))
 
       withClue("concurrent starts each read fewer than 10 open authorisations and all went ahead: ") {
         Challenges.ChallengeProvider.vend.getChallengesByConsentId(consentId)
-          .openOrThrowException("challenge lookup").size should be <= 10
+          .openOrThrowException(ChallengeLookup).size should be <= 10
         Challenges.ChallengeProvider.vend.getChallengesByTransactionRequestId(payment)
-          .openOrThrowException("challenge lookup").size should be <= 10
+          .openOrThrowException(ChallengeLookup).size should be <= 10
       }
     }
   }
@@ -215,14 +221,14 @@ class BerlinGroupV13ChallengeBindingTest extends BerlinGroupConsentFixtures {
       val leftOpen = startPaymentAuthorisation(payment)
       makePutRequest(
         (V1_3_BG / payments / sepa / payment / "authorisations" / usedAuthorisation).PUT <@ (user1),
-        """{"scaAuthenticationData":"123"}""").code should equal(200)
+        DummyAnswerBody).code should equal(200)
       val executedStatus = paymentStatusOf(payment)
       executedStatus should not equal "RCVD"
 
       When("the unanswered initiation authorisation is answered as a cancellation authorisation")
       val response = makePutRequest(
-        (V1_3_BG / payments / sepa / payment / "cancellation-authorisations" / leftOpen).PUT <@ (user1),
-        """{"scaAuthenticationData":"123"}""")
+        (V1_3_BG / payments / sepa / payment / CancellationAuthorisations / leftOpen).PUT <@ (user1),
+        DummyAnswerBody)
 
       Then("the request is refused and the payment stays executed")
       response.code should (be >= 400 and be < 500)
@@ -235,7 +241,7 @@ class BerlinGroupV13ChallengeBindingTest extends BerlinGroupConsentFixtures {
       val initiationAuthorisation = startPaymentAuthorisation(payment)
 
       val response = makeGetRequest(
-        (V1_3_BG / payments / sepa / payment / "cancellation-authorisations" / initiationAuthorisation).GET <@ (user1))
+        (V1_3_BG / payments / sepa / payment / CancellationAuthorisations / initiationAuthorisation).GET <@ (user1))
 
       response.code should (be >= 400 and be < 500)
     }
@@ -245,7 +251,7 @@ class BerlinGroupV13ChallengeBindingTest extends BerlinGroupConsentFixtures {
       val payment = lodgePayment()
       val initiationAuthorisation = startPaymentAuthorisation(payment)
 
-      val response = makeGetRequest((V1_3_BG / payments / sepa / payment / "cancellation-authorisations").GET <@ (user1))
+      val response = makeGetRequest((V1_3_BG / payments / sepa / payment / CancellationAuthorisations).GET <@ (user1))
 
       response.code should equal(200)
       (response.body \ "cancellationIds").extract[List[String]] should not contain initiationAuthorisation
@@ -281,12 +287,12 @@ class BerlinGroupV13ChallengeBindingTest extends BerlinGroupConsentFixtures {
       val payment = lodgePayment()
       (1 to 10).foreach(_ => startPaymentAuthorisation(payment))
       makePostRequest((V1_3_BG / payments / sepa / payment / "authorisations").POST <@ (user1),
-        """{"scaAuthenticationData":""}""").code should equal(409)
+        StartAuthorisationBody).code should equal(409)
       abandon(_.TransactionRequestId.get == payment)
 
       When("an authorisation is started once their codes have expired")
       val response = makePostRequest((V1_3_BG / payments / sepa / payment / "authorisations").POST <@ (user1),
-        """{"scaAuthenticationData":""}""")
+        StartAuthorisationBody)
 
       Then("it is accepted")
       response.code should equal(201)
