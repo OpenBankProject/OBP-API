@@ -176,5 +176,35 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
         balanceOf(debited) should equal(balanceBefore - BigDecimal(2001))
       }
     }
+
+    scenario("two authorisations of one payment answered at once book it once", BerlinGroupV13PaymentIntegrity) {
+      setPropsValues("suggested_default_sca_method" -> "DUMMY")
+      val debited = ibanAccounts.head
+      (1 to 5).foreach { round =>
+        val lodged = initiateAsPsu("2001")
+        lodged.code should equal(201)
+        val paymentId = lodged.body.extract[InitiatePaymentResponseJson].paymentId
+        // Two open initiation authorisations on one payment is a normal state: a PSU may start a second
+        // one when the first code did not arrive. Each is answered with its own, correct, code.
+        val authorisationIds = (1 to 2).map { _ =>
+          val started = makePostRequest((V1_3_BG / payments / sepa / paymentId / "authorisations").POST <@ (user1),
+            """{"scaAuthenticationData":""}""")
+          started.code should equal(201)
+          started.body.extract[StartPaymentAuthorisationJson].authorisationId
+        }
+        val balanceBefore = balanceOf(debited)
+
+        val answers = authorisationIds.map(id => makePutRequestAsync(
+          (V1_3_BG / payments / sepa / paymentId / "authorisations" / id).PUT <@ (user1), """{"scaAuthenticationData":"123"}"""))
+        val codes = answers.map(Await.result(_, 60.seconds).code).sorted
+
+        withClue(s"round $round, answers $codes: ") {
+          balanceOf(debited) should equal(balanceBefore - BigDecimal(2001))
+          // The second answer is refused: 409 when it lost the race, 400 when it arrived after the payment
+          // had already left RCVD.
+          codes should (equal(List(200, 400)) or equal(List(200, 409)))
+        }
+      }
+    }
   }
 }
