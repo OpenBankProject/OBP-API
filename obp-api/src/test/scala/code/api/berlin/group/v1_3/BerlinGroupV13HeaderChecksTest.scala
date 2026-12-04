@@ -94,6 +94,7 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
     }
 
     scenario("a Date from a year ago is refused", BerlinGroupV13HeaderChecks) {
+      setPropsValues("berlin_group_date_header_max_skew_seconds" -> "3600")
       val result = validate("/berlin-group/v1.3/accounts", "GET",
         Map(RequestIdHeader -> UUID.randomUUID().toString, "Date" -> rfc7231(ZonedDateTime.now(ZoneOffset.UTC).minusYears(1))))
       withClue("only the format of Date is checked, so a captured request never goes stale: ") {
@@ -112,6 +113,14 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
             message should not include "OBP-20257"
           }
         case other => fail(s"a stale Date was accepted: $other")
+      }
+    }
+
+    scenario("without a configured window, a Date from a year ago is accepted as before", BerlinGroupV13HeaderChecks) {
+      val result = validate("/berlin-group/v1.3/accounts", "GET",
+        Map(RequestIdHeader -> UUID.randomUUID().toString, "Date" -> rfc7231(ZonedDateTime.now(ZoneOffset.UTC).minusYears(1))))
+      withClue("the skew check is on by default, so existing TPPs with a skewed clock are refused after an upgrade: ") {
+        result shouldBe Empty
       }
     }
   }
