@@ -3513,7 +3513,11 @@ object Glossary extends MdcLoggable  {
 |https with a host; http only for localhost, 127.0.0.1 or [::1]; or an app scheme in reverse-domain form such as com.example.app.
 |It must not contain a wildcard, user information or a fragment. A value that breaks them is refused with HTTP 400 (OBP-20108).
 |
-|On this instance a signature that does not cover TPP-Redirect-URI and TPP-Nok-Redirect-URI is ${if (APIUtil.getPropsAsBoolValue("berlin_group_require_signed_tpp_redirect_uri", false)) "refused: when either header is sent, the Signature header's headers list must include it" else "accepted"}.
+|A signed request's Signature header lists the headers it signs. It must include digest and x-request-id, and psu-id,
+|psu-corporate-id and tpp-redirect-uri exactly when the request sends that header; no other entries are accepted. Its
+|algorithm must suit the certificate's key: rsa-sha256 or rsa-sha512 for an RSA key, ecdsa-sha256 or ecdsa-sha512 for an
+|EC key. A signature that breaks these rules is refused with HTTP 401 SIGNATURE_INVALID (OBP-20310).
+|On this instance a signature that leaves out a conditional header the request sends is ${if (APIUtil.getPropsAsBoolValue("berlin_group_signature_require_conditional_headers", true)) "refused" else "accepted"}.
 |
 |## TPP Requests Without PSU Involvement
 |
@@ -3531,7 +3535,7 @@ object Glossary extends MdcLoggable  {
 |
 |* `berlin_group_mandatory_headers` - Comma-separated list of mandatory header names. Set to empty to disable header checks.
 |* `berlin_group_mandatory_header_consent` - Additional headers required for consent creation endpoints.
-|* `berlin_group_require_signed_tpp_redirect_uri` - When true, a request that sends TPP-Redirect-URI or TPP-Nok-Redirect-URI must list that header in its Signature header. Default false.
+|* `berlin_group_signature_require_conditional_headers` - When true, the default, a signed request that sends PSU-ID, PSU-Corporate-ID or TPP-Redirect-URI must list that header in its Signature header.
 |
 |Example Props configuration:
 |
@@ -3552,9 +3556,8 @@ object Glossary extends MdcLoggable  {
 |3. **X-Request-ID format check** - Validates the X-Request-ID is a valid UUID
 |4. **X-Request-ID uniqueness check** - Ensures the X-Request-ID has not been used in a previous successful POST (201) request
 |5. **TPP redirect URI check** - Refuses a TPP-Redirect-URI or TPP-Nok-Redirect-URI that breaks the redirect URL rules (OBP-20108)
-|6. **Signed TPP redirect URI check** - When `berlin_group_require_signed_tpp_redirect_uri` is true, refuses a request whose signature does not cover the TPP redirect headers it sends
-|7. **Signature header check** - Parses the Signature header and verifies the keyId serial number matches the TPP certificate
-|8. **Consent-ID usage check** - Ensures the Consent-ID header is not sent on consent management endpoints where it is not expected
+|6. **Signature header check** - Parses the Signature header and verifies the keyId serial number matches the TPP certificate
+|7. **Consent-ID usage check** - Ensures the Consent-ID header is not sent on consent management endpoints where it is not expected
 |
 |If any check fails, OBP returns an appropriate error message (OBP-20251 through OBP-20256, or OBP-20108 for a TPP redirect URI) with HTTP status 400.
 |

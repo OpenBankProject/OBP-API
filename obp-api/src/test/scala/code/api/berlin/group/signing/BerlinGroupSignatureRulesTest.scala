@@ -1,0 +1,187 @@
+/**
+Open Bank Project - API
+Copyright (C) 2011-2026, TESOBE GmbH.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+Email: contact@tesobe.com
+TESOBE GmbH.
+Osloer Strasse 16/17
+Berlin 13359, Germany
+
+This product includes software developed at
+TESOBE (http://www.tesobe.com/)
+
+  */
+
+package code.api.berlin.group.signing
+
+import code.api.berlin.group.v1_3.BerlinGroupServerSetupV1_3
+import code.api.berlin.group.v1_3.JSONFactory_BERLIN_GROUP_1_3.ErrorMessagesBG
+import code.api.util.APIUtil.HTTPParam
+import code.api.util.BerlinGroupSigning
+import code.api.util.ErrorMessages.X509PublicKeyCannotVerify
+
+import java.nio.charset.StandardCharsets
+import java.security.{KeyPairGenerator, MessageDigest, Signature}
+import java.util.{Base64, UUID}
+
+/**
+ * The rules NextGenPSD2 IG 1.3.12, section 12.2, puts on the Signature header of a signed request: which
+ * headers it signs, and which algorithm it names. A request that breaks them is 401 SIGNATURE_INVALID.
+ */
+class BerlinGroupSignatureRulesTest extends BerlinGroupServerSetupV1_3 with PSD2SigningTestSupport {
+
+  override def beforeEach(): Unit = {
+    super.beforeEach()
+    setPropsValues(
+      "use_consumer_limits" -> "false",
+      "allow_anonymous_access" -> "true",
+      "berlin_group_psd2_signing_enabled" -> "true"
+    )
+    validateTestSetup()
+  }
+
+  private val ConsentBody = """{
+    "access": {"accounts": [], "balances": [], "transactions": []},
+    "recurringIndicator": true,
+    "validUntil": "2027-12-31",
+    "frequencyPerDay": 4
+  }"""
+
+  private val RedirectUri = "https://tpp.example.com/redirect"
+
+  private def sha(algorithm: String, body: String): String =
+    Base64.getEncoder.encodeToString(MessageDigest.getInstance(algorithm).digest(body.getBytes(StandardCharsets.UTF_8)))
+
+  /**
+   * A consent request signed with the generated test certificate. `signed` is the Signature header's headers
+   * list; `sent` are further request headers. Nothing is checked here, so a test can break any rule.
+   */
+  private def signedConsentRequest(signed: List[String],
+                                   sent: Map[String, String] = Map.empty,
+                                   algorithm: String = "rsa-sha256",
+                                   jcaAlgorithm: String = "SHA256withRSA",
+                                   digest: Option[String] = None): List[(String, String)] = {
+    val certificateData = getCertificateData.get
+    val requestHeaders = Map(
+      "Content-Type" -> "application/json",
+      "X-Request-ID" -> UUID.randomUUID().toString,
+      "Digest" -> digest.getOrElse(s"SHA-256=${sha("SHA-256", ConsentBody)}"),
+      "PSU-IP-Address" -> "10.1.1.1"
+    ) ++ sent
+    val values = requestHeaders.map { case (name, value) => name.toLowerCase -> value }
+    val signingString = signed.map(name => s"$name: ${values.getOrElse(name.toLowerCase, "")}").mkString("\n")
+    val signer = Signature.getInstance(jcaAlgorithm)
+    signer.initSign(certificateData.privateKey)
+    signer.update(signingString.getBytes(StandardCharsets.UTF_8))
+    val signature = Base64.getEncoder.encodeToString(signer.sign())
+    (requestHeaders ++ Map(
+      "Signature" -> s"""keyId="$berlinGroupKeyId", algorithm="$algorithm", headers="${signed.mkString(" ")}", signature="$signature"""",
+      "TPP-Signature-Certificate" -> Base64.getEncoder.encodeToString(certificateData.certificatePem.getBytes(StandardCharsets.UTF_8))
+    )).toList
+  }
+
+  private def post(headers: List[(String, String)], body: String = ConsentBody) =
+    makePostRequestAdditionalHeader((V1_3_BG / "consents").POST, body, headers)
+
+  /** The request got past the signature: the test certificate's TPP is not a regulated entity, so it stops there. */
+  private def passesTheSignatureCheck(headers: List[(String, String)]): Unit = {
+    val response = post(headers)
+    response.code should equal(401)
+    response.body.extract[ErrorMessagesBG].tppMessages.head.code should equal("CERTIFICATE_BLOCKED")
+  }
+
+  private def isSignatureInvalid(headers: List[(String, String)], textIncludes: String): Unit = {
+    val response = post(headers)
+    response.code should equal(401)
+    val message = response.body.extract[ErrorMessagesBG].tppMessages.head
+    message.code should equal("SIGNATURE_INVALID")
+    message.text should include(X509PublicKeyCannotVerify)
+    message.text should include(textIncludes)
+  }
+
+  private def params(headers: (String, String)*): List[HTTPParam] =
+    headers.toList.map { case (name, value) => HTTPParam(name, List(value)) }
+
+  feature("the Signature header's headers list (IG 1.3.12, 12.2)") {
+
+    scenario("the list check names what is missing and what is not allowed") {
+      val problem = BerlinGroupSigning.signedHeadersProblem _
+      problem(List("digest", "x-request-id"), Nil) shouldBe None
+      problem(List("Digest", "X-Request-ID", "tpp-redirect-uri"), params("TPP-Redirect-URI" -> RedirectUri)) shouldBe None
+      problem(List("digest"), Nil).get should include("must include x-request-id")
+      problem(List("digest", "x-request-id"), params("PSU-ID" -> "PSU-1234")).get should include("must include psu-id")
+      problem(List("digest", "x-request-id", "date"), Nil).get should include("may not include date")
+      problem(List("digest", "x-request-id", "psu-corporate-id"), Nil).get should include("may not include psu-corporate-id")
+    }
+
+    scenario("a sent conditional header may be left out when berlin_group_signature_require_conditional_headers is false") {
+      setPropsValues("berlin_group_signature_require_conditional_headers" -> "false")
+      BerlinGroupSigning.signedHeadersProblem(List("digest", "x-request-id"), params("TPP-Redirect-URI" -> RedirectUri)) shouldBe None
+      BerlinGroupSigning.signedHeadersProblem(List("digest", "x-request-id", "date"), Nil).get should include("may not include date")
+    }
+
+    scenario("a request that signs digest and x-request-id gets past the signature check") {
+      passesTheSignatureCheck(signedConsentRequest(List("digest", "x-request-id")))
+    }
+
+    scenario("a request that sends TPP-Redirect-URI and signs it gets past the signature check") {
+      passesTheSignatureCheck(signedConsentRequest(List("digest", "x-request-id", "tpp-redirect-uri"), Map("TPP-Redirect-URI" -> RedirectUri)))
+    }
+
+    scenario("a signature without x-request-id is SIGNATURE_INVALID") {
+      isSignatureInvalid(signedConsentRequest(List("digest", "tpp-redirect-uri"), Map("TPP-Redirect-URI" -> RedirectUri)),
+        "must include x-request-id")
+    }
+
+    scenario("a signature that leaves out a TPP-Redirect-URI the request sends is SIGNATURE_INVALID") {
+      isSignatureInvalid(signedConsentRequest(List("digest", "x-request-id"), Map("TPP-Redirect-URI" -> RedirectUri)),
+        "must include tpp-redirect-uri")
+    }
+
+    scenario("a signature that also covers psu-ip-address or date is SIGNATURE_INVALID") {
+      isSignatureInvalid(signedConsentRequest(List("digest", "x-request-id", "psu-ip-address")), "may not include psu-ip-address")
+      val now = java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC)
+        .format(java.time.format.DateTimeFormatter.ofPattern("EEE, dd MMM yyyy HH:mm:ss 'GMT'", java.util.Locale.US))
+      isSignatureInvalid(signedConsentRequest(List("digest", "x-request-id", "date"), Map("Date" -> now)), "may not include date")
+    }
+  }
+
+  feature("the Signature header's algorithm (IG 1.3.12, 12.2)") {
+
+    scenario("the algorithm must suit the key and hash with SHA-256 or SHA-512") {
+      val generator = KeyPairGenerator.getInstance("RSA")
+      generator.initialize(2048)
+      val rsaKey = generator.generateKeyPair().getPublic
+      BerlinGroupSigning.jcaSignatureAlgorithm("rsa-sha256", rsaKey) shouldBe Some("SHA256withRSA")
+      BerlinGroupSigning.jcaSignatureAlgorithm("RSA-SHA512", rsaKey) shouldBe Some("SHA512withRSA")
+      BerlinGroupSigning.jcaSignatureAlgorithm("hmac-sha256", rsaKey) shouldBe None
+      BerlinGroupSigning.jcaSignatureAlgorithm("rsa-sha1", rsaKey) shouldBe None
+      BerlinGroupSigning.jcaSignatureAlgorithm("ecdsa-sha256", rsaKey) shouldBe None
+    }
+
+    scenario("a request signed with rsa-sha512 gets past the signature check") {
+      passesTheSignatureCheck(signedConsentRequest(List("digest", "x-request-id"), algorithm = "rsa-sha512", jcaAlgorithm = "SHA512withRSA"))
+    }
+
+    scenario("algorithm hmac-sha256 with an RSA certificate is SIGNATURE_INVALID") {
+      isSignatureInvalid(signedConsentRequest(List("digest", "x-request-id"), algorithm = "hmac-sha256"), "hmac-sha256")
+    }
+
+    scenario("a signature made with SHA-256 but named rsa-sha512 does not verify") {
+      isSignatureInvalid(signedConsentRequest(List("digest", "x-request-id"), algorithm = "rsa-sha512"), X509PublicKeyCannotVerify)
+    }
+  }
+}
