@@ -155,10 +155,12 @@ object BerlinGroupCheck extends MdcLoggable {
       } else None
 
     val resultWithRequestIdUsedTwiceCheck: Option[(Box[User], Option[CallContext])] = {
+      // Only a POST can have been answered 201 by this id, and the lookup scans the metric table, so do
+      // not run it for the many requests it can never match.
       val alreadyUsed = maybeRequestId match {
-        case Some(id) =>
+        case Some(id) if verb.equalsIgnoreCase("POST") =>
           MappedMetric.findAll(By(MappedMetric.correlationId, id), By(MappedMetric.verb, "POST"), By(MappedMetric.httpCode, 201)).nonEmpty
-        case None =>
+        case _ =>
           false
       }
       if (alreadyUsed) {
