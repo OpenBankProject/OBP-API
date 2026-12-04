@@ -1770,7 +1770,8 @@ default_auth_context_update_request_key=CUSTOMER_NUMBER
 #berlin_group_require_signed_tpp_redirect_uri = false
 
 # How far the Date header of a Berlin Group request may be from the server's clock, in seconds. Requests
-# outside the window are refused with a 400. 0 turns the check off.
+# outside the window are refused with a 400 (OBP-20264). 0, the default, turns the check off; a window
+# such as 3600 is recommended once the TPPs' clocks are known to be in sync.
 #berlin_group_date_header_max_skew_seconds = 3600
 
 ## Berlin Group Create Consent Frequency per Day Upper Limit

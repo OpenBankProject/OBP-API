@@ -79,11 +79,13 @@ object BerlinGroupCheck extends MdcLoggable {
   }
 
   /**
-   * How far the Date header may be from the server's clock, in seconds; 0 turns the check off. The Date is
-   * part of what the TPP signs, so a window is what stops a captured signed request being replayed later.
+   * How far the Date header may be from the server's clock, in seconds; 0, the default, turns the check off.
+   * The Date is part of what the TPP signs, so a window is what stops a captured signed request being
+   * replayed later. Off unless configured, so a deployment whose TPPs send a skewed clock keeps working
+   * after an upgrade until it chooses a window.
    */
   private def dateHeaderMaxSkewSeconds: Long =
-    APIUtil.getPropsAsLongValue("berlin_group_date_header_max_skew_seconds", 3600L)
+    APIUtil.getPropsAsLongValue("berlin_group_date_header_max_skew_seconds", 0L)
 
   private def dateHeaderOutsideSkew(dateHeader: String): Boolean = {
     val maxSkew = dateHeaderMaxSkewSeconds
