@@ -146,7 +146,10 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
   private def createBasket(paymentIds: List[String], as: Option[(Consumer, Token)] = user1): String = {
     val response = postBasket(s"""{"paymentIds":${idList(paymentIds)}}""", as)
     withClue(s"creating a basket of $paymentIds: ${response.body}: ") { response.code should equal(201) }
-    response.body.extract[SigningBasketResponseJson].basketId
+    val basketId = response.body.extract[SigningBasketResponseJson].basketId
+    // The 201 names the created basket in its Location header.
+    response.headers.map(_.get("Location")) should equal(Some(s"/berlin-group/v1.3/signing-baskets/$basketId"))
+    basketId
   }
 
   private def startAuthorisation(basketId: String, as: Option[(Consumer, Token)] = user1, body: String = "{}"): APIResponse =

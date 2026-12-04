@@ -550,6 +550,8 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       response.code should equal(201)
       val jsonResponse = response.body.extract[PostConsentResponseJson]
       jsonResponse.consentId should not be (empty)
+      And("The Location header names the created consent")
+      response.headers.map(_.get("Location")) should equal(Some(s"/berlin-group/v1.3/consents/${jsonResponse.consentId}"))
       jsonResponse.consentStatus should be (ConsentStatus.received.toString)
     }
 
@@ -647,6 +649,8 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       response.code should equal(201)
       val jsonResponse = response.body.extract[PostConsentResponseJson]
       jsonResponse.consentId should not be (empty)
+      And("The Location header names the created consent")
+      response.headers.map(_.get("Location")) should equal(Some(s"/berlin-group/v1.3/consents/${jsonResponse.consentId}"))
       jsonResponse.consentStatus should be (ConsentStatus.received.toString)
     }
   }

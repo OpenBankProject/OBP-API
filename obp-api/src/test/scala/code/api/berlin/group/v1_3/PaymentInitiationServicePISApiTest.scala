@@ -176,6 +176,8 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       payment.transactionStatus should be (TransactionStatus.ACCP.code)
       payment.paymentId should not be null
       payment._links.scaStatus should not be null
+      And("The Location header names the initiated payment")
+      response.headers.map(_.get("Location")) should equal(Some(s"/berlin-group/v1.3/payments/${TransactionRequestTypes.SEPA_CREDIT_TRANSFERS}/${payment.paymentId}"))
 
 
       val afterPaymentFromAccountBalance = MappedBankAccount.find(
