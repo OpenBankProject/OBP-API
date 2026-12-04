@@ -411,6 +411,7 @@ object ErrorMessages {
   val Oauth2TokenBindingRequired = "OBP-20262: This instance requires certificate-bound access tokens (oauth2.token_binding.mode=REQUIRED) but the token carries no cnf.x5t#S256 claim. "
   val ConsentReadTokenIsNotAClients = "OBP-20263: A consent is read with the application's own client-credentials token. A token issued to a person is not accepted together with a Consent-ID. "
   val DateHeaderOutsideAllowedSkew = "OBP-20264: Request header Date is too far from the server's clock. "
+  val InvalidDigestHeader = "OBP-20265: Invalid Digest header. "
 
 
   // X.509

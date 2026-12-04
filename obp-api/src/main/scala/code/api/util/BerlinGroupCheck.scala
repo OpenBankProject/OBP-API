@@ -141,6 +141,13 @@ object BerlinGroupCheck extends MdcLoggable {
       val consentIdMissing = requireConsentIdForAis && requiresConsentIdHeader(verb, url) &&
         RequestHeadersUtil.find(reqHeaders, RequestHeader.`Consent-ID`).flatMap(_.values.headOption).forall(_.trim.isEmpty)
       if (consentIdMissing) List(RequestHeader.`Consent-ID`) else Nil
+    } ++ {
+      // A signed request carries the Digest it signs (IG 1.3.12, 12.1): a Signature without one is
+      // malformed, not an unsigned request.
+      val digestMissing = RequestHeadersUtil.exists(reqHeaders, RequestHeader.Signature) &&
+        !RequestHeadersUtil.exists(reqHeaders, RequestHeader.Digest) &&
+        !berlinGroupMandatoryHeaders.contains(RequestHeader.Digest.toLowerCase) // otherwise it is reported already
+      if (digestMissing) List(RequestHeader.Digest) else Nil
     }
 
     val resultWithWrongDateHeaderCheck: Option[(Box[User], Option[CallContext])] = {
