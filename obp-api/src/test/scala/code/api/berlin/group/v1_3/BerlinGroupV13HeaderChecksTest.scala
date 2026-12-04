@@ -52,6 +52,7 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
   object BerlinGroupV13HeaderChecks extends Tag("BerlinGroupV13HeaderChecks")
 
   private val RequestIdHeader = "X-Request-ID"
+  private val ConsentIdHeader = "Consent-ID"
   private val AccountsUrl = "/berlin-group/v1.3/accounts"
 
   override def beforeEach(): Unit = {
@@ -183,7 +184,7 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
           case Failure(message, _, _) =>
             withClue(s"GET $url: ") {
               message should include("OBP-20251")
-              message should include("Consent-ID")
+              message should include(ConsentIdHeader)
             }
           case other => fail(s"GET $url without Consent-ID was accepted: $other")
         }
@@ -194,7 +195,7 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
       setPropsValues("berlin_group_require_consent_id_for_ais" -> "true")
       consentIdReads.foreach { url =>
         withClue(s"GET $url: ") {
-          validate(url, "GET", Map(RequestIdHeader -> UUID.randomUUID().toString, "Consent-ID" -> UUID.randomUUID().toString)) shouldBe Empty
+          validate(url, "GET", Map(RequestIdHeader -> UUID.randomUUID().toString, ConsentIdHeader -> UUID.randomUUID().toString)) shouldBe Empty
         }
       }
     }
@@ -224,7 +225,7 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
       response.code should equal(400)
       val message = response.body.extract[JSONFactory_BERLIN_GROUP_1_3.ErrorMessagesBG].tppMessages.head
       message.code should equal("FORMAT_ERROR")
-      message.text should include("Consent-ID")
+      message.text should include(ConsentIdHeader)
     }
   }
 }
