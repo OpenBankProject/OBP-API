@@ -112,17 +112,19 @@ object BerlinGroupCheck extends MdcLoggable {
 
     val resultWithWrongDateHeaderCheck: Option[(Box[User], Option[CallContext])] = {
       val date: Option[String] = RequestHeadersUtil.find(reqHeaders, RequestHeader.Date).flatMap(_.values.headOption)
-      if (date.isDefined && (!DateTimeUtil.isValidRfc7231Date(date.get) || dateHeaderOutsideSkew(date.get))) {
-        val message = ErrorMessages.NotValidRfc7231Date
-        Some(
-          (
-            fullBoxOrException(
-              Empty ~> APIFailureNewStyle(message, 400, forwardResult._2.map(_.toLight))
-            ),
-            forwardResult._2
-          )
+      val problem: Option[String] = date.flatMap { value =>
+        if (!DateTimeUtil.isValidRfc7231Date(value)) Some(ErrorMessages.NotValidRfc7231Date)
+        else if (dateHeaderOutsideSkew(value)) Some(s"${ErrorMessages.DateHeaderOutsideAllowedSkew}It may differ by at most ${dateHeaderMaxSkewSeconds} seconds.")
+        else None
+      }
+      problem.map { message =>
+        (
+          fullBoxOrException(
+            Empty ~> APIFailureNewStyle(message, 400, forwardResult._2.map(_.toLight))
+          ),
+          forwardResult._2
         )
-      } else None
+      }
     }
 
     val resultWithMissingHeaderCheck: Option[(Box[User], Option[CallContext])] =
