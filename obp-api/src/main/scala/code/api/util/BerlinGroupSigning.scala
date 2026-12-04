@@ -114,13 +114,24 @@ object BerlinGroupSigning extends MdcLoggable {
 
 
   // Step 5: Verify Request on ASPSP Side
+  /**
+   * Whether `signatureStr` is a SHA256withRSA signature of `signingString` by `publicKey`. A value that
+   * cannot be one (not Base64, or not the key's length) is a signature that does not verify, so it
+   * answers false rather than throwing. An unusable public key still throws: that is a different problem.
+   */
   def verifySignature(signingString: String, signatureStr: String, publicKey: PublicKey): Boolean = {
     logger.debug(s"signingString: $signingString")
     logger.debug(s"signatureStr: $signatureStr")
     val signature = Signature.getInstance("SHA256withRSA")
     signature.initVerify(publicKey)
     signature.update(signingString.getBytes(StandardCharsets.UTF_8))
-    signature.verify(Base64.getDecoder.decode(signatureStr))
+    try {
+      signature.verify(Base64.getDecoder.decode(signatureStr))
+    } catch {
+      case e @ (_: SignatureException | _: IllegalArgumentException) =>
+        logger.debug(s"The signature cannot be verified: ${e.getMessage}")
+        false
+    }
   }
 
   def parseCertificate(certString: String): X509Certificate = {
