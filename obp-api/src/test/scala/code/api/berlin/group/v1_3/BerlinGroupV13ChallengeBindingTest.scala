@@ -184,6 +184,53 @@ class BerlinGroupV13ChallengeBindingTest extends BerlinGroupConsentFixtures {
     }
   }
 
+  feature("authorising a payment and authorising its cancellation are different things") {
+
+    scenario("the code a PSU was sent to authorise a payment does not cancel it", BerlinGroupV13ChallengeBinding) {
+      setPropsValues("suggested_default_sca_method" -> "DUMMY")
+      Given("a payment executed through one authorisation, with a second one started and left unanswered")
+      val payment = lodgePayment()
+      val usedAuthorisation = startPaymentAuthorisation(payment)
+      val leftOpen = startPaymentAuthorisation(payment)
+      makePutRequest(
+        (V1_3_BG / payments / sepa / payment / "authorisations" / usedAuthorisation).PUT <@ (user1),
+        """{"scaAuthenticationData":"123"}""").code should equal(200)
+      val executedStatus = paymentStatusOf(payment)
+      executedStatus should not equal "RCVD"
+
+      When("the unanswered initiation authorisation is answered as a cancellation authorisation")
+      val response = makePutRequest(
+        (V1_3_BG / payments / sepa / payment / "cancellation-authorisations" / leftOpen).PUT <@ (user1),
+        """{"scaAuthenticationData":"123"}""")
+
+      Then("the request is refused and the payment stays executed")
+      response.code should (be >= 400 and be < 500)
+      paymentStatusOf(payment) should equal(executedStatus)
+    }
+
+    scenario("the SCA status of an initiation authorisation is not readable as a cancellation authorisation", BerlinGroupV13ChallengeBinding) {
+      setPropsValues("suggested_default_sca_method" -> "DUMMY")
+      val payment = lodgePayment()
+      val initiationAuthorisation = startPaymentAuthorisation(payment)
+
+      val response = makeGetRequest(
+        (V1_3_BG / payments / sepa / payment / "cancellation-authorisations" / initiationAuthorisation).GET <@ (user1))
+
+      response.code should (be >= 400 and be < 500)
+    }
+
+    scenario("the initiation authorisations of a payment do not list as cancellation authorisations", BerlinGroupV13ChallengeBinding) {
+      setPropsValues("suggested_default_sca_method" -> "DUMMY")
+      val payment = lodgePayment()
+      val initiationAuthorisation = startPaymentAuthorisation(payment)
+
+      val response = makeGetRequest((V1_3_BG / payments / sepa / payment / "cancellation-authorisations").GET <@ (user1))
+
+      response.code should equal(200)
+      (response.body \ "cancellationIds").extract[List[String]] should not contain initiationAuthorisation
+    }
+  }
+
   feature("authorisations nobody can answer any more do not hold the cap") {
 
     /** Moves every challenge the predicate picks to before the challenge TTL, as if it had been abandoned. */
