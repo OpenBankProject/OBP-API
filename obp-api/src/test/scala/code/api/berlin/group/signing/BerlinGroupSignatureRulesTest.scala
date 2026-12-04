@@ -159,6 +159,53 @@ class BerlinGroupSignatureRulesTest extends BerlinGroupServerSetupV1_3 with PSD2
     }
   }
 
+  feature("the Digest of a signed request (IG 1.3.12, 12.1)") {
+
+    scenario("a Signature and a certificate without a Digest is 400 FORMAT_ERROR naming Digest") {
+      val response = post(signedConsentRequest(List("digest", "x-request-id")).filterNot(_._1 == "Digest"))
+      response.code should equal(400)
+      val message = response.body.extract[ErrorMessagesBG].tppMessages.head
+      message.code should equal("FORMAT_ERROR")
+      message.text should include("Digest")
+    }
+
+    scenario("a Digest without a Signature is not a signed request") {
+      val response = post(List(
+        "Content-Type" -> "application/json",
+        "X-Request-ID" -> UUID.randomUUID().toString,
+        "PSU-IP-Address" -> "10.1.1.1",
+        "Digest" -> s"SHA-256=${sha("SHA-256", ConsentBody)}"
+      ))
+      val codes = (response.body \ "tppMessages" \\ "code").values.toString
+      codes should not include "FORMAT_ERROR"
+      codes should not include "SIGNATURE_INVALID"
+    }
+
+    scenario("the Digest check takes SHA-256 and SHA-512 and refuses any other algorithm") {
+      val body = "{}"
+      BerlinGroupSigning.digestMatchesBody(s"SHA-256=${sha("SHA-256", body)}", body) shouldBe Right(true)
+      BerlinGroupSigning.digestMatchesBody(s"sha-512=${sha("SHA-512", body)}", body) shouldBe Right(true)
+      BerlinGroupSigning.digestMatchesBody(s"SHA-512=${sha("SHA-256", body)}", body) shouldBe Right(false)
+      BerlinGroupSigning.digestMatchesBody("MD5=1B2M2Y8AsgTpgAmY7PhCfg==", body) shouldBe a[Left[_, _]]
+      BerlinGroupSigning.digestMatchesBody("SHA-256", body) shouldBe a[Left[_, _]]
+    }
+
+    scenario("a request whose SHA-512 Digest is right gets past the signature check") {
+      passesTheSignatureCheck(signedConsentRequest(List("digest", "x-request-id"), digest = Some(s"SHA-512=${sha("SHA-512", ConsentBody)}")))
+    }
+
+    scenario("a SHA-512 Digest that does not match the body is SIGNATURE_INVALID") {
+      isSignatureInvalid(signedConsentRequest(List("digest", "x-request-id"), digest = Some(s"SHA-512=${sha("SHA-512", "{}")}")),
+        X509PublicKeyCannotVerify)
+    }
+
+    scenario("a Digest with another algorithm is 400 FORMAT_ERROR") {
+      val response = post(signedConsentRequest(List("digest", "x-request-id"), digest = Some("MD5=1B2M2Y8AsgTpgAmY7PhCfg==")))
+      response.code should equal(400)
+      response.body.extract[ErrorMessagesBG].tppMessages.head.code should equal("FORMAT_ERROR")
+    }
+  }
+
   feature("the Signature header's algorithm (IG 1.3.12, 12.2)") {
 
     scenario("the algorithm must suit the key and hash with SHA-256 or SHA-512") {

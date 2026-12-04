@@ -77,6 +77,22 @@ object BerlinGroupSigning extends MdcLoggable {
     s"SHA-256=$base64Digest"
   }
 
+  /**
+   * Whether the Digest header, "SHA-256=<base64>" or "SHA-512=<base64>" (IG 1.3.12, 12.1), is the hash of the
+   * body; Left with the reason when it names another algorithm or is not of that form.
+   */
+  def digestMatchesBody(digestHeader: String, body: String): Either[String, Boolean] = {
+    val (algorithm, value) = digestHeader.trim.span(_ != '=')
+    algorithm.trim.toUpperCase match {
+      case supported @ ("SHA-256" | "SHA-512") if value.startsWith("=") =>
+        val expected = Base64.getEncoder.encodeToString(
+          MessageDigest.getInstance(supported).digest(body.getBytes(StandardCharsets.UTF_8)))
+        Right(expected == value.drop(1).trim)
+      case _ =>
+        Left(s"The Digest must be SHA-256=<base64 hash of the body> or SHA-512=<base64 hash of the body>.")
+    }
+  }
+
   // Step 2: Create Signing String (Concatenation of required headers)
   def createSigningString(headers: Map[String, String]): String = {
     // headers="digest x-request-id": IG 1.3.12, 12.2 allows no other entries, apart from psu-id,
@@ -252,9 +268,10 @@ object BerlinGroupSigning extends MdcLoggable {
           case Full(certificate) =>
             X509.validateCertificate(certificate) match {
               case Full(true) => // PEM certificate is ok
-                val generatedDigest = generateDigest(body.getOrElse(""))
                 val requestHeaderDigest = getHeaderValue(RequestHeader.Digest, requestHeaders)
-                if(generatedDigest == requestHeaderDigest) { // Verifying the Hash in the Digest Field
+                digestMatchesBody(requestHeaderDigest, body.getOrElse("")) match {
+                  case Left(problem) => apiFailure(s"${ErrorMessages.InvalidDigestHeader}$problem", 400)(forwardResult)
+                  case Right(true) => // The Digest is the hash of the body: its integrity is confirmed.
                   val signatureHeaderValue = getHeaderValue(RequestHeader.Signature, requestHeaders)
                   val publicKey = certificate.getPublicKey
                   // A Signature header that breaks a rule of IG 12.2 is a signature that does not verify.
@@ -271,7 +288,7 @@ object BerlinGroupSigning extends MdcLoggable {
                         case (None, Some(jcaAlgorithm)) =>
                           val headers = parsed.headers.map(h =>
                             if (h.toLowerCase() == RequestHeader.Digest.toLowerCase()) {
-                              s"$h: $generatedDigest"
+                              s"$h: $requestHeaderDigest"
                             } else {
                               s"$h: ${getHeaderValue(h, requestHeaders)}"
                             }
@@ -288,10 +305,9 @@ object BerlinGroupSigning extends MdcLoggable {
                           }
                       }
                   }
-                } else { // The two DIGEST hashes do NOT match, the integrity of the request body is NOT confirmed.
-                  logger.debug(s"Generated digest: $generatedDigest")
-                  logger.debug(s"Request header digest: $requestHeaderDigest")
-                  apiFailure(ErrorMessages.X509PublicKeyCannotVerify, 401)(forwardResult)
+                  case Right(false) => // The Digest does NOT match the body, its integrity is NOT confirmed.
+                    logger.debug(s"Request header digest does not match the body: $requestHeaderDigest")
+                    apiFailure(ErrorMessages.X509PublicKeyCannotVerify, 401)(forwardResult)
                 }
               case Failure(msg, t, c) => (Failure(msg, t, c), forwardResult._2) // PEM certificate is not valid
               case _ => apiFailure(ErrorMessages.X509GeneralError, 401)(forwardResult) // PEM certificate cannot be validated
