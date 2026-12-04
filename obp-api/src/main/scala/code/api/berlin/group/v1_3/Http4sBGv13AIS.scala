@@ -389,10 +389,13 @@ object Http4sBGv13AIS extends MdcLoggable {
           }
           _ <- Consent.assertBerlinGroupConsentReadAccess(consent.userId, consent.consumerId, cc)
           (challenges, callContext) <- NewStyle.function.getChallengesByConsentId(consentId, callContext)
+          // An authorisation id that is not one of this consent's challenges is not found; it is not
+          // an authorisation with status "None".
+          challenge <- Future(net.liftweb.common.Box(challenges.find(_.challengeId == authorisationId))) map {
+            unboxFullOrFail(_, callContext, s"$InvalidChallengeChallengeId Current challengeId($authorisationId) does not belong to consent ($consentId) ", 404)
+          }
         } yield {
-          val challengeStatus = challenges.filter(_.challengeId == authorisationId)
-            .flatMap(_.scaStatus).headOption.map(_.toString).getOrElse("None")
-          JSONFactory_BERLIN_GROUP_1_3.ScaStatusJsonV13(challengeStatus)
+          JSONFactory_BERLIN_GROUP_1_3.ScaStatusJsonV13(challenge.scaStatus.map(_.toString).getOrElse("None"))
         }
       }
   }
