@@ -131,6 +131,11 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
 
   /** The stored status of a payment that awaits SCA, and of one that was booked on creation. */
   private val awaitingSca = "RCVD"
+  // Names of the basket operations, used when every one of them is tried in turn.
+  private val GetStatus = "GET status"
+  private val GetAuthorisations = "GET authorisations"
+  private val GetAuthorisation = "GET authorisation"
+  private val PutAuthorisation = "PUT authorisation"
   private val bookedOnCreation = "ACCP"
 
   private def idList(ids: List[String]): String = ids.map(id => s""""$id"""").mkString("[", ",", "]")
@@ -577,12 +582,12 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
       val challengesBefore = Challenges.ChallengeProvider.vend.getChallengesByBasketId(unknown).map(_.size).openOrThrowException("x")
       List(
         "GET basket" -> makeGetRequest(basketUrl(unknown).GET <@ (user1)),
-        "GET status" -> makeGetRequest((basketUrl(unknown) / "status").GET <@ (user1)),
+        GetStatus -> makeGetRequest((basketUrl(unknown) / "status").GET <@ (user1)),
         "DELETE basket" -> makeDeleteRequest(basketUrl(unknown).DELETE <@ (user1)),
-        "GET authorisations" -> makeGetRequest(authorisationsUrl(unknown).GET <@ (user1)),
+        GetAuthorisations -> makeGetRequest(authorisationsUrl(unknown).GET <@ (user1)),
         "POST authorisation" -> startAuthorisation(unknown),
-        "GET authorisation" -> makeGetRequest(authorisationUrl(unknown, unknownAuthorisation).GET <@ (user1)),
-        "PUT authorisation" -> answerAuthorisation(unknown, unknownAuthorisation)
+        GetAuthorisation -> makeGetRequest(authorisationUrl(unknown, unknownAuthorisation).GET <@ (user1)),
+        PutAuthorisation -> answerAuthorisation(unknown, unknownAuthorisation)
       ).foreach { case (what, response) => expectRefusal(response, 403, "RESOURCE_UNKNOWN", what) }
       withClue("starting an authorisation on a basket that does not exist minted no challenge: ") {
         Challenges.ChallengeProvider.vend.getChallengesByBasketId(unknown).map(_.size).openOrThrowException("x") should equal(challengesBefore)
@@ -613,12 +618,12 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
 
       List(
         "GET basket" -> makeGetRequest(basketUrl(started.basketId).GET <@ (user2)),
-        "GET status" -> makeGetRequest((basketUrl(started.basketId) / "status").GET <@ (user2)),
+        GetStatus -> makeGetRequest((basketUrl(started.basketId) / "status").GET <@ (user2)),
         "DELETE basket" -> makeDeleteRequest(basketUrl(started.basketId).DELETE <@ (user2)),
-        "GET authorisations" -> makeGetRequest(authorisationsUrl(started.basketId).GET <@ (user2)),
+        GetAuthorisations -> makeGetRequest(authorisationsUrl(started.basketId).GET <@ (user2)),
         "POST authorisation" -> startAuthorisation(started.basketId, as = user2),
-        "GET authorisation" -> makeGetRequest(authorisationUrl(started.basketId, started.authorisationId).GET <@ (user2)),
-        "PUT authorisation" -> answerAuthorisation(started.basketId, started.authorisationId, as = user2)
+        GetAuthorisation -> makeGetRequest(authorisationUrl(started.basketId, started.authorisationId).GET <@ (user2)),
+        PutAuthorisation -> answerAuthorisation(started.basketId, started.authorisationId, as = user2)
       ).foreach { case (what, response) => expectRefusal(response, 403, "RESOURCE_UNKNOWN", s"user2 tried to $what") }
 
       withClue("the basket, its payments and its challenges are as they were: ") {
@@ -663,12 +668,12 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
 
       List(
         "GET basket" -> makeGetRequest(basketUrl(started.basketId).GET <@ (other)),
-        "GET status" -> makeGetRequest((basketUrl(started.basketId) / "status").GET <@ (other)),
+        GetStatus -> makeGetRequest((basketUrl(started.basketId) / "status").GET <@ (other)),
         "DELETE basket" -> makeDeleteRequest(basketUrl(started.basketId).DELETE <@ (other)),
-        "GET authorisations" -> makeGetRequest(authorisationsUrl(started.basketId).GET <@ (other)),
+        GetAuthorisations -> makeGetRequest(authorisationsUrl(started.basketId).GET <@ (other)),
         "POST authorisation" -> startAuthorisation(started.basketId, as = other),
-        "GET authorisation" -> makeGetRequest(authorisationUrl(started.basketId, started.authorisationId).GET <@ (other)),
-        "PUT authorisation" -> answerAuthorisation(started.basketId, started.authorisationId, as = other)
+        GetAuthorisation -> makeGetRequest(authorisationUrl(started.basketId, started.authorisationId).GET <@ (other)),
+        PutAuthorisation -> answerAuthorisation(started.basketId, started.authorisationId, as = other)
       ).foreach { case (what, response) => expectRefusal(response, 403, "RESOURCE_UNKNOWN", s"another PSU of the same TPP tried to $what") }
 
       withClue("the basket, its payments and its challenges are as they were: ") {
