@@ -55,7 +55,7 @@ import com.openbankproject.commons.model.enums.TransactionRequestStatus._
 import com.openbankproject.commons.model.enums.TransactionRequestTypes._
 import com.openbankproject.commons.model.enums.{ChallengeType, PaymentServiceTypes, StrongCustomerAuthenticationStatus, SuppliedAnswerType, TransactionRequestStatus, TransactionRequestTypes}
 import net.liftweb.common.Box.tryo
-import net.liftweb.common.Full
+import net.liftweb.common.{Box, Full}
 import com.openbankproject.commons.util.json
 import org.json4s.Formats
 import com.openbankproject.commons.util.JsonAliases.prettyRender
@@ -187,24 +187,55 @@ object Http4sBGv13PIS extends MdcLoggable {
    */
   case class PaymentInitiation(consumerId: Option[String], waitingForPsu: Boolean, authorisingPsu: Option[String])
 
+  /** What claiming a payment for booking found. */
+  sealed trait BookingClaim
+  object BookingClaim {
+    /** This caller moved the payment out of the status it was waiting in, and books it. */
+    case object Claimed extends BookingClaim
+    /** The payment had already left that status: another caller claimed it, or it is finished. */
+    case object TakenAlready extends BookingClaim
+    /** The mapped store does not hold the payment, so it cannot be claimed there: a connector keeps it elsewhere. */
+    case object NotInMappedStore extends BookingClaim
+  }
+
   /**
-   * Books a payment at most once. The payment is first moved from `awaitingStatus` to PENDING with one
-   * conditional update, and only the caller that made that move books it and marks it COMPLETED; any
-   * other caller gets false and books nothing. If booking fails the payment is put back to
-   * `awaitingStatus`, so it can still be authorised, and the failure is passed on.
+   * Moves the payment from `awaitingStatus` to PENDING with one conditional update. When nothing was
+   * updated, the mapped store is asked whether it holds the payment at all, so a payment another store
+   * keeps is not mistaken for one that was claimed already.
+   */
+  def claimForBooking(paymentId: String, awaitingStatus: String): Box[BookingClaim] =
+    DoobieTransactionRequestQueries.compareAndSetStatus(paymentId, awaitingStatus, PENDING.toString).map {
+      case true => BookingClaim.Claimed
+      case false if TransactionRequests.transactionRequestProvider.vend
+        .getMappedTransactionRequest(TransactionRequestId(paymentId)).isDefined => BookingClaim.TakenAlready
+      case false => BookingClaim.NotInMappedStore
+    }
+
+  /**
+   * Books a payment at most once. Only the caller that claims it (see claimForBooking) books it and marks
+   * it COMPLETED; a caller that finds it claimed already gets false and books nothing. If booking fails
+   * the payment is put back to `awaitingStatus`, so it can still be authorised, and the failure is passed
+   * on. A payment the mapped store does not hold is booked without a claim, as before claims existed: the
+   * connector that keeps it has to make booking idempotent itself.
    */
   def bookOnce(fromAccount: BankAccount, payment: TransactionRequest, awaitingStatus: String,
                callContext: Option[CallContext]): Future[Boolean] = {
     val paymentId = payment.id.value
-    Future(DoobieTransactionRequestQueries.compareAndSetStatus(paymentId, awaitingStatus, PENDING.toString)).flatMap {
-      case Full(true) =>
-        (NewStyle.function.createTransactionAfterChallengeV210(fromAccount, payment, callContext) flatMap { _ =>
-          NewStyle.function.saveTransactionRequestStatusImpl(payment.id, COMPLETED.toString, callContext)
-        }).map(_ => true).recoverWith { case error =>
+    def book(): Future[Boolean] =
+      (NewStyle.function.createTransactionAfterChallengeV210(fromAccount, payment, callContext) flatMap { _ =>
+        NewStyle.function.saveTransactionRequestStatusImpl(payment.id, COMPLETED.toString, callContext)
+      }).map(_ => true)
+    Future(claimForBooking(paymentId, awaitingStatus)).flatMap {
+      case Full(BookingClaim.Claimed) =>
+        book().recoverWith { case error =>
           Future(DoobieTransactionRequestQueries.compareAndSetStatus(paymentId, PENDING.toString, awaitingStatus))
             .flatMap(_ => Future.failed(error))
         }
-      case Full(false) => Future.successful(false)
+      case Full(BookingClaim.TakenAlready) => Future.successful(false)
+      case Full(BookingClaim.NotInMappedStore) =>
+        logger.warn(s"Payment $paymentId is not in the mapped transaction request store, so it is booked without a claim. " +
+          "The connector that keeps it has to make booking idempotent itself.")
+        book()
       case other => Future.failed(new RuntimeException(s"$UnknownError Payment $paymentId could not be claimed for booking: $other"))
     }
   }
