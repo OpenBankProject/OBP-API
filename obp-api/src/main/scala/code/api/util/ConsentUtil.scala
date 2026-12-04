@@ -890,12 +890,31 @@ object Consent extends MdcLoggable {
                 logger.debug(s"End of com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT].checkConsent.consentBox: $consentBox")
                 consentBox match { // Check is it Consent-JWT expired
                   case (Full(true)) => // OK
-                    if(isTheServingPass && BerlinGroupCheck.isTppRequestsWithoutPsuInvolvement(callContext.requestHeaders)) {
-                      // Update MappedConsent.usesSoFarTodayCounter field
-                      val consentUpdatedBox = Consents.consentProvider.vend.updateBerlinGroupConsent(consentId, currentCounterState + 1)
-                      logger.debug(s"applyBerlinGroupConsentRulesCommon.consentUpdatedBox: $consentUpdatedBox")
+                    // Spend one access. The counter was read at the top of this call, so another request may
+                    // have spent in between: the write only succeeds if the counter is still what was read,
+                    // and otherwise the allowance is worked out again from the fresh value.
+                    @scala.annotation.tailrec
+                    def spendAccess(observed: code.consent.ConsentTrait, attempt: Int): Boolean = {
+                      val (allowed, counterState) = checkFrequencyPerDay(observed)
+                      if (!allowed) false
+                      else Consents.consentProvider.vend.compareAndSetBerlinGroupUsesSoFarToday(
+                        consentId, observed.usesSoFarTodayCounter, counterState + 1) match {
+                        case Full(true) => true
+                        case _ if attempt < 5 =>
+                          Consents.consentProvider.vend.getConsentByConsentId(consentId) match {
+                            case Full(fresh) => spendAccess(fresh, attempt + 1)
+                            case _ => false
+                          }
+                        case _ => false
+                      }
                     }
-                    applyConsentRules(consent, updatedCallContext)
+                    val spent = !(isTheServingPass && BerlinGroupCheck.isTppRequestsWithoutPsuInvolvement(callContext.requestHeaders)) ||
+                      spendAccess(storedConsent, 0)
+                    if (spent) applyConsentRules(consent, updatedCallContext)
+                    else {
+                      val errorMessage = ErrorMessages.TooManyRequests + s" ${RequestHeader.`Consent-ID`}: $consentId"
+                      Future(fullBoxOrException(Empty ~> APIFailureNewStyle(errorMessage, 429, Some(callContext.toLight))), Some(callContext))
+                    }
                   case failure@Failure(_, _, _) => // Handled errors
                     Future(failure, Some(updatedCallContext))
                   case _ => // Unexpected errors
