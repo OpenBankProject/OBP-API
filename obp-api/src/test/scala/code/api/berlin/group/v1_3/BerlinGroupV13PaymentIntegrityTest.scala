@@ -226,4 +226,38 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
       }
     }
   }
+
+  feature("the Embedded approach's steps are refused, not answered with an example") {
+
+    scenario("an Embedded step on a real payment's authorisation is refused and changes nothing", BerlinGroupV13PaymentIntegrity) {
+      setPropsValues("suggested_default_sca_method" -> "DUMMY")
+      val debited = ibanAccounts.head
+      val lodged = initiateAsPsu("2001")
+      lodged.code should equal(201)
+      val paymentId = lodged.body.extract[InitiatePaymentResponseJson].paymentId
+      val authorisations = V1_3_BG / payments / sepa / paymentId / "authorisations"
+      def refused(response: APIResponse, what: String): Unit = withClue(s"$what: ${response.body}: ") {
+        response.code should equal(400)
+        response.body.toString should include("OBP-35068")
+      }
+
+      List("""{"psuData":{"password":"start12"}}""", """{"authenticationMethodId":"sms"}""").foreach { body =>
+        refused(makePostRequest(authorisations.POST <@ (user1), body), s"starting an authorisation with $body")
+      }
+      val authorisationId = makePostRequest(authorisations.POST <@ (user1), """{"scaAuthenticationData":""}""")
+        .body.extract[StartPaymentAuthorisationJson].authorisationId
+      val balanceBefore = balanceOf(debited)
+      List("""{"psuData":{"password":"start12"}}""", """{"authenticationMethodId":"sms"}""", """{"confirmationCode":"123"}""").foreach { body =>
+        refused(makePutRequest((authorisations / authorisationId).PUT <@ (user1), body), s"answering the authorisation with $body")
+      }
+
+      withClue("nothing was booked and the payment still waits for its authorisation: ") {
+        balanceOf(debited) should equal(balanceBefore)
+        (statusAs(paymentId, user1).body \ "transactionStatus").extract[String] should equal("RCVD")
+      }
+      And("the authorisation can still be answered")
+      makePutRequest((authorisations / authorisationId).PUT <@ (user1), """{"scaAuthenticationData":"123"}""").code should equal(200)
+      balanceOf(debited) should equal(balanceBefore - BigDecimal(2001))
+    }
+  }
 }
