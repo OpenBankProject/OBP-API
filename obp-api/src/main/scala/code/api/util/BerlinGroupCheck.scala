@@ -78,6 +78,21 @@ object BerlinGroupCheck extends MdcLoggable {
     doesNotRequireConsentId && hasConsentIdId && path.contains(ConstantsBG.berlinGroupVersion1.urlPrefix)
   }
 
+  /**
+   * How far the Date header may be from the server's clock, in seconds; 0 turns the check off. The Date is
+   * part of what the TPP signs, so a window is what stops a captured signed request being replayed later.
+   */
+  private def dateHeaderMaxSkewSeconds: Long =
+    APIUtil.getPropsAsLongValue("berlin_group_date_header_max_skew_seconds", 3600L)
+
+  private def dateHeaderOutsideSkew(dateHeader: String): Boolean = {
+    val maxSkew = dateHeaderMaxSkewSeconds
+    maxSkew > 0 && scala.util.Try {
+      val sent = java.time.ZonedDateTime.parse(dateHeader, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME).toInstant
+      math.abs(java.time.Duration.between(sent, java.time.Instant.now()).getSeconds) > maxSkew
+    }.getOrElse(false)
+  }
+
   private def validateHeaders(
                                verb: String,
                                url: String,
@@ -97,7 +112,7 @@ object BerlinGroupCheck extends MdcLoggable {
 
     val resultWithWrongDateHeaderCheck: Option[(Box[User], Option[CallContext])] = {
       val date: Option[String] = RequestHeadersUtil.find(reqHeaders, RequestHeader.Date).flatMap(_.values.headOption)
-      if (date.isDefined && !DateTimeUtil.isValidRfc7231Date(date.get)) {
+      if (date.isDefined && (!DateTimeUtil.isValidRfc7231Date(date.get) || dateHeaderOutsideSkew(date.get))) {
         val message = ErrorMessages.NotValidRfc7231Date
         Some(
           (
