@@ -5465,8 +5465,8 @@ object Http4s400 {
               code.consent.Consents.consentProvider.vend.getConsentByConsentId(consentId)
             ) map { box => connectorEmptyResponse(box, Some(cc)) }
             // the consent must belong to the caller, else any user reads any consent's JWT and changes its status.
-            // A consent a TPP lodged with its client token belongs to no PSU until one authorises it; the PSU
-            // it was lodged for may still refuse it at the ASPSP's SCA front end, as Portal's Deny does.
+            // A consent a TPP created with its client token belongs to no PSU until one authorises it; the PSU
+            // it was created for may still refuse it at the ASPSP's SCA front end, as Portal's Deny does.
             _ <- code.util.Helper.booleanToFuture(
               s"$ConsentNotFound Current CONSENT_ID($consentId) ",
               404, cc = Some(cc)) {
