@@ -29,15 +29,18 @@ package code.api.berlin.group.v1_3
 
 import code.api.Constant.SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_VIEW_ID
 import code.api.berlin.group.v1_3.JSONFactory_BERLIN_GROUP_1_3.{InitiatePaymentResponseJson, StartConsentAuthorisationJson, StartPaymentAuthorisationJson}
+import code.api.util.APIUtil
 import code.api.util.APIUtil.OAuth._
 import code.model.dataAccess.{BankAccountRouting, MappedBankAccount}
 import code.setup.APIResponse
-import code.transactionChallenge.Challenges
+import code.transactionChallenge.{Challenges, MappedExpectedChallengeAnswer}
 import code.views.Views
 import com.openbankproject.commons.model.ViewId
 import com.openbankproject.commons.model.enums.{AccountRoutingScheme, PaymentServiceTypes, TransactionRequestTypes}
 import net.liftweb.mapper.By
 import org.scalatest.Tag
+
+import java.util.Date
 
 /**
  * A strong-customer-authentication challenge belongs to the one resource it was raised for.
@@ -178,6 +181,47 @@ class BerlinGroupV13ChallengeBindingTest extends BerlinGroupConsentFixtures {
       }
       Challenges.ChallengeProvider.vend.getChallengesByConsentId(consentId)
         .openOrThrowException("challenge lookup").size should be <= 10
+    }
+  }
+
+  feature("authorisations nobody can answer any more do not hold the cap") {
+
+    /** Moves every challenge the predicate picks to before the challenge TTL, as if it had been abandoned. */
+    def abandon(picked: MappedExpectedChallengeAnswer => Boolean): Unit = {
+      val longAgo = new Date(System.currentTimeMillis() - (APIUtil.transactionRequestChallengeTtl + 60) * 1000L)
+      MappedExpectedChallengeAnswer.findAll().filter(picked).foreach(_.createdAt(longAgo).save)
+    }
+
+    scenario("a consent whose earlier authorisations expired can be authorised again", BerlinGroupV13ChallengeBinding) {
+      setPropsValues("suggested_default_sca_method" -> "DUMMY")
+      Given("a consent on which the PSU started and abandoned ten authorisations")
+      val consentId = createUnclaimedBerlinGroupConsent().consentId
+      (1 to 10).foreach(_ => startConsentAuthorisation(consentId).code should equal(201))
+      startConsentAuthorisation(consentId).code should equal(409)
+      abandon(_.ConsentId.get == consentId)
+
+      When("an authorisation is started once their codes have expired")
+      val response = startConsentAuthorisation(consentId)
+
+      Then("it is accepted")
+      response.code should equal(201)
+    }
+
+    scenario("a payment whose earlier authorisations expired can be authorised again", BerlinGroupV13ChallengeBinding) {
+      setPropsValues("suggested_default_sca_method" -> "DUMMY")
+      Given("a payment on which the PSU started and abandoned ten authorisations")
+      val payment = lodgePayment()
+      (1 to 10).foreach(_ => startPaymentAuthorisation(payment))
+      makePostRequest((V1_3_BG / payments / sepa / payment / "authorisations").POST <@ (user1),
+        """{"scaAuthenticationData":""}""").code should equal(409)
+      abandon(_.TransactionRequestId.get == payment)
+
+      When("an authorisation is started once their codes have expired")
+      val response = makePostRequest((V1_3_BG / payments / sepa / payment / "authorisations").POST <@ (user1),
+        """{"scaAuthenticationData":""}""")
+
+      Then("it is accepted")
+      response.code should equal(201)
     }
   }
 }
