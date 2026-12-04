@@ -46,12 +46,14 @@ class BerlinGroupV13ConsentLifecycleTest extends BerlinGroupConsentFixtures {
 
   object BerlinGroupV13ConsentLifecycle extends Tag("BerlinGroupV13ConsentLifecycle")
 
+  private val EmptyScaAuthenticationData = """{"scaAuthenticationData":""}"""
+
   private def statusOf(consentId: String): String =
     Consents.consentProvider.vend.getConsentByConsentId(consentId).openOrThrowException("consent must exist").status
 
   private def authorise(consentId: String): Unit = {
     val started = makePostRequest((V1_3_BG / "consents" / consentId / "authorisations").POST <@ (user1),
-      """{"scaAuthenticationData":""}""")
+      EmptyScaAuthenticationData)
     started.code should equal(201)
     val authorisationId = started.body.extract[StartConsentAuthorisationJson].authorisationId
     makePutRequest((V1_3_BG / "consents" / consentId / "authorisations" / authorisationId).PUT <@ (user1),
@@ -71,7 +73,7 @@ class BerlinGroupV13ConsentLifecycleTest extends BerlinGroupConsentFixtures {
 
       When("a new authorisation is started on it and answered")
       val started = makePostRequest((V1_3_BG / "consents" / consentId / "authorisations").POST <@ (user1),
-        """{"scaAuthenticationData":""}""")
+        EmptyScaAuthenticationData)
       if (started.code == 201) {
         val authorisationId = started.body.extract[StartConsentAuthorisationJson].authorisationId
         makePutRequest((V1_3_BG / "consents" / consentId / "authorisations" / authorisationId).PUT <@ (user1),
@@ -89,7 +91,7 @@ class BerlinGroupV13ConsentLifecycleTest extends BerlinGroupConsentFixtures {
       makeDeleteRequest((V1_3_BG / "consents" / consentId).DELETE <@ (user1)).code should equal(204)
 
       val started = makePostRequest((V1_3_BG / "consents" / consentId / "authorisations").POST <@ (user1),
-        """{"scaAuthenticationData":""}""")
+        EmptyScaAuthenticationData)
 
       started.code should (be >= 400 and be < 500)
     }
@@ -106,13 +108,13 @@ class BerlinGroupV13ConsentLifecycleTest extends BerlinGroupConsentFixtures {
     }
 
     scenario("the 180-day ceiling follows the calendar, not the day the server started", BerlinGroupV13ConsentLifecycle) {
-      // MaxValidDays is evaluated once, when the object is initialised. A server that has been up for
+      // maxValidDays is evaluated once, when the object is initialised. A server that has been up for
       // 180 days then rejects every validUntil, because the ceiling it compares against is in the past.
       // Time cannot be moved inside a test, so the structure is what is checked: the ceiling must be
       // computed per call, which means there is no stored field behind it.
-      val storedField = BgSpecValidation.getClass.getDeclaredFields.map(_.getName).filter(_ == "MaxValidDays")
+      val storedField = BgSpecValidation.getClass.getDeclaredFields.map(_.getName).filter(_ == "maxValidDays")
 
-      withClue("MaxValidDays is a field set at class initialisation: ") {
+      withClue("maxValidDays is a field set at class initialisation: ") {
         storedField.toList should equal(Nil)
       }
     }

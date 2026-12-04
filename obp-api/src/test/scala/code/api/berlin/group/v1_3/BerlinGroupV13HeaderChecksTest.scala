@@ -49,10 +49,12 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
 
   object BerlinGroupV13HeaderChecks extends Tag("BerlinGroupV13HeaderChecks")
 
+  private val RequestIdHeader = "X-Request-ID"
+
   override def beforeEach(): Unit = {
     super.beforeEach()
     setPropsValues(
-      "berlin_group_mandatory_headers" -> "X-Request-ID",
+      "berlin_group_mandatory_headers" -> RequestIdHeader,
       "berlin_group_mandatory_header_consent" -> "TPP-Redirect-URI"
     )
   }
@@ -70,12 +72,12 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
   feature("mandatory headers do not depend on how the URL is spelled") {
 
     scenario("a consent request without TPP-Redirect-URI is refused", BerlinGroupV13HeaderChecks) {
-      val result = validate("/berlin-group/v1.3/consents", "POST", Map("X-Request-ID" -> UUID.randomUUID().toString))
+      val result = validate("/berlin-group/v1.3/consents", "POST", Map(RequestIdHeader -> UUID.randomUUID().toString))
       result shouldBe a[Failure]
     }
 
     scenario("the same consent request with a query string is refused as well", BerlinGroupV13HeaderChecks) {
-      val result = validate("/berlin-group/v1.3/consents?x=1", "POST", Map("X-Request-ID" -> UUID.randomUUID().toString))
+      val result = validate("/berlin-group/v1.3/consents?x=1", "POST", Map(RequestIdHeader -> UUID.randomUUID().toString))
       withClue("the TPP-Redirect-URI check is skipped when the URL ends in a query string: ") {
         result shouldBe a[Failure]
       }
@@ -86,13 +88,13 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
 
     scenario("a Date of this minute is accepted", BerlinGroupV13HeaderChecks) {
       val result = validate("/berlin-group/v1.3/accounts", "GET",
-        Map("X-Request-ID" -> UUID.randomUUID().toString, "Date" -> rfc7231(ZonedDateTime.now(ZoneOffset.UTC))))
+        Map(RequestIdHeader -> UUID.randomUUID().toString, "Date" -> rfc7231(ZonedDateTime.now(ZoneOffset.UTC))))
       result shouldBe Empty
     }
 
     scenario("a Date from a year ago is refused", BerlinGroupV13HeaderChecks) {
       val result = validate("/berlin-group/v1.3/accounts", "GET",
-        Map("X-Request-ID" -> UUID.randomUUID().toString, "Date" -> rfc7231(ZonedDateTime.now(ZoneOffset.UTC).minusYears(1))))
+        Map(RequestIdHeader -> UUID.randomUUID().toString, "Date" -> rfc7231(ZonedDateTime.now(ZoneOffset.UTC).minusYears(1))))
       withClue("only the format of Date is checked, so a captured request never goes stale: ") {
         result shouldBe a[Failure]
       }

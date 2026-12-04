@@ -896,8 +896,7 @@ object Consent extends MdcLoggable {
                     @scala.annotation.tailrec
                     def spendAccess(observed: code.consent.ConsentTrait, attempt: Int): Boolean = {
                       val (allowed, counterState) = checkFrequencyPerDay(observed)
-                      if (!allowed) false
-                      else Consents.consentProvider.vend.compareAndSetBerlinGroupUsesSoFarToday(
+                      allowed && (Consents.consentProvider.vend.compareAndSetBerlinGroupUsesSoFarToday(
                         consentId, observed.usesSoFarTodayCounter, counterState + 1) match {
                         case Full(true) => true
                         case _ if attempt < 5 =>
@@ -906,7 +905,7 @@ object Consent extends MdcLoggable {
                             case _ => false
                           }
                         case _ => false
-                      }
+                      })
                     }
                     val spent = !(isTheServingPass && BerlinGroupCheck.isTppRequestsWithoutPsuInvolvement(callContext.requestHeaders)) ||
                       spendAccess(storedConsent, 0)
