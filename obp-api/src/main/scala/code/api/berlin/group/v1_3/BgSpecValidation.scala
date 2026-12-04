@@ -51,7 +51,8 @@ object BgSpecValidation {
   def getDate(dateStr: String): Date = {
     validateValidUntil(dateStr) match {
       case Right(validDate) =>
-        Date.from(validDate.atStartOfDay(ZoneId.systemDefault).toInstant)
+        // validUntil is the last day the consent may be used, so it runs to the end of that day.
+        Date.from(validDate.plusDays(1).atStartOfDay(ZoneId.systemDefault).toInstant.minusMillis(1))
       case Left(_) => null
     }
   }
