@@ -642,7 +642,11 @@ object Http4sBGv13PIS extends MdcLoggable {
           }
           requestChangedCurrencyAmount = fx.convert(transactionRequestAmount, rate, fromAccountCurrency)
           fundsAvailable = (fromAccountBalance >= requestChangedCurrencyAmount)
-          transactionRequestStatusCheckedFunds = if (fundsAvailable) transactionRequestStatus else TransactionStatus.RCVD.code
+          // The funds check only qualifies a payment that has not been executed yet. An executed payment
+          // stays executed when the account is later drawn down.
+          stillPending = transactionRequestStatus == TransactionStatus.PDNG.code
+          transactionRequestStatusCheckedFunds =
+            if (stillPending && !fundsAvailable) TransactionStatus.RCVD.code else transactionRequestStatus
         } yield {
           ("transactionStatus" -> transactionRequestStatusCheckedFunds) ~
             ("fundsAvailable"  -> fundsAvailable)
