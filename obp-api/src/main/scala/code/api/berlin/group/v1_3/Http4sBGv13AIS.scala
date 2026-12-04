@@ -642,21 +642,9 @@ object Http4sBGv13AIS extends MdcLoggable {
             createStartConsentAuthorisationJson(consent, challenge)
           }
         } else if (checkUpdatePsuAuthentication(parsedJson) || checkSelectPsuAuthenticationMethod(parsedJson)) {
-          // Mocked for the updatePsuAuthentication and selectPsuAuthenticationMethod variants, which
-          // are Embedded-approach steps OBP does not implement. Guarded now: this was the
-          // unconditional final else, so any body the server could not recognise was answered with
-          // this example -- a fabricated authorisationId, returned 201, that matches no challenge.
-          // The TPP only discovers it at the PUT, where the id resolves to nothing.
-          Future.successful(com.openbankproject.commons.util.JsonAliases.parse(
-            """{
-                "scaStatus": "received",
-                "psuMessage": "Please use your BankApp for transaction Authorisation.",
-                "authorisationId": "123auth456.",
-                "_links":
-                  {
-                    "scaStatus":  {"href":"/v1.3/consents/qwer3456tzui7890/authorisations/123auth456"}
-                  }
-              }"""))
+          // Steps of the Embedded approach, which OBP does not implement. They are refused, not answered
+          // with an example of a successful step for an authorisation nothing has happened to.
+          Helper.booleanToFuture(EmbeddedScaStepNotSupported, failCode = 400, cc = callContext)(false).map(_ => json.parse("{}"))
         } else {
           // None of the recognised shapes. A malformed request has to be reported as one; handing
           // back an id that was never minted only moves the failure somewhere harder to read.
@@ -764,40 +752,11 @@ object Http4sBGv13AIS extends MdcLoggable {
           } yield {
             createPutConsentResponseJson(consent.toList.head)
           }
-        } else if (checkUpdatePsuAuthentication(parsedJson)) {
-          Future.successful(com.openbankproject.commons.util.JsonAliases.parse(
-            """{
-               | "scaStatus": "psuAuthenticated",
-               | "_links": {
-               |  "authoriseTransaction": {"href": "/psd2/v1/payments/1234-wertiq-983/authorisations/123auth456"}
-               | }
-               |}""".stripMargin))
-        } else if (checkSelectPsuAuthenticationMethod(parsedJson)) {
-          Future.successful(com.openbankproject.commons.util.JsonAliases.parse(
-            """{
-               |  "scaStatus": "scaMethodSelected",
-               |  "chosenScaMethod": {
-               |    "authenticationType": "SMS_OTP",
-               |    "authenticationMethodId": "myAuthenticationID"},
-               |  "challengeData": {
-               |    "otpMaxLength": 6,
-               |    "otpFormat": "integer"},
-               |  "_links": {
-               |    "authoriseTransaction": {"href": "/psd2/v1/payments/1234-wertiq-983/authorisations/123auth456"}
-               |  }
-               |}""".stripMargin))
-        } else if (checkAuthorisationConfirmation(parsedJson)) {
-          // authorisationConfirmation variant. Guarded by the checker that already existed for it:
-          // this was the unconditional final else, so a body matching none of the four shapes -- an
-          // empty one included -- was answered "scaStatus": "finalised", the terminal success state
-          // of strong customer authentication, for an authorisation nothing had happened to.
-          Future.successful(com.openbankproject.commons.util.JsonAliases.parse(
-            """{
-               |  "scaStatus": "finalised",
-               |  "_links":{
-               |    "status":  {"href":"/v1/payments/sepa-credit-transfers/qwer3456tzui7890/status"}
-               |  }
-               |}""".stripMargin))
+        } else if (checkUpdatePsuAuthentication(parsedJson) || checkSelectPsuAuthenticationMethod(parsedJson) ||
+            checkAuthorisationConfirmation(parsedJson)) {
+          // Steps of the Embedded approach, which OBP does not implement. They are refused, not answered
+          // with an example of a successful step for an authorisation nothing has happened to.
+          Helper.booleanToFuture(EmbeddedScaStepNotSupported, failCode = 400, cc = callContext)(false).map(_ => json.parse("{}"))
         } else {
           // None of the four Berlin Group shapes. Malformed, and it has to say so: claiming an SCA
           // outcome for a request the server could not read is worse than any of them.
