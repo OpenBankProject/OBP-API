@@ -127,7 +127,9 @@ object MappedPhysicalCardProvider extends PhysicalCardProvider {
     result match {
       case Full(v) =>
         for(pinReset <- pinResets) {
+          // only this card's PIN reset for that date
           PinReset.find(
+            By(PinReset.card, v),
             By(PinReset.mReplacementDate, pinReset.requestedDate),
           ) match {
             case Full(mappedReset) => mappedReset.mReplacementReason(pinReset.reasonRequested.toString).saveMe()
@@ -235,10 +237,11 @@ object MappedPhysicalCardProvider extends PhysicalCardProvider {
       case Full(v) =>
         for(pinReset <- pinResets) {
           PinReset.find(
+            By(PinReset.card, v),
             By(PinReset.mReplacementDate, pinReset.requestedDate),
           ) match {
             case Full(mappedReset) => mappedReset.mReplacementReason(pinReset.reasonRequested.toString).saveMe()
-            case _ =>  
+            case _ =>
               val pin = PinReset.create
               .mReplacementReason(pinReset.reasonRequested.toString)
               .mReplacementDate(pinReset.requestedDate)
