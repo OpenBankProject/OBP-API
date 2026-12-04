@@ -109,6 +109,10 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       }).asInstanceOf[BankAccount]
   }
 
+  /** The body that starts a consent authorisation, and the DUMMY SCA method's answer to it. */
+  private val StartAuthorisationBody = """{"scaAuthenticationData":""}"""
+  private val ScaAnswerBody = """{"scaAuthenticationData":"123"}"""
+
   /**
    * Gives resourceUser1 a new account whose only routing is `routing`, as the connector returns it (the local
    * routing table has none), has the PSU authorise an availableAccounts consent, and returns the account and
@@ -123,11 +127,11 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       val responsePost = makePostRequest((V1_3_BG / "consents").POST <@ (user1), write(consentBody))
       responsePost.code should equal(201)
       val consentId = responsePost.body.extract[PostConsentResponseJson].consentId
-      val responseStart = makePostRequest((V1_3_BG / "consents" / consentId / "authorisations").POST <@ (user1), """{"scaAuthenticationData":""}""")
+      val responseStart = makePostRequest((V1_3_BG / "consents" / consentId / "authorisations").POST <@ (user1), StartAuthorisationBody)
       responseStart.code should be (201)
       val authorisationId = responseStart.body.extract[StartConsentAuthorisationJson].authorisationId
       makePutRequest((V1_3_BG / "consents" / consentId / "authorisations" / authorisationId).PUT <@ (user1),
-        """{"scaAuthenticationData":"123"}""").code should be (200)
+        ScaAnswerBody).code should be (200)
       (accountId, consentViewsOf(consentId).map(v => (v.bank_id, v.account_id, v.view_id)))
     } finally {
       AccountHolders.accountHolders.vend.deleteAccountHolder(resourceUser1, BankIdAccountId(testBankId1, accountId))
@@ -642,12 +646,12 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
 
       When("The PSU answers the SCA challenge")
       val requestStartAuthorisation = (V1_3_BG / "consents" / consentId / "authorisations").POST <@ (user1)
-      val responseStartAuthorisation = makePostRequest(requestStartAuthorisation, """{"scaAuthenticationData":""}""")
+      val responseStartAuthorisation = makePostRequest(requestStartAuthorisation, StartAuthorisationBody)
       responseStartAuthorisation.code should be (201)
       val authorisationId = responseStartAuthorisation.body.extract[StartConsentAuthorisationJson].authorisationId
 
       val requestUpdatePsuData = (V1_3_BG / "consents" / consentId / "authorisations" / authorisationId).PUT <@ (user1)
-      val responseUpdatePsuData = makePutRequest(requestUpdatePsuData, """{"scaAuthenticationData":"123"}""")
+      val responseUpdatePsuData = makePutRequest(requestUpdatePsuData, ScaAnswerBody)
       responseUpdatePsuData.code should be (200)
       responseUpdatePsuData.body.extract[ScaStatusResponse].scaStatus should be ("finalised")
 
@@ -695,12 +699,12 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
 
       When("The PSU authorises it")
       val requestStartAuthorisation = (V1_3_BG / "consents" / consentId / "authorisations").POST <@ (user1)
-      val responseStartAuthorisation = makePostRequest(requestStartAuthorisation, """{"scaAuthenticationData":""}""")
+      val responseStartAuthorisation = makePostRequest(requestStartAuthorisation, StartAuthorisationBody)
       responseStartAuthorisation.code should be (201)
       val authorisationId = responseStartAuthorisation.body.extract[StartConsentAuthorisationJson].authorisationId
 
       val requestUpdatePsuData = (V1_3_BG / "consents" / consentId / "authorisations" / authorisationId).PUT <@ (user1)
-      val responseUpdatePsuData = makePutRequest(requestUpdatePsuData, """{"scaAuthenticationData":"123"}""")
+      val responseUpdatePsuData = makePutRequest(requestUpdatePsuData, ScaAnswerBody)
       responseUpdatePsuData.code should be (200)
 
       Then("Its accounts are exactly the ones it named. This is the availableAccounts test's mirror image: " +
@@ -886,7 +890,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
         // a challenge the user can be sent: with the default SMS and no linked customer there is no one to send it to
         setPropsValues("suggested_default_sca_method" -> "DUMMY")
         val requestStartConsentAuthorisation = (V1_3_BG / "consents"/consentId /"authorisations" ).POST <@ (user1)
-        val responseStartConsentAuthorisation = makePostRequest(requestStartConsentAuthorisation, """{"scaAuthenticationData":""}""")
+        val responseStartConsentAuthorisation = makePostRequest(requestStartConsentAuthorisation, StartAuthorisationBody)
         responseStartConsentAuthorisation.code should be (201)
         responseStartConsentAuthorisation.body.extract[StartConsentAuthorisationJson].scaStatus should be (ConsentStatus.received.toString)
       }
@@ -946,7 +950,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
         // a challenge the user can be sent: with the default SMS and no linked customer there is no one to send it to
         setPropsValues("suggested_default_sca_method" -> "DUMMY")
         val requestStartConsentAuthorisation = (V1_3_BG / "consents"/consentId /"authorisations" ).POST <@ (user1)
-        val responseStartConsentAuthorisation = makePostRequest(requestStartConsentAuthorisation, """{"scaAuthenticationData":""}""")
+        val responseStartConsentAuthorisation = makePostRequest(requestStartConsentAuthorisation, StartAuthorisationBody)
         responseStartConsentAuthorisation.code should be (201)
         responseStartConsentAuthorisation.body.extract[StartConsentAuthorisationJson].scaStatus should be (ConsentStatus.received.toString)
 
@@ -968,7 +972,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
     feature(s"BG v1.3 - updateConsentsPsuData") {
       scenario("Authentication User, only mocked data, just test succeed", BerlinGroupV1_3, updateConsentsPsuDataTransactionAuthorisation) {
         val requestStartConsentAuthorisation = (V1_3_BG / "consents"/"consentId" /"authorisations"/ "AUTHORISATIONID" ).PUT <@ (user1)
-        val responseStartConsentAuthorisation = makePutRequest(requestStartConsentAuthorisation, """{"scaAuthenticationData":""}""")
+        val responseStartConsentAuthorisation = makePutRequest(requestStartConsentAuthorisation, StartAuthorisationBody)
         responseStartConsentAuthorisation.code should be (403)
       }
       
@@ -1005,7 +1009,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
 
       Then(s"We test the $startConsentAuthorisationTransactionAuthorisation")
       val requestStartConsentAuthorisation = (V1_3_BG / "consents" / consentId / "authorisations").POST <@ (user1)
-      val responseStartConsentAuthorisation = makePostRequest(requestStartConsentAuthorisation, """{"scaAuthenticationData":""}""")
+      val responseStartConsentAuthorisation = makePostRequest(requestStartConsentAuthorisation, StartAuthorisationBody)
       responseStartConsentAuthorisation.code should be (201)
       val authorisationId = responseStartConsentAuthorisation.body.extract[StartConsentAuthorisationJson].authorisationId
 
@@ -1016,7 +1020,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
 
       Then(s"We submit the correct OTP to $updateConsentsPsuDataTransactionAuthorisation and the consent becomes valid, owned by the answering PSU")
       val requestUpdatePsuData = (V1_3_BG / "consents" / consentId / "authorisations" / authorisationId).PUT <@ (user1)
-      val responseUpdatePsuData = makePutRequest(requestUpdatePsuData, """{"scaAuthenticationData":"123"}""")
+      val responseUpdatePsuData = makePutRequest(requestUpdatePsuData, ScaAnswerBody)
       responseUpdatePsuData.code should be (200)
       responseUpdatePsuData.body.extract[ScaStatusResponse].scaStatus should be ("finalised")
 
@@ -1032,7 +1036,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       val consentId = createdConsent.consentId
 
       val requestStartConsentAuthorisation = (V1_3_BG / "consents" / consentId / "authorisations").POST <@ (user1)
-      val responseStartConsentAuthorisation = makePostRequest(requestStartConsentAuthorisation, """{"scaAuthenticationData":""}""")
+      val responseStartConsentAuthorisation = makePostRequest(requestStartConsentAuthorisation, StartAuthorisationBody)
       responseStartConsentAuthorisation.code should be (201)
       val authorisationId = responseStartConsentAuthorisation.body.extract[StartConsentAuthorisationJson].authorisationId
 
