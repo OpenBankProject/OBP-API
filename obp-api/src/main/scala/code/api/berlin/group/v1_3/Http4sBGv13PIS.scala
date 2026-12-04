@@ -642,14 +642,17 @@ object Http4sBGv13PIS extends MdcLoggable {
           }
           requestChangedCurrencyAmount = fx.convert(transactionRequestAmount, rate, fromAccountCurrency)
           fundsAvailable = (fromAccountBalance >= requestChangedCurrencyAmount)
+          // A payment lodged by a TPP alone has no PSU yet, so the TPP is not entitled to know what the
+          // payer's account holds: the answer would let it probe any IBAN's balance one payment at a time.
+          revealFunds = !lodgingOf(transactionRequest).awaitingPsu
           // The funds check only qualifies a payment that has not been executed yet. An executed payment
           // stays executed when the account is later drawn down.
           stillPending = transactionRequestStatus == TransactionStatus.PDNG.code
           transactionRequestStatusCheckedFunds =
-            if (stillPending && !fundsAvailable) TransactionStatus.RCVD.code else transactionRequestStatus
+            if (revealFunds && stillPending && !fundsAvailable) TransactionStatus.RCVD.code else transactionRequestStatus
         } yield {
-          ("transactionStatus" -> transactionRequestStatusCheckedFunds) ~
-            ("fundsAvailable"  -> fundsAvailable)
+          val status = ("transactionStatus" -> transactionRequestStatusCheckedFunds): org.json4s.JObject
+          if (revealFunds) status ~ ("fundsAvailable" -> fundsAvailable) else status
         }
       }
   }
