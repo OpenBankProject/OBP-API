@@ -63,6 +63,36 @@ object BerlinGroupCheck extends MdcLoggable {
 
   private val tppRedirectHeaders = List(RequestHeader.`TPP-Redirect-URI`, RequestHeader.`TPP-Nok-Redirect-URI`)
 
+  // Default true: Consent-ID is a mandatory header of these reads in the standard. An instance whose
+  // clients read accounts with a PSU's own token and no consent turns it off.
+  private def requireConsentIdForAis: Boolean =
+    APIUtil.getPropsAsBoolValue("berlin_group_require_consent_id_for_ais", defaultValue = true)
+
+  /**
+   * Whether the request is one of the AIS reads that NextGenPSD2 1.3.12 declares with a mandatory
+   * Consent-ID header (consentId_HEADER_mandatory): the account and card-account lists, one account,
+   * its balances, its transactions and, for accounts, one transaction.
+   */
+  def requiresConsentIdHeader(verb: String, url: String): Boolean = {
+    val prefix = s"/${ConstantsBG.berlinGroupVersion1.urlPrefix}/${ConstantsBG.berlinGroupVersion1.apiShortVersion}/"
+    val path = url.takeWhile(_ != '?').stripSuffix("/")
+    val start = path.indexOf(prefix)
+    verb.equalsIgnoreCase("GET") && start >= 0 && {
+      path.substring(start + prefix.length).split("/").toList match {
+        case "accounts" :: Nil => true
+        case "accounts" :: _ :: Nil => true
+        case "accounts" :: _ :: "balances" :: Nil => true
+        case "accounts" :: _ :: "transactions" :: Nil => true
+        case "accounts" :: _ :: "transactions" :: _ :: Nil => true
+        case "card-accounts" :: Nil => true
+        case "card-accounts" :: _ :: Nil => true
+        case "card-accounts" :: _ :: "balances" :: Nil => true
+        case "card-accounts" :: _ :: "transactions" :: Nil => true
+        case _ => false
+      }
+    }
+  }
+
   def hasUnwantedConsentIdHeaderForBGEndpoint(path: String, reqHeaders: List[HTTPParam]): Boolean = {
     val hasConsentIdId = RequestHeadersUtil.find(reqHeaders, RequestHeader.`Consent-ID`).flatMap(_.values.headOption).isDefined
 
@@ -110,6 +140,10 @@ object BerlinGroupCheck extends MdcLoggable {
         (berlinGroupMandatoryHeaders ++ berlinGroupMandatoryHeaderConsent).filterNot(RequestHeadersUtil.exists(reqHeaders, _))
       else
         berlinGroupMandatoryHeaders.filterNot(RequestHeadersUtil.exists(reqHeaders, _))
+    } ++ {
+      val consentIdMissing = requireConsentIdForAis && requiresConsentIdHeader(verb, url) &&
+        RequestHeadersUtil.find(reqHeaders, RequestHeader.`Consent-ID`).flatMap(_.values.headOption).forall(_.trim.isEmpty)
+      if (consentIdMissing) List(RequestHeader.`Consent-ID`) else Nil
     }
 
     val resultWithWrongDateHeaderCheck: Option[(Box[User], Option[CallContext])] = {
