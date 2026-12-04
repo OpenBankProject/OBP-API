@@ -134,6 +134,8 @@ object ErrorMessages {
   val DynamicEntityAuditChainNotStarted = "OBP-09043: This Dynamic Entity has no audit chain. Start one first."
   val DynamicEntityHasAuditChain = "OBP-09044: This Dynamic Entity has an audit chain, so it cannot be deleted or renamed. An audit chain cannot be stopped, so that it always covers every change to the entity's records. "
   val DynamicEntityAuditRootChainNotStarted = "OBP-09045: There is no root audit chain yet. It is created when the first Dynamic Entity audit chain is started, or by sealing."
+  // A bank's Dynamic Endpoints may only forward to public https hosts.
+  val InvalidBankLevelDynamicEndpointHost = "OBP-09046: Invalid host. The host of a bank level Dynamic Endpoint must be obp_mock, dynamic_entity, or an absolute https URL with a host name, at most 1024 characters, that does not point at this OBP instance or at a loopback, private, link-local or cloud metadata address. "
 
 
   // General messages (OBP-10XXX)
@@ -551,7 +553,7 @@ object ErrorMessages {
   val BankAccountNotFoundByAccountRouting = "OBP-30073: Bank Account not found. Please specify valid values for account routing scheme and address."
   val BankAccountNotFoundByIban = "OBP-30074: Bank Account not found. Please specify a valid value for iban."
   val AccountRoutingNotFound = "OBP-30075: Account routing not found, Please specify valid values for account routing scheme and address"
-  val InvalidAccountRoutingAddressRegex = "OBP-30649: Invalid account_routing.address. It must be a valid regular expression."
+  val InvalidAccountRoutingAddressRegex = "OBP-30649: Invalid account_routing.address. It must be a valid regular expression of at most 100 characters that matches within 100 milliseconds."
   val AccountRoutingNotUnique = "OBP-31075: Routing is not unique at this instance"
   val BankBicConflict = "OBP-31076: The bank has two different BICs. The BIC in its bank routing and the BIC in its deprecated swift_bic field must be the same."
   val BankRoutingNotUnique = "OBP-31077: More than one bank has this bank routing."
@@ -1165,6 +1167,8 @@ object ErrorMessages {
   val OpenCorridorConflictingOnwardRoutes = "OBP-40072: The hubs the sending bank approves disagree about where the beneficiary bank is, so the payment is refused. The operator should check those hubs' onward routes. "
   val OpenCorridorRoutingPolicyHubNotMember = "OBP-40073: An approved hub in the routing policy is not a member of this OBP instance, or is the bank itself. Approve members only, each by one of its bank routings. "
   val OpenCorridorDirectPaymentCannotConvert = "OBP-40074: The beneficiary bank is a member of this OBP instance, so it is paid directly, in the currency sent. A beneficiary_currency different from value.currency can only be paid through a hub that converts it. "
+  // 40075 and 40076 belong to the payments initiated without a PSU
+  val OpenCorridorOnwardRoutesNotInSelfServiceBank = "OBP-40077:A self-service bank cannot carry payments on, so it cannot state onward routes."
   val OpenCorridorSameBankNotAllowed = "OBP-40061: OPEN_CORRIDOR is inter-bank: the beneficiary bank must differ from the sending bank. Use an ordinary payment for intra-bank transfers."
   val OpenCorridorNetBelowMinimum = "OBP-40068: The net of this Open Corridor pair is below the minimum settlement amount for its currency (open_corridor.min_settlement_amount.<CURRENCY>). Nothing was netted: the promises stay PENDING and are settled together once their net reaches the minimum."
   val MessageOutboxRowNotFound = "OBP-40059: No message outbox row with this OUTBOX_ID exists."

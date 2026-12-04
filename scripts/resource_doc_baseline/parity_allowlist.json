@@ -945,6 +945,30 @@
     },
     {
       "version": "v4_0_0",
+      "endpoint": "createBankLevelDynamicEndpoint",
+      "field": "errorResponseBodies",
+      "reason": "Added InvalidBankLevelDynamicEndpointHost: a bank level dynamic endpoint's host must not be in this instance's own network",
+      "lift_digest": "58ba1f7aa2b477c4ede89a83f5f6ad7d872cdbdf3d60881d36de79b61a5bb3a5",
+      "http4s_digest": "428103f7245dfe43f73dd544ff9d99aa0e44d99bacfec306be4ceb2fe76da2a2"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "updateBankLevelDynamicEndpointHost",
+      "field": "errorResponseBodies",
+      "reason": "Added InvalidBankLevelDynamicEndpointHost: the new host of a bank level dynamic endpoint must not be in this instance's own network",
+      "lift_digest": "969eed1927bd44f1c63f39a7cd0c55b1e8b703813c58df33a4002b3cac88d4c6",
+      "http4s_digest": "82d468c2adc6fc4cc00dbfe1c57a634f6f7c55d27174a4fecd5f301cd9f31829"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "updateDynamicEndpointHost",
+      "field": "errorResponseBodies",
+      "reason": "Added InvalidBankLevelDynamicEndpointHost: when the endpoint belongs to a bank, its new host must not be in this instance's own network",
+      "lift_digest": "22b8b3cdbd788717a3b3f696e106fb035930d0462dc4567c30d5a777193d0f99",
+      "http4s_digest": "6e8b0cea55cf75b3f917270035520fcf37b7d228b94992adc19fe743dcfd5efc"
+    },
+    {
+      "version": "v4_0_0",
       "endpoint": "deleteExplicitCounterparty",
       "field": "requestVerb",
       "reason": "Lift's doc wrongly listed POST for a delete operation; http4s DELETE is the correct verb (RESTful bug fix)",
@@ -974,6 +998,14 @@
       "reason": "Added ApiCollectionNotFound and ApiCollectionEndpointNotFound: the collection must be the caller's and the endpoint must be in it, else any user deletes endpoints from another user's collection",
       "lift_digest": "d70bf075f3595bea6dcb3581b21a21b49717cc52e5b327a7978e126132667fb4",
       "http4s_digest": "b5eb1f8977a5966b9b435c6a52b30ca7a7eed51efaaaa6bab5b63b213c03f931"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "getAccountsByAccountRoutingRegex",
+      "field": "errorResponseBodies",
+      "reason": "Added InvalidAccountRoutingAddressRegex: a pattern that is invalid, longer than 100 characters or too slow to match now gets 400",
+      "lift_digest": "86bc4572566bcf1dd26b36429bd2e18bcea94b288b76100f9c842a383f6ca8a6",
+      "http4s_digest": "4ab555107beb06c7bff1a7a5b06c6d560f1c71f2de660b017dc6a17b883b7072"
     },
     {
       "version": "v4_0_0",
@@ -3228,6 +3260,14 @@
       "endpoint": "updateProductFee",
       "field": "errorResponseBodies",
       "reason": "Added ProductFeeNotFoundById: the fee must belong to the bank and product in the path",
+      "lift_digest": "539a3f33f0d6ea0276b6e3f0171b796a54a6fa2ac67753776dc74c63f7599b3d",
+      "http4s_digest": "fd8cf080eb4161518ab82177e082ad82f77bfe2c83895f754fceb5f5f6e1968a"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "deleteProductFee",
+      "field": "errorResponseBodies",
+      "reason": "Added ProductFeeNotFoundById: a fee of another bank or product is answered with 404, as if it did not exist.",
       "lift_digest": "539a3f33f0d6ea0276b6e3f0171b796a54a6fa2ac67753776dc74c63f7599b3d",
       "http4s_digest": "fd8cf080eb4161518ab82177e082ad82f77bfe2c83895f754fceb5f5f6e1968a"
     },

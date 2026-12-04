@@ -67,7 +67,7 @@ class MyConsentAccountAccessTest extends BerlinGroupConsentFixtures {
   /** An IBAN of an account user1 holds, and user2 does not. */
   private def heldIban: String = ibanOf(ibanAddressableAccountsHeldBy(resourceUser1).toList.sortBy(_.toString).head)
 
-  /** A consent lodged by the TPP that leaves the choice of accounts to the PSU. */
+  /** A consent created by the TPP that leaves the choice of accounts to the PSU. */
   private def bankOfferedConsent(access: ConsentAccessJson = ConsentAccessJson(accounts = Some(Nil), balances = Some(Nil))): String =
     createUnclaimedBerlinGroupConsent(body = Some(bgConsentPostBody().copy(access = access))).consentId
 

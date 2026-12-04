@@ -130,6 +130,13 @@ trait APIMethodsDynamicEndpoint {
           _ <- Helper.booleanToFuture(failMsg = jsonResponse.map(_.message).orNull, failCode = jsonResponse.map(_.code).openOr(400), cc = callContext) {
             jsonResponse.isEmpty
           }
+          // checked on each call, as a host name can later point somewhere else
+          _ <- Helper.booleanToFuture(InvalidBankLevelDynamicEndpointHost, 400, callContext) {
+            !bankId.exists(_.nonEmpty) || mockResponse.isDefined ||
+              DynamicEndpointHelper.isAllowedBankLevelServerUrl(url) ||
+              code.bankconnectors.getConnectorNameAndMethodRouting("dynamicEndpointProcess",
+                Array[(String, AnyRef)]("url" -> url, "jValue" -> json, "method" -> method))._1.isDefined
+          }
           (box, callContext) <- if (DynamicEndpointHelper.isDynamicEntityResponse(url)) {
             for {
               (endpointMapping, callContext) <- if (DynamicEndpointHelper.isDynamicEntityResponse(url)) {

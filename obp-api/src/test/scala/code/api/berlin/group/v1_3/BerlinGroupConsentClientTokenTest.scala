@@ -132,13 +132,13 @@ class BerlinGroupConsentClientTokenTest extends BerlinGroupConsentFixtures {
       None
     ).openOrThrowException("test consumer creation failed").azp(clientId).iss(issuer).saveMe()
 
-  /** A valid Berlin Group consent lodged by `lodgedBy` and authorised by user1. */
-  private def validConsentOf(lodgedBy: ModelConsumer): String = {
+  /** A valid Berlin Group consent created by `createdBy` and authorised by user1. */
+  private def validConsentOf(createdBy: ModelConsumer): String = {
     val body = bgConsentPostBody()
     val validUntil = BgSpecValidation.getDate(body.validUntil)
     val created = Consents.consentProvider.vend.createBerlinGroupConsent(
       user = Some(resourceUser1),
-      consumer = Some(lodgedBy),
+      consumer = Some(createdBy),
       recurringIndicator = body.recurringIndicator,
       validUntil = validUntil,
       frequencyPerDay = body.frequencyPerDay,
@@ -148,7 +148,7 @@ class BerlinGroupConsentClientTokenTest extends BerlinGroupConsentFixtures {
     ).openOrThrowException("test consent creation failed")
     val jwt = Await.result(
       Consent.createBerlinGroupConsentJWT(Some(resourceUser1), body, created.secret, created.consentId,
-        Some(lodgedBy.consumerId.get), Some(validUntil), None),
+        Some(createdBy.consumerId.get), Some(validUntil), None),
       10.seconds
     ).openOrThrowException("test consent JWT creation failed")
     Consents.consentProvider.vend.setJsonWebToken(created.consentId, jwt)

@@ -136,7 +136,7 @@ class UKOpenBankingV310AisTests extends UKOpenBankingV310ServerSetup {
     scenario("unauthenticated -> 401", UKOpenBankingV310) {
       postUnauthed("{}", "account-access-consents").code should equal(401)
     }
-    // See the twin scenario in UKOpenBankingV401AccountInfoTests for why this is pinned: lodging is
+    // See the twin scenario in UKOpenBankingV401AccountInfoTests for why this is pinned: creating it is
     // a client-credentials call with no PSU, and a doc listing AuthenticatedUserIsRequired would 401
     // it as soon as a client-credentials token stops auto-vivifying a user.
     scenario("ResourceDoc needs only an identified application, so a PSU-less TPP call is not rejected", UKOpenBankingV310) {

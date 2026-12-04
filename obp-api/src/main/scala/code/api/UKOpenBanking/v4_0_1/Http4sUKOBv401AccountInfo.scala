@@ -125,7 +125,7 @@ object Http4sUKOBv401AccountInfo extends MdcLoggable {
         implicit val cc: CallContext = req.callContext
         for {
           _ <- code.api.util.Consent.checkConsentsAllowed(Some(cc))
-          // Spec Step 2: the TPP lodges the consent via a client-credentials grant -- authenticated
+          // Spec Step 2: the TPP creates the consent via a client-credentials grant -- authenticated
           // as an app (consumer) but with no PSU yet. Require some authentication (a consumer or a
           // user) but not a PSU specifically; reject only a fully anonymous request. The PSU is
           // bound later at authorise time (mUserId stays null until then), mirroring the Berlin
@@ -204,7 +204,7 @@ object Http4sUKOBv401AccountInfo extends MdcLoggable {
     parseBody(EX_createAccountAccessConsents),
     List(ApplicationNotIdentified, UnknownError),
     ApiTag("Account Access Consents") :: Nil,
-    // Consent lodging is a client-credentials call: the TPP is authenticated as an app, and there
+    // Creating a consent is a client-credentials call: the TPP is authenticated as an app, and there
     // is no PSU yet. The error list says so: ApplicationNotIdentified without AuthenticatedUserIsRequired
     // means an identified application is required and a user is optional (requiresApplicationButNotUser).
     http4sPartialFunction = Some(createAccountAccessConsents)
@@ -284,7 +284,7 @@ object Http4sUKOBv401AccountInfo extends MdcLoggable {
     parseBody(EX_getAccountAccessConsentsConsentId),
     List(ApplicationNotIdentified, UnknownError),
     ApiTag("Account Access Consents") :: Nil,
-    // Same reasoning as the POST that lodges the consent: the AISP polls it with a
+    // Same reasoning as the POST that creates the consent: the AISP polls it with a
     // client-credentials token, so a PSU cannot be required. See Consent.checkUKConsentAccess.
     http4sPartialFunction = Some(getAccountAccessConsentsConsentId)
   )

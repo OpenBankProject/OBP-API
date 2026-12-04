@@ -2142,6 +2142,10 @@ object Http4s400 {
         duplicatedUrl = DynamicEndpointHelper.findExistingDynamicEndpoints(openAPI).map(kv => s"${kv._1}:${kv._2}")
         errorMsg = s"""$DynamicEndpointExists Duplicated ${if (duplicatedUrl.size > 1) "endpoints" else "endpoint"}: ${duplicatedUrl.mkString("; ")}"""
         _ <- code.util.Helper.booleanToFuture(errorMsg, cc = Some(cc)) { duplicatedUrl.isEmpty }
+        // a bank's endpoints may not forward into this instance's own network
+        _ <- code.util.Helper.booleanToFuture(InvalidBankLevelDynamicEndpointHost, 400, Some(cc)) {
+          bankId.isEmpty || DynamicEndpointHelper.serverUrlOf(openAPI).forall(DynamicEndpointHelper.isAllowedBankLevelServerUrl)
+        }
         dynamicEndpointInfo <- NewStyle.function.tryons(
           InvalidJsonFormat + "Can not convert to OBP Internal Resource Docs", 400, Some(cc)) {
           DynamicEndpointHelper.buildDynamicEndpointInfo(openAPI, "current_request_json_body", bankId)
@@ -2169,11 +2173,19 @@ object Http4s400 {
 
     private def updateDynamicEndpointHostImpl(bankId: Option[String], dynamicEndpointId: String, json: JValue, cc: CallContext): Future[code.api.v4_0_0.DynamicEndpointHostJson400] =
       for {
-        (_, _) <- NewStyle.function.getDynamicEndpoint(bankId, dynamicEndpointId, Some(cc))
+        (dynamicEndpoint, _) <- NewStyle.function.getDynamicEndpoint(bankId, dynamicEndpointId, Some(cc))
         postedData <- NewStyle.function.tryons(
           s"$InvalidJsonFormat The Json body should be the $DynamicEndpointHostJson400",
           400, Some(cc)) {
           json.extract[code.api.v4_0_0.DynamicEndpointHostJson400]
+        }
+        // the new host of a bank's endpoint follows the same rule as at creation
+        _ <- code.util.Helper.booleanToFuture(InvalidBankLevelDynamicEndpointHost, 400, Some(cc)) {
+          dynamicEndpoint.bankId.forall(_.isEmpty) || scala.util.Try {
+            val updated = DynamicEndpointHelper.changeOpenApiVersionHost(dynamicEndpoint.swaggerString, postedData.host)
+            DynamicEndpointHelper.serverUrlOf(DynamicEndpointHelper.parseSwaggerContent(updated))
+              .forall(DynamicEndpointHelper.isAllowedBankLevelServerUrl)
+          }.getOrElse(false)
         }
         (_, _) <- NewStyle.function.updateDynamicEndpointHost(bankId, dynamicEndpointId, postedData.host, Some(cc))
       } yield postedData
@@ -2287,6 +2299,7 @@ object Http4s400 {
         $AuthenticatedUserIsRequired,
         UserHasMissingRoles,
         DynamicEndpointExists,
+        InvalidBankLevelDynamicEndpointHost,
         InvalidJsonFormat,
         UnknownError
       ),
@@ -2325,6 +2338,7 @@ object Http4s400 {
         UserHasMissingRoles,
         DynamicEntityNotFoundByDynamicEntityId,
         InvalidJsonFormat,
+        InvalidBankLevelDynamicEndpointHost,
         UnknownError
       ),
       List(apiTagManageDynamicEndpoint, apiTagApi),
@@ -2364,6 +2378,7 @@ object Http4s400 {
         UserHasMissingRoles,
         DynamicEntityNotFoundByDynamicEntityId,
         InvalidJsonFormat,
+        InvalidBankLevelDynamicEndpointHost,
         UnknownError
       ),
       List(apiTagManageDynamicEndpoint, apiTagApi),
@@ -4335,6 +4350,8 @@ object Http4s400 {
       case req @ POST -> `prefixPath` / "management" / "accounts" / "account-routing-regex-query" =>
         EndpointHelpers.withUserAndBody[BankAccountRoutingJson, Any](req) { (user, postJson, cc) =>
           for {
+            addressRegex <- NewStyle.function.compileAccountRoutingAddressRegex(
+              postJson.account_routing.address, Some(cc))
             (accountRoutings, _) <- NewStyle.function.getAccountRoutingsByScheme(
               postJson.bank_id.map(BankId(_)),
               postJson.account_routing.scheme,
@@ -4344,13 +4361,12 @@ object Http4s400 {
             ownerViewAccounts <- Views.views.vend.getPrivateBankAccountsFuture(
               user, List(ViewId(Constant.SYSTEM_OWNER_VIEW_ID)))
             ownerViewAccountSet = ownerViewAccounts.toSet
-            accountRoutingAddressRegex = postJson.account_routing.address.r
             // Other users' accounts are skipped silently before the regex runs, as if they did not exist.
-            filteredAccountRoutings = accountRoutings
+            ownAccountRoutings = accountRoutings
               .filter(accountRouting => ownerViewAccountSet.contains(
                 BankIdAccountId(accountRouting.bankId, accountRouting.accountId)))
-              .filter(accountRouting =>
-                accountRoutingAddressRegex.findFirstIn(accountRouting.accountRouting.address).isDefined)
+            filteredAccountRoutings <- NewStyle.function.filterAccountRoutingsByAddressRegex(
+              ownAccountRoutings, addressRegex, Some(cc))
             accountsJson <- Future.sequence(
               filteredAccountRoutings.map(accountRouting =>
                 for {
@@ -4651,7 +4667,7 @@ object Http4s400 {
         bankAccountRoutingJson,
         moderatedAccountsJSON400,
         List($AuthenticatedUserIsRequired, $BankNotFound, $BankAccountNotFound,
-        $UserNoPermissionAccessView, UnknownError),
+        $UserNoPermissionAccessView, InvalidAccountRoutingAddressRegex, UnknownError),
         List(apiTagAccount),
         None,
         http4sPartialFunction = Some(getAccountsByAccountRoutingRegex)
@@ -7833,10 +7849,15 @@ object Http4s400 {
     // }
 
     lazy val deleteProductFee: Http4sRoute = Http4sRoute {
-      case req @ DELETE -> `prefixPath` / "banks" / _ / "products" / _ / "fees" / productFeeId =>
-        EndpointHelpers.withUserAndBankDelete(req) { (_, _, cc) =>
+      case req @ DELETE -> `prefixPath` / "banks" / _ / "products" / productCode / "fees" / productFeeId =>
+        EndpointHelpers.withUserAndBankDelete(req) { (_, bank, cc) =>
           for {
-            (_, _) <- NewStyle.function.getProductFeeById(productFeeId, Some(cc))
+            (existingFee, _) <- NewStyle.function.getProductFeeById(productFeeId, Some(cc))
+            // delete the fee only if it belongs to this bank and product
+            _ <- code.util.Helper.booleanToFuture(ProductFeeNotFoundById + " {" + productFeeId + "}", 404, Some(cc)) {
+              existingFee.bankId == bank.bankId &&
+                existingFee.productCode.value == productCode
+            }
             (productFee, _) <- NewStyle.function.deleteProductFee(productFeeId, Some(cc))
           } yield productFee
         }
@@ -8276,6 +8297,7 @@ object Http4s400 {
           $AuthenticatedUserIsRequired,
           $BankNotFound,
           UserHasMissingRoles,
+          ProductFeeNotFoundById,
           UnknownError
         ),
         List(apiTagProduct),

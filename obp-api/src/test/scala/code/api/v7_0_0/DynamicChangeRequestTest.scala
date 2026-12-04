@@ -162,6 +162,51 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
       storedDoc(doc.requestUrl) should be(None)
     }
 
+    scenario("a maker cannot approve or reject their own change through one of their own Consents, in either direction", ApiEndpoint4, ApiEndpoint5, VersionOfApi) {
+      enableMakerChecker()
+      grant(resourceUser1.userId, ApiRole.canApproveDynamicChangeRequest, ApiRole.canGetDynamicChangeRequests)
+      // a user minted by a Consent that user1 gave, so it acts for user1
+      val consent = code.consent.MappedConsent.create.mUserId(resourceUser1.userId).saveMe()
+      val consentUserId = code.users.Users.users.vend.createResourceUser(
+        provider = "maker-checker-test-provider", providerId = Some(APIUtil.generateUUID()),
+        createdByConsentId = Some(consent.consentId), name = Some("maker-checker-test-agent"), email = None,
+        userId = None, createdByUserInvitationId = None, company = None, lastMarketingAgreementSignedDate = None
+      ).openOrThrowException("expected the consent user to be created").userId
+      def submitAs(userId: String, suffix: String) = {
+        val doc = newDoc(suffix)
+        val r = MakerChecker.submit(DynamicChangeRequestTargetType.DYNAMIC_RESOURCE_DOC, DynamicChangeRequestOperation.CREATE, None,
+          "POST", "/obp/v4.0.0/management/dynamic-resource-docs", write(doc), userId, "").getOrElse(fail("not queued"))
+        (r, doc)
+      }
+
+      When("user1's Consent submits and user1 approves")
+      val (byConsent, doc1) = submitAs(consentUserId, "consentmaker")
+      val approve = makePostRequest((v7 / "management" / "dynamic-change-requests" / byConsent.dynamicChangeRequestId / "approval").POST <@ (user1),
+        s"""{"payload_hash":"${byConsent.payloadHash}","checker_comment":"self"}""")
+      Then("maker/checker separation is enforced")
+      approve.codeIs(400)
+      approve.body.extract[com.openbankproject.commons.model.ErrorMessage].message should include(MakerCheckerSameUser)
+      storedDoc(doc1.requestUrl) should be(None)
+
+      When("user1 rejects it")
+      val reject = makePostRequest((v7 / "management" / "dynamic-change-requests" / byConsent.dynamicChangeRequestId / "rejection").POST <@ (user1),
+        """{"comment":"self"}""")
+      reject.codeIs(400)
+      reject.body.extract[com.openbankproject.commons.model.ErrorMessage].message should include(MakerCheckerSameUser)
+
+      When("user1 submits and user1's Consent approves or rejects")
+      val (byUser1, doc2) = submitAs(resourceUser1.userId, "consentchecker")
+      MakerChecker.approve(byUser1, consentUserId, byUser1.payloadHash, "self") match {
+        case net.liftweb.common.Failure(msg, _, _) => msg should equal(MakerCheckerSameUser)
+        case other => fail(s"expected a refusal, got $other")
+      }
+      MakerChecker.reject(byUser1, consentUserId, "self") match {
+        case net.liftweb.common.Failure(msg, _, _) => msg should equal(MakerCheckerSameUser)
+        case other => fail(s"expected a refusal, got $other")
+      }
+      storedDoc(doc2.requestUrl) should be(None)
+    }
+
     scenario("a second user approves by hash: wrong hash fails, right hash applies, the endpoint runs, a second approval fails", ApiEndpoint4, VersionOfApi) {
       enableMakerChecker(); makerRoles(); checkerRoles()
       val doc = newDoc("ok")
@@ -295,6 +340,22 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
       Then("the new code is approved and the rule is still inactive")
       storedRule(ruleId).RuleCode.get should include("mc-user-b")
       storedRule(ruleId).IsActive.get should be(false)
+    }
+
+    scenario("a queued ABAC rule create does not run the maker's rule code before a checker approves it", VersionOfApi) {
+      enableMakerChecker()
+      grant(resourceUser1.userId, ApiRole.canCreateAbacRule)
+      val probe = "mc_abac_rule_ran_before_approval"
+      System.clearProperty(probe)
+      val rule = write(code.api.v6_0_0.CreateAbacRuleJsonV600(rule_name = "mc-unapproved-code",
+        rule_code = s"""{ System.setProperty("$probe", "yes"); false }""", description = "has a side effect", policy = "account-access", is_active = true))
+
+      When("the maker POSTs the rule via v6.0.0")
+      val resp = makePostRequest((baseRequest / "obp" / "v6.0.0" / "management" / "abac-rules").POST <@ (user1), rule)
+      Then("it is queued for approval and its code has not been run")
+      resp.codeIs(202)
+      str(resp.body, "target_type") should equal("ABAC_RULE")
+      Option(System.getProperty(probe)) should be(None)
     }
 
     scenario("seeding the approved hash of pre-existing rows runs once per database, not at every boot", VersionOfApi) {
