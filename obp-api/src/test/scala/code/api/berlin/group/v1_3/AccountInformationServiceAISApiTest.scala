@@ -92,6 +92,25 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
 
   object getConsentStatus extends Tag(nameOf(Http4sBGv13AIS.getConsentStatus))
 
+  /** Calls `method` on `target`, rethrowing what the method itself threw rather than the reflection wrapper. */
+  private def invokeOn(target: AnyRef, method: java.lang.reflect.Method, args: Array[AnyRef]): AnyRef =
+    try method.invoke(target, Option(args).getOrElse(Array.empty[AnyRef]): _*)
+    catch { case e: java.lang.reflect.InvocationTargetException => throw e.getCause }
+
+  /** `bankAccount` as it is, unless it is `account`: then it also carries `routing`. */
+  private def withRouting(bankAccount: BankAccount, account: BankIdAccountId, routing: AccountRouting): BankAccount = {
+    val isTheAccount = bankAccount.bankId == account.bankId && bankAccount.accountId == account.accountId
+    if (!isTheAccount) bankAccount
+    else java.lang.reflect.Proxy.newProxyInstance(classOf[BankAccount].getClassLoader, Array(classOf[BankAccount]),
+      new java.lang.reflect.InvocationHandler {
+        override def invoke(proxy: AnyRef, method: java.lang.reflect.Method, args: Array[AnyRef]): AnyRef =
+          if (method.getName == "accountRoutings") routing :: bankAccount.accountRoutings.filterNot(_.scheme == routing.scheme)
+          else invokeOn(bankAccount, method, args)
+      }).asInstanceOf[BankAccount]
+  }
+
+  private type ConnectorAnswer[T] = scala.concurrent.Future[(net.liftweb.common.Box[T], Option[code.api.util.CallContext])]
+
   /**
    * Runs `body` with a connector that answers getBankAccounts and checkBankAccountExists as the one in use
    * does, except that `account` carries `routing` among its routings. That is a deployment whose core
@@ -100,26 +119,15 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
   private def withConnectorRoutings[A](account: BankIdAccountId, routing: AccountRouting)(body: => A): A = {
     import scala.concurrent.ExecutionContext.Implicits.global
     val original = code.bankconnectors.Connector.connector.vend
-    def withRouting(bankAccount: BankAccount): BankAccount =
-      if (bankAccount.bankId != account.bankId || bankAccount.accountId != account.accountId) bankAccount
-      else java.lang.reflect.Proxy.newProxyInstance(classOf[BankAccount].getClassLoader, Array(classOf[BankAccount]),
-        new java.lang.reflect.InvocationHandler {
-          override def invoke(proxy: AnyRef, method: java.lang.reflect.Method, args: Array[AnyRef]): AnyRef =
-            if (method.getName == "accountRoutings") routing :: bankAccount.accountRoutings.filterNot(_.scheme == routing.scheme)
-            else try method.invoke(bankAccount, Option(args).getOrElse(Array.empty[AnyRef]): _*)
-            catch { case e: java.lang.reflect.InvocationTargetException => throw e.getCause }
-        }).asInstanceOf[BankAccount]
+    val addRouting: BankAccount => BankAccount = withRouting(_, account, routing)
     val handler = new java.lang.reflect.InvocationHandler {
       override def invoke(proxy: AnyRef, method: java.lang.reflect.Method, args: Array[AnyRef]): AnyRef = {
-        val result = try method.invoke(original, Option(args).getOrElse(Array.empty[AnyRef]): _*)
-          catch { case e: java.lang.reflect.InvocationTargetException => throw e.getCause }
+        val result = invokeOn(original, method, args)
         method.getName match {
           case "getBankAccounts" =>
-            result.asInstanceOf[scala.concurrent.Future[(net.liftweb.common.Box[List[BankAccount]], Option[code.api.util.CallContext])]]
-              .map { case (accounts, cc) => (accounts.map(_.map(withRouting)), cc) }
+            result.asInstanceOf[ConnectorAnswer[List[BankAccount]]].map { case (accounts, cc) => (accounts.map(_.map(addRouting)), cc) }
           case "checkBankAccountExists" =>
-            result.asInstanceOf[scala.concurrent.Future[(net.liftweb.common.Box[BankAccount], Option[code.api.util.CallContext])]]
-              .map { case (found, cc) => (found.map(withRouting), cc) }
+            result.asInstanceOf[ConnectorAnswer[BankAccount]].map { case (found, cc) => (found.map(addRouting), cc) }
           case _ => result
         }
       }
