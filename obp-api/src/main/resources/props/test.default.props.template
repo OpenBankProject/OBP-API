@@ -122,6 +122,8 @@ allow_cascade_delete=true
 # This needs to be a list all the types of transaction_requests that we have tests for. Else those tests will fail
 transactionRequests_supported_types=SANDBOX_TAN,COUNTERPARTY,SEPA,ACCOUNT_OTP,ACCOUNT,SIMPLE,AGENT_CASH_WITHDRAWAL,CARD
 ACCOUNT_OTP_INSTRUCTION_TRANSPORT=dummy
+# The DUMMY SCA method issues the fixed passcode 123 only with this on; tests answer challenges with it.
+sca_allow_dummy=true
 SIMPLE_OTP_INSTRUCTION_TRANSPORT=dummy
 SEPA_OTP_INSTRUCTION_TRANSPORT=dummy
 FREE_FORM_OTP_INSTRUCTION_TRANSPORT=dummy

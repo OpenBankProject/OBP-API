@@ -1515,6 +1515,10 @@ database_messages_scheduler_interval=3600
 # -----------------------------------------------
 
 # -- SCA (Strong Customer Authentication) method for OTP challenge-------
+# The DUMMY method issues the fixed passcode 123, which anyone can answer, so it works only when this is
+# true. Set it on test and sandbox instances that use DUMMY; leave it off in production, where DUMMY is
+# then refused with OBP-10030. CHIP_OTP, PHOTO_OTP and PUSH_OTP have no sender and are refused too.
+# sca_allow_dummy=false
 # ACCOUNT_OTP_INSTRUCTION_TRANSPORT=DUMMY
 # SIMPLE_OTP_INSTRUCTION_TRANSPORT=DUMMY
 # HOLD_OTP_INSTRUCTION_TRANSPORT=DUMMY

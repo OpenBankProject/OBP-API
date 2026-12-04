@@ -467,8 +467,13 @@ object LocalMappedConnector extends Connector with MdcLoggable {
     scaMethod match {
       case Some(StrongCustomerAuthentication.UNDEFINED) =>
         (Failure(ScaMethodNotDefined), callContext)
-      case Some(StrongCustomerAuthentication.DUMMY) =>
+      // DUMMY's passcode is fixed and public, so it is for test and sandbox instances only, and only when
+      // the instance says so: a production instance left on DUMMY would accept "123" as every PSU's passcode.
+      case Some(StrongCustomerAuthentication.DUMMY) if APIUtil.scaAllowDummy =>
         createHashedPassword("123")
+      case Some(StrongCustomerAuthentication.DUMMY) =>
+        logger.warn("createChallengeInternal refused the DUMMY SCA method: sca_allow_dummy is not set at this instance")
+        (Failure(ScaMethodNotDefined), callContext)
       case Some(StrongCustomerAuthentication.EMAIL) =>
         // The customers linked to the user; else the user's own address, once the user has confirmed it.
         val linkedCustomerEmails = nonBlank(APIUtil.getEmailsByUserId(userId).map(_._2)).distinct
@@ -530,8 +535,10 @@ object LocalMappedConnector extends Connector with MdcLoggable {
           // As with EMAIL, the challenge is saved once its passcode has been sent.
           if (errorMessages.isEmpty) createHashedPassword(challengeAnswer) else (Failure(errorMessages.toSet.mkString(" <- ")), callContext)
         }
-      case _ => // All versions which precede v4.0.0 i.e. to keep backward compatibility 
-        createHashedPassword("123")
+      // CHIP_OTP, PHOTO_OTP, PUSH_OTP or no method at all: this instance has no way to deliver a passcode
+      // for them, and a fixed one would let anyone answer the challenge.
+      case _ =>
+        (Failure(ScaMethodNotDefined), callContext)
     }
   }
 
