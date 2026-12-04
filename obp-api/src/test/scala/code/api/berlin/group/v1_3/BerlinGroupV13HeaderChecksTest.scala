@@ -54,6 +54,8 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
   private val RequestIdHeader = "X-Request-ID"
   private val ConsentIdHeader = "Consent-ID"
   private val AccountsUrl = "/berlin-group/v1.3/accounts"
+  private val ConsentsUrl = "/berlin-group/v1.3/consents"
+  private val PsuIpAddress = "127.0.0.1"
 
   override def beforeEach(): Unit = {
     super.beforeEach()
@@ -76,7 +78,7 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
   feature("mandatory headers do not depend on how the URL is spelled") {
 
     scenario("a consent request without TPP-Redirect-URI is refused", BerlinGroupV13HeaderChecks) {
-      val result = validate("/berlin-group/v1.3/consents", "POST", Map(RequestIdHeader -> UUID.randomUUID().toString))
+      val result = validate(ConsentsUrl, "POST", Map(RequestIdHeader -> UUID.randomUUID().toString))
       result shouldBe a[Failure]
     }
 
@@ -132,7 +134,7 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
 
     def recordCreatedBy(requestId: String): Unit =
       MappedMetric.create
-        .url("/berlin-group/v1.3/consents")
+        .url(ConsentsUrl)
         .date(new Date())
         .verb("POST")
         .httpCode(201)
@@ -233,7 +235,7 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
 
     val PsuIpAddressHeader = "PSU-IP-Address"
     val creatingRequests = List(
-      "/berlin-group/v1.3/consents",
+      ConsentsUrl,
       "/berlin-group/v1.3/payments/sepa-credit-transfers",
       "/berlin-group/v1.3/periodic-payments/sepa-credit-transfers",
       "/berlin-group/v1.3/bulk-payments/sepa-credit-transfers",
@@ -260,7 +262,7 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
       setPropsValues("berlin_group_require_psu_ip_address" -> "true")
       creatingRequests.foreach { url =>
         withClue(s"POST $url: ") {
-          validate(url, "POST", otherHeaders + (PsuIpAddressHeader -> "10.1.1.1")) shouldBe Empty
+          validate(url, "POST", otherHeaders + (PsuIpAddressHeader -> PsuIpAddress)) shouldBe Empty
         }
       }
     }
