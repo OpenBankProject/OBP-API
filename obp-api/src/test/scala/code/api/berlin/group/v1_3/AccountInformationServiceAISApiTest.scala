@@ -163,25 +163,25 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       response.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(AuthenticatedUserIsRequired)
     }
 
-    scenario("Authentication User, test failed", BerlinGroupV1_3, getAccountList) {
+    scenario("A user who reaches no account through Berlin Group gets an empty list", BerlinGroupV1_3, getAccountList) {
       val requestGet = (V1_3_BG / "accounts").GET <@ (user1)
       val response = makeGetRequest(requestGet)
 
-      Then("We should get a 403 ")
-      response.code should equal(403)
-      response.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(NoViewReadAccountsBerlinGroup)
+      Then("We should get a 200 with an empty array (IG 1.3.12, 6.5.1: no accessible account is a positive response)")
+      response.code should equal(200)
+      (response.body \ "accounts") should equal(JArray(Nil))
     }
   }
 
   feature(s"BG v1.3 - $getCardAccounts") {
     // user1 holds the owner view on the test accounts but not ReadAccountsBerlinGroup, so no card account is listed
-    scenario("Authentication User with only non Berlin Group views, test failed", BerlinGroupV1_3, getCardAccounts) {
+    scenario("Authentication User with only non Berlin Group views gets an empty list", BerlinGroupV1_3, getCardAccounts) {
       val requestGet = (V1_3_BG / "card-accounts").GET <@ (user1)
       val response = makeGetRequest(requestGet)
 
-      Then("We should get a 403 ")
-      response.code should equal(403)
-      response.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(NoViewReadAccountsBerlinGroup)
+      Then("We should get a 200 with an empty array (IG 1.3.12: no accessible card account is a positive response)")
+      response.code should equal(200)
+      (response.body \ "cardAccounts") should equal(JArray(Nil))
     }
   }
 
