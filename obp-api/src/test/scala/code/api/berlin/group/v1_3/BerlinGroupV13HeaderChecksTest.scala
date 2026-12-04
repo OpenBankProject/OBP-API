@@ -100,6 +100,20 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
         result shouldBe a[Failure]
       }
     }
+
+    scenario("a stale Date is reported as stale, not as badly formatted", BerlinGroupV13HeaderChecks) {
+      setPropsValues("berlin_group_date_header_max_skew_seconds" -> "3600")
+      val result = validate("/berlin-group/v1.3/accounts", "GET",
+        Map(RequestIdHeader -> UUID.randomUUID().toString, "Date" -> rfc7231(ZonedDateTime.now(ZoneOffset.UTC).minusYears(1))))
+      result match {
+        case Failure(message, _, _) =>
+          withClue("a well-formed Date outside the window is answered with the RFC 7231 format error: ") {
+            message should include("OBP-20264")
+            message should not include "OBP-20257"
+          }
+        case other => fail(s"a stale Date was accepted: $other")
+      }
+    }
   }
 
   feature("an X-Request-ID that created a resource is not accepted again") {
