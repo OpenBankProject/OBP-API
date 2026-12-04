@@ -109,6 +109,31 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       }).asInstanceOf[BankAccount]
   }
 
+  /**
+   * Gives resourceUser1 a new account whose only routing is `routing`, as the connector returns it (the local
+   * routing table has none), has the PSU authorise an availableAccounts consent, and returns the account and
+   * the consent's views as (bank_id, account_id, view_id).
+   */
+  private def authoriseAvailableAccountsConsentWithConnectorRouting(consentBody: PostConsentJson, routing: AccountRouting): (AccountId, List[(String, String, String)]) = {
+    val accountId = AccountId("connector-iban-" + randomString(8))
+    createAccountRelevantResource(Some(resourceUser1), testBankId1, accountId, "EUR")
+    BankAccountRouting.findAll(By(BankAccountRouting.BankId, testBankId1.value), By(BankAccountRouting.AccountId, accountId.value))
+      .foreach(_.delete_!)
+    try withConnectorRoutings(BankIdAccountId(testBankId1, accountId), routing) {
+      val responsePost = makePostRequest((V1_3_BG / "consents").POST <@ (user1), write(consentBody))
+      responsePost.code should equal(201)
+      val consentId = responsePost.body.extract[PostConsentResponseJson].consentId
+      val responseStart = makePostRequest((V1_3_BG / "consents" / consentId / "authorisations").POST <@ (user1), """{"scaAuthenticationData":""}""")
+      responseStart.code should be (201)
+      val authorisationId = responseStart.body.extract[StartConsentAuthorisationJson].authorisationId
+      makePutRequest((V1_3_BG / "consents" / consentId / "authorisations" / authorisationId).PUT <@ (user1),
+        """{"scaAuthenticationData":"123"}""").code should be (200)
+      (accountId, consentViewsOf(consentId).map(v => (v.bank_id, v.account_id, v.view_id)))
+    } finally {
+      AccountHolders.accountHolders.vend.deleteAccountHolder(resourceUser1, BankIdAccountId(testBankId1, accountId))
+    }
+  }
+
   private type ConnectorAnswer[T] = scala.concurrent.Future[(net.liftweb.common.Box[T], Option[code.api.util.CallContext])]
 
   /**
@@ -638,34 +663,22 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
 
     scenario("An availableAccounts consent gains an account whose IBAN only the connector knows", BerlinGroupV1_3, updateConsentsPsuDataTransactionAuthorisation) {
       setPropsValues("suggested_default_sca_method" -> "DUMMY")
-
       Given("An account the PSU holds whose IBAN is kept by the core banking system, not in the local routing table")
-      val accountId = AccountId("connector-iban-" + randomString(8))
-      createAccountRelevantResource(Some(resourceUser1), testBankId1, accountId, "EUR")
-      BankAccountRouting.findAll(By(BankAccountRouting.BankId, testBankId1.value), By(BankAccountRouting.AccountId, accountId.value))
-        .foreach(_.delete_!)
-      val connectorIban = AccountRouting(AccountRoutingScheme.IBAN.toString, "DE89370400440532013000")
+      When("The PSU authorises an availableAccounts consent")
+      val (accountId, views) = authoriseAvailableAccountsConsentWithConnectorRouting(postJsonBody,
+        AccountRouting(AccountRoutingScheme.IBAN.toString, "DE89370400440532013000"))
+      Then("The consent covers that account too, because its IBAN is read from the account the connector returns")
+      views should contain((testBankId1.value, accountId.value, SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID))
+    }
 
-      try withConnectorRoutings(BankIdAccountId(testBankId1, accountId), connectorIban) {
-        val requestPost = (V1_3_BG / "consents").POST <@ (user1)
-        val responsePost = makePostRequest(requestPost, write(postJsonBody))
-        responsePost.code should equal(201)
-        val consentId = responsePost.body.extract[PostConsentResponseJson].consentId
-
-        When("The PSU answers the SCA challenge")
-        val requestStartAuthorisation = (V1_3_BG / "consents" / consentId / "authorisations").POST <@ (user1)
-        val responseStartAuthorisation = makePostRequest(requestStartAuthorisation, """{"scaAuthenticationData":""}""")
-        responseStartAuthorisation.code should be (201)
-        val authorisationId = responseStartAuthorisation.body.extract[StartConsentAuthorisationJson].authorisationId
-        val requestUpdatePsuData = (V1_3_BG / "consents" / consentId / "authorisations" / authorisationId).PUT <@ (user1)
-        makePutRequest(requestUpdatePsuData, """{"scaAuthenticationData":"123"}""").code should be (200)
-
-        Then("The consent covers that account too, because its IBAN is read from the account the connector returns")
-        consentViewsOf(consentId).map(v => (v.bank_id, v.account_id, v.view_id)) should contain(
-          (testBankId1.value, accountId.value, SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID))
-      } finally {
-        AccountHolders.accountHolders.vend.deleteAccountHolder(resourceUser1, BankIdAccountId(testBankId1, accountId))
-      }
+    scenario("An availableAccounts consent does not gain an account whose IBAN routing has an empty address", BerlinGroupV1_3, updateConsentsPsuDataTransactionAuthorisation) {
+      setPropsValues("suggested_default_sca_method" -> "DUMMY")
+      Given("An account the PSU holds for which the connector returns an IBAN routing without an address")
+      When("The PSU authorises an availableAccounts consent")
+      val (accountId, views) = authoriseAvailableAccountsConsentWithConnectorRouting(postJsonBody,
+        AccountRouting(AccountRoutingScheme.IBAN.toString, " "))
+      Then("That account is not bound: it has no IBAN Berlin Group could address it by")
+      views.map(v => (v._1, v._2)) should not contain((testBankId1.value, accountId.value))
     }
 
     scenario("Authorising a consent that names one IBAN does not widen it to the PSU's other accounts", BerlinGroupV1_3, updateConsentsPsuDataTransactionAuthorisation) {

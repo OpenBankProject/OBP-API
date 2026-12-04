@@ -1783,7 +1783,9 @@ object Consent extends MdcLoggable {
           val heldWithIban: List[ConsentView] = accounts
             // Only what the PSU holds: the connector's answer is not allowed to widen the consent.
             .filter(account => heldSet.contains(BankIdAccountId(account.bankId, account.accountId)))
-            .filter(_.accountRoutings.exists(_.scheme.equalsIgnoreCase(AccountRoutingScheme.IBAN.toString)))
+            // An IBAN routing with no address names no IBAN, so it does not make the account addressable.
+            .filter(_.accountRoutings.exists(routing =>
+              routing.scheme.equalsIgnoreCase(AccountRoutingScheme.IBAN.toString) && routing.address.trim.nonEmpty))
             .map { account =>
               ConsentView(
                 bank_id = account.bankId.value,
