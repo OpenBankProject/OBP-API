@@ -31,48 +31,42 @@ import code.util.Helper.MdcLoggable
 
 object BerlinGroupSignatureHeaderParser extends MdcLoggable {
 
-  case class ParsedKeyId(sn: String, ca: String, cn: String, o: String)
+  /**
+   * A keyId: the certificate's serial number and the distinguished name of the CA that issued it.
+   * `cn` and `o` are the CA name's CN and O attributes, when it has them.
+   */
+  case class ParsedKeyId(sn: String, ca: String, cn: Option[String], o: Option[String])
 
   case class ParsedSignature(keyId: ParsedKeyId, algorithm: String, headers: List[String], signature: String)
 
   def parseQuotedValue(value: String): String =
     value.stripPrefix("\"").stripSuffix("\"").trim
 
+  private def fieldName(part: String): String = part.takeWhile(_ != '=').trim.toUpperCase
+  private def fieldValue(part: String): String = part.dropWhile(_ != '=').drop(1).trim
+
+  /**
+   * Parses keyId, which NextGenPSD2 (IG 1.3.12, 12.2) defines as "SN=<serial number>,CA=<distinguished name
+   * of the CA>". The CA's name is a whole distinguished name with commas of its own, so everything from
+   * CA= onwards belongs to it, except the SN field when a TPP puts SN after CA.
+   */
   def parseKeyIdField(value: String): Either[String, ParsedKeyId] = {
-    val parts = value.split(",").map(_.trim)
-    val kvMap: Map[String, String] = parts.flatMap { part =>
-      part.split("=", 2) match {
-        case Array(k, v) => Some(k.trim -> v.trim)
-        case _ => None
-      }
-    }.toMap
-
-    // mandatory fields
-    val snOpt = kvMap.get("SN")
-    val oOpt = kvMap.get("O")
-
-    val caOpt = kvMap.get("CA")
-    val cnOpt = kvMap.get("CN")
-
-    val (caFinal, cnFinal): (String, String) = (caOpt, cnOpt) match {
-      case (Some(caRaw), Some(cnRaw)) =>
-        // Both CA and CN are present: use them as-is
-        (caRaw, cnRaw)
-
-      case (Some(caRaw), None) if caRaw.startsWith("CN=") =>
-        // Special case: CA=CN=... → set both CA and CN to value after CN=
-        val value = caRaw.stripPrefix("CN=")
-        (value, value)
-
-      case _ =>
-        return Left(s"Missing mandatory 'CN' field or invalid CA format: found keys ${kvMap.keys.mkString(", ")}")
-    }
-
-    (snOpt, oOpt) match {
-      case (Some(sn), Some(o)) =>
-        Right(ParsedKeyId(sn, caFinal, cnFinal, o))
-      case _ =>
-        Left(s"Missing mandatory 'SN' or 'O' field: found keys ${kvMap.keys.mkString(", ")}")
+    val parts = value.split(",").map(_.trim).filter(_.nonEmpty).toList
+    val snIndex = parts.indexWhere(fieldName(_) == "SN")
+    val caIndex = parts.indexWhere(fieldName(_) == "CA")
+    val format = "keyId must be SN=<serial number>,CA=<distinguished name of the CA>"
+    if (snIndex < 0 || caIndex < 0) {
+      Left(s"Missing mandatory 'SN' or 'CA' field: $format")
+    } else if (parts.indices.exists(i => i < caIndex && i != snIndex)) {
+      Left(s"Unexpected field before 'CA': $format")
+    } else {
+      val sn = fieldValue(parts(snIndex))
+      val caParts = parts.zipWithIndex.collect { case (part, i) if i > caIndex && i != snIndex => part }
+      val caName = (fieldValue(parts(caIndex)) :: caParts).filter(_.nonEmpty).mkString(",")
+      def attribute(name: String): Option[String] =
+        caName.split(",").map(_.trim).find(fieldName(_) == name).map(fieldValue).filter(_.nonEmpty)
+      if (sn.isEmpty || fieldValue(parts(caIndex)).isEmpty) Left(s"Empty 'SN' or 'CA' field: $format")
+      else Right(ParsedKeyId(sn, caName, attribute("CN"), attribute("O")))
     }
   }
 
