@@ -94,6 +94,8 @@ object Http4sBGv13PIS extends MdcLoggable {
     s"${InvalidTransactionRequestType.replaceAll("TRANSACTION_REQUEST_TYPE", "PAYMENT_SERVICE in the URL.")}: '${paymentService}'.It should be `payments` or `periodic-payments` for now, will support `bulk-payments` soon"
   }
 
+  private val PlainDecimalAmount = """^-?\d{1,14}(\.\d{1,3})?$""".r
+
   private def checkPaymentProductError(paymentProduct: String) =
     s"${InvalidTransactionRequestType.replaceAll("TRANSACTION_REQUEST_TYPE", "PAYMENT_PRODUCT in the URL.")}: '${paymentProduct}'.It should be `sepa-credit-transfers`for now, will support (instant-sepa-credit-transfers, target-2-payments, cross-border-credit-transfers) soon."
 
@@ -371,8 +373,13 @@ object Http4sBGv13PIS extends MdcLoggable {
       } else {
         Future { throw new RuntimeException(checkPaymentServerTypeError(paymentServiceType.toString)) }
       }
+      // A plain decimal as the standard defines it: at most 14 integer digits and 3 decimals (the sign is left
+      // to the positive-amount check below). BigDecimal alone would also take exponent notation ("1e2") and
+      // arbitrarily long digit strings.
       isValidAmountNumber <- NewStyle.function.tryons(s"$InvalidNumber Current input is ${sepaCreditTransfersBerlinGroupV13.instructedAmount.amount} ", 400, callContext) {
-        BigDecimal(sepaCreditTransfersBerlinGroupV13.instructedAmount.amount)
+        val amount = sepaCreditTransfersBerlinGroupV13.instructedAmount.amount
+        require(PlainDecimalAmount.pattern.matcher(amount).matches(), s"not a plain decimal: $amount")
+        BigDecimal(amount)
       }
       _ <- Helper.booleanToFuture(s"${NotPositiveAmount} Current input is: '${isValidAmountNumber}'", cc = callContext) {
         isValidAmountNumber > BigDecimal("0")
