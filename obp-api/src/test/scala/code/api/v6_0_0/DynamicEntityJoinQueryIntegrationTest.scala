@@ -36,6 +36,7 @@ import code.dynamicEntity.{DynamicEntityCommons, DynamicEntityProvider}
 import cats.effect.unsafe.implicits.global
 import net.liftweb.util.StringHelpers
 import org.json4s.JsonAST._
+import org.json4s.jvalue2monadic
 
 /**
  * Phase 3 integration proof for one-hop join queries (obp_exists / obp_not_exists): exercises the actual

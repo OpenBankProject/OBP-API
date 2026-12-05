@@ -44,6 +44,8 @@ import org.json4s.JsonDSL._
 import org.json4s.native.JsonMethods.{compact, render}
 import org.json4s.native.Serialization.write
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 /**
  * This suite checks personal files and scan status: who may store a file in their own name without a Role and

@@ -37,6 +37,7 @@ import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 /** DELETE /banks/BANK_ID/entitlements/ENTITLEMENT_ID: CanDeleteEntitlementAtOneBank at that bank is enough. */
 class DeleteEntitlementAtOneBankTest extends ServerSetupWithTestData {

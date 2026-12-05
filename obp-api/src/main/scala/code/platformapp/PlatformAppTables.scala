@@ -96,7 +96,7 @@ object PlatformAppDbProvider extends PlatformAppProvider {
 }
 
 class PlatformApp extends PlatformAppTrait with LongKeyedMapper[PlatformApp] with IdPK {
-  def getSingleton = PlatformApp
+  def getSingleton: PlatformApp.type = PlatformApp
 
   object PlatformAppId extends MappedString(this, 36) {
     override def dbColumnName = "platform_app_id"
@@ -140,7 +140,7 @@ object PlatformApp extends PlatformApp with LongKeyedMetaMapper[PlatformApp] {
 
 class PlatformAppRequiredScope extends PlatformAppRequiredScopeTrait
   with LongKeyedMapper[PlatformAppRequiredScope] with IdPK {
-  def getSingleton = PlatformAppRequiredScope
+  def getSingleton: PlatformAppRequiredScope.type = PlatformAppRequiredScope
 
   object ConsumerId extends MappedString(this, 250) {
     override def dbColumnName = "consumer_id"

@@ -97,7 +97,7 @@ class DirectLoginV600Test extends V600ServerSetup with BeforeAndAfter {
     // an earlier JVM carries a password this run does not know: reset it instead of skipping.
     AuthUser.find(By(AuthUser.username, USERNAME)) match {
       case net.liftweb.common.Full(existing) =>
-        existing.password(VALID_PW).validated(true).save()
+        existing.password(VALID_PW).validated(true).save
       case _ =>
         AuthUser.create.
           email(EMAIL).
@@ -422,7 +422,7 @@ class DirectLoginV600Test extends V600ServerSetup with BeforeAndAfter {
         format(username, VALID_PW, KEY))
       
       // Delete the user
-      AuthUser.findAll(By(AuthUser.username, username)).map(_.delete_!())
+      AuthUser.findAll(By(AuthUser.username, username)).map(_.delete_!)
       // Create the user
       AuthUser.create.
         email(EMAIL).

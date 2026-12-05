@@ -46,7 +46,7 @@ import net.liftweb.mapper._
  * readers below turn that back into None.
  */
 class RetentionPolicy extends LongKeyedMapper[RetentionPolicy] with IdPK with CreatedUpdated {
-  def getSingleton = RetentionPolicy
+  def getSingleton: RetentionPolicy.type = RetentionPolicy
 
   object RetentionPolicyId extends MappedUUID(this)
   object BankId extends MappedString(this, 255)
@@ -100,7 +100,7 @@ case class RetentionCondition(field: String, value: String)
  * archive never loads them.
  */
 class RetentionArchive extends LongKeyedMapper[RetentionArchive] with IdPK {
-  def getSingleton = RetentionArchive
+  def getSingleton: RetentionArchive.type = RetentionArchive
 
   object RetentionArchiveId extends MappedUUID(this)
   object RetentionPolicyId extends MappedString(this, 36)
@@ -152,7 +152,7 @@ object RetentionArchive extends RetentionArchive with LongKeyedMetaMapper[Retent
  * database OBP supports.
  */
 class RetentionArchiveContent extends LongKeyedMapper[RetentionArchiveContent] with IdPK {
-  def getSingleton = RetentionArchiveContent
+  def getSingleton: RetentionArchiveContent.type = RetentionArchiveContent
 
   object RetentionArchiveId extends MappedString(this, 36)
   object ContentBase64 extends MappedText(this)
@@ -171,7 +171,7 @@ object RetentionArchiveContent extends RetentionArchiveContent with LongKeyedMet
  * every record of one dynamic entity of the space (EntityName with no ResourceId).
  */
 class RetentionHold extends LongKeyedMapper[RetentionHold] with IdPK {
-  def getSingleton = RetentionHold
+  def getSingleton: RetentionHold.type = RetentionHold
 
   object RetentionHoldId extends MappedUUID(this)
   object BankId extends MappedString(this, 255)
@@ -207,7 +207,7 @@ object RetentionHold extends RetentionHold with LongKeyedMetaMapper[RetentionHol
  * requires approval starts as pending and runs when a second, different user approves it.
  */
 class RetentionRun extends LongKeyedMapper[RetentionRun] with IdPK {
-  def getSingleton = RetentionRun
+  def getSingleton: RetentionRun.type = RetentionRun
 
   object RetentionRunId extends MappedUUID(this)
   object RetentionPolicyId extends MappedString(this, 36)
@@ -255,7 +255,7 @@ object RetentionRun extends RetentionRun with LongKeyedMetaMapper[RetentionRun] 
  * can be kept after the resource itself is gone.
  */
 class RetentionRunItem extends LongKeyedMapper[RetentionRunItem] with IdPK {
-  def getSingleton = RetentionRunItem
+  def getSingleton: RetentionRunItem.type = RetentionRunItem
 
   object RetentionRunItemId extends MappedUUID(this)
   object RetentionRunId extends MappedString(this, 36)

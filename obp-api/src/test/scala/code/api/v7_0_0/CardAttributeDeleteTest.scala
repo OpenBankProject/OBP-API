@@ -40,6 +40,7 @@ import com.openbankproject.commons.util.ApiVersion
 import net.liftweb.mapper.By
 import net.liftweb.util.Helpers.randomString
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 class CardAttributeDeleteTest extends ServerSetupWithTestData {
 

@@ -38,7 +38,7 @@ import java.util.Date
  * One row per user, created lazily on first digest.
  */
 class ChatEmailDigestState extends LongKeyedMapper[ChatEmailDigestState] with IdPK {
-  def getSingleton = ChatEmailDigestState
+  def getSingleton: ChatEmailDigestState.type = ChatEmailDigestState
 
   object UserId extends MappedString(this, 36) {
     override def dbColumnName = "user_id"

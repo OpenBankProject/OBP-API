@@ -32,7 +32,7 @@ import net.liftweb.mapper._
 
 /** Attributes on an API Product Subscription. Billing adapters store e.g. STRIPE_SUBSCRIPTION_ID here. */
 class ApiProductSubscriptionAttribute extends ApiProductSubscriptionAttributeTrait with LongKeyedMapper[ApiProductSubscriptionAttribute] with IdPK with CreatedUpdated {
-  def getSingleton = ApiProductSubscriptionAttribute
+  def getSingleton: ApiProductSubscriptionAttribute.type = ApiProductSubscriptionAttribute
 
   object ApiProductSubscriptionId extends MappedString(this, 50)
   object ApiProductSubscriptionAttributeId extends MappedUUID(this)

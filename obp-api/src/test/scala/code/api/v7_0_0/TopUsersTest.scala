@@ -37,6 +37,7 @@ import code.metrics.MetricBatchWriter
 import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 /**
  * Tests GET /obp/v7.0.0/management/metrics/top-users.

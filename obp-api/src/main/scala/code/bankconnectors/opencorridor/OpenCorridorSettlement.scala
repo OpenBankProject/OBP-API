@@ -49,6 +49,8 @@ import org.json4s.NoTypeHints
 import org.json4s.native.Serialization
 
 import scala.concurrent.Future
+import org.json4s.jvalue2monadic
+import org.json4s.string2JsonInput
 
 /**
  * The Open Corridor settle-pair step (OPEN_CORRIDOR_SIMPLE_NETTING.md §4/§6.4,
@@ -83,7 +85,7 @@ object OpenCorridorSettlement extends MdcLoggable {
   val AttrSettledByTransactionIds = "settled_by_transaction_ids"
   val AttrSettledByTransactionRequestId = "settled_by_transaction_request_id"
 
-  private implicit val wireFormats = Serialization.formats(NoTypeHints)
+  private implicit val wireFormats: org.json4s.Formats = Serialization.formats(NoTypeHints)
 
   def settlePair(
     user: User,

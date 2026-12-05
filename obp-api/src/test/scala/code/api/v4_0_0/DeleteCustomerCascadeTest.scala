@@ -46,6 +46,7 @@ import net.liftweb.mapper.By
 import org.scalatest.Tag
 
 import java.util.Date
+import org.json4s.jvalue2extractable
 
 class DeleteCustomerCascadeTest extends V400ServerSetup {
 

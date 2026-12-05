@@ -115,7 +115,7 @@ object MappedDynamicGlossaryItemProvider extends DynamicGlossaryItemProvider {
 }
 
 class DynamicGlossaryItem extends DynamicGlossaryItemTrait with LongKeyedMapper[DynamicGlossaryItem] with IdPK {
-  def getSingleton = DynamicGlossaryItem
+  def getSingleton: DynamicGlossaryItem.type = DynamicGlossaryItem
 
   object GlossaryItemId extends MappedUUID(this)
   object Title extends MappedString(this, 255)

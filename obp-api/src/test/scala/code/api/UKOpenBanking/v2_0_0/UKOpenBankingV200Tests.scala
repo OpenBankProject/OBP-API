@@ -31,6 +31,7 @@ import code.api.UKOpenBanking.v2_0_0.JSONFactory_UKOpenBanking_200.{AccountBalan
 import code.api.util.APIUtil.OAuth._
 import code.setup.{APIResponse, DefaultUsers}
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 class UKOpenBankingV200Tests extends UKOpenBankingV200ServerSetup with DefaultUsers {
 

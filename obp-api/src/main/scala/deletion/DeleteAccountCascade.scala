@@ -56,6 +56,7 @@ import net.liftweb.util.Helpers.tryo
 import org.json4s.Formats
 
 import scala.collection.immutable.List
+import org.json4s.jvalue2extractable
 
 object DeleteAccountCascade {
 

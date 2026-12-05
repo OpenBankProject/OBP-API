@@ -59,6 +59,7 @@ import com.openbankproject.commons.ExecutionContext.Implicits.global
 
 import scala.collection.mutable.ArrayBuffer
 import scala.concurrent.Future
+import org.json4s.jvalue2extractable
 
 // AUTO-GENERATED from UK Open Banking read-write-api-specs v4.0.1 (AccountInfo).
 // Spec-faithful scaffold: routes return synthesized example JSON from the

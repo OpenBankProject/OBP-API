@@ -39,6 +39,7 @@ import com.openbankproject.commons.util.ApiVersion
 import org.json4s.JsonAST.JObject
 import org.json4s.native.Serialization.write
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 /** v7.0.0 Get Consumer and the four Consumer field updates answer without consumer_key; v6.0.0 Get Consumer redacts it. */
 class ConsumerV700Test extends V600ServerSetup {

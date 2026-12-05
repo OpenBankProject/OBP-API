@@ -41,6 +41,7 @@ import org.json4s.native.Serialization.write
 import org.scalatest.Tag
 
 import java.net.URLEncoder
+import org.json4s.jvalue2monadic
 
 /**
  * This suite covers the v7.0.0 dry-run compile of a Dynamic Resource Doc method body

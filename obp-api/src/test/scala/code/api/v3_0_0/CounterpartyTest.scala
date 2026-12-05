@@ -36,6 +36,7 @@ import code.metadata.counterparties.Counterparties
 import code.api.v2_0_0.BasicAccountsJSON
 import com.openbankproject.commons.model.{AccountId, BankId, ErrorMessage}
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 class CounterpartyTest extends V300ServerSetup {
   /**
