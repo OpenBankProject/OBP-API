@@ -1414,7 +1414,6 @@ object Consent extends MdcLoggable {
                        myResources: Option[code.api.v6_0_0.PostConsentMyResourcesJson] = None // v5.1.0+ bodies only; STABLE bodies have no such field
   ): String = {
 
-    lazy val currentConsumerId = Consumer.findAllByCreatedByUserId(user.userId).map(_.consumerId).headOption.getOrElse("")
     val currentTimeInSeconds = System.currentTimeMillis / 1000
     val timeInSeconds = validFrom match {
       case Some(date) => date.getTime() / 1000
@@ -2436,7 +2435,6 @@ object Consent extends MdcLoggable {
   ): String = {
 
     val createdByUserId = user.map(_.userId).getOrElse("None")
-    val currentConsumerId = Consumer.findAllByCreatedByUserId(createdByUserId).map(_.consumerId).headOption.getOrElse("")
     val currentTimeInSeconds = System.currentTimeMillis / 1000
     // No ExpirationDateTime means the consent never expires (UK spec: 0..1, open-ended if absent).
     // Use Long.MaxValue rather than e.g. "now" (the convention createBerlinGroupConsentJWT falls
