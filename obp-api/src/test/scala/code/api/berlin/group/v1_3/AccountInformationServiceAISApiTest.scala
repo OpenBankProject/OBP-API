@@ -45,6 +45,7 @@ import code.model.UserX
 import code.model.dataAccess.{BankAccountRouting, ResourceUser}
 import code.setup.{APIResponse, DefaultUsers}
 import code.token.Tokens
+import code.views.Views
 import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.model.{AccountId, AccountRouting, BankAccount, BankIdAccountId, ErrorMessage}
 import code.accountholders.AccountHolders
@@ -168,6 +169,28 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
     try body finally code.bankconnectors.Connector.connector.default.set(original)
   }
 
+  /**
+   * Runs `body` with a connector whose getBankAccounts also returns `extra`, whatever it was asked for: a core
+   * banking system that answers with every account of the customer rather than the ones requested.
+   */
+  private def withConnectorAlsoReturning[A](extra: BankAccount)(body: => A): A = {
+    import scala.concurrent.ExecutionContext.Implicits.global
+    val original = code.bankconnectors.Connector.connector.vend
+    val handler = new java.lang.reflect.InvocationHandler {
+      override def invoke(proxy: AnyRef, method: java.lang.reflect.Method, args: Array[AnyRef]): AnyRef = {
+        val result = invokeOn(original, method, args)
+        if (method.getName == "getBankAccounts")
+          result.asInstanceOf[ConnectorAnswer[List[BankAccount]]].map { case (accounts, cc) => (accounts.map(_ :+ extra), cc) }
+        else result
+      }
+    }
+    val replacement = java.lang.reflect.Proxy
+      .newProxyInstance(classOf[code.bankconnectors.Connector].getClassLoader, Array(classOf[code.bankconnectors.Connector]), handler)
+      .asInstanceOf[code.bankconnectors.Connector]
+    code.bankconnectors.Connector.connector.default.set(replacement)
+    try body finally code.bankconnectors.Connector.connector.default.set(original)
+  }
+
   // body-dispatch variants — use string literals since handlers are unified in http4s
   object startConsentAuthorisationTransactionAuthorisation extends Tag("startConsentAuthorisationTransactionAuthorisation")
   object startConsentAuthorisationUpdatePsuAuthentication extends Tag("startConsentAuthorisationUpdatePsuAuthentication")
@@ -199,6 +222,26 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       Then("We should get a 200 with an empty array (IG 1.3.12, 6.5.1: no accessible account is a positive response)")
       response.code should equal(200)
       (response.body \ "accounts") should equal(JArray(Nil))
+    }
+
+    scenario("The list holds only the accounts the user may read, even when the connector answers with more", BerlinGroupV1_3, getAccountList) {
+      val readable = AccountId("bg-readable-" + randomString(8))
+      val unreadable = AccountId("bg-unreadable-" + randomString(8))
+      createAccountRelevantResource(None, testBankId1, readable, "EUR")
+      val unreadableAccount = createAccountRelevantResource(None, testBankId1, unreadable, "EUR")
+      val readAccounts = Views.views.vend.getOrCreateSystemView(SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID)
+        .openOrThrowException("the ReadAccountsBerlinGroup system view")
+      Views.views.vend.grantAccessToSystemView(testBankId1, readable, readAccounts, resourceUser1)
+      try withConnectorAlsoReturning(unreadableAccount) {
+        val response = makeGetRequest((V1_3_BG / "accounts").GET <@ (user1))
+
+        Then("We should get a 200 listing the readable account and not the one only the connector added")
+        response.code should equal(200)
+        val listed = (response.body \ "accounts").children.map(account => (account \ "resourceId").extract[String])
+        listed should equal(List(readable.value))
+      } finally {
+        Views.views.vend.revokeAccessToSystemView(testBankId1, readable, readAccounts, resourceUser1)
+      }
     }
   }
 
