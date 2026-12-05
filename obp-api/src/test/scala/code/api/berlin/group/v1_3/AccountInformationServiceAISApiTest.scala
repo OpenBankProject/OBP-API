@@ -831,6 +831,36 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       And("No listed transaction carries an empty IBAN")
       booked.flatMap(t => List(t \ "debtorAccount" \ "iban", t \ "creditorAccount" \ "iban")) should not contain (JString(""))
     }
+
+    def grantTransactionsView(): Unit =
+      Views.views.vend.systemView(com.openbankproject.commons.model.ViewId(SYSTEM_READ_TRANSACTIONS_BERLIN_GROUP_VIEW_ID))
+        .flatMap(view => Views.views.vend.grantAccessToSystemView(com.openbankproject.commons.model.BankId(APIUtil.defaultBankId), testAccountId1, view, resourceUser1))
+        .openOrThrowException("could not grant the transactions view")
+
+    /** The details of one transaction of testAccountId1, as GET /accounts/ACCOUNT_ID/transactions/TRANSACTIONID answers them. */
+    def transactionDetails(transactionId: String): JValue = {
+      val response = makeGetRequest((V1_3_BG / "accounts" / testAccountId1.value / "transactions" / transactionId).GET <@ (user1))
+      response.code should equal(200)
+      response.body \ "value" \ "transactionsDetails"
+    }
+
+    scenario("The details of a transaction name the counterparty as the payer of an incoming one and the payee of an outgoing one", BerlinGroupV1_3, getTransactionDetails) {
+      grantTransactionsView()
+      val incoming = transactionDetails(bookedTransaction(1500L, "Payer Without Iban", ""))
+      val outgoing = transactionDetails(bookedTransaction(-2500L, "Payee With Iban", "DE89370400440532013000"))
+
+      Then("The incoming transaction names its payer, has no debtor account as the payer has no IBAN, and no creditor")
+      (incoming \ "debtorName") should equal(JString("Payer Without Iban"))
+      (incoming \ "debtorAccount") should equal(JNothing)
+      (incoming \ "creditorName") should equal(JNothing)
+      (incoming \ "creditorAccount") should equal(JNothing)
+
+      And("The outgoing transaction names its payee and the payee's IBAN, and no debtor")
+      (outgoing \ "creditorName") should equal(JString("Payee With Iban"))
+      (outgoing \ "creditorAccount" \ "iban") should equal(JString("DE89370400440532013000"))
+      (outgoing \ "debtorName") should equal(JNothing)
+      (outgoing \ "debtorAccount") should equal(JNothing)
+    }
   }
 
   feature(s"BG v1.3 - $createConsent - postJsonBodyAllPsd2") {

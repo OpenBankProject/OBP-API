@@ -202,8 +202,11 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
   )
   case class transactionsDetailsJsonV13(
     transactionId: String,
-    creditorName: String,
-    creditorAccount: BgTransactionAccountJson,
+    // The counterparty: the creditor of an outgoing transaction, the debtor of an incoming one
+    creditorName: Option[String],
+    creditorAccount: Option[BgTransactionAccountJson],
+    debtorName: Option[String],
+    debtorAccount: Option[BgTransactionAccountJson],
     mandateId: String,
     transactionAmount: AmountOfMoneyV13,
     bookingDate: String,
@@ -529,17 +532,22 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
   private[v1_3] def compactIban(value: String): Option[String] =
     Option(value).map(_.replaceAll("\\s", "").toUpperCase).filter(IbanShape.pattern.matcher(_).matches())
 
-  def createTransactionJSON(transaction : ModeratedTransaction) : TransactionJsonV13 = {
-    val bookingDate = transaction.startDate.orNull
-    val valueDate = if(transaction.finishDate.isDefined) Some(BgSpecValidation.formatToISODate(transaction.finishDate.orNull)) else None
-    
-    val out: Boolean = transaction.amount.get.toString().startsWith("-")
-    val in: Boolean = !out
+  /** The creditor and debtor of a transaction, as far as Berlin Group reports them. */
+  private case class TransactionParties(
+    creditorName: Option[String],
+    creditorAccount: Option[BgTransactionAccountJson],
+    debtorName: Option[String],
+    debtorAccount: Option[BgTransactionAccountJson]
+  )
 
-    // The counterparty is the creditor of an outgoing transaction and the debtor of an incoming one.
-    // Its account is given only when it has an IBAN. The moderated iban field holds the counterparty's
-    // routing address whatever its scheme, and a view may hide the scheme, so the value itself must have
-    // the shape of an IBAN, and the scheme, when visible, must be IBAN.
+  /**
+   * The counterparty is the creditor of an outgoing transaction and the debtor of an incoming one; the
+   * account itself is neither. The counterparty's account is given only when it has an IBAN. The moderated
+   * iban field holds the counterparty's routing address whatever its scheme, and a view may hide the scheme,
+   * so the value itself must have the shape of an IBAN, and the scheme, when visible, must be IBAN.
+   */
+  private def partiesOf(transaction: ModeratedTransaction): TransactionParties = {
+    val out: Boolean = transaction.amount.exists(_.toString().startsWith("-"))
     def nonBlank(text: String): Option[String] = Option(text).map(_.trim).filter(_.nonEmpty)
     val counterparty = transaction.otherBankAccount
     val counterpartyName = counterparty.map(_.label.display).flatMap(nonBlank)
@@ -551,17 +559,21 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
       else None
     }
     val counterpartyAccount = counterpartyIban.map(iban => BgTransactionAccountJson(iban = Some(iban)))
-    val creditorName = if(out) counterpartyName else None
-    val creditorAccountIban = if(out) counterpartyAccount else None
-    val debtorName = if(in) counterpartyName else None
-    val debtorAccountIban = if(in) counterpartyAccount else None
-    
+    if (out) TransactionParties(counterpartyName, counterpartyAccount, None, None)
+    else TransactionParties(None, None, counterpartyName, counterpartyAccount)
+  }
+
+  def createTransactionJSON(transaction : ModeratedTransaction) : TransactionJsonV13 = {
+    val bookingDate = transaction.startDate.orNull
+    val valueDate = if(transaction.finishDate.isDefined) Some(BgSpecValidation.formatToISODate(transaction.finishDate.orNull)) else None
+    val parties = partiesOf(transaction)
+
     TransactionJsonV13(
       transactionId = transaction.id.value,
-      creditorName = creditorName,
-      creditorAccount = creditorAccountIban,
-      debtorName = debtorName,
-      debtorAccount = debtorAccountIban,
+      creditorName = parties.creditorName,
+      creditorAccount = parties.creditorAccount,
+      debtorName = parties.debtorName,
+      debtorAccount = parties.debtorAccount,
       transactionAmount = AmountOfMoneyV13(
         transaction.currency.getOrElse(""),
         if(bgRemoveSignOfAmounts)
@@ -645,18 +657,17 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
     )
   }
 
-  def createTransactionJson(bankAccount: BankAccount, transaction: ModeratedTransaction) : SingleTransactionJsonV13 = {
-    val (iban: String, bban: String) = getIbanAndBban(bankAccount)
-    val creditorAccount = BgTransactionAccountJson(
-      iban = stringOrNone(iban),
-    )
+  def createTransactionJson(transaction: ModeratedTransaction) : SingleTransactionJsonV13 = {
+    val parties = partiesOf(transaction)
     SingleTransactionJsonV13(
       description = transaction.description.getOrElse(""),
       value=SingleTransactionValueJsonV13(
         transactionsDetails = transactionsDetailsJsonV13(
           transactionId = transaction.id.value,
-          creditorName = transaction.bankAccount.map(_.label).flatten.getOrElse(""),
-          creditorAccount,
+          creditorName = parties.creditorName,
+          creditorAccount = parties.creditorAccount,
+          debtorName = parties.debtorName,
+          debtorAccount = parties.debtorAccount,
           mandateId =transaction.UUID,
           transactionAmount=AmountOfMoneyV13(
             transaction.currency.getOrElse(""),
