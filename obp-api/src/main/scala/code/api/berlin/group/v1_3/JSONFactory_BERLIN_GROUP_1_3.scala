@@ -520,6 +520,12 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
     ))
   }
   
+  private val IbanShape = "^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$".r
+
+  /** True for a value with the shape of an IBAN (country code, check digits, up to 30 letters or digits). */
+  private[v1_3] def looksLikeIban(value: String): Boolean =
+    IbanShape.pattern.matcher(value).matches()
+
   def createTransactionJSON(transaction : ModeratedTransaction) : TransactionJsonV13 = {
     val bookingDate = transaction.startDate.orNull
     val valueDate = if(transaction.finishDate.isDefined) Some(BgSpecValidation.formatToISODate(transaction.finishDate.orNull)) else None
@@ -527,20 +533,25 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
     val out: Boolean = transaction.amount.get.toString().startsWith("-")
     val in: Boolean = !out
 
-    val isIban = transaction.bankAccount.flatMap(_.accountRoutingScheme.map(_.toUpperCase == "IBAN")).getOrElse(false)
-    // Creditor - when Direction is OUT
-    val creditorName = if(out) transaction.otherBankAccount.map(_.label.display) else None
-    val creditorAccountIban = if(out) {
-      val creditorIban = if(isIban) transaction.otherBankAccount.map(_.iban.getOrElse("")) else Some("")
-      Some(BgTransactionAccountJson(iban = creditorIban))
-    } else None
-
-    // Debtor - when direction is IN
-    val debtorName = if(in) transaction.bankAccount.map(_.label.getOrElse("")) else None
-    val debtorAccountIban = if(in) {
-      val debtorIban  = if(isIban) transaction.bankAccount.map(_.accountRoutingAddress.getOrElse("")) else Some("")
-      Some(BgTransactionAccountJson(iban = debtorIban))
-    } else None
+    // The counterparty is the creditor of an outgoing transaction and the debtor of an incoming one.
+    // Its account is given only when it has an IBAN. The moderated iban field holds the counterparty's
+    // routing address whatever its scheme, and a view may hide the scheme, so the value itself must have
+    // the shape of an IBAN, and the scheme, when visible, must be IBAN.
+    def nonBlank(text: String): Option[String] = Option(text).map(_.trim).filter(_.nonEmpty)
+    val counterparty = transaction.otherBankAccount
+    val counterpartyName = counterparty.map(_.label.display).flatMap(nonBlank)
+    val counterpartyIban: Option[String] = counterparty.flatMap { other =>
+      val schemeAllowsIban = other.accountRoutingScheme.flatMap(nonBlank)
+        .forall(_.equalsIgnoreCase(AccountRoutingScheme.IBAN.toString))
+      if (schemeAllowsIban)
+        other.iban.flatMap(nonBlank).orElse(other.accountRoutingAddress.flatMap(nonBlank)).filter(looksLikeIban)
+      else None
+    }
+    val counterpartyAccount = counterpartyIban.map(iban => BgTransactionAccountJson(iban = Some(iban)))
+    val creditorName = if(out) counterpartyName else None
+    val creditorAccountIban = if(out) counterpartyAccount else None
+    val debtorName = if(in) counterpartyName else None
+    val debtorAccountIban = if(in) counterpartyAccount else None
     
     TransactionJsonV13(
       transactionId = transaction.id.value,

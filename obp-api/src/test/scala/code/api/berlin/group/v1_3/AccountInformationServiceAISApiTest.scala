@@ -783,6 +783,56 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
     }
   }
 
+  feature("BG v1.3 - the counterparty of a transaction") {
+
+    /** A booked transaction on testAccountId1 whose counterparty is `holder`, with `iban` as its IBAN routing if non-empty. */
+    def bookedTransaction(amount: Long, holder: String, iban: String): String = {
+      val now = new Date()
+      code.transaction.MappedTransaction.create
+        .bank(APIUtil.defaultBankId)
+        .account(testAccountId1.value)
+        .transactionType("SEPA")
+        .tStartDate(now)
+        .tFinishDate(now)
+        .currency("EUR")
+        .amount(amount)
+        .newAccountBalance(0L)
+        .description("counterparty test")
+        .counterpartyAccountHolder(holder)
+        .counterpartyIban(iban)
+        .CPOtherAccountRoutingScheme(if (iban.isEmpty) "ACCOUNT_NUMBER" else "IBAN")
+        .CPOtherAccountRoutingAddress(if (iban.isEmpty) "4711" else iban)
+        .status("COMPLETED")
+        .saveMe
+        .transactionId.get
+    }
+
+    scenario("The payer of an incoming transaction and the payee of an outgoing one are the counterparty, and an absent IBAN is left out", BerlinGroupV1_3, getTransactionList) {
+      Views.views.vend.systemView(com.openbankproject.commons.model.ViewId(SYSTEM_READ_TRANSACTIONS_BERLIN_GROUP_VIEW_ID))
+        .flatMap(view => Views.views.vend.grantAccessToSystemView(com.openbankproject.commons.model.BankId(APIUtil.defaultBankId), testAccountId1, view, resourceUser1))
+        .openOrThrowException("could not grant the transactions view")
+      val incoming = bookedTransaction(1500L, "Payer Without Iban", "")
+      val outgoing = bookedTransaction(-2500L, "Payee With Iban", "DE89370400440532013000")
+
+      val response = makeGetRequest((V1_3_BG / "accounts" / testAccountId1.value / "transactions").GET <@ (user1) <<? List(("bookingStatus", "booked")))
+      response.code should equal(200)
+      val booked = (response.body \ "transactions" \ "booked").children
+      def transaction(id: String): JValue = booked.find(t => (t \ "transactionId") == JString(id))
+        .getOrElse(fail(s"transaction $id is not listed"))
+
+      Then("The incoming transaction names its payer and has no debtor account, as the payer has no IBAN")
+      (transaction(incoming) \ "debtorName") should equal(JString("Payer Without Iban"))
+      (transaction(incoming) \ "debtorAccount") should equal(JNothing)
+
+      And("The outgoing transaction names its payee and the payee's IBAN")
+      (transaction(outgoing) \ "creditorName") should equal(JString("Payee With Iban"))
+      (transaction(outgoing) \ "creditorAccount" \ "iban") should equal(JString("DE89370400440532013000"))
+
+      And("No listed transaction carries an empty IBAN")
+      booked.flatMap(t => List(t \ "debtorAccount" \ "iban", t \ "creditorAccount" \ "iban")) should not contain (JString(""))
+    }
+  }
+
   feature(s"BG v1.3 - $createConsent - postJsonBodyAllPsd2") {
     lazy val allPsd2Body = PostConsentJson(
       access = ConsentAccessJson(accounts = None, balances = None, transactions = None,
