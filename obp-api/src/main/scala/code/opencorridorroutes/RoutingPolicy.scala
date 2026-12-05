@@ -95,9 +95,9 @@ object OpenCorridorRoutingPolicy {
             VALUES (${Option(bankId)}, ${Option(approvedHubs)}, ${Option(excludedCountries)},
                     ${Option(excludedObpHosts)}, $at, ${Option(updatedByUserId)})""".update.run)
     // Two first saves for one bank can both find no row; the unique index on bank_id refuses the second
-    // insert, and that save then replaces the row the first one wrote.
-    if (update() == 0 && scala.util.Try(insert()).isFailure && update() == 0)
-      throw new IllegalStateException(s"Could not save the routing policy of bank $bankId")
+    // insert, and that save then replaces the row the first one wrote. Any other insert error is rethrown.
+    if (update() == 0)
+      scala.util.Try(insert()).recover { case _ if update() > 0 => 1 }.get
     ()
   }
 
