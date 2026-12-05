@@ -4725,13 +4725,22 @@ object Http4s600 {
             }
           } yield {
             val isQuery = code.api.dynamic.endpoint.helper.CompiledObjects.isQuery(body.programmingLang)
+            // while changes wait for approval, only compile: approval runs the full check
+            val compileOnly = !isQuery && DynamicUtil.dynamicCodeExecutionEnabled &&
+              MakerChecker.isManaged(com.openbankproject.commons.model.enums.DynamicChangeRequestTargetType.DYNAMIC_RESOURCE_DOC)
             try {
-              code.api.dynamic.endpoint.helper.CompiledObjects(
-                body.exampleRequestBody, body.successResponseBody, body.methodBody, body.programmingLang, body.bankId).validateDependency()
+              if (compileOnly) {
+                val problems = code.api.dynamic.endpoint.helper.CompiledObjects.compileProblems(
+                  body.exampleRequestBody, body.successResponseBody, body.methodBody, body.programmingLang, body.bankId)
+                if (problems.nonEmpty) throw new RuntimeException(code.api.dynamic.endpoint.helper.CompiledObjects.describeProblems(problems))
+              } else
+                code.api.dynamic.endpoint.helper.CompiledObjects(
+                  body.exampleRequestBody, body.successResponseBody, body.methodBody, body.programmingLang, body.bankId).validateDependency()
               ValidateDynamicResourceDocSuccessJsonV600(
                 valid = true,
                 message =
                   if (isQuery) "Dynamic Query declaration is valid."
+                  else if (compileOnly) s"Dynamic Resource Doc method body is valid ${body.programmingLang}. Its dependencies are checked when the change is approved."
                   else s"Dynamic Resource Doc method body is valid ${body.programmingLang} and uses allowed dependencies.")
             } catch {
               // A Dynamic Query is checked against the entity definitions, not a dependency allowlist.

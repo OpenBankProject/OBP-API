@@ -162,6 +162,29 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
       storedDoc(doc.requestUrl) should be(None)
     }
 
+    scenario("a queued create compiles the body without running it", VersionOfApi) {
+      enableMakerChecker(); makerRoles()
+      val probeKey = s"obp.mc.create.probe.${java.util.UUID.randomUUID()}"
+      val doc = newDoc("probe").copy(methodBody = code.api.v6_0_0.ValidateDynamicResourceDocTest.escapingBody(probeKey))
+
+      val resp = makePostRequest((v4 / "management" / "dynamic-resource-docs").POST <@ (user1), write(doc))
+
+      Then("the write is queued, and the statement outside the endpoint did not run")
+      resp.codeIs(202)
+      System.getProperty(probeKey) should be(null)
+    }
+
+    scenario("a queued create still refuses a body that does not compile", VersionOfApi) {
+      enableMakerChecker(); makerRoles()
+      val doc = newDoc("broken").copy(methodBody = URLEncoder.encode("this is not scala", "UTF-8"))
+
+      val resp = makePostRequest((v4 / "management" / "dynamic-resource-docs").POST <@ (user1), write(doc))
+
+      resp.codeIs(400)
+      resp.body.toString should include(DynamicCodeCompileFail.split(":").head)
+      storedDoc(doc.requestUrl) should be(None)
+    }
+
     scenario("a maker cannot approve or reject their own change through one of their own Consents, in either direction", ApiEndpoint4, ApiEndpoint5, VersionOfApi) {
       enableMakerChecker()
       grant(resourceUser1.userId, ApiRole.canApproveDynamicChangeRequest, ApiRole.canGetDynamicChangeRequests)

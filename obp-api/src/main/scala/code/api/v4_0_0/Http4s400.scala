@@ -9884,7 +9884,12 @@ object Http4s400 {
 
     private def compileDynamicResourceDoc(bankId: Option[String], body: JsonDynamicResourceDoc, cc: CallContext): Unit = {
       try {
-        CompiledObjects(body.exampleRequestBody, body.successResponseBody, body.methodBody, body.programmingLang, bankId).validateDependency()
+        // while changes wait for approval, only compile: approval runs the full check
+        if (MakerChecker.isManaged(DYNAMIC_RESOURCE_DOC) && !CompiledObjects.isQuery(body.programmingLang)) {
+          val problems = CompiledObjects.compileProblems(body.exampleRequestBody, body.successResponseBody, body.methodBody, body.programmingLang, bankId)
+          if (problems.nonEmpty) throw new RuntimeException(CompiledObjects.describeProblems(problems))
+        } else
+          CompiledObjects(body.exampleRequestBody, body.successResponseBody, body.methodBody, body.programmingLang, bankId).validateDependency()
       } catch {
         case e: JsonResponseException => throw e
         case e: Exception =>
