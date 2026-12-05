@@ -33,7 +33,7 @@ import code.api.util.APIUtil.OAuth._
 import code.model.dataAccess.{BankAccountRouting, MappedBankAccount}
 import code.setup.{APIResponse, DefaultUsers}
 import code.views.Views
-import com.openbankproject.commons.model.ViewId
+import com.openbankproject.commons.model.{TransactionRequestId, ViewId}
 import com.openbankproject.commons.model.enums.{AccountRoutingScheme, PaymentServiceTypes, TransactionRequestTypes}
 import net.liftweb.common.Full
 import net.liftweb.mapper.By
@@ -225,6 +225,49 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
       Http4sBGv13PIS.claimForBooking(paymentId, "RCVD") should equal(Full(BookingClaim.TakenAlready))
       withClue("a payment a connector keeps outside the mapped store would be refused on every answer and never booked: ") {
         Http4sBGv13PIS.claimForBooking(java.util.UUID.randomUUID().toString, "RCVD") should equal(Full(BookingClaim.NotInMappedStore))
+      }
+    }
+  }
+
+  /** Runs `body` with a connector that fails every attempt to mark a transaction request COMPLETED. */
+  private def withConnectorFailingCompletion[A](body: => A): A = {
+    val original = code.bankconnectors.Connector.connector.vend
+    val handler = new java.lang.reflect.InvocationHandler {
+      override def invoke(proxy: AnyRef, method: java.lang.reflect.Method, args: Array[AnyRef]): AnyRef =
+        if (method.getName == "saveTransactionRequestStatusImpl" && args(1) == "COMPLETED")
+          scala.concurrent.Future.successful((net.liftweb.common.Failure("status store unavailable"), args(2)))
+        else
+          try method.invoke(original, Option(args).getOrElse(Array.empty[AnyRef]): _*)
+          catch { case e: java.lang.reflect.InvocationTargetException => throw e.getCause }
+    }
+    val replacement = java.lang.reflect.Proxy
+      .newProxyInstance(classOf[code.bankconnectors.Connector].getClassLoader, Array(classOf[code.bankconnectors.Connector]), handler)
+      .asInstanceOf[code.bankconnectors.Connector]
+    code.bankconnectors.Connector.connector.default.set(replacement)
+    try body finally code.bankconnectors.Connector.connector.default.set(original)
+  }
+
+  feature("a payment whose booking failed part way is not booked again") {
+
+    scenario("when marking the booked payment completed fails, it cannot be claimed and booked a second time", BerlinGroupV13PaymentIntegrity) {
+      import Http4sBGv13PIS.BookingClaim
+      val lodged = initiateAsPsu("2001")
+      lodged.code should equal(201)
+      val paymentId = lodged.body.extract[InitiatePaymentResponseJson].paymentId
+      val payment = code.bankconnectors.Connector.connector.vend
+        .getTransactionRequestImpl(TransactionRequestId(paymentId), None).map(_._1)
+        .openOrThrowException("the payment must be stored")
+      val debited = ibanAccounts.head
+      val balanceBefore = balanceOf(debited)
+
+      val attempt = withConnectorFailingCompletion {
+        Await.ready(Http4sBGv13PIS.bookOnce(accountOf(debited), payment, "RCVD", None), 60.seconds).value
+      }
+
+      attempt.exists(_.isFailure) should equal(true)
+      balanceOf(debited) should equal(balanceBefore - BigDecimal(2001))
+      withClue("the money had moved, yet the payment went back to RCVD where it can be booked again: ") {
+        Http4sBGv13PIS.claimForBooking(paymentId, "RCVD") should equal(Full(BookingClaim.TakenAlready))
       }
     }
   }
