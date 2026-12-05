@@ -412,9 +412,16 @@ object NewStyle extends MdcLoggable{
         (unboxFullOrFail(i._1, callContext,s"$BankAccountNotFound Current BankId is $bankId and Current AccountId is $accountId", 404 ), i._2)
       }
     }
+    /**
+     * The accounts behind `bankIdAccountIds`, and only those. A connector may answer with more accounts
+     * than it was asked for (a core banking system that returns every account of the customer); callers
+     * pass the accounts the user may see, so anything else the connector adds is dropped here.
+     */
     def getBankAccounts(bankIdAccountIds: List[BankIdAccountId], callContext: Option[CallContext]): OBPReturnType[List[BankAccount]] = {
+      val requested = bankIdAccountIds.toSet
       Connector.connector.vend.getBankAccounts(bankIdAccountIds: List[BankIdAccountId], callContext: Option[CallContext]) map { i =>
-        (unboxFullOrFail(i._1, callContext,s"$InvalidConnectorResponseForGetBankAccounts", 400 ), i._2)
+        val accounts = unboxFullOrFail(i._1, callContext,s"$InvalidConnectorResponseForGetBankAccounts", 400 )
+        (accounts.filter(account => requested.contains(BankIdAccountId(account.bankId, account.accountId))), i._2)
       }
     }
     

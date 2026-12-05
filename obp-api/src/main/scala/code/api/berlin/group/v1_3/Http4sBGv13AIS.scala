@@ -205,18 +205,12 @@ object Http4sBGv13AIS extends MdcLoggable {
   }
 
   /**
-   * The accounts behind `ids`, asking the connector only when there is something to ask for. A connector
-   * may answer with more accounts than it was asked for (a core banking system that returns every account
-   * of the customer); those are dropped, so the caller only ever sees accounts it was granted.
+   * The accounts behind `ids`, asking the connector only when there is something to ask for.
+   * NewStyle.function.getBankAccounts drops any account the connector adds that was not asked for.
    */
   private def bankAccountsOf(ids: List[BankIdAccountId], callContext: Option[CallContext]): code.api.util.APIUtil.OBPReturnType[List[BankAccount]] =
     if (ids.isEmpty) Future.successful((Nil, callContext))
-    else {
-      val requested = ids.toSet
-      NewStyle.function.getBankAccounts(ids, callContext) map { case (accounts, cc) =>
-        (accounts.filter(account => requested.contains(BankIdAccountId(account.bankId, account.accountId))), cc)
-      }
-    }
+    else NewStyle.function.getBankAccounts(ids, callContext)
 
   // ── GET /accounts ───────────────────────────────────────────────────────
   lazy val getAccountList: Http4sRoute = Http4sRoute {
