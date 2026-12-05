@@ -117,20 +117,22 @@ class BerlinGroupConsentClientTokenTest extends BerlinGroupConsentFixtures {
 
   /** A Consumer as OBP-API creates it on first sight of a token: a generated key, the client id in azp. */
   private def consumerFor(clientId: String, issuer: String): ModelConsumer =
-    Consumers.consumers.vend.createConsumer(
+    Consumers.consumers.vend.getOrCreateConsumer(
+      consumerId = None,
       key = Some(randomString(40).toLowerCase),
       secret = Some(randomString(40).toLowerCase),
+      aud = None,
+      azp = Some(clientId),
+      iss = Some(issuer),
+      sub = None,
       isActive = Some(true),
       name = Some(s"client $clientId"),
       appType = None,
       description = Some("consumer created on first sight of a token"),
       developerEmail = Some("eveline@example.com"),
       redirectURL = None,
-      createdByUserId = Some(resourceUser1.userId),
-      None,
-      None,
-      None
-    ).openOrThrowException("test consumer creation failed").azp(clientId).iss(issuer).saveMe()
+      createdByUserId = Some(resourceUser1.userId)
+    ).openOrThrowException("test consumer creation failed")
 
   /** A valid Berlin Group consent created by `createdBy` and authorised by user1. */
   private def validConsentOf(createdBy: ModelConsumer): String = {
@@ -148,7 +150,7 @@ class BerlinGroupConsentClientTokenTest extends BerlinGroupConsentFixtures {
     ).openOrThrowException("test consent creation failed")
     val jwt = Await.result(
       Consent.createBerlinGroupConsentJWT(Some(resourceUser1), body, created.secret, created.consentId,
-        Some(createdBy.consumerId.get), Some(validUntil), None),
+        Some(createdBy.consumerId), Some(validUntil), None),
       10.seconds
     ).openOrThrowException("test consent JWT creation failed")
     Consents.consentProvider.vend.setJsonWebToken(created.consentId, jwt)
@@ -186,7 +188,7 @@ class BerlinGroupConsentClientTokenTest extends BerlinGroupConsentFixtures {
 
       result.isRight shouldBe true
       val (callContext, _) = result.fold(message => fail(s"expected acceptance, got $message"), identity)
-      callContext.flatMap(_.consumer).map(_.consumerId.get) shouldBe Full(tpp.consumerId.get)
+      callContext.flatMap(_.consumer).map(_.consumerId) shouldBe Full(tpp.consumerId)
       callContext.flatMap(_.consenter).map(_.userId) shouldBe Full(resourceUser1.userId)
       And("no user was created or looked up for the client's token")
       UserX.findByProviderId(provider = OAuth2Login.Keycloak.clientCredentialsProvider, idGivenByProvider = clientId) shouldBe empty
@@ -222,7 +224,7 @@ class BerlinGroupConsentClientTokenTest extends BerlinGroupConsentFixtures {
       val consentId = validConsentOf(tpp)
       val persons = token(realm, clientId, person = Some(resourceUser1Name))
 
-      read(consentId, Some(persons), Some(tpp.key.get)).isRight shouldBe true
+      read(consentId, Some(persons), Some(tpp.key)).isRight shouldBe true
       And("and it does not stand in for a wrong key")
       read(consentId, Some(persons), Some("not-a-key")).isLeft shouldBe true
     }
@@ -255,9 +257,9 @@ class BerlinGroupConsentClientTokenTest extends BerlinGroupConsentFixtures {
     scenario("a token from an issuer OBP-API does not know is ignored, as before, and Consumer-Key decides", ConsentClientToken) {
       useTestIdentityProvider()
       val consentId = validConsentOf(testConsumer)
-      val foreign = token("https://idp.elsewhere.example.com/realms/x", testConsumer.key.get, key = strangerKey)
+      val foreign = token("https://idp.elsewhere.example.com/realms/x", testConsumer.key, key = strangerKey)
 
-      read(consentId, Some(foreign), Some(testConsumer.key.get)).isRight shouldBe true
+      read(consentId, Some(foreign), Some(testConsumer.key)).isRight shouldBe true
       And("and it does not stand in for a wrong key")
       read(consentId, Some(foreign), Some("not-a-key")).isLeft shouldBe true
     }
@@ -266,7 +268,7 @@ class BerlinGroupConsentClientTokenTest extends BerlinGroupConsentFixtures {
       useTestIdentityProvider()
       val consentId = validConsentOf(testConsumer)
 
-      read(consentId, None, Some(testConsumer.key.get)).isRight shouldBe true
+      read(consentId, None, Some(testConsumer.key)).isRight shouldBe true
       And("and a wrong key is still refused")
       read(consentId, None, Some("not-a-key")).isLeft shouldBe true
     }

@@ -27,7 +27,9 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import org.json4s.jvalue2monadic
 import code.api.util.APIUtil.OAuth._
+import org.json4s.jvalue2extractable
 import code.api.util.ErrorMessages
 import code.api.v4_0_0.Http4s400.Implementations4_0_0
 import code.api.berlin.group.ConstantsBG
@@ -164,7 +166,7 @@ class ConsentTests extends V400ServerSetup with DefaultUsers {
     ).openOrThrowException("consent")
 
     scenario(s"A PSU at the ASPSP's SCA front end refuses a consent no PSU has authorised yet - $ApiEndpoint2", ApiEndpoint2, VersionOfApi) {
-      setPropsValues("consents.sca.enabled" -> "true", "sca_front_end_consumer_ids" -> testConsumer.consumerId.get)
+      setPropsValues("consents.sca.enabled" -> "true", "sca_front_end_consumer_ids" -> testConsumer.consumerId)
       Given("A Berlin Group consent a TPP created with its client token, still received and bound to nobody")
       val consent = unboundBerlinGroupConsent()
       When("user1, signed in at the declared SCA front end, refuses it, as Portal's Deny does")
@@ -175,7 +177,7 @@ class ConsentTests extends V400ServerSetup with DefaultUsers {
     }
 
     scenario(s"A consent no PSU has authorised can only be refused, and only at the SCA front end - $ApiEndpoint2", ApiEndpoint2, VersionOfApi) {
-      setPropsValues("consents.sca.enabled" -> "false", "sca_front_end_consumer_ids" -> testConsumer.consumerId.get)
+      setPropsValues("consents.sca.enabled" -> "false", "sca_front_end_consumer_ids" -> testConsumer.consumerId)
       val consent = unboundBerlinGroupConsent()
       When("user1 tries to set it to valid")
       val toValid = makePutRequest(

@@ -129,7 +129,7 @@ object Http4sBGv13PIS extends MdcLoggable {
       initiation = initiationOf(transactionRequest)
       initiators = Set(transactionRequest.user_id, transactionRequest.on_behalf_of_user_id).flatten.filter(_.nonEmpty)
       callers = callContext.toSet[CallContext].flatMap(cc => cc.user.toOption.map(_.userId) ++ Consent.actingPsu(cc).map(_.userId))
-      callingConsumer = callContext.flatMap(_.consumer.map(_.consumerId.get))
+      callingConsumer = callContext.flatMap(_.consumer.map(_.consumerId))
       callerPsu = callContext.flatMap(Consent.genuinePsu)
       asInitiatingTpp = initiatingTppMayAddress(initiation.consumerId, initiators, callers, callingConsumer)
       asPsuAtTheAspsp = !asInitiatingTpp && psuAtTheAspspMayAddress(
@@ -161,7 +161,7 @@ object Http4sBGv13PIS extends MdcLoggable {
   def initiationOf(transactionRequest: TransactionRequest): PaymentInitiation = {
     val consumerId = TransactionRequests.transactionRequestProvider.vend
       .getMappedTransactionRequest(transactionRequest.id)
-      .toOption.flatMap(tr => Consent.present(tr.mConsumerId.get))
+      .toOption.flatMap(tr => Consent.present(tr.consumerId))
     val initiator = transactionRequest.user_id.filter(_.nonEmpty)
     val waitingForPsu = (for {
       initiatedBy <- consumerId
@@ -278,14 +278,14 @@ object Http4sBGv13PIS extends MdcLoggable {
    */
   private def recordTppRedirects(paymentId: TransactionRequestId, callContext: Option[CallContext]): Future[Unit] = {
     val headers = callContext.map(_.requestHeaders).getOrElse(Nil)
-    val given = tppRedirectHeaders.flatMap(name =>
+    val kept = tppRedirectHeaders.flatMap(name =>
       RequestHeadersUtil.find(headers, name).flatMap(_.values.headOption).map(_.trim).filter(_.nonEmpty).map(name -> _))
     // A failure here fails the request, so a TPP is never told a payment was initiated whose addresses
     // were not kept, or one the request's transaction then rolled back.
-    if (given.isEmpty) Future.successful(())
+    if (kept.isEmpty) Future.successful(())
     else (for {
       (payment, _) <- NewStyle.function.getTransactionRequestImpl(paymentId, callContext)
-      _ <- Future.sequence(given.map { case (name, value) =>
+      _ <- Future.sequence(kept.map { case (name, value) =>
         NewStyle.function.createOrUpdateTransactionRequestAttribute(BankId(payment.from.bank_id), paymentId, None, name,
           com.openbankproject.commons.model.enums.TransactionRequestAttributeType.STRING, value, callContext)
       })
@@ -305,20 +305,12 @@ object Http4sBGv13PIS extends MdcLoggable {
    * records what that PSU is charged for it. One statement changes the row, and only while it is
    * still unbound (its on-behalf-of user is empty or the TPP's own) or already bound to this PSU: of
    * two PSUs who passed the access check at the same moment, the second finds it bound and is refused.
+   * A database error is not a lost race: it fails the request, rather than telling the PSU the payment is not theirs.
    */
-  private[v1_3] def bindPsu(payment: TransactionRequest, psu: User, charge: TransactionRequestCharge): Boolean = {
-    val row = code.transactionrequests.MappedTransactionRequest
-    val onBehalfOf = row.mOnBehalfOfUserId._dbColumnNameLC
-    tryo {
-      net.liftweb.db.DB.runUpdate(
-        s"UPDATE ${row.dbTableName} SET $onBehalfOf = ?, ${row.mCharge_Summary._dbColumnNameLC} = ?, " +
-          s"${row.mCharge_Amount._dbColumnNameLC} = ?, ${row.mCharge_Currency._dbColumnNameLC} = ? " +
-          s"WHERE ${row.mTransactionRequestId._dbColumnNameLC} = ? " +
-          s"AND ($onBehalfOf IS NULL OR $onBehalfOf = '' OR $onBehalfOf = ? OR $onBehalfOf = ?)",
-        List(psu.userId, charge.summary, charge.value.amount, charge.value.currency,
-          payment.id.value, psu.userId, payment.user_id.getOrElse(""))) == 1
-    }.openOr(false)
-  }
+  private[v1_3] def bindPsu(payment: TransactionRequest, psu: User, charge: TransactionRequestCharge): Boolean =
+    code.transactionrequests.MappedTransactionRequest.bindOnBehalfOfUser(
+      payment.id.value, psu.userId, payment.user_id.getOrElse(""),
+      charge.summary, charge.value.amount, charge.value.currency)
 
   /**
    * Shared business logic for all three initiate-payment variants (payments / periodic-payments /
@@ -498,7 +490,7 @@ object Http4sBGv13PIS extends MdcLoggable {
           }
           // The ASPSP's SCA front end shows the PSU this payment and then sends them back to the TPP,
           // to the address the TPP gave when it initiated the payment.
-          forFrontEnd = Consent.isScaFrontEnd(cc.consumer.map(_.consumerId.get)) && initiationOf(transactionRequest).waitingForPsu
+          forFrontEnd = Consent.isScaFrontEnd(cc.consumer.map(_.consumerId)) && initiationOf(transactionRequest).waitingForPsu
           redirects <- if (forFrontEnd) tppRedirectLinks(transactionRequest, callContext) else Future.successful(Nil)
         } yield {
           val body = LiftExtraction.decompose(transactionRequestBody)

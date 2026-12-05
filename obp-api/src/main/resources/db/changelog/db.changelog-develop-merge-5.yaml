@@ -1,0 +1,168 @@
+databaseChangeLog:
+  # Schema for the features the fifth origin/develop merge brought in: the language of an ABAC rule, the
+  # requests to join a Group, and a bank's Open Corridor routing policy.
+  #
+  # Upstream creates these through Lift's Schemifier; this branch has none, so every table, column and
+  # index the ported Doobie stores rely on is declared here, with the names and types Schemifier gives the
+  # entities (code.abacrule.AbacRule, code.group.GroupMembershipRequest and
+  # code.opencorridorroutes.OpenCorridorRoutingPolicy).
+  #
+  # Each changeset guards itself with tableExists / columnExists / indexExists, so a database that already
+  # has the object (one Schemifier built for upstream) records the changeset as run instead of aborting
+  # the boot.
+
+  - changeSet:
+      id: add-rulelanguage-abacrule
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: abacrule
+                columnName: rulelanguage
+      comment: >-
+        The language an ABAC rule is written in, "scala" or "cel". The column is empty on rows saved
+        before rule languages existed, and AbacRuleLanguage.normalise reads an empty value as Scala.
+      changes:
+        - addColumn:
+            tableName: abacrule
+            columns:
+              - column: {name: rulelanguage, type: VARCHAR(16)}
+
+  - changeSet:
+      id: create-table-groupmembershiprequest
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: groupmembershiprequest
+      comment: >-
+        A user's request to join a Group, and the answer to it. Answered requests are kept, so it stays on record who asked, who answered and when.
+      changes:
+        - createTable:
+            tableName: groupmembershiprequest
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints: {primaryKey: true, nullable: false}
+              - column: {name: createdat, type: '${timestamp.type}'}
+              - column: {name: updatedat, type: '${timestamp.type}'}
+              - column: {name: groupmembershiprequestid, type: VARCHAR(36)}
+              - column: {name: groupid, type: VARCHAR(44)}
+              - column: {name: userid, type: VARCHAR(44)}
+              - column: {name: businessjustification, type: "${text.type}"}
+              - column: {name: status, type: VARCHAR(64)}
+              - column: {name: checkeruserid, type: VARCHAR(255)}
+              - column: {name: checkercomment, type: "${text.type}"}
+
+  - changeSet:
+      id: create-index-groupmembershiprequest_groupmembershiprequestid
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - indexExists:
+                indexName: groupmembershiprequest_groupmembershiprequestid
+      comment: The unique index that keeps a request id to one request. Each index has its own changeset, so one that already exists does not stop the others being built.
+      changes:
+        - createIndex:
+            tableName: groupmembershiprequest
+            indexName: groupmembershiprequest_groupmembershiprequestid
+            unique: true
+            columns:
+              - column: {name: groupmembershiprequestid}
+
+  - changeSet:
+      id: create-index-groupmembershiprequest_groupid_userid
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - indexExists:
+                indexName: groupmembershiprequest_groupid_userid
+      comment: Finds a user's requests to one Group. Each index has its own changeset, so one that already exists does not stop the others being built.
+      changes:
+        - createIndex:
+            tableName: groupmembershiprequest
+            indexName: groupmembershiprequest_groupid_userid
+            columns:
+              - column: {name: groupid}
+              - column: {name: userid}
+
+  - changeSet:
+      id: create-index-groupmembershiprequest_userid
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - indexExists:
+                indexName: groupmembershiprequest_userid
+      comment: Finds all requests of one user. Each index has its own changeset, so one that already exists does not stop the others being built.
+      changes:
+        - createIndex:
+            tableName: groupmembershiprequest
+            indexName: groupmembershiprequest_userid
+            columns:
+              - column: {name: userid}
+
+  - changeSet:
+      id: create-index-groupmembershiprequest_status
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - indexExists:
+                indexName: groupmembershiprequest_status
+      comment: Finds the requests waiting for an answer. Each index has its own changeset, so one that already exists does not stop the others being built.
+      changes:
+        - createIndex:
+            tableName: groupmembershiprequest
+            indexName: groupmembershiprequest_status
+            columns:
+              - column: {name: status}
+
+  - changeSet:
+      id: create-table-opencorridorroutingpolicy
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: opencorridorroutingpolicy
+      comment: >-
+        A sending bank's Open Corridor routing policy: the hubs it approves, and the countries and OBP instances its payments must not go to. A bank has at most one row, and an update replaces it whole.
+      changes:
+        - createTable:
+            tableName: opencorridorroutingpolicy
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints: {primaryKey: true, nullable: false}
+              - column: {name: bank_id, type: VARCHAR(255)}
+              - column: {name: approved_hubs, type: "${text.type}"}
+              - column: {name: excluded_countries, type: "${text.type}"}
+              - column: {name: excluded_obp_hosts, type: "${text.type}"}
+              - column: {name: updated_at, type: '${timestamp.type}'}
+              - column: {name: updated_by_user_id, type: VARCHAR(255)}
+
+  - changeSet:
+      id: create-indexes-opencorridorroutingpolicy
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - indexExists:
+                indexName: opencorridorroutingpolicy_bank_id
+      comment: The unique index upstream's Schemifier built for the entity, one policy per bank.
+      changes:
+        - createIndex:
+            tableName: opencorridorroutingpolicy
+            indexName: opencorridorroutingpolicy_bank_id
+            unique: true
+            columns:
+              - column: {name: bank_id}

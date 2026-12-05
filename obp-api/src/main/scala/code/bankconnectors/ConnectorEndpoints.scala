@@ -37,6 +37,7 @@ import code.util.Helper
 import com.openbankproject.commons.model._
 import com.openbankproject.commons.util.ReflectUtils
 import com.openbankproject.commons.util.ReflectUtils.{getType, toValueObject}
+import com.openbankproject.commons.util.ConnectorEndpointsTypes
 import net.liftweb.common.{Box, Empty, Failure, Full}
 import com.github.dwickern.macros.NameOf.nameOf
 import org.json4s.JValue
@@ -142,7 +143,7 @@ object ConnectorEndpoints {
   private def resolveCallerOutsideTheTransaction(cc: CallContext): IO[Unit] =
     IO.fromFuture(IO(APIUtil.resolveCallerWithoutRateLimiting(cc))).attempt.void
 
-  private def callConnectorMethod(connector: ExportedConnector, methodName: String, methodSymbol: ru.MethodSymbol, json: JValue, cc: CallContext): Future[Map[String, Any]] = {
+  private def callConnectorMethod(connector: ExportedConnector, methodName: String, methodSymbol: java.lang.reflect.Method, json: JValue, cc: CallContext): Future[Map[String, Any]] = {
     val className = outBoundClassName(methodName)
     for {
       (Full(user), callContext) <- authenticatedAccess(cc)
@@ -197,14 +198,14 @@ object ConnectorEndpoints {
     val typeArg = tp.typeArgs.headOption
 
     tp match {
-      case _ if(tp =:= ru.typeOf[String]) => str
+      case _ if(tp =:= ConnectorEndpointsTypes.tString) => str
       case _ if(StringUtils.isBlank(str)) => null
-      case _ if(tp =:= ru.typeOf[Int]) => str.toInt
-      case _ if(tp =:= ru.typeOf[BigDecimal]) => BigDecimal(str)
-      case _ if(tp =:= ru.typeOf[Boolean]) => "true" equalsIgnoreCase str
-      case _ if(tp <:< ru.typeOf[List[_]]) => str.split(";").map(convertValue(_, typeArg.get)).toList
-      case _ if(tp <:< ru.typeOf[Set[_]]) => str.split(";").map(convertValue(_, typeArg.get)).toSet
-      case _ if(tp <:< ru.typeOf[Array[_]]) => str.split(";").map(convertValue(_, typeArg.get))
+      case _ if(tp =:= ConnectorEndpointsTypes.tInt) => str.toInt
+      case _ if(tp =:= ConnectorEndpointsTypes.tBigDecimal) => BigDecimal(str)
+      case _ if(tp =:= ConnectorEndpointsTypes.tBoolean) => "true" equalsIgnoreCase str
+      case _ if(tp <:< ConnectorEndpointsTypes.tListWildcard) => str.split(";").map(convertValue(_, typeArg.get)).toList
+      case _ if(tp <:< ConnectorEndpointsTypes.tSetWildcard) => str.split(";").map(convertValue(_, typeArg.get)).toSet
+      case _ if(tp <:< ConnectorEndpointsTypes.tArrayWildcard) => str.split(";").map(convertValue(_, typeArg.get))
         // have single param constructor case class
       case _ if(tp.typeSymbol.asClass.isCaseClass) => {
         val paramList: Seq[ru.Symbol] = tp.decl(ru.termNames.CONSTRUCTOR).asMethod.paramLists.headOption.getOrElse(Nil)
@@ -219,41 +220,46 @@ object ConnectorEndpoints {
     }
   }
 
-  private val mirror: ru.Mirror = ru.runtimeMirror(getClass().getClassLoader)
-
-  // it is impossible to get the type of OBPQueryParam*, ru.typeOf[OBPQueryParam*] not work, it is Seq type indeed
-  private val paramsType = ru.typeOf[Seq[OBPQueryParam]]
-
   /**
-   * The methods of one connector, found by reflection. Built once per connector name and cached, so the
+   * The methods of one connector, found by Java reflection. Built once per connector name and cached, so the
    * exported connector follows the prop.
+   *
+   * Parameter names and generic types are read from the class file (the compiler records both), not from
+   * Scala runtime reflection: that cannot read the Scala 3 pickles, reports every parameter as `x$1`, and
+   * fails with a cyclic reference when it lists the members of a connector.
    */
   final class ExportedConnector(connector: Connector) {
-    private val mirrorObj: ru.InstanceMirror = mirror.reflect(connector)
+
+    // Scala 3 forwards the methods a connector inherits from a trait through methods the compiler marks
+    // bridge and synthetic, and erases their generic types, so a parameter is told apart by its name and its
+    // erased class. The connectors name them the same everywhere, and getParamValues relies on that too.
+    private def isCallContext(parameter: java.lang.reflect.Parameter): Boolean =
+      parameter.getName == "callContext" && parameter.getType == classOf[Option[_]]
+
+    private def isQueryParams(parameter: java.lang.reflect.Parameter): Boolean =
+      parameter.getName == "queryParams" && classOf[scala.collection.Seq[_]].isAssignableFrom(parameter.getType)
 
     // (methodName, paramNames, method, allParamNames, fn: paramName => isOption)
-    val allMethods: List[(String, List[String], ru.MethodSymbol, List[String], String => Boolean)] = {
-      val isCallContextOrQueryParams = (tp: ru.Type) => {
-        tp <:< ru.typeOf[Option[CallContext]] || tp <:< paramsType
-      }
-      mirrorObj.symbol.toType.members
-        .filter(_.isMethod)
-        .map(it => {
-          val allParams = it.asMethod.paramLists.headOption.getOrElse(Nil)
-          val allNames = allParams.map(_.name.toString.trim)
-          // names exclude callContext and queryParams
-          val names = allParams
-            .filterNot(symbol => isCallContextOrQueryParams(symbol.info))
-            .map(_.name.toString.trim)
-          val paramNameToIsOption: Map[String, Boolean] = allParams.map(it => (it.name.toString.trim, it.info <:< ru.typeOf[Option[_]])).toMap
-          val isParamOption: String => Boolean = name => paramNameToIsOption.get(name).filter(true ==).isDefined
-          (it.name.toString, names, it.asMethod, allNames, isParamOption)
-        })
+    val allMethods: List[(String, List[String], java.lang.reflect.Method, List[String], String => Boolean)] =
+      connector.getClass.getMethods.toList
+        .filterNot(_.getName.contains("$"))
+        // a method and its bridge have the same parameters: keep the method
+        .groupBy(method => (method.getName, method.getParameterTypes.toList.map(_.getName)))
         .toList
-    }
+        // in a stable order, so getMethod picks the same overload on every start
+        .sortBy { case ((name, parameterTypes), _) => (name, parameterTypes.size, parameterTypes.mkString(",")) }
+        .map { case (_, sameSignature) => sameSignature.find(!_.isBridge).getOrElse(sameSignature.head) }
+        .map { method =>
+          val allParams = method.getParameters.toList
+          val allNames = allParams.map(_.getName)
+          // names exclude callContext and queryParams
+          val names = allParams.filterNot(p => isCallContext(p) || isQueryParams(p)).map(_.getName)
+          val optionNames = allParams.filter(_.getType == classOf[Option[_]]).map(_.getName).toSet
+          (method.getName, names, method, allNames, optionNames.contains _)
+        }
 
     /** The method of that name whose parameters the body supplies; with overloads, the one with the most. */
-    def getMethod(methodName: String, json: JValue): Option[ru.MethodSymbol] = {
+    def getMethod(methodName: String, json: JValue): Option[java.lang.reflect.Method] = {
       allMethods.filter { quadruple =>
         val (mName, paramNames, _, _, isParamOption) = quadruple
         mName == methodName && paramNames.forall(paramName => isParamOption(paramName) || (json \ paramName) != JNothing)
@@ -263,11 +269,11 @@ object ConnectorEndpoints {
         .map(_._3)
     }
 
-    def getParamValues(outBound: AnyRef, methodSymbol: ru.MethodSymbol, optionCC: Option[CallContext]): Seq[Any] = {
+    def getParamValues(outBound: AnyRef, method: java.lang.reflect.Method, optionCC: Option[CallContext]): Seq[Any] = {
       Helper.convertToId(outBound) // convert reference to customerId and accountId
       val paramNameToValue: Map[String, Any] = ReflectUtils.getConstructorArgs(outBound)
 
-      allMethods.find(_._3 == methodSymbol)
+      allMethods.find(_._3 == method)
         .map(_._4).get
         .map {
           case "queryParams" => extractOBPQueryParams(outBound)
@@ -276,8 +282,8 @@ object ConnectorEndpoints {
         }
     }
 
-    def invokeMethod(method: ru.MethodSymbol, args: Any*): Any =
-      mirrorObj.reflectMethod(method).apply(args: _*)
+    def invokeMethod(method: java.lang.reflect.Method, args: Any*): Any =
+      method.invoke(connector, args.map(_.asInstanceOf[AnyRef]): _*)
   }
 
   private val exportedConnectors = scala.collection.concurrent.TrieMap.empty[String, ExportedConnector]

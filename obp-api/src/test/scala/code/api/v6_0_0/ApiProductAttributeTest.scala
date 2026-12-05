@@ -31,7 +31,7 @@ import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole._
 import code.api.util.ErrorMessages._
 import code.api.v6_0_0.Http4s600.Implementations6_0_0
-import code.apiproductattribute.MappedApiProductAttributesProvider
+import code.apiproductattribute.DoobieApiProductAttributesProvider
 import code.entitlement.Entitlement
 import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.model.ErrorMessage
@@ -77,7 +77,7 @@ class ApiProductAttributeTest extends V600ServerSetup {
     makeDeleteRequest((v6 / "banks" / bankId / "api-products" / code / "attributes" / attributeId).DELETE <@ (user1))
 
   def stillThere(attributeId: String): Boolean =
-    MappedApiProductAttributesProvider.getApiProductAttributeById(attributeId).isDefined
+    DoobieApiProductAttributesProvider.getApiProductAttributeById(attributeId).isDefined
 
   feature(s"Delete Api Product Attribute - $VersionOfApi") {
 

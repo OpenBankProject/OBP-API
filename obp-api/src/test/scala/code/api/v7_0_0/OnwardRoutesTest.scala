@@ -33,10 +33,10 @@ import code.api.util.ErrorMessages.{AuthenticatedUserIsRequired, InvalidJsonValu
 import code.api.v6_0_0.{BankJsonV600, BanksJsonV600, OnwardRoutesJsonV600, V600ServerSetup}
 import code.entitlement.Entitlement
 import code.model.dataAccess.{MappedBank, SelfServiceBank}
-import net.liftweb.mapper.By
 import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
+import org.json4s.jvalue2extractable
 import org.scalatest.Tag
 
 // Onward routes: a member states which banks on other OBP instances can be reached through it, and anyone can read them.
@@ -158,7 +158,7 @@ class OnwardRoutesTest extends V600ServerSetup {
       grantUpdate(testBankId1.value)
       SelfServiceBank.record(testBankId1.value, resourceUser1.userId)
       val response = try makePutRequest(routesUrl(testBankId1.value).PUT <@ user1, oneRoute(uniqueBic()))
-        finally SelfServiceBank.findAll(By(SelfServiceBank.BankId, testBankId1.value)).foreach(_.delete_!)
+        finally SelfServiceBank.deleteAll()
       response.code should equal(403)
       message(response) should startWith(OpenCorridorOnwardRoutesNotInSelfServiceBank)
     }
@@ -168,8 +168,9 @@ class OnwardRoutesTest extends V600ServerSetup {
       grantUpdate(testBankId1.value)
       val memberBic = uniqueBic()
       val memberBankId = "onward." + APIUtil.generateUUID().take(8)
-      MappedBank.create.permalink(memberBankId).fullBankName("Member").shortBankName("Member")
-        .mBankRoutingScheme("BIC").mBankRoutingAddress(memberBic).saveMe()
+      MappedBank.insert(bankId = memberBankId, fullBankName = "Member", shortBankName = "Member",
+        logoURL = "", websiteURL = "", swiftBIC = "", nationalIdentifier = "",
+        bankRoutingScheme = "BIC", bankRoutingAddress = memberBic, createdByUserId = "")
       val response = makePutRequest(routesUrl(testBankId1.value).PUT <@ user1, oneRoute(memberBic))
       response.code should equal(400)
       message(response) should startWith(OpenCorridorOnwardRouteNamesMember)

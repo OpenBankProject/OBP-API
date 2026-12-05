@@ -115,20 +115,22 @@ class UKConsentClientTokenTest extends UKOpenBankingV401ServerSetup {
 
   /** A Consumer as OBP-API creates it on first sight of a token: a generated key, the client id in azp. */
   private def consumerFor(clientId: String, issuer: String): ModelConsumer =
-    Consumers.consumers.vend.createConsumer(
+    Consumers.consumers.vend.getOrCreateConsumer(
+      consumerId = None,
       key = Some(randomString(40).toLowerCase),
       secret = Some(randomString(40).toLowerCase),
+      aud = None,
+      azp = Some(clientId),
+      iss = Some(issuer),
+      sub = None,
       isActive = Some(true),
       name = Some(s"client $clientId"),
       appType = None,
       description = Some("consumer created on first sight of a token"),
       developerEmail = Some("eveline@example.com"),
       redirectURL = None,
-      createdByUserId = Some(resourceUser1.userId),
-      None,
-      None,
-      None
-    ).openOrThrowException("test consumer creation failed").azp(clientId).iss(issuer).saveMe()
+      createdByUserId = Some(resourceUser1.userId)
+    ).openOrThrowException("test consumer creation failed")
 
   /** A UK consent created by `createdBy` and authorised by user1. */
   private def authorisedConsentOf(createdBy: ModelConsumer): String = {
@@ -136,7 +138,7 @@ class UKConsentClientTokenTest extends UKOpenBankingV401ServerSetup {
       user = Some(resourceUser1),
       bankId = None,
       accountIds = None,
-      consumerId = Some(createdBy.consumerId.get),
+      consumerId = Some(createdBy.consumerId),
       permissions = List("ReadAccountsBasic"),
       expirationDateTime = Some(new Date(System.currentTimeMillis() + 3600 * 1000)),
       transactionFromDateTime = None,
@@ -177,7 +179,7 @@ class UKConsentClientTokenTest extends UKOpenBankingV401ServerSetup {
       val callContext = read(consentId, Some(token(realm, clientId)), Some(clientId))
         .fold(message => fail(s"expected acceptance, got $message"), identity)
 
-      callContext.flatMap(_.consumer).map(_.consumerId.get) shouldBe Full(tpp.consumerId.get)
+      callContext.flatMap(_.consumer).map(_.consumerId) shouldBe Full(tpp.consumerId)
       callContext.flatMap(_.consenter).map(_.userId) shouldBe Full(resourceUser1.userId)
     }
 
@@ -205,9 +207,9 @@ class UKConsentClientTokenTest extends UKOpenBankingV401ServerSetup {
     scenario("a token issued to a person proves no TPP: it is ignored, as before, and Consumer-Key decides", UKConsentClientToken) {
       useTestIdentityProvider()
       val consentId = authorisedConsentOf(testConsumer)
-      val persons = token(realm, testConsumer.key.get, person = Some(resourceUser1Name))
+      val persons = token(realm, testConsumer.key, person = Some(resourceUser1Name))
 
-      read(consentId, Some(persons), Some(testConsumer.key.get)).isRight shouldBe true
+      read(consentId, Some(persons), Some(testConsumer.key)).isRight shouldBe true
       And("and it does not stand in for a wrong key")
       read(consentId, Some(persons), Some("not-a-key")).isLeft shouldBe true
     }
@@ -230,7 +232,7 @@ class UKConsentClientTokenTest extends UKOpenBankingV401ServerSetup {
 
       And("the Consumer's real key is accepted")
       val keyed = authorisedConsentOf(testConsumer)
-      read(keyed, None, Some(testConsumer.key.get)).isRight shouldBe true
+      read(keyed, None, Some(testConsumer.key)).isRight shouldBe true
     }
   }
 }

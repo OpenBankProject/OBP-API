@@ -46,6 +46,7 @@ import net.liftweb.util.Helpers.tryo
 import org.http4s._
 import org.http4s.dsl.io._
 import org.json4s.Formats
+import org.json4s.jvalue2extractable
 
 import scala.collection.mutable.ArrayBuffer
 import scala.concurrent.Future

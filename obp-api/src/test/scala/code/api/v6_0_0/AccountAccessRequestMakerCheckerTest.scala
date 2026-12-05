@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import org.json4s.jvalue2extractable
 import code.accountaccessrequest.AccountAccessRequestTrait
 import code.api.util.APIUtil.OAuth._
 import code.api.util.APIUtil.generateUUID
@@ -53,7 +54,7 @@ class AccountAccessRequestMakerCheckerTest extends V600ServerSetup {
 
   // a user minted by a Consent that user1 gave, so it acts for user1
   private def consentUserOfUser1(): String = {
-    val consent = code.consent.MappedConsent.create.mUserId(resourceUser1.userId).saveMe()
+    val consent = code.consent.MappedConsent.insertWithConsentId(generateUUID(), userId = resourceUser1.userId)
     Users.users.vend.createResourceUser(
       provider = "maker-checker-test-provider",
       providerId = Some(generateUUID()),

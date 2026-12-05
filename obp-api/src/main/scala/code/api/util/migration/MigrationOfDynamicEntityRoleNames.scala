@@ -29,10 +29,6 @@ package code.api.util.migration
 import code.api.Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
 import code.api.util.APIUtil
 import code.api.util.migration.Migration.{DbFunction, saveLog}
-import code.entitlement.MappedEntitlement
-import code.entitlementrequest.MappedEntitlementRequest
-import code.group.Group
-import code.scope.MappedScope
 
 /**
  * Rename the Dynamic Entity Roles wherever a Role name is stored, and move the ones that were system
@@ -220,33 +216,32 @@ object MigrationOfDynamicEntityRoleNames {
     // is deleted instead: the user keeps the grant the kept row carries. Rows are visited by id, so
     // of two old grants the one with the lower id is kept, and a grant already under its new name is
     // always kept.
-    if (DbFunction.tableExists(MappedEntitlement)) {
-      val rows = MappedEntitlement.findAll().sortBy(_.id.get)
+    if (DbFunction.tableExistsByName("mappedentitlement")) {
+      val rows = RoleRows.entitlements()
       val orphaned = scala.collection.mutable.ListBuffer[String]()
       val merged = scala.collection.mutable.ListBuffer[String]()
       var renamed = 0
 
       /** Where a row goes: its new name and bank id, or None when it stays as it is. */
-      def destination(row: MappedEntitlement): Option[(String, String)] = {
-        val (roleName, bankId) = (row.mRoleName.get, row.mBankId.get)
-        if (rolesWithNoSuccessor.contains(roleName)) { orphaned += roleName; None }
-        else pass.renameOf(roleName, bankId.isEmpty)
-          .map(newName => (newName, newBankId(roleName, bankId)))
-          .filterNot(_ == (roleName, bankId))
+      def destination(row: RoleRows.EntitlementRow): Option[(String, String)] = {
+        if (rolesWithNoSuccessor.contains(row.roleName)) { orphaned += row.roleName; None }
+        else pass.renameOf(row.roleName, row.bankId.isEmpty)
+          .map(newName => (newName, newBankId(row.roleName, row.bankId)))
+          .filterNot(_ == (row.roleName, row.bankId))
       }
       val moves = rows.map(row => row -> destination(row))
       val taken = scala.collection.mutable.Set[(String, String, String)](
-        moves.collect { case (row, None) => entitlementKey(row.mBankId.get, row.mUserId.get, row.mRoleName.get) }: _*)
+        moves.collect { case (row, None) => entitlementKey(row.bankId, row.userId, row.roleName) }: _*)
 
       moves.foreach {
         case (row, Some((newName, newBank))) =>
-          val key = entitlementKey(newBank, row.mUserId.get, newName)
+          val key = entitlementKey(newBank, row.userId, newName)
           if (taken.contains(key)) {
-            merged += s"id ${row.id.get} (${row.mRoleName.get} at '${row.mBankId.get}', user ${row.mUserId.get}) " +
+            merged += s"id ${row.id} (${row.roleName} at '${row.bankId}', user ${row.userId}) " +
               s"deleted, $newName at '$newBank' is already held"
-            row.delete_!
+            RoleRows.deleteEntitlement(row)
           } else {
-            row.mRoleName(newName).mBankId(newBank).save
+            RoleRows.saveEntitlement(row, newName, newBank)
             taken += key
             renamed += 1
           }
@@ -262,32 +257,29 @@ object MigrationOfDynamicEntityRoleNames {
       report += s"Entitlements: renamed $renamed row(s)$mergedNote$orphanNote"
     }
 
-    if (DbFunction.tableExists(MappedEntitlementRequest)) {
-      val rows = MappedEntitlementRequest.findAll()
-      renameRows("Entitlement Requests", rows.map(row =>
-        (row.mRoleName.get, row.mBankId.get,
-          (n: String) => { row.mRoleName(n); () },
-          (b: String) => { row.mBankId(b).save; () })))
+    // Entitlement Requests and Consumer Scopes carry no unique index over the Role, so they are renamed in place.
+    RoleRows.roleTables.filterNot(_._1 == "mappedentitlement").foreach { case (table, label) =>
+      if (DbFunction.tableExistsByName(table)) {
+        renameRows(label, RoleRows.rows(table).map { row =>
+          var newName = row.roleName
+          (row.roleName, row.bankId,
+            (n: String) => { newName = n; () },
+            (b: String) => { RoleRows.save(row, newName, b); () })
+        })
+      }
     }
 
-    if (DbFunction.tableExists(MappedScope)) {
-      val rows = MappedScope.findAll()
-      renameRows("Consumer Scopes", rows.map(row =>
-        (row.mRoleName.get, row.mBankId.get,
-          (n: String) => { row.mRoleName(n); () },
-          (b: String) => { row.mBankId(b).save; () })))
-    }
-
-    if (DbFunction.tableExists(Group)) {
+    if (DbFunction.tableExistsByName("groupofroles")) {
       var renamedGroups = 0
       var movedGroups = 0
       val mixedGroups = scala.collection.mutable.ListBuffer[String]()
-      Group.findAll().foreach { group =>
-        val wasSystemLevel = group.BankId.get.isEmpty
-        val storedRoles = group.ListOfRoles.get.split(",").toList.map(_.trim).filter(_.nonEmpty)
+      RoleRows.groups().foreach { stored =>
+        var group = stored
+        val wasSystemLevel = group.bankId.isEmpty
+        val storedRoles = group.listOfRoles.split(",").toList.map(_.trim).filter(_.nonEmpty)
         val renamedRoles = storedRoles.map(r => pass.renameOf(r, wasSystemLevel).getOrElse(r))
         if (renamedRoles != storedRoles) {
-          group.ListOfRoles(renamedRoles.mkString(","))
+          group = group.copy(listOfRoles = renamedRoles.mkString(","))
           renamedGroups += 1
         }
         // A system level Group grants at its own bank id, which is empty, so a Group whose Roles all
@@ -295,12 +287,12 @@ object MigrationOfDynamicEntityRoleNames {
         // move: its other Roles belong at the empty bank id and would land where nothing reads them.
         val everyRoleMoves = storedRoles.nonEmpty && storedRoles.forall(pass.belongsInSpace)
         if (wasSystemLevel && everyRoleMoves) {
-          group.BankId(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID)
+          group = group.copy(bankId = DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID)
           movedGroups += 1
         } else if (wasSystemLevel && storedRoles.exists(r => pass.renameOf(r, wasSystemLevel).isDefined)) {
-          mixedGroups += group.GroupName.get
+          mixedGroups += group.groupName
         }
-        group.save
+        if (group != stored) RoleRows.saveGroup(group)
       }
       val mixedNote =
         if (mixedGroups.isEmpty) ""

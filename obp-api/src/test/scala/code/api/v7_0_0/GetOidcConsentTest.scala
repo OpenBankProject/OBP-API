@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v7_0_0
 
+import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.CanGetOidcConsent
 import code.api.util.ErrorMessages
@@ -107,8 +108,8 @@ class GetOidcConsentTest extends V600ServerSetup {
       body.consent_id should equal(consent.consentId)
       body.status should equal(consent.status)
       body.consent_request_id should equal(Some(consentRequestId))
-      body.consumer_id should equal(testConsumer2.consumerId.get)
-      body.client_id should equal(Some(testConsumer2.key.get))
+      body.consumer_id should equal(testConsumer2.consumerId)
+      body.client_id should equal(Some(testConsumer2.key))
       body.user_id should equal(resourceUser2.userId)
       body.username should equal(resourceUser2.name)
       body.provider should equal(resourceUser2.provider)
@@ -121,9 +122,17 @@ class GetOidcConsentTest extends V600ServerSetup {
       Given("A Consumer whose key is its own and whose azp and iss name an OIDC client and its issuer")
       val azp = "dcr-" + java.util.UUID.randomUUID().toString
       val iss = "https://oidc.example.com/obp-oidc"
-      val consumer = Consumer.create.key(randomString(40).toLowerCase).secret(randomString(40).toLowerCase)
-        .name("oidc-client-" + randomString(8)).description("oidc client").isActive(true)
-        .azp(azp).iss(iss).saveMe()
+      val consumer = code.consumer.Consumers.consumers.vend.getOrCreateConsumer(
+        consumerId = None,
+        key = Some(randomString(40).toLowerCase),
+        secret = Some(randomString(40).toLowerCase),
+        aud = None, azp = Some(azp), iss = Some(iss), sub = None,
+        isActive = Some(true),
+        name = Some("oidc-client-" + randomString(8)),
+        appType = None,
+        description = Some("oidc client"),
+        developerEmail = None, redirectURL = None, createdByUserId = None
+      ).openOrThrowException("test consumer creation failed")
       val consent = Consents.consentProvider.vend
         .createObpConsent(resourceUser2, "12345678", None, Some(consumer))
         .openOrThrowException("test consent could not be created")
@@ -135,8 +144,8 @@ class GetOidcConsentTest extends V600ServerSetup {
       Then("client_id is the Consumer Key, and consumer_azp and consumer_iss are the client and its issuer")
       response.code should equal(200)
       val body = response.body.extract[OpenIdConnectConsentJsonV700]
-      body.consumer_id should equal(consumer.consumerId.get)
-      body.client_id should equal(Some(consumer.key.get))
+      body.consumer_id should equal(consumer.consumerId)
+      body.client_id should equal(Some(consumer.key))
       body.consumer_azp should equal(Some(azp))
       body.consumer_iss should equal(Some(iss))
     }

@@ -480,7 +480,7 @@ object AbacCel extends MdcLoggable {
     .text("userAgent", code.api.util.RequestHeadersUtil.find(Option(callContext.requestHeaders).getOrElse(Nil), "User-Agent").flatMap(_.values.headOption))
     .text("implementedInVersion", callContext.implementedInVersion)
     .text("operationId", callContext.operationId)
-    .text("consumerId", callContext.consumer.toOption.flatMap(consumer => Option(consumer.consumerId.get)).filter(_.nonEmpty))
+    .text("consumerId", callContext.consumer.toOption.flatMap(consumer => Option(consumer.consumerId)).filter(_.nonEmpty))
     .date("startTime", callContext.startTime)
     .build()
 }

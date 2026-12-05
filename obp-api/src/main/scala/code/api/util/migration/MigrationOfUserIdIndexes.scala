@@ -30,9 +30,8 @@ package code.api.util.migration
 import code.api.util.APIUtil
 import code.api.util.migration.Migration.{DbFunction, saveLog}
 import code.metrics.MappedMetric
-import code.model.dataAccess.ResourceUser
 import net.liftweb.common.Full
-import net.liftweb.mapper.{DB, Schemifier}
+import net.liftweb.db.DB
 import net.liftweb.util.DefaultConnectionIdentifier
 
 import scala.collection.mutable.ListBuffer
@@ -53,9 +52,9 @@ object MigrationOfUserIdIndexes {
    * @return one line per changed row: its row id, its old user id and its new one
    */
   private[migration] def giveEveryResourceUserItsOwnUserId(): List[String] = {
-    val table = ResourceUser._dbTableNameLC
-    val idColumn = ResourceUser.id.dbColumnName
-    val userIdColumn = ResourceUser.userId_.dbColumnName
+    val table = "resourceuser"
+    val idColumn = "id"
+    val userIdColumn = "userid_"
     DB.use(DefaultConnectionIdentifier) { connection =>
       val select = connection.createStatement()
       val rowsToChange = try {
@@ -91,7 +90,7 @@ object MigrationOfUserIdIndexes {
    * This ensures that user_id is actually unique at the database level
    */
   def addUniqueIndexOnResourceUserUserId(name: String): Boolean = {
-    DbFunction.tableExists(ResourceUser) match {
+    DbFunction.tableExistsByName("resourceuser") match {
       case true =>
         val startDate = System.currentTimeMillis()
         val commitId: String = APIUtil.gitCommit
@@ -102,7 +101,7 @@ object MigrationOfUserIdIndexes {
         val changedUserIds = giveEveryResourceUserItsOwnUserId()
 
         val executedSql =
-          DbFunction.maybeWrite(true, Schemifier.infoF _) {
+          DbFunction.maybeWrite(true) {
             APIUtil.getPropsValue("db.driver") match {
               case Full(dbDriver) if dbDriver.contains("com.microsoft.sqlserver.jdbc.SQLServerDriver") =>
                 () =>
@@ -152,7 +151,7 @@ object MigrationOfUserIdIndexes {
         val isSuccessful = false
         val endDate = System.currentTimeMillis()
         val comment: String =
-          s"""${ResourceUser._dbTableNameLC} table does not exist. Skipping unique index creation.""".stripMargin
+          s"""${"resourceuser"} table does not exist. Skipping unique index creation.""".stripMargin
         saveLog(name, commitId, isSuccessful, startDate, endDate, comment)
         isSuccessful
     }
@@ -164,14 +163,14 @@ object MigrationOfUserIdIndexes {
    * Note: The table name is "Metric" (capital M), not "mappedmetric"
    */
   def addIndexOnMappedMetricUserId(name: String): Boolean = {
-    DbFunction.tableExists(MappedMetric) match {
+    DbFunction.tableExistsByName("metric") match {
       case true =>
         val startDate = System.currentTimeMillis()
         val commitId: String = APIUtil.gitCommit
         var isSuccessful = false
 
         val executedSql =
-          DbFunction.maybeWrite(true, Schemifier.infoF _) {
+          DbFunction.maybeWrite(true) {
             APIUtil.getPropsValue("db.driver") match {
               case Full(dbDriver) if dbDriver.contains("com.microsoft.sqlserver.jdbc.SQLServerDriver") =>
                 () =>
@@ -220,7 +219,7 @@ object MigrationOfUserIdIndexes {
         val isSuccessful = false
         val endDate = System.currentTimeMillis()
         val comment: String =
-          s"""${MappedMetric._dbTableNameLC} table does not exist. Skipping index creation.""".stripMargin
+          s"""metric table does not exist. Skipping index creation.""".stripMargin
         saveLog(name, commitId, isSuccessful, startDate, endDate, comment)
         isSuccessful
     }

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.berlin.group.v1_3
 
+import org.json4s.{jvalue2extractable, jvalue2monadic}
 import code.api.Constant.{SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID, SYSTEM_READ_BALANCES_BERLIN_GROUP_VIEW_ID}
 import code.api.berlin.group.v1_3.JSONFactory_BERLIN_GROUP_1_3.{ConsentAccessAccountsJson, ConsentAccessJson}
 import code.api.util.APIUtil.OAuth._
@@ -36,12 +37,11 @@ import code.accountholders.AccountHolders
 import code.api.v7_0_0.Http4s700MyConsents
 import code.consent.MappedConsent
 import code.consent.{ConsentStatus, Consents}
-import code.model.dataAccess.BankAccountRouting
+import code.bankconnectors.DoobieBankAccountRoutingQueries
 import code.setup.APIResponse
 import com.github.dwickern.macros.NameOf.nameOf
-import com.openbankproject.commons.model.BankIdAccountId
+import com.openbankproject.commons.model.{AccountId, BankId, BankIdAccountId}
 import com.openbankproject.commons.model.enums.AccountRoutingScheme
-import net.liftweb.mapper.By
 import org.json4s.native.Serialization.write
 import org.scalatest.Tag
 
@@ -56,11 +56,9 @@ class MyConsentAccountAccessTest extends BerlinGroupConsentFixtures {
   private def ref(iban: String) = ConsentAccessAccountsJson(Some(iban), None, None, None, None, None)
 
   private def ibanOf(bankAndAccount: (String, String)): String =
-    BankAccountRouting.find(
-      By(BankAccountRouting.BankId, bankAndAccount._1),
-      By(BankAccountRouting.AccountId, bankAndAccount._2),
-      By(BankAccountRouting.AccountRoutingScheme, AccountRoutingScheme.IBAN.toString)
-    ).map(_.accountRouting.address).openOrThrowException(s"no IBAN for $bankAndAccount")
+    DoobieBankAccountRoutingQueries.findByBankAccountScheme(
+      BankId(bankAndAccount._1), AccountId(bankAndAccount._2), AccountRoutingScheme.IBAN.toString
+    ).map(_.accountRouting.address).getOrElse(throw new RuntimeException(s"no IBAN for $bankAndAccount"))
 
   // The test accounts are recreated for every scenario, so these are read each time rather than kept.
 
@@ -188,7 +186,7 @@ class MyConsentAccountAccessTest extends BerlinGroupConsentFixtures {
 
     scenario("a consent whose stored JWT cannot be read is not reported as missing", UpdateMyConsentAccountAccess) {
       val consentId = bankOfferedConsent()
-      MappedConsent.find(By(MappedConsent.mConsentId, consentId)).map(_.mJsonWebToken("not-a-jwt").saveMe())
+      MappedConsent.setJsonWebToken(consentId, "not-a-jwt", "", None)
 
       val response = choose(consentId, ConsentAccessJson(accounts = Some(List(ref(heldIban)))))
 
