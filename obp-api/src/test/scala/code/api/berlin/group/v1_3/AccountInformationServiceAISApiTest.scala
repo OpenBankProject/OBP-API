@@ -243,6 +243,32 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
         Views.views.vend.revokeAccessToSystemView(testBankId1, readable, readAccounts, resourceUser1)
       }
     }
+
+    scenario("An account without an IBAN is listed and shown without an iban field", BerlinGroupV1_3, getAccountList, getAccountDetails) {
+      val accountId = AccountId("bg-no-iban-" + randomString(8))
+      createAccountRelevantResource(None, testBankId1, accountId, "EUR")
+      BankAccountRouting.findAll(By(BankAccountRouting.BankId, testBankId1.value), By(BankAccountRouting.AccountId, accountId.value))
+        .foreach(_.delete_!)
+      val readAccounts = Views.views.vend.getOrCreateSystemView(SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID)
+        .openOrThrowException("the ReadAccountsBerlinGroup system view")
+      Views.views.vend.grantAccessToSystemView(testBankId1, accountId, readAccounts, resourceUser1)
+      try {
+        val list = makeGetRequest((V1_3_BG / "accounts").GET <@ (user1))
+        Then("The list carries the account with no iban field rather than an empty one (an empty string is not an IBAN)")
+        list.code should equal(200)
+        val listed = (list.body \ "accounts").children.filter(account => (account \ "resourceId") == JString(accountId.value))
+        listed.size should equal(1)
+        (listed.head \ "iban") should equal(JNothing)
+
+        val details = makeGetRequest((V1_3_BG / "accounts" / accountId.value).GET <@ (user1))
+        Then("The account details carry no iban field either")
+        details.code should equal(200)
+        (details.body \ "account" \ "resourceId") should equal(JString(accountId.value))
+        (details.body \ "account" \ "iban") should equal(JNothing)
+      } finally {
+        Views.views.vend.revokeAccessToSystemView(testBankId1, accountId, readAccounts, resourceUser1)
+      }
+    }
   }
 
   feature(s"BG v1.3 - $getCardAccounts") {
