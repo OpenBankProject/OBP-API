@@ -363,7 +363,8 @@ object RedisLogger {
   case class LogTailEntry(level: String, message: String)
   case class LogTail(entries: List[LogTailEntry])
 
-  private val LogPattern = """\[(\w+)\]\s+(.*)""".r
+  // (?s) lets the message run over several lines, as entries with an exception do
+  private val LogPattern = """(?s)\[(\w+)\]\s+(.*)""".r
 
   /**
    * Read latest messages from Redis FIFO queue.
