@@ -232,6 +232,11 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       val readAccounts = Views.views.vend.getOrCreateSystemView(SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID)
         .openOrThrowException("the ReadAccountsBerlinGroup system view")
       Views.views.vend.grantAccessToSystemView(testBankId1, readable, readAccounts, resourceUser1)
+      val warnings = new ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]()
+      val newStyleLogger = org.slf4j.LoggerFactory.getLogger(code.api.util.NewStyle.getClass.getName)
+        .asInstanceOf[ch.qos.logback.classic.Logger]
+      warnings.start()
+      newStyleLogger.addAppender(warnings)
       try withConnectorAlsoReturning(unreadableAccount) {
         val response = makeGetRequest((V1_3_BG / "accounts").GET <@ (user1))
 
@@ -239,7 +244,15 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
         response.code should equal(200)
         val listed = (response.body \ "accounts").children.map(account => (account \ "resourceId").extract[String])
         listed should equal(List(readable.value))
+
+        And("the account the connector added is named in a warning, so an account that goes missing can be traced")
+        org.scalatest.concurrent.Eventually.eventually(org.scalatest.concurrent.Eventually.timeout(5.seconds)) {
+          import scala.collection.JavaConverters._
+          warnings.list.asScala.exists(event =>
+            event.getLevel == ch.qos.logback.classic.Level.WARN && event.getFormattedMessage.contains(unreadable.value)) shouldBe true
+        }
       } finally {
+        newStyleLogger.detachAppender(warnings)
         Views.views.vend.revokeAccessToSystemView(testBankId1, readable, readAccounts, resourceUser1)
       }
     }
