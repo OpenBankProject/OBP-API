@@ -160,6 +160,7 @@ object BerlinGroupError {
       case "400" if message.contains("OBP-20089") => "FORMAT_ERROR"
       case "400" if message.contains("OBP-20090") => "FORMAT_ERROR"
       case "400" if message.contains("OBP-20091") => "FORMAT_ERROR"
+      case "400" if message.contains("OBP-20411") => "FORMAT_ERROR"
       case "400" if message.contains("OBP-40008") => "FORMAT_ERROR"
 
       case "400" if message.contains("OBP-50221") => "PAYMENT_FAILED"
