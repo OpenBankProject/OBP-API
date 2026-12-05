@@ -39,6 +39,7 @@ import net.liftweb.common.{Box, Full}
 
 import scala.concurrent.Future
 import com.openbankproject.commons.ExecutionContext.Implicits.global
+import org.json4s.jvalue2extractable
 
 class PhysicalCardsTest extends ServerSetup with DefaultUsers with DefaultConnectorTestSetup {
 

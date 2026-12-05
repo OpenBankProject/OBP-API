@@ -41,6 +41,7 @@ import com.openbankproject.commons.util.ApiVersion
 import org.scalatest.Tag
 
 import scala.util.Random
+import org.json4s.jvalue2extractable
 
 class DeleteProductCascadeTest extends V400ServerSetup {
 

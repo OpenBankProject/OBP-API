@@ -46,6 +46,8 @@ import org.json4s.native.Serialization.write
 import org.scalatest.Tag
 
 import java.net.{URLDecoder, URLEncoder}
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 /**
  * Maker/checker for dynamic code (docs/MAKER_CHECKER_DYNAMIC_CODE_DESIGN.md), phase 1, exercised

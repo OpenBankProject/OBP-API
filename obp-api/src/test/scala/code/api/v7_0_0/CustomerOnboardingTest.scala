@@ -34,6 +34,7 @@ import code.scope.Scope
 import com.openbankproject.commons.util.ApiVersion
 import org.json4s.native.Serialization.write
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 /**
  * This suite checks that an application acting as itself, such as a programme website, onboards a person as a

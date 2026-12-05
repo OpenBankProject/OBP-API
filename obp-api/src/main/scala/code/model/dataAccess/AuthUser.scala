@@ -363,6 +363,7 @@ class AuthUser extends MegaProtoUser[AuthUser] with CreatedUpdated with MdcLogga
  */
 object AuthUser extends AuthUser with MetaMegaProtoUser[AuthUser]{
 import net.liftweb.util.Helpers._
+import code.model.toUserExtended
 
   /**Marking the locked state to show different error message */
   val usernameLockedStateCode = Long.MaxValue

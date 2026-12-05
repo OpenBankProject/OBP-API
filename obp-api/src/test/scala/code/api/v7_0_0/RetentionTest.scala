@@ -52,6 +52,8 @@ import org.json4s.JsonAST._
 import org.json4s.JsonDSL._
 import org.json4s.native.JsonMethods.{compact, render}
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 /**
  * This suite checks the v7.0.0 data retention endpoints: the Roles at SYS and at a bank, retention policy

@@ -4,6 +4,7 @@ import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.ApiRole
 import code.entitlement.Entitlement
 import org.json4s.native.Serialization.write
+import org.json4s.jvalue2monadic
 
 /**
  * `POST /obp/v6.0.0/management/dynamic-resource-docs/validate` must reject an unsupported

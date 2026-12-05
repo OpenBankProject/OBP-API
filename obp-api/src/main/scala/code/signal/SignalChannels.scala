@@ -35,6 +35,8 @@ import org.json4s.Extraction
 
 import java.util.UUID.randomUUID
 import scala.util.Try
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 /**
  * The signal-channel behaviour shared by the REST endpoints (Http4s600) and

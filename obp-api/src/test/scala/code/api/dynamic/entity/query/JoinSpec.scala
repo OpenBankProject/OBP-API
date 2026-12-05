@@ -30,6 +30,7 @@ package code.api.dynamic.entity.query
 import com.openbankproject.commons.model.enums.DynamicEntityFieldType
 import org.json4s.JsonAST._
 import org.scalatest.{FlatSpec, Matchers}
+import org.json4s.jvalue2monadic
 
 /**
  * Pure unit tests for joins: the planner's checks, the direction it infers, and the merge of records

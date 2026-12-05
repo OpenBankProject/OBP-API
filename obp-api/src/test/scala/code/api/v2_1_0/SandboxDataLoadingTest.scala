@@ -363,7 +363,7 @@ class SandboxDataLoadingTest extends FlatSpec with SendServerRequests with Match
   }
 
   def addField(json : JValue, fieldName : String, fieldValue : String) = {
-    json.transform{
+    org.json4s.jvalue2monadic(json).transform{
       case JObject(fields) => JObject(JField(fieldName, fieldValue) :: fields)
     }
   }

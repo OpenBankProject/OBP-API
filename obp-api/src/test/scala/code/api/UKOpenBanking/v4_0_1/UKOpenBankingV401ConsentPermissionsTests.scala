@@ -31,6 +31,8 @@ import code.api.util.Consent
 import code.api.util.ErrorMessages.InvalidUKConsentPermissions
 import com.openbankproject.commons.model.ErrorMessage
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 // The Account and Transaction API profile lists permission combinations the ASPSP "must reject
 // with a 400 response code". OBP accepted all of them, so a consent could be created that no

@@ -54,6 +54,8 @@ import org.json4s.native.JsonMethods.{compact, render}
 import org.scalatest.Tag
 
 import scala.io.Source
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 /**
  * This suite checks that a request naming a consent user explicitly, by putting its id in the body
