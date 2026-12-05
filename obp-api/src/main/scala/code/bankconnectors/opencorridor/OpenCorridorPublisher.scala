@@ -59,7 +59,7 @@ import scala.concurrent.Future
  */
 object OpenCorridorPublisher extends MdcLoggable {
 
-  private implicit val formats = code.api.util.CustomJsonFormats.nullTolerateFormats
+  private implicit val formats: org.json4s.Formats = code.api.util.CustomJsonFormats.nullTolerateFormats
 
   val RPC_QUEUE_NAME = "obp_rpc_queue"
   val REPLY_QUEUE_NAME_PREFIX = "obp_reply_queue"

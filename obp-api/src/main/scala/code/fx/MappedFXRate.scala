@@ -34,16 +34,16 @@ import com.openbankproject.commons.model.{BankId, FXRate}
 import net.liftweb.mapper.{MappedStringForeignKey, _}
 
 class MappedFXRate extends FXRate with LongKeyedMapper[MappedFXRate] with IdPK {
-  def getSingleton = MappedFXRate
+  def getSingleton: MappedFXRate.type = MappedFXRate
 
   object mBankId extends UUIDString(this)
 
   object mFromCurrencyCode extends MappedStringForeignKey(this, MappedCurrency, 3) {
-    override def foreignMeta = MappedCurrency
+    override def foreignMeta: MappedCurrency.type = MappedCurrency
   }
 
   object mToCurrencyCode extends MappedStringForeignKey(this, MappedCurrency, 3) {
-    override def foreignMeta = MappedCurrency
+    override def foreignMeta: MappedCurrency.type = MappedCurrency
   }
 
 

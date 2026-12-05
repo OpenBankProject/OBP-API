@@ -107,7 +107,7 @@ object MappedScopesProvider extends ScopeProvider {
 class MappedScope extends Scope 
   with LongKeyedMapper[MappedScope] with IdPK with CreatedUpdated {
 
-  def getSingleton = MappedScope
+  def getSingleton: MappedScope.type = MappedScope
 
   object mScopeId extends MappedUUID(this)
   object mBankId extends UUIDString(this)

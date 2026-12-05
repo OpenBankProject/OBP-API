@@ -111,7 +111,7 @@ object MappedAccountWebhookProvider extends AccountWebhookProvider {
 }
 
 class MappedAccountWebhook extends AccountWebhook with LongKeyedMapper[MappedAccountWebhook] with IdPK with CreatedUpdated {
-  def getSingleton = MappedAccountWebhook
+  def getSingleton: MappedAccountWebhook.type = MappedAccountWebhook
 
   object mAccountWebhookId extends MappedUUID(this)
   object mBankId extends UUIDString(this)

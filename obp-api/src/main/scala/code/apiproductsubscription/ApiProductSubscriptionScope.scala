@@ -36,7 +36,7 @@ import net.liftweb.util.Helpers.tryo
  * removes exactly those and never a Scope granted by hand.
  */
 class ApiProductSubscriptionScope extends LongKeyedMapper[ApiProductSubscriptionScope] with IdPK with CreatedUpdated {
-  def getSingleton = ApiProductSubscriptionScope
+  def getSingleton: ApiProductSubscriptionScope.type = ApiProductSubscriptionScope
 
   object ApiProductSubscriptionId extends MappedString(this, 50)
   object ScopeId extends MappedString(this, 50)

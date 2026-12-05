@@ -225,7 +225,7 @@ object MappedDynamicDataAccessProvider extends DynamicDataAccessProvider {
 
 class DynamicDataAccess extends DynamicDataAccessT with LongKeyedMapper[DynamicDataAccess] with IdPK {
 
-  override def getSingleton = DynamicDataAccess
+  override def getSingleton: code.DynamicData.DynamicDataAccess.type = DynamicDataAccess
 
   object DynamicDataId extends MappedString(this, 255)
   object UserId extends MappedString(this, 255)
@@ -267,7 +267,7 @@ object DynamicDataAccess extends DynamicDataAccess with LongKeyedMetaMapper[Dyna
  */
 class DynamicDataOrganisationAccess extends DynamicDataOrganisationAccessT with LongKeyedMapper[DynamicDataOrganisationAccess] with IdPK {
 
-  override def getSingleton = DynamicDataOrganisationAccess
+  override def getSingleton: code.DynamicData.DynamicDataOrganisationAccess.type = DynamicDataOrganisationAccess
 
   object DynamicDataId extends MappedString(this, 255)
   object OrganisationId extends MappedString(this, 36)

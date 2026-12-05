@@ -46,7 +46,7 @@ import java.util.Date
  * inside the onward routes of the bank that reaches it.
  */
 class OnwardRoute extends LongKeyedMapper[OnwardRoute] with IdPK {
-  def getSingleton = OnwardRoute
+  def getSingleton: OnwardRoute.type = OnwardRoute
 
   /** The member bank that states the route: the one a payment is paid to. */
   object BankId extends MappedString(this, 255) {

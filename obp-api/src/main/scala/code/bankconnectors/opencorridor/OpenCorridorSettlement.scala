@@ -83,7 +83,7 @@ object OpenCorridorSettlement extends MdcLoggable {
   val AttrSettledByTransactionIds = "settled_by_transaction_ids"
   val AttrSettledByTransactionRequestId = "settled_by_transaction_request_id"
 
-  private implicit val wireFormats = Serialization.formats(NoTypeHints)
+  private implicit val wireFormats: org.json4s.Formats = Serialization.formats(NoTypeHints)
 
   def settlePair(
     user: User,

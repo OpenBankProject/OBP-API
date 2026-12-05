@@ -336,7 +336,7 @@ final case class ChatMessageEvent(
       }
     }
     def toProtoString: _root_.scala.Predef.String = _root_.scalapb.TextFormat.printToUnicodeString(this)
-    def companion = code.obp.grpc.chat.api.ChatMessageEvent
+    def companion: code.obp.grpc.chat.api.ChatMessageEvent.type = code.obp.grpc.chat.api.ChatMessageEvent
 }
 
 object ChatMessageEvent extends scalapb.GeneratedMessageCompanion[code.obp.grpc.chat.api.ChatMessageEvent] {

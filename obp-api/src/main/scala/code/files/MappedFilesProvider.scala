@@ -189,7 +189,7 @@ object PostgresFileStore extends FileStore {
 }
 
 class File extends FileT with LongKeyedMapper[File] with IdPK {
-  override def getSingleton = File
+  override def getSingleton: File.type = File
 
   object FileId extends MappedString(this, 36)
   object BankId extends MappedString(this, 255)
@@ -234,7 +234,7 @@ object File extends File with LongKeyedMetaMapper[File] {
 }
 
 class FileContent extends LongKeyedMapper[FileContent] with IdPK {
-  override def getSingleton = FileContent
+  override def getSingleton: FileContent.type = FileContent
 
   object FileId extends MappedString(this, 36)
   object Content extends MappedBinary(this) {
@@ -251,7 +251,7 @@ object FileContent extends FileContent with LongKeyedMetaMapper[FileContent] {
 }
 
 class FileAttachment extends FileAttachmentT with LongKeyedMapper[FileAttachment] with IdPK {
-  override def getSingleton = FileAttachment
+  override def getSingleton: FileAttachment.type = FileAttachment
 
   object FileAttachmentId extends MappedString(this, 36) {
     override def defaultValue = UUID.randomUUID().toString
@@ -285,7 +285,7 @@ object FileAttachment extends FileAttachment with LongKeyedMetaMapper[FileAttach
 }
 
 class FileAccess extends FileAccessT with LongKeyedMapper[FileAccess] with IdPK {
-  override def getSingleton = FileAccess
+  override def getSingleton: FileAccess.type = FileAccess
 
   object FileId extends MappedString(this, 36)
   object GranteeUserId extends MappedString(this, 255)

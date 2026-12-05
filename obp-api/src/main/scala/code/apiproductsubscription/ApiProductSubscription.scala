@@ -37,7 +37,7 @@ import java.util.Date
  * See docs/API_PRODUCT_SUBSCRIPTION_PLAN.md and the Glossary item "API Product Subscription".
  */
 class ApiProductSubscription extends ApiProductSubscriptionTrait with LongKeyedMapper[ApiProductSubscription] with IdPK with CreatedUpdated {
-  def getSingleton = ApiProductSubscription
+  def getSingleton: ApiProductSubscription.type = ApiProductSubscription
 
   object ApiProductSubscriptionId extends MappedUUID(this)
   object BankId extends UUIDString(this)

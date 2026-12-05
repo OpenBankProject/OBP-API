@@ -154,7 +154,7 @@ object LocalMappedConnector extends Connector with MdcLoggable {
 
   //This is the implicit parameter for saveConnectorMetric function.
   //eg:  override def getBank(bankId: BankId, callContext: Option[CallContext]) = saveConnectorMetric
-  implicit override val nameOfConnector = LocalMappedConnector.getClass.getSimpleName
+  implicit override val nameOfConnector: String = LocalMappedConnector.getClass.getSimpleName
 
   //
   override def getAdapterInfo(callContext: Option[CallContext]): Future[Box[(InboundAdapterInfoInternal, Option[CallContext])]] = Future {
