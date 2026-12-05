@@ -785,6 +785,9 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
 
   feature("BG v1.3 - the counterparty of a transaction") {
 
+    val payerWithoutIban = "Payer Without Iban"
+    val payeeWithIban = "Payee With Iban"
+
     /** A booked transaction on testAccountId1 whose counterparty is `holder`, with `iban` as its IBAN routing if non-empty. */
     def bookedTransaction(amount: Long, holder: String, iban: String): String = {
       val now = new Date()
@@ -811,8 +814,8 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       Views.views.vend.systemView(com.openbankproject.commons.model.ViewId(SYSTEM_READ_TRANSACTIONS_BERLIN_GROUP_VIEW_ID))
         .flatMap(view => Views.views.vend.grantAccessToSystemView(com.openbankproject.commons.model.BankId(APIUtil.defaultBankId), testAccountId1, view, resourceUser1))
         .openOrThrowException("could not grant the transactions view")
-      val incoming = bookedTransaction(1500L, "Payer Without Iban", "")
-      val outgoing = bookedTransaction(-2500L, "Payee With Iban", "DE89370400440532013000")
+      val incoming = bookedTransaction(1500L, payerWithoutIban, "")
+      val outgoing = bookedTransaction(-2500L, payeeWithIban, "DE89370400440532013000")
 
       val response = makeGetRequest((V1_3_BG / "accounts" / testAccountId1.value / "transactions").GET <@ (user1) <<? List(("bookingStatus", "booked")))
       response.code should equal(200)
@@ -821,11 +824,11 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
         .getOrElse(fail(s"transaction $id is not listed"))
 
       Then("The incoming transaction names its payer and has no debtor account, as the payer has no IBAN")
-      (transaction(incoming) \ "debtorName") should equal(JString("Payer Without Iban"))
+      (transaction(incoming) \ "debtorName") should equal(JString(payerWithoutIban))
       (transaction(incoming) \ "debtorAccount") should equal(JNothing)
 
       And("The outgoing transaction names its payee and the payee's IBAN")
-      (transaction(outgoing) \ "creditorName") should equal(JString("Payee With Iban"))
+      (transaction(outgoing) \ "creditorName") should equal(JString(payeeWithIban))
       (transaction(outgoing) \ "creditorAccount" \ "iban") should equal(JString("DE89370400440532013000"))
 
       And("No listed transaction carries an empty IBAN")
@@ -846,17 +849,17 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
 
     scenario("The details of a transaction name the counterparty as the payer of an incoming one and the payee of an outgoing one", BerlinGroupV1_3, getTransactionDetails) {
       grantTransactionsView()
-      val incoming = transactionDetails(bookedTransaction(1500L, "Payer Without Iban", ""))
-      val outgoing = transactionDetails(bookedTransaction(-2500L, "Payee With Iban", "DE89370400440532013000"))
+      val incoming = transactionDetails(bookedTransaction(1500L, payerWithoutIban, ""))
+      val outgoing = transactionDetails(bookedTransaction(-2500L, payeeWithIban, "DE89370400440532013000"))
 
       Then("The incoming transaction names its payer, has no debtor account as the payer has no IBAN, and no creditor")
-      (incoming \ "debtorName") should equal(JString("Payer Without Iban"))
+      (incoming \ "debtorName") should equal(JString(payerWithoutIban))
       (incoming \ "debtorAccount") should equal(JNothing)
       (incoming \ "creditorName") should equal(JNothing)
       (incoming \ "creditorAccount") should equal(JNothing)
 
       And("The outgoing transaction names its payee and the payee's IBAN, and no debtor")
-      (outgoing \ "creditorName") should equal(JString("Payee With Iban"))
+      (outgoing \ "creditorName") should equal(JString(payeeWithIban))
       (outgoing \ "creditorAccount" \ "iban") should equal(JString("DE89370400440532013000"))
       (outgoing \ "debtorName") should equal(JNothing)
       (outgoing \ "debtorAccount") should equal(JNothing)
