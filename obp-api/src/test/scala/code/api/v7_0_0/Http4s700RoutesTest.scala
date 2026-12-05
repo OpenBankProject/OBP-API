@@ -634,6 +634,29 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
         .getOrElse(fail(s"Expected ${testAccountId0.value} in the directory"))
       (fixtureAccount \ "metadata") shouldBe JNothing
     }
+
+    scenario("Show only the attributes of this bank's account when another bank has an account with the same id", Http4s700RoutesTag) {
+      Given("testAccount0 exists at two banks, each with its own attribute")
+      addEntitlement(testBankId1.value, resourceUser1.userId, canGetAccountDirectoryAtOneBank.toString)
+      val headers = Map("DirectLogin" -> s"token=${token1.value}")
+      val ownValue = s"own-${APIUtil.generateUUID().take(12)}"
+      val otherValue = s"other-${APIUtil.generateUUID().take(12)}"
+      code.accountattribute.MappedAccountAttribute.create.mBankIdId(testBankId1.value)
+        .mAccountId(testAccountId0.value).mCode("P1").mName("SAME_ID").mType("STRING").mValue(ownValue).saveMe()
+      code.accountattribute.MappedAccountAttribute.create.mBankIdId(testBankId2.value)
+        .mAccountId(testAccountId0.value).mCode("P1").mName("SAME_ID").mType("STRING").mValue(otherValue).saveMe()
+
+      When("GET /banks/BANK_ID/account-directory at the first bank")
+      val (statusCode, json, _) = makeHttpRequest(s"$accountDirectoryPath?limit=1000", headers)
+
+      Then("The account carries its own attribute and not the other bank's")
+      statusCode shouldBe 200
+      val account = (json \ "accounts").children.find(a => (a \ "account_id") == JString(testAccountId0.value))
+        .getOrElse(fail(s"Expected ${testAccountId0.value} in the directory"))
+      val values = (account \ "account_attributes").children.map(a => a \ "value")
+      values should contain(JString(ownValue))
+      values should not contain JString(otherValue)
+    }
   }
 
   // ─── same-bank corridor guard ─────────────────────────────────────────────────
