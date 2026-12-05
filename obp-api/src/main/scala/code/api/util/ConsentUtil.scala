@@ -899,7 +899,9 @@ object Consent extends MdcLoggable {
                         storedConsent,
                         c => checkFrequencyPerDay(c),
                         _.usesSoFarTodayCounter,
-                        (expected, newValue) => Consents.consentProvider.vend.compareAndSetBerlinGroupUsesSoFarToday(consentId, expected, newValue),
+                        // A new value that does not follow the stored one means the count restarted for a new day.
+                        (expected, newValue) => Consents.consentProvider.vend.compareAndSetBerlinGroupUsesSoFarToday(
+                          consentId, expected, newValue, startsNewDay = newValue != expected + 1),
                         () => Consents.consentProvider.vend.getConsentByConsentId(consentId))
                     outcome match {
                       case ConsentAccessCounter.Spent =>
