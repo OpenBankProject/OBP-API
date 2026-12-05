@@ -2380,7 +2380,8 @@ object Http4s600 {
             room <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend.getChatRoomByJoiningKey(joiningKey))
               .map(unboxFullOrFail(_, Some(cc), InvalidJoiningKey, 404))
             _ <- Helper.booleanToFuture(ChatRoomIsArchived, cc = Some(cc))(!room.isArchived)
-            existing <- Future(code.chat.ChatPermissions.isParticipant(room.chatRoomId, user.userId))
+            // a stored row, so users of an open room can join it too
+            existing <- Future(code.chat.ParticipantTrait.participantProvider.vend.getParticipant(room.chatRoomId, user.userId))
             _ <- Helper.booleanToFuture(ChatRoomParticipantAlreadyExists, failCode = 409, cc = Some(cc))(existing.isEmpty)
             participant <- Future(code.chat.ParticipantTrait.participantProvider.vend
               .addParticipant(room.chatRoomId, user.userId, "", List.empty, ""))
@@ -3326,7 +3327,7 @@ object Http4s600 {
             roomBox <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend.getChatRoomByJoiningKey(joiningKey))
             room <- Future(unboxFullOrFail(roomBox, Some(cc), InvalidJoiningKey, 404))
             _ <- Helper.booleanToFuture(ChatRoomIsArchived, cc = Some(cc)) { !room.isArchived }
-            existing <- Future(code.chat.ChatPermissions.isParticipant(room.chatRoomId, u.userId))
+            existing <- Future(code.chat.ParticipantTrait.participantProvider.vend.getParticipant(room.chatRoomId, u.userId))
             _ <- Helper.booleanToFuture(ChatRoomParticipantAlreadyExists, 409, Some(cc)) {
               existing.isEmpty
             }
@@ -3574,8 +3575,9 @@ object Http4s600 {
             _ <- Helper.booleanToFuture(MustSpecifyUserIdOrConsumerId, cc = Some(cc)) {
               (userId.nonEmpty || consumerId.nonEmpty) && !(userId.nonEmpty && consumerId.nonEmpty)
             }
+            // a stored participant row, so users of an open room can be added
             existing <- Future {
-              if (userId.nonEmpty) code.chat.ChatPermissions.isParticipant(chatRoomId, userId)
+              if (userId.nonEmpty) code.chat.ParticipantTrait.participantProvider.vend.getParticipant(chatRoomId, userId)
               else code.chat.ChatPermissions.isParticipantByConsumerId(chatRoomId, consumerId)
             }
             _ <- Helper.booleanToFuture(ChatRoomParticipantAlreadyExists, 409, Some(cc)) {
@@ -3613,7 +3615,7 @@ object Http4s600 {
               (userId.nonEmpty || consumerId.nonEmpty) && !(userId.nonEmpty && consumerId.nonEmpty)
             }
             existing <- Future {
-              if (userId.nonEmpty) code.chat.ChatPermissions.isParticipant(chatRoomId, userId)
+              if (userId.nonEmpty) code.chat.ParticipantTrait.participantProvider.vend.getParticipant(chatRoomId, userId)
               else code.chat.ChatPermissions.isParticipantByConsumerId(chatRoomId, consumerId)
             }
             _ <- Helper.booleanToFuture(ChatRoomParticipantAlreadyExists, 409, Some(cc)) {
@@ -3673,7 +3675,8 @@ object Http4s600 {
             permBox <- Future(code.chat.ChatPermissions.checkParticipantPermission(
               chatRoomId, user.userId, code.chat.ChatPermissions.CAN_MANAGE_PERMISSIONS))
             _ <- Future(unboxFullOrFail(permBox, Some(cc), InsufficientChatPermission, 403))
-            tgtBox <- Future(code.chat.ChatPermissions.isParticipant(chatRoomId, targetUserId))
+            // only a user with a stored participant row can be given permissions
+            tgtBox <- Future(code.chat.ParticipantTrait.participantProvider.vend.getParticipant(chatRoomId, targetUserId))
             _ <- Future(unboxFullOrFail(tgtBox, Some(cc), ChatRoomParticipantNotFound, 404))
             updBox <- Future(code.chat.ParticipantTrait.participantProvider.vend
               .updateParticipantPermissions(chatRoomId, targetUserId, putJson.permissions))
@@ -3697,7 +3700,7 @@ object Http4s600 {
             permBox <- Future(code.chat.ChatPermissions.checkParticipantPermission(
               chatRoomId, user.userId, code.chat.ChatPermissions.CAN_MANAGE_PERMISSIONS))
             _ <- Future(unboxFullOrFail(permBox, Some(cc), InsufficientChatPermission, 403))
-            tgtBox <- Future(code.chat.ChatPermissions.isParticipant(chatRoomId, targetUserId))
+            tgtBox <- Future(code.chat.ParticipantTrait.participantProvider.vend.getParticipant(chatRoomId, targetUserId))
             _ <- Future(unboxFullOrFail(tgtBox, Some(cc), ChatRoomParticipantNotFound, 404))
             updBox <- Future(code.chat.ParticipantTrait.participantProvider.vend
               .updateParticipantPermissions(chatRoomId, targetUserId, putJson.permissions))
