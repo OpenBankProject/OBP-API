@@ -100,7 +100,8 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
   )
   case class CoreAccountJsonV13(
                                  resourceId: String,
-                                 iban: String,
+                                 // None (field left out) when the account has no IBAN routing: an empty string is not an IBAN
+                                 iban: Option[String],
                                  bban: Option[String],
                                  currency: String,
                                  name: Option[String],
@@ -124,7 +125,7 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
 
   case class AccountJsonV13(
                              resourceId: String,
-                             iban: String,
+                             iban: Option[String],
                              currency: String,
                              product: String,
                              cashAccountType: String,
@@ -392,7 +393,7 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
         
         CoreAccountJsonV13(
           resourceId = x.accountId.value,
-          iban = iBan,
+          iban = stringOrNone(iBan.trim),
           bban = None,
           currency = x.currency,
           name = if(APIUtil.getPropsAsBoolValue("BG_v1312_show_account_name", defaultValue = true)) Some(x.name) else None,
@@ -425,7 +426,7 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
 
         CoreAccountJsonV13(
           resourceId = x.accountId.value,
-          iban = iBan,
+          iban = stringOrNone(iBan.trim),
           bban = None,
           currency = x.currency,
           name = if(APIUtil.getPropsAsBoolValue("BG_v1312_show_account_name", defaultValue = true)) Some(x.name) else None,
@@ -476,7 +477,7 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
 
     val account = AccountJsonV13(
       resourceId = bankAccount.accountId.value,
-      iban = iBan,
+      iban = stringOrNone(iBan.trim),
       currency = bankAccount.currency,
       name = if(APIUtil.getPropsAsBoolValue("BG_v1312_show_account_name", defaultValue = true)) Some(bankAccount.name) else None,
       cashAccountType = cashAccountType,
