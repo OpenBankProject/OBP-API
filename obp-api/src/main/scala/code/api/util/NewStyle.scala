@@ -4160,8 +4160,11 @@ object NewStyle extends MdcLoggable{
           (entity, _) <- dynamicEndpoint
           deleteEndpointResult: Box[Boolean] = {
             val roles = DynamicEndpointHelper.getRoles(bankId, dynamicEndpointId).map(_.toString())
-            roles.foreach(ApiRole.removeDynamicApiRole(_))
-            val rolesDeleteResult: Box[Boolean] = Entitlement.entitlement.vend.deleteEntitlements(roles)
+            // keep a Role another Dynamic Endpoint still uses
+            val stillUsed = DynamicEndpointHelper.roleNamesOfOtherDynamicEndpoints(dynamicEndpointId)
+            roles.filterNot(stillUsed.contains).foreach(ApiRole.removeDynamicApiRole(_))
+            val rolesDeleteResult: Box[Boolean] =
+              Entitlement.entitlement.vend.deleteEntitlements(roles, entity.bankId.getOrElse(""))
               Box !! (rolesDeleteResult == Full(true))
             } 
           deleteSuccess = if(deleteEndpointResult.isDefined && deleteEndpointResult.head) {

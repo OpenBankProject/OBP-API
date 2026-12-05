@@ -174,6 +174,15 @@ object DynamicEndpointHelper {
     roles
   }
 
+  // Role names still used by the Dynamic Endpoints other than this one
+  def roleNamesOfOtherDynamicEndpoints(dynamicEndpointId: String): Set[String] =
+    (for {
+      dynamicEndpoint <- DynamicEndpointProvider.connectorMethodProvider.vend.getAll(None)
+      if !dynamicEndpoint.dynamicEndpointId.contains(dynamicEndpointId)
+      info = buildDynamicEndpointInfo(dynamicEndpoint.swaggerString, dynamicEndpoint.dynamicEndpointId.get, dynamicEndpoint.bankId)
+      role <- getRoles(info)
+    } yield role.toString()).toSet
+
   def listOfRolesToUseAllDynamicEndpointsAOneBank(bankId: Option[String]): List[ApiRole] = {
     val foundInfos: List[DynamicEndpointInfo] = DynamicEndpointProvider.connectorMethodProvider.vend.getAll(bankId)
       .map(dynamicEndpoint => buildDynamicEndpointInfo(dynamicEndpoint.swaggerString, dynamicEndpoint.dynamicEndpointId.get, dynamicEndpoint.bankId))
