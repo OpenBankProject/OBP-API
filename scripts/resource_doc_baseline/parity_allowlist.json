@@ -929,6 +929,14 @@
     },
     {
       "version": "v4_0_0",
+      "endpoint": "addAccount",
+      "field": "errorResponseBodies",
+      "reason": "Added AccountRoutingGivenByBank: routings such as IBAN may be given only on a sandbox or with CanCreateAccount at the bank",
+      "lift_digest": "3d96eb88c9699b8440b81d4791e80d7ecd4a6f83c85fcd1f6ec709272d61bfbd",
+      "http4s_digest": "a0c6d7396141ac4fa8bf29531e5be95df3ac19752ccb6bba2c9c9da0b18bb663"
+    },
+    {
+      "version": "v4_0_0",
       "endpoint": "getProductFees",
       "field": "description",
       "reason": "Description uses userAuthenticationMessage(!getProductsIsPublic), as getProduct does, so it says login is required when apiOptions.getProductsIsPublic=false",

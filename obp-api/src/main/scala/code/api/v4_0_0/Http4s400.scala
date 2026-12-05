@@ -11162,7 +11162,7 @@ object Http4s400 {
         createAccountResponseJsonV310,
         List(InvalidJsonFormat, $AuthenticatedUserIsRequired, UserHasMissingRoles,
         InvalidAccountBalanceAmount, InvalidAccountInitialBalance, InitialBalanceMustBeZero,
-        InvalidAccountBalanceCurrency, UnknownError),
+        InvalidAccountBalanceCurrency, AccountRoutingGivenByBank, UnknownError),
         List(apiTagAccount),
         Some(List(canCreateAccount)),
         http4sPartialFunction = Some(addAccount)
