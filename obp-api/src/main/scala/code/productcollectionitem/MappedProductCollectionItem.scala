@@ -77,7 +77,7 @@ object MappedProductCollectionItemProvider extends ProductCollectionItemProvider
               .create
               .mMemberProductCode(productCode)
               .mCollectionCode(collectionCode)
-              .saveMe
+              .saveMe()
           }
         case false =>
           Nil

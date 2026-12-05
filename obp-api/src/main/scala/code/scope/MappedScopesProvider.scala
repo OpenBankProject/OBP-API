@@ -64,7 +64,7 @@ object MappedScopesProvider extends ScopeProvider {
     }
   }
 
-  override def getScopes: Box[List[Scope]] = {
+  override def getScopes(): Box[List[Scope]] = {
     // Return a Box so we can handle errors later.
     Some(MappedScope.findAll(OrderBy(MappedScope.updatedAt, Descending)))
   }

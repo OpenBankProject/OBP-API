@@ -53,7 +53,7 @@ object MappedSigningBasketProvider extends SigningBasketProvider {
     basket.map( i => SigningBasketContent(basket = i, payments = payments, consents = consents))
   }
   override def saveSigningBasketStatus(entityId: String, status: String): Box[SigningBasketContent] = {
-    val basket: Box[MappedSigningBasket] = MappedSigningBasket.find(By(MappedSigningBasket.BasketId, entityId)).map(_.Status(status).saveMe)
+    val basket: Box[MappedSigningBasket] = MappedSigningBasket.find(By(MappedSigningBasket.BasketId, entityId)).map(_.Status(status).saveMe())
     val payments = MappedSigningBasketPayment.findAll(By(MappedSigningBasketPayment.BasketId, entityId), OrderBy(MappedSigningBasketPayment.id, Ascending)).map(_.paymentId) match {
       case Nil => None
       case head :: tail => Some(head :: tail)

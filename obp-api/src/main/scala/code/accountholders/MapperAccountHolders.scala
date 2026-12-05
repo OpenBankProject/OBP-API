@@ -104,7 +104,7 @@ object MapperAccountHolders extends MapperAccountHolders with AccountHolders wit
             .accountPermalink(bankIdAccountId.accountId.value)
             .user(user.userPrimaryKey.value)
             .source(source.getOrElse(null))
-            .saveMe
+            .saveMe()
         } match {
           case Full(holder) =>
             logger.debug(s"getOrCreateAccountHolder--> create account holder: $holder")

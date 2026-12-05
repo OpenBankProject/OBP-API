@@ -63,7 +63,7 @@ object MappedTags extends Tags {
         .view(metadateViewId)
         .user(userId.value)
         .tag(tagText)
-        .date(datePosted).saveMe
+        .date(datePosted).saveMe()
     }
   }
   
@@ -78,7 +78,7 @@ object MappedTags extends Tags {
         .view(metadateViewId)
         .user(userId.value)
         .tag(tagText)
-        .date(datePosted).saveMe
+        .date(datePosted).saveMe()
     }
   }
 

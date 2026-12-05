@@ -966,7 +966,7 @@ def restoreSomeSessions(): Unit = {
   activeBrand()
 }
 
-  override protected def capturePreLoginState(): () => Unit = () => {restoreSomeSessions}
+  override protected def capturePreLoginState(): () => Unit = () => {restoreSomeSessions()}
 
 
   override protected def loginMenuLocParams: Nil.type = Nil

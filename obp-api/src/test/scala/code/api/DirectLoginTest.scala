@@ -91,7 +91,7 @@ class DirectLoginTest extends ServerSetup with BeforeAndAfter {
           validated(true).
           firstName(randomString(10)).
           lastName(randomString(10)).
-          saveMe
+          saveMe()
     }
 
     if (Consumers.consumers.vend.getConsumerByConsumerKey(KEY).isEmpty)
@@ -107,7 +107,7 @@ class DirectLoginTest extends ServerSetup with BeforeAndAfter {
         validated(true).
         firstName(randomString(10)).
         lastName(randomString(10)).
-        saveMe
+        saveMe()
 
     if (Consumers.consumers.vend.getConsumerByConsumerKey(KEY_DISABLED).isEmpty)
       Consumers.consumers.vend.createConsumer(Some(KEY_DISABLED), Some(SECRET_DISABLED), Some(false), Some("test application disabled"), None, Some("description"), Some("eveline@example.com"), None, 
@@ -475,7 +475,7 @@ class DirectLoginTest extends ServerSetup with BeforeAndAfter {
         validated(true).
         firstName(randomString(10)).
         lastName(randomString(10)).
-        saveMe
+        saveMe()
 
       When("the header and credentials are good")
       lazy val response = makePostRequestAdditionalHeader(directLoginRequest, "", List(accessControlOriginHeader, header))
@@ -529,7 +529,7 @@ class DirectLoginTest extends ServerSetup with BeforeAndAfter {
         validated(false).
         firstName(randomString(10)).
         lastName(randomString(10)).
-        saveMe
+        saveMe()
 
       When("we try to login with correct credentials but unvalidated email")
       lazy val request = directLoginRequest

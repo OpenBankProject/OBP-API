@@ -73,7 +73,7 @@ object MappedComments extends Comments {
         .poster(userId.value)
         .view(metadateViewId)
         .text_(text)
-        .date(datePosted).saveMe
+        .date(datePosted).saveMe()
     }
   }
 

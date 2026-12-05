@@ -131,7 +131,7 @@ class MappedAccountWebhook extends AccountWebhook with LongKeyedMapper[MappedAcc
   def httpMethod: String = mHttpMethod.get
   def httpProtocol: String = mHttpProtocol.get
   def createdByUserId: String = mCreatedByUserId.get
-  def isActive: Boolean = mIsActive.get
+  def isActive(): Boolean = mIsActive.get
 }
 
 object MappedAccountWebhook extends MappedAccountWebhook with LongKeyedMetaMapper[MappedAccountWebhook] {

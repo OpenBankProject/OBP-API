@@ -2563,7 +2563,7 @@ object LocalMappedConnector extends Connector with MdcLoggable {
           .CPOtherBankRoutingScheme(toAccount.bankRoutingScheme)
           .CPOtherBankRoutingAddress(toAccount.bankRoutingAddress)
           .chargePolicy(chargePolicy)
-          .saveMe) ?~! s"$CreateTransactionsException, exception happened when create new mappedTransaction"
+          .saveMe()) ?~! s"$CreateTransactionsException, exception happened when create new mappedTransaction"
       } yield {
         mappedTransaction.theTransactionId
       }
@@ -2743,7 +2743,7 @@ object LocalMappedConnector extends Connector with MdcLoggable {
         .kind(accountType)
         .accountLabel(accountLabel)
         .mBranchId(branchId)
-        .saveMe
+        .saveMe()
     }, callContext)
   }
   

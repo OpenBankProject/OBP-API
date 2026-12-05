@@ -70,7 +70,7 @@ object MapperWhereTags extends WhereTags {
       .geoLongitude(longitude)
 
 
-    tryo{toUpdate.saveMe}.isDefined
+    tryo{toUpdate.saveMe()}.isDefined
   }
 
   override def deleteWhereTag(bankId: BankId, accountId: AccountId, transactionId: TransactionId)(viewId: ViewId): Boolean = {

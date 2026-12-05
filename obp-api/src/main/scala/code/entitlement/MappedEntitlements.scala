@@ -99,7 +99,7 @@ object MappedEntitlementsProvider extends EntitlementProvider with MdcLoggable {
     }
   }
 
-  override def getEntitlements: Box[List[MappedEntitlement]] = {
+  override def getEntitlements(): Box[List[MappedEntitlement]] = {
     // Return a Box so we can handle errors later.
     Some(
       MappedEntitlement.findAll(

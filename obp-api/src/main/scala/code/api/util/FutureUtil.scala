@@ -65,7 +65,7 @@ object FutureUtil {
   def futureWithTimeout[T](future : Future[T])(implicit timeout : EndpointTimeout, cc: EndpointContext, ec: ExecutionContext): Future[T] = {
 
     // Promise will be fulfilled with either the callers Future or the timer task if it times out
-    var p = Promise[T]
+    var p = Promise[T]()
 
     // and a Timer task to handle timing out
 

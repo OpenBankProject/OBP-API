@@ -87,7 +87,7 @@ object ViewPermission extends ViewPermission with LongKeyedMetaMapper[ViewPermis
         .view_id(viewId.value)
         .permission(permissionName)
         .extraData(extraData.map(_.mkString(",")).getOrElse(null))
-        .saveMe
+        .saveMe()
     }
   }
 

@@ -90,7 +90,7 @@ object MappedProductFeeProvider extends ProductFeeProvider {
         tryo {
           ProductFee
             .create
-            .ProductFeeId(APIUtil.generateUUID)
+            .ProductFeeId(APIUtil.generateUUID())
             .BankId(bankId.value)
             .ProductCode(productCode.value)
             .Name(name)

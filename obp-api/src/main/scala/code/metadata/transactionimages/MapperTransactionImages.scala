@@ -68,7 +68,7 @@ object MapperTransactionImages extends TransactionImages {
         .user(userId.value)
         .imageDescription(description)
         .url(imageURL.toString)
-        .date(datePosted).saveMe
+        .date(datePosted).saveMe()
     }
   }
 

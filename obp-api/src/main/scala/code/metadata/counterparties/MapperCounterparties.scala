@@ -109,7 +109,7 @@ object MapperCounterparties extends Counterparties with MdcLoggable {
                 .thisAccountId(accountId.value)
                 .counterpartyName(counterpartyName)
                 .publicAlias(newPublicAliasName())
-                .saveMe
+                .saveMe()
             } match {
               case Full(created) => Full(created)
               case Failure(_, _, _) =>
@@ -154,7 +154,7 @@ object MapperCounterparties extends Counterparties with MdcLoggable {
     MappedCounterpartyMetadata.create
       .thisBankId(bankId.value)
       .thisAccountId(accountId.value)
-      .saveMe
+      .saveMe()
     )
   }
 
@@ -305,7 +305,7 @@ object MapperCounterparties extends Counterparties with MdcLoggable {
     tryo{
       val (actorUserId, onBehalfOfUserId) = counterpartyCreators(createdByUserId)
       val mappedCounterparty = MappedCounterparty.create
-        .mCounterPartyId(APIUtil.createExplicitCounterpartyId) //We create the Counterparty_Id here, it means, it will be created in each connector.
+        .mCounterPartyId(APIUtil.createExplicitCounterpartyId()) //We create the Counterparty_Id here, it means, it will be created in each connector.
         .mName(name)
         .mCreatedByUserId(actorUserId)
         .mCreatedByOnBehalfOfUserId(onBehalfOfUserId)
@@ -484,7 +484,7 @@ class MappedCounterpartyMetadata extends CounterpartyMetadata with LongKeyedMapp
         .date(datePosted)
         .geoLongitude(longitude)
         .geoLatitude(latitude)
-        .saveMe
+        .saveMe()
     }
   }
 
