@@ -207,12 +207,13 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
     creditorAccount: Option[BgTransactionAccountJson],
     debtorName: Option[String],
     debtorAccount: Option[BgTransactionAccountJson],
-    mandateId: String,
+    // Identifies a direct-debit mandate; OBP keeps none on a transaction, so it is left out
+    mandateId: Option[String],
     transactionAmount: AmountOfMoneyV13,
-    bookingDate: String,
-    valueDate: String,
+    bookingDate: Option[String],
+    valueDate: Option[String],
     remittanceInformationUnstructured: String,
-    bankTransactionCode: String,
+    bankTransactionCode: Option[String],
   )
   
   case class CardTransactionJsonV13(
@@ -668,7 +669,7 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
           creditorAccount = parties.creditorAccount,
           debtorName = parties.debtorName,
           debtorAccount = parties.debtorAccount,
-          mandateId =transaction.UUID,
+          mandateId = None,
           transactionAmount=AmountOfMoneyV13(
             transaction.currency.getOrElse(""),
             if(bgRemoveSignOfAmounts)
@@ -676,10 +677,11 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
             else
               transaction.amount.get.toString()
           ),
-          bookingDate = transaction.startDate.map(APIUtil.DateWithMsFormat.format(_)).getOrElse(""),
-          valueDate = transaction.finishDate.map(APIUtil.DateWithMsFormat.format(_)).getOrElse(""),
+          // ISO dates, as in the transaction list
+          bookingDate = transaction.startDate.map(BgSpecValidation.formatToISODate),
+          valueDate = transaction.finishDate.map(BgSpecValidation.formatToISODate),
           remittanceInformationUnstructured = transaction.description.getOrElse(""),
-          bankTransactionCode ="",
+          bankTransactionCode = None,
         )
       )
     )
