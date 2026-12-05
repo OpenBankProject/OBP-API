@@ -1041,6 +1041,14 @@
     },
     {
       "version": "v4_0_0",
+      "endpoint": "updateAtmNotes",
+      "field": "description",
+      "reason": "Added a note that the response returns the ATM's new notes under services, as v4.0.0 always has, and points to the v5.1.0 ATM endpoints for notes under notes",
+      "lift_digest": "002df093af312e0da0cb1cd8c114564c5e12208ca9de5cf9688d93bbe7115afd",
+      "http4s_digest": "bc9cbaf7416110a4a3650680d2d538994060645cca4d4c242abbb3d2944b402c"
+    },
+    {
+      "version": "v4_0_0",
       "endpoint": "updateAtmServices",
       "field": "errorResponseBodies",
       "reason": "Added UserHasMissingRoles: the endpoint now requires canUpdateAtm or canUpdateAtmAtAnyBank, so any logged-in user can no longer change any bank's ATM",
