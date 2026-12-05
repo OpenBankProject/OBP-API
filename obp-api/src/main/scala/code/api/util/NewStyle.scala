@@ -421,7 +421,14 @@ object NewStyle extends MdcLoggable{
       val requested = bankIdAccountIds.toSet
       Connector.connector.vend.getBankAccounts(bankIdAccountIds: List[BankIdAccountId], callContext: Option[CallContext]) map { i =>
         val accounts = unboxFullOrFail(i._1, callContext,s"$InvalidConnectorResponseForGetBankAccounts", 400 )
-        (accounts.filter(account => requested.contains(BankIdAccountId(account.bankId, account.accountId))), i._2)
+        val (kept, dropped) = accounts.partition(account => requested.contains(BankIdAccountId(account.bankId, account.accountId)))
+        // Ids are compared exactly. A connector that answers with an id it changed (case, padding) has the
+        // account dropped here, so name what was dropped: otherwise the account just goes missing from the list.
+        if (dropped.nonEmpty) {
+          logger.warn(s"getBankAccounts dropped accounts the connector returned but that were not requested: " +
+            dropped.map(account => s"${account.bankId.value}/${account.accountId.value}").mkString(", "))
+        }
+        (kept, i._2)
       }
     }
     
