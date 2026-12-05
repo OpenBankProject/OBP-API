@@ -3693,6 +3693,12 @@ object Http4s510 {
 
     // ─── Counterparty limits (4 simple) — getCounterpartyLimitStatus deferred (complex)
 
+    // only a VRP consent sets the limits of its own view; callers cannot change them
+    private def checkLimitIsNotOnVrpView(viewId: ViewId, cc: code.api.util.CallContext) =
+      Helper.booleanToFuture(
+        s"$NoViewPermission change the counterparty limits of a VRP view. Its consent sets them.",
+        403, Some(cc)) { !viewId.value.startsWith(VRP_VIEW_ID_PREFIX) }
+
     val createCounterpartyLimit: Http4sRoute = Http4sRoute {
       case req @ POST -> `prefixPath` / "banks" / bankIdStr / "accounts" / accountIdStr / "views" / viewIdStr / "counterparties" / counterpartyIdStr / "limits" =>
         EndpointHelpers.executeFutureCreated(req) {
@@ -3705,6 +3711,7 @@ object Http4s510 {
             _ <- Helper.booleanToFuture(s"$InvalidISOCurrencyCode Current input is: '${postLimit.currency}'", cc = Some(cc)) {
               isValidCurrencyISOCode(postLimit.currency)
             }
+            _ <- checkLimitIsNotOnVrpView(viewId, cc)
             (existingBox, _) <- Connector.connector.vend.getCounterpartyLimit(bankId.value, accountId.value, viewId.value, counterpartyId.value, Some(cc))
             _ <- Helper.booleanToFuture(
               s"$CounterpartyLimitAlreadyExists Current BANK_ID($bankId), ACCOUNT_ID($accountId), VIEW_ID($viewId),COUNTERPARTY_ID($counterpartyId)",
@@ -3745,7 +3752,7 @@ object Http4s510 {
       postCounterpartyLimitV510,
       counterpartyLimitV510,
       List($AuthenticatedUserIsRequired, $BankNotFound, $BankAccountNotFound, $UserNoPermissionAccessView,
-      $CounterpartyNotFoundByCounterpartyId, InvalidJsonFormat, UnknownError),
+      $CounterpartyNotFoundByCounterpartyId, InvalidJsonFormat, NoViewPermission, UnknownError),
       List(apiTagCounterpartyLimits),
       None,
       http4sPartialFunction = Some(createCounterpartyLimit)
@@ -3763,6 +3770,7 @@ object Http4s510 {
             _ <- Helper.booleanToFuture(s"$InvalidISOCurrencyCode Current input is: '${postLimit.currency}'", cc = Some(cc)) {
               isValidCurrencyISOCode(postLimit.currency)
             }
+            _ <- checkLimitIsNotOnVrpView(viewId, cc)
             (counterpartyLimit, _) <- NewStyle.function.createOrUpdateCounterpartyLimit(
               bankId.value, accountId.value, viewId.value, counterpartyId.value,
               postLimit.currency,
@@ -3787,7 +3795,7 @@ object Http4s510 {
       postCounterpartyLimitV510,
       counterpartyLimitV510,
       List($AuthenticatedUserIsRequired, $BankNotFound, $BankAccountNotFound, $UserNoPermissionAccessView,
-      $CounterpartyNotFoundByCounterpartyId, InvalidJsonFormat, UnknownError),
+      $CounterpartyNotFoundByCounterpartyId, InvalidJsonFormat, NoViewPermission, UnknownError),
       List(apiTagCounterpartyLimits),
       None,
       http4sPartialFunction = Some(updateCounterpartyLimit)
@@ -3900,6 +3908,7 @@ object Http4s510 {
         EndpointHelpers.withUserDelete(req) { (_, cc) =>
           val bankId = BankId(bankIdStr); val accountId = AccountId(accountIdStr); val viewId = ViewId(viewIdStr); val counterpartyId = CounterpartyId(counterpartyIdStr)
           for {
+            _ <- checkLimitIsNotOnVrpView(viewId, cc)
             (counterpartyLimit, _) <- NewStyle.function.deleteCounterpartyLimit(bankId.value, accountId.value, viewId.value, counterpartyId.value, Some(cc))
           } yield counterpartyLimit
         }
@@ -3914,7 +3923,7 @@ object Http4s510 {
       EmptyBody,
       EmptyBody,
       List($AuthenticatedUserIsRequired, $BankNotFound, $BankAccountNotFound, $UserNoPermissionAccessView,
-      $CounterpartyNotFoundByCounterpartyId, InvalidJsonFormat, UnknownError),
+      $CounterpartyNotFoundByCounterpartyId, InvalidJsonFormat, NoViewPermission, UnknownError),
       List(apiTagCounterpartyLimits),
       None,
       http4sPartialFunction = Some(deleteCounterpartyLimit)

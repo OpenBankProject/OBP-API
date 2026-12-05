@@ -3200,6 +3200,30 @@
       "http4s_digest": "38045ef5ca2345b8f5c3a9f23cf95b8c407e1aacfa5f6de4a506f38c3274fda1"
     },
     {
+      "version": "v5_1_0",
+      "endpoint": "createCounterpartyLimit",
+      "field": "errorResponseBodies",
+      "reason": "Added NoViewPermission: a VRP view's limits are set by its consent, so the endpoint refuses to change them with 403.",
+      "lift_digest": "c932fd913ffaf11483b1866ab82254c5a724efd94c3c612d9fa18a4f6afec0a4",
+      "http4s_digest": "899ebe104a69ad8d1db0ada8d26e0b37714bf5ca02ac072d72353550be11aede"
+    },
+    {
+      "version": "v5_1_0",
+      "endpoint": "updateCounterpartyLimit",
+      "field": "errorResponseBodies",
+      "reason": "Added NoViewPermission: a VRP view's limits are set by its consent, so the endpoint refuses to change them with 403.",
+      "lift_digest": "c932fd913ffaf11483b1866ab82254c5a724efd94c3c612d9fa18a4f6afec0a4",
+      "http4s_digest": "899ebe104a69ad8d1db0ada8d26e0b37714bf5ca02ac072d72353550be11aede"
+    },
+    {
+      "version": "v5_1_0",
+      "endpoint": "deleteCounterpartyLimit",
+      "field": "errorResponseBodies",
+      "reason": "Added NoViewPermission: a VRP view's limits are set by its consent, so the endpoint refuses to delete them with 403.",
+      "lift_digest": "c932fd913ffaf11483b1866ab82254c5a724efd94c3c612d9fa18a4f6afec0a4",
+      "http4s_digest": "899ebe104a69ad8d1db0ada8d26e0b37714bf5ca02ac072d72353550be11aede"
+    },
+    {
       "version": "v4_0_0",
       "endpoint": "callsLimit",
       "field": "description",
