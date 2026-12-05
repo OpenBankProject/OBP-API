@@ -59,14 +59,14 @@ databaseChangeLog:
               - column: {name: checkercomment, type: "${text.type}"}
 
   - changeSet:
-      id: create-indexes-groupmembershiprequest
+      id: create-index-groupmembershiprequest_groupmembershiprequestid
       author: obp
       preConditions:
         - onFail: MARK_RAN
         - not:
             - indexExists:
                 indexName: groupmembershiprequest_groupmembershiprequestid
-      comment: The indexes upstream's Schemifier built for the entity's dbIndexes. The unique one keeps a request id to one request.
+      comment: The unique index that keeps a request id to one request. Each index has its own changeset, so one that already exists does not stop the others being built.
       changes:
         - createIndex:
             tableName: groupmembershiprequest
@@ -74,17 +74,50 @@ databaseChangeLog:
             unique: true
             columns:
               - column: {name: groupmembershiprequestid}
+
+  - changeSet:
+      id: create-index-groupmembershiprequest_groupid_userid
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - indexExists:
+                indexName: groupmembershiprequest_groupid_userid
+      comment: Finds a user's requests to one Group. Each index has its own changeset, so one that already exists does not stop the others being built.
+      changes:
         - createIndex:
             tableName: groupmembershiprequest
             indexName: groupmembershiprequest_groupid_userid
             columns:
               - column: {name: groupid}
               - column: {name: userid}
+
+  - changeSet:
+      id: create-index-groupmembershiprequest_userid
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - indexExists:
+                indexName: groupmembershiprequest_userid
+      comment: Finds all requests of one user. Each index has its own changeset, so one that already exists does not stop the others being built.
+      changes:
         - createIndex:
             tableName: groupmembershiprequest
             indexName: groupmembershiprequest_userid
             columns:
               - column: {name: userid}
+
+  - changeSet:
+      id: create-index-groupmembershiprequest_status
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - indexExists:
+                indexName: groupmembershiprequest_status
+      comment: Finds the requests waiting for an answer. Each index has its own changeset, so one that already exists does not stop the others being built.
+      changes:
         - createIndex:
             tableName: groupmembershiprequest
             indexName: groupmembershiprequest_status
