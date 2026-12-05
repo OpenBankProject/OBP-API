@@ -45,8 +45,10 @@ import code.model.UserX
 import code.model.dataAccess.{BankAccountRouting, ResourceUser}
 import code.setup.{APIResponse, DefaultUsers}
 import code.token.Tokens
+import code.views.Views
 import com.github.dwickern.macros.NameOf.nameOf
-import com.openbankproject.commons.model.ErrorMessage
+import com.openbankproject.commons.model.{AccountId, AccountRouting, BankAccount, BankIdAccountId, ErrorMessage}
+import code.accountholders.AccountHolders
 import com.openbankproject.commons.model.enums.AccountRoutingScheme
 import org.json4s.native.Serialization.write
 import net.liftweb.mapper.By
@@ -61,6 +63,13 @@ import scala.concurrent.Await
 import scala.concurrent.duration._
 
 class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
+
+  // OBP implements the Redirect and Decoupled approaches, answered with scaAuthenticationData. The
+  // Embedded approach's steps are refused rather than answered with an example of a successful step.
+  private def expectEmbeddedRefused(response: APIResponse): Unit = {
+    response.code should equal(400)
+    response.body.toString should include("OBP-35068")
+  }
 
   object getAccountList extends Tag(nameOf(Http4sBGv13AIS.getAccountList))
 
@@ -83,6 +92,104 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
   object getConsentInformation extends Tag(nameOf(Http4sBGv13AIS.getConsentInformation))
 
   object getConsentStatus extends Tag(nameOf(Http4sBGv13AIS.getConsentStatus))
+
+  /** Calls `method` on `target`, rethrowing what the method itself threw rather than the reflection wrapper. */
+  private def invokeOn(target: AnyRef, method: java.lang.reflect.Method, args: Array[AnyRef]): AnyRef =
+    try method.invoke(target, Option(args).getOrElse(Array.empty[AnyRef]): _*)
+    catch { case e: java.lang.reflect.InvocationTargetException => throw e.getCause }
+
+  /** `bankAccount` as it is, unless it is `account`: then it also carries `routing`. */
+  private def withRouting(bankAccount: BankAccount, account: BankIdAccountId, routing: AccountRouting): BankAccount = {
+    val isTheAccount = bankAccount.bankId == account.bankId && bankAccount.accountId == account.accountId
+    if (!isTheAccount) bankAccount
+    else java.lang.reflect.Proxy.newProxyInstance(classOf[BankAccount].getClassLoader, Array(classOf[BankAccount]),
+      new java.lang.reflect.InvocationHandler {
+        override def invoke(proxy: AnyRef, method: java.lang.reflect.Method, args: Array[AnyRef]): AnyRef =
+          if (method.getName == "accountRoutings") routing :: bankAccount.accountRoutings.filterNot(_.scheme == routing.scheme)
+          else invokeOn(bankAccount, method, args)
+      }).asInstanceOf[BankAccount]
+  }
+
+  /** The body that starts a consent authorisation, and the DUMMY SCA method's answer to it. */
+  private val StartAuthorisationBody = """{"scaAuthenticationData":""}"""
+  private val ScaAnswerBody = """{"scaAuthenticationData":"123"}"""
+
+  /**
+   * Gives resourceUser1 a new account whose only routing is `routing`, as the connector returns it (the local
+   * routing table has none), has the PSU authorise an availableAccounts consent, and returns the account and
+   * the consent's views as (bank_id, account_id, view_id).
+   */
+  private def authoriseAvailableAccountsConsentWithConnectorRouting(consentBody: PostConsentJson, routing: AccountRouting): (AccountId, List[(String, String, String)]) = {
+    val accountId = AccountId("connector-iban-" + randomString(8))
+    createAccountRelevantResource(Some(resourceUser1), testBankId1, accountId, "EUR")
+    BankAccountRouting.findAll(By(BankAccountRouting.BankId, testBankId1.value), By(BankAccountRouting.AccountId, accountId.value))
+      .foreach(_.delete_!)
+    try withConnectorRoutings(BankIdAccountId(testBankId1, accountId), routing) {
+      val responsePost = makePostRequest((V1_3_BG / "consents").POST <@ (user1), write(consentBody))
+      responsePost.code should equal(201)
+      val consentId = responsePost.body.extract[PostConsentResponseJson].consentId
+      val responseStart = makePostRequest((V1_3_BG / "consents" / consentId / "authorisations").POST <@ (user1), StartAuthorisationBody)
+      responseStart.code should be (201)
+      val authorisationId = responseStart.body.extract[StartConsentAuthorisationJson].authorisationId
+      makePutRequest((V1_3_BG / "consents" / consentId / "authorisations" / authorisationId).PUT <@ (user1),
+        ScaAnswerBody).code should be (200)
+      (accountId, consentViewsOf(consentId).map(v => (v.bank_id, v.account_id, v.view_id)))
+    } finally {
+      AccountHolders.accountHolders.vend.deleteAccountHolder(resourceUser1, BankIdAccountId(testBankId1, accountId))
+    }
+  }
+
+  private type ConnectorAnswer[T] = scala.concurrent.Future[(net.liftweb.common.Box[T], Option[code.api.util.CallContext])]
+
+  /**
+   * Runs `body` with a connector that answers getBankAccounts and checkBankAccountExists as the one in use
+   * does, except that `account` carries `routing` among its routings. That is a deployment whose core
+   * banking system keeps the account's IBAN: the local routing table never sees it.
+   */
+  private def withConnectorRoutings[A](account: BankIdAccountId, routing: AccountRouting)(body: => A): A = {
+    import scala.concurrent.ExecutionContext.Implicits.global
+    val original = code.bankconnectors.Connector.connector.vend
+    val addRouting: BankAccount => BankAccount = withRouting(_, account, routing)
+    val handler = new java.lang.reflect.InvocationHandler {
+      override def invoke(proxy: AnyRef, method: java.lang.reflect.Method, args: Array[AnyRef]): AnyRef = {
+        val result = invokeOn(original, method, args)
+        method.getName match {
+          case "getBankAccounts" =>
+            result.asInstanceOf[ConnectorAnswer[List[BankAccount]]].map { case (accounts, cc) => (accounts.map(_.map(addRouting)), cc) }
+          case "checkBankAccountExists" =>
+            result.asInstanceOf[ConnectorAnswer[BankAccount]].map { case (found, cc) => (found.map(addRouting), cc) }
+          case _ => result
+        }
+      }
+    }
+    val replacement = java.lang.reflect.Proxy
+      .newProxyInstance(classOf[code.bankconnectors.Connector].getClassLoader, Array(classOf[code.bankconnectors.Connector]), handler)
+      .asInstanceOf[code.bankconnectors.Connector]
+    code.bankconnectors.Connector.connector.default.set(replacement)
+    try body finally code.bankconnectors.Connector.connector.default.set(original)
+  }
+
+  /**
+   * Runs `body` with a connector whose getBankAccounts also returns `extra`, whatever it was asked for: a core
+   * banking system that answers with every account of the customer rather than the ones requested.
+   */
+  private def withConnectorAlsoReturning[A](extra: BankAccount)(body: => A): A = {
+    import scala.concurrent.ExecutionContext.Implicits.global
+    val original = code.bankconnectors.Connector.connector.vend
+    val handler = new java.lang.reflect.InvocationHandler {
+      override def invoke(proxy: AnyRef, method: java.lang.reflect.Method, args: Array[AnyRef]): AnyRef = {
+        val result = invokeOn(original, method, args)
+        if (method.getName == "getBankAccounts")
+          result.asInstanceOf[ConnectorAnswer[List[BankAccount]]].map { case (accounts, cc) => (accounts.map(_ :+ extra), cc) }
+        else result
+      }
+    }
+    val replacement = java.lang.reflect.Proxy
+      .newProxyInstance(classOf[code.bankconnectors.Connector].getClassLoader, Array(classOf[code.bankconnectors.Connector]), handler)
+      .asInstanceOf[code.bankconnectors.Connector]
+    code.bankconnectors.Connector.connector.default.set(replacement)
+    try body finally code.bankconnectors.Connector.connector.default.set(original)
+  }
 
   // body-dispatch variants — use string literals since handlers are unified in http4s
   object startConsentAuthorisationTransactionAuthorisation extends Tag("startConsentAuthorisationTransactionAuthorisation")
@@ -108,25 +215,71 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       response.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(AuthenticatedUserIsRequired)
     }
 
-    scenario("Authentication User, test failed", BerlinGroupV1_3, getAccountList) {
+    scenario("A user who reaches no account through Berlin Group gets an empty list", BerlinGroupV1_3, getAccountList) {
       val requestGet = (V1_3_BG / "accounts").GET <@ (user1)
       val response = makeGetRequest(requestGet)
 
-      Then("We should get a 403 ")
-      response.code should equal(403)
-      response.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(NoViewReadAccountsBerlinGroup)
+      Then("We should get a 200 with an empty array (IG 1.3.12, 6.5.1: no accessible account is a positive response)")
+      response.code should equal(200)
+      (response.body \ "accounts") should equal(JArray(Nil))
+    }
+
+    scenario("The list holds only the accounts the user may read, even when the connector answers with more", BerlinGroupV1_3, getAccountList) {
+      val readable = AccountId("bg-readable-" + randomString(8))
+      val unreadable = AccountId("bg-unreadable-" + randomString(8))
+      createAccountRelevantResource(None, testBankId1, readable, "EUR")
+      val unreadableAccount = createAccountRelevantResource(None, testBankId1, unreadable, "EUR")
+      val readAccounts = Views.views.vend.getOrCreateSystemView(SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID)
+        .openOrThrowException("the ReadAccountsBerlinGroup system view")
+      Views.views.vend.grantAccessToSystemView(testBankId1, readable, readAccounts, resourceUser1)
+      try withConnectorAlsoReturning(unreadableAccount) {
+        val response = makeGetRequest((V1_3_BG / "accounts").GET <@ (user1))
+
+        Then("We should get a 200 listing the readable account and not the one only the connector added")
+        response.code should equal(200)
+        val listed = (response.body \ "accounts").children.map(account => (account \ "resourceId").extract[String])
+        listed should equal(List(readable.value))
+      } finally {
+        Views.views.vend.revokeAccessToSystemView(testBankId1, readable, readAccounts, resourceUser1)
+      }
+    }
+
+    scenario("An account without an IBAN is listed and shown without an iban field", BerlinGroupV1_3, getAccountList, getAccountDetails) {
+      val accountId = AccountId("bg-no-iban-" + randomString(8))
+      createAccountRelevantResource(None, testBankId1, accountId, "EUR")
+      BankAccountRouting.findAll(By(BankAccountRouting.BankId, testBankId1.value), By(BankAccountRouting.AccountId, accountId.value))
+        .foreach(_.delete_!)
+      val readAccounts = Views.views.vend.getOrCreateSystemView(SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID)
+        .openOrThrowException("the ReadAccountsBerlinGroup system view")
+      Views.views.vend.grantAccessToSystemView(testBankId1, accountId, readAccounts, resourceUser1)
+      try {
+        val list = makeGetRequest((V1_3_BG / "accounts").GET <@ (user1))
+        Then("The list carries the account with no iban field rather than an empty one (an empty string is not an IBAN)")
+        list.code should equal(200)
+        val listed = (list.body \ "accounts").children.filter(account => (account \ "resourceId") == JString(accountId.value))
+        listed.size should equal(1)
+        (listed.head \ "iban") should equal(JNothing)
+
+        val details = makeGetRequest((V1_3_BG / "accounts" / accountId.value).GET <@ (user1))
+        Then("The account details carry no iban field either")
+        details.code should equal(200)
+        (details.body \ "account" \ "resourceId") should equal(JString(accountId.value))
+        (details.body \ "account" \ "iban") should equal(JNothing)
+      } finally {
+        Views.views.vend.revokeAccessToSystemView(testBankId1, accountId, readAccounts, resourceUser1)
+      }
     }
   }
 
   feature(s"BG v1.3 - $getCardAccounts") {
     // user1 holds the owner view on the test accounts but not ReadAccountsBerlinGroup, so no card account is listed
-    scenario("Authentication User with only non Berlin Group views, test failed", BerlinGroupV1_3, getCardAccounts) {
+    scenario("Authentication User with only non Berlin Group views gets an empty list", BerlinGroupV1_3, getCardAccounts) {
       val requestGet = (V1_3_BG / "card-accounts").GET <@ (user1)
       val response = makeGetRequest(requestGet)
 
-      Then("We should get a 403 ")
-      response.code should equal(403)
-      response.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(NoViewReadAccountsBerlinGroup)
+      Then("We should get a 200 with an empty array (IG 1.3.12: no accessible card account is a positive response)")
+      response.code should equal(200)
+      (response.body \ "cardAccounts") should equal(JArray(Nil))
     }
   }
 
@@ -444,7 +597,12 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       val requestGet2 = (V1_3_BG / "accounts" / testAccountId.value / "transactions" / transactionId).GET <@ (user1)
       val response2: APIResponse = makeGetRequest(requestGet2)
       response2.code should equal(200)
-      response2.body.extract[SingleTransactionJsonV13].value.transactionsDetails.transactionId should be (transactionId)
+      // NextGenPSD2 IG 1.3.12, 6.5.5: the body is {"transactionsDetails": {...}}, with nothing around it
+      response2.body match {
+        case JObject(fields) => fields.map(_._1) should equal(List("transactionsDetails"))
+        case other => fail(s"the transaction details are $other")
+      }
+      (response2.body \ "transactionsDetails" \ "transactionId") should equal(JString(transactionId))
     }
 
     // With PSD2 certificates required, a caller sending no TPP certificate is refused before the account is read
@@ -543,6 +701,8 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       response.code should equal(201)
       val jsonResponse = response.body.extract[PostConsentResponseJson]
       jsonResponse.consentId should not be (empty)
+      And("The Location header names the created consent")
+      response.headers.map(_.get("Location")) should equal(Some(s"/berlin-group/v1.3/consents/${jsonResponse.consentId}"))
       jsonResponse.consentStatus should be (ConsentStatus.received.toString)
     }
 
@@ -560,14 +720,14 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
 
       When("The PSU answers the SCA challenge")
       val requestStartAuthorisation = (V1_3_BG / "consents" / consentId / "authorisations").POST <@ (user1)
-      val responseStartAuthorisation = makePostRequest(requestStartAuthorisation, """{"scaAuthenticationData":""}""")
+      val responseStartAuthorisation = makePostRequest(requestStartAuthorisation, StartAuthorisationBody)
       responseStartAuthorisation.code should be (201)
       val authorisationId = responseStartAuthorisation.body.extract[StartConsentAuthorisationJson].authorisationId
 
       val requestUpdatePsuData = (V1_3_BG / "consents" / consentId / "authorisations" / authorisationId).PUT <@ (user1)
-      val responseUpdatePsuData = makePutRequest(requestUpdatePsuData, """{"scaAuthenticationData":"123"}""")
+      val responseUpdatePsuData = makePutRequest(requestUpdatePsuData, ScaAnswerBody)
       responseUpdatePsuData.code should be (200)
-      responseUpdatePsuData.body.extract[ScaStatusResponse].scaStatus should be ("valid")
+      responseUpdatePsuData.body.extract[ScaStatusResponse].scaStatus should be ("finalised")
 
       Then("The consent covers every IBAN-addressable account the authorising PSU holds, and only for reading the account list")
       val grantedViews = consentViewsOf(consentId)
@@ -577,6 +737,26 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
 
       And("The account list it serves is not empty — before the views were materialised here, an authorised availableAccounts consent answered with nothing")
       ibanAddressableAccountsHeldBy(resourceUser1) should not be (empty)
+    }
+
+    scenario("An availableAccounts consent gains an account whose IBAN only the connector knows", BerlinGroupV1_3, updateConsentsPsuDataTransactionAuthorisation) {
+      setPropsValues("suggested_default_sca_method" -> "DUMMY")
+      Given("An account the PSU holds whose IBAN is kept by the core banking system, not in the local routing table")
+      When("The PSU authorises an availableAccounts consent")
+      val (accountId, views) = authoriseAvailableAccountsConsentWithConnectorRouting(postJsonBody,
+        AccountRouting(AccountRoutingScheme.IBAN.toString, "DE89370400440532013000"))
+      Then("The consent covers that account too, because its IBAN is read from the account the connector returns")
+      views should contain((testBankId1.value, accountId.value, SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID))
+    }
+
+    scenario("An availableAccounts consent does not gain an account whose IBAN routing has an empty address", BerlinGroupV1_3, updateConsentsPsuDataTransactionAuthorisation) {
+      setPropsValues("suggested_default_sca_method" -> "DUMMY")
+      Given("An account the PSU holds for which the connector returns an IBAN routing without an address")
+      When("The PSU authorises an availableAccounts consent")
+      val (accountId, views) = authoriseAvailableAccountsConsentWithConnectorRouting(postJsonBody,
+        AccountRouting(AccountRoutingScheme.IBAN.toString, " "))
+      Then("That account is not bound: it has no IBAN Berlin Group could address it by")
+      views.map(v => (v._1, v._2)) should not contain((testBankId1.value, accountId.value))
     }
 
     scenario("Authorising a consent that names one IBAN does not widen it to the PSU's other accounts", BerlinGroupV1_3, updateConsentsPsuDataTransactionAuthorisation) {
@@ -593,18 +773,168 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
 
       When("The PSU authorises it")
       val requestStartAuthorisation = (V1_3_BG / "consents" / consentId / "authorisations").POST <@ (user1)
-      val responseStartAuthorisation = makePostRequest(requestStartAuthorisation, """{"scaAuthenticationData":""}""")
+      val responseStartAuthorisation = makePostRequest(requestStartAuthorisation, StartAuthorisationBody)
       responseStartAuthorisation.code should be (201)
       val authorisationId = responseStartAuthorisation.body.extract[StartConsentAuthorisationJson].authorisationId
 
       val requestUpdatePsuData = (V1_3_BG / "consents" / consentId / "authorisations" / authorisationId).PUT <@ (user1)
-      val responseUpdatePsuData = makePutRequest(requestUpdatePsuData, """{"scaAuthenticationData":"123"}""")
+      val responseUpdatePsuData = makePutRequest(requestUpdatePsuData, ScaAnswerBody)
       responseUpdatePsuData.code should be (200)
 
       Then("Its accounts are exactly the ones it named. This is the availableAccounts test's mirror image: " +
         "the predicate that decides whether to resolve the PSU's holdings must read the value of " +
         "availableAccounts, not merely whether an access object is present — every consent carries one")
       consentViewsOf(consentId) should be (viewsAtCreation)
+    }
+  }
+
+  feature("BG v1.3 - the counterparty of a transaction") {
+
+    val payerWithoutIban = "Payer Without Iban"
+    val payeeWithIban = "Payee With Iban"
+
+    /** A booked transaction on testAccountId1 whose counterparty is `holder`, with `iban` as its IBAN routing if non-empty. */
+    def bookedTransaction(amount: Long, holder: String, iban: String): String = {
+      val now = new Date()
+      code.transaction.MappedTransaction.create
+        .bank(APIUtil.defaultBankId)
+        .account(testAccountId1.value)
+        .transactionType("SEPA")
+        .tStartDate(now)
+        .tFinishDate(now)
+        .currency("EUR")
+        .amount(amount)
+        .newAccountBalance(0L)
+        .description("counterparty test")
+        .counterpartyAccountHolder(holder)
+        .counterpartyIban(iban)
+        .CPOtherAccountRoutingScheme(if (iban.isEmpty) "ACCOUNT_NUMBER" else "IBAN")
+        .CPOtherAccountRoutingAddress(if (iban.isEmpty) "4711" else iban)
+        .status("COMPLETED")
+        .saveMe
+        .transactionId.get
+    }
+
+    scenario("The payer of an incoming transaction and the payee of an outgoing one are the counterparty, and an absent IBAN is left out", BerlinGroupV1_3, getTransactionList) {
+      Views.views.vend.systemView(com.openbankproject.commons.model.ViewId(SYSTEM_READ_TRANSACTIONS_BERLIN_GROUP_VIEW_ID))
+        .flatMap(view => Views.views.vend.grantAccessToSystemView(com.openbankproject.commons.model.BankId(APIUtil.defaultBankId), testAccountId1, view, resourceUser1))
+        .openOrThrowException("could not grant the transactions view")
+      val incoming = bookedTransaction(1500L, payerWithoutIban, "")
+      val outgoing = bookedTransaction(-2500L, payeeWithIban, "DE89370400440532013000")
+
+      val response = makeGetRequest((V1_3_BG / "accounts" / testAccountId1.value / "transactions").GET <@ (user1) <<? List(("bookingStatus", "booked")))
+      response.code should equal(200)
+      val booked = (response.body \ "transactions" \ "booked").children
+      def transaction(id: String): JValue = booked.find(t => (t \ "transactionId") == JString(id))
+        .getOrElse(fail(s"transaction $id is not listed"))
+
+      Then("The incoming transaction names its payer and has no debtor account, as the payer has no IBAN")
+      (transaction(incoming) \ "debtorName") should equal(JString(payerWithoutIban))
+      (transaction(incoming) \ "debtorAccount") should equal(JNothing)
+
+      And("The outgoing transaction names its payee and the payee's IBAN")
+      (transaction(outgoing) \ "creditorName") should equal(JString(payeeWithIban))
+      (transaction(outgoing) \ "creditorAccount" \ "iban") should equal(JString("DE89370400440532013000"))
+
+      And("No listed transaction carries an empty IBAN")
+      booked.flatMap(t => List(t \ "debtorAccount" \ "iban", t \ "creditorAccount" \ "iban")) should not contain (JString(""))
+    }
+
+    def grantTransactionsView(): Unit =
+      Views.views.vend.systemView(com.openbankproject.commons.model.ViewId(SYSTEM_READ_TRANSACTIONS_BERLIN_GROUP_VIEW_ID))
+        .flatMap(view => Views.views.vend.grantAccessToSystemView(com.openbankproject.commons.model.BankId(APIUtil.defaultBankId), testAccountId1, view, resourceUser1))
+        .openOrThrowException("could not grant the transactions view")
+
+    /** The details of one transaction of testAccountId1, as GET /accounts/ACCOUNT_ID/transactions/TRANSACTIONID answers them. */
+    def transactionDetails(transactionId: String): JValue = {
+      val response = makeGetRequest((V1_3_BG / "accounts" / testAccountId1.value / "transactions" / transactionId).GET <@ (user1))
+      response.code should equal(200)
+      response.body \ "transactionsDetails"
+    }
+
+    scenario("The details of a transaction name the counterparty as the payer of an incoming one and the payee of an outgoing one", BerlinGroupV1_3, getTransactionDetails) {
+      grantTransactionsView()
+      val incoming = transactionDetails(bookedTransaction(1500L, payerWithoutIban, ""))
+      val outgoing = transactionDetails(bookedTransaction(-2500L, payeeWithIban, "DE89370400440532013000"))
+
+      Then("The incoming transaction names its payer, has no debtor account as the payer has no IBAN, and no creditor")
+      (incoming \ "debtorName") should equal(JString(payerWithoutIban))
+      (incoming \ "debtorAccount") should equal(JNothing)
+      (incoming \ "creditorName") should equal(JNothing)
+      (incoming \ "creditorAccount") should equal(JNothing)
+
+      And("The outgoing transaction names its payee and the payee's IBAN, and no debtor")
+      (outgoing \ "creditorName") should equal(JString(payeeWithIban))
+      (outgoing \ "creditorAccount" \ "iban") should equal(JString("DE89370400440532013000"))
+      (outgoing \ "debtorName") should equal(JNothing)
+      (outgoing \ "debtorAccount") should equal(JNothing)
+    }
+
+    scenario("The details of a transaction carry no invented mandate id, no empty bank transaction code, and ISO dates", BerlinGroupV1_3, getTransactionDetails) {
+      grantTransactionsView()
+      val details = transactionDetails(bookedTransaction(1500L, "Some Payer", "DE89370400440532013000"))
+
+      Then("mandateId, which names a direct-debit mandate, is not filled with the transaction's own id")
+      (details \ "mandateId") should equal(JNothing)
+      And("bankTransactionCode is left out rather than given as an empty string")
+      (details \ "bankTransactionCode") should equal(JNothing)
+      And("bookingDate and valueDate are ISO dates, as in the transaction list")
+      (details \ "bookingDate") match {
+        case JString(date) => date should fullyMatch regex """\d{4}-\d{2}-\d{2}"""
+        case other => fail(s"bookingDate is $other")
+      }
+      (details \ "valueDate") match {
+        case JString(date) => date should fullyMatch regex """\d{4}-\d{2}-\d{2}"""
+        case other => fail(s"valueDate is $other")
+      }
+    }
+  }
+
+  feature(s"BG v1.3 - $createConsent - postJsonBodyAllPsd2") {
+    lazy val allPsd2Body = PostConsentJson(
+      access = ConsentAccessJson(accounts = None, balances = None, transactions = None,
+        availableAccounts = None, allPsd2 = Some("allAccounts")),
+      recurringIndicator = true,
+      validUntil = getNextMonthDate(),
+      frequencyPerDay = 4,
+      combinedServiceIndicator = Some(false)
+    )
+
+    scenario("An allPsd2 value other than allAccounts is refused", BerlinGroupV1_3, createConsent) {
+      val response = makePostRequest((V1_3_BG / "consents").POST <@ (user1),
+        write(allPsd2Body.copy(access = allPsd2Body.access.copy(allPsd2 = Some("wrong")))))
+
+      Then("We should get a 400")
+      response.code should equal(400)
+      response.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(BerlinGroupConsentAccessAllPsd2)
+      response.body.extract[ErrorMessagesBG].tppMessages.head.code should equal("FORMAT_ERROR")
+    }
+
+    scenario("An allPsd2 consent gains the PSU's own accounts with accounts, balances and transactions when it is authorised", BerlinGroupV1_3, updateConsentsPsuDataTransactionAuthorisation) {
+      setPropsValues("suggested_default_sca_method" -> "DUMMY")
+
+      Given("An allPsd2 consent, which names no IBAN")
+      val responsePost = makePostRequest((V1_3_BG / "consents").POST <@ (user1), write(allPsd2Body))
+      responsePost.code should equal(201)
+      val consentId = responsePost.body.extract[PostConsentResponseJson].consentId
+
+      When("The PSU answers the SCA challenge")
+      val started = makePostRequest((V1_3_BG / "consents" / consentId / "authorisations").POST <@ (user1), StartAuthorisationBody)
+      started.code should be (201)
+      val authorisationId = started.body.extract[StartConsentAuthorisationJson].authorisationId
+      val answered = makePutRequest((V1_3_BG / "consents" / consentId / "authorisations" / authorisationId).PUT <@ (user1), ScaAnswerBody)
+      answered.code should be (200)
+      answered.body.extract[ScaStatusResponse].scaStatus should be ("finalised")
+
+      Then("Every IBAN-addressable account the PSU holds is bound for all PSD2 account information services")
+      val held = ibanAddressableAccountsHeldBy(resourceUser1)
+      held should not be (empty)
+      val expected = for {
+        (bankId, accountId) <- held
+        viewId <- Set(SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID, SYSTEM_READ_BALANCES_BERLIN_GROUP_VIEW_ID,
+          SYSTEM_READ_TRANSACTIONS_BERLIN_GROUP_VIEW_ID)
+      } yield (bankId, accountId, viewId)
+      consentViewsOf(consentId).map(v => (v.bank_id, v.account_id, v.view_id)).toSet should be (expected)
     }
   }
 
@@ -640,6 +970,8 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       response.code should equal(201)
       val jsonResponse = response.body.extract[PostConsentResponseJson]
       jsonResponse.consentId should not be (empty)
+      And("The Location header names the created consent")
+      response.headers.map(_.get("Location")) should equal(Some(s"/berlin-group/v1.3/consents/${jsonResponse.consentId}"))
       jsonResponse.consentStatus should be (ConsentStatus.received.toString)
     }
   }
@@ -782,25 +1114,25 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
         // a challenge the user can be sent: with the default SMS and no linked customer there is no one to send it to
         setPropsValues("suggested_default_sca_method" -> "DUMMY")
         val requestStartConsentAuthorisation = (V1_3_BG / "consents"/consentId /"authorisations" ).POST <@ (user1)
-        val responseStartConsentAuthorisation = makePostRequest(requestStartConsentAuthorisation, """{"scaAuthenticationData":""}""")
+        val responseStartConsentAuthorisation = makePostRequest(requestStartConsentAuthorisation, StartAuthorisationBody)
         responseStartConsentAuthorisation.code should be (201)
         responseStartConsentAuthorisation.body.extract[StartConsentAuthorisationJson].scaStatus should be (ConsentStatus.received.toString)
       }
     }
   
     feature(s"BG v1.3 - ${startConsentAuthorisationUpdatePsuAuthentication.name} ") {
-      scenario("Authentication User, only mocked data, so only test successful case", BerlinGroupV1_3, startConsentAuthorisationUpdatePsuAuthentication) {
+      scenario("updatePsuAuthentication is refused: the Embedded approach is not implemented", BerlinGroupV1_3, startConsentAuthorisationUpdatePsuAuthentication) {
         val requestStartConsentAuthorisation = (V1_3_BG / "consents"/"consentId" /"authorisations" ).POST <@ (user1)
         val responseStartConsentAuthorisation = makePostRequest(requestStartConsentAuthorisation, """{ "psuData": { "password": "start12"}}""")
-        responseStartConsentAuthorisation.code should be (201)
+        expectEmbeddedRefused(responseStartConsentAuthorisation)
       }
     }
   
     feature(s"BG v1.3 - ${startConsentAuthorisationSelectPsuAuthenticationMethod.name} ") {
-      scenario("Authentication User, only mocked data, so only test successful case", BerlinGroupV1_3, startConsentAuthorisationSelectPsuAuthenticationMethod) {
+      scenario("selectPsuAuthenticationMethod is refused: the Embedded approach is not implemented", BerlinGroupV1_3, startConsentAuthorisationSelectPsuAuthenticationMethod) {
         val requestStartConsentAuthorisation = (V1_3_BG / "consents"/"consentId" /"authorisations" ).POST <@ (user1)
         val responseStartConsentAuthorisation = makePostRequest(requestStartConsentAuthorisation, """{"authenticationMethodId":"authenticationMethodId"}""")
-        responseStartConsentAuthorisation.code should be (201)
+        expectEmbeddedRefused(responseStartConsentAuthorisation)
       }
     }
 
@@ -842,7 +1174,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
         // a challenge the user can be sent: with the default SMS and no linked customer there is no one to send it to
         setPropsValues("suggested_default_sca_method" -> "DUMMY")
         val requestStartConsentAuthorisation = (V1_3_BG / "consents"/consentId /"authorisations" ).POST <@ (user1)
-        val responseStartConsentAuthorisation = makePostRequest(requestStartConsentAuthorisation, """{"scaAuthenticationData":""}""")
+        val responseStartConsentAuthorisation = makePostRequest(requestStartConsentAuthorisation, StartAuthorisationBody)
         responseStartConsentAuthorisation.code should be (201)
         responseStartConsentAuthorisation.body.extract[StartConsentAuthorisationJson].scaStatus should be (ConsentStatus.received.toString)
 
@@ -864,25 +1196,25 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
     feature(s"BG v1.3 - updateConsentsPsuData") {
       scenario("Authentication User, only mocked data, just test succeed", BerlinGroupV1_3, updateConsentsPsuDataTransactionAuthorisation) {
         val requestStartConsentAuthorisation = (V1_3_BG / "consents"/"consentId" /"authorisations"/ "AUTHORISATIONID" ).PUT <@ (user1)
-        val responseStartConsentAuthorisation = makePutRequest(requestStartConsentAuthorisation, """{"scaAuthenticationData":""}""")
+        val responseStartConsentAuthorisation = makePutRequest(requestStartConsentAuthorisation, StartAuthorisationBody)
         responseStartConsentAuthorisation.code should be (403)
       }
       
       
-      scenario("Authentication User, only mocked data, just test succeed -updateConsentsPsuDataUpdatePsuAuthentication", BerlinGroupV1_3, updateConsentsPsuDataUpdatePsuAuthentication) {
+      scenario("updatePsuAuthentication is refused: the Embedded approach is not implemented", BerlinGroupV1_3, updateConsentsPsuDataUpdatePsuAuthentication) {
         val requestStartConsentAuthorisation = (V1_3_BG / "consents"/"consentId" /"authorisations"/ "AUTHORISATIONID" ).PUT <@ (user1)
         val responseStartConsentAuthorisation = makePutRequest(requestStartConsentAuthorisation, """{  "psuData":{"password":"start12"  }}""")
-        responseStartConsentAuthorisation.code should be (200)
+        expectEmbeddedRefused(responseStartConsentAuthorisation)
       }
-      scenario("Authentication User, only mocked data, just test succeed-updateConsentsPsuDataUpdateSelectPsuAuthenticationMethod", BerlinGroupV1_3, updateConsentsPsuDataUpdateSelectPsuAuthenticationMethod) {
+      scenario("selectPsuAuthenticationMethod is refused: the Embedded approach is not implemented", BerlinGroupV1_3, updateConsentsPsuDataUpdateSelectPsuAuthenticationMethod) {
         val requestStartConsentAuthorisation = (V1_3_BG / "consents"/"consentId" /"authorisations"/ "AUTHORISATIONID" ).PUT <@ (user1)
         val responseStartConsentAuthorisation = makePutRequest(requestStartConsentAuthorisation, """{ "authenticationMethodId":""}""")
-        responseStartConsentAuthorisation.code should be (200)
+        expectEmbeddedRefused(responseStartConsentAuthorisation)
       }
-      scenario("Authentication User, only mocked data, just test succeed-updateConsentsPsuDataUpdateAuthorisationConfirmation", BerlinGroupV1_3, updateConsentsPsuDataUpdateAuthorisationConfirmation) {
+      scenario("authorisationConfirmation is refused: the Embedded approach is not implemented", BerlinGroupV1_3, updateConsentsPsuDataUpdateAuthorisationConfirmation) {
         val requestStartConsentAuthorisation = (V1_3_BG / "consents"/"consentId" /"authorisations"/ "AUTHORISATIONID" ).PUT <@ (user1)
         val responseStartConsentAuthorisation = makePutRequest(requestStartConsentAuthorisation, """{"confirmationCode":"confirmationCode"}""")
-        responseStartConsentAuthorisation.code should be (200)
+        expectEmbeddedRefused(responseStartConsentAuthorisation)
       }
     }
 
@@ -901,7 +1233,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
 
       Then(s"We test the $startConsentAuthorisationTransactionAuthorisation")
       val requestStartConsentAuthorisation = (V1_3_BG / "consents" / consentId / "authorisations").POST <@ (user1)
-      val responseStartConsentAuthorisation = makePostRequest(requestStartConsentAuthorisation, """{"scaAuthenticationData":""}""")
+      val responseStartConsentAuthorisation = makePostRequest(requestStartConsentAuthorisation, StartAuthorisationBody)
       responseStartConsentAuthorisation.code should be (201)
       val authorisationId = responseStartConsentAuthorisation.body.extract[StartConsentAuthorisationJson].authorisationId
 
@@ -912,9 +1244,9 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
 
       Then(s"We submit the correct OTP to $updateConsentsPsuDataTransactionAuthorisation and the consent becomes valid, owned by the answering PSU")
       val requestUpdatePsuData = (V1_3_BG / "consents" / consentId / "authorisations" / authorisationId).PUT <@ (user1)
-      val responseUpdatePsuData = makePutRequest(requestUpdatePsuData, """{"scaAuthenticationData":"123"}""")
+      val responseUpdatePsuData = makePutRequest(requestUpdatePsuData, ScaAnswerBody)
       responseUpdatePsuData.code should be (200)
-      responseUpdatePsuData.body.extract[ScaStatusResponse].scaStatus should be ("valid")
+      responseUpdatePsuData.body.extract[ScaStatusResponse].scaStatus should be ("finalised")
 
       val updatedConsent = Consents.consentProvider.vend.getConsentByConsentId(consentId).openOrThrowException("test consent lookup failed")
       updatedConsent.userId should be (resourceUser1.userId)
@@ -928,7 +1260,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       val consentId = createdConsent.consentId
 
       val requestStartConsentAuthorisation = (V1_3_BG / "consents" / consentId / "authorisations").POST <@ (user1)
-      val responseStartConsentAuthorisation = makePostRequest(requestStartConsentAuthorisation, """{"scaAuthenticationData":""}""")
+      val responseStartConsentAuthorisation = makePostRequest(requestStartConsentAuthorisation, StartAuthorisationBody)
       responseStartConsentAuthorisation.code should be (201)
       val authorisationId = responseStartConsentAuthorisation.body.extract[StartConsentAuthorisationJson].authorisationId
 

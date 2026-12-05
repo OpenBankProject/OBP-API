@@ -275,4 +275,33 @@ object DoobieConsentQueries {
 
     dataQuery.query[ConsentRow].to[List]
   }
+
+  /**
+   * Sets a Berlin Group consent's daily access counter to `newValue` only if it still holds `expected`.
+   * Answers whether the row was changed, i.e. whether this caller's read of the counter was still current.
+   */
+  def compareAndSetUsesSoFarToday(consentId: String, expected: Int, newValue: Int): Boolean = {
+    val now = new Timestamp(System.currentTimeMillis())
+    DoobieUtil.runUpdate(
+      sql"""UPDATE mappedconsent
+            SET musessofartodaycounter = $newValue, musessofartodaycounterupdatedat = $now
+            WHERE mconsentid = $consentId AND musessofartodaycounter = $expected""".update.run
+    ) == 1
+  }
+
+  /**
+   * Locks a consent's row until the request-scoped transaction ends. Requests that each want to
+   * start an authorisation on the same consent take this lock first, so they count the open
+   * authorisations one after another instead of all seeing room for one more.
+   *
+   * Full(true) = row locked; Full(false) = no such consent (the caller's own lookup reports that);
+   * Failure = the lock could not be taken.
+   */
+  def lockConsent(consentId: String): net.liftweb.common.Box[Boolean] =
+    net.liftweb.util.Helpers.tryo {
+      DoobieUtil.runUpdate(
+        (fr"SELECT mconsentid FROM mappedconsent" ++ DoobieUtil.lockHint ++
+          fr"WHERE mconsentid = $consentId" ++ DoobieUtil.forUpdate).query[String].option
+      ).isDefined
+    }
 }

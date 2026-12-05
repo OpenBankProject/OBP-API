@@ -68,6 +68,12 @@ trait ConsentProvider {
   def updateBerlinGroupConsent(
                                 consentId: String,
                                 usesSoFarTodayCounter: Int): Box[ConsentTrait]
+  /**
+   * Move usesSoFarTodayCounter from `expected` to `newValue` in one statement, and say whether it was still
+   * `expected`. Two requests that both read the counter before either wrote it cannot both win, so a
+   * consent cannot be used more often than its frequencyPerDay by racing it.
+   */
+  def compareAndSetBerlinGroupUsesSoFarToday(consentId: String, expected: Int, newValue: Int): Box[Boolean]
 
   def saveUKConsent(
     user: Option[User],
