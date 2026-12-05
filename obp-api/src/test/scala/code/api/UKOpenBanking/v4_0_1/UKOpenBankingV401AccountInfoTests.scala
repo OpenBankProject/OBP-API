@@ -96,7 +96,7 @@ class UKOpenBankingV401AccountInfoTests extends UKOpenBankingV401ServerSetup {
   // consumerId is the consumer these consents are then read with (getAuthed signs as testConsumer),
   // because that is what the endpoint itself records -- createAccountAccessConsents passes the
   // calling consumer straight into saveUKConsent. It used to pass None here, which produced a row
-  // no production path creates: one naming no lodging TPP. That was invisible while such a row was
+  // no production path creates: one naming no creating TPP. That was invisible while such a row was
   // readable by anyone, and became a 403 the moment "records no TPP" stopped meaning "matches every
   // caller". The fixture was the thing that was wrong.
   private def createRealConsent(): String = {
@@ -187,7 +187,7 @@ class UKOpenBankingV401AccountInfoTests extends UKOpenBankingV401ServerSetup {
     scenario("unauthenticated -> 401", UKOpenBankingV401AccountInfo) {
       postUnauthed(consentPostBody, "aisp", "account-access-consents").code should equal(401)
     }
-    // Lodging a consent is a client-credentials call: the TPP is authenticated as an app and no PSU
+    // Creating a consent is a client-credentials call: the TPP is authenticated as an app and no PSU
     // exists yet. A doc listing AuthenticatedUserIsRequired sends ResourceDocMiddleware down
     // anonymousAccess, which 401s a request carrying no user. Pinned here because nothing else would
     // notice the doc's error list changing back -- the endpoint would keep working for as long as OAuth2
@@ -268,7 +268,7 @@ class UKOpenBankingV401AccountInfoTests extends UKOpenBankingV401ServerSetup {
     // back, against 403 -- which turns the endpoint into a way of confirming that an id exists.
     // Berlin Group's equivalents already answer the same thing both ways.
     scenario("a consent that does not exist and one that is not yours answer identically", UKOpenBankingV401AccountInfo) {
-      val someoneElses = createRealConsent() // resourceUser1's, lodged under testConsumer
+      val someoneElses = createRealConsent() // resourceUser1's, created under testConsumer
 
       val missing = getAuthedAsUser2("aisp", "account-access-consents", "no-such-consent-at-all")
       val foreign = getAuthedAsUser2("aisp", "account-access-consents", someoneElses)
@@ -520,7 +520,7 @@ class UKOpenBankingV401AccountInfoTests extends UKOpenBankingV401ServerSetup {
   private def scaChallengeRequest(consentId: String) =
     (baseRequest / "obp" / "v5.1.0" / "banks" / testBankId1.value / "consents" / consentId / "authorise" / "challenge").POST
   // Option, because the state that matters for the authorise guards is the one a TPP actually
-  // lodges: no PSU bound yet. saveUKConsent writes mUserId straight from this.
+  // creates: no PSU bound yet. saveUKConsent writes mUserId straight from this.
   private def createUKConsent(user: Option[com.openbankproject.commons.model.User], expiration: Option[java.util.Date]): String = {
     val consent = Consents.consentProvider.vend.saveUKConsent(
       user = user, bankId = None, accountIds = None, consumerId = None,
@@ -845,7 +845,7 @@ class UKOpenBankingV401AccountInfoTests extends UKOpenBankingV401ServerSetup {
   // in the sequence is transactional. A rejected attempt therefore claimed the consent for whoever
   // made it: status still AWAITINGAUTHORISATION, mUserId now the caller. From there the
   // ConsentDoesNotMatchUser guard at the top of the same endpoint locked the genuine PSU out of
-  // their own consent, and the lodging TPP lost its GET/DELETE as well, with no way back through
+  // their own consent, and the creating TPP lost its GET/DELETE as well, with no way back through
   // the API. Consent ids reach the browser in the authorisation redirect, so one failing request
   // from anyone who had seen one was enough to destroy it.
   //
@@ -928,7 +928,7 @@ class UKOpenBankingV401AccountInfoTests extends UKOpenBankingV401ServerSetup {
       // challenge would otherwise refuse before the account check is ever reached. Same as the
       // Berlin Group authorisation scenarios do.
       setPropsValues("suggested_default_sca_method" -> "DUMMY")
-      // Lodged the way a TPP lodges one: no PSU yet.
+      // Created the way a TPP creates one: no PSU yet.
       val consentId = createUKConsent(None, Some(new java.util.Date(System.currentTimeMillis() + 3600000L)))
       boundPsuOf(consentId) should equal("")
 

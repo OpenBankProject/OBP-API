@@ -98,7 +98,7 @@ case class ConsentJWT(createdByUserId: String,
                       views: List[ConsentView],
                       access: Option[ConsentAccessJson],
                       my_resources: Option[ConsentMyResources] = None,
-                      // A bank-offered Berlin Group consent's access as the TPP lodged it, kept once the PSU
+                      // A bank-offered Berlin Group consent's access as the TPP created it, kept once the PSU
                       // has chosen its accounts so that a later choice is measured against the offer.
                       bank_offered_access: Option[ConsentAccessJson] = None) {
   def toConsent(): Consent = {
@@ -1726,8 +1726,8 @@ object Consent extends MdcLoggable {
    * That shape names no IBAN — the standard requires accounts/balances/transactions to be absent or
    * empty when it is used — so createBerlinGroupConsentJWT, which builds views by resolving the
    * IBANs in the access object, has nothing to resolve and writes `views: []`. The consent means
-   * "every account this PSU holds", and which accounts those are cannot be known at lodging time:
-   * the TPP lodges the consent, and the PSU is only settled at SCA. So this is where the accounts
+   * "every account this PSU holds", and which accounts those are cannot be known when the consent is created:
+   * the TPP creates the consent, and the PSU is only settled at SCA. So this is where the accounts
    * become known, and it must run as the PSU — the holdings are the whole of the scope.
    *
    * Until this existed the shape was accepted, validated and authorised, and then served nothing:
@@ -1938,17 +1938,17 @@ object Consent extends MdcLoggable {
    * token issued by the ASPSP using a client credentials grant." GET retrieves a consent "that they
    * have created"; DELETE is what the AISP does after the PSU has revoked consent with the AISP.
    * So for a standard caller there is no PSU in the session at all, and the Consumer the consent was
-   * lodged under is the whole of the authorisation: that AISP may read and revoke it whatever its
+   * created under is the whole of the authorisation: that AISP may read and revoke it whatever its
    * status, and no other Consumer may.
    *
    * The user check is kept for a caller that does present a PSU. OBP allows credentials the standard
    * does not describe here, and for those the stricter rule applies: a session acting as one PSU
-   * cannot reach another PSU's consent, and the lodging TPP cannot use a PSU session to do it
+   * cannot reach another PSU's consent, and the creating TPP cannot use a PSU session to do it
    * either. That path is a superset of the standard, never a way around it -- the PSU comparison
    * only ever narrows, and a caller with no PSU never reaches it.
    *
    * Blank ids are treated as absent: a consent that was never authorised stores no user id, and one
-   * lodged before consumer binding existed stores no consumer id.
+   * created before consumer binding existed stores no consumer id.
    *
    * Kept here rather than inline so the four endpoints that need it (v3.1 and v4.0.1, GET and
    * DELETE) share one definition, and so the rule can be tested without standing up a request --
@@ -1963,7 +1963,7 @@ object Consent extends MdcLoggable {
   ): Option[String] = {
     val stillUnclaimed = Option(consentUserId).map(_.trim).forall(_.isEmpty)
     // The ASPSP's own approval screen has to read the consent to show the PSU what they are being
-    // asked to grant, and it arrives under its own Consumer rather than the TPP's -- so the lodging
+    // asked to grant, and it arrives under its own Consumer rather than the TPP's -- so the creating
     // Consumer comparison refuses precisely the caller whose whole job is to inform the PSU, and the
     // screen renders with no permissions, no status and no expiry.
     //
@@ -1972,7 +1972,7 @@ object Consent extends MdcLoggable {
     // declared front end gets no further than anyone else. And it is inert unless an ASPSP has
     // declared a front end at all.
     if (callerIsScaFrontEnd && stillUnclaimed) None
-    else psuOrLodgingTppRefusal(consentUserId, consentConsumerId, callerUserId, callerConsumerId)
+    else psuOrCreatingTppRefusal(consentUserId, consentConsumerId, callerUserId, callerConsumerId)
   }
 
   /**
@@ -1985,7 +1985,7 @@ object Consent extends MdcLoggable {
    * methods submitted by a TPP, which are addressing dynamically created resources in this API, may
    * only apply to resources which have been created by the same TPP before." A consent and its
    * authorisation sub-resources are exactly such dynamically created resources, so the Consumer the
-   * consent was lodged under is what identifies a legitimate caller. Two endpoints in this family
+   * consent was created under is what identifies a legitimate caller. Two endpoints in this family
    * already enforce that inline -- deleteConsent and getConsentInformation -- and only the
    * authorisation pair was left without it.
    *
@@ -2009,19 +2009,19 @@ object Consent extends MdcLoggable {
    *
    * With one exception, and it is in the wording of the rule itself: it binds "methods submitted by
    * a TPP". Under the Redirect approach the PSU authenticates at the ASPSP, so these calls arrive
-   * from the ASPSP's own front end -- not a TPP, and never the Consumer that lodged the consent.
+   * from the ASPSP's own front end -- not a TPP, and never the Consumer that created the consent.
    * Applying the rule there refuses the only caller Redirect has, and the scaRedirect ceremony
    * cannot complete at all.
    *
    * Nothing in the request tells that front end apart from a second TPP holding a PSU session --
-   * both are an authenticated person arriving under a Consumer that did not lodge the consent -- so
+   * both are an authenticated person arriving under a Consumer that did not create the consent -- so
    * the ASPSP declares its own, and callerIsScaFrontEnd is that declaration reaching this rule. See
    * APIUtil.scaFrontEndConsumerIds. It is not a way past the PSU half: a consent already
    * bound to someone still only re-binds to them.
    *
    * What it is emphatically not is a substitute for checking that the claiming PSU has anything to
    * do with the accounts the consent names. A Consumer comparison could never have provided that --
-   * the TPP that lodged the consent passes it by definition, and is the party the access accrues to
+   * the TPP that created the consent passes it by definition, and is the party the access accrues to
    * -- so that check lives on its own in assertBerlinGroupConsentAccountsHeld, which the
    * authorisation pair applies before anything is written.
    */
@@ -2036,15 +2036,15 @@ object Consent extends MdcLoggable {
       case (Some(psu), Some(caller)) if psu != caller => Some(ErrorMessages.ConsentDoesNotMatchUser)
       // The PSU matches, which is necessary but not sufficient: the Consumer still has to, and that
       // comparison is below. The exception is the ASPSP's own front end, which under Redirect is by
-      // definition not the Consumer that lodged the consent -- that is the whole reason it has to be
+      // definition not the Consumer that created the consent -- that is the whole reason it has to be
       // declared. Without this case a declared front end could not complete an SCA it is allowed to
-      // start, because psuOrLodgingTppRefusal would refuse it on the Consumer.
+      // start, because psuOrCreatingTppRefusal would refuse it on the Consumer.
       case (Some(_), Some(_)) if callerIsScaFrontEnd => None
       // Only while the consent is still unclaimed. A caller with no PSU used to reach this too, so a
       // declared front end presenting client credentials could drive the authorisation of a consent
       // already bound to somebody else -- the opposite of what the paragraph above promises.
       case (None, _) if callerIsScaFrontEnd => None
-      case _ => psuOrLodgingTppRefusal(consentUserId, consentConsumerId, callerUserId, callerConsumerId)
+      case _ => psuOrCreatingTppRefusal(consentUserId, consentConsumerId, callerUserId, callerConsumerId)
     }
   }
 
@@ -2092,23 +2092,23 @@ object Consent extends MdcLoggable {
 
   /**
    * The rule shared by checkUKConsentAccess and checkBerlinGroupConsentAccess: a consent bound to a
-   * PSU belongs to that PSU, and otherwise belongs to the Consumer that lodged it.
+   * PSU belongs to that PSU, and otherwise belongs to the Consumer that created it.
    *
    * Blank ids are treated as absent: a consent that was never authorised stores no user id, and one
-   * lodged before consumer binding existed stores no consumer id.
+   * created before consumer binding existed stores no consumer id.
    *
    * Private on purpose. Each standard states its own case in its own scaladoc above; this is only
    * the mechanism they turned out to share, and it carries no argument of its own.
    */
-  private def psuOrLodgingTppRefusal(
+  private def psuOrCreatingTppRefusal(
     consentUserId: String,
     consentConsumerId: String,
     callerUserId: Option[String],
     callerConsumerId: Option[String]
   ): Option[String] = {
-    // The Consumer that lodged the consent is what identifies a legitimate caller, and a consent
+    // The Consumer that created the consent is what identifies a legitimate caller, and a consent
     // recording none belongs to nobody. This used to read `owner.forall(...)`, which is vacuously
-    // true when there is no owner -- so a consent with no lodging TPP was addressable by every
+    // true when there is no owner -- so a consent with no creating TPP was addressable by every
     // authenticated caller. "Absent" was being read as "matches everything" where it means "there is
     // nobody this belongs to", and neither standard supports the first reading: Berlin Group scopes
     // a resource to "the same TPP" that created it (IG 4.11), and UK scopes GET and DELETE to "an
@@ -2118,14 +2118,14 @@ object Consent extends MdcLoggable {
     // consents record no consumer on a long-lived instance -- so the prop is there for an operator
     // who needs a migration window and accepts what it means. Default false, and it says so every
     // time it is used.
-    def lodgingTppRefusal: Option[String] = present(consentConsumerId) match {
+    def creatingTppRefusal: Option[String] = present(consentConsumerId) match {
       case Some(owner) if callerConsumerId.flatMap(present).contains(owner) => None
       case Some(_) => Some(ErrorMessages.ConsentDoesNotMatchConsumer)
       case None if APIUtil.getPropsAsBoolValue("consent_allow_legacy_unrecorded_tpp", defaultValue = false) =>
         logger.warn(
-          "A consent recording no lodging TPP was addressed and allowed through because " +
+          "A consent recording no creating TPP was addressed and allowed through because " +
           "consent_allow_legacy_unrecorded_tpp is set. Any authenticated caller can read and revoke " +
-          "such a consent while that stays on. Re-lodge the affected consents and turn it off.")
+          "such a consent while that stays on. Create again the affected consents and turn it off.")
         None
       case None => Some(ErrorMessages.ConsentDoesNotMatchConsumer)
     }
@@ -2135,10 +2135,10 @@ object Consent extends MdcLoggable {
       case (Some(psu), Some(caller)) if psu != caller => Some(ErrorMessages.ConsentDoesNotMatchUser)
       // Matching the PSU is necessary, not sufficient. This used to return None here, so agreeing on
       // the person ended the enquiry and the Consumer was never looked at -- a second TPP holding a
-      // session for the same PSU could read and revoke the consent a first TPP lodged. One TPP's
+      // session for the same PSU could read and revoke the consent a first TPP created. One TPP's
       // mandate over a consent is not another's, and IG 4.11's same-TPP rule admits no PSU
       // exception. So a PSU match falls through to the Consumer comparison rather than skipping it.
-      case _ => lodgingTppRefusal
+      case _ => creatingTppRefusal
     }
   }
 
@@ -2157,7 +2157,7 @@ object Consent extends MdcLoggable {
    * A consent with no PSU yet stays readable, and that is deliberate rather than an oversight
    * inherited from the previous guard. This endpoint is where the PSU inspects a consent before
    * deciding to authorise it, in both the Berlin Group and UK journeys, and the app doing the
-   * inspecting is the PSU's own -- a different Consumer from the TPP that lodged the consent. Adding
+   * inspecting is the PSU's own -- a different Consumer from the TPP that created the consent. Adding
    * the Consumer fallback checkUKConsentAccess uses would therefore break the journey, not tighten
    * it; that is where OBP-native's rule genuinely parts company with the standards', and why this is
    * its own function rather than a second caller of theirs.
@@ -2223,11 +2223,11 @@ object Consent extends MdcLoggable {
    * first sight of a token (a Keycloak client, or a client registered at OBP-OIDC by dynamic client
    * registration) has a generated key and records the client id in azp instead, and its pseudo-user
    * carries one of the client-credentials providers -- see APIUtil.isApplicationsOwnUser. Missing
-   * that second form let such a TPP's own identity become the owner of every consent it lodged, so
+   * that second form let such a TPP's own identity become the owner of every consent it created, so
    * the real PSU could neither read nor authorise it. No person signs up under those providers, so
    * the second test cannot catch a real PSU.
    *
-   * Consent lodging (Berlin Group, UK v3.1 and v4.0.1) uses this to decide who a new consent
+   * Creating a consent (Berlin Group, UK v3.1 and v4.0.1) uses this to decide who a new consent
    * belongs to, and the access checks use it to decide whether the caller is acting as a person.
    */
   def genuinePsu(callContext: CallContext): Option[User] =
@@ -2400,7 +2400,7 @@ object Consent extends MdcLoggable {
    * A header that disagrees with 1 or 2 is refused rather than resolved by precedence. The standard
    * sanctions the check where it defines the header -- "the ASPSP might check whether PSU-ID and
    * token match, according to ASPSP documentation" (section 6.3.1, p.134) -- and what it closes is
-   * specific: without it the lodging TPP could name a third party on a consent already bound to
+   * specific: without it the creating TPP could name a third party on a consent already bound to
    * someone else, and have that person's OTP mailed to them.
    *
    * What this deliberately does not do is verify a first factor. psuData.password is still not

@@ -36,6 +36,7 @@ import code.api.util.http4s.Http4sRequestAttributes.EndpointHelpers
 import code.api.util.{APIUtil, CustomJsonFormats, Glossary, NewStyle, RoutingRules}
 import code.api.v1_2_1.BankRoutingJsonV121
 import code.api.v6_0_0.{JSONFactory600, OnwardRoutesJsonV600}
+import code.model.dataAccess.SelfServiceBank
 import code.opencorridorroutes.{OnwardRouteBankRouting, OnwardRouteInput, OnwardRoutes}
 import code.util.Helper
 import com.github.dwickern.macros.NameOf.nameOf
@@ -173,6 +174,10 @@ object Http4s700OnwardRoutes {
           _ <- Helper.booleanToFuture(OpenCorridorDisabled, cc = Some(cc)) {
             APIUtil.getPropsAsBoolValue("open_corridor_enabled", false)
           }
+          // anyone can make a self-service bank, so it cannot be a carrier
+          _ <- Helper.booleanToFuture(s"$OpenCorridorOnwardRoutesNotInSelfServiceBank Current bank_id is ${bank.bankId.value}.", 403, Some(cc)) {
+            !SelfServiceBank.isSelfService(bank.bankId.value)
+          }
           problems = problemsWith(body)
           _ <- Helper.booleanToFuture(s"$InvalidJsonValue ${problems.mkString(". ")}.", cc = Some(cc)) {
             problems.isEmpty
@@ -225,8 +230,8 @@ object Http4s700OnwardRoutes {
       rates = Some(List(PutOnwardRouteRateJsonV700("KES", "NGN", "11.20")))
     ))),
     OnwardRoutesJsonV600(List(JSONFactory600.onwardRouteJsonV600Example)),
-    List($AuthenticatedUserIsRequired, UserHasMissingRoles, OpenCorridorDisabled, InvalidJsonFormat, InvalidJsonValue,
-         OpenCorridorOnwardRouteNamesMember, $BankNotFound, UnknownError),
+    List($AuthenticatedUserIsRequired, UserHasMissingRoles, OpenCorridorDisabled, OpenCorridorOnwardRoutesNotInSelfServiceBank,
+         InvalidJsonFormat, InvalidJsonValue, OpenCorridorOnwardRouteNamesMember, $BankNotFound, UnknownError),
     apiTagBank :: apiTagTransactionRequest :: Nil,
     Some(List(canUpdateOnwardRoutes)),
     http4sPartialFunction = Some(updateOnwardRoutes)

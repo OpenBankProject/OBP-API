@@ -1,0 +1,123 @@
+/**
+Open Bank Project - API
+Copyright (C) 2011-2026, TESOBE GmbH.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+Email: contact@tesobe.com
+TESOBE GmbH.
+Osloer Strasse 16/17
+Berlin 13359, Germany
+
+This product includes software developed at
+TESOBE (http://www.tesobe.com/)
+
+  */
+
+package code.api.v6_0_0
+
+import code.api.util.APIUtil.OAuth._
+import code.api.util.ApiRole._
+import code.api.util.ErrorMessages._
+import code.api.v6_0_0.Http4s600.Implementations6_0_0
+import code.apiproductattribute.MappedApiProductAttributesProvider
+import code.entitlement.Entitlement
+import com.github.dwickern.macros.NameOf.nameOf
+import com.openbankproject.commons.model.ErrorMessage
+import com.openbankproject.commons.util.ApiVersion
+import org.json4s._
+import org.json4s.native.Serialization.write
+import org.scalatest.Tag
+
+import java.util.UUID
+
+class ApiProductAttributeTest extends V600ServerSetup {
+
+  object VersionOfApi extends Tag(ApiVersion.v6_0_0.toString)
+  object ApiEndpoint1 extends Tag(nameOf(Implementations6_0_0.deleteApiProductAttribute))
+
+  def v6 = baseRequest / "obp" / "v6.0.0"
+
+  def grant(bankId: String, role: String): Unit =
+    Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, role)
+
+  def newProductCode(): String = "attr-test-" + UUID.randomUUID().toString.take(8)
+
+  def createProduct(bankId: String, code: String): Unit = {
+    grant(bankId, CanCreateApiProduct.toString)
+    val json = PostPutApiProductJsonV600(
+      parent_api_product_code = None, name = s"Attribute test $code", category = None,
+      more_info_url = None, terms_and_conditions_url = None, description = None, collection_id = None,
+      monthly_subscription_currency = None, monthly_subscription_amount = None,
+      per_second_call_limit = None, per_minute_call_limit = None, per_hour_call_limit = None,
+      per_day_call_limit = None, per_week_call_limit = None, per_month_call_limit = None, tags = None)
+    makePostRequest((v6 / "banks" / bankId / "api-products" / code).POST <@ (user1), write(json)).code should equal(201)
+  }
+
+  def createAttribute(bankId: String, code: String): String = {
+    grant(bankId, CanCreateApiProductAttribute.toString)
+    val json = ApiProductAttributeJsonV600(name = "tier", `type` = "STRING", value = "gold", is_active = Some(true))
+    val response = makePostRequest((v6 / "banks" / bankId / "api-products" / code / "attribute").POST <@ (user1), write(json))
+    response.code should equal(201)
+    response.body.extract[ApiProductAttributeResponseJsonV600].api_product_attribute_id
+  }
+
+  def deleteAttribute(bankId: String, code: String, attributeId: String) =
+    makeDeleteRequest((v6 / "banks" / bankId / "api-products" / code / "attributes" / attributeId).DELETE <@ (user1))
+
+  def stillThere(attributeId: String): Boolean =
+    MappedApiProductAttributesProvider.getApiProductAttributeById(attributeId).isDefined
+
+  feature(s"Delete Api Product Attribute - $VersionOfApi") {
+
+    scenario("An attribute of another bank is not deleted, and answers 404", VersionOfApi, ApiEndpoint1) {
+      val otherBankCode = newProductCode()
+      createProduct(testBankId2.value, otherBankCode)
+      val attributeId = createAttribute(testBankId2.value, otherBankCode)
+      val ownCode = newProductCode()
+      createProduct(testBankId1.value, ownCode)
+      grant(testBankId1.value, CanDeleteApiProductAttribute.toString)
+
+      val response = deleteAttribute(testBankId1.value, ownCode, attributeId)
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should startWith(ApiProductAttributeNotFound)
+      stillThere(attributeId) should equal(true)
+    }
+
+    scenario("An attribute of another API product of the same bank is not deleted, and answers 404", VersionOfApi, ApiEndpoint1) {
+      val code1 = newProductCode()
+      val code2 = newProductCode()
+      createProduct(testBankId1.value, code1)
+      createProduct(testBankId1.value, code2)
+      val attributeId = createAttribute(testBankId1.value, code1)
+      grant(testBankId1.value, CanDeleteApiProductAttribute.toString)
+
+      val response = deleteAttribute(testBankId1.value, code2, attributeId)
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should startWith(ApiProductAttributeNotFound)
+      stillThere(attributeId) should equal(true)
+    }
+
+    scenario("An attribute of the bank and API product in the path is deleted", VersionOfApi, ApiEndpoint1) {
+      val code = newProductCode()
+      createProduct(testBankId1.value, code)
+      val attributeId = createAttribute(testBankId1.value, code)
+      grant(testBankId1.value, CanDeleteApiProductAttribute.toString)
+
+      val response = deleteAttribute(testBankId1.value, code, attributeId)
+      response.code should equal(200)
+      stillThere(attributeId) should equal(false)
+    }
+  }
+}

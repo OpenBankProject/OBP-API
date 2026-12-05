@@ -138,6 +138,18 @@ object NewStyle extends MdcLoggable{
     }
   }
 
+  // text that stops a regular expression match once the time is up
+  private class DeadlineCharSequence(text: CharSequence, deadlineNanos: Long) extends CharSequence {
+    override def charAt(index: Int): Char = {
+      if (System.nanoTime() > deadlineNanos)
+        throw new IllegalArgumentException("the pattern took too long to match")
+      text.charAt(index)
+    }
+    override def length(): Int = text.length()
+    override def subSequence(start: Int, end: Int): CharSequence =
+      new DeadlineCharSequence(text.subSequence(start, end), deadlineNanos)
+    override def toString: String = text.toString
+  }
 
   object function {
 
@@ -485,6 +497,30 @@ object NewStyle extends MdcLoggable{
       }
     }
 
+    // a caller's pattern must be short, so it stays quick to compile and match
+    def compileAccountRoutingAddressRegex(
+      addressRegex: String,
+      callContext: Option[CallContext]
+    ): Future[java.util.regex.Pattern] = {
+      tryons(InvalidAccountRoutingAddressRegex, 400, callContext) {
+        require(addressRegex.length <= 100, "the pattern is longer than 100 characters")
+        java.util.regex.Pattern.compile(addressRegex)
+      }
+    }
+
+    // all matching for one request gets 100 milliseconds, so it cannot hold a thread
+    def filterAccountRoutingsByAddressRegex(
+      accountRoutings: List[BankAccountRouting],
+      pattern: java.util.regex.Pattern,
+      callContext: Option[CallContext]
+    ): Future[List[BankAccountRouting]] = {
+      tryons(InvalidAccountRoutingAddressRegex, 400, callContext) {
+        val deadline = System.nanoTime() + 100L * 1000 * 1000
+        accountRoutings.filter(routing =>
+          pattern.matcher(new DeadlineCharSequence(routing.accountRouting.address, deadline)).find())
+      }
+    }
+
     def getBankAccountByAccountId(accountId : AccountId, callContext: Option[CallContext]) : OBPReturnType[BankAccount] = {
       Connector.connector.vend.checkBankAccountExists(BankId(defaultBankId), accountId : AccountId, callContext: Option[CallContext]) map { i =>
         (unboxFullOrFail(i._1, callContext,s"$BankAccountNotFoundByAccountId Current account_id is $accountId", 404 ), i._2)
@@ -712,7 +748,7 @@ object NewStyle extends MdcLoggable{
      * application (Opey, OBP-MCP) to use: the caller is the grantor, consumer_id is the grantee, and
      * skip_consent_sca_for_consumer_id_pairs keys off that pair. Omitting it therefore means "for
      * myself", which is also what the consent-request flow has always done with the Consumer that
-     * lodged the request.
+     * created the request.
      *
      * ==Why the "Any application" consent is gone==
      *

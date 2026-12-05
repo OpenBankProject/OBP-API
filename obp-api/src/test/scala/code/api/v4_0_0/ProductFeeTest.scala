@@ -307,5 +307,32 @@ class ProductFeeTest extends V400ServerSetup {
         stored.name should equal ("original fee")
       }
     }
+
+    scenario("We will call the Delete endpoint with a fee of another bank or another product", ApiEndpoint5, VersionOfApi) {
+      Entitlement.entitlement.vend.addEntitlement(testBankId, resourceUser1.userId, CanCreateProduct.toString)
+      Entitlement.entitlement.vend.addEntitlement(testBankId, resourceUser1.userId, CanDeleteProductFee.toString)
+      val product: ProductJsonV400 = createProduct(code = "PRODUCT_CODE", json = parentPutProductJsonV400)
+      def createFee(bankId: String, productCode: String) = Await.result(
+        MappedProductFeeProvider.createOrUpdateProductFee(
+          BankId(bankId), ProductCode(productCode), None,
+          "original fee", true, "more info", "EUR", BigDecimal(10), "DAILY", "TYPE1"),
+        Duration.Inf).openOrThrowException("could not create the test fee")
+
+      val otherBankFee = createFee("other-bank-for-product-fee-v400", product.product_code)
+      val otherProductFee = createFee(testBankId, "OTHER_PRODUCT_CODE")
+
+      List(otherBankFee, otherProductFee).foreach { fee =>
+        When("We delete the fee through the bank and product in the path")
+        val requestDelete = (v4_0_0_Request / "banks" / testBankId / "products" / product.product_code / "fees" / fee.productFeeId).DELETE <@(user1)
+        val responseDelete = makeDeleteRequest(requestDelete)
+        Then("We should get a 404")
+        responseDelete.code should equal(404)
+        responseDelete.body.extract[ErrorMessage].message should equal (s"$ProductFeeNotFoundById {${fee.productFeeId}}")
+        And("The fee is still there")
+        Await.result(
+          MappedProductFeeProvider.getProductFeeById(fee.productFeeId),
+          Duration.Inf).isDefined should equal (true)
+      }
+    }
   }
 }

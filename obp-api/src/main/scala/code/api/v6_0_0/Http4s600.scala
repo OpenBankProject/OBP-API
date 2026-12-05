@@ -6590,9 +6590,14 @@ object Http4s600 {
 
     // Route: DELETE /obp/v6.0.0/banks/BANK_ID/api-products/API_PRODUCT_CODE/attributes/API_PRODUCT_ATTRIBUTE_ID
     lazy val deleteApiProductAttribute: Http4sRoute = Http4sRoute {
-      case req @ DELETE -> `prefixPath` / "banks" / _ / "api-products" / _ / "attributes" / apiProductAttributeId =>
-        EndpointHelpers.withUserAndBank(req) { (_, _, cc) =>
+      case req @ DELETE -> `prefixPath` / "banks" / _ / "api-products" / apiProductCode / "attributes" / apiProductAttributeId =>
+        EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
           for {
+            attribute <- Future(code.apiproductattribute.MappedApiProductAttributesProvider.getApiProductAttributeById(apiProductAttributeId))
+            // only an attribute of the bank and API product in the path
+            _ <- Helper.booleanToFuture(s"$ApiProductAttributeNotFound Current API_PRODUCT_ATTRIBUTE_ID($apiProductAttributeId)", 404, cc = Some(cc)) {
+              attribute.exists(a => a.bankId == bank.bankId.value && a.apiProductCode == apiProductCode)
+            }
             _ <- NewStyle.function.deleteApiProductAttribute(apiProductAttributeId, Some(cc))
           } yield ""
         }

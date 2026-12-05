@@ -469,7 +469,7 @@ class UKOpenBankingV401ConsentScopingTests extends UKOpenBankingV401ServerSetup 
       Consent.ukTokenPathPsuId("   ", psu) should equal(Left(ErrorMessages.ConsentNotFound))
     }
 
-    scenario("the consent stays inspectable and revocable by the TPP that lodged it", UKConsentScoping) {
+    scenario("the consent stays inspectable and revocable by the TPP that created it", UKConsentScoping) {
       val consentId = unresolvableConsent(List(ReadAccountsBasic), bindAccounts = false)
       val (principal, cc) = swapFor(consentId)
       val consent = Consents.consentProvider.vend.getConsentByConsentId(consentId)
