@@ -87,9 +87,9 @@ class AuthUser extends MegaProtoUser[AuthUser] with CreatedUpdated with MdcLogga
   
   object passwordShouldBeChanged extends MappedBoolean(this)
 
-  override lazy val firstName = new MyFirstName
+  override lazy val firstName: AuthUser.this.AuthUserFirstName = new AuthUserFirstName
   
-  protected class MyFirstName extends MappedString(this, 100) {
+  protected class AuthUserFirstName extends MappedString(this, 100) {
     def isEmpty(msg: => String)(value: String): List[FieldError] =
       value match {
         case null                  => List(FieldError(this, Text(msg))) // issue 179
@@ -102,9 +102,9 @@ class AuthUser extends MegaProtoUser[AuthUser] with CreatedUpdated with MdcLogga
     override def validations = isEmpty(Helper.i18n("Please.enter.your.first.name")) _ :: super.validations
   }
   
-  override lazy val lastName = new MyLastName
+  override lazy val lastName: AuthUser.this.AuthUserLastName = new AuthUserLastName
 
-  protected class MyLastName extends MappedString(this, 100) {
+  protected class AuthUserLastName extends MappedString(this, 100) {
     def isEmpty(msg: => String)(value: String): List[FieldError] =
       value match {
         case null                  => List(FieldError(this, Text(msg))) // issue 179
