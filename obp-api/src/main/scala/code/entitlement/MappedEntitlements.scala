@@ -196,10 +196,12 @@ object MappedEntitlementsProvider extends EntitlementProvider with MdcLoggable {
     }
   }
 
-  override def deleteEntitlements(entityNames: List[String]): Box[Boolean] = {
+  override def deleteEntitlements(entityNames: List[String], bankId: String): Box[Boolean] = {
+    // only the grants at this bank, "" being the system level
     Box.tryo {
       MappedEntitlement.bulkDelete_!!(
-        ByList(MappedEntitlement.mRoleName, entityNames)
+        ByList(MappedEntitlement.mRoleName, entityNames),
+        By(MappedEntitlement.mBankId, bankId)
       )
     }
   }

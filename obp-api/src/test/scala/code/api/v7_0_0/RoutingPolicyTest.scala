@@ -26,16 +26,19 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v7_0_0
 
+import code.api.Constant.INCOMING_SETTLEMENT_ACCOUNT_ID
 import code.api.util.APIUtil
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.{canAttachOpenCorridorPromise, canGetOpenCorridorRoutingPolicy, canUpdateOnwardRoutes, canUpdateOpenCorridorRoutingPolicy}
 import code.api.util.ErrorMessages.{AuthenticatedUserIsRequired, OpenCorridorDirectPaymentCannotConvert, OpenCorridorNoOnwardRoute, OpenCorridorRouteNotAllowedByPolicy, OpenCorridorRoutingPolicyHubNotMember, UserHasMissingRoles}
 import code.api.v6_0_0.V600ServerSetup
 import code.entitlement.Entitlement
+import code.model.dataAccess.BankAccountRouting
 import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
 import com.openbankproject.commons.util.JsonAliases.parse
+import net.liftweb.mapper.By
 import org.json4s.JsonAST.{JBool, JString}
 import org.scalatest.Tag
 
@@ -87,6 +90,15 @@ class RoutingPolicyTest extends V600ServerSetup {
          |  "rates": [{"from": "$currency", "to": "NGN", "rate": "11.20"}]
          |}]}""".stripMargin
     makePutRequest(routesUrl(bankB).PUT <@ user1, routes).code should equal(200)
+  }
+
+  // A bank reports a promise only once it has published the wallet it signs with.
+  private def publishWallet(bankId: String): Unit = {
+    val routing = BankAccountRouting
+    if (routing.find(By(routing.BankId, bankId), By(routing.AccountId, INCOMING_SETTLEMENT_ACCOUNT_ID),
+        By(routing.AccountRoutingScheme, "CARDANO")).isEmpty)
+      routing.create.BankId(bankId).AccountId(INCOMING_SETTLEMENT_ACCOUNT_ID)
+        .AccountRoutingScheme("CARDANO").AccountRoutingAddress(s"addr_test_$bankId").saveMe()
   }
 
   private def accountCurrency: String =
@@ -194,6 +206,7 @@ class RoutingPolicyTest extends V600ServerSetup {
       When("Bank A's node attaches the promise evidence")
       val transactionRequestId = (created.body \ "id").extract[String]
       grant(bankA, canAttachOpenCorridorPromise.toString)
+      publishWallet(bankA)
       val evidence =
         """{"tx_hash": "63eacfe3dbc133f922d461bd3e6488ce21d55f03c5131cd79c965fe2e7491642", "blockchain": "cardano",
           | "commitment": "9c56cc51b374c3ba189210d5b6d4bf57790d351c96c47c02190ecf1e430ba0d1",

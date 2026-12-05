@@ -59,7 +59,7 @@ END
 \$\$;
 SQL
 
-if [ "$DROP_EXISTING" = "true" ]; then
+if [[ "$DROP_EXISTING" = "true" ]]; then
   echo "==> DROP_EXISTING=true — dropping database '$DB_NAME' if it exists"
   $PSQL_SUPER -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS \"$DB_NAME\";"
 fi
@@ -78,7 +78,7 @@ $PSQL_SUPER -v ON_ERROR_STOP=1 -d "$DB_NAME" -c "GRANT ALL ON SCHEMA public TO \
 $PSQL_SUPER -v ON_ERROR_STOP=1 -d "$DB_NAME" -c "GRANT ALL ON ALL TABLES IN SCHEMA public TO \"$DB_USER\";"
 $PSQL_SUPER -v ON_ERROR_STOP=1 -d "$DB_NAME" -c "GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO \"$DB_USER\";"
 
-if [ "$WITH_POSTGIS" = "true" ]; then
+if [[ "$WITH_POSTGIS" = "true" ]]; then
   echo "==> Enabling PostGIS extension (for spatial / Phase 4)"
   if ! $PSQL_SUPER -v ON_ERROR_STOP=1 -d "$DB_NAME" -c "CREATE EXTENSION IF NOT EXISTS postgis;"; then
     echo "    WARNING: could not enable PostGIS — the OS package is probably missing."

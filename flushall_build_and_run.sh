@@ -49,7 +49,7 @@ done
 # FLUSH REDIS CACHE (OPTIONAL)
 ################################################################################
 
-if [ "$FLUSH_REDIS" = true ]; then
+if [[ "$FLUSH_REDIS" = true ]]; then
     echo "=========================================="
     echo "Flushing Redis cache..."
     echo "=========================================="
@@ -59,7 +59,7 @@ if [ "$FLUSH_REDIS" = true ]; then
 flushall
 exit
 EOF
-        if [ $? -eq 0 ]; then
+        if [[ $? -eq 0 ]]; then
             echo "✓ Redis cache flushed successfully"
         else
             echo "⚠ Warning: Failed to flush Redis cache. Continuing anyway..."
@@ -128,7 +128,7 @@ set -e
 kill $TAIL_PID 2>/dev/null || true
 wait $TAIL_PID 2>/dev/null || true
 
-if [ $BUILD_EXIT -ne 0 ]; then
+if [[ $BUILD_EXIT -ne 0 ]]; then
     echo ""
     echo "❌ Build failed! Please check build.log for details."
     echo "Last 30 lines of build log:"
@@ -153,7 +153,7 @@ if [[ "$USE_MTLS" = true ]]; then
 fi
 
 echo "=========================================="
-if [ "$RUN_BACKGROUND" = true ]; then
+if [[ "$RUN_BACKGROUND" = true ]]; then
     echo "Starting HTTP4S server (background)..."
 else
     echo "Starting HTTP4S server (foreground)..."
@@ -174,7 +174,7 @@ JAVA_OPTS="--add-opens java.base/java.lang=ALL-UNNAMED \
 
 RUNTIME_LOG=/tmp/obp-api.log
 
-if [ "$RUN_BACKGROUND" = true ]; then
+if [[ "$RUN_BACKGROUND" = true ]]; then
     # Run in background with output redirected straight to a log file. Do NOT
     # use `> >(tee "$RUNTIME_LOG")` here: process substitution's tee inherits
     # this script's own stdout, so a caller that captures this script's output

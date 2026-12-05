@@ -68,7 +68,7 @@ SUMMARY_LOG="${LOG_DIR}/last_specific_run_summary.log"
 mkdir -p "${LOG_DIR}"
 
 # Read tests from file if it exists, otherwise use SPECIFIC_TESTS array
-if [ -f "${FAILED_TESTS_FILE}" ]; then
+if [[ -f "${FAILED_TESTS_FILE}" ]]; then
   echo "Reading test classes from: ${FAILED_TESTS_FILE}"
   # Read non-empty, non-comment lines from file into array (macOS compatible)
   SPECIFIC_TESTS=()
@@ -80,7 +80,7 @@ if [ -f "${FAILED_TESTS_FILE}" ]; then
 fi
 
 # Check if tests are configured
-if [ ${#SPECIFIC_TESTS[@]} -eq 0 ]; then
+if [[ ${#SPECIFIC_TESTS[@]} -eq 0 ]]; then
   echo "ERROR: No tests configured!"
   echo "Either:"
   echo "  1. Create ${FAILED_TESTS_FILE} with one fully-qualified test class per line"
@@ -139,17 +139,17 @@ for test_class in "${SPECIFIC_TESTS[@]}"; do
 done
 
 # Parse results from log
-TOTAL_TESTS=$(grep -c "Total number of tests run:" "${DETAIL_LOG}" || echo 0)
-if [ "$TOTAL_TESTS" -gt 0 ]; then
+TOTAL_TESTS=$(grep -c "Total number of tests run:" "${DETAIL_LOG}" || true)
+if [[ "$TOTAL_TESTS" -gt 0 ]]; then
   # Sum up all test counts
   TOTAL_PASSED=$(grep "Tests: succeeded" "${DETAIL_LOG}" | sed -E 's/.*succeeded ([0-9]+).*/\1/' | awk '{s+=$1} END {print s}')
   TOTAL_FAILED=$(grep "Tests: succeeded" "${DETAIL_LOG}" | sed -E 's/.*failed ([0-9]+).*/\1/' | awk '{s+=$1} END {print s}')
 fi
 
 # Determine overall result based on parsed test output
-if [ -n "$TOTAL_FAILED" ] && [ "$TOTAL_FAILED" -gt 0 ] 2>/dev/null; then
+if [[ -n "$TOTAL_FAILED" && "$TOTAL_FAILED" -gt 0 ]]; then
   TEST_RESULT="FAILURE"
-elif [ ${#FAILED_TEST_NAMES[@]} -gt 0 ]; then
+elif [[ ${#FAILED_TEST_NAMES[@]} -gt 0 ]]; then
   # Maven failed but no test failures parsed — likely compilation error
   TEST_RESULT="FAILURE"
 else
@@ -171,14 +171,14 @@ DURATION_SEC=$((DURATION % 60))
   echo "Duration: ${DURATION_MIN}m ${DURATION_SEC}s"
   echo ""
   echo "Test Classes Run: ${#SPECIFIC_TESTS[@]}"
-  if [ -n "$TOTAL_PASSED" ] && [ "$TOTAL_PASSED" != "0" ]; then
+  if [[ -n "$TOTAL_PASSED" ]] && [[ "$TOTAL_PASSED" != "0" ]]; then
     echo "Tests Passed: $TOTAL_PASSED"
   fi
-  if [ -n "$TOTAL_FAILED" ] && [ "$TOTAL_FAILED" != "0" ]; then
+  if [[ -n "$TOTAL_FAILED" ]] && [[ "$TOTAL_FAILED" != "0" ]]; then
     echo "Tests Failed: $TOTAL_FAILED"
   fi
   echo ""
-  if [ ${#FAILED_TEST_NAMES[@]} -gt 0 ]; then
+  if [[ ${#FAILED_TEST_NAMES[@]} -gt 0 ]]; then
     echo "Failed Test Classes:"
     for failed_test in "${FAILED_TEST_NAMES[@]}"; do
       echo "  ✗ $failed_test"
@@ -201,8 +201,8 @@ DURATION_SEC=$((DURATION % 60))
 
 # Update failed_tests.txt with only the tests that still fail
 # so the next run doesn't re-run tests that have been fixed
-if [ -f "${FAILED_TESTS_FILE}" ]; then
-  if [ ${#FAILED_TEST_NAMES[@]} -gt 0 ]; then
+if [[ -f "${FAILED_TESTS_FILE}" ]]; then
+  if [[ ${#FAILED_TEST_NAMES[@]} -gt 0 ]]; then
     {
       echo "# Failed test classes from last specific run"
       echo "# Updated: $(date)"
@@ -227,6 +227,6 @@ echo "Done!"
 echo "=========================================="
 
 # Exit with test result
-if [ "$TEST_RESULT" = "FAILURE" ]; then
+if [[ "$TEST_RESULT" = "FAILURE" ]]; then
   exit 1
 fi

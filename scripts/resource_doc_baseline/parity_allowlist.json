@@ -1105,6 +1105,14 @@
     },
     {
       "version": "v6_0_0",
+      "endpoint": "deleteSystemDynamicEntityCascade",
+      "field": "errorResponseBodies",
+      "reason": "Added DynamicEntityHasAuditChain: the cascade refuses an entity, or its ZZ_BAK_ backup, that has an audit chain",
+      "lift_digest": "cb07b8a8074c71a21a64f9030e412d57858383e4f503c2444c6c7000be5f4030",
+      "http4s_digest": "63a91c4ceb06e037daa8511cb041a9406f118bb05838f7c91f93fa12855880dd"
+    },
+    {
+      "version": "v6_0_0",
       "endpoint": "createBankLevelDynamicEntity",
       "field": "exampleRequestBody",
       "reason": "http4s example JSON schema shows more field-level ACL properties (indexed/write_role_required/write_role/read_role_required/read_role) documenting features added after the Lift example was written",
@@ -2403,9 +2411,9 @@
       "version": "v5_0_0",
       "endpoint": "createConsentByConsentRequestIdSms",
       "field": "description",
-      "reason": "Documents the consumer pin as implemented: adds the caller as the final fallback and states that a Consent naming no consumer is refused with ConsentConsumerIsRequired rather than stored with a null consumer_id. Text-only. Also states that the challenge is sent before the call answers, and that a challenge that cannot be sent fails the call, rejects the Consent and uses up the Consent Request.",
+      "reason": "Documents the consumer pin as implemented: adds the caller as the final fallback and states that a Consent naming no consumer is refused with ConsentConsumerIsRequired rather than stored with a null consumer_id. Text-only. Also states that the challenge is sent before the call answers, and that a challenge that cannot be sent fails the call, rejects the Consent and uses up the Consent Request. Says the TPP has to create a new Consent Request, not lodge one.",
       "lift_digest": "7397560b818a5d9f4eb31a701499aea10c0ecd8d89d15496c0904d90984b84a6",
-      "http4s_digest": "339420f215d5c413ee4037e4cf5b26a3d906b3e60bd5535a41c24f39778d9765"
+      "http4s_digest": "0ae836f1e8429f80016c825dac4d1e507cd92f1ea1393332c06704c360f733cb"
     },
     {
       "version": "v4_0_0",

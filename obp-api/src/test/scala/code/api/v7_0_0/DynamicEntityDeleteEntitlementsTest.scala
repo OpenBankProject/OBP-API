@@ -32,6 +32,7 @@ import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole
 import code.api.util.ApiRole._
 import code.entitlement.Entitlement
+import code.scope.Scope
 import code.setup.ServerSetupWithTestData
 import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.util.ApiVersion
@@ -120,6 +121,36 @@ class DynamicEntityDeleteEntitlementsTest extends ServerSetupWithTestData {
       Then("its grant goes, and with no entity of that name left the Role is no longer registered")
       user2BanksFor(readRole) shouldBe empty
       ApiRole.availableRoles should not contain readRole
+    }
+
+    scenario("the Scopes granted to a Consumer go with the entity, in its own space only", ApiEndpoint1, VersionOfApi) {
+      val entityName = newEntityName()
+      val readRole = s"CanGetDynamicEntityRecord_$entityName"
+      val bank = testBankId1.value
+      val consumerId = "delete-scopes-" + UUID.randomUUID().toString.take(8)
+      def consumerBanksFor(roleName: String): Set[String] =
+        Scope.scope.vend.getScopesByConsumerId(consumerId).openOr(Nil)
+          .filter(_.roleName == roleName).map(_.bankId).toSet
+
+      Given(s"$entityName at ${bank} and at SYS, and a Consumer given its read Role as a Scope at both, and at the empty bank id")
+      val atBank = createdAt(bank, entityName)
+      val atSys = createdAt(SYS, entityName)
+      Scope.scope.vend.addScope(bank, consumerId, readRole)
+      Scope.scope.vend.addScope(SYS, consumerId, readRole)
+      Scope.scope.vend.addScope("", consumerId, readRole)
+      consumerBanksFor(readRole) should equal(Set(bank, SYS, ""))
+
+      When("the system level entity is deleted")
+      cascadeDelete(SYS, atSys)
+
+      Then("only the system space's Scopes are gone")
+      consumerBanksFor(readRole) should equal(Set(bank))
+
+      When("the bank's entity is deleted too")
+      cascadeDelete(bank, atBank)
+
+      Then("its Scope goes, so a new entity of that name starts with none")
+      consumerBanksFor(readRole) shouldBe empty
     }
   }
 }

@@ -35,7 +35,7 @@ import code.api.Constant.SYSTEM_OWNER_VIEW_ID
 import code.api.ResponseHeader
 import code.api.util.APIUtil
 import code.api.util.ApiRole.{canAttachOpenCorridorPromise, canConfigureAmqpBankBroker, canGetMessageOutbox, canRetryMessageOutbox, canSettleOpenCorridor, canCreateAccount, canCreateEntitlementAtAnyBank, canCreateTenant, canCreateRoutingScheme, canCreateUtilityVendResult, canDeleteAccountNotificationWebhookAtOneBank, canDeleteEntitlementAtAnyBank, canDeleteTenant, canDeleteRoutingScheme, canDeleteSchedulerJobLock, canDeleteSystemAccountNotificationWebhook, canUpdateSystemView, canGetAccountAccessTrace, canGetAccountDirectoryAtOneBank, canGetTenant, canGetAnyUser, canGetCacheConfig, canGetCacheInfo, canGetCacheNamespaces, canGetCardsForBank, canGetConnectorHealth, canCreateMetricsArchiveRun, canGetCustomersAtOneBank, canGetDatabasePoolInfo, canGetMetricsDiagnostics, canGetMigrations, canGetSchedulerJobLocks, canReadResourceDoc, canUpdateBankSupportedRoutingScheme, canUpdateTenant, canUpdateRoutingScheme}
-import code.api.util.ErrorMessages.{NotPositiveAmount, AccountIdAlreadyExists,AuthenticatedUserIsRequired, BankNotFound, DuplicateUsername, EntitlementAlreadyExists, InvalidAccountRoutings, InvalidJsonFormat, InvalidJsonValue, InvalidTenantIdFormat, InvalidPhoneNumber, InvalidRoutingSchemeName, UserFilterParametersNotSupported, InvalidTransactionRequestId, MessageOutboxRowNotFound, MessageOutboxRowNotSticky, MobileWalletDestinationNotFound, MobileWalletInvalidMsisdn, NotificationWebhookNotFound, AmqpBankBrokerNotConfigured, OpenCorridorDisabled, OpenCorridorPromiseEvidenceConflict, OpenCorridorPromiseNotPending, OpenCorridorPromiseTypeMismatch, OpenCorridorSameBankNotAllowed, OpenCorridorSettlementAddressMissing, OpenCorridorSettlementNotFound, TenantAlreadyExists, TenantNotFound, PayeeLookupAddressMismatch, PayeeLookupIdentifierTypeNotRegistered, PayeeNotFound, RoutingSchemeAlreadyExists, RoutingSchemeExampleAddressMismatch, RoutingSchemeNotFound, SelfServiceBankCreationDisabled, SelfServiceBankLimitReached, SystemViewNotFound, UserHasMissingRoles, UserNotFoundByUserId, UtilityIdentifierTypeWrongCategory, UtilityInvalidIdentifier, UtilityTransactionRequestNotFound, OpenCorridorNetBelowMinimum}
+import code.api.util.ErrorMessages.{NotPositiveAmount, AccountIdAlreadyExists,AuthenticatedUserIsRequired, BankNotFound, DuplicateUsername, EntitlementAlreadyExists, InvalidAccountRoutings, InvalidJsonFormat, InvalidJsonValue, InvalidTenantIdFormat, InvalidPhoneNumber, InvalidRoutingSchemeName, UserFilterParametersNotSupported, InvalidTransactionRequestId, MessageOutboxRowNotFound, MessageOutboxRowNotSticky, MobileWalletDestinationNotFound, MobileWalletInvalidMsisdn, NotificationWebhookNotFound, AmqpBankBrokerNotConfigured, OpenCorridorDisabled, OpenCorridorPromiseEvidenceConflict, OpenCorridorPromiseNotPending, OpenCorridorPromiseTypeMismatch, OpenCorridorSameBankNotAllowed, OpenCorridorSettlementAddressMissing, OpenCorridorSignerWalletMissing, OpenCorridorSettlementNotFound, TenantAlreadyExists, TenantNotFound, PayeeLookupAddressMismatch, PayeeLookupIdentifierTypeNotRegistered, PayeeNotFound, RoutingSchemeAlreadyExists, RoutingSchemeExampleAddressMismatch, RoutingSchemeNotFound, SelfServiceBankCreationDisabled, SelfServiceBankLimitReached, SystemViewNotFound, UserHasMissingRoles, UserNotFoundByUserId, UtilityIdentifierTypeWrongCategory, UtilityInvalidIdentifier, UtilityTransactionRequestNotFound, OpenCorridorNetBelowMinimum}
 import code.utilitypayment.{UtilityCallbackStatus, UtilityPaymentCallbacks}
 import code.scheduler.JobScheduler
 import net.liftweb.mapper.By
@@ -3031,12 +3031,30 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       val creditRows = code.messageoutbox.MessageOutbox.bySubjectId(returnTrId)
       creditRows.map(_.operationName) shouldBe List("obp_credit_notification")
       (parse(creditRows.head.payloadJson) \ "return_of") shouldBe JString(originalId)
+      // It names the bank that wrote the promise, so the receiving node can check the promise's signer on the chain.
+      (parse(creditRows.head.payloadJson) \ "promise_signer_bank_id") shouldBe JString(testBankId1.value)
+      // And the wallet that bank published, which the promise must be signed with.
+      (parse(creditRows.head.payloadJson) \ "promise_signer_address") match {
+        case JString(address) => address should not be empty
+        case other => fail(s"promise_signer_address should be a string, got $other")
+      }
     }
   }
 
   // ─── OPEN_CORRIDOR promise report-back (salt relay intake) ────────────────
 
-  private def promiseEvidencePath(bankId: String, accountId: String, transactionRequestId: String): String =
+  /** The path to report a promise. A bank must have published its wallet before it can report one, so this
+    * publishes a test wallet for the bank first when it has none. */
+  private def promiseEvidencePath(bankId: String, accountId: String, transactionRequestId: String): String = {
+    val published = BankAccountRouting.find(
+      By(BankAccountRouting.BankId, bankId),
+      By(BankAccountRouting.AccountId, code.api.Constant.INCOMING_SETTLEMENT_ACCOUNT_ID),
+      By(BankAccountRouting.AccountRoutingScheme, "CARDANO")).isDefined
+    if (!published) setIncomingSettlementCardanoAddress(bankId, s"addr_test_$bankId")
+    promiseEvidencePathWithoutWallet(bankId, accountId, transactionRequestId)
+  }
+
+  private def promiseEvidencePathWithoutWallet(bankId: String, accountId: String, transactionRequestId: String): String =
     s"/obp/v7.0.0/banks/$bankId/accounts/$accountId/transaction-requests/$transactionRequestId/open-corridor/promise"
 
   private def promiseEvidenceBody(
@@ -3235,6 +3253,29 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       finally code.scope.Scope.scope.vend.deleteScope(granted)
       statusCode shouldBe 403
       messageOf(json) should include("CanAttachOpenCorridorPromise")
+    }
+
+    scenario("Attach evidence: refused while the bank has not published its wallet", Http4s700RoutesTag) {
+      Given("A PENDING OPEN_CORRIDOR_PROMISE, the role granted, and no CARDANO routing on the bank's incoming settlement account")
+      addEntitlement(testBankId1.value, resourceUser1.userId, canAttachOpenCorridorPromise.toString)
+      val transactionRequestId = createPendingPromise()
+      val headers = Map("DirectLogin" -> s"token=${token1.value}")
+      val publishedBefore = BankAccountRouting.find(
+        By(BankAccountRouting.BankId, testBankId1.value),
+        By(BankAccountRouting.AccountId, code.api.Constant.INCOMING_SETTLEMENT_ACCOUNT_ID),
+        By(BankAccountRouting.AccountRoutingScheme, "CARDANO")).map(_.AccountRoutingAddress.get)
+      setIncomingSettlementCardanoAddress(testBankId1.value, "")
+
+      When("The bank's node reports the promise")
+      val (statusCode, json, _) = makeHttpRequestWithBody("POST",
+        promiseEvidencePathWithoutWallet(testBankId1.value, testAccountId0.value, transactionRequestId),
+        promiseEvidenceBody(), headers)
+
+      Then("400 OBP-40078, and no credit notification is queued")
+      statusCode shouldBe 400
+      messageOf(json) should include(OpenCorridorSignerWalletMissing)
+      code.messageoutbox.MessageOutbox.bySubjectId(transactionRequestId) shouldBe Nil
+      publishedBefore.foreach(address => setIncomingSettlementCardanoAddress(testBankId1.value, address))
     }
 
     scenario("Attach evidence: 201, idempotent re-post, conflict refused", Http4s700RoutesTag) {

@@ -84,7 +84,7 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       None, owner, None, hasPersonalEntity = false)).openOrThrowException("definition").dynamicEntityId.get
 
   private def record(entityName: String, recordId: String, outcome: String): JObject =
-    JObject(List(JField(s"${entityName}_id", JString(recordId)), JField("outcome", JString(outcome)), JField("score", JDouble(10.5))))
+    JObject(List(JField(code.api.dynamic.entity.helper.DynamicEntityHelper.createEntityId(entityName), JString(recordId)), JField("outcome", JString(outcome)), JField("score", JDouble(10.5))))
 
   private def save(entityName: String, recordId: String, outcome: String): Unit =
     DynamicDataProvider.connectorMethodProvider.vend.save(None, entityName, record(entityName, recordId, outcome), Some(resourceUser1.userId), false)
@@ -335,6 +335,30 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       DynamicEntityProvider.connectorMethodProvider.vend.getById(None, entityId).isDefined should equal(true)
       (check(entityId) \ "is_intact").extract[Boolean] should equal(true)
       DynamicEntityAuditChains.hasChain(entityId) should equal(true)
+    }
+
+    scenario("a cascade delete does not overwrite a ZZ_BAK_ entity with a chain", VersionOfApi) {
+      grantChainRoles()
+      Entitlement.entitlement.vend.addEntitlement(SYS, resourceUser1.userId, canDeleteCascadeDynamicEntityDefinition.toString)
+      val entityName = s"backed_$suffix"
+      val entityId = entityIn(entityName)
+      val recordId = java.util.UUID.randomUUID().toString
+      save(entityName, recordId, "pending")
+      val backupName = s"ZZ_BAK_$entityName"
+      val backupRecordId = java.util.UUID.randomUUID().toString
+      val (backupId, _) = auditedEntityWithOneRecord(backupName, backupRecordId)
+
+      When("the entity whose backup has a chain is deleted with the cascade")
+      val cascaded = makeDeleteRequest((v7 / "management" / "banks" / SYS / "dynamic-entities" / "cascade" / entityId).DELETE <@ (user1))
+      cascaded.code should equal(400)
+      message(cascaded) should include(DynamicEntityHasAuditChain)
+
+      Then("nothing was deleted, the backup was not duplicated, and its chain is intact")
+      DynamicEntityProvider.connectorMethodProvider.vend.getById(None, entityId).isDefined should equal(true)
+      DynamicData.find(By(DynamicData.DynamicEntityName, entityName), By(DynamicData.DynamicDataId, recordId)).isDefined should equal(true)
+      code.dynamicEntity.DynamicEntity.count(By(code.dynamicEntity.DynamicEntity.EntityName, backupName)) should equal(1L)
+      entriesOf(backupId).map(entry => (entry \ "operation").extract[String]) should equal(List("STARTED", "EXISTING"))
+      (check(backupId) \ "is_intact").extract[Boolean] should equal(true)
     }
   }
 
