@@ -83,18 +83,21 @@ object OpenCorridorRoutingPolicy {
   def save(bankId: String, approvedHubs: String, excludedCountries: String, excludedObpHosts: String,
            updatedAt: Date, updatedByUserId: String): Unit = {
     val at = new java.sql.Timestamp(updatedAt.getTime)
-    val rows = DoobieUtil.runUpdate(
+    def update(): Int = DoobieUtil.runUpdate(
       sql"""UPDATE opencorridorroutingpolicy
             SET approved_hubs = ${Option(approvedHubs)}, excluded_countries = ${Option(excludedCountries)},
                 excluded_obp_hosts = ${Option(excludedObpHosts)}, updated_at = $at,
                 updated_by_user_id = ${Option(updatedByUserId)}
             WHERE bank_id = ${Option(bankId)}""".update.run)
-    if (rows == 0)
-      DoobieUtil.runUpdate(
-        sql"""INSERT INTO opencorridorroutingpolicy
-              (bank_id, approved_hubs, excluded_countries, excluded_obp_hosts, updated_at, updated_by_user_id)
-              VALUES (${Option(bankId)}, ${Option(approvedHubs)}, ${Option(excludedCountries)},
-                      ${Option(excludedObpHosts)}, $at, ${Option(updatedByUserId)})""".update.run)
+    def insert(): Int = DoobieUtil.runUpdate(
+      sql"""INSERT INTO opencorridorroutingpolicy
+            (bank_id, approved_hubs, excluded_countries, excluded_obp_hosts, updated_at, updated_by_user_id)
+            VALUES (${Option(bankId)}, ${Option(approvedHubs)}, ${Option(excludedCountries)},
+                    ${Option(excludedObpHosts)}, $at, ${Option(updatedByUserId)})""".update.run)
+    // Two first saves for one bank can both find no row; the unique index on bank_id refuses the second
+    // insert, and that save then replaces the row the first one wrote.
+    if (update() == 0 && scala.util.Try(insert()).isFailure && update() == 0)
+      throw new IllegalStateException(s"Could not save the routing policy of bank $bankId")
     ()
   }
 
