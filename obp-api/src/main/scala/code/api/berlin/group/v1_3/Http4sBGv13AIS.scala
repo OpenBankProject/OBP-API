@@ -453,7 +453,7 @@ object Http4sBGv13AIS extends MdcLoggable {
             unboxFullOrFail(_, callContext, GetTransactionsException)
           }
         } yield {
-          JSONFactory_BERLIN_GROUP_1_3.createTransactionJson(account, moderatedTransaction)
+          JSONFactory_BERLIN_GROUP_1_3.createTransactionJson(moderatedTransaction)
         }
       }
   }
