@@ -331,6 +331,28 @@ class DynamicQueryAccessTest extends V400ServerSetup {
       (reverse \ "sql").values.toString should include("IN (")
     }
 
+    scenario("a join that filters on a field the caller may not read is explained as refused, as a call would be") {
+      val r = registry(public = Set("activity", "operator", "country", "certificate"))
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.canCreateDynamicResourceDoc.toString)
+      val filtered = s"""{ "from": "${r.activity}", "join": [ { "entity": "${r.operator}", "on": "operator_id",
+                        |  "where": { "tax_number": "eq:DE-123" }, "fields": { "operator_name": "legal_name" } } ] }""".stripMargin
+
+      List(false, true).foreach { anonymous =>
+        val explained = explain(filtered, _ <@ (user1), anonymous = anonymous)
+        withClue(s"explain: ${explained.body}") { explained.code should equal(200) }
+        (explained.body \ "caller_may_run") shouldBe JBool(false)
+        (explained.body \ "refusal").values.toString should include(DynamicQueryInvalid)
+        (explained.body \ "refusal").values.toString should include("you may not read 'tax_number'")
+      }
+
+      When("I hold the field's read Role")
+      Entitlement.entitlement.vend.addEntitlement(DynamicEntitySpace.bankIdOrSystem(None), resourceUser1.userId,
+        s"CanGetDynamicEntityField_${r.operator}__tax_number")
+      val allowed = explain(filtered, _ <@ (user1)).body
+      (allowed \ "caller_may_run") shouldBe JBool(true)
+      (allowed \ "refusal") shouldBe JNothing
+    }
+
     scenario("explaining needs the Role for writing Dynamic Resource Docs, and an invalid declaration is refused as Check would") {
       val r = registry(public = Set("activity"))
       val withoutRole = explain(declaration(r), _ <@ (user3))
