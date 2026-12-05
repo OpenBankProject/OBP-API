@@ -6392,6 +6392,7 @@ object Http4s400 {
             (_, _) <- NewStyle.function.getAtm(bank.bankId, AtmId(atmIdStr), Some(cc))
             (atm, _) <- NewStyle.function.updateAtmNotes(
               bank.bankId, AtmId(atmIdStr), postedData.notes, Some(cc))
+          // v4.0.0 is stable: since 2021 the notes have gone back under "services", so keep that wire format
           } yield AtmServicesResponseJsonV400(atm.atmId.value, atm.notes.getOrElse(Nil))
         }
     }
@@ -6506,6 +6507,10 @@ object Http4s400 {
         "/banks/BANK_ID/atms/ATM_ID/notes",
         "Update ATM Notes",
         s"""Update ATM Notes.
+        |
+        |The response returns the ATM's new notes in the field "services", not "notes". This is how v4.0.0 has always answered, and it stays that way because v4.0.0 is stable.
+        |
+        |To read or write an ATM's notes under "notes", use the v5.1.0 ATM endpoints, where notes are part of the ATM.
         |""",
         atmNotesJson,
         atmNotesResponseJson,

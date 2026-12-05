@@ -5596,7 +5596,8 @@ object SwaggerDefinitionsJSON {
       .replace("""]""","").split(",").toList
   )
 
-  lazy val atmNotesResponseJson = AtmNotesResponseJsonV400(
+  // the v4.0.0 update ATM notes endpoint returns the notes under "services"
+  lazy val atmNotesResponseJson = AtmServicesResponseJsonV400(
     atmIdExample.value,
     atmNotesExample.value.replaceAll(""""""","")
       .replace("""[""","")

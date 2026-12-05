@@ -387,7 +387,9 @@ class AtmsTest extends V400ServerSetup {
       Entitlement.entitlement.vend.addEntitlement(bankId.value, resourceUser1.userId, ApiRole.CanUpdateAtm.toString)
       val response = makePutRequest((v4_0_0_Request / "banks" / bankId.value / "atms" / atmId / "notes").PUT <@ (user1), write(json))
       response.code should equal(201)
+      // v4.0.0 is stable: the notes come back under "services", and there is no "notes" field
       response.body.extract[AtmServicesResponseJsonV400].services should be (json.notes)
+      (response.body \ "notes") should be (JNothing)
     }
 
     scenario("We update the location categories", ApiEndpoint7, VersionOfApi) {
