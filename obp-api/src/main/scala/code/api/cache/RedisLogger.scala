@@ -275,10 +275,10 @@ object RedisLogger {
     }
 
     val entriesToFlush = new java.util.ArrayList[LogEntry]()
-    var entry = logBuffer.poll()
-    while (entry != null && entriesToFlush.size() < batchSize) {
+    // take an entry off the queue only when the batch has room for it
+    var entry: LogEntry = null
+    while (entriesToFlush.size() < batchSize && { entry = logBuffer.poll(); entry != null }) {
       entriesToFlush.add(entry)
-      entry = logBuffer.poll()
     }
 
     if (!entriesToFlush.isEmpty) {
