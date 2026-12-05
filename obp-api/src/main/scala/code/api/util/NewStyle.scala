@@ -2530,11 +2530,12 @@ object NewStyle extends MdcLoggable{
       }
     
     def findCustomers(customerIds: List[String], callContext: Option[CallContext]): OBPReturnType[List[Customer]] = {
+      // look each id up as a customer; ids with no customer are left out
       val customerList = customerIds.filterNot(StringUtils.isBlank).distinct
-        .map(Consumers.consumers.vend.getConsumerByConsumerIdFuture)
+        .map(Connector.connector.vend.getCustomerByCustomerId(_, callContext).map(_.map(_._1)))
       Future.foldLeft(customerList)(List.empty[Customer]) { (prev, next) =>
          next match {
-           case Full(customer:Customer) => customer :: prev
+           case Full(customer) => customer :: prev
            case _ => prev
         }
       } map {
