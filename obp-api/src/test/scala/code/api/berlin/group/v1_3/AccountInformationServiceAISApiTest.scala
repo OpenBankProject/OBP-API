@@ -783,6 +783,53 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
     }
   }
 
+  feature(s"BG v1.3 - $createConsent - postJsonBodyAllPsd2") {
+    lazy val allPsd2Body = PostConsentJson(
+      access = ConsentAccessJson(accounts = None, balances = None, transactions = None,
+        availableAccounts = None, allPsd2 = Some("allAccounts")),
+      recurringIndicator = true,
+      validUntil = getNextMonthDate(),
+      frequencyPerDay = 4,
+      combinedServiceIndicator = Some(false)
+    )
+
+    scenario("An allPsd2 value other than allAccounts is refused", BerlinGroupV1_3, createConsent) {
+      val response = makePostRequest((V1_3_BG / "consents").POST <@ (user1),
+        write(allPsd2Body.copy(access = allPsd2Body.access.copy(allPsd2 = Some("wrong")))))
+
+      Then("We should get a 400")
+      response.code should equal(400)
+      response.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(BerlinGroupConsentAccessAllPsd2)
+    }
+
+    scenario("An allPsd2 consent gains the PSU's own accounts with accounts, balances and transactions when it is authorised", BerlinGroupV1_3, updateConsentsPsuDataTransactionAuthorisation) {
+      setPropsValues("suggested_default_sca_method" -> "DUMMY")
+
+      Given("An allPsd2 consent, which names no IBAN")
+      val responsePost = makePostRequest((V1_3_BG / "consents").POST <@ (user1), write(allPsd2Body))
+      responsePost.code should equal(201)
+      val consentId = responsePost.body.extract[PostConsentResponseJson].consentId
+
+      When("The PSU answers the SCA challenge")
+      val started = makePostRequest((V1_3_BG / "consents" / consentId / "authorisations").POST <@ (user1), StartAuthorisationBody)
+      started.code should be (201)
+      val authorisationId = started.body.extract[StartConsentAuthorisationJson].authorisationId
+      val answered = makePutRequest((V1_3_BG / "consents" / consentId / "authorisations" / authorisationId).PUT <@ (user1), ScaAnswerBody)
+      answered.code should be (200)
+      answered.body.extract[ScaStatusResponse].scaStatus should be ("finalised")
+
+      Then("Every IBAN-addressable account the PSU holds is bound for all PSD2 account information services")
+      val held = ibanAddressableAccountsHeldBy(resourceUser1)
+      held should not be (empty)
+      val expected = for {
+        (bankId, accountId) <- held
+        viewId <- Set(SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID, SYSTEM_READ_BALANCES_BERLIN_GROUP_VIEW_ID,
+          SYSTEM_READ_TRANSACTIONS_BERLIN_GROUP_VIEW_ID)
+      } yield (bankId, accountId, viewId)
+      consentViewsOf(consentId).map(v => (v.bank_id, v.account_id, v.view_id)).toSet should be (expected)
+    }
+  }
+
   feature(s"BG v1.3 - $createConsent") {
     scenario("Authentication User, test succeed", BerlinGroupV1_3, createConsent) {
       val testBankId = testAccountId1
