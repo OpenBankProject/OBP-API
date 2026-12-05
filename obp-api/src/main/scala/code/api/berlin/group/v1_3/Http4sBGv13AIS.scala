@@ -1373,18 +1373,19 @@ of the "Read Transaction List" call within the _links subfield.
             """,
       EmptyBody,
       JvalueCaseClass(json.parse("""{
-  "description": "Example for transaction details",
-  "value": {
-    "transactionsDetails": {
-      "transactionId": "1234567",
-      "creditorName": "John Miles",
-      "transactionAmount": {
-        "currency": "EUR",
-        "amount": "-256.67"
-      },
-      "bookingDate": "2017-10-25",
-      "valueDate": "2017-10-26"
-    }
+  "transactionsDetails": {
+    "transactionId": "1234567",
+    "creditorName": "John Miles",
+    "creditorAccount": {
+      "iban": "DE67100100101306118605"
+    },
+    "transactionAmount": {
+      "currency": "EUR",
+      "amount": "-256.67"
+    },
+    "bookingDate": "2017-10-25",
+    "valueDate": "2017-10-26",
+    "remittanceInformationUnstructured": "Example 1"
   }
 }""")),
       // The X509 / regulated-entity errors come from passesPsd2Aisp, when PSD2 certificates are required
