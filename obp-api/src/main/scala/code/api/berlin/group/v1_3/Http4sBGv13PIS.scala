@@ -248,7 +248,7 @@ object Http4sBGv13PIS extends MdcLoggable {
               logger.error(s"Booking payment $paymentId failed after its transaction was recorded; it is left ${PENDING.toString}.", error)
             else
               DoobieTransactionRequestQueries.compareAndSetStatus(paymentId, PENDING.toString, awaitingStatus)
-          }.flatMap(_ => Future.failed(error))
+          }.transformWith(_ => Future.failed(error)) // the booking failure is what the caller needs to see
         }
       case Full(BookingClaim.TakenAlready) => Future.successful(false)
       case Full(BookingClaim.NotInMappedStore) =>
