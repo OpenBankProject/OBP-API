@@ -308,7 +308,7 @@ class AuthUser extends MegaProtoUser[AuthUser] with CreatedUpdated with MdcLogga
     Users.users.vend.getUserByProviderAndUsername(provider, username)
   }
 
-  override def save(): Boolean = {
+  override def save: Boolean = {
     if(! (user.defined_?)){
       logger.info("user reference is null. We will create a ResourceUser")
       val resourceUser = createUnsavedResourceUser()
@@ -329,7 +329,7 @@ class AuthUser extends MegaProtoUser[AuthUser] with CreatedUpdated with MdcLogga
     super.save
   }
 
-  override def delete_!(): Boolean = {
+  override def delete_! : Boolean = {
     user.obj.map(u => Users.users.vend.deleteResourceUser(u.id.get))
     super.delete_!
   }

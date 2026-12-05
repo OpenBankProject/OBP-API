@@ -569,22 +569,22 @@ trait OBPDataImport extends MdcLoggable {
       crmEvents <- createCrmEvents(data)
     } yield {
       logger.info(s"importData is saving ${banks.size} banks..")
-      banks.foreach(_.save)
+      banks.foreach(_.save())
 
       logger.info(s"importData is saving ${users.size} users..")
-      users.foreach(_.save)
+      users.foreach(_.save())
 
       logger.info(s"importData is saving ${branches.size} branches..")
-      branches.foreach(_.save)
+      branches.foreach(_.save())
 
       logger.info(s"importData is saving ${atms.size} ATMs..")
-      atms.foreach(_.save)
+      atms.foreach(_.save())
 
       logger.info(s"importData is saving ${products.size} products..")
-      products.foreach(_.save)
+      products.foreach(_.save())
 
       logger.info(s"importData is saving ${crmEvents.size} crmEvents..")
-      crmEvents.foreach(_.save)
+      crmEvents.foreach(_.save())
 
 
 
