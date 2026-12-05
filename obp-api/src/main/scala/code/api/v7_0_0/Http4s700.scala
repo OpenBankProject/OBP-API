@@ -4910,16 +4910,16 @@ object Http4s700 {
       "Attach Open Corridor Promise Evidence",
       """Attach on-chain promise evidence to a PENDING OPEN_CORRIDOR_PROMISE Transaction Request.
         |
-        |Called by the bank's own Bank Node (machine-to-machine) after it has written the Promise commitment to the blockchain. The body carries the transaction hash of the on-chain write plus the commit–reveal evidence: the `commitment` (the hash written on-chain), the `salt`, and the `preimage`. OBP-API stores these as Transaction Request attributes and immediately relays them to the beneficiary bank inside the `obp_credit_notification` message (enqueued to the transactional outbox on the first successful attach), enabling the beneficiary to verify `SHA-256(salt ‖ preimage)` against the on-chain commitment without the originating bank's cooperation — and to credit its customer ahead of settlement on the strength of that verified promise.
+        |Called by the bank's own Bank Node (machine-to-machine) after it has written the Promise commitment to the blockchain. The body carries the transaction hash of the on-chain write plus the commit–reveal evidence: the `commitment` (the hash written on-chain), the `salt`, and the `preimage`. OBP-API stores these as Transaction Request attributes. On the first successful attach, it relays them to the beneficiary bank in the `obp_credit_notification` message, through the transactional outbox. The beneficiary bank can then check `SHA-256(salt ‖ preimage)` against the on-chain commitment without the originating bank's help. On the strength of that checked promise, it can credit its customer before settlement.
         |
         |The evidence fields are opaque strings to OBP-API — they are stored and relayed verbatim, never parsed.
         |
+        |The bank must have published the wallet its Bank Node signs with: an account routing with the scheme CARDANO on its OBP-INCOMING-SETTLEMENT-ACCOUNT. The credit notification names that wallet. The beneficiary bank credits nothing until it has checked that this wallet signed the promise on the chain. A bank that has not published its wallet cannot report a promise (OBP-40078).
+        |
         |This call is idempotent: re-posting identical evidence returns the stored record. Posting different evidence for a Transaction Request that already has evidence attached is refused — evidence is append-once and cannot be overwritten.
         |
-        |**Who may call it.** A person with the Role CanAttachOpenCorridorPromise at BANK_ID, or an application whose Consumer holds it
-        |as a Scope at BANK_ID and calls as itself, such as the bank's Bank Node with an OAuth2 client-credentials token.
-        |Such a token gives the application a User of its own (provider obp-oidc#client), so `reported_by_user_id` is
-        |the application's own User when it acted, or the person's when a person did.
+        |**Who may call it.** A person with the Role CanAttachOpenCorridorPromise at BANK_ID may call it. So may an application whose Consumer holds that Scope at BANK_ID and calls as itself. The bank's Bank Node does this with an OAuth2 client-credentials token.
+        |Such a token gives the application a User of its own (provider obp-oidc#client). So `reported_by_user_id` is the application's own User when it acted, and the person's when a person did.
         |A person calling through a Consumer that holds the Scope still needs their own Entitlement.
         |
         |Authentication is Required.""".stripMargin,
@@ -4938,7 +4938,7 @@ object Http4s700 {
       List($AuthenticatedUserIsRequired, UserHasMissingRoles, $BankNotFound, $BankAccountNotFound,
            InvalidJsonFormat, InvalidJsonValue, InvalidTransactionRequestId,
            OpenCorridorPromiseTypeMismatch, OpenCorridorPromiseNotPending,
-           OpenCorridorPromiseEvidenceConflict, TransactionRequestLockFailed, UnknownError),
+           OpenCorridorPromiseEvidenceConflict, OpenCorridorSignerWalletMissing, TransactionRequestLockFailed, UnknownError),
       apiTagTransactionRequest :: Nil,
       Some(List(canAttachOpenCorridorPromise)),
       http4sPartialFunction = Some(attachOpenCorridorPromise)
