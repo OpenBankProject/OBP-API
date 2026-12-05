@@ -218,12 +218,18 @@ object Http4sBGv13PIS extends MdcLoggable {
       case false => BookingClaim.NotInMappedStore
     }
 
+  /** True when the mapped store links a booked transaction to the payment (its transaction ids are set). */
+  private def transactionRecordedFor(paymentId: TransactionRequestId): Boolean =
+    TransactionRequests.transactionRequestProvider.vend.getMappedTransactionRequest(paymentId)
+      .exists(_.mTransactionIDs.get.trim.nonEmpty)
+
   /**
    * Books a payment at most once. Only the caller that claims it (see claimForBooking) books it and marks
    * it COMPLETED; a caller that finds it claimed already gets false and books nothing. If booking fails
-   * the payment is put back to `awaitingStatus`, so it can still be authorised, and the failure is passed
-   * on. A payment the mapped store does not hold is booked without a claim, as before claims existed: the
-   * connector that keeps it has to make booking idempotent itself.
+   * before a transaction was recorded for the payment, it is put back to `awaitingStatus`, so it can still
+   * be authorised; once a transaction is recorded it stays PENDING, so it cannot be booked a second time.
+   * Either way the failure is passed on. A payment the mapped store does not hold is booked without a
+   * claim, as before claims existed: the connector that keeps it has to make booking idempotent itself.
    */
   def bookOnce(fromAccount: BankAccount, payment: TransactionRequest, awaitingStatus: String,
                callContext: Option[CallContext]): Future[Boolean] = {
@@ -234,9 +240,15 @@ object Http4sBGv13PIS extends MdcLoggable {
       }).map(_ => true)
     Future(claimForBooking(paymentId, awaitingStatus)).flatMap {
       case Full(BookingClaim.Claimed) =>
+        // Booking can fail after the money has moved (marking the payment COMPLETED is its last step).
+        // Such a payment must not go back to awaitingStatus, where it could be claimed and booked again.
         book().recoverWith { case error =>
-          Future(DoobieTransactionRequestQueries.compareAndSetStatus(paymentId, PENDING.toString, awaitingStatus))
-            .flatMap(_ => Future.failed(error))
+          Future {
+            if (transactionRecordedFor(payment.id))
+              logger.error(s"Booking payment $paymentId failed after its transaction was recorded; it is left ${PENDING.toString}.", error)
+            else
+              DoobieTransactionRequestQueries.compareAndSetStatus(paymentId, PENDING.toString, awaitingStatus)
+          }.flatMap(_ => Future.failed(error))
         }
       case Full(BookingClaim.TakenAlready) => Future.successful(false)
       case Full(BookingClaim.NotInMappedStore) =>
