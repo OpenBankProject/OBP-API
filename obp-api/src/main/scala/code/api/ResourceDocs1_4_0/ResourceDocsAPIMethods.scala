@@ -1316,9 +1316,11 @@ trait ResourceDocsAPIMethods extends MdcLoggable {
             }
           // Format the data as json
           val json = SwaggerJSONFactory.createSwaggerResourceDoc(rdFiltered, requestedApiVersion)
-          //Get definitions of objects of success responses
-          val allSwaggerDefinitionCaseClasses = SwaggerDefinitionsJSON.allFields
-          val jsonAST = SwaggerJSONFactory.loadDefinitions(rdFiltered, allSwaggerDefinitionCaseClasses)
+          // Definitions come from the Resource Docs' own examples. SwaggerDefinitionsJSON.allFields
+          // is not passed: on Scala 2.13 the reflective collector finds none of its lazy vals, so
+          // the published definitions have always been built from the examples alone, and passing
+          // the collected values would make one arbitrary example per class replace them.
+          val jsonAST = SwaggerJSONFactory.loadDefinitions(rdFiltered, Nil)
           // Merge both results and return
           buildSwagger(json, jsonAST)
         }
