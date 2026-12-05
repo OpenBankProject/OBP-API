@@ -4369,6 +4369,11 @@ object Http4s700 {
             _ <- NewStyle.function.checkAuthorisationToCreateTransactionRequest(
               view.viewId, BankIdAccountId(fromAccount.bankId, fromAccount.accountId), user, callCtx
             )
+            // a view that may pay only its beneficiaries pays a wallet saved as one
+            payee <- code.bankconnectors.LocalMappedConnectorInternal.beneficiaryPaid(
+              APIUtil.canOnlyPayBeneficiaries(view.viewId, BankIdAccountId(fromAccount.bankId, fromAccount.accountId), user, callCtx),
+              view.viewId, fromAccount, body.value, callCtx
+            )(code.bankconnectors.LocalMappedConnectorInternal.paysTo(toAccount, callCtx))
             // 5. Serialise the body to JSON for the connector's audit blob.
             detailsPlain = prettyRender(Extraction.decompose(body))
             // 6. Create the transaction request via the standard pipeline.
@@ -4387,6 +4392,7 @@ object Http4s700 {
               None,
               callCtx
             )
+            _ <- payee.map(code.bankconnectors.LocalMappedConnectorInternal.recordTransactionRequestCounterparty(tr.id, _)).getOrElse(Future.unit)
           } yield JSONFactory700.createTransactionRequestWithChargeMobileWalletJsonV700(tr, body, Nil, Nil)
         }
     }
@@ -4449,6 +4455,7 @@ object Http4s700 {
            PayeeLookupIdentifierTypeNotRegistered, MobileWalletInvalidMsisdn,
            PayeeLookupExpiredOrNotFound, PayeeLookupMismatch,
            MobileWalletDestinationNotFound,
+           InsufficientAuthorisationToCreateTransactionRequest, CounterpartyLimitValidationError,
            // NotPositiveAmount: the connector refuses an amount that is not above zero, so a payer cannot pull money from the wallet.
            NotPositiveAmount,
            MobileWalletPaymentError, UnknownError),
@@ -4511,6 +4518,11 @@ object Http4s700 {
             _ <- NewStyle.function.checkAuthorisationToCreateTransactionRequest(
               view.viewId, BankIdAccountId(fromAccount.bankId, fromAccount.accountId), user, callCtx
             )
+            // a view that may pay only its beneficiaries pays a biller saved as one
+            payee <- code.bankconnectors.LocalMappedConnectorInternal.beneficiaryPaid(
+              APIUtil.canOnlyPayBeneficiaries(view.viewId, BankIdAccountId(fromAccount.bankId, fromAccount.accountId), user, callCtx),
+              view.viewId, fromAccount, body.value, callCtx
+            )(code.bankconnectors.LocalMappedConnectorInternal.paysTo(toAccount, callCtx))
             // 7. serialise the body to JSON for the connector's audit blob.
             detailsPlain = prettyRender(Extraction.decompose(body))
             // 8. create the transaction request via the standard pipeline.
@@ -4529,6 +4541,7 @@ object Http4s700 {
               None,
               callCtx
             )
+            _ <- payee.map(code.bankconnectors.LocalMappedConnectorInternal.recordTransactionRequestCounterparty(tr.id, _)).getOrElse(Future.unit)
             // 9. Register the one-shot result callback (step c), if asked. It is NOT fired
             //    here: the vend is asynchronous, so the token does not yet exist. The callback
             //    is fired by createUtilityVendResult once the rail delivers the vend result —
@@ -4625,6 +4638,7 @@ object Http4s700 {
            PayeeLookupIdentifierTypeNotRegistered, UtilityIdentifierTypeWrongCategory,
            UtilityInvalidIdentifier, PayeeLookupExpiredOrNotFound, PayeeLookupMismatch,
            UtilityDestinationNotFound,
+           InsufficientAuthorisationToCreateTransactionRequest, CounterpartyLimitValidationError,
            // NotPositiveAmount: the connector refuses an amount that is not above zero, so a payer cannot pull money from the biller.
            NotPositiveAmount,
            UtilityPaymentError, UnknownError),
@@ -4765,6 +4779,11 @@ object Http4s700 {
             _ <- NewStyle.function.checkAuthorisationToCreateTransactionRequest(
               view.viewId, BankIdAccountId(fromAccount.bankId, fromAccount.accountId), user, callCtx
             )
+            // a view that may pay only its beneficiaries promises only to one saved on it
+            _ <- code.bankconnectors.LocalMappedConnectorInternal.beneficiaryPaid(
+              APIUtil.canOnlyPayBeneficiaries(view.viewId, BankIdAccountId(fromAccount.bankId, fromAccount.accountId), user, callCtx),
+              view.viewId, fromAccount, body.value, callCtx
+            )(code.bankconnectors.LocalMappedConnectorInternal.hasRouting(body.to))
             (tr, routeJson, _) <- code.bankconnectors.opencorridor.OpenCorridorProcessor.create(
               user, fromAccount.bankId, fromAccount.accountId, view.viewId, fromAccount, body, callCtx
             )
@@ -4864,7 +4883,7 @@ object Http4s700 {
       ),
       List($AuthenticatedUserIsRequired, OpenCorridorDisabled, InvalidJsonFormat, InvalidJsonValue,
            CounterpartyBeneficiaryPermit, InvalidChargePolicy,
-           InsufficientAuthorisationToCreateTransactionRequest,
+           InsufficientAuthorisationToCreateTransactionRequest, CounterpartyLimitValidationError,
            OpenCorridorNoOnwardRoute, OpenCorridorRouteNotAllowedByPolicy, OpenCorridorConflictingOnwardRoutes,
            OpenCorridorDirectPaymentCannotConvert,
            // NotPositiveAmount: the connector refuses an amount that is not above zero, so a negative promise is never netted.
@@ -5630,6 +5649,10 @@ object Http4s700 {
             _ <- NewStyle.function.checkAuthorisationToCreateTransactionRequest(
               view.viewId, BankIdAccountId(fromAccount.bankId, fromAccount.accountId), user, callCtx
             )
+            // a batch names its payees by routing alone, so it needs more than beneficiaries
+            _ <- Helper.booleanToFuture(s"$InsufficientAuthorisationToCreateTransactionRequest View ${view.viewId.value} may pay only its beneficiaries, and a BULK payment does not name one.", 403, callCtx) {
+              !APIUtil.canOnlyPayBeneficiaries(view.viewId, BankIdAccountId(fromAccount.bankId, fromAccount.accountId), user, callCtx)
+            }
             trId = APIUtil.generateUUID()
             // 3. Claim the batch_reference for idempotency BEFORE creating the parent TR or
             //    fanning out any payment. The UniqueIndex(FromBankId, FromAccountId, BatchReference)
@@ -5794,6 +5817,7 @@ object Http4s700 {
            // InvalidNumber: the declared total does not equal the sum of the items.
            NotPositiveAmount, InvalidNumber,
            BulkBatchReferenceAlreadyUsed, BulkPaymentTransactionRequestError,
+           InsufficientAuthorisationToCreateTransactionRequest,
            UnknownError),
       apiTagTransactionRequest :: Nil,
       None,

@@ -3296,6 +3296,7 @@ object Http4s400 {
         InvalidTransactionRequestCurrency,
         PaymentChallengeHasNoOnBehalfOfUser,
         TransactionDisabled,
+        CounterpartyLimitValidationError,
         UnknownError
       ),
       List(apiTagTransactionRequest, apiTagPSD2PIS, apiTagPsd2), None,
@@ -3339,6 +3340,7 @@ object Http4s400 {
           InvalidTransactionRequestCurrency,
           PaymentChallengeHasNoOnBehalfOfUser,
           TransactionDisabled,
+          CounterpartyLimitValidationError,
           UnknownError
         ),
         List(apiTagTransactionRequest, apiTagPSD2PIS, apiTagPsd2), None,
@@ -3374,6 +3376,7 @@ object Http4s400 {
           InvalidTransactionRequestCurrency,
           PaymentChallengeHasNoOnBehalfOfUser,
           TransactionDisabled,
+          CounterpartyLimitValidationError,
           UnknownError
         ),
         List(apiTagTransactionRequest, apiTagPSD2PIS, apiTagPsd2), None,
@@ -3523,6 +3526,7 @@ object Http4s400 {
           InvalidTransactionRequestCurrency,
           PaymentChallengeHasNoOnBehalfOfUser,
           TransactionDisabled,
+          CounterpartyLimitValidationError,
           UnknownError
         ),
         List(apiTagTransactionRequest, apiTagPSD2PIS, apiTagPsd2), None,
@@ -3624,6 +3628,7 @@ object Http4s400 {
         InsufficientAuthorisationToCreateTransactionRequest,
         CardNotUsable,
         CounterpartyNotFoundByCounterpartyId,
+        CounterpartyLimitValidationError,
         InvalidTransactionRequestType,
         InvalidJsonFormat,
         InvalidNumber,
