@@ -255,7 +255,7 @@ class Boot extends MdcLoggable {
 
 
 
-  def boot {
+  def boot: Unit = {
     implicit val formats = CustomJsonFormats.formats
 
     logger.info("Boot says: Hello from the Open Bank Project API. This is Boot.scala. The gitCommit is : " + APIUtil.gitCommit)
