@@ -4483,7 +4483,12 @@ object Http4s700 {
         EndpointHelpers.withViewAndBodyCreated[JSONFactory700.TransactionRequestBodyUtilityJsonV700, JSONFactory700.TransactionRequestWithChargeUtilityJsonV700](req) { (user, fromAccount, view, body, cc) =>
           val callCtx = Some(cc)
           val chargePolicy = body.charge_policy.getOrElse("SHARED")
+          val callbackUrlProblem = body.callback_url.flatMap(UtilityCallbackDispatcher.urlProblem(_))
           for {
+            // only a callback_url OBP may send the result to
+            _ <- Helper.booleanToFuture(s"$InvalidUtilityCallbackUrl${callbackUrlProblem.getOrElse("")}", 400, callCtx) {
+              callbackUrlProblem.isEmpty
+            }
             // 1. identifier.scheme must be a registered routing scheme.
             scheme <- Future(RoutingSchemes.routingScheme.vend.getRoutingScheme(body.to.scheme))
               .map(unboxFullOrFail(_, callCtx, PayeeLookupIdentifierTypeNotRegistered, 400))
@@ -4605,6 +4610,8 @@ object Http4s700 {
         |
         |**Callback** (optional): supply `callback_url` to register a one-shot callback. The vend is asynchronous — the electricity token does not exist yet at creation, so the response returns `vend_result: null` and the registered callback's status is `REGISTERED`. Once the downstream rail delivers the vend result (via the system endpoint `POST /banks/BANK_ID/utility-payments/UTILITY_TRANSACTION_REQUEST_ID/vend-result`), OBP records the token/receipt on the transaction request and POSTs the enriched result to `callback_url`. A failed or unreachable callback never fails the payment.
         |
+        |The `callback_url` must use https and must not point at a loopback, private or link-local address, or at this OBP instance. When the instance sets `utility_payment.callback_allowed_hosts`, its host must also be one of those hosts. Otherwise the request is refused with 400.
+        |
         |**Provider passthrough**: `data_fields` carries arbitrary name/value pairs that adapters forward to the downstream rail without OBP interpretation.
         |
         |Authentication is Required.""".stripMargin,
@@ -4634,7 +4641,7 @@ object Http4s700 {
         vend_result = None,
         attributes = None
       ),
-      List($AuthenticatedUserIsRequired, InvalidJsonFormat,
+      List($AuthenticatedUserIsRequired, InvalidJsonFormat, InvalidUtilityCallbackUrl,
            PayeeLookupIdentifierTypeNotRegistered, UtilityIdentifierTypeWrongCategory,
            UtilityInvalidIdentifier, PayeeLookupExpiredOrNotFound, PayeeLookupMismatch,
            UtilityDestinationNotFound,
