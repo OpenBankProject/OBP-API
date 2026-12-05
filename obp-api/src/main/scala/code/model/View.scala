@@ -101,8 +101,9 @@ case class ViewExtended(val view: View) extends MdcLoggable {
               Some(transaction.metadata.addTag)
             else
               None
+          // a view that can add tags also offers delete, so posters can remove theirs
           val deleteTagFunc =
-            if(viewPermissions.exists(_ == CAN_DELETE_TAG))
+            if(viewPermissions.exists(_ == CAN_DELETE_TAG) || viewPermissions.exists(_ == CAN_ADD_TAG))
               Some(transaction.metadata.deleteTag)
             else
               None
@@ -133,7 +134,7 @@ case class ViewExtended(val view: View) extends MdcLoggable {
               Empty
 
           val deleteWhereTagFunc : Option[(ViewId) => Boolean] =
-            if (viewPermissions.exists(_ == CAN_DELETE_WHERE_TAG))
+            if (viewPermissions.exists(_ == CAN_DELETE_WHERE_TAG) || viewPermissions.exists(_ == CAN_ADD_WHERE_TAG))
               Some(transaction.metadata.deleteWhereTag)
             else
               Empty
