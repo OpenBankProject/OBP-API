@@ -305,8 +305,8 @@ object Http4sBGv13PIS extends MdcLoggable {
    * records what that PSU is charged for it. One statement changes the row, and only while it is
    * still unbound (its on-behalf-of user is empty or the TPP's own) or already bound to this PSU: of
    * two PSUs who passed the access check at the same moment, the second finds it bound and is refused.
+   * A database error is not a lost race: it fails the request, rather than telling the PSU the payment is not theirs.
    */
-  // A database error is not a lost race: it fails the request as one, rather than telling the PSU the payment is not theirs.
   private[v1_3] def bindPsu(payment: TransactionRequest, psu: User, charge: TransactionRequestCharge): Boolean =
     code.transactionrequests.MappedTransactionRequest.bindOnBehalfOfUser(
       payment.id.value, psu.userId, payment.user_id.getOrElse(""),
