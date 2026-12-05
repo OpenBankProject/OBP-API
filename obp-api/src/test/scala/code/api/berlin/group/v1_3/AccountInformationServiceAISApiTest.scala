@@ -800,6 +800,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       Then("We should get a 400")
       response.code should equal(400)
       response.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(BerlinGroupConsentAccessAllPsd2)
+      response.body.extract[ErrorMessagesBG].tppMessages.head.code should equal("FORMAT_ERROR")
     }
 
     scenario("An allPsd2 consent gains the PSU's own accounts with accounts, balances and transactions when it is authorised", BerlinGroupV1_3, updateConsentsPsuDataTransactionAuthorisation) {
