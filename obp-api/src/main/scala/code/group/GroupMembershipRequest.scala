@@ -93,11 +93,16 @@ object GroupMembershipRequests {
     initiated(groupId, userId).foreach(request =>
       answer(request.groupMembershipRequestId, GroupMembershipRequestStatus.APPROVED, checkerUserId, "Added to the Group."))
 
-  /** Withdraw a waiting request. Only a request that is still INITIATED is deleted. */
+  /**
+   * Withdraw a waiting request. Only a request that is still INITIATED is deleted: the status is checked by the
+   * DELETE itself, so a request answered at the same moment stays on record and the withdrawal gets a Failure.
+   */
   def withdraw(groupMembershipRequestId: String): Box[Boolean] =
     get(groupMembershipRequestId).flatMap { request =>
-      if (request.status == GroupMembershipRequestStatus.INITIATED.toString) tryo(GroupMembershipRequest.delete(request.id))
-      else Failure(code.api.util.ErrorMessages.GroupMembershipRequestNotInitiated)
+      tryo(GroupMembershipRequest.deleteIfStatus(request.id, GroupMembershipRequestStatus.INITIATED.toString)).flatMap {
+        case true => Full(true)
+        case false => Failure(code.api.util.ErrorMessages.GroupMembershipRequestNotInitiated)
+      }
     }
 
   /** Delete every request for a Group, when the Group itself is deleted. */
@@ -167,6 +172,10 @@ object GroupMembershipRequest {
 
   def delete(id: Long): Boolean =
     DoobieUtil.runUpdate(sql"DELETE FROM groupmembershiprequest WHERE id = $id".update.run) > 0
+
+  /** Deletes the request only while it has this status. */
+  def deleteIfStatus(id: Long, status: String): Boolean =
+    DoobieUtil.runUpdate(sql"DELETE FROM groupmembershiprequest WHERE id = $id AND status = $status".update.run) > 0
 
   def deleteAll(): Unit = {
     DoobieUtil.runUpdate(sql"DELETE FROM groupmembershiprequest".update.run)
