@@ -244,10 +244,11 @@ object ConnectorEndpoints {
       connector.getClass.getMethods.toList
         .filterNot(_.getName.contains("$"))
         // a method and its bridge have the same parameters: keep the method
-        .groupBy(method => (method.getName, method.getParameterTypes.toList))
-        .values
-        .map(sameSignature => sameSignature.find(!_.isBridge).getOrElse(sameSignature.head))
+        .groupBy(method => (method.getName, method.getParameterTypes.toList.map(_.getName)))
         .toList
+        // in a stable order, so getMethod picks the same overload on every start
+        .sortBy { case ((name, parameterTypes), _) => (name, parameterTypes.size, parameterTypes.mkString(",")) }
+        .map { case (_, sameSignature) => sameSignature.find(!_.isBridge).getOrElse(sameSignature.head) }
         .map { method =>
           val allParams = method.getParameters.toList
           val allNames = allParams.map(_.getName)
