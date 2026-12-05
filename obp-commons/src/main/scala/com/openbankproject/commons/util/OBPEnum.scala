@@ -71,8 +71,8 @@ abstract class OBPEnumerationBase[T <: EnumValue](tpe: ru.Type) {
   // Scala-2-compiled companion (verified by OBPEnumerationTest, which asserts on it), but not for
   // a Scala-3-compiled one, where it comes back in some other deterministic (observed:
   // alphabetical) order instead. AuthenticationType, the only Scala-3-compiled subclass today,
-  // overrides `values` with an explicit list for that reason; a new Scala-3-compiled subclass
-  // whose order matters should do the same.
+  // gives its `declarationOrder` for that reason; a new Scala-3-compiled subclass whose order
+  // matters should do the same.
   //
   // The symbol -> runtime instance step still can't go through mirror.reflectModule(sym).instance
   // though: for a Scala-3-compiled nested module, ModuleMirror's own name resolution reconstructs
@@ -94,8 +94,14 @@ abstract class OBPEnumerationBase[T <: EnumValue](tpe: ru.Type) {
       .toList
   }
 
+  /**
+   * The values in the order they are declared, for a subclass whose reflective lookup cannot
+   * return that order (see `modules`). Empty means the reflective order is used as it is.
+   */
+  protected def declarationOrder: List[T] = Nil
+
   lazy val values: List[T] = {
-    val result = modules.flatMap { nestedClass =>
+    val found = modules.flatMap { nestedClass =>
       try {
         val instance = nestedClass.getField("MODULE$").get(null)
         if (clazz.isInstance(instance)) Some(instance.asInstanceOf[T]) else None
@@ -103,8 +109,11 @@ abstract class OBPEnumerationBase[T <: EnumValue](tpe: ru.Type) {
         case _: NoSuchFieldException => None
       }
     }
-    assert(result.nonEmpty, s"enumeration must at least have one value, please check ${tpe}")
-    result
+    assert(found.nonEmpty, s"enumeration must at least have one value, please check ${tpe}")
+    // Reorder rather than replace: the reflective lookup above also loads the nested objects'
+    // symbols into the mirror, and code that later reflects on a value relies on that.
+    val order = declarationOrder
+    if (order.isEmpty) found else found.sortBy(v => order.indexOf(v) match { case -1 => Int.MaxValue; case i => i })
   }
 
   lazy val nameToValue: Map[String, T] = values.toMapByKey(_.toString)
