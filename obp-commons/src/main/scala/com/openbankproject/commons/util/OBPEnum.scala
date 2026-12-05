@@ -71,9 +71,8 @@ abstract class OBPEnumerationBase[T <: EnumValue](tpe: ru.Type) {
   // Scala-2-compiled companion (verified by OBPEnumerationTest, which asserts on it), but not for
   // a Scala-3-compiled one, where it comes back in some other deterministic (observed:
   // alphabetical) order instead. AuthenticationType, the only Scala-3-compiled subclass today,
-  // uses values only as an unordered set (filterNot on it, joined into an error message) - if a
-  // future subclass needs withIndex/example/values.head to mean "as declared", that will need a
-  // proper fix here.
+  // overrides `values` with an explicit list for that reason; a new Scala-3-compiled subclass
+  // whose order matters should do the same.
   //
   // The symbol -> runtime instance step still can't go through mirror.reflectModule(sym).instance
   // though: for a Scala-3-compiled nested module, ModuleMirror's own name resolution reconstructs

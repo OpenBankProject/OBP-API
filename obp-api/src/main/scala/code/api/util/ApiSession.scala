@@ -327,6 +327,13 @@ object AuthenticationType extends OBPEnumerationWithType[AuthenticationType](Ref
   object OAuth2_OIDC extends AuthenticationType
   object OAuth2_OIDC_FAPI extends AuthenticationType
   object Anonymous extends AuthenticationType
+
+  // Listed by hand, in declaration order. The inherited lookup reads the nested objects through
+  // runtime reflection, which returns them in alphabetical order for a class compiled by Scala 3.
+  // The order is visible in the API: `example` is the first value, and the Swagger and OpenAPI
+  // enums of the authentication type validation endpoints list the values in this order.
+  override lazy val values: List[AuthenticationType] =
+    List(DirectLogin, GatewayLogin, DAuth, OAuth2_OIDC, OAuth2_OIDC_FAPI, Anonymous)
 }
 
 case class CallContextLight(gatewayLoginRequestPayload: Option[PayloadOfJwtJSON] = None,
