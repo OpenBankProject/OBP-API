@@ -3793,7 +3793,9 @@ object NewStyle extends MdcLoggable{
         entity <- DynamicEntityProvider.connectorMethodProvider.vend.getById(bankId, dynamicEntityId)
         deleteEntityResult <- DynamicEntityProvider.connectorMethodProvider.vend.delete(entity)
         deleteEntitleMentResult <- if (deleteEntityResult) {
-          Entitlement.entitlement.vend.deleteDynamicEntityEntitlement(entity.entityName, entity.bankId)
+          // Consumers' Scopes go too, so they do not carry over to a new entity of this name
+          code.scope.Scope.scope.vend.deleteDynamicEntityScopes(entity.entityName, entity.bankId)
+            .flatMap(_ => Entitlement.entitlement.vend.deleteDynamicEntityEntitlement(entity.entityName, entity.bankId))
         } else {
           Box !! false
         }

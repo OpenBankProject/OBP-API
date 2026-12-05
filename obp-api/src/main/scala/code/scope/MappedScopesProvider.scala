@@ -27,6 +27,8 @@ TESOBE (http://www.tesobe.com/)
 
 package code.scope
 
+import code.api.Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
+import code.api.dynamic.entity.helper.{DynamicEntityInfo, DynamicEntitySpace}
 import code.util.{MappedUUID, UUIDString}
 import net.liftweb.common.Box
 import net.liftweb.mapper._
@@ -101,6 +103,21 @@ object MappedScopesProvider extends ScopeProvider {
       .mRoleName(roleName)
       .saveMe()
     Some(addScope)
+  }
+
+  override def deleteDynamicEntityScopes(entityName: String, bankId: Option[String]): Box[Boolean] = {
+    // only the Scopes of the deleted entity's space, as for its Entitlements
+    val roleNames = DynamicEntityInfo.roleNames(entityName, bankId)
+    val bankIds = DynamicEntitySpace.bankIdOrNoneForSystem(bankId.getOrElse("")) match {
+      case Some(bank) => List(bank)
+      case None => List(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, "")
+    }
+    Box.tryo {
+      MappedScope.bulkDelete_!!(
+        ByList(MappedScope.mRoleName, roleNames),
+        ByList(MappedScope.mBankId, bankIds)
+      )
+    }
   }
 }
 
