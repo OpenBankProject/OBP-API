@@ -334,6 +334,13 @@ class Boot extends MdcLoggable {
     // Glossary.scala has no other way to find out that their text is being overridden.
     code.api.util.Glossary.logStaticOverrides()
 
+    // DUMMY's passcode is the fixed "123", which anyone can answer: name every prop that selects it.
+    val dummyScaProps = APIUtil.propsSelectingDummySca()
+    if (dummyScaProps.nonEmpty) {
+      logger.warn(s"DUMMY SCA issues the fixed passcode 123 for: ${dummyScaProps.mkString(", ")}; " +
+        "use only on test/sandbox instances.")
+    }
+
     if (APIUtil.getPropsAsBoolValue("create_system_views_at_boot", true)) {
       // Create system views
       val owner = Views.views.vend.getOrCreateSystemView(SYSTEM_OWNER_VIEW_ID).isDefined

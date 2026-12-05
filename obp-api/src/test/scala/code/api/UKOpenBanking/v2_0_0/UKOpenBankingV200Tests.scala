@@ -30,6 +30,9 @@ package code.api.UKOpenBanking.v2_0_0
 import code.api.UKOpenBanking.v2_0_0.JSONFactory_UKOpenBanking_200.{AccountBalancesUKV200, Accounts, TransactionsJsonUKV200}
 import code.api.util.APIUtil.OAuth._
 import code.setup.{APIResponse, DefaultUsers}
+import com.openbankproject.commons.model.{AccountId, BankAccount}
+import org.json4s.JString
+import net.liftweb.util.Helpers.randomString
 import org.scalatest.Tag
 
 class UKOpenBankingV200Tests extends UKOpenBankingV200ServerSetup with DefaultUsers {
@@ -165,6 +168,46 @@ class UKOpenBankingV200Tests extends UKOpenBankingV200ServerSetup with DefaultUs
 
       Then("We should get a 401 ")
       response.code should equal(401)
+    }
+  }
+
+  /** Runs `body` with a connector whose getBankAccounts also returns `extra`, as a core banking system that answers with every account of the customer would. */
+  private def withConnectorAlsoReturning[A](extra: BankAccount)(body: => A): A = {
+    import scala.concurrent.ExecutionContext.Implicits.global
+    type Answer = scala.concurrent.Future[(net.liftweb.common.Box[List[BankAccount]], Option[code.api.util.CallContext])]
+    val original = code.bankconnectors.Connector.connector.vend
+    val handler = new java.lang.reflect.InvocationHandler {
+      override def invoke(proxy: AnyRef, method: java.lang.reflect.Method, args: Array[AnyRef]): AnyRef = {
+        val result = try method.invoke(original, Option(args).getOrElse(Array.empty[AnyRef]): _*)
+          catch { case e: java.lang.reflect.InvocationTargetException => throw e.getCause }
+        if (method.getName == "getBankAccounts")
+          result.asInstanceOf[Answer].map { case (accounts, cc) => (accounts.map(_ :+ extra), cc) }
+        else result
+      }
+    }
+    val replacement = java.lang.reflect.Proxy
+      .newProxyInstance(classOf[code.bankconnectors.Connector].getClassLoader, Array(classOf[code.bankconnectors.Connector]), handler)
+      .asInstanceOf[code.bankconnectors.Connector]
+    code.bankconnectors.Connector.connector.default.set(replacement)
+    try body finally code.bankconnectors.Connector.connector.default.set(original)
+  }
+
+  feature("the UKOpenBankingV200 account lists hold only the accounts the user may see")
+  {
+    scenario("an account the connector adds to its answer is not listed", UKOpenBankingV200)
+    {
+      val unreadable = createAccountRelevantResource(None, testBankId1, AccountId("uk-unreadable-" + randomString(8)), "EUR")
+      withConnectorAlsoReturning(unreadable) {
+        List("accounts", "balances").foreach { path =>
+          val response = makeGetRequest((UKOpenBankingV200Request / path).GET <@(user1))
+          withClue(s"GET /$path: ") {
+            response.code should equal(200)
+            val listed = response.body.filterField { case (name, _) => name == "AccountId" }.collect { case (_, JString(id)) => id }
+            listed should not be empty
+            listed should not contain unreadable.accountId.value
+          }
+        }
+      }
     }
   }
 

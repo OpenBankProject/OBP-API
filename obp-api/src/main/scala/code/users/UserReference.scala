@@ -151,6 +151,7 @@ object UserReference {
   case object Entitlement_GrantedByUserId                      extends UserReference(UseAuthenticatedUserId, "code.entitlement.MappedEntitlement", List("mGrantedByUserId"), "audit: who granted")
   case object UserLocks_UserId                                 extends UserReference(UseAuthenticatedUserId, "code.userlocks.UserLocks", List("UserId"), "lock the authenticated user")
   case object ExpectedChallengeAnswer_ExpectedUserId           extends UserReference(UseAuthenticatedUserId, "code.transactionChallenge.MappedExpectedChallengeAnswer", List("ExpectedUserId"), "consent and signing-basket authorisation: the caller IS the person authorising, so the challenge is theirs")
+  case object SigningBasket_UserId                            extends UserReference(UseAuthenticatedUserId, "code.signingbaskets.MappedSigningBasket", List("UserId"), "the caller who created the basket; later requests are matched against the same caller")
   case object ChatMessage_SenderUserId                         extends UserReference(UseAuthenticatedUserId, "code.chat.ChatMessage", List("SenderUserId"), "sender = the authenticated user is truthful")
   case object Metric_UserId                                    extends UserReference(UseAuthenticatedUserId, "code.metrics.MappedMetric", List("userId"), "record both: on-behalf-of via consent_reference_id at read time")
   case object MetricArchive_UserId                             extends UserReference(UseAuthenticatedUserId, "code.metrics.MetricArchive", List("userId"), "as Metric_UserId")
@@ -271,6 +272,7 @@ object UserReference {
     UserLocks_UserId,
     ExpectedChallengeAnswer_ExpectedUserId,
     ExpectedChallengeAnswer_ExpectedUserId_TransactionRequest,
+    SigningBasket_UserId,
     ChatMessage_SenderUserId,
     Metric_UserId,
     MetricArchive_UserId,

@@ -77,15 +77,30 @@ object BerlinGroupSigning extends MdcLoggable {
     s"SHA-256=$base64Digest"
   }
 
+  /**
+   * Whether the Digest header, "SHA-256=<base64>" or "SHA-512=<base64>" (IG 1.3.12, 12.1), is the hash of the
+   * body; Left with the reason when it names another algorithm or is not of that form.
+   */
+  def digestMatchesBody(digestHeader: String, body: String): Either[String, Boolean] = {
+    val (algorithm, value) = digestHeader.trim.span(_ != '=')
+    algorithm.trim.toUpperCase match {
+      case supported @ ("SHA-256" | "SHA-512") if value.startsWith("=") =>
+        val expected = Base64.getEncoder.encodeToString(
+          MessageDigest.getInstance(supported).digest(body.getBytes(StandardCharsets.UTF_8)))
+        Right(expected == value.drop(1).trim)
+      case _ =>
+        Left(s"The Digest must be SHA-256=<base64 hash of the body> or SHA-512=<base64 hash of the body>.")
+    }
+  }
+
   // Step 2: Create Signing String (Concatenation of required headers)
   def createSigningString(headers: Map[String, String]): String = {
-    // headers=”digest date x-request-id tpp-redirect-uri”
+    // headers="digest x-request-id": IG 1.3.12, 12.2 allows no other entries, apart from psu-id,
+    // psu-corporate-id and tpp-redirect-uri, which are signed exactly when the request sends them.
     val orderedKeys = List(
       RequestHeader.Digest,
-      RequestHeader.Date,
       RequestHeader.`X-Request-ID`,
-      //RequestHeader.`TPP-Redirect-URI`,
-    ) // Example fields to be signed
+    )
     orderedKeys.flatMap(key => headers.get(key).map(value => s"${key.toLowerCase()}: $value")).mkString("\n")
   }
 
@@ -114,13 +129,65 @@ object BerlinGroupSigning extends MdcLoggable {
 
 
   // Step 5: Verify Request on ASPSP Side
-  def verifySignature(signingString: String, signatureStr: String, publicKey: PublicKey): Boolean = {
+  /**
+   * Whether `signatureStr` is a SHA256withRSA signature of `signingString` by `publicKey`. A value that
+   * cannot be one (not Base64, or not the key's length) is a signature that does not verify, so it
+   * answers false rather than throwing. An unusable public key still throws: that is a different problem.
+   */
+  def verifySignature(signingString: String, signatureStr: String, publicKey: PublicKey,
+                      jcaAlgorithm: String = "SHA256withRSA"): Boolean = {
     logger.debug(s"signingString: $signingString")
     logger.debug(s"signatureStr: $signatureStr")
-    val signature = Signature.getInstance("SHA256withRSA")
+    val signature = Signature.getInstance(jcaAlgorithm)
     signature.initVerify(publicKey)
     signature.update(signingString.getBytes(StandardCharsets.UTF_8))
-    signature.verify(Base64.getDecoder.decode(signatureStr))
+    try {
+      signature.verify(Base64.getDecoder.decode(signatureStr))
+    } catch {
+      case e @ (_: SignatureException | _: IllegalArgumentException) =>
+        logger.debug(s"The signature cannot be verified: ${e.getMessage}")
+        false
+    }
+  }
+
+  /**
+   * The JCA name of the signature algorithm that the Signature header's `algorithm` names, when it suits the
+   * certificate's key and hashes with SHA-256 or SHA-512 (IG 1.3.12, 12.2); None otherwise.
+   */
+  def jcaSignatureAlgorithm(algorithm: String, publicKey: PublicKey): Option[String] =
+    (publicKey.getAlgorithm.toUpperCase, algorithm.trim.toLowerCase) match {
+      case ("RSA", "rsa-sha256") => Some("SHA256withRSA")
+      case ("RSA", "rsa-sha512") => Some("SHA512withRSA")
+      case ("EC", "ecdsa-sha256") => Some("SHA256withECDSA")
+      case ("EC", "ecdsa-sha512") => Some("SHA512withECDSA")
+      case _ => None
+    }
+
+  private val alwaysSignedHeaders = List(RequestHeader.Digest, RequestHeader.`X-Request-ID`).map(_.toLowerCase)
+  private val conditionallySignedHeaders =
+    List(RequestHeader.`PSU-ID`, RequestHeader.`PSU-Corporate-ID`, RequestHeader.`TPP-Redirect-URI`)
+
+  /**
+   * What is wrong with the Signature header's `headers` list, if anything. IG 1.3.12, 12.2: it must include
+   * digest and x-request-id, must include psu-id, psu-corporate-id and tpp-redirect-uri if and only if the
+   * request sends that header, and no other entries may be included. With
+   * `berlin_group_signature_require_conditional_headers=false` a sent conditional header may be left out.
+   */
+  def signedHeadersProblem(signedHeaders: List[String], requestHeaders: List[HTTPParam]): Option[String] = {
+    val signed = signedHeaders.map(_.trim.toLowerCase).filter(_.nonEmpty)
+    val conditional = conditionallySignedHeaders.map(_.toLowerCase)
+    val sent = conditionallySignedHeaders.filter(RequestHeadersUtil.exists(requestHeaders, _)).map(_.toLowerCase)
+    val requireConditional = APIUtil.getPropsAsBoolValue("berlin_group_signature_require_conditional_headers", defaultValue = true)
+    val missing = alwaysSignedHeaders.filterNot(signed.contains) ++
+      (if (requireConditional) sent.filterNot(signed.contains) else Nil)
+    val notAllowed = signed.filterNot(h => alwaysSignedHeaders.contains(h) || sent.contains(h)).distinct
+    if (missing.nonEmpty) Some(s"The Signature header's headers must include ${missing.mkString(", ")}.")
+    else if (notAllowed.nonEmpty) {
+      val unsent = notAllowed.filter(conditional.contains)
+      val reason = if (unsent.nonEmpty) s" (${unsent.mkString(", ")} only when the request sends that header)" else ""
+      Some(s"The Signature header's headers may not include ${notAllowed.mkString(", ")}$reason.")
+    }
+    else None
   }
 
   def parseCertificate(certString: String): X509Certificate = {
@@ -201,34 +268,46 @@ object BerlinGroupSigning extends MdcLoggable {
           case Full(certificate) =>
             X509.validateCertificate(certificate) match {
               case Full(true) => // PEM certificate is ok
-                val generatedDigest = generateDigest(body.getOrElse(""))
                 val requestHeaderDigest = getHeaderValue(RequestHeader.Digest, requestHeaders)
-                if(generatedDigest == requestHeaderDigest) { // Verifying the Hash in the Digest Field
+                digestMatchesBody(requestHeaderDigest, body.getOrElse("")) match {
+                  case Left(problem) => apiFailure(s"${ErrorMessages.InvalidDigestHeader}$problem", 400)(forwardResult)
+                  case Right(true) => // The Digest is the hash of the body: its integrity is confirmed.
                   val signatureHeaderValue = getHeaderValue(RequestHeader.Signature, requestHeaders)
-                  val signature = parseSignatureHeader(signatureHeaderValue).getOrElse("signature", "NONE")
-                  val headersToSign = parseSignatureHeader(signatureHeaderValue).getOrElse("headers", "").split(" ").toList
-                  val sn = parseSignatureHeader(signatureHeaderValue).getOrElse("keyId", "").split(" ").toList
-                  val headers = headersToSign.map(h =>
-                    if (h.toLowerCase() == RequestHeader.Digest.toLowerCase()) {
-                      s"$h: $generatedDigest"
-                    } else {
-                      s"$h: ${getHeaderValue(h, requestHeaders)}"
-                    }
-                  )
-                  val signingString = headers.mkString("\n")
-                  val isVerified = verifySignature(signingString, signature, certificate.getPublicKey)
-                  val isValidated = CertificateVerifier.validateCertificate(certificate)
-                  val bypassValidation = APIUtil.getPropsAsBoolValue("bypass_tpp_signature_validation", defaultValue = false)
-                  (isVerified, isValidated) match {
-                    case (true, true) => forwardResult
-                    case (true, false) if bypassValidation => forwardResult
-                    case (true, false) => apiFailure(ErrorMessages.X509PublicKeyCannotBeValidated, 401)(forwardResult)
-                    case (false, _) => apiFailure(ErrorMessages.X509PublicKeyCannotVerify, 401)(forwardResult)
+                  val publicKey = certificate.getPublicKey
+                  // A Signature header that breaks a rule of IG 12.2 is a signature that does not verify.
+                  def signatureInvalid(reason: String) =
+                    apiFailure(s"${ErrorMessages.X509PublicKeyCannotVerify} $reason", 401)(forwardResult)
+                  BerlinGroupSignatureHeaderParser.parseSignatureHeader(signatureHeaderValue) match {
+                    case Left(error) => signatureInvalid(error)
+                    case Right(parsed) =>
+                      (signedHeadersProblem(parsed.headers, requestHeaders), jcaSignatureAlgorithm(parsed.algorithm, publicKey)) match {
+                        case (Some(problem), _) => signatureInvalid(problem)
+                        case (None, None) =>
+                          signatureInvalid(s"The algorithm '${parsed.algorithm}' does not suit the certificate's ${publicKey.getAlgorithm} key, " +
+                            s"or does not use SHA-256 or SHA-512.")
+                        case (None, Some(jcaAlgorithm)) =>
+                          val headers = parsed.headers.map(h =>
+                            if (h.toLowerCase() == RequestHeader.Digest.toLowerCase()) {
+                              s"$h: $requestHeaderDigest"
+                            } else {
+                              s"$h: ${getHeaderValue(h, requestHeaders)}"
+                            }
+                          )
+                          val signingString = headers.mkString("\n")
+                          val isVerified = verifySignature(signingString, parsed.signature, publicKey, jcaAlgorithm)
+                          val isValidated = CertificateVerifier.validateCertificate(certificate)
+                          val bypassValidation = APIUtil.getPropsAsBoolValue("bypass_tpp_signature_validation", defaultValue = false)
+                          (isVerified, isValidated) match {
+                            case (true, true) => forwardResult
+                            case (true, false) if bypassValidation => forwardResult
+                            case (true, false) => apiFailure(ErrorMessages.X509PublicKeyCannotBeValidated, 401)(forwardResult)
+                            case (false, _) => apiFailure(ErrorMessages.X509PublicKeyCannotVerify, 401)(forwardResult)
+                          }
+                      }
                   }
-                } else { // The two DIGEST hashes do NOT match, the integrity of the request body is NOT confirmed.
-                  logger.debug(s"Generated digest: $generatedDigest")
-                  logger.debug(s"Request header digest: $requestHeaderDigest")
-                  apiFailure(ErrorMessages.X509PublicKeyCannotVerify, 401)(forwardResult)
+                  case Right(false) => // The Digest does NOT match the body, its integrity is NOT confirmed.
+                    logger.debug(s"Request header digest does not match the body: $requestHeaderDigest")
+                    apiFailure(ErrorMessages.X509PublicKeyCannotVerify, 401)(forwardResult)
                 }
               case Failure(msg, t, c) => (Failure(msg, t, c), forwardResult._2) // PEM certificate is not valid
               case _ => apiFailure(ErrorMessages.X509GeneralError, 401)(forwardResult) // PEM certificate cannot be validated
@@ -448,7 +527,7 @@ object BerlinGroupSigning extends MdcLoggable {
     println(s"3) ${RequestHeader.Date}: $dateHeader")
     println(s"4) ${RequestHeader.`TPP-Redirect-URI`}: $redirectUri")
     val signatureHeaderValue =
-      s"""keyId="SN=43A, CA=CN=MAIB Prisacaru Sergiu (Test), O=MAIB", algorithm="rsa-sha256", headers="digest date x-request-id", signature="$signature""""
+      s"""keyId="SN=43A, CA=CN=MAIB Prisacaru Sergiu (Test), O=MAIB", algorithm="rsa-sha256", headers="digest x-request-id", signature="$signature""""
     println(s"5) Signature: $signatureHeaderValue")
 
     // Convert public certificate to Base64 for Signature-Certificate header

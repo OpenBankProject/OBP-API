@@ -291,6 +291,10 @@ object MappedConsentProvider extends ConsentProvider with code.util.Helper.MdcLo
     }
   }
 
+  override def compareAndSetBerlinGroupUsesSoFarToday(consentId: String, expected: Int, newValue: Int,
+                                                      startsNewDay: Boolean = false): Box[Boolean] =
+    tryo(DoobieConsentQueries.compareAndSetUsesSoFarToday(consentId, expected, newValue, startsNewDay))
+
   override def saveUKConsent(
     user: Option[User],
     bankId: Option[String],//for UK Open Banking endpoints, there is no BankId there.
