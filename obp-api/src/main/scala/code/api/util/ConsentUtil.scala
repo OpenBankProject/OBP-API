@@ -1742,6 +1742,10 @@ object Consent extends MdcLoggable {
    * nothing else, so it must not hand out balances or transactions on accounts the consent never
    * asked about.
    *
+   * `"allPsd2": "allAccounts"` is bound the same way, with the balances and transactions views as
+   * well: IG 6.3.1.2 makes it a consent on all of the PSU's accounts for every PSD2 account
+   * information service.
+   *
    * Only accounts with an IBAN routing are included. Berlin Group addresses accounts by IBAN
    * throughout, so an account with no IBAN is not addressable through this API and granting a view
    * on it would widen the consent without making anything reachable. The routings are read from the
@@ -1765,10 +1769,11 @@ object Consent extends MdcLoggable {
       .map(com.openbankproject.commons.util.JsonAliases.parse(_).extract[ConsentJWT])
 
     payload match {
-      case Full(consentJwt) if !isAvailableAccountsConsent(consentJwt) =>
+      case Full(consentJwt) if allAccountsViewIds(consentJwt).isEmpty =>
         // Nothing to do: this consent named its accounts, and they were resolved at creation.
         Future.successful(Full(storedConsent))
       case Full(consentJwt) =>
+        val viewIds = allAccountsViewIds(consentJwt)
         // .exists, not .isDefined: the predecessor of this function asked
         // `access.map(_.availableAccounts.contains("allAccounts")).isDefined`, which is true
         // whenever `access` is present at all -- and createBerlinGroupConsentJWT always writes
@@ -1786,13 +1791,13 @@ object Consent extends MdcLoggable {
             // An IBAN routing with no address names no IBAN, so it does not make the account addressable.
             .filter(_.accountRoutings.exists(routing =>
               routing.scheme.equalsIgnoreCase(AccountRoutingScheme.IBAN.toString) && routing.address.trim.nonEmpty))
-            .map { account =>
-              ConsentView(
+            .flatMap { account =>
+              viewIds.map(viewId => ConsentView(
                 bank_id = account.bankId.value,
                 account_id = account.accountId.value,
-                view_id = Constant.SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID,
+                view_id = viewId,
                 None
-              )
+              ))
             }
           val merged = (consentJwt.views ::: heldWithIban).distinct
           if (merged == consentJwt.views) {
@@ -1826,6 +1831,22 @@ object Consent extends MdcLoggable {
    */
   private def isAvailableAccountsConsent(consentJwt: ConsentJWT): Boolean =
     consentJwt.access.exists(_.availableAccounts.contains("allAccounts"))
+
+  /** Whether a Berlin Group consent asks for every PSD2 account information service on all of the PSU's accounts. */
+  private def isAllPsd2Consent(consentJwt: ConsentJWT): Boolean =
+    consentJwt.access.exists(_.allPsd2.contains("allAccounts"))
+
+  /**
+   * The views a consent over all of the PSU's accounts grants on each of them: all three account
+   * information views for allPsd2, the account list alone for availableAccounts, none for a consent
+   * that names its accounts.
+   */
+  private def allAccountsViewIds(consentJwt: ConsentJWT): List[String] =
+    if (isAllPsd2Consent(consentJwt))
+      List(Constant.SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID, Constant.SYSTEM_READ_BALANCES_BERLIN_GROUP_VIEW_ID,
+        Constant.SYSTEM_READ_TRANSACTIONS_BERLIN_GROUP_VIEW_ID)
+    else if (isAvailableAccountsConsent(consentJwt)) List(Constant.SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID)
+    else Nil
 
   def updateUserIdOfBerlinGroupConsentJWT(createdByUserId: String,
                                           consent: MappedConsent,
@@ -2241,8 +2262,8 @@ object Consent extends MdcLoggable {
    * actually grant: applyConsentRules materialises exactly these views for the consent's shadow
    * user. Checking anything else would leave the two able to disagree.
    *
-   * A consent whose JWT names no account yet is not refused here. That is the availableAccounts
-   * ("allAccounts") shape, which names no IBAN by definition: its views are materialised a few
+   * A consent whose JWT names no account yet is not refused here. That is the availableAccounts or
+   * allPsd2 ("allAccounts") shape, which names no IBAN by definition: its views are materialised a few
    * steps further on, by grantBerlinGroupAvailableAccountsAccess, and against this same PSU's own
    * holdings. So there is nothing for this check to compare and nothing it could wrongly let
    * through.

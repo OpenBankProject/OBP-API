@@ -349,6 +349,7 @@ object ErrorMessages {
   val BerlinGroupConsentAccessRecurringIndicator = s"OBP-20089: Recurring indicator must be false when availableAccounts is used."
   val BerlinGroupConsentAccessFrequencyPerDay = s"OBP-20090: Frequency per day must be 1 when availableAccounts is used."
   val BerlinGroupConsentAccessAvailableAccounts = s"OBP-20091: availableAccounts must be exactly 'allAccounts'."
+  val BerlinGroupConsentAccessAllPsd2 = s"OBP-20411: allPsd2 must be exactly 'allAccounts'."
 
   // SIWE (Sign-In With Ethereum, EIP-4361). Feature is off by default (allow_siwe=false).
   val SiweNotEnabled = "OBP-20092: SIWE authentication is not enabled on this instance."

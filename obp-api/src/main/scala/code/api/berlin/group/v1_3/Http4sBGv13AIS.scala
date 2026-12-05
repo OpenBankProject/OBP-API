@@ -131,8 +131,14 @@ object Http4sBGv13AIS extends MdcLoggable {
             booleanToFuture(failMsg = BerlinGroupConsentAccessIsEmpty, cc = callContext) {
               consentJson.access.accounts.isDefined ||
                 consentJson.access.balances.isDefined ||
-                consentJson.access.transactions.isDefined
+                consentJson.access.transactions.isDefined ||
+                consentJson.access.allPsd2.isDefined
             }
+          }
+          // allPsd2 binds every account the PSU holds when the consent is authorised (see
+          // grantBerlinGroupAvailableAccountsAccess); "allAccounts" is the only value that does that.
+          _ <- booleanToFuture(failMsg = BerlinGroupConsentAccessAllPsd2, cc = callContext) {
+            consentJson.access.allPsd2.forall(_ == "allAccounts")
           }
           upperLimit = code.api.util.APIUtil.getPropsAsIntValue("berlin_group_frequency_per_day_upper_limit", 4)
           _ <- booleanToFuture(failMsg = FrequencyPerDayError, cc = callContext) {
