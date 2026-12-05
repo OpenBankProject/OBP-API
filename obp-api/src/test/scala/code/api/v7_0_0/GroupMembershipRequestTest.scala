@@ -211,7 +211,7 @@ class GroupMembershipRequestTest extends V600ServerSetup {
       GroupMembershipRequests.all(None, Some(g.groupId)) should not be empty
 
       val deleted = makeDeleteRequest((v6_0_0_Request / "management" / "groups" / g.groupId).DELETE <@ (user1))
-      deleted.code should equal(200)
+      deleted.code should equal(204)
       GroupMemberships.groupIdsOfUser(resourceUser2.userId) should not contain g.groupId
       GroupMembershipRequests.all(None, Some(g.groupId)) should be(empty)
       user2Roles should not contain "CanGetSocialMediaHandles"
