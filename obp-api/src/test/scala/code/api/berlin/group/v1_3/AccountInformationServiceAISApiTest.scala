@@ -861,6 +861,25 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       (outgoing \ "debtorName") should equal(JNothing)
       (outgoing \ "debtorAccount") should equal(JNothing)
     }
+
+    scenario("The details of a transaction carry no invented mandate id, no empty bank transaction code, and ISO dates", BerlinGroupV1_3, getTransactionDetails) {
+      grantTransactionsView()
+      val details = transactionDetails(bookedTransaction(1500L, "Some Payer", "DE89370400440532013000"))
+
+      Then("mandateId, which names a direct-debit mandate, is not filled with the transaction's own id")
+      (details \ "mandateId") should equal(JNothing)
+      And("bankTransactionCode is left out rather than given as an empty string")
+      (details \ "bankTransactionCode") should equal(JNothing)
+      And("bookingDate and valueDate are ISO dates, as in the transaction list")
+      (details \ "bookingDate") match {
+        case JString(date) => date should fullyMatch regex """\d{4}-\d{2}-\d{2}"""
+        case other => fail(s"bookingDate is $other")
+      }
+      (details \ "valueDate") match {
+        case JString(date) => date should fullyMatch regex """\d{4}-\d{2}-\d{2}"""
+        case other => fail(s"valueDate is $other")
+      }
+    }
   }
 
   feature(s"BG v1.3 - $createConsent - postJsonBodyAllPsd2") {
