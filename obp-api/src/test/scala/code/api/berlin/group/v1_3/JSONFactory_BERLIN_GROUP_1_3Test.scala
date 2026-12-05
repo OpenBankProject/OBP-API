@@ -148,6 +148,13 @@ class JSONFactory_BERLIN_GROUP_1_3Test extends FeatureSpec with Matchers with Gi
       withIban.creditorName shouldBe None
       withIban.creditorAccount shouldBe None
 
+      // An IBAN in print format, or in lower case, is still an IBAN; it is given in its compact form.
+      for (printed <- List("DE89 3704 0044 0532 0130 00", "de89370400440532013000")) {
+        JSONFactory_BERLIN_GROUP_1_3.createTransactionJSON(
+          incoming(otherAccount("Payer", Some(printed), Some("IBAN")))).debtorAccount.flatMap(_.iban) shouldBe
+          Some("DE89370400440532013000")
+      }
+
       // An account number is not an IBAN, whether or not the scheme is visible.
       for (scheme <- List(None, Some("ACCOUNT_NUMBER"))) {
         val withAccountNumber = JSONFactory_BERLIN_GROUP_1_3.createTransactionJSON(

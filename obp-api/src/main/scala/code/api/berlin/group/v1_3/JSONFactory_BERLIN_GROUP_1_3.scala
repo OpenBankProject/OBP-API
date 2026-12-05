@@ -522,9 +522,12 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
   
   private val IbanShape = "^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$".r
 
-  /** True for a value with the shape of an IBAN (country code, check digits, up to 30 letters or digits). */
-  private[v1_3] def looksLikeIban(value: String): Boolean =
-    IbanShape.pattern.matcher(value).matches()
+  /**
+   * The value in compact IBAN form (no spaces, upper case) when it has the shape of an IBAN: country code,
+   * check digits, then 11 to 30 letters or digits. The print format ("DE89 3704 ...") is accepted.
+   */
+  private[v1_3] def compactIban(value: String): Option[String] =
+    Option(value).map(_.replaceAll("\\s", "").toUpperCase).filter(IbanShape.pattern.matcher(_).matches())
 
   def createTransactionJSON(transaction : ModeratedTransaction) : TransactionJsonV13 = {
     val bookingDate = transaction.startDate.orNull
@@ -544,7 +547,7 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
       val schemeAllowsIban = other.accountRoutingScheme.flatMap(nonBlank)
         .forall(_.equalsIgnoreCase(AccountRoutingScheme.IBAN.toString))
       if (schemeAllowsIban)
-        other.iban.flatMap(nonBlank).orElse(other.accountRoutingAddress.flatMap(nonBlank)).filter(looksLikeIban)
+        other.iban.flatMap(nonBlank).orElse(other.accountRoutingAddress.flatMap(nonBlank)).flatMap(compactIban)
       else None
     }
     val counterpartyAccount = counterpartyIban.map(iban => BgTransactionAccountJson(iban = Some(iban)))
