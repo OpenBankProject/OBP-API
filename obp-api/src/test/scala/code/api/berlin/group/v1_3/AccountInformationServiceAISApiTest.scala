@@ -597,7 +597,12 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       val requestGet2 = (V1_3_BG / "accounts" / testAccountId.value / "transactions" / transactionId).GET <@ (user1)
       val response2: APIResponse = makeGetRequest(requestGet2)
       response2.code should equal(200)
-      response2.body.extract[SingleTransactionJsonV13].value.transactionsDetails.transactionId should be (transactionId)
+      // NextGenPSD2 IG 1.3.12, 6.5.5: the body is {"transactionsDetails": {...}}, with nothing around it
+      response2.body match {
+        case JObject(fields) => fields.map(_._1) should equal(List("transactionsDetails"))
+        case other => fail(s"the transaction details are $other")
+      }
+      (response2.body \ "transactionsDetails" \ "transactionId") should equal(JString(transactionId))
     }
 
     // With PSD2 certificates required, a caller sending no TPP certificate is refused before the account is read
@@ -844,7 +849,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
     def transactionDetails(transactionId: String): JValue = {
       val response = makeGetRequest((V1_3_BG / "accounts" / testAccountId1.value / "transactions" / transactionId).GET <@ (user1))
       response.code should equal(200)
-      response.body \ "value" \ "transactionsDetails"
+      response.body \ "transactionsDetails"
     }
 
     scenario("The details of a transaction name the counterparty as the payer of an incoming one and the payee of an outgoing one", BerlinGroupV1_3, getTransactionDetails) {

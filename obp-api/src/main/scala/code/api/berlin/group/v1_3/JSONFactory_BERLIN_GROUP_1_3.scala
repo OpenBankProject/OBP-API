@@ -193,11 +193,8 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
     valueDate: Option[String],
     remittanceInformationUnstructured: Option[String]
   )
+  /** The body of Read Transaction Details: {"transactionsDetails": {...}} (NextGenPSD2 IG 1.3.12, 6.5.5). */
   case class SingleTransactionJsonV13(
-    description: String,
-    value: SingleTransactionValueJsonV13
-  )
-  case class SingleTransactionValueJsonV13(
     transactionsDetails: transactionsDetailsJsonV13
   )
   case class transactionsDetailsJsonV13(
@@ -661,28 +658,25 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
   def createTransactionJson(transaction: ModeratedTransaction) : SingleTransactionJsonV13 = {
     val parties = partiesOf(transaction)
     SingleTransactionJsonV13(
-      description = transaction.description.getOrElse(""),
-      value=SingleTransactionValueJsonV13(
-        transactionsDetails = transactionsDetailsJsonV13(
-          transactionId = transaction.id.value,
-          creditorName = parties.creditorName,
-          creditorAccount = parties.creditorAccount,
-          debtorName = parties.debtorName,
-          debtorAccount = parties.debtorAccount,
-          mandateId = None,
-          transactionAmount=AmountOfMoneyV13(
-            transaction.currency.getOrElse(""),
-            if(bgRemoveSignOfAmounts)
-              transaction.amount.get.toString().trim.stripPrefix("-")
-            else
-              transaction.amount.get.toString()
-          ),
-          // ISO dates, as in the transaction list
-          bookingDate = transaction.startDate.map(BgSpecValidation.formatToISODate),
-          valueDate = transaction.finishDate.map(BgSpecValidation.formatToISODate),
-          remittanceInformationUnstructured = transaction.description.getOrElse(""),
-          bankTransactionCode = None,
-        )
+      transactionsDetails = transactionsDetailsJsonV13(
+        transactionId = transaction.id.value,
+        creditorName = parties.creditorName,
+        creditorAccount = parties.creditorAccount,
+        debtorName = parties.debtorName,
+        debtorAccount = parties.debtorAccount,
+        mandateId = None,
+        transactionAmount=AmountOfMoneyV13(
+          transaction.currency.getOrElse(""),
+          if(bgRemoveSignOfAmounts)
+            transaction.amount.get.toString().trim.stripPrefix("-")
+          else
+            transaction.amount.get.toString()
+        ),
+        // ISO dates, as in the transaction list
+        bookingDate = transaction.startDate.map(BgSpecValidation.formatToISODate),
+        valueDate = transaction.finishDate.map(BgSpecValidation.formatToISODate),
+        remittanceInformationUnstructured = transaction.description.getOrElse(""),
+        bankTransactionCode = None,
       )
     )
   }
