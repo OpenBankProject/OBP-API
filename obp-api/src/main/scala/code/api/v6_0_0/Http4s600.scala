@@ -5422,7 +5422,8 @@ object Http4s600 {
     private def backupDynamicEntityIo(
         entity: code.dynamicEntity.DynamicEntityT,
         backupName: String,
-        dataRecords: org.json4s.JsonAST.JArray
+        dataRecords: org.json4s.JsonAST.JArray,
+        callerUserId: Option[String] = None
     ): Unit = {
       code.dynamicEntity.DynamicEntityProvider.connectorMethodProvider.vend
         .getByEntityName(entity.bankId, backupName).foreach { existingBackup =>
@@ -5430,9 +5431,11 @@ object Http4s600 {
             .getAll(entity.bankId, backupName, None, false)
             .foreach { record =>
               code.DynamicData.DynamicDataProvider.connectorMethodProvider.vend.delete(
-                entity.bankId, backupName, record.dynamicDataId.getOrElse(""), None, false)
+                entity.bankId, backupName, record.dynamicDataId.getOrElse(""), callerUserId, false)
             }
+          // Stop here unless the old backup is gone, so its name is never used twice.
           code.dynamicEntity.DynamicEntityProvider.connectorMethodProvider.vend.delete(existingBackup)
+            .filter(_ == true).openOrThrowException(s"$UnknownError Could not replace the backup $backupName.")
         }
       val originalMetadata = com.openbankproject.commons.util.JsonAliases.parse(entity.metadataJson).asInstanceOf[org.json4s.JObject]
       val backupMetadata = org.json4s.JObject(originalMetadata.obj.map {
@@ -5545,6 +5548,11 @@ object Http4s600 {
         _ <- Helper.booleanToFuture(DynamicEntityHasAuditChain, cc = Some(cc)) {
           !code.dynamicentityauditchain.DynamicEntityAuditChains.hasChain(dynamicEntityId)
         }
+        // The backup below replaces ZZ_BAK_<name>, so that one must not be audited either.
+        _ <- Helper.booleanToFuture(DynamicEntityHasAuditChain, cc = Some(cc)) {
+          entity.entityName.startsWith("ZZ_BAK_") ||
+            code.dynamicentityauditchain.DynamicEntityAuditChains.chainOf(entity.bankId, s"ZZ_BAK_${entity.entityName}").isEmpty
+        }
         // The records are read from the table so that each one comes with the id of its row. The stored JSON
         // of a record written by an earlier version may lack `<entity>_id`; its row id is put back, because
         // the backup and the delete below both go by that id.
@@ -5564,7 +5572,7 @@ object Http4s600 {
         }
         _ <- Future {
           if (!entity.entityName.startsWith("ZZ_BAK_"))
-            backupDynamicEntityIo(entity, s"ZZ_BAK_${entity.entityName}", resultList)
+            backupDynamicEntityIo(entity, s"ZZ_BAK_${entity.entityName}", resultList, Some(cc.userId))
         }
         _ <- Future.sequence {
           resultList.arr.map { record =>
@@ -13675,6 +13683,7 @@ object Http4s600 {
           List(
             $AuthenticatedUserIsRequired,
             UserHasMissingRoles,
+            DynamicEntityHasAuditChain,
             UnknownError
           ),
           apiTagManageDynamicEntity :: apiTagApi :: Nil,

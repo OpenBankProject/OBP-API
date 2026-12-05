@@ -1105,6 +1105,14 @@
     },
     {
       "version": "v6_0_0",
+      "endpoint": "deleteSystemDynamicEntityCascade",
+      "field": "errorResponseBodies",
+      "reason": "Added DynamicEntityHasAuditChain: the cascade refuses an entity, or its ZZ_BAK_ backup, that has an audit chain",
+      "lift_digest": "cb07b8a8074c71a21a64f9030e412d57858383e4f503c2444c6c7000be5f4030",
+      "http4s_digest": "63a91c4ceb06e037daa8511cb041a9406f118bb05838f7c91f93fa12855880dd"
+    },
+    {
+      "version": "v6_0_0",
       "endpoint": "createBankLevelDynamicEntity",
       "field": "exampleRequestBody",
       "reason": "http4s example JSON schema shows more field-level ACL properties (indexed/write_role_required/write_role/read_role_required/read_role) documenting features added after the Lift example was written",
