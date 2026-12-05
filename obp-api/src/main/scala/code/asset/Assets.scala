@@ -195,7 +195,7 @@ object Assets extends AssetProvider {
     else Asset.find(By(Asset.Dti, dti))
 
   /** Treats a missing, empty or blank optional value as not set. */
-  private def given(value: Option[String]): Option[String] = value.map(_.trim).filter(_.nonEmpty)
+  private def nonBlank(value: Option[String]): Option[String] = value.map(_.trim).filter(_.nonEmpty)
 
   /**
    * The first rule of the registry that this asset breaks, or None when it breaks none. createAsset
@@ -215,11 +215,11 @@ object Assets extends AssetProvider {
     dti: Option[String]
   ): Option[String] = {
     val code = normaliseCode(assetCode)
-    val issuer = given(issuerBankId)
-    val productCode = given(issuerProductCode)
-    val scheme = given(chainScheme).map(_.toUpperCase)
-    val chainId = given(chainAssetId)
-    val tokenIdentifier = given(dti).map(_.toUpperCase)
+    val issuer = nonBlank(issuerBankId)
+    val productCode = nonBlank(issuerProductCode)
+    val scheme = nonBlank(chainScheme).map(_.toUpperCase)
+    val chainId = nonBlank(chainAssetId)
+    val tokenIdentifier = nonBlank(dti).map(_.toUpperCase)
     if (AssetCodePattern.findFirstIn(code).isEmpty)
       Some(s"Asset code '$assetCode' must be 3 to 10 letters or digits.")
     else if (AssetTypes.issued.contains(assetType) && IssuedAssetCodePattern.findFirstIn(code).isEmpty)
@@ -262,11 +262,11 @@ object Assets extends AssetProvider {
     dti: Option[String]
   ): Box[AssetTrait] = {
     val code = normaliseCode(assetCode)
-    val issuer = given(issuerBankId)
-    val productCode = given(issuerProductCode)
-    val scheme = given(chainScheme).map(_.toUpperCase)
-    val chainId = given(chainAssetId)
-    val tokenIdentifier = given(dti).map(_.toUpperCase)
+    val issuer = nonBlank(issuerBankId)
+    val productCode = nonBlank(issuerProductCode)
+    val scheme = nonBlank(chainScheme).map(_.toUpperCase)
+    val chainId = nonBlank(chainAssetId)
+    val tokenIdentifier = nonBlank(dti).map(_.toUpperCase)
     whyInvalid(assetCode, assetType, name, decimalPlaces, issuerBankId, status, issuerProductCode, chainScheme, chainAssetId, dti) match {
       case Some(rule) => Failure(rule)
       case None =>
