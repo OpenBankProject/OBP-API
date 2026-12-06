@@ -56,7 +56,7 @@ import org.typelevel.ci.CIString
  */
 class DevCertificateSetTest extends FlatSpec with Matchers with BeforeAndAfterAll {
 
-  private val password = "123456"
+  private val password = "123456" // NOSONAR — the password of the checked-in development keystore, not a real one
 
   // The role-named stores generate_dev_certs.sh writes; see docs/MTLS.md.
   private val ObpServer = "obp-server.p12"

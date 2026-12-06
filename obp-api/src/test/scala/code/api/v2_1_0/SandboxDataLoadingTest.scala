@@ -86,8 +86,8 @@ class SandboxDataLoadingTest extends FlatSpec with SendServerRequests with Match
   val server = TestServer
   def baseRequest = host(server.host, server.port)
 
-  val user1Import = SandboxUserImport(email = "user1@example.com", password = "TESOBE520berlin123!", user_name = "user.name_1")
-  val user2Import = SandboxUserImport(email = "user2@example.com", password = "TESOBE520berlin123!", user_name = "user.name_2")
+  val user1Import = SandboxUserImport(email = "user1@example.com", password = "TESOBE520berlin123!", user_name = "user.name_1") // NOSONAR — a made-up password for the example sandbox users
+  val user2Import = SandboxUserImport(email = "user2@example.com", password = "TESOBE520berlin123!", user_name = "user.name_2") // NOSONAR — a made-up password for the example sandbox users
   val differentUsername = "user_one"
   val secondUserName = "user_two"
 

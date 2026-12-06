@@ -1400,7 +1400,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
 
   feature("Http4s700 createUser endpoint") {
 
-    val strongPassword = "StrongP@ssw0rd123!"
+    val strongPassword = "StrongP@ssw0rd123!" // NOSONAR — a made-up password for the test
 
     def createUserBody(username: String, mobilePhoneNumberJson: Option[String]): String = {
       val phone = mobilePhoneNumberJson.map(v => s""","mobile_phone_number":$v""").getOrElse("")

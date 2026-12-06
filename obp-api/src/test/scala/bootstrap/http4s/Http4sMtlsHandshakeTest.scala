@@ -55,7 +55,7 @@ import org.typelevel.ci.CIString
  */
 class Http4sMtlsHandshakeTest extends FlatSpec with Matchers with BeforeAndAfterAll {
 
-  private val storePassword = "123456"
+  private val storePassword = "123456" // NOSONAR — the password of the checked-in development keystore, not a real one
 
   private val (serverKey, serverCert) = generateSelfSignedCert("localhost")
   private val (clientKey, clientCert) = generateSelfSignedCert("test-tpp")

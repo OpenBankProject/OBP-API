@@ -5359,7 +5359,7 @@ object Http4s700 {
       port = 5672,
       virtual_host = "/bank.gh.29.uk",
       username = "obp-api",
-      password = "***",
+      password = "***", // NOSONAR — a mask shown in place of the password, which is never returned
       use_ssl = false
     )
     val openCorridorBrokerResponseExample = JSONFactory700.AmqpBankBrokerJsonV700(

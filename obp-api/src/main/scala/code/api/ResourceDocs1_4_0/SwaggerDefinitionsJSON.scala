@@ -2159,7 +2159,7 @@ object SwaggerDefinitionsJSON {
   lazy val createUserJson = CreateUserJson(
     email = emailExample.value,
     username = usernameExample.value,
-    password = "String",
+    password = "String", // NOSONAR — an example value in the API documentation, not a credential
     first_name = "Simon",
     last_name = "Redfern"
   )
@@ -2171,7 +2171,7 @@ object SwaggerDefinitionsJSON {
   lazy val createUserJsonV600 = CreateUserJsonV600(
     email = emailExample.value,
     username = usernameExample.value,
-    password = "String",
+    password = "String", // NOSONAR — an example value in the API documentation, not a credential
     first_name = "Simon",
     last_name = "Redfern"
   )
