@@ -33,7 +33,7 @@ import org.scalatest.Tag
 
 /**
  * Checks every endpoint in EndpointCatalog against RoleConvention: a DELETE endpoint must only
- * accept delete Roles. Senti once swapped CanDeleteIpPenalty for CanGetIpPenalties on Delete IP
+ * accept delete Roles, and a POST, PUT or PATCH endpoint must not accept a read Role. Senti once swapped CanDeleteIpPenalty for CanGetIpPenalties on Delete IP
  * Penalty and nothing noticed, so a user who may only see IP penalties could have lifted them.
  */
 class RoleConventionTest extends ServerSetupWithTestData {
@@ -80,6 +80,48 @@ class RoleConventionTest extends ServerSetupWithTestData {
         withClue(s"$operationId is in RoleConvention.allowedExceptions but now only accepts " +
                  "delete Roles. Remove the entry: ") {
           RoleConvention.deleteViolations(byId(operationId)) should not be empty
+        }
+      }
+    }
+  }
+
+  feature("No endpoint that changes data accepts a read Role") {
+
+    scenario("no POST, PUT or PATCH endpoint accepts a read Role", RoleConventionTag) {
+      val violations = checked
+        .filterNot(doc => RoleConvention.allowedReadRolesOnWrite.contains(doc.operationId))
+        .flatMap(RoleConvention.writeViolations)
+      withClue(s"${violations.size} endpoints that change data accept a read Role. Give each one " +
+               "its create or update Role from ApiRole, or, if the endpoint only reads, add it to " +
+               "RoleConvention.allowedReadRolesOnWrite with the reason:\n" +
+               violations.mkString("\n") + "\n") {
+        violations shouldBe empty
+      }
+    }
+
+    scenario("a read Role on Create IP Penalty is reported", RoleConventionTag) {
+      val doc = EndpointCatalog.all.find(_.operationId == "OBPv7.0.0-createIpPenalty")
+      withClue("OBPv7.0.0-createIpPenalty is no longer in the catalog, so update this test: ") {
+        doc should not be empty
+      }
+      RoleConvention.writeViolations(doc.get) shouldBe empty
+      // The same kind of mistake as the probe's, on an endpoint that creates.
+      val withReadRole = doc.get.copy(roles = Some(List(ApiRole.canGetIpPenalties)))
+      val reported = RoleConvention.writeViolations(withReadRole)
+      reported should have size 1
+      reported.head should include("CanGetIpPenalties")
+    }
+
+    scenario("every allowed read Role on a write endpoint is still needed", RoleConventionTag) {
+      val byId = EndpointCatalog.all.map(doc => doc.operationId -> doc).toMap
+      RoleConvention.allowedReadRolesOnWrite.keys.foreach { operationId =>
+        withClue(s"$operationId is in RoleConvention.allowedReadRolesOnWrite but is not in the " +
+                 "catalog any more. Remove the entry: ") {
+          byId.contains(operationId) shouldBe true
+        }
+        withClue(s"$operationId is in RoleConvention.allowedReadRolesOnWrite but no longer " +
+                 "accepts a read Role. Remove the entry: ") {
+          RoleConvention.writeViolations(byId(operationId)) should not be empty
         }
       }
     }
