@@ -50,6 +50,7 @@ import org.json4s.Formats
 
 import scala.collection.mutable.ArrayBuffer
 import scala.concurrent.Future
+import org.json4s.jvalue2extractable
 
 /**
  * This object holds the v7.0.0 endpoints that manage Dynamic Entity definitions.

@@ -40,6 +40,8 @@ import com.openbankproject.commons.util.ApiVersion
 import org.json4s.JsonDSL._
 import org.json4s.native.JsonMethods.{compact, render}
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 /**
  * A user asks to join a Group, and someone who may add users to it approves or rejects the request. Approving adds

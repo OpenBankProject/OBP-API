@@ -37,6 +37,7 @@ import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
 import org.json4s.native.Serialization.write
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 /**
  * This suite checks the IP penalty endpoints (create, list, delete, each behind its own Role) and the

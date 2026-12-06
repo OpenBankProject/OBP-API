@@ -38,6 +38,7 @@ import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 // Onward routes: a member states which banks on other OBP instances can be reached through it, and anyone can read them.
 class OnwardRoutesTest extends V600ServerSetup {

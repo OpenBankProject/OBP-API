@@ -538,7 +538,7 @@ object DynamicEntityAuditChains extends MdcLoggable {
  * The chain of one Dynamic Entity: which entity, who started it and when, and the sequence number and hash of its last entry. The last sequence number is what each new entry locks and moves on; the last hash is what the next entry points back to, and what can be kept outside OBP to compare against later.
  */
 class DynamicEntityAuditChain extends LongKeyedMapper[DynamicEntityAuditChain] with IdPK {
-  def getSingleton = DynamicEntityAuditChain
+  def getSingleton: DynamicEntityAuditChain.type = DynamicEntityAuditChain
 
   object ChainId extends MappedString(this, 36) {
     override def dbColumnName = "chain_id"
@@ -595,7 +595,7 @@ object DynamicEntityAuditChain extends DynamicEntityAuditChain with LongKeyedMet
  * One entry of a chain: one change to one record, or the chain's first entry. Entries are only ever added, never changed or deleted.
  */
 class DynamicEntityAuditEntry extends LongKeyedMapper[DynamicEntityAuditEntry] with IdPK {
-  def getSingleton = DynamicEntityAuditEntry
+  def getSingleton: DynamicEntityAuditEntry.type = DynamicEntityAuditEntry
 
   object ChainId extends MappedString(this, 36) {
     override def dbColumnName = "chain_id"

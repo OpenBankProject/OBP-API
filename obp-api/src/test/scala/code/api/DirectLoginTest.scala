@@ -82,7 +82,7 @@ class DirectLoginTest extends ServerSetup with BeforeAndAfter {
     // an earlier JVM carries a password this run does not know: reset it instead of skipping.
     AuthUser.find(By(AuthUser.username, USERNAME)) match {
       case net.liftweb.common.Full(existing) =>
-        existing.password(VALID_PW).validated(true).save()
+        existing.password(VALID_PW).validated(true).save
       case _ =>
         AuthUser.create.
           email(EMAIL).
@@ -91,7 +91,7 @@ class DirectLoginTest extends ServerSetup with BeforeAndAfter {
           validated(true).
           firstName(randomString(10)).
           lastName(randomString(10)).
-          saveMe
+          saveMe()
     }
 
     if (Consumers.consumers.vend.getConsumerByConsumerKey(KEY).isEmpty)
@@ -107,7 +107,7 @@ class DirectLoginTest extends ServerSetup with BeforeAndAfter {
         validated(true).
         firstName(randomString(10)).
         lastName(randomString(10)).
-        saveMe
+        saveMe()
 
     if (Consumers.consumers.vend.getConsumerByConsumerKey(KEY_DISABLED).isEmpty)
       Consumers.consumers.vend.createConsumer(Some(KEY_DISABLED), Some(SECRET_DISABLED), Some(false), Some("test application disabled"), None, Some("description"), Some("eveline@example.com"), None, 
@@ -466,7 +466,7 @@ class DirectLoginTest extends ServerSetup with BeforeAndAfter {
         format(username, VALID_PW, KEY))
       
       // Delete the user
-      AuthUser.findAll(By(AuthUser.username, username)).map(_.delete_!())
+      AuthUser.findAll(By(AuthUser.username, username)).map(_.delete_!)
       // Create the user
       AuthUser.create.
         email(EMAIL).
@@ -475,7 +475,7 @@ class DirectLoginTest extends ServerSetup with BeforeAndAfter {
         validated(true).
         firstName(randomString(10)).
         lastName(randomString(10)).
-        saveMe
+        saveMe()
 
       When("the header and credentials are good")
       lazy val response = makePostRequestAdditionalHeader(directLoginRequest, "", List(accessControlOriginHeader, header))
@@ -520,7 +520,7 @@ class DirectLoginTest extends ServerSetup with BeforeAndAfter {
       
       Given("A user exists but email is not validated")
       // Delete the user if exists
-      AuthUser.findAll(By(AuthUser.username, username)).map(_.delete_!())
+      AuthUser.findAll(By(AuthUser.username, username)).map(_.delete_!)
       // Create the user with validated = false
       AuthUser.create.
         email(email).
@@ -529,7 +529,7 @@ class DirectLoginTest extends ServerSetup with BeforeAndAfter {
         validated(false).
         firstName(randomString(10)).
         lastName(randomString(10)).
-        saveMe
+        saveMe()
 
       When("we try to login with correct credentials but unvalidated email")
       lazy val request = directLoginRequest
@@ -540,7 +540,7 @@ class DirectLoginTest extends ServerSetup with BeforeAndAfter {
       assertResponse(response, ErrorMessages.UserEmailNotValidated)
       
       // Clean up: delete the test user
-      AuthUser.findAll(By(AuthUser.username, username)).map(_.delete_!())
+      AuthUser.findAll(By(AuthUser.username, username)).map(_.delete_!)
     }
 
 

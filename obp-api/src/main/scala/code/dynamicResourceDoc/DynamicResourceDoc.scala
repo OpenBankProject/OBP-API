@@ -37,7 +37,7 @@ import scala.collection.immutable.List
 
 class DynamicResourceDoc extends LongKeyedMapper[DynamicResourceDoc] with IdPK with CreatedUpdated {
 
-  override def getSingleton = DynamicResourceDoc
+  override def getSingleton: DynamicResourceDoc.type = DynamicResourceDoc
 
   object BankId extends MappedString(this, 255)
   object DynamicResourceDocId extends UUIDString(this)

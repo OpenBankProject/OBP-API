@@ -34,6 +34,7 @@ import code.setup.{APIResponse, DefaultUsers}
 import code.views.Views
 import com.openbankproject.commons.model.{AccountId, BankIdAccountId, BankIdAccountIdViewId, CreateViewJson}
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 import scala.util.Random
 

@@ -45,6 +45,7 @@ import org.scalatest.time.{Seconds, Span}
 import java.util.{Date, UUID}
 import scala.concurrent.Await
 import scala.concurrent.duration._
+import org.json4s.jvalue2extractable
 
 /**
  * GET /obp/v7.0.0/management/metrics/consumer-last-calls and the Redis-only recording behind it

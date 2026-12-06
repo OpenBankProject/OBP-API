@@ -32,7 +32,7 @@ import net.liftweb.mapper._
 
 class MigrationScriptLog extends MigrationScriptLogTrait with LongKeyedMapper[MigrationScriptLog] with IdPK with CreatedUpdated {
 
-  def getSingleton = MigrationScriptLog
+  def getSingleton: MigrationScriptLog.type = MigrationScriptLog
 
   object MigrationScriptLogId extends MappedUUID(this)
   object Name extends MappedString(this, 100)

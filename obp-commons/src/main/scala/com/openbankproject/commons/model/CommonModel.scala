@@ -46,15 +46,15 @@ abstract class Converter[T, D: TypeTag](implicit ev: D => T){
   //this method declared as common method to avoid conflict with Predf#$confirms
   implicit def toCommons(t: T): D = ReflectUtils.toSibling[T, D].apply(t)
 
-  implicit val toCommonsList = ReflectUtils.toSiblings[T, D]
+  implicit val toCommonsList: List[T] => List[D] = ReflectUtils.toSiblings[T, D]
 
-  implicit val toCommonsBox = ReflectUtils.toSiblingBox[T, D]
+  implicit val toCommonsBox: net.liftweb.common.Box[T] => net.liftweb.common.Box[D] = ReflectUtils.toSiblingBox[T, D]
 
-  implicit val toCommonsBoxList = ReflectUtils.toSiblingsBox[T, D]
+  implicit val toCommonsBoxList: net.liftweb.common.Box[List[T]] => net.liftweb.common.Box[List[D]] = ReflectUtils.toSiblingsBox[T, D]
 
-  implicit val toCommonsOption = ReflectUtils.toSiblingOption[T, D]
+  implicit val toCommonsOption: Option[T] => Option[D] = ReflectUtils.toSiblingOption[T, D]
 
-  implicit val toCommonsOptionList = ReflectUtils.toSiblingsOption[T, D]
+  implicit val toCommonsOptionList: Option[List[T]] => Option[List[D]] = ReflectUtils.toSiblingsOption[T, D]
 }
 
 case class ProductAttributeCommons(

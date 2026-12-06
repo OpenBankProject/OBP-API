@@ -29,6 +29,7 @@ package code.concurrency
 import code.api.util.APIUtil.OAuth._
 
 import scala.concurrent.duration._
+import org.json4s.jvalue2monadic
 
 /**
  * Verifies the request-scoped connection machinery (RequestScopeConnection + the Hikari pool)

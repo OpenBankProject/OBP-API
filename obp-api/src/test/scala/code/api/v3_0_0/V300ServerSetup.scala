@@ -35,6 +35,8 @@ import code.setup.{APIResponse, DefaultUsers, ServerSetupWithTestData}
 import code.setup.OBPReq
 
 import scala.util.Random.nextInt
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 /**
  * Created by Hongwei Zhang on 05/05/17.

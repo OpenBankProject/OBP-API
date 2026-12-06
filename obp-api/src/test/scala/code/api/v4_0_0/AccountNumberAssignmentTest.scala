@@ -43,6 +43,8 @@ import net.liftweb.mapper.By
 import net.liftweb.util.Helpers.randomString
 import org.json4s.native.Serialization.write
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 /**
  * The bank assigns account numbers. A request to create an account names the scheme: an

@@ -51,6 +51,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Date
 import scala.concurrent.Await
 import scala.concurrent.duration._
+import org.json4s.jvalue2extractable
 
 /**
  * Fixtures shared by the Berlin Group consent suites: a consent body, a consent created without a

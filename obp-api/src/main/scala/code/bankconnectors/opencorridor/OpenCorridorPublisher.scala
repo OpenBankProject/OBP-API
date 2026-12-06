@@ -43,6 +43,8 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.Future
+import org.json4s.jvalue2extractable
+import org.json4s.string2JsonInput
 
 /**
  * Open Corridor Interface C publisher: server-initiated publish-and-await-reply to a
@@ -59,7 +61,7 @@ import scala.concurrent.Future
  */
 object OpenCorridorPublisher extends MdcLoggable {
 
-  private implicit val formats = code.api.util.CustomJsonFormats.nullTolerateFormats
+  private implicit val formats: org.json4s.Formats = code.api.util.CustomJsonFormats.nullTolerateFormats
 
   val RPC_QUEUE_NAME = "obp_rpc_queue"
   val REPLY_QUEUE_NAME_PREFIX = "obp_reply_queue"

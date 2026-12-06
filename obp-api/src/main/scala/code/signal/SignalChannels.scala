@@ -35,6 +35,8 @@ import org.json4s.Extraction
 
 import java.util.UUID.randomUUID
 import scala.util.Try
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 /**
  * The signal-channel behaviour shared by the REST endpoints (Http4s600) and
@@ -45,7 +47,7 @@ import scala.util.Try
  */
 object SignalChannels {
 
-  private implicit val formats = CustomJsonFormats.formats
+  private implicit val formats: org.json4s.Formats = CustomJsonFormats.formats
 
   private def utcTimestampNow(): String = {
     val sdf = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'")

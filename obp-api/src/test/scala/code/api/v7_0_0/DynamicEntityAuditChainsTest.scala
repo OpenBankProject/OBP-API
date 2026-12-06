@@ -43,6 +43,8 @@ import com.openbankproject.commons.util.ApiVersion
 import net.liftweb.mapper.By
 import org.json4s.JsonAST._
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 /**
  * This suite checks Dynamic Entity audit chains and the root audit chain that ties them together: starting one (the Roles, the STARTED and EXISTING entries, and that it starts only once), the entry each record write adds, that every hash can be worked out again from the entries' JSON alone by the rules in the Glossary, that the check finds records and entries changed behind OBP-API's back, that an entity with a chain cannot be deleted or renamed, that a chain is bound to its entity, and that the root chain finds a chain moved, rewound, deleted or added in the database.
