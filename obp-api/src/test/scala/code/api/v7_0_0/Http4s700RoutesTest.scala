@@ -35,7 +35,7 @@ import code.api.Constant.SYSTEM_OWNER_VIEW_ID
 import code.api.ResponseHeader
 import code.api.util.APIUtil
 import code.api.util.ApiRole.{canAttachOpenCorridorPromise, canConfigureAmqpBankBroker, canGetMessageOutbox, canRetryMessageOutbox, canSettleOpenCorridor, canCreateAccount, canCreateEntitlementAtAnyBank, canCreateTenant, canCreateRoutingScheme, canCreateUtilityVendResult, canDeleteAccountNotificationWebhookAtOneBank, canDeleteEntitlementAtAnyBank, canDeleteTenant, canDeleteRoutingScheme, canDeleteSchedulerJobLock, canDeleteSystemAccountNotificationWebhook, canUpdateSystemView, canGetAccountAccessTrace, canGetAccountDirectoryAtOneBank, canGetTenant, canGetAnyUser, canGetCacheConfig, canGetCacheInfo, canGetCacheNamespaces, canGetCardsForBank, canGetConnectorHealth, canCreateMetricsArchiveRun, canGetCustomersAtOneBank, canGetDatabasePoolInfo, canGetMetricsDiagnostics, canGetMigrations, canGetSchedulerJobLocks, canReadResourceDoc, canUpdateBankSupportedRoutingScheme, canUpdateTenant, canUpdateRoutingScheme}
-import code.api.util.ErrorMessages.{NotPositiveAmount, AccountIdAlreadyExists,AuthenticatedUserIsRequired, BankNotFound, DuplicateUsername, EntitlementAlreadyExists, InvalidAccountRoutings, InvalidJsonFormat, InvalidJsonValue, InvalidTenantIdFormat, InvalidPhoneNumber, InvalidRoutingSchemeName, UserFilterParametersNotSupported, InvalidTransactionRequestId, MessageOutboxRowNotFound, MessageOutboxRowNotSticky, MobileWalletDestinationNotFound, MobileWalletInvalidMsisdn, NotificationWebhookNotFound, AmqpBankBrokerNotConfigured, OpenCorridorDisabled, OpenCorridorPromiseEvidenceConflict, OpenCorridorPromiseNotPending, OpenCorridorPromiseTypeMismatch, OpenCorridorSameBankNotAllowed, OpenCorridorSettlementAddressMissing, OpenCorridorSignerWalletMissing, OpenCorridorSettlementNotFound, TenantAlreadyExists, TenantNotFound, PayeeLookupAddressMismatch, PayeeLookupIdentifierTypeNotRegistered, PayeeNotFound, RoutingSchemeAlreadyExists, RoutingSchemeExampleAddressMismatch, RoutingSchemeNotFound, SelfServiceBankCreationDisabled, SelfServiceBankLimitReached, SystemViewNotFound, UserHasMissingRoles, UserNotFoundByUserId, UtilityIdentifierTypeWrongCategory, UtilityInvalidIdentifier, UtilityTransactionRequestNotFound, OpenCorridorNetBelowMinimum}
+import code.api.util.ErrorMessages.{NotPositiveAmount, AccountIdAlreadyExists,AuthenticatedUserIsRequired, BankNotFound, DuplicateUsername, EntitlementAlreadyExists, InvalidAccountRoutings, InvalidJsonFormat, InvalidJsonValue, InvalidTenantIdFormat, InvalidPhoneNumber, InvalidRoutingSchemeName, UserFilterParametersNotSupported, InvalidTransactionRequestId, MessageOutboxRowNotFound, MessageOutboxRowNotSticky, MobileWalletDestinationNotFound, MobileWalletInvalidMsisdn, NotificationWebhookNotFound, AmqpBankBrokerNotConfigured, OpenCorridorDisabled, OpenCorridorPromiseEvidenceConflict, OpenCorridorPromiseNotPending, OpenCorridorPromiseTypeMismatch, OpenCorridorSameBankNotAllowed, OpenCorridorSettlementAddressMissing, OpenCorridorSignerWalletMissing, OpenCorridorSettlementNotFound, TenantAlreadyExists, TenantNotFound, PayeeLookupAddressMismatch, PayeeLookupIdentifierTypeNotRegistered, PayeeNotFound, RoutingSchemeAlreadyExists, RoutingSchemeExampleAddressMismatch, RoutingSchemeNotFound, SelfServiceBankCreationDisabled, SelfServiceBankLimitReached, SystemViewNotFound, UserHasMissingRoles, UserNotFoundByUserId, UtilityIdentifierTypeWrongCategory, UtilityInvalidIdentifier, UtilityTransactionRequestNotFound, OpenCorridorNetBelowMinimum, InvalidUtilityCallbackUrl}
 import code.utilitypayment.{UtilityCallbackStatus, UtilityPaymentCallbacks}
 import code.scheduler.JobScheduler
 import net.liftweb.mapper.By
@@ -633,6 +633,29 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       val fixtureAccount = accounts.find(a => (a \ "account_id") == JString(testAccountId0.value))
         .getOrElse(fail(s"Expected ${testAccountId0.value} in the directory"))
       (fixtureAccount \ "metadata") shouldBe JNothing
+    }
+
+    scenario("Show only the attributes of this bank's account when another bank has an account with the same id", Http4s700RoutesTag) {
+      Given("testAccount0 exists at two banks, each with its own attribute")
+      addEntitlement(testBankId1.value, resourceUser1.userId, canGetAccountDirectoryAtOneBank.toString)
+      val headers = Map("DirectLogin" -> s"token=${token1.value}")
+      val ownValue = s"own-${APIUtil.generateUUID().take(12)}"
+      val otherValue = s"other-${APIUtil.generateUUID().take(12)}"
+      code.accountattribute.MappedAccountAttribute.create.mBankIdId(testBankId1.value)
+        .mAccountId(testAccountId0.value).mCode("P1").mName("SAME_ID").mType("STRING").mValue(ownValue).saveMe()
+      code.accountattribute.MappedAccountAttribute.create.mBankIdId(testBankId2.value)
+        .mAccountId(testAccountId0.value).mCode("P1").mName("SAME_ID").mType("STRING").mValue(otherValue).saveMe()
+
+      When("GET /banks/BANK_ID/account-directory at the first bank")
+      val (statusCode, json, _) = makeHttpRequest(s"$accountDirectoryPath?limit=1000", headers)
+
+      Then("The account carries its own attribute and not the other bank's")
+      statusCode shouldBe 200
+      val account = (json \ "accounts").children.find(a => (a \ "account_id") == JString(testAccountId0.value))
+        .getOrElse(fail(s"Expected ${testAccountId0.value} in the directory"))
+      val values = (account \ "account_attributes").children.map(a => a \ "value")
+      values should contain(JString(ownValue))
+      values should not contain JString(otherValue)
     }
   }
 
@@ -1377,7 +1400,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
 
   feature("Http4s700 createUser endpoint") {
 
-    val strongPassword = "StrongP@ssw0rd123!"
+    val strongPassword = "StrongP@ssw0rd123!" // NOSONAR — a made-up password for the test
 
     def createUserBody(username: String, mobilePhoneNumberJson: Option[String]): String = {
       val phone = mobilePhoneNumberJson.map(v => s""","mobile_phone_number":$v""").getOrElse("")
@@ -4361,6 +4384,40 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       stored.isDefined shouldBe true
       stored.openOrThrowException("callback row").callbackUrl shouldBe "https://example.com/utility/callback"
       stored.openOrThrowException("callback row").status shouldBe UtilityCallbackStatus.Registered
+    }
+
+    // posts a UTILITY payment with this callback_url and checks it is refused with 400
+    def utilityCallbackRefused(callbackUrl: String): Unit = {
+      val bankId = testBankId1.value
+      val accountId = testAccountId0.value
+      val body =
+        s"""{"to":{"scheme":"TZ.UTILITY_METER","value":"24730238417"},"value":{"currency":"TZS","amount":"1000"},
+           |"description":"utility","callback_url":"$callbackUrl"}""".stripMargin
+      val headers = Map("DirectLogin" -> s"token=${token1.value}")
+      val (statusCode, json, _) = makeHttpRequestWithBody("POST", s"/obp/v7.0.0/banks/$bankId/accounts/$accountId/owner/transaction-request-types/UTILITY/transaction-requests", body, headers)
+      statusCode shouldBe 400
+      json match {
+        case JObject(fields) =>
+          toFieldMap(fields).get("message") match {
+            case Some(JString(msg)) => msg should include(InvalidUtilityCallbackUrl)
+            case _ => fail("Expected message field")
+          }
+        case _ => fail("Expected JSON object")
+      }
+    }
+
+    scenario("Return 400 when callback_url points at a private or link-local address", Http4s700RoutesTag) {
+      utilityCallbackRefused("https://169.254.169.254/latest/meta-data")
+      utilityCallbackRefused("https://127.0.0.1:8080/obp/v7.0.0/root")
+    }
+
+    scenario("Return 400 when callback_url uses plain http", Http4s700RoutesTag) {
+      utilityCallbackRefused("http://example.com/utility/callback")
+    }
+
+    scenario("Return 400 when callback_url's host is not in utility_payment.callback_allowed_hosts", Http4s700RoutesTag) {
+      setPropsValues("utility_payment.callback_allowed_hosts" -> "callbacks.biller.example.com")
+      utilityCallbackRefused("https://example.com/utility/callback")
     }
   }
 

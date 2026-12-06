@@ -2221,10 +2221,10 @@ object Http4s600 {
         }
     }
 
-    // DELETE /obp/v6.0.0/users/USER_ID/attributes/USER_ATTRIBUTE_ID
+    // DELETE /obp/v6.0.0/users/USER_ID/attributes/USER_ATTRIBUTE_ID (204)
     lazy val deleteUserAttribute: Http4sRoute = Http4sRoute {
       case req @ DELETE -> `prefixPath` / "users" / userIdStr / "attributes" / userAttributeId =>
-        EndpointHelpers.executeAndRespond(req) { implicit cc =>
+        EndpointHelpers.executeDelete(req) { implicit cc =>
           for {
             (user, callContext) <- NewStyle.function.getUserByUserId(userIdStr, Some(cc))
             (attributes, _) <- NewStyle.function.getNonPersonalUserAttributes(user.userId, callContext)
@@ -2271,10 +2271,10 @@ object Http4s600 {
         }
     }
 
-    // DELETE /obp/v6.0.0/users/USER_ID/group-entitlements/GROUP_ID
+    // DELETE /obp/v6.0.0/users/USER_ID/group-entitlements/GROUP_ID (204)
     lazy val removeUserFromGroup: Http4sRoute = Http4sRoute {
       case req @ DELETE -> `prefixPath` / "users" / userIdStr / "group-entitlements" / groupId =>
-        EndpointHelpers.executeAndRespond(req) { implicit cc =>
+        EndpointHelpers.executeDelete(req) { implicit cc =>
           val user = cc.user.openOrThrowException(AuthenticatedUserIsRequired)
           for {
             _ <- NewStyle.function.findByUserId(userIdStr, Some(cc))
@@ -2301,10 +2301,10 @@ object Http4s600 {
 
     // ─── Phase 2: 4 more single-endpoint buckets ──────────────────────────
 
-    // DELETE /obp/v6.0.0/entitlements/ENTITLEMENT_ID
+    // DELETE /obp/v6.0.0/entitlements/ENTITLEMENT_ID (204)
     lazy val deleteEntitlement: Http4sRoute = Http4sRoute {
       case req @ DELETE -> `prefixPath` / "entitlements" / entitlementId =>
-        EndpointHelpers.executeAndRespond(req) { implicit cc =>
+        EndpointHelpers.executeDelete(req) { implicit cc =>
           for {
             entitlementBox <- Future(Entitlement.entitlement.vend.getEntitlementById(entitlementId))
             _ <- entitlementBox match {
@@ -5699,10 +5699,10 @@ object Http4s600 {
     }
 
 
-    // Route: DELETE /obp/v6.0.0/banks/BANK_ID/customer-links/CUSTOMER_LINK_ID
+    // Route: DELETE /obp/v6.0.0/banks/BANK_ID/customer-links/CUSTOMER_LINK_ID (204)
     lazy val deleteCustomerLink: Http4sRoute = Http4sRoute {
       case req @ DELETE -> `prefixPath` / "banks" / _ / "customer-links" / customerLinkId =>
-        EndpointHelpers.executeAndRespond(req) { implicit cc =>
+        EndpointHelpers.executeDelete(req) { implicit cc =>
           for {
             _ <- NewStyle.function.deleteCustomerLinkById(customerLinkId, Some(cc))
           } yield ""
@@ -6009,10 +6009,10 @@ object Http4s600 {
     }
 
 
-    // Route: DELETE /obp/v6.0.0/management/groups/GROUP_ID
+    // Route: DELETE /obp/v6.0.0/management/groups/GROUP_ID (204)
     lazy val deleteGroup: Http4sRoute = Http4sRoute {
       case req @ DELETE -> `prefixPath` / "management" / "groups" / groupId =>
-        EndpointHelpers.executeAndRespond(req) { implicit cc =>
+        EndpointHelpers.executeDelete(req) { implicit cc =>
           val user = cc.user.openOrThrowException(AuthenticatedUserIsRequired)
           for {
             existing <- Future(code.group.GroupTrait.group.vend.getGroup(groupId))
@@ -6269,10 +6269,10 @@ object Http4s600 {
     }
 
 
-    // Route: DELETE /obp/v6.0.0/my/personal-data-fields/USER_ATTRIBUTE_ID
+    // Route: DELETE /obp/v6.0.0/my/personal-data-fields/USER_ATTRIBUTE_ID (204)
     lazy val deletePersonalDataField: Http4sRoute = Http4sRoute {
       case req @ DELETE -> `prefixPath` / "my" / "personal-data-fields" / userAttributeId =>
-        EndpointHelpers.executeAndRespond(req) { implicit cc =>
+        EndpointHelpers.executeDelete(req) { implicit cc =>
           val user = cc.user.openOrThrowException(AuthenticatedUserIsRequired)
           for {
             (attributes, _) <- NewStyle.function.getPersonalUserAttributes(user.userId, Some(cc))
@@ -6450,10 +6450,10 @@ object Http4s600 {
     }
 
 
-    // Route: DELETE /obp/v6.0.0/management/api-collections/featured/API_COLLECTION_ID
+    // Route: DELETE /obp/v6.0.0/management/api-collections/featured/API_COLLECTION_ID (204)
     lazy val deleteFeaturedApiCollection: Http4sRoute = Http4sRoute {
       case req @ DELETE -> `prefixPath` / "management" / "api-collections" / "featured" / apiCollectionId =>
-        EndpointHelpers.executeAndRespond(req) { implicit cc =>
+        EndpointHelpers.executeDelete(req) { implicit cc =>
           for {
             _ <- NewStyle.function.deleteFeaturedApiCollectionByApiCollectionId(apiCollectionId, Some(cc))
           } yield ""
@@ -6711,7 +6711,7 @@ object Http4s600 {
     // Route: DELETE /obp/v6.0.0/banks/BANK_ID/accounts/ACCOUNT_ID/mandates/MANDATE_ID (204)
     lazy val deleteMandate: Http4sRoute = Http4sRoute {
       case req @ DELETE -> `prefixPath` / "banks" / _ / "accounts" / _ / "mandates" / mandateId =>
-        EndpointHelpers.executeAndRespond(req) { implicit cc =>
+        EndpointHelpers.executeDelete(req) { implicit cc =>
           for {
             _ <- BankConnector.connector.vend.deleteMandate(mandateId, Some(cc))
               .map(i => (unboxFullOrFail(i._1, Some(cc), s"Could not delete mandate. Mandate ID: $mandateId"), i._2))
@@ -6801,7 +6801,7 @@ object Http4s600 {
     // Route: DELETE /obp/v6.0.0/banks/BANK_ID/mandates/MANDATE_ID/provisions/PROVISION_ID (204)
     lazy val deleteMandateProvision: Http4sRoute = Http4sRoute {
       case req @ DELETE -> `prefixPath` / "banks" / _ / "mandates" / _ / "provisions" / provisionId =>
-        EndpointHelpers.executeAndRespond(req) { implicit cc =>
+        EndpointHelpers.executeDelete(req) { implicit cc =>
           for {
             _ <- BankConnector.connector.vend.deleteMandateProvision(provisionId, Some(cc))
               .map(i => (unboxFullOrFail(i._1, Some(cc), s"Could not delete provision. Provision ID: $provisionId"), i._2))

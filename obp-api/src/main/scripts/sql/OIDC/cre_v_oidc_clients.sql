@@ -23,7 +23,7 @@ SELECT
     secret as client_secret, -- The OAuth2 secret
     redirecturl as redirect_uris,
     CASE
-      WHEN COALESCE(TRIM(granttypes), '') = '' THEN 'authorization_code,refresh_token,client_credentials'
+      WHEN COALESCE(TRIM(granttypes), '') = '' THEN 'authorization_code,refresh_token,client_credentials' -- NOSONAR — PostgreSQL, where '' is an empty string, not NULL as in Oracle
       ELSE TRIM(BOTH ',' FROM REGEXP_REPLACE(REPLACE(granttypes, ' ', ''), '(^|,)direct_login(?=,|$)', '', 'g'))
     END as grant_types,                                  -- The consumer's grant types, or the defaults
     'openid,profile,email' as scopes,                   -- Default OIDC scopes

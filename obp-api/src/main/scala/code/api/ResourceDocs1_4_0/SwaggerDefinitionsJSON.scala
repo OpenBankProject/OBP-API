@@ -2159,7 +2159,7 @@ object SwaggerDefinitionsJSON {
   lazy val createUserJson = CreateUserJson(
     email = emailExample.value,
     username = usernameExample.value,
-    password = "String",
+    password = "String", // NOSONAR — an example value in the API documentation, not a credential
     first_name = "Simon",
     last_name = "Redfern"
   )
@@ -2171,7 +2171,7 @@ object SwaggerDefinitionsJSON {
   lazy val createUserJsonV600 = CreateUserJsonV600(
     email = emailExample.value,
     username = usernameExample.value,
-    password = "String",
+    password = "String", // NOSONAR — an example value in the API documentation, not a credential
     first_name = "Simon",
     last_name = "Redfern"
   )
@@ -5596,7 +5596,8 @@ object SwaggerDefinitionsJSON {
       .replace("""]""","").split(",").toList
   )
 
-  lazy val atmNotesResponseJson = AtmNotesResponseJsonV400(
+  // the v4.0.0 update ATM notes endpoint returns the notes under "services"
+  lazy val atmNotesResponseJson = AtmServicesResponseJsonV400(
     atmIdExample.value,
     atmNotesExample.value.replaceAll(""""""","")
       .replace("""[""","")

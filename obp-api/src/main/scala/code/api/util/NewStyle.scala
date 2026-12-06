@@ -2446,6 +2446,11 @@ object NewStyle extends MdcLoggable{
         APIUtil.getPropsAsBoolValue("allow_sandbox_account_creation", false) ||
           callContext.flatMap(_.user.toOption).exists(user =>
             APIUtil.hasEntitlement(bankId.value, user.userId, ApiRole.canCreateAccountWithAccountNumber))
+      // Routings others pay to, such as an IBAN, are given only by the bank's staff.
+      def mayGiveRoutings: Boolean =
+        mayGiveNumber || callContext.flatMap(_.user.toOption).exists(user =>
+          APIUtil.hasEntitlement(bankId.value, user.userId, ApiRole.canCreateAccount) ||
+            APIUtil.hasEntitlement(bankId.value, user.userId, ApiRole.canCreateSettlementAccountAtOneBank))
       def numberIsTaken(number: String): Future[Boolean] =
         Connector.connector.vend.getBankAccountByRouting(Some(bankId), RoutingRules.AccountNumberScheme, number, callContext)
           .map(_._1 match {
@@ -2468,6 +2473,7 @@ object NewStyle extends MdcLoggable{
           otherRoutings.forall(_.address.nonEmpty)
         }
         _ <- Helper.booleanToFuture(AccountNumberAssignedByBank, 400, callContext) { suppliedNumber.isEmpty || mayGiveNumber }
+        _ <- Helper.booleanToFuture(AccountRoutingGivenByBank, 403, callContext) { otherRoutings.isEmpty || mayGiveRoutings }
         bankCode <- nubanBankCode
         _ <- Helper.booleanToFuture(s"$NubanBankCodeNotUsable ${bankCode.left.getOrElse("")}", 400, callContext) { bankCode.isRight }
         _ <- Helper.booleanToFuture(NubanCheckDigitInvalid, 400, callContext) {
@@ -2524,11 +2530,12 @@ object NewStyle extends MdcLoggable{
       }
     
     def findCustomers(customerIds: List[String], callContext: Option[CallContext]): OBPReturnType[List[Customer]] = {
+      // look each id up as a customer; ids with no customer are left out
       val customerList = customerIds.filterNot(StringUtils.isBlank).distinct
-        .map(Consumers.consumers.vend.getConsumerByConsumerIdFuture)
+        .map(Connector.connector.vend.getCustomerByCustomerId(_, callContext).map(_.map(_._1)))
       Future.foldLeft(customerList)(List.empty[Customer]) { (prev, next) =>
          next match {
-           case Full(customer:Customer) => customer :: prev
+           case Full(customer) => customer :: prev
            case _ => prev
         }
       } map {

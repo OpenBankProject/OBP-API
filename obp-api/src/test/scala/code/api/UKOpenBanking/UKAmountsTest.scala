@@ -27,7 +27,8 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.UKOpenBanking
 
-import code.api.util.OBPTransactionDirection
+import code.api.util.APIUtil.DateWithDayFormat
+import code.api.util.{OBPFromDate, OBPToDate, OBPTransactionDirection}
 import org.scalatest.{FeatureSpec, GivenWhenThen, Matchers}
 
 /**
@@ -145,6 +146,16 @@ class UKAmountsTest extends FeatureSpec with Matchers with GivenWhenThen {
           }
         }
       }
+    }
+
+    scenario("the request's dates are narrowed to the consent's, never widened") {
+      val d = (s: String) => DateWithDayFormat.parse(s)
+      val window = (Some(d("2022-01-01")), Some(d("2023-01-01")))
+      UKAmounts.dateWindowQueryParams(List(OBPFromDate(d("2000-01-01")), OBPToDate(d("2030-01-01"))), window) should
+        be(List(OBPFromDate(d("2022-01-01")), OBPToDate(d("2023-01-01"))))
+      UKAmounts.dateWindowQueryParams(List(OBPFromDate(d("2022-06-01")), OBPToDate(d("2022-07-01"))), window) should
+        be(List(OBPFromDate(d("2022-06-01")), OBPToDate(d("2022-07-01"))))
+      UKAmounts.dateWindowQueryParams(Nil, (None, None)) should be(Nil)
     }
 
     scenario("an amount the view withheld is admitted by neither direction") {

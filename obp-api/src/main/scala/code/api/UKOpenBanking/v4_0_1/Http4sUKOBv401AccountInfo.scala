@@ -3555,9 +3555,11 @@ object Http4sUKOBv401AccountInfo extends MdcLoggable {
                 // filter so the restriction still holds when the connector ignores the param.
                 grantsCredits = UKAmounts.grantsView(Constant.SYSTEM_READ_TRANSACTIONS_CREDITS_VIEW_ID, bankAccount.bankId, bankAccount.accountId, u, cc)
                 grantsDebits = UKAmounts.grantsView(Constant.SYSTEM_READ_TRANSACTIONS_DEBITS_VIEW_ID, bankAccount.bankId, bankAccount.accountId, u, cc)
-                directedParams = params ++ UKAmounts.directionQueryParam(grantsCredits, grantsDebits)
+                // only the transaction dates the consent allows
+                dateWindow = UKAmounts.consentDateWindow(cc)
+                directedParams = UKAmounts.dateWindowQueryParams(params, dateWindow) ++ UKAmounts.directionQueryParam(grantsCredits, grantsDebits)
                 (transactions, _) <- BankAccountExtended(bankAccount).getModeratedTransactions(accountBank, Full(u), view, BankIdAccountId(bankAccount.bankId, bankAccount.accountId), Some(cc), directedParams)
-                directed = UKAmounts.filterByGrantedDirections(transactions, grantsCredits, grantsDebits)
+                directed = UKAmounts.filterByConsentDates(UKAmounts.filterByGrantedDirections(transactions, grantsCredits, grantsDebits), dateWindow)
                 _ = UKTransactionsQuery.warnIfPageWasTrimmed(transactions, directed, directedParams, cc)
               } yield directed).getOrElse(Nil)
             }

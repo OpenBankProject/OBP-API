@@ -565,6 +565,7 @@ object ErrorMessages {
   val TooManyAccountNumbers = "OBP-31084: An account can have only one account number."
   val NubanBankCodeNotUsable = "OBP-31085: OBP cannot work out a NUBAN at this bank. To use the account routing scheme NG.NUBAN, the bank needs one bank routing with scheme NG.BANK_CODE. It holds the bank's CBN code of 3, 5 or 6 digits."
   val NubanCheckDigitInvalid = "OBP-31086: The NUBAN is not valid at this bank. A NUBAN has ten digits. The last digit must be the check digit worked out from the bank's CBN code and the first nine digits."
+  val AccountRoutingGivenByBank = "OBP-31087: The bank gives an account its account routings. Account routings such as IBAN can be given only on a sandbox, or by a user with the role CanCreateAccount or CanCreateSettlementAccountAtOneBank at this bank."
   val AccountNumberConflict = "OBP-31078:The account has two different account numbers. The account number in its account routing and the one in its account number field must be the same."
   val BankAccountNotFoundByAccountId = "OBP-30076: Bank Account not found. Please specify a valid value for ACCOUNT_ID."
 
@@ -745,6 +746,7 @@ object ErrorMessages {
   val UtilityDestinationNotFound = "OBP-30548: No biller/utility account is registered for the supplied identifier. In mapped mode the destination must have an account routing for the identifier scheme (e.g. TZ.UTILITY_METER)."
   val UtilityPaymentError = "OBP-30549: Could not create UTILITY transaction request."
   val UtilityTransactionRequestNotFound = "OBP-30550: No UTILITY transaction request found for the supplied UTILITY_TRANSACTION_REQUEST_ID."
+  val InvalidUtilityCallbackUrl = "OBP-30650: Invalid callback_url. OBP will not send the payment result to it. "
 
   // Implicit OBP-family routing schemes (OBP-30545)
   // The schemes "OBP" / "OBP_ACCOUNT_ID" / "OBP_BANK_ID" are reserved self-identifiers —
