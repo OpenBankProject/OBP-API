@@ -168,16 +168,18 @@ object Http4s600 {
     // Route: GET /obp/v6.0.0/ and GET /obp/v6.0.0/root
     // Mirrors v6 Lift root — both bare prefix and /root return the same
     // info JSON. Reuses JSONFactory510.getApiInfoJSON because v6's API-info
-    // shape is unchanged from v5.1.
+    // shape is unchanged from v5.1. Both cases go through EndpointHelpers, as
+    // v5.1.0 does, so a call writes the "Endpoint (GET) ... returned ..." log
+    // line and a metric, and the response carries the X-Rate-Limit-* headers.
     lazy val root: Http4sRoute = Http4sRoute {
-      case GET -> `prefixPath` =>
-        Ok(convertAnyToJsonString(
-          JSONFactory510.getApiInfoJSON(implementedInApiVersion, versionStatus)
-        ))
-      case GET -> `prefixPath` / "root" =>
-        Ok(convertAnyToJsonString(
-          JSONFactory510.getApiInfoJSON(implementedInApiVersion, versionStatus)
-        ))
+      case req @ GET -> `prefixPath` =>
+        EndpointHelpers.executeFuture(req) {
+          Future.successful(JSONFactory510.getApiInfoJSON(implementedInApiVersion, versionStatus))
+        }
+      case req @ GET -> `prefixPath` / "root" =>
+        EndpointHelpers.executeFuture(req) {
+          Future.successful(JSONFactory510.getApiInfoJSON(implementedInApiVersion, versionStatus))
+        }
     }
 
 
