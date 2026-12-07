@@ -14,12 +14,9 @@ request and response body for every endpoint, written by the same code that writ
 
 ## What is compared
 
-The test compares the whole response body. Only one thing is sorted: the members of each JSON object named
-`properties`, which lists the fields of a JSON schema (for example in `typed_success_response_body`). The
-order of the members of a JSON object has no meaning, and the server finds these fields by reflection, in an
-order that can change from one run to the next. Each member keeps its exact text. Everything else stays in the
-order the server sends it, because a client can see that order: endpoints, the fields of example bodies and
-array items.
+The test compares the whole response body. Nothing is sorted: endpoints, fields and array items stay in the
+order the server sends them, because a client can see that order. The server sends them in the same order
+every time it starts, and this test fails if that stops being true.
 
 Some values come from the clock, so the test replaces them before it compares:
 

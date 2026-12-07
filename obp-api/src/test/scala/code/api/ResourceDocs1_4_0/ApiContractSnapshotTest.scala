@@ -44,20 +44,16 @@ import scala.util.matching.Regex
  *
  * For each version, this suite asks the running server for the version's resource docs in the
  * obp, swagger and openapi formats, and compares each response with a snapshot file committed
- * under `obp-api/src/test/resources/api-contract/`. The comparison is byte for byte, after two
- * changes to the response, made by [[ApiContractSnapshot.normalise]]:
- *
- *  - values that come from the clock, such as the time of the response, are masked
- *    ([[ApiContractSnapshot.maskVolatileValues]]);
- *  - the members of each `properties` object of a JSON schema are put in order of their names
- *    ([[ApiContractSnapshot.sortSchemaProperties]]).
+ * under `obp-api/src/test/resources/api-contract/`. The comparison is byte for byte. The only
+ * changes made to a response before it is compared are listed in [[ApiContractSnapshot.maskVolatileValues]]:
+ * values that come from the clock, such as the time of the response.
  *
  * The obp format holds an example request and response body for every endpoint, made by the same
  * JSON code that writes real responses. So these snapshots also show whether a change to the JSON
  * library changes what an endpoint returns, not only what its documentation says.
  *
- * Nothing else is sorted. The order of endpoints, of the fields of example bodies and of array
- * items is kept as the server sends it, because a client can see that order.
+ * Nothing is sorted. The order of endpoints, of fields and of array items is kept as the server
+ * sends it, because a client can see that order.
  *
  * A version is checked if its status is STABLE, or if it already has a snapshot directory. The
  * second rule keeps a version protected after it stops being STABLE.
@@ -107,7 +103,7 @@ class ApiContractSnapshotTest extends ResourceDocsV140ServerSetup {
           if (code != 200) Some(s"GET /obp/$version/resource-docs/$version/$format answered $code, not 200: ${body.take(500)}")
           else {
             val snapshotFile = new File(new File(snapshotRoot, version), s"$format.json")
-            ApiContractSnapshot.check(snapshotFile, ApiContractSnapshot.normalise(body), s"$version/$format.json")
+            ApiContractSnapshot.check(snapshotFile, ApiContractSnapshot.maskVolatileValues(body), s"$version/$format.json")
           }
         }
         Then("every response matches its committed snapshot")
@@ -139,12 +135,6 @@ class ApiContractSnapshotTest extends ResourceDocsV140ServerSetup {
           """"d":"2026-12-07T09:00:00Z","response_date":"<RESPONSE_DATE>"}""")
     }
 
-    scenario("only the members of a properties object are sorted, and no other byte changes", ApiContractSnapshotTag) {
-      val body = """{"b":1,"properties":{"z":{"properties":{"y":[],"x":"s,\"}"}},"a":{"c":2,"b":3}},"a":[{"d":1,"c":2}]}"""
-      ApiContractSnapshot.sortSchemaProperties(body) should equal(
-        """{"b":1,"properties":{"a":{"c":2,"b":3},"z":{"properties":{"x":"s,\"}","y":[]}}},"a":[{"d":1,"c":2}]}""")
-    }
-
     scenario("a body that cannot be laid out safely is refused", ApiContractSnapshotTag) {
       an[IllegalArgumentException] should be thrownBy ApiContractSnapshot.toLayout("{\"a\":1,\n\"b\":2}")
     }
@@ -167,70 +157,6 @@ object ApiContractSnapshot {
 
   private def updateRequested: Boolean =
     sys.env.get(updateEnvironmentVariable).exists(_.equalsIgnoreCase("true"))
-
-  /** What is compared with a snapshot: the response body after the changes described below. */
-  def normalise(body: String): String = sortSchemaProperties(maskVolatileValues(body))
-
-  /**
-   * Puts the members of every JSON object named `properties` in order of their names, and leaves
-   * every other byte as it is. In these documents such an object lists the fields of a JSON schema.
-   * The order of the members of a JSON object has no meaning, and the server finds these fields by
-   * reflection, in an order that can change from one run to the next. Each member keeps its exact
-   * text, and nothing outside these objects moves. The body must be compact JSON.
-   */
-  def sortSchemaProperties(body: String): String = {
-    var i = 0
-    def refuse(): Nothing = throw new IllegalArgumentException(s"Not compact JSON at character $i")
-    def charAt(index: Int): Char = if (index < body.length) body.charAt(index) else refuse()
-    def expect(c: Char): Unit = if (charAt(i) == c) i += 1 else refuse()
-    def string(): String = {
-      val start = i
-      expect('"')
-      while (charAt(i) != '"') i += (if (body.charAt(i) == '\\') 2 else 1)
-      i += 1
-      body.substring(start, i)
-    }
-    // Reads one value from position i and returns its text, with the properties objects in it sorted.
-    def value(isProperties: Boolean): String = charAt(i) match {
-      case '{' =>
-        i += 1
-        val members = scala.collection.mutable.ArrayBuffer[(String, String)]()
-        if (charAt(i) != '}') {
-          var more = true
-          while (more) {
-            val key = string()
-            expect(':')
-            members += key -> value(key == "\"properties\"")
-            if (charAt(i) == ',') i += 1 else more = false
-          }
-        }
-        expect('}')
-        val ordered = if (isProperties) members.sortBy(_._1) else members
-        ordered.map { case (key, text) => s"$key:$text" }.mkString("{", ",", "}")
-      case '[' =>
-        i += 1
-        val items = scala.collection.mutable.ArrayBuffer[String]()
-        if (charAt(i) != ']') {
-          var more = true
-          while (more) {
-            items += value(isProperties = false)
-            if (charAt(i) == ',') i += 1 else more = false
-          }
-        }
-        expect(']')
-        items.mkString("[", ",", "]")
-      case '"' => string()
-      case _ =>
-        val start = i
-        while (i < body.length && ",}]".indexOf(body.charAt(i)) < 0) i += 1
-        val literal = body.substring(start, i)
-        if (literal.isEmpty || literal.exists(Character.isWhitespace)) refuse()
-        literal
-    }
-    val result = value(isProperties = false)
-    if (i != body.length) refuse()
-    result
-  }
 
   /**
    * The values that depend on the clock, and what each is replaced with:
