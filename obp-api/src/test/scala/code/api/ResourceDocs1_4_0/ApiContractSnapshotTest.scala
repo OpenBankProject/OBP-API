@@ -258,29 +258,33 @@ object ApiContractSnapshot {
    * example `"paths":{ > "/obp/v5.1.0/banks":{ > "get":{`. For an item of an array, the item's
    * first line is shown, which in resource docs is usually its operation id.
    */
-  private def pathAt(lines: Array[String], index: Int): String = {
-    def indentOf(line: String) = line.takeWhile(_ == ' ').length
+  private def pathAt(lines: Array[String], index: Int): String =
     if (index >= lines.length) "the end of the file"
     else {
-      var depth = indentOf(lines(index))
-      var i = index - 1
-      var path = List.empty[String]
-      while (i >= 0 && depth > 0) {
-        if (indentOf(lines(i)) < depth) {
-          depth = indentOf(lines(i))
-          val opening = lines(i).trim
-          val label =
-            if ((opening == "{" || opening == "[") && i + 1 < lines.length && i + 1 != index) s"$opening ${lines(i + 1).trim}"
-            else opening
-          path = label :: path
-        }
-        i -= 1
+      def indentOf(line: String) = line.takeWhile(_ == ' ').length
+      def label(i: Int): String = {
+        val opening = lines(i).trim
+        val showNextLine = (opening == "{" || opening == "[") && i + 1 != index
+        if (showNextLine) s"$opening ${lines(i + 1).trim}" else opening
+      }
+      // Going up from the line, a line indented less than every line below it opens an enclosing object or array.
+      val (_, path) = (index - 1 to 0 by -1).foldLeft((indentOf(lines(index)), List.empty[String])) {
+        case ((depth, found), i) if indentOf(lines(i)) < depth => (indentOf(lines(i)), label(i) :: found)
+        case (state, _) => state
       }
       if (path.isEmpty) "the top level" else path.mkString(" > ")
     }
-  }
 
   private val indentUnit = "  "
+
+  private def closingOf(opening: Char): Char = if (opening == '{') '}' else ']'
+
+  /** The index just after the JSON string whose opening quote is at `start`. */
+  private def endOfString(body: String, start: Int): Int = {
+    var i = start + 1
+    while (i < body.length && body.charAt(i) != '"') i += (if (body.charAt(i) == '\\') 2 else 1)
+    math.min(i + 1, body.length)
+  }
 
   /** Lays out a compact JSON body over many lines. See the object's description. */
   def toLayout(body: String): String = {
@@ -288,39 +292,39 @@ object ApiContractSnapshot {
       "The body contains a line break, so the snapshot layout could not be turned back into it.")
     val out = new StringBuilder(body.length + body.length / 4)
     var depth = 0
-    var inString = false
-    var escaped = false
     var i = 0
-    def next: Option[Char] = if (i + 1 < body.length) Some(body.charAt(i + 1)) else None
-    def startsWithSpace(c: Option[Char]) = c.exists(ch => ch == ' ' || ch == '\t')
-    def newLine(): Unit = { out.append('\n'); out.append(indentUnit * depth) }
+    def nextIs(index: Int, p: Char => Boolean): Boolean = index < body.length && p(body.charAt(index))
+    def newLine(): Unit = out.append('\n').append(indentUnit * depth)
+    // No line break where the body already has white space: removing it again would remove that too.
+    def newLineBefore(index: Int): Unit = if (!nextIs(index, c => c == ' ' || c == '\t')) newLine()
     while (i < body.length) {
       val c = body.charAt(i)
-      if (inString) {
-        out.append(c)
-        if (escaped) escaped = false
-        else if (c == '\\') escaped = true
-        else if (c == '"') inString = false
-      } else c match {
+      i = c match {
         case '"' =>
-          inString = true
-          out.append(c)
+          val end = endOfString(body, i)
+          out.append(body.substring(i, end))
+          end
+        case '{' | '[' if nextIs(i + 1, _ == closingOf(c)) =>
+          out.append(c).append(closingOf(c))
+          i + 2
         case '{' | '[' =>
           out.append(c)
-          val closing = if (c == '{') '}' else ']'
-          if (next.contains(closing)) { out.append(closing); i += 1 }
-          else { depth += 1; if (!startsWithSpace(next)) newLine() }
+          depth += 1
+          newLineBefore(i + 1)
+          i + 1
         case '}' | ']' =>
           depth -= 1
           newLine()
           out.append(c)
+          i + 1
         case ',' =>
           out.append(c)
-          if (!startsWithSpace(next)) newLine()
+          newLineBefore(i + 1)
+          i + 1
         case other =>
           out.append(other)
+          i + 1
       }
-      i += 1
     }
     out.append('\n')
     val laidOut = out.toString
