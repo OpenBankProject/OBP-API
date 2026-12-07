@@ -913,6 +913,22 @@
   "field_mismatches": [
     {
       "version": "v6_0_0",
+      "endpoint": "getBankChatMessages",
+      "field": "errorResponseBodies",
+      "reason": "Adds FilterLimitError and FilterOffersetError: limit must be from 1 to 500 and offset must not be negative, so one page cannot load a whole room.",
+      "lift_digest": "acc0e85c79f856b8190a751f5818e321971b0238adefbfb68c9ed6944c3c47b1",
+      "http4s_digest": "3f9e2b344b7ab2f3149be17425ad3c214b6c0527d77bf9955963de7f538b62f8"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getSystemChatMessages",
+      "field": "errorResponseBodies",
+      "reason": "Adds FilterLimitError and FilterOffersetError: limit must be from 1 to 500 and offset must not be negative, so one page cannot load a whole room.",
+      "lift_digest": "acc0e85c79f856b8190a751f5818e321971b0238adefbfb68c9ed6944c3c47b1",
+      "http4s_digest": "3f9e2b344b7ab2f3149be17425ad3c214b6c0527d77bf9955963de7f538b62f8"
+    },
+    {
+      "version": "v6_0_0",
       "endpoint": "getPopularApis",
       "field": "description",
       "reason": "The public endpoint now uses only from_date and to_date, so filtering by user or app needs a Role. The description says which filters are ignored.",

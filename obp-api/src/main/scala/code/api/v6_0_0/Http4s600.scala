@@ -3862,6 +3862,9 @@ object Http4s600 {
         }
     }
 
+    // the most chat messages one page may hold
+    private val MaxChatMessagesLimit = 500
+
     lazy val getBankChatMessages: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "banks" / _ / "chat-rooms" / chatRoomId / "messages" =>
         EndpointHelpers.withUserAndBank(req) { (user, _, cc) =>
@@ -3871,6 +3874,10 @@ object Http4s600 {
           val fromDate = qp.get("from_date").flatMap(APIUtil.parseObpStandardDate(_).toOption).getOrElse(APIUtil.theEpochTime)
           val toDate = qp.get("to_date").flatMap(APIUtil.parseObpStandardDate(_).toOption).getOrElse(APIUtil.DefaultToDate)
           for {
+            // page size from 1 to the maximum, and no negative offset
+            _ <- Helper.booleanToFuture(s"$FilterLimitError Maximum: $MaxChatMessagesLimit.", 400, Some(cc)) {
+              limit >= 1 && limit <= MaxChatMessagesLimit }
+            _ <- Helper.booleanToFuture(FilterOffersetError, 400, Some(cc)) { offset >= 0 }
             roomBox <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend.getChatRoom(chatRoomId))
             _ <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
             partBox <- Future(code.chat.ChatPermissions.isParticipant(chatRoomId, user.userId))
@@ -3890,6 +3897,9 @@ object Http4s600 {
           val fromDate = qp.get("from_date").flatMap(APIUtil.parseObpStandardDate(_).toOption).getOrElse(APIUtil.theEpochTime)
           val toDate = qp.get("to_date").flatMap(APIUtil.parseObpStandardDate(_).toOption).getOrElse(APIUtil.DefaultToDate)
           for {
+            _ <- Helper.booleanToFuture(s"$FilterLimitError Maximum: $MaxChatMessagesLimit.", 400, Some(cc)) {
+              limit >= 1 && limit <= MaxChatMessagesLimit }
+            _ <- Helper.booleanToFuture(FilterOffersetError, 400, Some(cc)) { offset >= 0 }
             roomBox <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend.getChatRoom(chatRoomId))
             _ <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
             partBox <- Future(code.chat.ChatPermissions.isParticipant(chatRoomId, user.userId))
@@ -12059,6 +12069,8 @@ object Http4s600 {
           ))),
           List(
             $AuthenticatedUserIsRequired,
+            FilterLimitError,
+            FilterOffersetError,
             ChatRoomNotFound,
             NotChatRoomParticipant,
             UnknownError
@@ -12101,7 +12113,7 @@ object Http4s600 {
             updated_at = new java.util.Date(),
             reactions = List(ReactionSummaryJsonV600(emoji = "thumbsup", count = 2, user_ids = List("user-1", "user-2")))
           ))),
-          List($AuthenticatedUserIsRequired,
+          List($AuthenticatedUserIsRequired, FilterLimitError, FilterOffersetError,
           ChatRoomNotFound, NotChatRoomParticipant, UnknownError),
           apiTagChat :: Nil,
           None,
