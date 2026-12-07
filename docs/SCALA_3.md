@@ -90,7 +90,7 @@ Lift Mapper is OBP-API's database layer: about 140 entities in `ToSchemify`, and
 
 For Scala 3 this means:
 
-- **Scala 3 can probably use our 2.13 build as it is.** Scala 3 can call libraries compiled for 2.13, except where they rely on Scala 2 macros. This needs testing, and it is cheap to test.
+- **Scala 3 can probably use our 2.13 build as it is.** Scala 3 can call libraries compiled for 2.13, except where they rely on Scala 2 macros. This needs testing, and it is cheap to test. A first test found that Scala 3 code can call the library, but the Scala 3 compiler crashes on a Mapper entity (see [SCALA_3_DEPENDENCIES.md](SCALA_3_DEPENDENCIES.md)).
 - **If not, porting it is our job.** Because we own the build, nobody else will port Mapper to Scala 3. Mapper relies heavily on implicits and on its `MappedField` machinery, so a port is real work. `lift-persistence` also depends on `scala-reflect`, which needs checking.
 - **Owning the code does not remove the port.** Whoever moves to Scala 3 does this work, whether Mapper is ours, a fork or upstream.
 
@@ -107,7 +107,7 @@ Each step works on Scala 2.13 and changes nothing for users. They are listed rou
 3. **Count stored Scala code.** Find out how many deployments store Scala code in Dynamic Endpoints, Internal Connector methods and ABAC rules. If few do, offer JavaScript and CEL as the replacements.
 4. **Remove runtime reflection.** Replace the reflection users listed above with compile-time derivation, or with schemas built from the example JSON in each Resource Doc. Both work on 2.13 and 3.
 5. **Check JSON stays the same.** Before changing JSON libraries, add tests that compare each endpoint's response byte for byte with the current one. STABLE versions must not change, and these tests prove they have not.
-6. **Keep dependencies on Scala 3-ready versions.** Pekko, http4s, Cats Effect, Doobie and ScalaTest already have Scala 3 builds. Check each remaining library when it is upgraded, and replace any that will never have one.
+6. **Keep dependencies on Scala 3-ready versions.** Pekko, http4s, Cats Effect, Doobie and ScalaTest already have Scala 3 builds. Check each remaining library when it is upgraded, and replace any that will never have one. [SCALA_3_DEPENDENCIES.md](SCALA_3_DEPENDENCIES.md) lists every Scala library we use, whether it has a Scala 3 build, and what to do about it.
 
 Only after steps 1 to 4 would it make sense to try a Scala 3 build on a branch and decide whether to switch.
 
