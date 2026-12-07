@@ -149,6 +149,8 @@ class ApiContractSnapshotTest extends ResourceDocsV140ServerSetup {
  * spaces for indentation, after `{`, `[` and `,`, and before `}` and `]`, and only outside strings.
  * A compact JSON body has no line breaks of its own, so removing each line break and the spaces
  * after it gives back the exact body. [[toLayout]] checks this before it returns.
+ *
+ * A body that the server already sends over many lines, as most endpoints do, is stored as it is.
  */
 object ApiContractSnapshot {
 
@@ -207,7 +209,7 @@ object ApiContractSnapshot {
    * first difference is.
    */
   def check(snapshotFile: File, actual: String, relativeName: String): Option[String] = {
-    val laidOut = toLayout(actual)
+    val laidOut = snapshotOf(actual)
     if (updateRequested) {
       write(snapshotFile, laidOut)
       None
@@ -216,7 +218,7 @@ object ApiContractSnapshot {
         s"To create it, run this suite with $updateEnvironmentVariable=true and commit the new file.")
     } else {
       val expectedLayout = new String(Files.readAllBytes(snapshotFile.toPath), StandardCharsets.UTF_8)
-      if (fromLayout(expectedLayout) == actual) {
+      if (expectedLayout == laidOut) {
         // A file left by an earlier failure would no longer describe this response.
         Files.deleteIfExists(actualFileFor(relativeName).toPath)
         None
@@ -285,6 +287,10 @@ object ApiContractSnapshot {
     while (i < body.length && body.charAt(i) != '"') i += (if (body.charAt(i) == '\\') 2 else 1)
     math.min(i + 1, body.length)
   }
+
+  /** What the snapshot file of this body holds: the body as it is if it already has line breaks, otherwise its layout. */
+  def snapshotOf(body: String): String =
+    if (body.exists(c => c == '\n' || c == '\r')) body else toLayout(body)
 
   /** Lays out a compact JSON body over many lines. See the object's description. */
   def toLayout(body: String): String = {
