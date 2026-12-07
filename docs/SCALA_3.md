@@ -90,7 +90,7 @@ Lift Mapper is OBP-API's database layer: about 140 entities in `ToSchemify`, and
 
 For Scala 3 this means:
 
-- **Scala 3 can probably use our 2.13 build as it is.** Scala 3 can call libraries compiled for 2.13, except where they rely on Scala 2 macros. This needs testing, and it is cheap to test.
+- **Scala 3 cannot use our 2.13 build to define entities.** This has now been tested: see "Library check (December 2026)" below. A Scala 3 build of `lift-persistence` does work.
 - **If not, porting it is our job.** Because we own the build, nobody else will port Mapper to Scala 3. Mapper relies heavily on implicits and on its `MappedField` machinery, so a port is real work. `lift-persistence` also depends on `scala-reflect`, which needs checking.
 - **Owning the code does not remove the port.** Whoever moves to Scala 3 does this work, whether Mapper is ours, a fork or upstream.
 
@@ -98,11 +98,71 @@ OBP-API also uses Doobie, in about 30 files, alongside Mapper rather than instea
 
 This document makes no recommendation about Mapper's future. The Scala 3 question for Mapper is only whether Scala 3 can use our build, or what it would take to port it.
 
+## Library check (December 2026)
+
+This is step 1 of "Next small steps" below. The `scala3-compat-check/` project tries the libraries OBP-API uses, at the versions in OBP-API's pom on `develop`, from Scala 3. Its README says how to run it. Each check was also compiled with Scala 2.13, where all of them pass. So a failure under Scala 3 is not a mistake in the check.
+
+Compilers tried: Scala 3.3.8 (the long-term support release), 3.7.2 and 3.8.4, on JDK 25 with Maven 3.9.16 and scala-maven-plugin 4.9.5. All three gave the same result in every check.
+
+| Library | Version tried | Result under Scala 3 | Way round it |
+|---|---|---|---|
+| `lift-persistence` (Mapper) | `lift-persistence_2.13` v1.0.5 | The compiler crashes | The fork's Scala 3 build works |
+| json4s | `json4s-native_2.13` 3.6.12 | Works, except `Option` of a number or a Boolean | json4s 4.1.0-M8 for Scala 3 |
+| OBP macros module | `macros_2.13` v1.0.0-alpha.4 | Refused at compile time | Rewrite the macro for Scala 3 |
+
+There is no lift-json to test any more. OBP-API moved to json4s, and `lift-persistence` no longer contains `net.liftweb.json`.
+
+### Mapper
+
+Defining an entity the way OBP-API does, with `class Pet extends LongKeyedMapper[Pet] with IdPK` and `object Pet extends Pet with LongKeyedMetaMapper[Pet]`, crashes the Scala 3 compiler while it checks types. It does not report an error in our code. It stops with an internal failure:
+
+```
+assertion failure for net.liftweb.mapper.Mapper[...] & OwnerType <:< net.liftweb.mapper.Mapper[...], frozen = true
+...
+java.lang.AssertionError: assertion failed
+  at dotty.tools.dotc.core.Types$LazyRef.ref(Types.scala:3165)
+  at dotty.tools.dotc.core.TypeComparer.glbArgs(TypeComparer.scala:2413)
+```
+
+The output is the same on 3.3.8, 3.7.2 and 3.8.4. This confirms what the `build/scala-3-migration` branch found earlier: Scala 3 cannot use the 2.13 build of the keyed Mapper classes (`KeyedMapper`, `KeyedMetaMapper`) to define an entity. A newer compiler does not help.
+
+There is a way round it. The hongwei1 fork of `lift-persistence` has a Scala 3 build (`lift-persistence_3`, tag v1.0.9 on JitPack, from the open pull request hongwei1/lift-persistence#2). With it, the same entity compiles on all three compilers. The check then creates the table in H2, saves a row and reads it back. That pull request is not merged into OpenBankProject/lift-persistence. Its own notes list some open questions, for example a change to how `FatLazy` behaves.
+
+So Mapper is not a blocker, as long as we publish a Scala 3 build of `lift-persistence`. That build already exists on the fork.
+
+### json4s
+
+The 2.13 build of json4s parses JSON and writes case classes back to JSON. It can also extract JSON into Scala 3 case classes with strings, numbers, `BigDecimal`, nested case classes, lists, `Option[String]` and default values.
+
+It cannot extract a field whose type is `Option` of a number or a Boolean, such as `Option[Int]`, `Option[Long]`, `Option[Double]` or `Option[Boolean]`. For those, json4s reads the type from information that only the Scala 2 compiler writes into class files. With a Scala 3 case class it fails:
+
+```
+org.json4s.package$MappingException: Can't find ScalaSig for class check.POptInt
+```
+
+The whole extraction fails, not just that field. OBP-API mentions these types about 385 times in 124 source files, although not all of them are in JSON case classes.
+
+The Scala 3 build of json4s 4.0.7 fails in the same way. json4s 4.1.0-M8 for Scala 3 does extract them, but only with `scala3-staging` added as a dependency. That library runs the Scala 3 compiler while the program runs. Without it, the extraction fails with `NoClassDefFoundError: scala/quoted/staging/package$`. 4.1.0-M8 is a milestone release, not a final one.
+
+### Macros module
+
+OBP-API uses `CacheKeyFromArguments.buildCacheKey` from the macros module in about 30 places in 17 files. It is a Scala 2 macro, and Scala 3 cannot run Scala 2 macros. Compiling a call to it fails on all three compilers:
+
+```
+Scala 2 macro cannot be used in Dotty. See https://docs.scala-lang.org/scala3/reference/dropped-features/macros.html
+```
+
+There is no Scala 3 version of the module (OpenBankProject/scala-macros has only a `master` branch). The way round it is to write the macro again with Scala 3 macros. The module is small: `buildCacheKey` and the `CacheKeyOmit` annotation.
+
+### One build detail
+
+From Scala 3.8, the standard library is published as `scala-library` 3.8 instead of reusing the 2.13 one. A Maven build that also has 2.13 libraries can pick `scala-library` 2.13 and then fail while running with `NoClassDefFoundError: scala/deriving/Mirror$Product`. The check project sets the version of `scala-library` itself to avoid this.
+
 ## Next small steps
 
 Each step works on Scala 2.13 and changes nothing for users. They are listed roughly from cheapest to most expensive.
 
-1. **Test the libraries under Scala 3.** Build a small Scala 3 test project that uses `lift-persistence` and our other key libraries (lift-json, the macros module). The answer tells us whether Mapper is a blocker or not, so do this first.
+1. **Test the libraries under Scala 3.** Done in December 2026; see "Library check (December 2026)" above. Mapper needs a Scala 3 build of `lift-persistence`, which exists on the hongwei1 fork. json4s fails on `Option` of a number or a Boolean. The macros module needs rewriting for Scala 3.
 2. **Turn on Scala 3 warnings.** Add the `-Xsource:3` compiler flag on 2.13. It warns about code that will break or behave differently under Scala 3. Fix the warnings a few files at a time, and keep new code free of them.
 3. **Count stored Scala code.** Find out how many deployments store Scala code in Dynamic Endpoints, Internal Connector methods and ABAC rules. If few do, offer JavaScript and CEL as the replacements.
 4. **Remove runtime reflection.** Replace the reflection users listed above with compile-time derivation, or with schemas built from the example JSON in each Resource Doc. Both work on 2.13 and 3.
