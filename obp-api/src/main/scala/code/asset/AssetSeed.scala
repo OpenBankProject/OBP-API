@@ -97,8 +97,8 @@ object AssetSeed extends MdcLoggable {
     val (inserted, alreadyPresent, failed) = entries.foldLeft((0, 0, 0)) {
       case ((inserted, alreadyPresent, failed), entry) =>
         if (existingCodes.contains(entry.assetCode)) (inserted, alreadyPresent + 1, failed)
-        else Assets.createAsset(entry.assetCode, entry.assetType, entry.name, entry.decimalPlaces,
-          issuerBankId = None, status = AssetStatuses.ACTIVE, createdByUserId = SeedActor) match {
+        else Assets.createAsset(AssetDefinition(entry.assetCode, entry.assetType, entry.name, entry.decimalPlaces,
+          issuerBankId = None, status = AssetStatuses.ACTIVE), createdByUserId = SeedActor) match {
           case Full(_) => (inserted + 1, alreadyPresent, failed)
           // Another instance booting at the same time may have inserted it first.
           case _ if Assets.getAsset(entry.assetCode).isDefined => (inserted, alreadyPresent + 1, failed)

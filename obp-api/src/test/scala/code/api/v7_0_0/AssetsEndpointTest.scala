@@ -33,7 +33,7 @@ import code.api.util.ErrorMessages.{AssetAlreadyExists, AssetChainIdentityAlread
   UserHasMissingRoles}
 import code.api.util.APIUtil
 import code.api.v6_0_0.V600ServerSetup
-import code.asset.{Asset, AssetSeed, AssetStatuses, AssetTypes, Assets, RestoresSeededAssetRegistry}
+import code.asset.{Asset, AssetDefinition, AssetSeed, AssetStatuses, AssetTypes, Assets, RestoresSeededAssetRegistry}
 import code.bankconnectors.Connector
 import code.entitlement.Entitlement
 import com.openbankproject.commons.model.ErrorMessage
@@ -81,7 +81,7 @@ class AssetsEndpointTest extends V600ServerSetup with RestoresSeededAssetRegistr
   /** Registers a token issued by bank-a and records it on Cardano mainnet, as the write endpoints will later. */
   private val tokenChainAssetId = "f0ff48bbb7bbe9d59a40f1ce90e9e9d0ff5002ec48f232b49ca0fb9a.545a424f4e443239"
   private def registerCardanoToken(): Unit = {
-    Assets.createAsset("TZBOND29", AssetTypes.DEBT_SECURITY, "Example 2029 Note", 0, Some("bank-a"), AssetStatuses.ACTIVE, "user-1")
+    Assets.createAsset(AssetDefinition("TZBOND29", AssetTypes.DEBT_SECURITY, "Example 2029 Note", 0, Some("bank-a"), AssetStatuses.ACTIVE), "user-1")
       .openOrThrowException("the token is created")
     Asset.find(By(Asset.AssetCode, "TZBOND29")).openOrThrowException("the token exists")
       .ChainScheme("CARDANO_MAINNET").ChainAssetId(tokenChainAssetId).saveMe()
