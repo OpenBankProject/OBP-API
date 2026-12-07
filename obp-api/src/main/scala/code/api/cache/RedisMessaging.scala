@@ -30,7 +30,7 @@ package code.api.cache
 import code.api.Constant
 import code.api.util.APIUtil
 import code.util.Helper.MdcLoggable
-import redis.clients.jedis.Jedis
+import redis.clients.jedis.{Jedis, ScanParams}
 
 import scala.jdk.CollectionConverters._
 
@@ -46,6 +46,10 @@ object RedisMessaging extends MdcLoggable {
   // Deliberately NOT under keyPrefix: listChannels() globs keyPrefix* and must not see these.
   private def sequenceKey(channelName: String): String =
     s"${Constant.getGlobalCacheNamespacePrefix}signal_seq_${channelName}"
+
+  // set when a broadcast is published, so listing need not read the messages
+  private def broadcastKey(channelName: String): String =
+    s"${Constant.getGlobalCacheNamespacePrefix}signal_bcast_${channelName}"
 
   private val SequencePrefix = """^\{"sequence":(\d+),""".r
 
@@ -69,8 +73,9 @@ object RedisMessaging extends MdcLoggable {
    *    1.7e+15 otherwise.
    */
   private val publishScript: String =
-    """local listKey, seqKey = KEYS[1], KEYS[2]
+    """local listKey, seqKey, bcastKey = KEYS[1], KEYS[2], KEYS[3]
       |local msg, maxMessages, ttl, pubsubChannel = ARGV[1], tonumber(ARGV[2]), tonumber(ARGV[3]), ARGV[4]
+      |if ARGV[5] == '1' then redis.call('SET', bcastKey, '1', 'EX', ttl) else redis.call('EXPIRE', bcastKey, ttl) end
       |local t = redis.call('TIME')
       |local seq = tonumber(t[1]) * 1000000 + tonumber(t[2])
       |local last = tonumber(redis.call('GET', seqKey) or '0')
@@ -96,9 +101,11 @@ object RedisMessaging extends MdcLoggable {
    * publishScript. `messageJson` must be a JSON object without a "sequence" field.
    *
    * @param maxMessages overridable so a test can prove cursor reads survive trimming
+   * @param isBroadcast true for a message to everyone; marks the channel as listable
    * @return (sequence stamped on the message, length of the list after push)
    */
-  def publishMessage(channelName: String, messageJson: String, maxMessages: Int = channelMaxMessages): (Long, Long) = {
+  def publishMessage(channelName: String, messageJson: String, maxMessages: Int = channelMaxMessages,
+                     isBroadcast: Boolean = false): (Long, Long) = {
     require(messageJson.startsWith("{"), "signal envelope must be a JSON object")
     var jedisConnection: Option[Jedis] = None
     try {
@@ -106,9 +113,9 @@ object RedisMessaging extends MdcLoggable {
       val jedis = jedisConnection.get
       val result = jedis.eval(
         publishScript,
-        java.util.Arrays.asList(channelKey(channelName), sequenceKey(channelName)),
+        java.util.Arrays.asList(channelKey(channelName), sequenceKey(channelName), broadcastKey(channelName)),
         java.util.Arrays.asList(messageJson, maxMessages.toString, channelTtlSeconds.toString,
-          code.signal.SignalEventBus.redisChannel(channelName))
+          code.signal.SignalEventBus.redisChannel(channelName), if (isBroadcast) "1" else "0")
       ).asInstanceOf[java.util.List[AnyRef]]
       (result.get(0).toString.toLong, result.get(1).asInstanceOf[java.lang.Long].longValue())
     } catch {
@@ -206,13 +213,35 @@ object RedisMessaging extends MdcLoggable {
     try {
       jedisConnection = Some(Redis.jedisPool.getResource())
       val jedis = jedisConnection.get
-      val pattern = s"${keyPrefix}*"
-      val keys = jedis.keys(pattern).asScala.toList
-      keys.map(_.stripPrefix(keyPrefix))
+      // SCAN in small steps so Redis is never blocked walking the whole keyspace
+      val params = new ScanParams().`match`(s"${keyPrefix}*").count(1000)
+      val keys = scala.collection.mutable.LinkedHashSet[String]()
+      var cursor = ScanParams.SCAN_POINTER_START
+      do {
+        val page = jedis.scan(cursor, params)
+        keys ++= page.getResult.asScala
+        cursor = page.getStringCursor
+      } while (cursor != ScanParams.SCAN_POINTER_START)
+      keys.toList.map(_.stripPrefix(keyPrefix))
     } catch {
       case e: Throwable =>
         logger.error(s"RedisMessaging.listChannels error: ${e.getMessage}")
         List.empty
+    } finally {
+      jedisConnection.foreach(_.close())
+    }
+  }
+
+  /** True when a broadcast was published to the channel within its TTL. */
+  def hasBroadcast(channelName: String): Boolean = {
+    var jedisConnection: Option[Jedis] = None
+    try {
+      jedisConnection = Some(Redis.jedisPool.getResource())
+      jedisConnection.get.exists(broadcastKey(channelName))
+    } catch {
+      case e: Throwable =>
+        logger.error(s"RedisMessaging.hasBroadcast error for channel $channelName: ${e.getMessage}")
+        false
     } finally {
       jedisConnection.foreach(_.close())
     }
@@ -229,6 +258,7 @@ object RedisMessaging extends MdcLoggable {
       jedisConnection = Some(Redis.jedisPool.getResource())
       val jedis = jedisConnection.get
       jedis.del(sequenceKey(channelName))
+      jedis.del(broadcastKey(channelName))
       jedis.del(channelKey(channelName)) > 0
     } catch {
       case e: Throwable =>
