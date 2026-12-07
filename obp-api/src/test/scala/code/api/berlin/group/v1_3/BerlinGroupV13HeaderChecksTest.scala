@@ -32,6 +32,7 @@ import code.api.util.APIUtil.OAuth._
 import code.api.util.{BerlinGroupCheck, CallContext}
 import code.metrics.MappedMetric
 import net.liftweb.common.{Box, Empty, Failure, Full}
+import org.json4s.jvalue2extractable
 import org.scalatest.Tag
 
 import java.time.{ZoneOffset, ZonedDateTime}

@@ -36,7 +36,7 @@ import com.openbankproject.commons.model.{AccountId, BankAccount, BankIdAccountI
 import org.json4s.JString
 import net.liftweb.util.Helpers.randomString
 import org.scalatest.Tag
-import org.json4s.jvalue2extractable
+import org.json4s.{jvalue2extractable, jvalue2monadic}
 
 import scala.util.Random
 

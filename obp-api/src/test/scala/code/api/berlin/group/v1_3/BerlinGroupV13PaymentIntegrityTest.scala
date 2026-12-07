@@ -37,6 +37,7 @@ import com.openbankproject.commons.model.{TransactionRequestId, ViewId}
 import com.openbankproject.commons.model.enums.{AccountRoutingScheme, PaymentServiceTypes, TransactionRequestTypes}
 import net.liftweb.common.Full
 import net.liftweb.mapper.By
+import org.json4s.{jvalue2extractable, jvalue2monadic}
 import org.scalatest.Tag
 
 import scala.concurrent.Await

@@ -33,6 +33,7 @@ import code.chat.{ChatPermissions, ChatRoomTrait, ParticipantTrait}
 import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
 import org.json4s.native.Serialization.write
+import org.json4s.jvalue2extractable
 import org.scalatest.Tag
 
 /**
