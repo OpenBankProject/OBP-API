@@ -1,0 +1,35 @@
+package check
+
+import org.json4s._
+import org.json4s.native.JsonMethods._
+
+// One field type per case class, to find which ones json4s 3.6 can extract under Scala 3.
+case class Inner(x: Int)
+case class PString(name: String)
+case class PInt(n: Int)
+case class PBigDecimal(n: BigDecimal)
+case class PInner(a: Inner)
+case class PListString(a: List[String])
+case class PListInner(a: List[Inner])
+case class POptString(a: Option[String])
+case class POptInt(a: Option[Int])
+case class PDefault(name: String, a: String = "dflt")
+
+object Main {
+  implicit val formats: Formats = DefaultFormats
+  private def t[A](label: String, text: String)(f: JValue => A): Unit =
+    try println(s"PROBE $label -> ${f(parse(text))}")
+    catch { case e: Throwable => println(s"PROBE $label FAILED: ${e.getClass.getSimpleName}: ${e.getMessage.linesIterator.next()}") }
+
+  def main(args: Array[String]): Unit = {
+    t("String", """{"name":"n"}""")(_.extract[PString])
+    t("Int", """{"n":1}""")(_.extract[PInt])
+    t("BigDecimal", """{"n":1.5}""")(_.extract[PBigDecimal])
+    t("nested case class", """{"a":{"x":1}}""")(_.extract[PInner])
+    t("List[String]", """{"a":["s"]}""")(_.extract[PListString])
+    t("List[case class]", """{"a":[{"x":1}]}""")(_.extract[PListInner].a.head.x + 1)
+    t("Option[String]", """{"a":"s"}""")(_.extract[POptString])
+    t("Option[Int] used as Int", """{"a":7}""")(_.extract[POptInt].a.get + 1)
+    t("default value, field missing", """{"name":"n"}""")(_.extract[PDefault])
+  }
+}
