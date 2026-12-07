@@ -33,8 +33,10 @@ Some values come from the clock, so the test replaces them before it compares:
 `content=static` leaves out the docs of Dynamic Entities and Dynamic Endpoints. Those come from the database,
 not from the code.
 
-The snapshots assume the test settings used in CI, in particular `hostname=http://localhost:8016`. The host
-name appears in the swagger and openapi files.
+The snapshots assume the test props that CI writes in the "Setup props" step of
+`.github/workflows/build_pull_request.yml`. Some of these props change the contract: `hostname` appears in the
+swagger and openapi files, and `allow_cascade_delete=true` adds the cascade delete endpoints. Before you write
+new snapshots, make your local `test.default.props` the same as the one CI writes, or the test will fail in CI.
 
 ## Layout of the files
 
