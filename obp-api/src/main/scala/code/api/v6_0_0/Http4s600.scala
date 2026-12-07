@@ -5448,7 +5448,8 @@ object Http4s600 {
                 entity.bankId, backupName, record.dynamicDataId.getOrElse(""), callerUserId, false)
             }
           // Stop here unless the old backup is gone, so its name is never used twice.
-          code.dynamicEntity.DynamicEntityProvider.connectorMethodProvider.vend.delete(existingBackup)
+          // Its Role grants and Scopes go with it, so they never apply to the new copy.
+          NewStyle.function.deleteDynamicEntityNow(entity.bankId, existingBackup.dynamicEntityId.getOrElse(""))
             .filter(_ == true).openOrThrowException(s"$UnknownError Could not replace the backup $backupName.")
         }
       val originalMetadata = com.openbankproject.commons.util.JsonAliases.parse(entity.metadataJson).asInstanceOf[org.json4s.JObject]
