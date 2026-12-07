@@ -959,20 +959,11 @@ object Http4s510 {
     // ─── getAllBankAccountBalances (v5.1 override returns BankAccountBalancesJsonV510)
 
     val getAllBankAccountBalances: Http4sRoute = Http4sRoute {
-      case req @ GET -> `prefixPath` / "banks" / bankIdStr / "accounts" / accountIdStr / "balances" =>
-        EndpointHelpers.executeFuture(req) {
-          implicit val cc: code.api.util.CallContext = req.callContext
-          val accountId = AccountId(accountIdStr)
+      case req @ GET -> `prefixPath` / "banks" / _ / "accounts" / _ / "balances" =>
+        // The caller needs a view on this account that can see balances, else any logged-in user reads any account's balances
+        EndpointHelpers.withAccountPermission(req, CAN_SEE_BANK_ACCOUNT_BALANCE) { (_, account, _, cc) =>
           for {
-            user <- Future.successful(cc.user.openOrThrowException(AuthenticatedUserIsRequired))
-            // The caller needs a view on this account that can see balances, else any logged-in user reads any account's balances
-            _ <- Helper.booleanToFuture(
-              ViewDoesNotPermitAccess + s" You need the `${CAN_SEE_BANK_ACCOUNT_BALANCE}` permission on any of your views",
-              403, cc = Some(cc)) {
-              Views.views.vend.privateViewsUserCanAccessForAccount(user, BankIdAccountId(BankId(bankIdStr), accountId))
-                .exists(_.allowed_actions.exists(_ == CAN_SEE_BANK_ACCOUNT_BALANCE))
-            }
-            (balances, _) <- code.api.util.newstyle.BankAccountBalanceNewStyle.getBankAccountBalances(accountId, Some(cc))
+            (balances, _) <- code.api.util.newstyle.BankAccountBalanceNewStyle.getBankAccountBalances(account.accountId, Some(cc))
           } yield JSONFactory510.createBankAccountBalancesJson(balances)
         }
     }
