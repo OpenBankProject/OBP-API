@@ -33,6 +33,10 @@ obp-api/src/test/resources/**
 # that depend on it fail everywhere except the machine that ran the script.
 !obp-api/src/test/resources/cert/
 !obp-api/src/test/resources/cert/**
+# The API contract snapshots that ApiContractSnapshotTest compares the resource docs with. Without these
+# lines they are silently untracked, and the test fails on every checkout but the one that wrote them.
+!obp-api/src/test/resources/api-contract/
+!obp-api/src/test/resources/api-contract/**
 *.iml
 obp-api/src/main/resources/log4j.properties
 obp-api/src/main/scripts/kafka/kafka_*
