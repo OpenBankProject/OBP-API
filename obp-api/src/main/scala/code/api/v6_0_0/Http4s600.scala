@@ -3642,11 +3642,11 @@ object Http4s600 {
             roomBox <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend.getChatRoom(chatRoomId))
             _ <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
             partBox <- Future(code.chat.ChatPermissions.isParticipant(chatRoomId, user.userId))
-            _ <- Future(unboxFullOrFail(partBox, Some(cc), NotChatRoomParticipant, 403))
+            caller <- Future(unboxFullOrFail(partBox, Some(cc), NotChatRoomParticipant, 403))
             listBox <- Future(code.chat.ParticipantTrait.participantProvider.vend.getParticipants(chatRoomId))
             participants <- Future(unboxFullOrFail(listBox, Some(cc),
               s"$UnknownError Cannot get participants", 400))
-          } yield JSONFactory600.createParticipantsJson(participants)
+          } yield JSONFactory600.createParticipantsJson(participants, caller)
         }
     }
 
@@ -3657,11 +3657,11 @@ object Http4s600 {
             roomBox <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend.getChatRoom(chatRoomId))
             _ <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
             partBox <- Future(code.chat.ChatPermissions.isParticipant(chatRoomId, user.userId))
-            _ <- Future(unboxFullOrFail(partBox, Some(cc), NotChatRoomParticipant, 403))
+            caller <- Future(unboxFullOrFail(partBox, Some(cc), NotChatRoomParticipant, 403))
             listBox <- Future(code.chat.ParticipantTrait.participantProvider.vend.getParticipants(chatRoomId))
             participants <- Future(unboxFullOrFail(listBox, Some(cc),
               s"$UnknownError Cannot get participants", 400))
-          } yield JSONFactory600.createParticipantsJson(participants)
+          } yield JSONFactory600.createParticipantsJson(participants, caller)
         }
     }
 
