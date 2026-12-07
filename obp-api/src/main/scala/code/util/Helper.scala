@@ -136,6 +136,23 @@ object Helper extends Loggable {
     }
   }
 
+  /**
+    * Stops the request with `failMsg` and `failCode` when `problem` is true, and lets it go on otherwise.
+    * It reads in the direction of the error, so a check needs no `!`:
+    *   _ <- failIf(initiationOf(payment).waitingForPsu, PaymentNeedsPsuAuthorisation, 403, callContext)
+    * The call context goes with the error, so that the error response fits the request: the message in the
+    * caller's language, and signed where the API signs its responses.
+    */
+  def failIf(problem: => Boolean, failMsg: String, failCode: Int, cc: Option[CallContext]): Future[Box[Unit]] =
+    booleanToFuture(failMsg, failCode, cc)(!problem)
+
+  /**
+    * Stops the request with `failMsg` and `failCode` unless `requirement` is true:
+    *   _ <- failUnless(awaitingScaPaymentStatuses.contains(payment.status), SigningBasketMemberStatusInvalid, 409, callContext)
+    */
+  def failUnless(requirement: => Boolean, failMsg: String, failCode: Int, cc: Option[CallContext]): Future[Box[Unit]] =
+    booleanToFuture(failMsg, failCode, cc)(requirement)
+
   // final: 2.13 requires an annotation argument to be a compile-time constant, and only a
   // final val of a literal qualifies. It is used as @deprecated(deprecatedJsonGenerationMessage).
   final val deprecatedJsonGenerationMessage = "json generation handled elsewhere as it changes from api version to api version"
@@ -528,7 +545,7 @@ object Helper extends Loggable {
     protected def initiate(): Unit = ()
 
     initiate()
-    MDC.put("host" -> getHostname)
+    MDC.put("host" -> getHostname())
   }
 
 

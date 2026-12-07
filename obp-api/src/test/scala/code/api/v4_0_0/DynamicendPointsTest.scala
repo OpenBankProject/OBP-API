@@ -31,12 +31,14 @@ import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole._
-import code.api.util.ErrorMessages.{DynamicEndpointExists, EndpointMappingNotFoundByOperationId, InvalidMyDynamicEndpointUser, UserHasMissingRoles, AuthenticatedUserIsRequired}
+import code.api.util.ErrorMessages.{DynamicEndpointExists, EndpointMappingNotFoundByOperationId, InvalidBankLevelDynamicEndpointHost, InvalidMyDynamicEndpointUser, UserHasMissingRoles, AuthenticatedUserIsRequired}
+import code.DynamicEndpoint.DynamicEndpointProvider
 import code.api.util.ExampleValue
 import code.api.v1_4_0.JSONFactory1_4_0.ResourceDocsJson
 import code.api.v4_0_0.Http4s400.Implementations4_0_0
 import code.api.dynamic.endpoint.APIMethodsDynamicEndpoint.ImplementationsDynamicEndpoint
 import code.entitlement.Entitlement
+import code.api.dynamic.endpoint.helper.DynamicEndpointHelper
 import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
@@ -1495,9 +1497,31 @@ class DynamicEndpointsTest extends V400ServerSetup {
         val responseDelete = makeDeleteRequest(requestDelete)
         responseDelete.code should equal(204)
       }
-      
+
     }
-  
+
+    scenario(s"$ApiEndpoint12 deletes the grants of the endpoint's Roles at its own bank only", ApiEndpoint12, VersionOfApi) {
+      Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, canCreateBankLevelDynamicEndpoint.toString)
+      Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, canDeleteBankLevelDynamicEndpoint.toString)
+      val request = (v4_0_0_Request / "management" /"banks"/testBankId1.value/ "dynamic-endpoints").POST<@ (user1)
+      val responseCreate = makePostRequest(request, postDynamicEndpointSwagger)
+      responseCreate.code should equal(201)
+      val dynamicEndpointId = (responseCreate.body \"dynamic_endpoint_id").asInstanceOf[JString].s
+      val roleName = DynamicEndpointHelper.getRoles(Some(testBankId1.value), dynamicEndpointId).head.toString()
+
+      Given("The same Role name is granted at the endpoint's bank and at another bank")
+      Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, roleName)
+      Entitlement.entitlement.vend.addEntitlement(testBankId2.value, resourceUser2.userId, roleName)
+
+      When(s"We call $ApiEndpoint12")
+      val requestDelete = (v4_0_0_Request / "management" /"banks"/testBankId1.value/ "dynamic-endpoints"/ dynamicEndpointId).DELETE<@ (user1)
+      makeDeleteRequest(requestDelete).code should equal(204)
+
+      Then("Only the grant at the endpoint's bank is deleted")
+      Entitlement.entitlement.vend.getEntitlement(testBankId1.value, resourceUser1.userId, roleName).isDefined should be (false)
+      Entitlement.entitlement.vend.getEntitlement(testBankId2.value, resourceUser2.userId, roleName).isDefined should be (true)
+    }
+
     scenario(s"$ApiEndpoint9 test the bank level role", ApiEndpoint1, VersionOfApi) {
       When("We make a request v4.0.0")
       Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, canCreateBankLevelDynamicEndpoint.toString)
@@ -2571,5 +2595,51 @@ class DynamicEndpointsTest extends V400ServerSetup {
     }
   }
 
+  feature(s"test $ApiEndpoint9 and $ApiEndpoint8 version $VersionOfApi - the host of a bank level dynamic endpoint") {
+    // paths of their own, so endpoints made by other scenarios do not clash
+    def swaggerWith(host: String, pathPrefix: String) =
+      postDynamicEndpointSwagger.replace("\"obp_mock\"", s"\"$host\"").replace("\"/accounts", s"\"/$pathPrefix-accounts")
+
+    scenario(s"$ApiEndpoint9 refuses a host in this instance's own network", ApiEndpoint9, VersionOfApi) {
+      Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, canCreateBankLevelDynamicEndpoint.toString)
+      val request = (v4_0_0_Request / "management" / "banks" / testBankId1.value / "dynamic-endpoints").POST <@ (user1)
+      val response = makePostRequest(request, swaggerWith("169.254.169.254", "host-check-create"))
+      Then("We should get a 400")
+      response.code should equal(400)
+      response.body.extract[ErrorMessage].message contains (InvalidBankLevelDynamicEndpointHost) should be (true)
+    }
+
+    scenario(s"Updating the host of a bank level dynamic endpoint refuses a host in this instance's own network", ApiEndpoint9, VersionOfApi) {
+      Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, canCreateBankLevelDynamicEndpoint.toString)
+      Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, canUpdateBankLevelDynamicEndpoint.toString)
+      val request = (v4_0_0_Request / "management" / "banks" / testBankId1.value / "dynamic-endpoints").POST <@ (user1)
+      val responseCreate = makePostRequest(request, swaggerWith("obp_mock", "host-check-update"))
+      responseCreate.code should equal(201)
+      val dynamicEndpointId = (responseCreate.body \ "dynamic_endpoint_id").asInstanceOf[JString].s
+
+      val requestPut = (v4_0_0_Request / "management" / "banks" / testBankId1.value / "dynamic-endpoints" / dynamicEndpointId / "host").PUT <@ (user1)
+      val responsePut = makePutRequest(requestPut, """{"host": "https://127.0.0.1:8080"}""")
+      Then("We should get a 400")
+      responsePut.code should equal(400)
+      responsePut.body.extract[ErrorMessage].message contains (InvalidBankLevelDynamicEndpointHost) should be (true)
+    }
+
+    scenario(s"$ApiEndpoint8 does not forward a bank level endpoint's call to a host in this instance's own network", ApiEndpoint8, VersionOfApi) {
+      Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, canCreateBankLevelDynamicEndpoint.toString)
+      val request = (v4_0_0_Request / "management" / "banks" / testBankId1.value / "dynamic-endpoints").POST <@ (user1)
+      val responseCreate = makePostRequest(request, swaggerWith("obp_mock", "host-check-call"))
+      responseCreate.code should equal(201)
+      val dynamicEndpointId = (responseCreate.body \ "dynamic_endpoint_id").asInstanceOf[JString].s
+
+      When("the stored host is changed without the endpoint's check, as for an older endpoint")
+      DynamicEndpointProvider.connectorMethodProvider.vend.updateHost(Some(testBankId1.value), dynamicEndpointId, "169.254.169.254")
+
+      val requestCall = (dynamicEndpoint_Request / "banks" / testBankId1.value / "host-check-call-accounts").POST <@ (user1)
+      val response = makePostRequest(requestCall, postDynamicEndpointSwagger)
+      Then("We should get a 400")
+      response.code should equal(400)
+      response.body.extract[ErrorMessage].message contains (InvalidBankLevelDynamicEndpointHost) should be (true)
+    }
+  }
 
 }

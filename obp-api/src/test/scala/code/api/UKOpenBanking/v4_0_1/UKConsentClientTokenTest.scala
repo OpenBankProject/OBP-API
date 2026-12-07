@@ -130,13 +130,13 @@ class UKConsentClientTokenTest extends UKOpenBankingV401ServerSetup {
       None
     ).openOrThrowException("test consumer creation failed").azp(clientId).iss(issuer).saveMe()
 
-  /** A UK consent lodged by `lodgedBy` and authorised by user1. */
-  private def authorisedConsentOf(lodgedBy: ModelConsumer): String = {
+  /** A UK consent created by `createdBy` and authorised by user1. */
+  private def authorisedConsentOf(createdBy: ModelConsumer): String = {
     val consent = Consents.consentProvider.vend.saveUKConsent(
       user = Some(resourceUser1),
       bankId = None,
       accountIds = None,
-      consumerId = Some(lodgedBy.consumerId.get),
+      consumerId = Some(createdBy.consumerId.get),
       permissions = List("ReadAccountsBasic"),
       expirationDateTime = Some(new Date(System.currentTimeMillis() + 3600 * 1000)),
       transactionFromDateTime = None,

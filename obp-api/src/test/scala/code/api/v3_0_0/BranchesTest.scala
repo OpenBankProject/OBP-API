@@ -45,6 +45,7 @@ import scala.concurrent.Await
 import scala.concurrent.duration.DurationInt
 import code.api.v3_0_0.Http4s300
 import code.api.v3_1_0.Http4s310
+import org.json4s.jvalue2extractable
 
 /*
 Note This does not test retrieval from a backend.

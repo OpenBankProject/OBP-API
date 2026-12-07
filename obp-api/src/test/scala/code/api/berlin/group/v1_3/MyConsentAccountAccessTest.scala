@@ -44,6 +44,8 @@ import com.openbankproject.commons.model.enums.AccountRoutingScheme
 import net.liftweb.mapper.By
 import org.json4s.native.Serialization.write
 import org.scalatest.Tag
+import org.json4s.jvalue2monadic
+import org.json4s.jvalue2extractable
 
 /**
  * PUT /obp/v7.0.0/my/consents/CONSENT_ID/account-access: the PSU choosing the accounts of a bank-offered
@@ -67,7 +69,7 @@ class MyConsentAccountAccessTest extends BerlinGroupConsentFixtures {
   /** An IBAN of an account user1 holds, and user2 does not. */
   private def heldIban: String = ibanOf(ibanAddressableAccountsHeldBy(resourceUser1).toList.sortBy(_.toString).head)
 
-  /** A consent lodged by the TPP that leaves the choice of accounts to the PSU. */
+  /** A consent created by the TPP that leaves the choice of accounts to the PSU. */
   private def bankOfferedConsent(access: ConsentAccessJson = ConsentAccessJson(accounts = Some(Nil), balances = Some(Nil))): String =
     createUnclaimedBerlinGroupConsent(body = Some(bgConsentPostBody().copy(access = access))).consentId
 

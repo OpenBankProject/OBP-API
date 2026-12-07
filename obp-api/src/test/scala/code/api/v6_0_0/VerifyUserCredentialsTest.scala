@@ -369,7 +369,7 @@ class VerifyUserCredentialsTest extends V600ServerSetup with DefaultUsers {
       // the local OBP instance, Google OIDC, GitHub, and possibly erroneous entries.
       // Each must be completely isolated from the others.
       val sharedUsername = "alice_" + randomString(8).toLowerCase
-      val localPassword = "LocalAlice123!"
+      val localPassword = "LocalAlice123!" // NOSONAR — a made-up password for the test
 
       val googleProvider = "https://accounts.google.com"
       val githubProvider = "https://github.com/login/oauth"

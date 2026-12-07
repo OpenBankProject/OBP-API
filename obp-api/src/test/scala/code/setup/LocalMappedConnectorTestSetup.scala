@@ -66,7 +66,7 @@ trait LocalMappedConnectorTestSetup extends TestConnectorSetupWithStandardPermis
           .national_identifier(randomString(5))
           .mBankRoutingScheme(randomString(5))
           .mBankRoutingAddress(randomString(5))
-          .saveMe)
+          .saveMe())
   }
 
   override protected def createCounterparty(bankId: String, accountId: String, counterpartyObpRoutingAddress: String, isBeneficiary: Boolean, createdByUserId:String): CounterpartyTrait = {
@@ -105,7 +105,7 @@ trait LocalMappedConnectorTestSetup extends TestConnectorSetupWithStandardPermis
             .AccountId(accountId.value)
             .AccountRoutingScheme(scheme)
             .AccountRoutingAddress(address)
-            .saveMe
+            .saveMe()
         } catch {
           case _: Throwable =>
         }
@@ -133,7 +133,7 @@ trait LocalMappedConnectorTestSetup extends TestConnectorSetupWithStandardPermis
           .accountNumber(randomString(4))
           .accountLabel(randomString(4))
           .mBranchId(randomString(4))
-          .saveMe
+          .saveMe()
       } catch {
         case _: Throwable =>
           MappedBankAccount.find(
@@ -193,7 +193,7 @@ trait LocalMappedConnectorTestSetup extends TestConnectorSetupWithStandardPermis
       .CPOtherBankRoutingScheme(randomString(5))
       .CPOtherBankRoutingAddress(randomString(5))
       .status(transactionStatus)  // Use determined transaction status
-      .saveMe
+      .saveMe()
       .toTransaction.orNull
   }
 
@@ -212,7 +212,7 @@ trait LocalMappedConnectorTestSetup extends TestConnectorSetupWithStandardPermis
       .mStatus("COMPLETED")
       .mStartDate(now)
       .mEndDate(now)
-      .saveMe
+      .saveMe()
   
     val secondRequest = MappedTransactionRequest.create
       .mTransactionRequestId(APIUtil.generateUUID())
@@ -227,7 +227,7 @@ trait LocalMappedConnectorTestSetup extends TestConnectorSetupWithStandardPermis
       .mStatus("INITIATED")
       .mStartDate(now)
       .mEndDate(now)
-      .saveMe
+      .saveMe()
     
     List(firstRequest, secondRequest)
   }

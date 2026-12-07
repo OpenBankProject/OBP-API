@@ -109,7 +109,7 @@ object GroupMembershipRequests {
 
 class GroupMembershipRequest extends LongKeyedMapper[GroupMembershipRequest] with IdPK with CreatedUpdated {
 
-  def getSingleton = GroupMembershipRequest
+  def getSingleton: GroupMembershipRequest.type = GroupMembershipRequest
 
   object GroupMembershipRequestId extends MappedUUID(this)
   object GroupId extends UUIDString(this)

@@ -929,6 +929,14 @@
     },
     {
       "version": "v4_0_0",
+      "endpoint": "addAccount",
+      "field": "errorResponseBodies",
+      "reason": "Added AccountRoutingGivenByBank: routings such as IBAN may be given only on a sandbox or with CanCreateAccount at the bank",
+      "lift_digest": "3d96eb88c9699b8440b81d4791e80d7ecd4a6f83c85fcd1f6ec709272d61bfbd",
+      "http4s_digest": "a0c6d7396141ac4fa8bf29531e5be95df3ac19752ccb6bba2c9c9da0b18bb663"
+    },
+    {
+      "version": "v4_0_0",
       "endpoint": "getProductFees",
       "field": "description",
       "reason": "Description uses userAuthenticationMessage(!getProductsIsPublic), as getProduct does, so it says login is required when apiOptions.getProductsIsPublic=false",
@@ -942,6 +950,30 @@
       "reason": "AuthenticatedUserIsRequired is added only when apiOptions.getProductsIsPublic=false, so the middleware requires a login then, as Lift's authenticatedAccess did",
       "lift_digest": "ad61d5a742fbbdb23c6f9c1b5a094c268b229b3489f9a36a5d38c24a42e7b39d",
       "http4s_digest": "ec15fdc2692e038b0d18d747fe89d0399c133b0b8c422d1f11b9eefb83b077be"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "createBankLevelDynamicEndpoint",
+      "field": "errorResponseBodies",
+      "reason": "Added InvalidBankLevelDynamicEndpointHost: a bank level dynamic endpoint's host must not be in this instance's own network",
+      "lift_digest": "58ba1f7aa2b477c4ede89a83f5f6ad7d872cdbdf3d60881d36de79b61a5bb3a5",
+      "http4s_digest": "428103f7245dfe43f73dd544ff9d99aa0e44d99bacfec306be4ceb2fe76da2a2"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "updateBankLevelDynamicEndpointHost",
+      "field": "errorResponseBodies",
+      "reason": "Added InvalidBankLevelDynamicEndpointHost: the new host of a bank level dynamic endpoint must not be in this instance's own network",
+      "lift_digest": "969eed1927bd44f1c63f39a7cd0c55b1e8b703813c58df33a4002b3cac88d4c6",
+      "http4s_digest": "82d468c2adc6fc4cc00dbfe1c57a634f6f7c55d27174a4fecd5f301cd9f31829"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "updateDynamicEndpointHost",
+      "field": "errorResponseBodies",
+      "reason": "Added InvalidBankLevelDynamicEndpointHost: when the endpoint belongs to a bank, its new host must not be in this instance's own network",
+      "lift_digest": "22b8b3cdbd788717a3b3f696e106fb035930d0462dc4567c30d5a777193d0f99",
+      "http4s_digest": "6e8b0cea55cf75b3f917270035520fcf37b7d228b94992adc19fe743dcfd5efc"
     },
     {
       "version": "v4_0_0",
@@ -977,6 +1009,14 @@
     },
     {
       "version": "v4_0_0",
+      "endpoint": "getAccountsByAccountRoutingRegex",
+      "field": "errorResponseBodies",
+      "reason": "Added InvalidAccountRoutingAddressRegex: a pattern that is invalid, longer than 100 characters or too slow to match now gets 400",
+      "lift_digest": "86bc4572566bcf1dd26b36429bd2e18bcea94b288b76100f9c842a383f6ca8a6",
+      "http4s_digest": "4ab555107beb06c7bff1a7a5b06c6d560f1c71f2de660b017dc6a17b883b7072"
+    },
+    {
+      "version": "v4_0_0",
       "endpoint": "updateAtmAccessibilityFeatures",
       "field": "errorResponseBodies",
       "reason": "Added UserHasMissingRoles: the endpoint now requires canUpdateAtm or canUpdateAtmAtAnyBank, so any logged-in user can no longer change any bank's ATM",
@@ -998,6 +1038,14 @@
       "reason": "Added UserHasMissingRoles: the endpoint now requires canUpdateAtm or canUpdateAtmAtAnyBank, so any logged-in user can no longer change any bank's ATM",
       "lift_digest": "8b9e9294a47baff632975336cec3da4c29f3ca3b8398ec5875e9b5d1712f0140",
       "http4s_digest": "160f3a99ccf321a6af0129ef59ea81b833b7ff8f636a6557c8fa22a69ef726fd"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "updateAtmNotes",
+      "field": "description",
+      "reason": "Added a note that the response returns the ATM's new notes under services, as v4.0.0 always has, and points to the v5.1.0 ATM endpoints for notes under notes",
+      "lift_digest": "002df093af312e0da0cb1cd8c114564c5e12208ca9de5cf9688d93bbe7115afd",
+      "http4s_digest": "bc9cbaf7416110a4a3650680d2d538994060645cca4d4c242abbb3d2944b402c"
     },
     {
       "version": "v4_0_0",
@@ -1070,6 +1118,14 @@
       "reason": "Lift's doc used inconsistent casing (\"Delete\"); http4s DELETE matches the actual HTTP verb",
       "lift_digest": "b26de372b4b0eaac60202884a72db98a6be6e9036e785ea867ea01c5f7921098",
       "http4s_digest": "a5655ec6126f28a76720a61f3e0a6eff066cff954c4003c3dc6def846451db76"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "deleteSystemDynamicEntityCascade",
+      "field": "errorResponseBodies",
+      "reason": "Added DynamicEntityHasAuditChain: the cascade refuses an entity, or its ZZ_BAK_ backup, that has an audit chain",
+      "lift_digest": "cb07b8a8074c71a21a64f9030e412d57858383e4f503c2444c6c7000be5f4030",
+      "http4s_digest": "63a91c4ceb06e037daa8511cb041a9406f118bb05838f7c91f93fa12855880dd"
     },
     {
       "version": "v6_0_0",
@@ -2371,9 +2427,9 @@
       "version": "v5_0_0",
       "endpoint": "createConsentByConsentRequestIdSms",
       "field": "description",
-      "reason": "Documents the consumer pin as implemented: adds the caller as the final fallback and states that a Consent naming no consumer is refused with ConsentConsumerIsRequired rather than stored with a null consumer_id. Text-only. Also states that the challenge is sent before the call answers, and that a challenge that cannot be sent fails the call, rejects the Consent and uses up the Consent Request.",
+      "reason": "Documents the consumer pin as implemented: adds the caller as the final fallback and states that a Consent naming no consumer is refused with ConsentConsumerIsRequired rather than stored with a null consumer_id. Text-only. Also states that the challenge is sent before the call answers, and that a challenge that cannot be sent fails the call, rejects the Consent and uses up the Consent Request. Says the TPP has to create a new Consent Request, not lodge one.",
       "lift_digest": "7397560b818a5d9f4eb31a701499aea10c0ecd8d89d15496c0904d90984b84a6",
-      "http4s_digest": "339420f215d5c413ee4037e4cf5b26a3d906b3e60bd5535a41c24f39778d9765"
+      "http4s_digest": "0ae836f1e8429f80016c825dac4d1e507cd92f1ea1393332c06704c360f733cb"
     },
     {
       "version": "v4_0_0",
@@ -2387,17 +2443,17 @@
       "version": "v4_0_0",
       "endpoint": "createTransactionRequestAccount",
       "field": "errorResponseBodies",
-      "reason": "Adds PaymentChallengeHasNoOnBehalfOfUser (OBP-40064): a payment needing Strong Customer Authentication is refused when no person can be determined to address the challenge to, instead of being parked behind a challenge nobody can answer. See ON_BEHALF_OF_USER_ID_PLAN.md Decision 9.",
+      "reason": "Adds PaymentChallengeHasNoOnBehalfOfUser (OBP-40064): a payment needing Strong Customer Authentication is refused when no person can be determined to address the challenge to, instead of being parked behind a challenge nobody can answer. See ON_BEHALF_OF_USER_ID_PLAN.md Decision 9. Adds CounterpartyLimitValidationError: a view that may pay only its beneficiaries pays a saved beneficiary, within the limit the view sets for it.",
       "lift_digest": "4eac30b6b708ad9f30e688ef1327a01ff7f4280f982f77063851c9483e3179c2",
-      "http4s_digest": "36b31730de78f93aa41f09da7fe44eff78fe76dac497497e7562b84454a2e3b0"
+      "http4s_digest": "1cca45b5a4ea78ca8586b434f4e0e19198d45c871dc6024bf7dcc26c640759e0"
     },
     {
       "version": "v4_0_0",
       "endpoint": "createTransactionRequestAccountOtp",
       "field": "errorResponseBodies",
-      "reason": "Adds PaymentChallengeHasNoOnBehalfOfUser (OBP-40064): a payment needing Strong Customer Authentication is refused when no person can be determined to address the challenge to, instead of being parked behind a challenge nobody can answer. See ON_BEHALF_OF_USER_ID_PLAN.md Decision 9.",
+      "reason": "Adds PaymentChallengeHasNoOnBehalfOfUser (OBP-40064): a payment needing Strong Customer Authentication is refused when no person can be determined to address the challenge to, instead of being parked behind a challenge nobody can answer. See ON_BEHALF_OF_USER_ID_PLAN.md Decision 9. Adds CounterpartyLimitValidationError: a view that may pay only its beneficiaries pays a saved beneficiary, within the limit the view sets for it.",
       "lift_digest": "4eac30b6b708ad9f30e688ef1327a01ff7f4280f982f77063851c9483e3179c2",
-      "http4s_digest": "36b31730de78f93aa41f09da7fe44eff78fe76dac497497e7562b84454a2e3b0"
+      "http4s_digest": "1cca45b5a4ea78ca8586b434f4e0e19198d45c871dc6024bf7dcc26c640759e0"
     },
     {
       "version": "v4_0_0",
@@ -2411,9 +2467,9 @@
       "version": "v4_0_0",
       "endpoint": "createTransactionRequestCard",
       "field": "errorResponseBodies",
-      "reason": "Adds PaymentChallengeHasNoOnBehalfOfUser (OBP-40064): a payment needing Strong Customer Authentication is refused when no person can be determined to address the challenge to, instead of being parked behind a challenge nobody can answer. See ON_BEHALF_OF_USER_ID_PLAN.md Decision 9. Also adds CounterpartyNotFoundByCounterpartyId, returned when the payee is not a counterparty of the card's account. Also adds CardNotUsable: a card that is not enabled, is cancelled or is on the hot list cannot pay.",
+      "reason": "Adds PaymentChallengeHasNoOnBehalfOfUser (OBP-40064): a payment needing Strong Customer Authentication is refused when no person can be determined to address the challenge to, instead of being parked behind a challenge nobody can answer. See ON_BEHALF_OF_USER_ID_PLAN.md Decision 9. Also adds CounterpartyNotFoundByCounterpartyId, returned when the payee is not a counterparty of the card's account. Also adds CardNotUsable: a card that is not enabled, is cancelled or is on the hot list cannot pay. Adds CounterpartyLimitValidationError: a view that may pay only its beneficiaries pays a saved beneficiary, within the limit the view sets for it.",
       "lift_digest": "4eac30b6b708ad9f30e688ef1327a01ff7f4280f982f77063851c9483e3179c2",
-      "http4s_digest": "c6bfe8678ac4ea190a14ac157261ad253a6db76064b64dfc56dbc051b3d2c5b1"
+      "http4s_digest": "b8b2cb8c6e8112d4884dab9f838edc5dcaeaa3eff39f95f255bf41a3422a8c8d"
     },
     {
       "version": "v4_0_0",
@@ -2443,17 +2499,17 @@
       "version": "v4_0_0",
       "endpoint": "createTransactionRequestSepa",
       "field": "errorResponseBodies",
-      "reason": "Adds PaymentChallengeHasNoOnBehalfOfUser (OBP-40064): a payment needing Strong Customer Authentication is refused when no person can be determined to address the challenge to, instead of being parked behind a challenge nobody can answer. See ON_BEHALF_OF_USER_ID_PLAN.md Decision 9.",
+      "reason": "Adds PaymentChallengeHasNoOnBehalfOfUser (OBP-40064): a payment needing Strong Customer Authentication is refused when no person can be determined to address the challenge to, instead of being parked behind a challenge nobody can answer. See ON_BEHALF_OF_USER_ID_PLAN.md Decision 9. Adds CounterpartyLimitValidationError: a view that may pay only its beneficiaries pays a saved beneficiary, within the limit the view sets for it.",
       "lift_digest": "4eac30b6b708ad9f30e688ef1327a01ff7f4280f982f77063851c9483e3179c2",
-      "http4s_digest": "36b31730de78f93aa41f09da7fe44eff78fe76dac497497e7562b84454a2e3b0"
+      "http4s_digest": "1cca45b5a4ea78ca8586b434f4e0e19198d45c871dc6024bf7dcc26c640759e0"
     },
     {
       "version": "v4_0_0",
       "endpoint": "createTransactionRequestSimple",
       "field": "errorResponseBodies",
-      "reason": "Adds PaymentChallengeHasNoOnBehalfOfUser (OBP-40064): a payment needing Strong Customer Authentication is refused when no person can be determined to address the challenge to, instead of being parked behind a challenge nobody can answer. See ON_BEHALF_OF_USER_ID_PLAN.md Decision 9.",
+      "reason": "Adds PaymentChallengeHasNoOnBehalfOfUser (OBP-40064): a payment needing Strong Customer Authentication is refused when no person can be determined to address the challenge to, instead of being parked behind a challenge nobody can answer. See ON_BEHALF_OF_USER_ID_PLAN.md Decision 9. Adds CounterpartyLimitValidationError: a view that may pay only its beneficiaries pays a saved beneficiary, within the limit the view sets for it.",
       "lift_digest": "4eac30b6b708ad9f30e688ef1327a01ff7f4280f982f77063851c9483e3179c2",
-      "http4s_digest": "36b31730de78f93aa41f09da7fe44eff78fe76dac497497e7562b84454a2e3b0"
+      "http4s_digest": "1cca45b5a4ea78ca8586b434f4e0e19198d45c871dc6024bf7dcc26c640759e0"
     },
     {
       "version": "v6_0_0",
@@ -3144,6 +3200,30 @@
       "http4s_digest": "38045ef5ca2345b8f5c3a9f23cf95b8c407e1aacfa5f6de4a506f38c3274fda1"
     },
     {
+      "version": "v5_1_0",
+      "endpoint": "createCounterpartyLimit",
+      "field": "errorResponseBodies",
+      "reason": "Added NoViewPermission: a VRP view's limits are set by its consent, so the endpoint refuses to change them with 403.",
+      "lift_digest": "c932fd913ffaf11483b1866ab82254c5a724efd94c3c612d9fa18a4f6afec0a4",
+      "http4s_digest": "899ebe104a69ad8d1db0ada8d26e0b37714bf5ca02ac072d72353550be11aede"
+    },
+    {
+      "version": "v5_1_0",
+      "endpoint": "updateCounterpartyLimit",
+      "field": "errorResponseBodies",
+      "reason": "Added NoViewPermission: a VRP view's limits are set by its consent, so the endpoint refuses to change them with 403.",
+      "lift_digest": "c932fd913ffaf11483b1866ab82254c5a724efd94c3c612d9fa18a4f6afec0a4",
+      "http4s_digest": "899ebe104a69ad8d1db0ada8d26e0b37714bf5ca02ac072d72353550be11aede"
+    },
+    {
+      "version": "v5_1_0",
+      "endpoint": "deleteCounterpartyLimit",
+      "field": "errorResponseBodies",
+      "reason": "Added NoViewPermission: a VRP view's limits are set by its consent, so the endpoint refuses to delete them with 403.",
+      "lift_digest": "c932fd913ffaf11483b1866ab82254c5a724efd94c3c612d9fa18a4f6afec0a4",
+      "http4s_digest": "899ebe104a69ad8d1db0ada8d26e0b37714bf5ca02ac072d72353550be11aede"
+    },
+    {
       "version": "v4_0_0",
       "endpoint": "callsLimit",
       "field": "description",
@@ -3228,6 +3308,14 @@
       "endpoint": "updateProductFee",
       "field": "errorResponseBodies",
       "reason": "Added ProductFeeNotFoundById: the fee must belong to the bank and product in the path",
+      "lift_digest": "539a3f33f0d6ea0276b6e3f0171b796a54a6fa2ac67753776dc74c63f7599b3d",
+      "http4s_digest": "fd8cf080eb4161518ab82177e082ad82f77bfe2c83895f754fceb5f5f6e1968a"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "deleteProductFee",
+      "field": "errorResponseBodies",
+      "reason": "Added ProductFeeNotFoundById: a fee of another bank or product is answered with 404, as if it did not exist.",
       "lift_digest": "539a3f33f0d6ea0276b6e3f0171b796a54a6fa2ac67753776dc74c63f7599b3d",
       "http4s_digest": "fd8cf080eb4161518ab82177e082ad82f77bfe2c83895f754fceb5f5f6e1968a"
     },

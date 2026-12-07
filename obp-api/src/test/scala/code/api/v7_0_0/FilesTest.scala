@@ -43,6 +43,8 @@ import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
 import org.json4s.native.Serialization.write
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 /**
  * This suite checks the v7.0.0 file endpoints: who may upload, read, attach and share files, the checks

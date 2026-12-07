@@ -114,7 +114,7 @@ final case class SignalChannelInfo(
       }
     }
     def toProtoString: _root_.scala.Predef.String = _root_.scalapb.TextFormat.printToUnicodeString(this)
-    def companion = code.obp.grpc.signal.api.SignalChannelInfo
+    def companion: code.obp.grpc.signal.api.SignalChannelInfo.type = code.obp.grpc.signal.api.SignalChannelInfo
 }
 
 object SignalChannelInfo extends scalapb.GeneratedMessageCompanion[code.obp.grpc.signal.api.SignalChannelInfo] {

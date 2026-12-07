@@ -43,6 +43,7 @@ import net.liftweb.mapper.By
 import org.json4s.native.Serialization.write
 
 import java.util.Date
+import org.json4s.jvalue2extractable
 
 /**
  * The v4.0.0 "Set Rate Limits" PUT (the v3.1.0 one is commented out) keeps one rate limit per consumer: it changes the consumer's rate limit

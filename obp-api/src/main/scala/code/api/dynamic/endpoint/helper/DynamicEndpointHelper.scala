@@ -85,6 +85,14 @@ object DynamicEndpointHelper {
   def isDynamicEntityResponse (serverUrl : String) = serverUrl matches (IsDynamicEntityUrl)
   def isMockedResponse (serverUrl : String) = serverUrl matches (IsMockUrlString)
 
+  // a bank's endpoints answer locally or forward only where a webhook may go
+  def isAllowedBankLevelServerUrl(serverUrl: String): Boolean =
+    isMockedResponse(serverUrl) || isDynamicEntityResponse(serverUrl) ||
+      code.messageoutbox.WebhookUrlCheck.problem(serverUrl).isEmpty
+
+  def serverUrlOf(openAPI: OpenAPI): Option[String] =
+    Option(openAPI.getServers).flatMap(_.asScala.headOption).map(_.getUrl)
+
   /**
    * 1st: we check if it OpenAPI3.0,
    * 2rd: if not, we will check Swagger2.0
@@ -165,6 +173,15 @@ object DynamicEndpointHelper {
 
     roles
   }
+
+  // Role names still used by the Dynamic Endpoints other than this one
+  def roleNamesOfOtherDynamicEndpoints(dynamicEndpointId: String): Set[String] =
+    (for {
+      dynamicEndpoint <- DynamicEndpointProvider.connectorMethodProvider.vend.getAll(None)
+      if !dynamicEndpoint.dynamicEndpointId.contains(dynamicEndpointId)
+      info = buildDynamicEndpointInfo(dynamicEndpoint.swaggerString, dynamicEndpoint.dynamicEndpointId.get, dynamicEndpoint.bankId)
+      role <- getRoles(info)
+    } yield role.toString()).toSet
 
   def listOfRolesToUseAllDynamicEndpointsAOneBank(bankId: Option[String]): List[ApiRole] = {
     val foundInfos: List[DynamicEndpointInfo] = DynamicEndpointProvider.connectorMethodProvider.vend.getAll(bankId)

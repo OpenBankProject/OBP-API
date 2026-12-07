@@ -33,6 +33,7 @@ import code.entitlement.Entitlement
 import code.metrics.MetricBatchWriter
 import com.openbankproject.commons.util.ApiVersion
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 /**
  * This tests v3.1.0 GET /management/metrics/top-consumers, which matches metric rows to their

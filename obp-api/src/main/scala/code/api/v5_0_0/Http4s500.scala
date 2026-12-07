@@ -1130,7 +1130,7 @@ object Http4s500 {
                 }.map(p => (p, false))
               }
             // Every Consent names the Consumer it is for: the body's consumer_id, else the Consumer that
-            // lodged the consent request, else the caller. NewStyle.function.resolveConsentConsumer says
+            // created the consent request, else the caller. NewStyle.function.resolveConsentConsumer says
             // why a Consent may not be created without one. One resolution feeds both the JWT's aud and
             // the stored row, so the two can no longer disagree about who the Consent is for.
             consentConsumer <- NewStyle.function.resolveConsentConsumer(
@@ -1439,7 +1439,7 @@ object Http4s500 {
       |
       |An SCA challenge code is sent to the phone number that was supplied in the Create Consent Request body. The User then completes SCA via Answer Consent Challenge, which moves the Consent from INITIATED to ACCEPTED.
       |
-      |The challenge is sent before this call answers. If it cannot be sent (no SMS provider configured, or the provider refuses), the call fails and the Consent it created is REJECTED; the Consent Request is then used up, and the TPP has to lodge a new one.
+      |The challenge is sent before this call answers. If it cannot be sent (no SMS provider configured, or the provider refuses), the call fails and the Consent it created is REJECTED; the Consent Request is then used up, and the TPP has to create a new one.
       |
       |Pinning: the resulting Consent is pinned to a single consumer at creation. The pinned consumer is taken from the `consumer_id` field of the original Create Consent Request body if present, otherwise from the consumer that created the Request, otherwise from the consumer making this call. If none of those names a consumer the Consent is not created and this endpoint returns ConsentConsumerIsRequired — a Consent that names no consumer could be presented by nobody. After creation, only the pinned consumer can present the resulting Consent JWT — any other consumer presenting it gets ConsentNotFound (consumer mismatch).
       |
@@ -2450,7 +2450,7 @@ object Http4s500 {
   val wrappedRoutesV500ServicesWithJsonNotFound: HttpRoutes[IO] = {
     import code.api.util.APIUtil
     import code.api.util.ErrorMessages
-    Kleisli[HttpF, Request[IO], Response[IO]] { req: Request[IO] =>
+    Kleisli[HttpF, Request[IO], Response[IO]] { (req: Request[IO]) =>
       wrappedRoutesV500Services(req).orElse {
         OptionT.liftF(IO.pure {
           val contentType = req.headers.get(CIString("Content-Type")).map(_.head.value).getOrElse("")

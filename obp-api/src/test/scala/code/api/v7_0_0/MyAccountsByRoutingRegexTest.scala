@@ -36,6 +36,7 @@ import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 /** POST /my/accounts/account-routing-regex-query, and the v4.0.0 endpoint it replaces not being served at v7.0.0. */
 class MyAccountsByRoutingRegexTest extends V600ServerSetup {
@@ -97,6 +98,15 @@ class MyAccountsByRoutingRegexTest extends V600ServerSetup {
       val response = makePostRequest(query.POST <@ user1, body("123456789-[A-Z"))
       response.code should equal(400)
       message(response) should include(InvalidAccountRoutingAddressRegex)
+    }
+
+    scenario("A pattern that is too long or too slow to match gets 400", ApiEndpoint1, VersionOfApi) {
+      routedAccount()
+      List("A" * 101, ".*" * 20 + "!").foreach { address =>
+        val response = makePostRequest(query.POST <@ user1, body(address))
+        response.code should equal(400)
+        message(response) should include(InvalidAccountRoutingAddressRegex)
+      }
     }
   }
 

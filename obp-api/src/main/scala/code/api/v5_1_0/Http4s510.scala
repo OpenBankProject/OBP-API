@@ -3693,6 +3693,12 @@ object Http4s510 {
 
     // ─── Counterparty limits (4 simple) — getCounterpartyLimitStatus deferred (complex)
 
+    // only a VRP consent sets the limits of its own view; callers cannot change them
+    private def checkLimitIsNotOnVrpView(viewId: ViewId, cc: code.api.util.CallContext) =
+      Helper.booleanToFuture(
+        s"$NoViewPermission change the counterparty limits of a VRP view. Its consent sets them.",
+        403, Some(cc)) { !viewId.value.startsWith(VRP_VIEW_ID_PREFIX) }
+
     val createCounterpartyLimit: Http4sRoute = Http4sRoute {
       case req @ POST -> `prefixPath` / "banks" / bankIdStr / "accounts" / accountIdStr / "views" / viewIdStr / "counterparties" / counterpartyIdStr / "limits" =>
         EndpointHelpers.executeFutureCreated(req) {
@@ -3705,6 +3711,7 @@ object Http4s510 {
             _ <- Helper.booleanToFuture(s"$InvalidISOCurrencyCode Current input is: '${postLimit.currency}'", cc = Some(cc)) {
               isValidCurrencyISOCode(postLimit.currency)
             }
+            _ <- checkLimitIsNotOnVrpView(viewId, cc)
             (existingBox, _) <- Connector.connector.vend.getCounterpartyLimit(bankId.value, accountId.value, viewId.value, counterpartyId.value, Some(cc))
             _ <- Helper.booleanToFuture(
               s"$CounterpartyLimitAlreadyExists Current BANK_ID($bankId), ACCOUNT_ID($accountId), VIEW_ID($viewId),COUNTERPARTY_ID($counterpartyId)",
@@ -3745,7 +3752,7 @@ object Http4s510 {
       postCounterpartyLimitV510,
       counterpartyLimitV510,
       List($AuthenticatedUserIsRequired, $BankNotFound, $BankAccountNotFound, $UserNoPermissionAccessView,
-      $CounterpartyNotFoundByCounterpartyId, InvalidJsonFormat, UnknownError),
+      $CounterpartyNotFoundByCounterpartyId, InvalidJsonFormat, NoViewPermission, UnknownError),
       List(apiTagCounterpartyLimits),
       None,
       http4sPartialFunction = Some(createCounterpartyLimit)
@@ -3763,6 +3770,7 @@ object Http4s510 {
             _ <- Helper.booleanToFuture(s"$InvalidISOCurrencyCode Current input is: '${postLimit.currency}'", cc = Some(cc)) {
               isValidCurrencyISOCode(postLimit.currency)
             }
+            _ <- checkLimitIsNotOnVrpView(viewId, cc)
             (counterpartyLimit, _) <- NewStyle.function.createOrUpdateCounterpartyLimit(
               bankId.value, accountId.value, viewId.value, counterpartyId.value,
               postLimit.currency,
@@ -3787,7 +3795,7 @@ object Http4s510 {
       postCounterpartyLimitV510,
       counterpartyLimitV510,
       List($AuthenticatedUserIsRequired, $BankNotFound, $BankAccountNotFound, $UserNoPermissionAccessView,
-      $CounterpartyNotFoundByCounterpartyId, InvalidJsonFormat, UnknownError),
+      $CounterpartyNotFoundByCounterpartyId, InvalidJsonFormat, NoViewPermission, UnknownError),
       List(apiTagCounterpartyLimits),
       None,
       http4sPartialFunction = Some(updateCounterpartyLimit)
@@ -3900,6 +3908,7 @@ object Http4s510 {
         EndpointHelpers.withUserDelete(req) { (_, cc) =>
           val bankId = BankId(bankIdStr); val accountId = AccountId(accountIdStr); val viewId = ViewId(viewIdStr); val counterpartyId = CounterpartyId(counterpartyIdStr)
           for {
+            _ <- checkLimitIsNotOnVrpView(viewId, cc)
             (counterpartyLimit, _) <- NewStyle.function.deleteCounterpartyLimit(bankId.value, accountId.value, viewId.value, counterpartyId.value, Some(cc))
           } yield counterpartyLimit
         }
@@ -3914,7 +3923,7 @@ object Http4s510 {
       EmptyBody,
       EmptyBody,
       List($AuthenticatedUserIsRequired, $BankNotFound, $BankAccountNotFound, $UserNoPermissionAccessView,
-      $CounterpartyNotFoundByCounterpartyId, InvalidJsonFormat, UnknownError),
+      $CounterpartyNotFoundByCounterpartyId, InvalidJsonFormat, NoViewPermission, UnknownError),
       List(apiTagCounterpartyLimits),
       None,
       http4sPartialFunction = Some(deleteCounterpartyLimit)
@@ -4524,7 +4533,7 @@ object Http4s510 {
 
     // Authorise a UK Open Banking account-access consent as the current PSU, after SCA.
     //
-    // UK consents are lodged by the TPP via client_credentials (no user, status
+    // UK consents are created by the TPP via client_credentials (no user, status
     // AWAITINGAUTHORISATION). After the PSU authenticates and answers the SCA challenge
     // (started via .../authorise/challenge), Portal calls this endpoint with the PSU's own
     // access token + the challenge answer to verify SCA, bind the consent to that user, and
@@ -4615,7 +4624,7 @@ object Http4s510 {
             // after updateConsentUser, and a refused authorisation therefore left the consent bound
             // to whoever attempted it -- status still AWAITINGAUTHORISATION, mUserId now the
             // caller. The ConsentDoesNotMatchUser guard above then locked the real PSU out of their
-            // own consent, and the lodging TPP lost it too, with no way back through the API. A
+            // own consent, and the creating TPP lost it too, with no way back through the API. A
             // consent id travels to the browser in the authorisation redirect, so a single failing
             // request from anyone who had seen one was enough. Nothing here is transactional, so
             // ordering is what has to carry it: refuse first, commit afterwards.
@@ -4641,7 +4650,7 @@ object Http4s510 {
               .map(i => connectorEmptyResponse(i, Some(cc)))
             // Also stamp the PSU into the consent JWT's createdByUserId, so consent-scoped
             // identity resolution (e.g. GET /users/current) reports the authorising user
-            // rather than the client_credentials pseudo-user the consent was lodged under.
+            // rather than the client_credentials pseudo-user the consent was created under.
             // Despite its name, updateUserIdOfBerlinGroupConsentJWT only rewrites
             // createdByUserId (via ConsentJWT.copy) — the UK permission views are preserved.
             // updateConsentUser re-reads the row from the database, so the JWT copied here is the
@@ -4665,15 +4674,18 @@ object Http4s510 {
       |
       |Authorise a UK Open Banking account-access consent as the current (PSU) user, after SCA.
       |
-      |The TPP first lodges the intent via `POST /account-access-consents`; the consent is
+      |The TPP first creates the intent via `POST /account-access-consents`; the consent is
       |created in ${ConsentStatus.AWAITINGAUTHORISATION} state with no bound user and no bound
-      |accounts. The PSU then starts SCA via `POST .../authorise/challenge` and submits the
-      |resulting `challenge_id` plus the OTP `answer`, together with the `account_ids` the PSU
-      |is selecting for this consent, here. On a valid answer this binds the consent to the PSU
-      |and to those accounts — every permission the consent declared is granted on each selected
-      |account — and transitions it to ${ConsentStatus.AUTHORISED}, so subsequent UK data calls
-      |whose access token carries the `consent_id` claim pass the consent check and are scoped to
-      |exactly the accounts and permissions the PSU approved.
+      |accounts. The PSU then starts SCA via `POST .../authorise/challenge`.
+      |
+      |Here, the PSU sends the resulting `challenge_id` and the OTP `answer`. It also sends the
+      |`account_ids` it chooses for this consent.
+      |
+      |A valid answer binds the consent to the PSU and to those accounts. Every permission the
+      |consent declared is granted on each chosen account, and the consent becomes
+      |${ConsentStatus.AUTHORISED}. After that, a UK data call whose access token carries the
+      |`consent_id` claim passes the consent check. It can reach only the accounts and permissions
+      |the PSU approved.
       |
       |${userAuthenticationMessage(true)}
       |

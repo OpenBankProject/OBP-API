@@ -29,14 +29,16 @@ package code.api.v7_0_0
 import code.api.util.APIUtil
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.canUpdateOnwardRoutes
-import code.api.util.ErrorMessages.{AuthenticatedUserIsRequired, InvalidJsonValue, OpenCorridorDisabled, OpenCorridorOnwardRouteNamesMember, UserHasMissingRoles}
+import code.api.util.ErrorMessages.{AuthenticatedUserIsRequired, InvalidJsonValue, OpenCorridorDisabled, OpenCorridorOnwardRouteNamesMember, OpenCorridorOnwardRoutesNotInSelfServiceBank, UserHasMissingRoles}
 import code.api.v6_0_0.{BankJsonV600, BanksJsonV600, OnwardRoutesJsonV600, V600ServerSetup}
 import code.entitlement.Entitlement
-import code.model.dataAccess.MappedBank
+import code.model.dataAccess.{MappedBank, SelfServiceBank}
+import net.liftweb.mapper.By
 import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 // Onward routes: a member states which banks on other OBP instances can be reached through it, and anyone can read them.
 class OnwardRoutesTest extends V600ServerSetup {
@@ -152,6 +154,16 @@ class OnwardRoutesTest extends V600ServerSetup {
   }
 
   feature(s"test ${UpdateEndpoint.name} - routes that are refused") {
+    scenario("A self-service bank cannot state onward routes, even with the Role", UpdateEndpoint, VersionOfApi) {
+      setPropsValues("open_corridor_enabled" -> "true")
+      grantUpdate(testBankId1.value)
+      SelfServiceBank.record(testBankId1.value, resourceUser1.userId)
+      val response = try makePutRequest(routesUrl(testBankId1.value).PUT <@ user1, oneRoute(uniqueBic()))
+        finally SelfServiceBank.findAll(By(SelfServiceBank.BankId, testBankId1.value)).foreach(_.delete_!)
+      response.code should equal(403)
+      message(response) should startWith(OpenCorridorOnwardRoutesNotInSelfServiceBank)
+    }
+
     scenario("A route to a member of this OBP instance is refused: a member is paid directly", UpdateEndpoint, VersionOfApi) {
       setPropsValues("open_corridor_enabled" -> "true")
       grantUpdate(testBankId1.value)

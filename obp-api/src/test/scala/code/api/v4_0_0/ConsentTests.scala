@@ -40,6 +40,8 @@ import com.openbankproject.commons.util.ApiVersion
 import org.json4s.JNothing
 import org.json4s.native.Serialization.write
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 class ConsentTests extends V400ServerSetup with DefaultUsers {
 
@@ -155,7 +157,7 @@ class ConsentTests extends V400ServerSetup with DefaultUsers {
       storedStatus(consent.consentId) should equal(ConsentStatus.ACCEPTED.toString)
     }
 
-    // A consent a TPP lodged with its own client token belongs to no PSU until one authorises it.
+    // A consent a TPP created with its own client token belongs to no PSU until one authorises it.
     def unboundBerlinGroupConsent() = Consents.consentProvider.vend.createBerlinGroupConsent(
       user = None, consumer = Some(testConsumer2), recurringIndicator = false,
       validUntil = new java.util.Date(System.currentTimeMillis() + 86400000L), frequencyPerDay = 1,
@@ -165,7 +167,7 @@ class ConsentTests extends V400ServerSetup with DefaultUsers {
 
     scenario(s"A PSU at the ASPSP's SCA front end refuses a consent no PSU has authorised yet - $ApiEndpoint2", ApiEndpoint2, VersionOfApi) {
       setPropsValues("consents.sca.enabled" -> "true", "sca_front_end_consumer_ids" -> testConsumer.consumerId.get)
-      Given("A Berlin Group consent a TPP lodged with its client token, still received and bound to nobody")
+      Given("A Berlin Group consent a TPP created with its client token, still received and bound to nobody")
       val consent = unboundBerlinGroupConsent()
       When("user1, signed in at the declared SCA front end, refuses it, as Portal's Deny does")
       val response = reject(consent.consentId)

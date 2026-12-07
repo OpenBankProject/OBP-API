@@ -57,7 +57,7 @@ import scala.util.control.NonFatal
 object RetentionScheduler extends MdcLoggable {
 
   private lazy val actorSystem = ObpActorSystem.localActorSystem
-  implicit lazy val executor = actorSystem.dispatcher
+  implicit lazy val executor: scala.concurrent.ExecutionContextExecutor = actorSystem.dispatcher
   private lazy val scheduler = actorSystem.scheduler
   private val jobName = "RetentionScheduler"
   private val apiInstanceId = Constant.ApiInstanceId

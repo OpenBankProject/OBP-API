@@ -96,7 +96,7 @@ object MappedBankAccountNotificationWebhookProvider extends BankAccountNotificat
 }
 
 class BankAccountNotificationWebhook extends BankAccountNotificationWebhookTrait with LongKeyedMapper[BankAccountNotificationWebhook] with IdPK with CreatedUpdated {
-  def getSingleton = BankAccountNotificationWebhook
+  def getSingleton: BankAccountNotificationWebhook.type = BankAccountNotificationWebhook
 
   object WebhookId extends MappedUUID(this)
   object BankId extends UUIDString(this)

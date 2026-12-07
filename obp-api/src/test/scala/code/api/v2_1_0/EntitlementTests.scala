@@ -38,6 +38,7 @@ import code.setup.DefaultUsers
 import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.util.ApiVersion
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 
 class EntitlementTests extends V210ServerSetup with DefaultUsers {

@@ -190,6 +190,23 @@ class AbacRuleTests extends V600ServerSetup with DefaultUsers {
       val result = response.body.extract[AbacRuleResultJsonV600]
       result.result should equal(false)
     }
+
+    scenario("A rule changed in the database by another node runs its new code here", ApiEndpoint1, VersionOfApi) {
+      val ruleId = createAbacRuleViaApi("changed-elsewhere-test", s"""authenticatedUser.emailAddress == "${resourceUser1.emailAddress}"""")
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canExecuteAbacRule.toString)
+      val request = (v6_0_0_Request / "management" / "abac-rules" / ruleId / "execute").POST <@ (user1)
+      val execJson = ExecuteAbacRuleJsonV600(None, None, None, None, None, None, None, None, None)
+      makePostRequest(request, write(execJson)).body.extract[AbacRuleResultJsonV600].result should equal(true)
+
+      When("The rule's code is changed in the database without clearing this node's cache")
+      code.abacrule.AbacRule.find(net.liftweb.mapper.By(code.abacrule.AbacRule.AbacRuleId, ruleId))
+        .map(_.RuleCode("false").saveMe())
+      val response = makePostRequest(request, write(execJson))
+
+      Then("The new code is the one that runs")
+      response.code should equal(200)
+      response.body.extract[AbacRuleResultJsonV600].result should equal(false)
+    }
   }
 
   // ==================== executeAbacPolicy Tests ====================

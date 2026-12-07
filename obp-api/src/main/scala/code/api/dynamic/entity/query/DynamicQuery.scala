@@ -36,6 +36,7 @@ import net.liftweb.util.StringHelpers
 import org.json4s.JsonAST._
 
 import scala.util.Try
+import org.json4s.jvalue2monadic
 
 /**
  * A Dynamic Query is a Dynamic Resource Doc whose body is a declaration rather than code
@@ -272,7 +273,7 @@ object DynamicQuery {
    * that the access rules are what they expect.
    *
    * The SQL comes from the same builders as the statements a call runs, and the verdict from the same
-   * access check ([[accessProblem]]), so the explanation cannot differ from what a call does.
+   * access checks ([[accessProblem]], then the joins planned with the caller's access), so the explanation cannot differ from what a call does.
    */
   def explain(bankId: Option[String], declaration: DynamicQueryDeclaration, callerParams: Map[String, List[String]],
               callerUserId: Option[String], consumerId: String): Either[DynamicQueryFailure, DynamicQueryExplanation] = {
@@ -314,6 +315,9 @@ object DynamicQuery {
         byRole.toList ++ fromPublic.toList
       }
       val refusal = accessProblem(bankId, declaration, plan, mayReadEntity, mayReadField)
+        // the joins as this caller may plan them, refused for a field they may not read
+        .orElse(JoinPlanner.plan(from, JoinEntityInfo.of(parentDefinition), declaration.joins, infoOf, mayReadEntity, mayReadField)
+          .left.toOption.map(e => invalid(e.message)))
         .orElse(if (parentDefinition.useRowLevelAccess && plan.joins.nonEmpty || !pageReadable(bankId, from, plan) && plan.joins.nonEmpty)
           Some(DynamicQueryFailure(400, DynamicEntityJoinRequiresProjection)) else None)
       DynamicQueryExplanation(space, callerUserId.isEmpty, refusal.isEmpty, refusal.map(_.message), entities, restricted,

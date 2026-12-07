@@ -172,6 +172,11 @@ long_endpoint_timeout = 55000
 ## reply writes a record that fires the same webhook again.
 #webhook.circuit_breaker_per_minute=60
 
+## Hosts that UTILITY payment callbacks (callback_url) may be sent to, comma separated, e.g.
+## callbacks.biller.example.com. When it is not set, any host that passes the webhook url rules
+## above may be used (https, and not a loopback, private or link-local address).
+#utility_payment.callback_allowed_hosts=
+
 
 ## Enable user authentication via the connector
 #connector.user.authentication=true
@@ -2301,14 +2306,14 @@ securelogging_mask_email=true
 #     expiry they are being asked to approve. Only while the consent is still unclaimed; once a PSU
 #     is bound to it, a declared front end gets no further than any other caller.
 #
-# Leave empty unless you run your own SCA screen: empty keeps the lodging-TPP rule applying to
+# Leave empty unless you run your own SCA screen: empty keeps the creating-TPP rule applying to
 # everyone. The older berlin_group_sca_front_end_consumer_ids below is still read, so an instance
 # already configured for Berlin Group Redirect SCA needs no edit.
 # sca_front_end_consumer_ids=
 
-# Let a consent that records no lodging TPP be addressed by any authenticated caller.
+# Let a consent that records no creating TPP be addressed by any authenticated caller.
 #
-# A consent belongs to the Consumer that lodged it -- Berlin Group states it for the whole API
+# A consent belongs to the Consumer that created it -- Berlin Group states it for the whole API
 # ("all methods submitted by a TPP ... may only apply to resources which have been created by the
 # same TPP before", Implementation Guidelines 4.11) and UK scopes GET and DELETE of an
 # account-access-consent to one "that they have created". A row recording no Consumer therefore
@@ -2317,13 +2322,13 @@ securelogging_mask_email=true
 # Rows like that exist: they predate the Consumer being recorded on a consent at all. Turning this
 # on restores the old behaviour for them -- and the old behaviour is that ANY authenticated caller
 # can read and revoke them, which is why it is off by default and warns on every use. It is a
-# migration window, not a setting: re-lodge the affected consents and turn it back off.
+# migration window, not a setting: create again the affected consents and turn it back off.
 # consent_allow_legacy_unrecorded_tpp=false
 
 # Berlin Group: the Consumers that are this ASPSP's own Strong Customer Authentication front end,
 # comma separated consumer ids. Under the Redirect approach the PSU authenticates at the ASPSP, so
 # the authorisation calls on /berlin-group/v1.3/consents/{id}/authorisations arrive from that front
-# end rather than from the TPP that lodged the consent -- and the standard's same-TPP rule
+# end rather than from the TPP that created the consent -- and the standard's same-TPP rule
 # (Implementation Guidelines 4.11) would otherwise refuse them. Nothing in the request tells the
 # ASPSP's own front end apart from a second TPP holding a PSU session, so it has to be declared.
 # Leave empty unless you use Redirect SCA: empty keeps the same-TPP rule applying to every caller.

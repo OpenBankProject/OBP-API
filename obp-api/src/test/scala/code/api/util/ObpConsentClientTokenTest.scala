@@ -129,11 +129,11 @@ class ObpConsentClientTokenTest extends ServerSetup with DefaultUsers {
       None
     ).openOrThrowException("test consumer creation failed").azp(clientId).iss(issuer).saveMe()
 
-  /** An OBP consent for `lodgedBy`, created and signed as the consent endpoints do, and accepted. */
-  private def acceptedConsentOf(lodgedBy: ModelConsumer): String = {
-    val consumerId = lodgedBy.consumerId.get
+  /** An OBP consent for `createdBy`, created and signed as the consent endpoints do, and accepted. */
+  private def acceptedConsentOf(createdBy: ModelConsumer): String = {
+    val consumerId = createdBy.consumerId.get
     val consent = Consents.consentProvider.vend
-      .createObpConsent(resourceUser1, Consent.challengeAnswerAtTestEnvironment, None, Some(lodgedBy))
+      .createObpConsent(resourceUser1, Consent.challengeAnswerAtTestEnvironment, None, Some(createdBy))
       .openOrThrowException("test consent creation failed")
     val body = PostConsentBodyCommonJson(everything = false, bank_id = None, views = Nil, entitlements = Nil,
       consumer_id = Some(consumerId), consent_request_id = None, valid_from = None, time_to_live = Some(3600L))

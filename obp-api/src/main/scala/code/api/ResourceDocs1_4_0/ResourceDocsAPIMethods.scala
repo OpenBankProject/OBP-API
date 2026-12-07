@@ -81,7 +81,7 @@ trait ResourceDocsAPIMethods extends MdcLoggable {
 
   def includeTechnologyInResponse: Boolean = false
 
-  val ImplementationsResourceDocs = new Object() {
+  class ImplementationsResourceDocsImpl {
 
     val localResourceDocs = ArrayBuffer[ResourceDoc]()
 
@@ -345,7 +345,7 @@ trait ResourceDocsAPIMethods extends MdcLoggable {
       Some(List(canReadDynamicResourceDocsAtOneBank))
     )
 
-    implicit val formats = CustomJsonFormats.rolesMappedToClassesFormats
+    implicit val formats: org.json4s.Formats = CustomJsonFormats.rolesMappedToClassesFormats
 
     // avoid repeat execute method getSpecialInstructions, here save the calculate results.
     private val specialInstructionMap = new ConcurrentHashMap[String, Option[String]]()
@@ -1324,6 +1324,8 @@ trait ResourceDocsAPIMethods extends MdcLoggable {
     }
 
   }
+
+  val ImplementationsResourceDocs: ImplementationsResourceDocsImpl = new ImplementationsResourceDocsImpl
 
   private def resourceDocsJsonToJsonResponse(resourceDocsJson: ResourceDocsJson): JValue = {
     /**

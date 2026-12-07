@@ -51,7 +51,7 @@ trait RabbitMQConnector_vOct2024 extends Connector with MdcLoggable {
   //this one import is for implicit convert, don't delete
   import com.openbankproject.commons.model.{AmountOfMoney, CreditLimit, CreditRating, CustomerFaceImage}
 
-  implicit override val nameOfConnector = RabbitMQConnector_vOct2024.toString
+  implicit override val nameOfConnector: String = RabbitMQConnector_vOct2024.toString
 
   // "Versioning" of the messages sent by this or similar connector works like this:
   // Use Case Classes (e.g. Inbound... Outbound... as below to describe the message structures.
@@ -7367,7 +7367,10 @@ trait RabbitMQConnector_vOct2024 extends Connector with MdcLoggable {
       "relayed verbatim from the originating Bank Node's promise report-back, so the beneficiary can verify " +
       "SHA-256(salt ‖ preimage) against the on-chain commitment. Published to the creditor bank's vhost. " +
       "When the creditor bank is a hub, `onward` names the bank on another OBP instance it is to carry the payment on to, " +
-      "and the value the beneficiary receives there; the hub credits no customer of its own.",
+      "and the value the beneficiary receives there; the hub credits no customer of its own. " +
+      "`promise_signer_bank_id` names the bank that wrote the promise, and `promise_signer_address` is the wallet it published (the CARDANO routing on its incoming settlement account). " +
+      "The receiving node credits only once the promise is on the chain, deep enough, with this commitment, and signed by that wallet. " +
+      "Until then it replies OBP-BANK-NODE-PROMISE-NOT-CONFIRMED, and the message is sent again later.",
     outboundTopic = None,
     inboundTopic = None,
     exampleOutboundMessage = (
@@ -7386,6 +7389,8 @@ trait RabbitMQConnector_vOct2024 extends Connector with MdcLoggable {
         promise_commitment = Some("9c56cc51b374c3ba189210d5b6d4bf57790d351c96c47c02190ecf1e430ba0d1"),
         promise_salt = Some("5f4dcc3b5aa765d61d8327deb882cf99"),
         promise_preimage = Some("""{"tx_request_id":"tr-abc-123","instruction":"..."}"""),
+        promise_signer_bank_id = "rt.bank.a",
+        promise_signer_address = "addr_test1vpfz0v80fh7pddvngzh3t9dtpyg2v7jnfau7y6nnsyshh3sdlvqqq",
         onward = Some(OpenCorridorOnward(
           beneficiary_bank_full_name = "Bank C",
           beneficiary_bank_routings = List(OpenCorridorBankRouting(scheme = "BIC", address = "DEMCZZ22")),

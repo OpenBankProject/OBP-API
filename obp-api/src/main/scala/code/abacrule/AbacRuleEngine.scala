@@ -48,9 +48,9 @@ import scala.concurrent.Future
  */
 object AbacRuleEngine {
 
-  // Cache for compiled ABAC rule functions
-  private val compiledRulesCache: concurrent.Map[String, Box[AbacRuleFunction]] =
-    new ConcurrentHashMap[String, Box[AbacRuleFunction]]().asScala
+  // Compiled rules by rule id and code hash, so changed code compiles afresh
+  private val compiledRulesCache: concurrent.Map[(String, String), Box[AbacRuleFunction]] =
+    new ConcurrentHashMap[(String, String), Box[AbacRuleFunction]]().asScala
 
   val StatisticalSampleSize: Int = 20
   val PermissivenessThreshold: Double = 0.50
@@ -75,13 +75,16 @@ object AbacRuleEngine {
   def compileRule(ruleId: String, ruleCode: String, ruleLanguage: String): Box[AbacRuleFunction] = {
     // Maker/checker execution guard: on a managed instance a rule whose current code hash differs
     // from the checker-approved hash is never compiled or run (see MakerChecker.isApprovedAbacRule).
-    if (!code.dynamicchangerequest.MakerChecker.isApprovedAbacRule(ruleId))
+    val codeHash = AbacRuleLanguage.codeHash(ruleLanguage, ruleCode)
+    if (!code.dynamicchangerequest.MakerChecker.isApprovedAbacRule(ruleId, codeHash))
       return Failure(ErrorMessages.DynamicArtefactNotApproved)
-    compiledRulesCache.get(ruleId) match {
+    compiledRulesCache.get((ruleId, codeHash)) match {
       case Some(cachedFunction) => cachedFunction
       case None =>
         val compiledFunction = compileRuleInternal(ruleCode, ruleLanguage)
-        compiledRulesCache.put(ruleId, compiledFunction)
+        // drop this rule's older versions so they do not pile up
+        compiledRulesCache.keys.filter(k => k._1 == ruleId && k._2 != codeHash).foreach(compiledRulesCache.remove)
+        compiledRulesCache.put((ruleId, codeHash), compiledFunction)
         compiledFunction
     }
   }
@@ -590,6 +593,9 @@ object AbacRuleEngine {
     syncResult match {
       case f @ Failure(_, _, _) =>
         Future.successful(f)
+      // when a checker must approve rules, unapproved code is only compiled, never run
+      case ok @ Full(_) if code.dynamicchangerequest.MakerChecker.isManaged(com.openbankproject.commons.model.enums.DynamicChangeRequestTargetType.ABAC_RULE) =>
+        Future.successful(ok)
       case Full(_) =>
         isStatisticallyTooPermissive(ruleCode, ruleLanguage).map { tooPermissive =>
           if (tooPermissive)
@@ -615,7 +621,7 @@ object AbacRuleEngine {
    * Clear a specific rule from the cache
    */
   def clearRuleFromCache(ruleId: String): Unit = {
-    compiledRulesCache.remove(ruleId)
+    compiledRulesCache.keys.filter(_._1 == ruleId).foreach(compiledRulesCache.remove)
   }
 
   /**
@@ -624,7 +630,7 @@ object AbacRuleEngine {
   def getCacheStats(): Map[String, Any] = {
     Map(
       "cached_rules" -> compiledRulesCache.size,
-      "rule_ids" -> compiledRulesCache.keys.toList
+      "rule_ids" -> compiledRulesCache.keys.map(_._1).toList.distinct
     )
   }
 }

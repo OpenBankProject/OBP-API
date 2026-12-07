@@ -98,7 +98,7 @@ object AccountCreationDbProvider extends AccountCreationProvider {
 }
 
 class AccountCreation extends AccountCreationTrait with LongKeyedMapper[AccountCreation] with IdPK {
-  def getSingleton = AccountCreation
+  def getSingleton: AccountCreation.type = AccountCreation
 
   object BankId extends MappedString(this, 255) {
     override def dbColumnName = "bank_id"

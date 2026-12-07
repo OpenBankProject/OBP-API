@@ -85,7 +85,7 @@ import scala.concurrent.duration._
  */
 object MessageOutboxRelay extends MdcLoggable {
 
-  private implicit val formats = code.api.util.CustomJsonFormats.nullTolerateFormats
+  private implicit val formats: org.json4s.Formats = code.api.util.CustomJsonFormats.nullTolerateFormats
 
   /** Base backoff between attempts for a row; doubles per attempt, capped. */
   private val baseBackoff = 10.seconds
@@ -116,6 +116,10 @@ object MessageOutboxRelay extends MdcLoggable {
     "OBP-BANK-NODE-NOT-IMPLEMENTED",
     "OBP-BANK-NODE-SETTLEMENT-NOT-CONFIGURED",
     "OBP-BANK-NODE-CBS-REJECTED",
+    // The promise on the chain was signed by a wallet other than the one the sending bank published.
+    "OBP-BANK-NODE-PROMISE-SIGNER-MISMATCH",
+    // The sending bank's published wallet differs from the one the receiving node remembers for it: an operator must accept the change first.
+    "OBP-BANK-NODE-PROMISE-SIGNER-CHANGED",
     // The net sizes to less than one rail output may carry; the amount is
     // fixed by the instruction, so every resend is refused the same way.
     "OBP-BANK-NODE-SETTLEMENT-BELOW-MINIMUM"

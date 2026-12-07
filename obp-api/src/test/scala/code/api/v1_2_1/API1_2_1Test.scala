@@ -295,12 +295,12 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
 
   def randomLocation : LocationPlainJSON = {
     def sign = {
-      val b = nextBoolean
+      val b = nextBoolean()
       if(b) 1
       else -1
     }
-    val longitude : Double = nextInt(180)*sign*nextDouble
-    val latitude : Double = nextInt(90)*sign*nextDouble
+    val longitude : Double = nextInt(180)*sign*nextDouble()
+    val latitude : Double = nextInt(90)*sign*nextDouble()
     JSONFactory.createLocationPlainJSON(latitude, longitude)
   }
 
@@ -5863,6 +5863,22 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       deleteReply.code should equal (400)
     }
 
+    // the public view has can_add_tag but not can_delete_tag, so only the poster check lets the poster delete it
+    scenario("we will delete a tag we posted for one random transaction through a view without can_delete_tag", API1_2_1, DeleteTag){
+      Given("We will use an access token and will set a tag first through the public view")
+      val bankId = randomBank
+      val bankAccount : AccountJSON = randomPrivateAccount(bankId)
+      val view = CUSTOM_PUBLIC_VIEW_ID
+      val transaction = randomTransaction(bankId, bankAccount.id, view)
+      val randomTag = PostTransactionTagJSON(randomString(5))
+      val postedReply = postTagForOneTransaction(bankId, bankAccount.id, view, transaction.id, randomTag, user2)
+      val postedTag = postedReply.body.extract[TransactionTagJSON]
+      When("the poster sends the delete request")
+      val deleteReply = deleteTagForOneTransaction(bankId, bankAccount.id, view, transaction.id, postedTag.id, user2)
+      Then("we should get a 204 code")
+      deleteReply.code should equal (204)
+    }
+
     scenario("we will not delete a tag for one random transaction because the tag does not exist", API1_2_1, DeleteTag){
       Given("We will use an access token")
       val bankId = randomBank
@@ -6634,6 +6650,21 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val deleteReply = deleteWhereForOneTransaction(bankId, bankAccount.id, view, transaction.id, user3)
       Then("we should get a 400 code")
       deleteReply.code should equal (400)
+    }
+
+    // the public view has can_add_where_tag but not can_delete_where_tag, so only the poster check lets the poster delete it
+    scenario("we will delete the where we posted for one random transaction through a view without can_delete_where_tag", API1_2_1, DeleteWhere){
+      Given("We will use an access token and will set a where tag first through the public view")
+      val bankId = randomBank
+      val bankAccount : AccountJSON = randomPrivateAccount(bankId)
+      val view = CUSTOM_PUBLIC_VIEW_ID
+      val transaction = randomTransaction(bankId, bankAccount.id, view)
+      val randomLoc = randomLocation
+      postWhereForOneTransaction(bankId, bankAccount.id, view, transaction.id, randomLoc, user1)
+      When("the poster sends the delete request")
+      val deleteReply = deleteWhereForOneTransaction(bankId, bankAccount.id, view, transaction.id, user1)
+      Then("we should get a 204 code")
+      deleteReply.code should equal (204)
     }
 
     scenario("we will not delete the where for a random transaction because the transaction does not exist", API1_2_1, DeleteWhere){

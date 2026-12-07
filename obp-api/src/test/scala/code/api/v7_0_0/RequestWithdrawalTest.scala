@@ -32,6 +32,7 @@ import code.setup.ServerSetupWithTestData
 import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 class RequestWithdrawalTest extends ServerSetupWithTestData {
 

@@ -4369,6 +4369,11 @@ object Http4s700 {
             _ <- NewStyle.function.checkAuthorisationToCreateTransactionRequest(
               view.viewId, BankIdAccountId(fromAccount.bankId, fromAccount.accountId), user, callCtx
             )
+            // a view that may pay only its beneficiaries pays a wallet saved as one
+            payee <- code.bankconnectors.LocalMappedConnectorInternal.beneficiaryPaid(
+              APIUtil.canOnlyPayBeneficiaries(view.viewId, BankIdAccountId(fromAccount.bankId, fromAccount.accountId), user, callCtx),
+              view.viewId, fromAccount, body.value, callCtx
+            )(code.bankconnectors.LocalMappedConnectorInternal.paysTo(toAccount, callCtx))
             // 5. Serialise the body to JSON for the connector's audit blob.
             detailsPlain = prettyRender(Extraction.decompose(body))
             // 6. Create the transaction request via the standard pipeline.
@@ -4388,6 +4393,7 @@ object Http4s700 {
               None,
               callCtx
             )
+            _ <- payee.map(code.bankconnectors.LocalMappedConnectorInternal.recordTransactionRequestCounterparty(tr.id, _)).getOrElse(Future.unit)
           } yield JSONFactory700.createTransactionRequestWithChargeMobileWalletJsonV700(tr, body, Nil, Nil)
         }
     }
@@ -4450,6 +4456,7 @@ object Http4s700 {
            PayeeLookupIdentifierTypeNotRegistered, MobileWalletInvalidMsisdn,
            PayeeLookupExpiredOrNotFound, PayeeLookupMismatch,
            MobileWalletDestinationNotFound,
+           InsufficientAuthorisationToCreateTransactionRequest, CounterpartyLimitValidationError,
            // NotPositiveAmount: the connector refuses an amount that is not above zero, so a payer cannot pull money from the wallet.
            NotPositiveAmount,
            MobileWalletPaymentError, UnknownError),
@@ -4477,7 +4484,12 @@ object Http4s700 {
         EndpointHelpers.withViewAndBodyCreated[JSONFactory700.TransactionRequestBodyUtilityJsonV700, JSONFactory700.TransactionRequestWithChargeUtilityJsonV700](req) { (user, fromAccount, view, body, cc) =>
           val callCtx = Some(cc)
           val chargePolicy = body.charge_policy.getOrElse("SHARED")
+          val callbackUrlProblem = body.callback_url.flatMap(UtilityCallbackDispatcher.urlProblem(_))
           for {
+            // only a callback_url OBP may send the result to
+            _ <- Helper.booleanToFuture(s"$InvalidUtilityCallbackUrl${callbackUrlProblem.getOrElse("")}", 400, callCtx) {
+              callbackUrlProblem.isEmpty
+            }
             // 1. identifier.scheme must be a registered routing scheme.
             scheme <- Future(RoutingSchemes.routingScheme.vend.getRoutingScheme(body.to.scheme))
               .map(unboxFullOrFail(_, callCtx, PayeeLookupIdentifierTypeNotRegistered, 400))
@@ -4512,6 +4524,11 @@ object Http4s700 {
             _ <- NewStyle.function.checkAuthorisationToCreateTransactionRequest(
               view.viewId, BankIdAccountId(fromAccount.bankId, fromAccount.accountId), user, callCtx
             )
+            // a view that may pay only its beneficiaries pays a biller saved as one
+            payee <- code.bankconnectors.LocalMappedConnectorInternal.beneficiaryPaid(
+              APIUtil.canOnlyPayBeneficiaries(view.viewId, BankIdAccountId(fromAccount.bankId, fromAccount.accountId), user, callCtx),
+              view.viewId, fromAccount, body.value, callCtx
+            )(code.bankconnectors.LocalMappedConnectorInternal.paysTo(toAccount, callCtx))
             // 7. serialise the body to JSON for the connector's audit blob.
             detailsPlain = prettyRender(Extraction.decompose(body))
             // 8. create the transaction request via the standard pipeline.
@@ -4531,6 +4548,7 @@ object Http4s700 {
               None,
               callCtx
             )
+            _ <- payee.map(code.bankconnectors.LocalMappedConnectorInternal.recordTransactionRequestCounterparty(tr.id, _)).getOrElse(Future.unit)
             // 9. Register the one-shot result callback (step c), if asked. It is NOT fired
             //    here: the vend is asynchronous, so the token does not yet exist. The callback
             //    is fired by createUtilityVendResult once the rail delivers the vend result —
@@ -4594,6 +4612,8 @@ object Http4s700 {
         |
         |**Callback** (optional): supply `callback_url` to register a one-shot callback. The vend is asynchronous — the electricity token does not exist yet at creation, so the response returns `vend_result: null` and the registered callback's status is `REGISTERED`. Once the downstream rail delivers the vend result (via the system endpoint `POST /banks/BANK_ID/utility-payments/UTILITY_TRANSACTION_REQUEST_ID/vend-result`), OBP records the token/receipt on the transaction request and POSTs the enriched result to `callback_url`. A failed or unreachable callback never fails the payment.
         |
+        |The `callback_url` must use https and must not point at a loopback, private or link-local address, or at this OBP instance. When the instance sets `utility_payment.callback_allowed_hosts`, its host must also be one of those hosts. Otherwise the request is refused with 400.
+        |
         |**Provider passthrough**: `data_fields` carries arbitrary name/value pairs that adapters forward to the downstream rail without OBP interpretation.
         |
         |Authentication is Required.""".stripMargin,
@@ -4623,10 +4643,11 @@ object Http4s700 {
         vend_result = None,
         attributes = None
       ),
-      List($AuthenticatedUserIsRequired, InvalidJsonFormat,
+      List($AuthenticatedUserIsRequired, InvalidJsonFormat, InvalidUtilityCallbackUrl,
            PayeeLookupIdentifierTypeNotRegistered, UtilityIdentifierTypeWrongCategory,
            UtilityInvalidIdentifier, PayeeLookupExpiredOrNotFound, PayeeLookupMismatch,
            UtilityDestinationNotFound,
+           InsufficientAuthorisationToCreateTransactionRequest, CounterpartyLimitValidationError,
            // NotPositiveAmount: the connector refuses an amount that is not above zero, so a payer cannot pull money from the biller.
            NotPositiveAmount,
            UtilityPaymentError, UnknownError),
@@ -4767,6 +4788,11 @@ object Http4s700 {
             _ <- NewStyle.function.checkAuthorisationToCreateTransactionRequest(
               view.viewId, BankIdAccountId(fromAccount.bankId, fromAccount.accountId), user, callCtx
             )
+            // a view that may pay only its beneficiaries promises only to one saved on it
+            _ <- code.bankconnectors.LocalMappedConnectorInternal.beneficiaryPaid(
+              APIUtil.canOnlyPayBeneficiaries(view.viewId, BankIdAccountId(fromAccount.bankId, fromAccount.accountId), user, callCtx),
+              view.viewId, fromAccount, body.value, callCtx
+            )(code.bankconnectors.LocalMappedConnectorInternal.hasRouting(body.to))
             (tr, routeJson, _) <- code.bankconnectors.opencorridor.OpenCorridorProcessor.create(
               user, fromAccount.bankId, fromAccount.accountId, view.viewId, fromAccount, body, callCtx
             )
@@ -4866,7 +4892,7 @@ object Http4s700 {
       ),
       List($AuthenticatedUserIsRequired, OpenCorridorDisabled, InvalidJsonFormat, InvalidJsonValue,
            CounterpartyBeneficiaryPermit, InvalidChargePolicy,
-           InsufficientAuthorisationToCreateTransactionRequest,
+           InsufficientAuthorisationToCreateTransactionRequest, CounterpartyLimitValidationError,
            OpenCorridorNoOnwardRoute, OpenCorridorRouteNotAllowedByPolicy, OpenCorridorConflictingOnwardRoutes,
            OpenCorridorDirectPaymentCannotConvert,
            // NotPositiveAmount: the connector refuses an amount that is not above zero, so a negative promise is never netted.
@@ -4912,16 +4938,16 @@ object Http4s700 {
       "Attach Open Corridor Promise Evidence",
       """Attach on-chain promise evidence to a PENDING OPEN_CORRIDOR_PROMISE Transaction Request.
         |
-        |Called by the bank's own Bank Node (machine-to-machine) after it has written the Promise commitment to the blockchain. The body carries the transaction hash of the on-chain write plus the commit–reveal evidence: the `commitment` (the hash written on-chain), the `salt`, and the `preimage`. OBP-API stores these as Transaction Request attributes and immediately relays them to the beneficiary bank inside the `obp_credit_notification` message (enqueued to the transactional outbox on the first successful attach), enabling the beneficiary to verify `SHA-256(salt ‖ preimage)` against the on-chain commitment without the originating bank's cooperation — and to credit its customer ahead of settlement on the strength of that verified promise.
+        |Called by the bank's own Bank Node (machine-to-machine) after it has written the Promise commitment to the blockchain. The body carries the transaction hash of the on-chain write plus the commit–reveal evidence: the `commitment` (the hash written on-chain), the `salt`, and the `preimage`. OBP-API stores these as Transaction Request attributes. On the first successful attach, it relays them to the beneficiary bank in the `obp_credit_notification` message, through the transactional outbox. The beneficiary bank can then check `SHA-256(salt ‖ preimage)` against the on-chain commitment without the originating bank's help. On the strength of that checked promise, it can credit its customer before settlement.
         |
         |The evidence fields are opaque strings to OBP-API — they are stored and relayed verbatim, never parsed.
         |
+        |The bank must have published the wallet its Bank Node signs with: an account routing with the scheme CARDANO on its OBP-INCOMING-SETTLEMENT-ACCOUNT. The credit notification names that wallet. The beneficiary bank credits nothing until it has checked that this wallet signed the promise on the chain. A bank that has not published its wallet cannot report a promise (OBP-40078).
+        |
         |This call is idempotent: re-posting identical evidence returns the stored record. Posting different evidence for a Transaction Request that already has evidence attached is refused — evidence is append-once and cannot be overwritten.
         |
-        |**Who may call it.** A person with the Role CanAttachOpenCorridorPromise at BANK_ID, or an application whose Consumer holds it
-        |as a Scope at BANK_ID and calls as itself, such as the bank's Bank Node with an OAuth2 client-credentials token.
-        |Such a token gives the application a User of its own (provider obp-oidc#client), so `reported_by_user_id` is
-        |the application's own User when it acted, or the person's when a person did.
+        |**Who may call it.** A person with the Role CanAttachOpenCorridorPromise at BANK_ID may call it. So may an application whose Consumer holds that Scope at BANK_ID and calls as itself. The bank's Bank Node does this with an OAuth2 client-credentials token.
+        |Such a token gives the application a User of its own (provider obp-oidc#client). So `reported_by_user_id` is the application's own User when it acted, and the person's when a person did.
         |A person calling through a Consumer that holds the Scope still needs their own Entitlement.
         |
         |Authentication is Required.""".stripMargin,
@@ -4940,7 +4966,7 @@ object Http4s700 {
       List($AuthenticatedUserIsRequired, UserHasMissingRoles, $BankNotFound, $BankAccountNotFound,
            InvalidJsonFormat, InvalidJsonValue, InvalidTransactionRequestId,
            OpenCorridorPromiseTypeMismatch, OpenCorridorPromiseNotPending,
-           OpenCorridorPromiseEvidenceConflict, TransactionRequestLockFailed, UnknownError),
+           OpenCorridorPromiseEvidenceConflict, OpenCorridorSignerWalletMissing, TransactionRequestLockFailed, UnknownError),
       apiTagTransactionRequest :: Nil,
       Some(List(canAttachOpenCorridorPromise)),
       http4sPartialFunction = Some(attachOpenCorridorPromise)
@@ -5335,7 +5361,7 @@ object Http4s700 {
       port = 5672,
       virtual_host = "/bank.gh.29.uk",
       username = "obp-api",
-      password = "***",
+      password = "***", // NOSONAR — a mask shown in place of the password, which is never returned
       use_ssl = false
     )
     val openCorridorBrokerResponseExample = JSONFactory700.AmqpBankBrokerJsonV700(
@@ -5632,6 +5658,10 @@ object Http4s700 {
             _ <- NewStyle.function.checkAuthorisationToCreateTransactionRequest(
               view.viewId, BankIdAccountId(fromAccount.bankId, fromAccount.accountId), user, callCtx
             )
+            // a batch names its payees by routing alone, so it needs more than beneficiaries
+            _ <- Helper.booleanToFuture(s"$InsufficientAuthorisationToCreateTransactionRequest View ${view.viewId.value} may pay only its beneficiaries, and a BULK payment does not name one.", 403, callCtx) {
+              !APIUtil.canOnlyPayBeneficiaries(view.viewId, BankIdAccountId(fromAccount.bankId, fromAccount.accountId), user, callCtx)
+            }
             trId = APIUtil.generateUUID()
             // 3. Claim the batch_reference for idempotency BEFORE creating the parent TR or
             //    fanning out any payment. The UniqueIndex(FromBankId, FromAccountId, BatchReference)
@@ -5796,6 +5826,7 @@ object Http4s700 {
            // InvalidNumber: the declared total does not equal the sum of the items.
            NotPositiveAmount, InvalidNumber,
            BulkBatchReferenceAlreadyUsed, BulkPaymentTransactionRequestError,
+           InsufficientAuthorisationToCreateTransactionRequest,
            UnknownError),
       apiTagTransactionRequest :: Nil,
       None,

@@ -32,7 +32,7 @@ import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON.accountAttributeJson
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.{CanCreateAccountAttributeAtOneBank, CanCreateUserCustomerLink, CanGetAccountsMinimalForCustomerAtAnyBank, canGetCustomersMinimalAtAllBanks}
-import code.api.util.ErrorMessages.{BankAccountNotFoundByAccountRouting, UserHasMissingRoles, AuthenticatedUserIsRequired}
+import code.api.util.ErrorMessages.{AccountRoutingGivenByBank, BankAccountNotFoundByAccountRouting, UserHasMissingRoles, AuthenticatedUserIsRequired, InvalidAccountRoutingAddressRegex}
 import code.api.util.{APIUtil, ApiRole}
 import code.api.v2_0_0.BasicAccountJSON
 import code.api.v3_1_0.{CreateAccountResponseJsonV310, CustomerJsonV310, PostCustomerNumberJsonV310, PostPutProductJsonV310, ProductJsonV310}
@@ -220,6 +220,30 @@ class AccountTest extends V400ServerSetup {
       Then("We should get a 400 in the createAccount response")
       response400.code should equal(400)
       response400.body.toString should include ("OBP-30114: Invalid Account Routings. Duplication detected in account routings, please specify only one value per routing scheme")
+    }
+
+    scenario("Not on a sandbox, a user without CanCreateAccount cannot give their own account an IBAN", ApiEndpoint3, VersionOfApi) {
+      setPropsValues("allow_sandbox_account_creation" -> "false")
+      val request400 = (v4_0_0_Request / "banks" / testBankId.value / "accounts").POST <@(user3)
+      val selfServiceJson = addAccountJson.copy(user_id = resourceUser3.userId)
+      val iban = AccountRoutingJsonV121(AccountRoutingScheme.IBAN.toString, "GB29NWBK601613" + Random.alphanumeric.take(8).mkString)
+      When("We give an IBAN")
+      val response400 = makePostRequest(request400, write(selfServiceJson.copy(account_routings = List(iban))))
+      Then("We should get a 403")
+      response400.code should equal(403)
+      response400.body.extract[ErrorMessage].message should equal(AccountRoutingGivenByBank)
+
+      When("We give no routing")
+      val responseNoRouting = makePostRequest(request400, write(selfServiceJson.copy(account_routings = Nil)))
+      Then("We should get a 201")
+      responseNoRouting.code should equal(201)
+
+      When("We give the IBAN with CanCreateAccount at the bank")
+      val canCreate = Entitlement.entitlement.vend.addEntitlement(testBankId.value, resourceUser3.userId, ApiRole.canCreateAccount.toString)
+      val responseWithRole = try makePostRequest(request400, write(selfServiceJson.copy(account_routings = List(iban))))
+        finally Entitlement.entitlement.vend.deleteEntitlement(canCreate)
+      Then("We should get a 201")
+      responseWithRole.code should equal(201)
     }
   }
 
@@ -460,6 +484,26 @@ class AccountTest extends V400ServerSetup {
       Then("We should get a 200 with that account")
       responseOwner.code should equal(200)
       responseOwner.body.extract[ModeratedAccountsJSON400].accounts.map(_.id) should be(List(createdAccount.account_id))
+    }
+
+    scenario("An invalid, too long or too slow pattern gets 400", ApiEndpoint6, VersionOfApi) {
+      Given("user1 has an account with a routing address")
+      val uniquePrefix = "SLOWREGEX" + APIUtil.generateUUID().replace("-", "").take(12).toUpperCase
+      val createdAccountJson = SwaggerDefinitionsJSON.createAccountRequestJsonV310
+        .copy(user_id = resourceUser1.userId, balance = AmountOfMoneyJsonV121("EUR", "0"),
+          account_routings = List(AccountRoutingJsonV121("AccountNumber", uniquePrefix + "-EUR")))
+      createAccountViaEndpoint(testBankId.value, createdAccountJson, user1)
+      val request = (v4_0_0_Request / "management" / "accounts" / "account-routing-regex-query").POST <@ (user1)
+      def query(address: String) = makePostRequest(request, write(getAccountByRoutingJson.copy(
+        bank_id = None, account_routing = AccountRoutingJsonV121("AccountNumber", address))))
+
+      List("123456789-[A-Z", "A" * 101, ".*" * 20 + "!").foreach { address =>
+        When(s"user1 queries with a pattern of ${address.length} characters")
+        val response = query(address)
+        Then("We should get a 400")
+        response.code should equal(400)
+        response.body.extract[ErrorMessage].message should include(InvalidAccountRoutingAddressRegex)
+      }
     }
   }
 

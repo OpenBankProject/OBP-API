@@ -138,6 +138,18 @@ object NewStyle extends MdcLoggable{
     }
   }
 
+  // text that stops a regular expression match once the time is up
+  private class DeadlineCharSequence(text: CharSequence, deadlineNanos: Long) extends CharSequence {
+    override def charAt(index: Int): Char = {
+      if (System.nanoTime() > deadlineNanos)
+        throw new IllegalArgumentException("the pattern took too long to match")
+      text.charAt(index)
+    }
+    override def length(): Int = text.length()
+    override def subSequence(start: Int, end: Int): CharSequence =
+      new DeadlineCharSequence(text.subSequence(start, end), deadlineNanos)
+    override def toString: String = text.toString
+  }
 
   object function {
 
@@ -485,6 +497,30 @@ object NewStyle extends MdcLoggable{
       }
     }
 
+    // a caller's pattern must be short, so it stays quick to compile and match
+    def compileAccountRoutingAddressRegex(
+      addressRegex: String,
+      callContext: Option[CallContext]
+    ): Future[java.util.regex.Pattern] = {
+      tryons(InvalidAccountRoutingAddressRegex, 400, callContext) {
+        require(addressRegex.length <= 100, "the pattern is longer than 100 characters")
+        java.util.regex.Pattern.compile(addressRegex)
+      }
+    }
+
+    // all matching for one request gets 100 milliseconds, so it cannot hold a thread
+    def filterAccountRoutingsByAddressRegex(
+      accountRoutings: List[BankAccountRouting],
+      pattern: java.util.regex.Pattern,
+      callContext: Option[CallContext]
+    ): Future[List[BankAccountRouting]] = {
+      tryons(InvalidAccountRoutingAddressRegex, 400, callContext) {
+        val deadline = System.nanoTime() + 100L * 1000 * 1000
+        accountRoutings.filter(routing =>
+          pattern.matcher(new DeadlineCharSequence(routing.accountRouting.address, deadline)).find())
+      }
+    }
+
     def getBankAccountByAccountId(accountId : AccountId, callContext: Option[CallContext]) : OBPReturnType[BankAccount] = {
       Connector.connector.vend.checkBankAccountExists(BankId(defaultBankId), accountId : AccountId, callContext: Option[CallContext]) map { i =>
         (unboxFullOrFail(i._1, callContext,s"$BankAccountNotFoundByAccountId Current account_id is $accountId", 404 ), i._2)
@@ -712,7 +748,7 @@ object NewStyle extends MdcLoggable{
      * application (Opey, OBP-MCP) to use: the caller is the grantor, consumer_id is the grantee, and
      * skip_consent_sca_for_consumer_id_pairs keys off that pair. Omitting it therefore means "for
      * myself", which is also what the consent-request flow has always done with the Consumer that
-     * lodged the request.
+     * created the request.
      *
      * ==Why the "Any application" consent is gone==
      *
@@ -2420,6 +2456,11 @@ object NewStyle extends MdcLoggable{
         APIUtil.getPropsAsBoolValue("allow_sandbox_account_creation", false) ||
           callContext.flatMap(_.user.toOption).exists(user =>
             APIUtil.hasEntitlement(bankId.value, user.userId, ApiRole.canCreateAccountWithAccountNumber))
+      // Routings others pay to, such as an IBAN, are given only by the bank's staff.
+      def mayGiveRoutings: Boolean =
+        mayGiveNumber || callContext.flatMap(_.user.toOption).exists(user =>
+          APIUtil.hasEntitlement(bankId.value, user.userId, ApiRole.canCreateAccount) ||
+            APIUtil.hasEntitlement(bankId.value, user.userId, ApiRole.canCreateSettlementAccountAtOneBank))
       def numberIsTaken(number: String): Future[Boolean] =
         Connector.connector.vend.getBankAccountByRouting(Some(bankId), RoutingRules.AccountNumberScheme, number, callContext)
           .map(_._1 match {
@@ -2442,6 +2483,7 @@ object NewStyle extends MdcLoggable{
           otherRoutings.forall(_.address.nonEmpty)
         }
         _ <- Helper.booleanToFuture(AccountNumberAssignedByBank, 400, callContext) { suppliedNumber.isEmpty || mayGiveNumber }
+        _ <- Helper.booleanToFuture(AccountRoutingGivenByBank, 403, callContext) { otherRoutings.isEmpty || mayGiveRoutings }
         bankCode <- nubanBankCode
         _ <- Helper.booleanToFuture(s"$NubanBankCodeNotUsable ${bankCode.left.getOrElse("")}", 400, callContext) { bankCode.isRight }
         _ <- Helper.booleanToFuture(NubanCheckDigitInvalid, 400, callContext) {
@@ -2498,11 +2540,12 @@ object NewStyle extends MdcLoggable{
       }
     
     def findCustomers(customerIds: List[String], callContext: Option[CallContext]): OBPReturnType[List[Customer]] = {
+      // look each id up as a customer; ids with no customer are left out
       val customerList = customerIds.filterNot(StringUtils.isBlank).distinct
-        .map(Consumers.consumers.vend.getConsumerByConsumerIdFuture)
+        .map(Connector.connector.vend.getCustomerByCustomerId(_, callContext).map(_.map(_._1)))
       Future.foldLeft(customerList)(List.empty[Customer]) { (prev, next) =>
          next match {
-           case Full(customer:Customer) => customer :: prev
+           case Full(customer) => customer :: prev
            case _ => prev
         }
       } map {
@@ -3767,7 +3810,9 @@ object NewStyle extends MdcLoggable{
         entity <- DynamicEntityProvider.connectorMethodProvider.vend.getById(bankId, dynamicEntityId)
         deleteEntityResult <- DynamicEntityProvider.connectorMethodProvider.vend.delete(entity)
         deleteEntitleMentResult <- if (deleteEntityResult) {
-          Entitlement.entitlement.vend.deleteDynamicEntityEntitlement(entity.entityName, entity.bankId)
+          // Consumers' Scopes go too, so they do not carry over to a new entity of this name
+          code.scope.Scope.scope.vend.deleteDynamicEntityScopes(entity.entityName, entity.bankId)
+            .flatMap(_ => Entitlement.entitlement.vend.deleteDynamicEntityEntitlement(entity.entityName, entity.bankId))
         } else {
           Box !! false
         }
@@ -4134,8 +4179,11 @@ object NewStyle extends MdcLoggable{
           (entity, _) <- dynamicEndpoint
           deleteEndpointResult: Box[Boolean] = {
             val roles = DynamicEndpointHelper.getRoles(bankId, dynamicEndpointId).map(_.toString())
-            roles.foreach(ApiRole.removeDynamicApiRole(_))
-            val rolesDeleteResult: Box[Boolean] = Entitlement.entitlement.vend.deleteEntitlements(roles)
+            // keep a Role another Dynamic Endpoint still uses
+            val stillUsed = DynamicEndpointHelper.roleNamesOfOtherDynamicEndpoints(dynamicEndpointId)
+            roles.filterNot(stillUsed.contains).foreach(ApiRole.removeDynamicApiRole(_))
+            val rolesDeleteResult: Box[Boolean] =
+              Entitlement.entitlement.vend.deleteEntitlements(roles, entity.bankId.getOrElse(""))
               Box !! (rolesDeleteResult == Full(true))
             } 
           deleteSuccess = if(deleteEndpointResult.isDefined && deleteEndpointResult.head) {
