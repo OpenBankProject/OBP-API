@@ -4136,12 +4136,21 @@ object Http4s510 {
       http4sPartialFunction = Some(createBankAccountBalance)
     )
 
+    // Loads a balance only if it belongs to the account in the path, else 404 as if it did not exist
+    private def getBalanceOfAccount(bankId: BankId, accountId: AccountId, balanceId: BalanceId, cc: code.api.util.CallContext): Future[com.openbankproject.commons.model.BankAccountBalanceTrait] =
+      for {
+        (balance, _) <- code.api.util.newstyle.BankAccountBalanceNewStyle.getBankAccountBalanceById(balanceId, Some(cc))
+        _ <- Helper.booleanToFuture(s"$BankAccountBalanceNotFoundById Current BALANCE_ID(${balanceId.value})", 404, Some(cc)) {
+          balance.bankId == bankId && balance.accountId == accountId
+        }
+      } yield balance
+
     val getBankAccountBalanceById: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "banks" / _ / "accounts" / _ / "balances" / balanceIdStr =>
-        EndpointHelpers.executeFuture(req) {
-          implicit val cc: code.api.util.CallContext = req.callContext
+        // The caller needs a view on this account that can see balances, else any logged-in user reads any balance
+        EndpointHelpers.withAccountPermission(req, CAN_SEE_BANK_ACCOUNT_BALANCE) { (_, account, _, cc) =>
           for {
-            (balance, _) <- code.api.util.newstyle.BankAccountBalanceNewStyle.getBankAccountBalanceById(BalanceId(balanceIdStr), Some(cc))
+            balance <- getBalanceOfAccount(account.bankId, account.accountId, BalanceId(balanceIdStr), cc)
           } yield JSONFactory510.createBankAccountBalanceJson(balance)
         }
     }
@@ -4158,7 +4167,8 @@ object Http4s510 {
       |""",
       EmptyBody,
       bankAccountBalanceResponseJsonV510,
-      List($AuthenticatedUserIsRequired, UserHasMissingRoles, UnknownError),
+      // ViewDoesNotPermitAccess comes from the balance view check; the not-found message also covers another account's balance
+      List($AuthenticatedUserIsRequired, $BankNotFound, $BankAccountNotFound, ViewDoesNotPermitAccess, BankAccountBalanceNotFoundById, UserHasMissingRoles, UnknownError),
       List(apiTagAccount, apiTagBalance),
       None,
       http4sPartialFunction = Some(getBankAccountBalanceById)
@@ -4176,8 +4186,9 @@ object Http4s510 {
             balanceAmount <- NewStyle.function.tryons(s"$InvalidNumber Current balance_amount is  ${postedData.balance_amount}", 400, Some(cc)) {
               BigDecimal(postedData.balance_amount)
             }
-            (_, _) <- code.api.util.newstyle.BankAccountBalanceNewStyle.getBankAccountBalanceById(balanceId, Some(cc))
-            (updated, _) <- code.api.util.newstyle.BankAccountBalanceNewStyle.createOrUpdateBankAccountBalance(
+            // A balance of another account is not updated through this account's path
+            _ <- getBalanceOfAccount(bankId, accountId, balanceId, cc)
+            (updated, _) <-code.api.util.newstyle.BankAccountBalanceNewStyle.createOrUpdateBankAccountBalance(
               bankId, accountId, Some(balanceId), postedData.balance_type, balanceAmount, Some(cc))
           } yield JSONFactory510.createBankAccountBalanceJson(updated)
         }
@@ -4195,18 +4206,19 @@ object Http4s510 {
       |""",
       bankAccountBalanceRequestJsonV510,
       bankAccountBalanceResponseJsonV510,
-      List($AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidJsonFormat, UnknownError),
+      List($AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidJsonFormat, BankAccountBalanceNotFoundById, UnknownError),
       List(apiTagAccount, apiTagBalance),
       Some(List(canUpdateBankAccountBalance)),
       http4sPartialFunction = Some(updateBankAccountBalance)
     )
 
     val deleteBankAccountBalance: Http4sRoute = Http4sRoute {
-      case req @ DELETE -> `prefixPath` / "banks" / _ / "accounts" / _ / "balances" / balanceIdStr =>
+      case req @ DELETE -> `prefixPath` / "banks" / bankIdStr / "accounts" / accountIdStr / "balances" / balanceIdStr =>
         EndpointHelpers.withUserDelete(req) { (_, cc) =>
           val balanceId = BalanceId(balanceIdStr)
           for {
-            (_, _) <- code.api.util.newstyle.BankAccountBalanceNewStyle.getBankAccountBalanceById(balanceId, Some(cc))
+            // A balance of another account is not deleted through this account's path
+            _ <- getBalanceOfAccount(BankId(bankIdStr), AccountId(accountIdStr), balanceId, cc)
             (deleted, _) <- code.api.util.newstyle.BankAccountBalanceNewStyle.deleteBankAccountBalance(balanceId, Some(cc))
           } yield deleted
         }
@@ -4224,7 +4236,7 @@ object Http4s510 {
       |""",
       EmptyBody,
       EmptyBody,
-      List($AuthenticatedUserIsRequired, UserHasMissingRoles, UnknownError),
+      List($AuthenticatedUserIsRequired, UserHasMissingRoles, BankAccountBalanceNotFoundById, UnknownError),
       List(apiTagAccount, apiTagBalance),
       Some(List(canDeleteBankAccountBalance)),
       http4sPartialFunction = Some(deleteBankAccountBalance)

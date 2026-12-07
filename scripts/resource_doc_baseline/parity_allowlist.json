@@ -3248,6 +3248,30 @@
       "http4s_digest": "86ee61f08d3ede6d24a1669ff6c471433ddb26e776c829c2dd69517d326f0933"
     },
     {
+      "version": "v5_1_0",
+      "endpoint": "getBankAccountBalanceById",
+      "field": "errorResponseBodies",
+      "reason": "Added the view check (BankNotFound, BankAccountNotFound, ViewDoesNotPermitAccess) so only a caller with a view that can see balances reads one, and BankAccountBalanceNotFoundById for a balance of another account.",
+      "lift_digest": "cb07b8a8074c71a21a64f9030e412d57858383e4f503c2444c6c7000be5f4030",
+      "http4s_digest": "31364c77717c743a66eb00d3c3e3ccc8668387e791715150eb063abbf8346bbb"
+    },
+    {
+      "version": "v5_1_0",
+      "endpoint": "updateBankAccountBalance",
+      "field": "errorResponseBodies",
+      "reason": "Added BankAccountBalanceNotFoundById: a balance of another account is answered 404, so it cannot be updated through this account's path.",
+      "lift_digest": "160f3a99ccf321a6af0129ef59ea81b833b7ff8f636a6557c8fa22a69ef726fd",
+      "http4s_digest": "e6e6d0da196b1cedc6343198dcf712579acac3474cb9b6a6ca6703551d12df52"
+    },
+    {
+      "version": "v5_1_0",
+      "endpoint": "deleteBankAccountBalance",
+      "field": "errorResponseBodies",
+      "reason": "Added BankAccountBalanceNotFoundById: a balance of another account is answered 404, so it cannot be deleted through this account's path.",
+      "lift_digest": "cb07b8a8074c71a21a64f9030e412d57858383e4f503c2444c6c7000be5f4030",
+      "http4s_digest": "07ce0c39eb104f8f07e83162cc75cef178e48f68c24f6d68f03358b939d4017e"
+    },
+    {
       "version": "v4_0_0",
       "endpoint": "callsLimit",
       "field": "description",
