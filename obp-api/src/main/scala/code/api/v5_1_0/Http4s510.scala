@@ -4290,15 +4290,19 @@ object Http4s510 {
     // ─── Consents family (12) ─────────────────────────────────────────────
 
     val updateConsentStatusByConsent: Http4sRoute = Http4sRoute {
-      case req @ PUT -> `prefixPath` / "management" / "banks" / _ / "consents" / consentId =>
+      case req @ PUT -> `prefixPath` / "management" / "banks" / bankIdStr / "consents" / consentId =>
         EndpointHelpers.executeFuture(req) {
           implicit val cc: code.api.util.CallContext = req.callContext
           for {
             consentJson <- NewStyle.function.tryons(s"$InvalidJsonFormat The Json body should be the $PutConsentStatusJsonV400 ", 400, Some(cc)) {
               com.openbankproject.commons.util.JsonAliases.parse(cc.httpBody.getOrElse("")).extract[PutConsentStatusJsonV400]
             }
-            _ <- Future(Consents.consentProvider.vend.getConsentByConsentId(consentId))
+            existingConsent <- Future(Consents.consentProvider.vend.getConsentByConsentId(consentId))
               .map(unboxFullOrFail(_, Some(cc), s"$ConsentNotFound ($consentId)", 404))
+            // only a consent with a view or a role at the bank in the path
+            _ <- Helper.booleanToFuture(s"$ConsentNotFound ($consentId)", 404, Some(cc)) {
+              Consent.filterStrictlyByBank(List(existingConsent), bankIdStr).nonEmpty
+            }
             status = ConsentStatus.withName(consentJson.status)
             consent <- Future(Consents.consentProvider.vend.updateConsentStatus(consentId, status))
               .map(i => connectorEmptyResponse(i, Some(cc)))
@@ -4334,12 +4338,15 @@ object Http4s510 {
     )
 
     val updateConsentAccountAccessByConsentId: Http4sRoute = Http4sRoute {
-      case req @ PUT -> `prefixPath` / "management" / "banks" / _ / "consents" / consentId / "account-access" =>
+      case req @ PUT -> `prefixPath` / "management" / "banks" / bankIdStr / "consents" / consentId / "account-access" =>
         EndpointHelpers.executeFuture(req) {
           implicit val cc: code.api.util.CallContext = req.callContext
           for {
             consent <- Future(Consents.consentProvider.vend.getConsentByConsentId(consentId))
               .map(unboxFullOrFail(_, Some(cc), s"$ConsentNotFound ($consentId)", 404))
+            _ <- Helper.booleanToFuture(s"$ConsentNotFound ($consentId)", 404, Some(cc)) {
+              Consent.filterStrictlyByBank(List(consent), bankIdStr).nonEmpty
+            }
             consentJson <- NewStyle.function.tryons(s"$InvalidJsonFormat The Json body should be the $PutConsentPayloadJsonV510 ", 400, Some(cc)) {
               com.openbankproject.commons.util.JsonAliases.parse(cc.httpBody.getOrElse("")).extract[PutConsentPayloadJsonV510]
             }
@@ -4348,6 +4355,12 @@ object Http4s510 {
             }
             consentJWT <- Consent.updateAccountAccessOfBerlinGroupConsentJWT(consentJson.access, consent, Some(cc))
               .map(i => connectorEmptyResponse(i, Some(cc)))
+            // every account named in the body must be at the bank in the path
+            _ <- Helper.booleanToFuture(BankAccountNotFoundByIban, 404, Some(cc)) {
+              JwtUtil.getSignedPayloadAsJson(consentJWT)
+                .map(com.openbankproject.commons.util.JsonAliases.parse(_).extract[ConsentJWT])
+                .exists(_.views.forall(_.bank_id == bankIdStr))
+            }
             updatedConsent <- Future(Consents.consentProvider.vend.setJsonWebToken(consent.consentId, consentJWT))
               .map(i => connectorEmptyResponse(i, Some(cc)))
           } yield ConsentJsonV310(updatedConsent.consentId, updatedConsent.jsonWebToken, updatedConsent.status)
@@ -4383,7 +4396,7 @@ object Http4s510 {
         jwt = "eyJhbGciOiJIUzI1NiJ9.eyJlbnRpdGxlbWVudHMiOltdLCJjcmVhdGVkQnlVc2VySWQiOiJhYjY1MzlhOS1iMTA1LTQ0ODktYTg4My0wYWQ4ZDZjNjE2NTciLCJzdWIiOiIyMWUxYzhjYy1mOTE4LTRlYWMtYjhlMy01ZTVlZWM2YjNiNGIiLCJhdWQiOiJlanpuazUwNWQxMzJyeW9tbmhieDFxbXRvaHVyYnNiYjBraWphanNrIiwibmJmIjoxNTUzNTU0ODk5LCJpc3MiOiJodHRwczpcL1wvd3d3Lm9wZW5iYW5rcHJvamVjdC5jb20iLCJleHAiOjE1NTM1NTg0OTksImlhdCI6MTU1MzU1NDg5OSwianRpIjoiMDlmODhkNWYtZWNlNi00Mzk4LThlOTktNjYxMWZhMWNkYmQ1Iiwidmlld3MiOlt7ImFjY291bnRfaWQiOiJtYXJrb19wcml2aXRlXzAxIiwiYmFua19pZCI6ImdoLjI5LnVrLngiLCJ2aWV3X2lkIjoib3duZXIifSx7ImFjY291bnRfaWQiOiJtYXJrb19wcml2aXRlXzAyIiwiYmFua19pZCI6ImdoLjI5LnVrLngiLCJ2aWV3X2lkIjoib3duZXIifV19.8cc7cBEf2NyQvJoukBCmDLT7LXYcuzTcSYLqSpbxLp4",
         status = "AUTHORISED"
       ),
-      List($AuthenticatedUserIsRequired, $BankNotFound, InvalidJsonFormat, ConsentNotFound, InvalidConnectorResponse, UnknownError),
+      List($AuthenticatedUserIsRequired, $BankNotFound, InvalidJsonFormat, ConsentNotFound, InvalidConnectorResponse, BankAccountNotFoundByIban, UnknownError),
       apiTagConsent :: apiTagPSD2AIS :: Nil,
       Some(List(canUpdateConsentAccountAccessAtOneBank, canUpdateConsentAccountAccessAtAnyBank)),
       http4sPartialFunction = Some(updateConsentAccountAccessByConsentId)

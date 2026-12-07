@@ -3240,6 +3240,14 @@
       "http4s_digest": "899ebe104a69ad8d1db0ada8d26e0b37714bf5ca02ac072d72353550be11aede"
     },
     {
+      "version": "v5_1_0",
+      "endpoint": "updateConsentAccountAccessByConsentId",
+      "field": "errorResponseBodies",
+      "reason": "Added BankAccountNotFoundByIban: the endpoint now refuses an IBAN whose account is not at the bank in the path.",
+      "lift_digest": "e5cc4bf83c606a41067fc32f573affcdbda7228fa59fb3fb4c35d9eec765332d",
+      "http4s_digest": "86ee61f08d3ede6d24a1669ff6c471433ddb26e776c829c2dd69517d326f0933"
+    },
+    {
       "version": "v4_0_0",
       "endpoint": "callsLimit",
       "field": "description",
