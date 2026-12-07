@@ -39,6 +39,8 @@ import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.util.ApiVersion
 import org.scalatest.Tag
 import code.api.v2_2_0.Http4s220
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 class ExchangeRateTest extends V220ServerSetup with DefaultUsers {
 

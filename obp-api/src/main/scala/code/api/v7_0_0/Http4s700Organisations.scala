@@ -51,6 +51,7 @@ import org.json4s.Formats
 
 import scala.collection.mutable.ArrayBuffer
 import scala.concurrent.Future
+import org.json4s.jvalue2monadic
 
 /**
  * The v7.0.0 Organisation endpoints, and the endpoints with which the owners of a Consumer read it.
@@ -89,8 +90,8 @@ object Http4s700Organisations {
   private def validName(name: String): Boolean = name.trim.nonEmpty && name.trim.length <= 255
 
   /** SYS, or the id of a bank that exists. */
-  private def organisationBankId(given: Option[String], cc: CallContext): Future[String] = {
-    val bankId = given.map(_.trim).filter(_.nonEmpty).getOrElse(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID)
+  private def organisationBankId(requested: Option[String], cc: CallContext): Future[String] = {
+    val bankId = requested.map(_.trim).filter(_.nonEmpty).getOrElse(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID)
     Helper.booleanToFuture(InvalidOrganisationBankId, 400, Some(cc))(APIUtil.isBankIdWhereRolesCanBeHeld(bankId, Some(cc)))
       .map(_ => bankId)
   }

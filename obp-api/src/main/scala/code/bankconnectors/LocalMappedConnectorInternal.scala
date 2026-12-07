@@ -882,7 +882,7 @@ object LocalMappedConnectorInternal extends MdcLoggable {
         .CPOtherBankRoutingAddress(toAccount.bankRoutingAddress)
         .chargePolicy(chargePolicy)
         .status(com.openbankproject.commons.model.enums.TransactionRequestStatus.COMPLETED.toString)
-        .saveMe) ?~! s"$CreateTransactionsException, exception happened when create new mappedTransaction"
+        .saveMe()) ?~! s"$CreateTransactionsException, exception happened when create new mappedTransaction"
     } yield {
       mappedTransaction.theTransactionId
     }

@@ -94,7 +94,7 @@ object MappedSystemAccountNotificationWebhookProvider extends SystemAccountNotif
 }
 
 class SystemAccountNotificationWebhook extends SystemAccountNotificationWebhookTrait with LongKeyedMapper[SystemAccountNotificationWebhook] with IdPK with CreatedUpdated {
-  def getSingleton = SystemAccountNotificationWebhook
+  def getSingleton: SystemAccountNotificationWebhook.type = SystemAccountNotificationWebhook
 
   object WebhookId extends MappedUUID(this)
   object TriggerName extends MappedString(this, 64)

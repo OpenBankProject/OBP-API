@@ -41,6 +41,7 @@ import org.scalatest.Tag
 
 import scala.concurrent.Await
 import scala.concurrent.duration._
+import org.json4s.jvalue2extractable
 
 class TransactionsForBankAccountTest extends V600ServerSetup {
 

@@ -38,6 +38,7 @@ import com.openbankproject.commons.util.{ApiVersion, ScannedApiVersion}
 import org.scalatest.Tag
 
 import scala.jdk.CollectionConverters._
+import org.json4s.jvalue2extractable
 class GetScannedApiVersionsTest extends V400ServerSetup with PropsReset {
 
   /**

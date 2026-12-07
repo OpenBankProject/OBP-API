@@ -33,6 +33,7 @@ import code.scope.Scope
 import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 /**
  * The user lookups an identity provider needs (by provider and username, by user id, and the list) admit an

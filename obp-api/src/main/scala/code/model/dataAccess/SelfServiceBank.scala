@@ -38,7 +38,7 @@ import net.liftweb.util.Helpers.tryo
  * backend system. A bank from a backend is never in this record, and counts as a real bank.
  */
 class SelfServiceBank extends LongKeyedMapper[SelfServiceBank] with IdPK {
-  def getSingleton = SelfServiceBank
+  def getSingleton: SelfServiceBank.type = SelfServiceBank
 
   object BankId extends MappedString(this, 255)
   object CreatedByUserId extends MappedString(this, 255)

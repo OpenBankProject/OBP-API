@@ -55,7 +55,7 @@ object MappedSocialMediasProvider extends SocialMediaHandleProvider {
 class MappedSocialMedia extends SocialMedia
 with LongKeyedMapper[MappedSocialMedia] with IdPK with CreatedUpdated {
 
-  def getSingleton = MappedSocialMedia
+  def getSingleton: MappedSocialMedia.type = MappedSocialMedia
 
   object user extends MappedLongForeignKey(this, ResourceUser)
   object bank extends UUIDString(this)

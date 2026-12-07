@@ -42,6 +42,7 @@ import org.scalatest.Tag
 
 import scala.concurrent.Await
 import scala.concurrent.duration._
+import org.json4s.jvalue2extractable
 
 /**
  * UK Open Banking v3.1 — AIS (Account Information) family.

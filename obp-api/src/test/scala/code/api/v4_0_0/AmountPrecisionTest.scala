@@ -12,6 +12,7 @@ import code.setup.APIResponse
 import com.openbankproject.commons.model.{AccountRoutingJsonV121, AmountOfMoneyJsonV121, ErrorMessage}
 import org.json4s.native.Serialization.write
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 /**
  * This class tests that a request carrying an amount with more decimal places than its currency

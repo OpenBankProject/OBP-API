@@ -40,6 +40,8 @@ import org.json4s.JsonAST.JObject
 import org.scalatest.Tag
 import org.typelevel.ci.CIString
 import com.openbankproject.commons.util.JsonAliases.parse
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 /**
  * The endpoints that need nothing but a caller actually answer.

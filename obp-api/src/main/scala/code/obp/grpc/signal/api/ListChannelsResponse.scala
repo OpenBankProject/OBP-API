@@ -92,7 +92,7 @@ final case class ListChannelsResponse(
       }
     }
     def toProtoString: _root_.scala.Predef.String = _root_.scalapb.TextFormat.printToUnicodeString(this)
-    def companion = code.obp.grpc.signal.api.ListChannelsResponse
+    def companion: code.obp.grpc.signal.api.ListChannelsResponse.type = code.obp.grpc.signal.api.ListChannelsResponse
 }
 
 object ListChannelsResponse extends scalapb.GeneratedMessageCompanion[code.obp.grpc.signal.api.ListChannelsResponse] {

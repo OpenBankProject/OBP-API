@@ -41,6 +41,8 @@ import com.openbankproject.commons.util.JsonAliases.parse
 import net.liftweb.mapper.By
 import org.json4s.JsonAST.{JBool, JString}
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 // A sending bank's routing policy, and Open Corridor payments that OBP-API sends through a hub within it.
 class RoutingPolicyTest extends V600ServerSetup {

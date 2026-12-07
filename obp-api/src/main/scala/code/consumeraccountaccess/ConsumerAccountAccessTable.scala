@@ -74,7 +74,7 @@ object ConsumerAccountAccessDbProvider extends ConsumerAccountAccessProvider {
 }
 
 class ConsumerAccountAccess extends ConsumerAccountAccessTrait with LongKeyedMapper[ConsumerAccountAccess] with IdPK {
-  def getSingleton = ConsumerAccountAccess
+  def getSingleton: ConsumerAccountAccess.type = ConsumerAccountAccess
 
   object ConsumerAccountAccessId extends MappedString(this, 36) {
     override def dbColumnName = "consumer_account_access_id"

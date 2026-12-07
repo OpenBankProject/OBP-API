@@ -37,6 +37,7 @@ import code.entitlement.Entitlement
 import com.github.dwickern.macros.NameOf.nameOf
 import net.liftweb.common.Box
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 class MySpaceTest extends V400ServerSetup {
   /**

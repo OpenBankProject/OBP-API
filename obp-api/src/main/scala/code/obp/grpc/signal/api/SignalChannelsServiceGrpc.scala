@@ -84,7 +84,7 @@ object SignalChannelsServiceGrpc {
       .build()
 
   trait SignalChannelsService extends _root_.scalapb.grpc.AbstractService {
-    override def serviceCompanion = SignalChannelsService
+    override def serviceCompanion: code.obp.grpc.signal.api.SignalChannelsServiceGrpc.SignalChannelsService.type = SignalChannelsService
 
     /** 1:1 with POST /signal-channels/CHANNEL_NAME/messages */
     def publish(request: PublishRequest): scala.concurrent.Future[PublishResponse]

@@ -41,6 +41,8 @@ import org.json4s.JsonAST._
 import org.json4s.JsonDSL._
 import org.json4s.native.JsonMethods.{compact, render}
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 /**
  * This suite drives a Dynamic Endpoint whose host is `dynamic_entity` end to end: a swagger whose

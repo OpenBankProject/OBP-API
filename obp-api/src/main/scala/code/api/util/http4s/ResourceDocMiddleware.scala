@@ -166,7 +166,7 @@ object ResourceDocMiddleware extends MdcLoggable {
     // A ResourceDoc is a case class holding JSON bodies: look it up by identity, not by equality.
     val routeOfDoc = new java.util.IdentityHashMap[ResourceDoc, HttpRoutes[IO]]()
     resourceDocs.foreach(doc => routeOfDoc.put(doc, wrap(doc.http4sPartialFunction.get.routes)))
-    Kleisli[HttpF, Request[IO], Response[IO]] { req: Request[IO] =>
+    Kleisli[HttpF, Request[IO], Response[IO]] { (req: Request[IO]) =>
       val selected: Option[(ResourceDoc, HttpRoutes[IO])] =
         ResourceDocMatcher.selectByRoute(req, routeIndex).map(doc => doc -> routeOfDoc.get(doc))
       if (selected.isEmpty) OptionT.none[IO, Response[IO]]

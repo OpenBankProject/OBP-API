@@ -68,7 +68,7 @@ object MapperTransactionImages extends TransactionImages {
         .user(userId.value)
         .imageDescription(description)
         .url(imageURL.toString)
-        .date(datePosted).saveMe
+        .date(datePosted).saveMe()
     }
   }
 
@@ -91,7 +91,7 @@ object MapperTransactionImages extends TransactionImages {
 }
 
 class MappedTransactionImage extends TransactionImage with LongKeyedMapper[MappedTransactionImage] with IdPK with CreatedUpdated {
-  def getSingleton = MappedTransactionImage
+  def getSingleton: MappedTransactionImage.type = MappedTransactionImage
 
   object bank extends UUIDString(this)
   object account extends AccountIdString(this)

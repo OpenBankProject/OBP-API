@@ -35,6 +35,7 @@ import code.api.v3_1_0.Http4s310.Implementations3_1_0
 import code.entitlement.Entitlement
 import com.github.dwickern.macros.NameOf.nameOf
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 class ConsumerTest extends V310ServerSetup {
 

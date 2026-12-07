@@ -100,7 +100,7 @@ object MappedTenantProvider extends TenantProvider {
 
 class Tenant extends TenantTrait with LongKeyedMapper[Tenant] with IdPK {
 
-  def getSingleton = Tenant
+  def getSingleton: Tenant.type = Tenant
 
   object TenantId extends MappedString(this, 64)
   object Name extends MappedString(this, 255)
