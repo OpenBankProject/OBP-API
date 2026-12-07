@@ -35,6 +35,7 @@ import code.api.util.ErrorMessages.X509PublicKeyCannotVerify
 import java.nio.charset.StandardCharsets
 import java.security.{KeyPairGenerator, Signature}
 import java.util.Base64
+import org.json4s.jvalue2extractable
 
 /**
  * A Signature header whose value cannot be an RSA signature of the certificate's key (wrong length,

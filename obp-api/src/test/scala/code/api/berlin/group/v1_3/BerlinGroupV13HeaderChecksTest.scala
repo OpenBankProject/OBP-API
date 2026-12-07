@@ -39,6 +39,7 @@ import java.time.format.DateTimeFormatter
 import java.util.{Date, Locale, UUID}
 import scala.concurrent.Await
 import scala.concurrent.duration._
+import org.json4s.jvalue2extractable
 
 /**
  * The header checks of BerlinGroupCheck must hold for every way a request can reach an endpoint.

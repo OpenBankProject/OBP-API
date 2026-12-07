@@ -33,6 +33,7 @@ import code.consent.{ConsentStatus, Consents}
 import org.scalatest.Tag
 
 import java.time.LocalDate
+import org.json4s.jvalue2extractable
 
 /**
  * What a Berlin Group consent may and may not do once it has left the `received` state.
