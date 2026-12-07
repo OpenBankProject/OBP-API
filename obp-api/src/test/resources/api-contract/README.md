@@ -35,12 +35,27 @@ The snapshots assume the test props that CI writes in the "Setup props" step of
 swagger and openapi files, and `allow_cascade_delete=true` adds the cascade delete endpoints. Before you write
 new snapshots, make your local `test.default.props` the same as the one CI writes, or the test will fail in CI.
 
+## Real responses
+
+`VERSION/responses/` holds the responses of the most used endpoints: banks, accounts, balances, transactions,
+the current user and consents. `ApiResponseSnapshotTest`, in the same package, makes one bank with one
+account, two transactions and one consent, asks for each endpoint as `resourceUser1`, and compares each
+response with its file, byte for byte. It makes its own data because the default test data is random.
+
+Values that the server makes on each run, such as the user id, the consumer key and the consent id, JWT and
+dates, are replaced with placeholders like `<USER_ID>` before the comparison. Each is replaced only where its
+exact value appears. The list of these values, with the reason for each, is in `maskGeneratedValues` in that
+test. Nothing is sorted here either.
+
+To write new response snapshots, run the command below with `ApiResponseSnapshotTest` as the suite.
+
 ## Layout of the files
 
-The server sends each body as one line of compact JSON. To keep a git diff readable, the snapshot puts a line
-break after `{`, `[` and `,`, and before `}` and `]`, and indents each line. The test removes those line breaks
-and the spaces after them to get back the exact body. Do not edit these files by hand: an editor that changes
-the white space inside a line would change the body.
+The resource docs endpoint sends each body as one line of compact JSON. To keep a git diff readable, the
+snapshot puts a line break after `{`, `[` and `,`, and before `}` and `]`, and indents each line. The test
+removes those line breaks and the spaces after them to get back the exact body. Do not edit these files by
+hand: an editor that changes the white space inside a line would change the body. A response that the server
+already sends over many lines, as most endpoints do, is stored as it is.
 
 ## Which versions are checked
 
