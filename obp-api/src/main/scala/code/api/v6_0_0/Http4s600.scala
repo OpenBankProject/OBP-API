@@ -2149,8 +2149,12 @@ object Http4s600 {
             }
             consumerBox <- Future(code.consumer.Consumers.consumers.vend.getConsumerByConsumerKey(postedData.client_id))
           } yield {
+            // compare the secrets in constant time, so timing reveals nothing
+            def secretMatches(stored: String): Boolean = java.security.MessageDigest.isEqual(
+              Option(stored).getOrElse("").getBytes("UTF-8"),
+              Option(postedData.client_secret).getOrElse("").getBytes("UTF-8"))
             consumerBox match {
-              case Full(consumer) if consumer.isActive.get && consumer.secret.get == postedData.client_secret =>
+              case Full(consumer) if consumer.isActive.get && secretMatches(consumer.secret.get) =>
                 val redirectUris = Some(code.api.util.RedirectUrlValidation.validEntries(consumer.redirectURL.get)).filter(_.nonEmpty)
                 VerifyOidcClientResponseJsonV600(
                   valid = true,
@@ -2158,7 +2162,10 @@ object Http4s600 {
                   consumer_id = Some(consumer.consumerId.get),
                   redirect_uris = redirectUris,
                   grant_types = Some(code.consumer.ConsumerGrantTypes.oauth2GrantTypes(consumer)))
-              case _ => VerifyOidcClientResponseJsonV600(valid = false)
+              case _ =>
+                // record failed checks so that repeated guessing can be noticed
+                logger.warn(s"verifyOidcClient says: verification failed for client_id '${postedData.client_id}'")
+                VerifyOidcClientResponseJsonV600(valid = false)
             }
           }
         }
