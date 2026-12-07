@@ -32,6 +32,7 @@ import code.api.berlin.group.v1_3.JSONFactory_BERLIN_GROUP_1_3.ErrorMessagesBG
 import code.api.util.APIUtil.HTTPParam
 import code.api.util.BerlinGroupSigning
 import code.api.util.ErrorMessages.X509PublicKeyCannotVerify
+import org.json4s.{jvalue2extractable, jvalue2monadic}
 
 import java.nio.charset.StandardCharsets
 import java.security.{KeyPairGenerator, MessageDigest, Signature}
