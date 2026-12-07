@@ -3286,11 +3286,13 @@ object Http4s600 {
 
     // PUT /obp/v6.0.0/banks/BANK_ID/chat-rooms/CHAT_ROOM_ID/archive-status
     lazy val archiveBankChatRoom: Http4sRoute = Http4sRoute {
-      case req @ PUT -> `prefixPath` / "banks" / _ / "chat-rooms" / chatRoomId / "archive-status" =>
+      case req @ PUT -> `prefixPath` / "banks" / bankIdStr / "chat-rooms" / chatRoomId / "archive-status" =>
         EndpointHelpers.withUserAndBank(req) { (_, _, cc) =>
           for {
             roomBox <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend.getChatRoom(chatRoomId))
-            _ <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
+            room <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
+            // only archive a room of the bank in the path
+            _ <- Helper.booleanToFuture(ChatRoomNotFound, 404, cc = Some(cc)) { room.bankId == bankIdStr }
             archivedBox <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend.archiveChatRoom(chatRoomId))
             archived <- Future(unboxFullOrFail(archivedBox, Some(cc),
               s"$UnknownError Cannot archive chat room", 400))
