@@ -96,6 +96,12 @@ case class OutBoundOpenCorridorCreditNotification(
   promise_commitment: Option[String],
   promise_salt: Option[String],
   promise_preimage: Option[String],
+  /// The bank that wrote the promise: the sending bank of this leg.
+  promise_signer_bank_id: String,
+  /// That bank's published wallet address: the CARDANO routing on its incoming settlement account.
+  /// The receiving node checks that the promise on the chain was signed by this wallet before it credits anyone.
+  /// OBP-API refuses a promise report from a bank with no published wallet (OBP-40078), so this is never empty.
+  promise_signer_address: String,
   /// Set when the receiving bank is a hub: the bank on another OBP instance
   /// it is to carry the payment on to, and what the beneficiary receives.
   /// Absent when the receiving bank is the beneficiary's own bank.

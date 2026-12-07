@@ -142,7 +142,7 @@ object MappedChatMessageProvider extends ChatMessageProvider {
 
 class ChatMessage extends ChatMessageTrait with LongKeyedMapper[ChatMessage] with IdPK with CreatedUpdated {
 
-  def getSingleton = ChatMessage
+  def getSingleton: ChatMessage.type = ChatMessage
 
   object ChatMessageId extends MappedUUID(this)
   object ChatRoomId extends MappedString(this, 36)

@@ -332,7 +332,7 @@ object MappedDynamicDataProvider extends DynamicDataProvider with CustomJsonForm
  */
 class DynamicData extends DynamicDataT with LongKeyedMapper[DynamicData] with IdPK with CreatedUpdated {
 
-  override def getSingleton = DynamicData
+  override def getSingleton: code.DynamicData.DynamicData.type = DynamicData
 
   /**
    * The identifier of a single Dynamic Entity record. This column used to be a `MappedUUID`, which is

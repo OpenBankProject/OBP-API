@@ -58,7 +58,7 @@ object MappedTransactionIdMappingProvider extends TransactionIdMappingProvider w
           TransactionIdMapping
             .create
             .TransactionPlainTextReference(transactionPlainTextReference)
-            .saveMe
+            .saveMe()
         } match {
           case Full(m) =>
             logger.debug(s"getOrCreateTransactionId--> create mappedTransactionIdMapping : $m")

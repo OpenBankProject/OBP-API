@@ -111,7 +111,7 @@ object MappedDynamicChangeRequestProvider extends DynamicChangeRequestProvider {
 
 class DynamicChangeRequest extends DynamicChangeRequestTrait with LongKeyedMapper[DynamicChangeRequest] with IdPK with CreatedUpdated {
 
-  def getSingleton = DynamicChangeRequest
+  def getSingleton: DynamicChangeRequest.type = DynamicChangeRequest
 
   object DynamicChangeRequestId extends MappedUUID(this)
   object TargetType extends MappedString(this, 64)

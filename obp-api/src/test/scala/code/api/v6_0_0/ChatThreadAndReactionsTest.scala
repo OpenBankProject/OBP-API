@@ -33,6 +33,7 @@ import code.chat.{ChatMessageTrait, ChatRoomTrait, ParticipantTrait}
 import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 /**
  * Thread replies and reactions of a message can only be read through the room the message belongs to.

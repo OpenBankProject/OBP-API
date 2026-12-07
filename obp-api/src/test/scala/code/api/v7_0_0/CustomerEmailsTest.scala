@@ -43,6 +43,7 @@ import com.openbankproject.commons.util.ApiVersion
 import net.liftweb.mapper.By
 import org.json4s.native.Serialization.write
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 /**
  * This suite checks Send Email to Customer: who may queue an email to a Customer, that only the space's own

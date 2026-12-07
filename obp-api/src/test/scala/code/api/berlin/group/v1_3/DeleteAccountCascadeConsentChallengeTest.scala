@@ -36,6 +36,7 @@ import code.transactionChallenge.MappedExpectedChallengeAnswer
 import com.openbankproject.commons.model.enums.AccountRoutingScheme
 import net.liftweb.mapper.By
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 /**
  * A Berlin Group consent names its accounts when it is created, so once its PSU starts the

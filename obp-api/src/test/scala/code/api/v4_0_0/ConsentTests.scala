@@ -40,6 +40,8 @@ import com.openbankproject.commons.util.ApiVersion
 import org.json4s.JNothing
 import org.json4s.native.Serialization.write
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 class ConsentTests extends V400ServerSetup with DefaultUsers {
 

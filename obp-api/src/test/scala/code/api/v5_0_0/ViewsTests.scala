@@ -37,6 +37,7 @@ import com.openbankproject.commons.util.ApiVersion
 import org.scalatest.Tag
 
 import scala.util.Random.nextInt
+import org.json4s.jvalue2extractable
 
 class ViewsTests extends V500ServerSetup {
 

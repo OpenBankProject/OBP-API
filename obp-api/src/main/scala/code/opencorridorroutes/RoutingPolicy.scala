@@ -43,7 +43,7 @@ import java.util.Date
  * through hubs at all. Each bank has at most one policy, and each update replaces it whole.
  */
 class OpenCorridorRoutingPolicy extends LongKeyedMapper[OpenCorridorRoutingPolicy] with IdPK {
-  def getSingleton = OpenCorridorRoutingPolicy
+  def getSingleton: OpenCorridorRoutingPolicy.type = OpenCorridorRoutingPolicy
 
   /** The sending bank the policy belongs to. */
   object BankId extends MappedString(this, 255) {

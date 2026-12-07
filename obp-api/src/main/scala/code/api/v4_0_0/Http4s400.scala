@@ -3296,6 +3296,7 @@ object Http4s400 {
         InvalidTransactionRequestCurrency,
         PaymentChallengeHasNoOnBehalfOfUser,
         TransactionDisabled,
+        CounterpartyLimitValidationError,
         UnknownError
       ),
       List(apiTagTransactionRequest, apiTagPSD2PIS, apiTagPsd2), None,
@@ -3339,6 +3340,7 @@ object Http4s400 {
           InvalidTransactionRequestCurrency,
           PaymentChallengeHasNoOnBehalfOfUser,
           TransactionDisabled,
+          CounterpartyLimitValidationError,
           UnknownError
         ),
         List(apiTagTransactionRequest, apiTagPSD2PIS, apiTagPsd2), None,
@@ -3374,6 +3376,7 @@ object Http4s400 {
           InvalidTransactionRequestCurrency,
           PaymentChallengeHasNoOnBehalfOfUser,
           TransactionDisabled,
+          CounterpartyLimitValidationError,
           UnknownError
         ),
         List(apiTagTransactionRequest, apiTagPSD2PIS, apiTagPsd2), None,
@@ -3523,6 +3526,7 @@ object Http4s400 {
           InvalidTransactionRequestCurrency,
           PaymentChallengeHasNoOnBehalfOfUser,
           TransactionDisabled,
+          CounterpartyLimitValidationError,
           UnknownError
         ),
         List(apiTagTransactionRequest, apiTagPSD2PIS, apiTagPsd2), None,
@@ -3624,6 +3628,7 @@ object Http4s400 {
         InsufficientAuthorisationToCreateTransactionRequest,
         CardNotUsable,
         CounterpartyNotFoundByCounterpartyId,
+        CounterpartyLimitValidationError,
         InvalidTransactionRequestType,
         InvalidJsonFormat,
         InvalidNumber,
@@ -5465,8 +5470,8 @@ object Http4s400 {
               code.consent.Consents.consentProvider.vend.getConsentByConsentId(consentId)
             ) map { box => connectorEmptyResponse(box, Some(cc)) }
             // the consent must belong to the caller, else any user reads any consent's JWT and changes its status.
-            // A consent a TPP lodged with its client token belongs to no PSU until one authorises it; the PSU
-            // it was lodged for may still refuse it at the ASPSP's SCA front end, as Portal's Deny does.
+            // A consent a TPP created with its client token belongs to no PSU until one authorises it; the PSU
+            // it was created for may still refuse it at the ASPSP's SCA front end, as Portal's Deny does.
             _ <- code.util.Helper.booleanToFuture(
               s"$ConsentNotFound Current CONSENT_ID($consentId) ",
               404, cc = Some(cc)) {
@@ -6392,6 +6397,7 @@ object Http4s400 {
             (_, _) <- NewStyle.function.getAtm(bank.bankId, AtmId(atmIdStr), Some(cc))
             (atm, _) <- NewStyle.function.updateAtmNotes(
               bank.bankId, AtmId(atmIdStr), postedData.notes, Some(cc))
+          // v4.0.0 is stable: since 2021 the notes have gone back under "services", so keep that wire format
           } yield AtmServicesResponseJsonV400(atm.atmId.value, atm.notes.getOrElse(Nil))
         }
     }
@@ -6506,6 +6512,10 @@ object Http4s400 {
         "/banks/BANK_ID/atms/ATM_ID/notes",
         "Update ATM Notes",
         s"""Update ATM Notes.
+        |
+        |The response returns the ATM's new notes in the field "services", not "notes". This is how v4.0.0 has always answered, and it stays that way because v4.0.0 is stable.
+        |
+        |To read or write an ATM's notes under "notes", use the v5.1.0 ATM endpoints, where notes are part of the ATM.
         |""",
         atmNotesJson,
         atmNotesResponseJson,
@@ -9884,7 +9894,12 @@ object Http4s400 {
 
     private def compileDynamicResourceDoc(bankId: Option[String], body: JsonDynamicResourceDoc, cc: CallContext): Unit = {
       try {
-        CompiledObjects(body.exampleRequestBody, body.successResponseBody, body.methodBody, body.programmingLang, bankId).validateDependency()
+        // while changes wait for approval, only compile: approval runs the full check
+        if (MakerChecker.isManaged(DYNAMIC_RESOURCE_DOC) && !CompiledObjects.isQuery(body.programmingLang)) {
+          val problems = CompiledObjects.compileProblems(body.exampleRequestBody, body.successResponseBody, body.methodBody, body.programmingLang, bankId)
+          if (problems.nonEmpty) throw new RuntimeException(CompiledObjects.describeProblems(problems))
+        } else
+          CompiledObjects(body.exampleRequestBody, body.successResponseBody, body.methodBody, body.programmingLang, bankId).validateDependency()
       } catch {
         case e: JsonResponseException => throw e
         case e: Exception =>
@@ -11152,7 +11167,7 @@ object Http4s400 {
         createAccountResponseJsonV310,
         List(InvalidJsonFormat, $AuthenticatedUserIsRequired, UserHasMissingRoles,
         InvalidAccountBalanceAmount, InvalidAccountInitialBalance, InitialBalanceMustBeZero,
-        InvalidAccountBalanceCurrency, UnknownError),
+        InvalidAccountBalanceCurrency, AccountRoutingGivenByBank, UnknownError),
         List(apiTagAccount),
         Some(List(canCreateAccount)),
         http4sPartialFunction = Some(addAccount)

@@ -34,7 +34,7 @@ import net.liftweb.mapper.{MappedString, _}
 import scala.collection.immutable.List
 
 class MappedCounterpartyBespoke extends LongKeyedMapper[MappedCounterpartyBespoke] with IdPK {
-  def getSingleton = MappedCounterpartyBespoke
+  def getSingleton: MappedCounterpartyBespoke.type = MappedCounterpartyBespoke
   
   object mCounterparty extends MappedLongForeignKey(this, MappedCounterparty)
   object mKey extends MappedString(this, 255)

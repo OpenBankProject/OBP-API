@@ -1540,7 +1540,7 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
   }
 
   case object EmptyBody extends PrimaryDataBody[Any] {
-    val value = null
+    val value: Null = null
 
     /**
      * @return "EmptyBody"
@@ -3770,6 +3770,16 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
     }
   }
 
+  // true when the caller may pay only the beneficiaries saved on this view
+  final def canOnlyPayBeneficiaries(viewId: ViewId, bankAccountId: BankIdAccountId, user: User, callContext: Option[CallContext]): Boolean = {
+    val view = APIUtil.checkViewAccessAndReturnView(viewId, bankAccountId, Some(user), callContext)
+    val actions = view.map(_.allowed_actions).getOrElse(Nil)
+    actions.contains(CAN_ADD_TRANSACTION_REQUEST_TO_BENEFICIARY) &&
+      !actions.contains(CAN_ADD_TRANSACTION_REQUEST_TO_ANY_ACCOUNT) &&
+      !APIUtil.handleAccessControlRegardingEntitlementsAndScopes(
+        bankAccountId.bankId.value, user.userId, APIUtil.getConsumerPrimaryKey(callContext), List(canCreateAnyTransactionRequest))
+  }
+
   // TODO Use this in code as a single point of entry whenever we need to check owner view
   def isOwnerView(viewId: ViewId): Boolean = {
     viewId.value == SYSTEM_OWNER_VIEW_ID ||
@@ -3832,7 +3842,7 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
     val bufferedSource: BufferedSource = scala.io.Source.fromInputStream(stream, "utf-8")
     try {
       val proPairs: List[(String, String)] = for{
-        line <- bufferedSource.getLines.toList if(line.startsWith("webui_") || line.startsWith("#webui_"))
+        line <- bufferedSource.getLines().toList if(line.startsWith("webui_") || line.startsWith("#webui_"))
         webuiProps = line.toString.split("=", 2)
       } yield {
         val webuiPropsKey = webuiProps(0).trim.replaceAll("#","") //Remove the whitespace
@@ -4851,7 +4861,7 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
           val maybeResponse = fun(callContext, operationId)
           if(maybeResponse.isDefined) {
             jsonResponse = maybeResponse
-            break
+            break()
           }
         }
       })

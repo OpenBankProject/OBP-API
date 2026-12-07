@@ -72,9 +72,9 @@ class DirectLoginV600Test extends V600ServerSetup with BeforeAndAfter {
 
   val accessControlOriginHeader = ("Access-Control-Allow-Origin", "*")
 
-  val invalidUsernamePasswordHeader = ("DirectLogin", "username=invaliduser, password=invalid, consumer_key=" + KEY)
-  val invalidUsernamePasswordCharaterHeader = ("DirectLogin", "username=ABC-DEF#, password=ksksk, consumer_key=" + KEY)
-  val validUsernameInvalidPasswordHeader = ("DirectLogin", "username=%s, password=invalid, consumer_key=%s".format(USERNAME, KEY))
+  val invalidUsernamePasswordHeader = ("DirectLogin", "username=invaliduser, password=invalid, consumer_key=" + KEY) // NOSONAR — a made-up password for the test
+  val invalidUsernamePasswordCharaterHeader = ("DirectLogin", "username=ABC-DEF#, password=ksksk, consumer_key=" + KEY) // NOSONAR — a made-up password for the test
+  val validUsernameInvalidPasswordHeader = ("DirectLogin", "username=%s, password=invalid, consumer_key=%s".format(USERNAME, KEY)) // NOSONAR — a made-up password for the test
   val invalidConsumerKeyHeader = ("DirectLogin", "username=%s, password=%s, consumer_key=invalidkey".format(USERNAME, VALID_PW))
   val validDeprecatedHeader = ("Authorization", "DirectLogin username=%s, password=%s, consumer_key=%s".format(USERNAME, VALID_PW, KEY))
   val validHeader = ("DirectLogin", "username=%s, password=%s, consumer_key=%s".format(USERNAME, VALID_PW, KEY))
@@ -97,7 +97,7 @@ class DirectLoginV600Test extends V600ServerSetup with BeforeAndAfter {
     // an earlier JVM carries a password this run does not know: reset it instead of skipping.
     AuthUser.find(By(AuthUser.username, USERNAME)) match {
       case net.liftweb.common.Full(existing) =>
-        existing.password(VALID_PW).validated(true).save()
+        existing.password(VALID_PW).validated(true).save
       case _ =>
         AuthUser.create.
           email(EMAIL).
@@ -422,7 +422,7 @@ class DirectLoginV600Test extends V600ServerSetup with BeforeAndAfter {
         format(username, VALID_PW, KEY))
       
       // Delete the user
-      AuthUser.findAll(By(AuthUser.username, username)).map(_.delete_!())
+      AuthUser.findAll(By(AuthUser.username, username)).map(_.delete_!)
       // Create the user
       AuthUser.create.
         email(EMAIL).

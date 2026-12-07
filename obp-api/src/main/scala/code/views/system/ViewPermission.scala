@@ -36,7 +36,7 @@ import net.liftweb.mapper._
 
 
 class ViewPermission extends LongKeyedMapper[ViewPermission] with IdPK with CreatedUpdated {
-  def getSingleton = ViewPermission
+  def getSingleton: ViewPermission.type = ViewPermission
   object bank_id extends MappedString(this, 255)
   object account_id extends MappedString(this, 255)
   object view_id extends UUIDString(this)
@@ -87,7 +87,7 @@ object ViewPermission extends ViewPermission with LongKeyedMetaMapper[ViewPermis
         .view_id(viewId.value)
         .permission(permissionName)
         .extraData(extraData.map(_.mkString(",")).getOrElse(null))
-        .saveMe
+        .saveMe()
     }
   }
 

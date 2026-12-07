@@ -112,7 +112,7 @@ object SecureLoggingDemo extends Loggable {
       ("JSON Secrets", """{"client_secret": "mySecret", "access_token": "token123"}"""),
       
       // Passwords
-      ("Password", "password=supersecret123&username=john"),
+      ("Password", "password=supersecret123&username=john"), // NOSONAR — made-up text that shows the log masking works
       ("Database URL", "jdbc:mysql://user:password123@localhost:3306/db"),
       
       // Credit cards
@@ -157,7 +157,7 @@ object SecureLoggingDemo extends Loggable {
   def demonstratePerformance(): Unit = {
     println("=== Performance Test ===\n")
     
-    val testMessage = "client_secret=abc123 password=secret token=xyz789"
+    val testMessage = "client_secret=abc123 password=secret token=xyz789" // NOSONAR — made-up text that shows the log masking works
     val iterations = 100000
     
     // Test without masking
@@ -273,7 +273,7 @@ object SecureLoggingDemo extends Loggable {
     def logConfiguration(): Unit = {
       val configs = Map(
         "database.url" -> "jdbc:postgresql://user:password123@localhost:5432/obp",
-        "redis.url" -> "redis://admin:secret456@redis-server:6379",
+        "redis.url" -> "redis://admin:secret456@redis-server:6379", // NOSONAR — a made-up password to show log masking
         "oauth.client_secret" -> "oauth_secret_xyz789",
         "api.key" -> "api_key_abc123"
       )

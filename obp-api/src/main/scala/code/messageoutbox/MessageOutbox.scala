@@ -79,7 +79,7 @@ case class OutboxEmailPayload(
  *               GET /management/message-outbox, re-queued via its /retry.
  */
 class MessageOutbox extends LongKeyedMapper[MessageOutbox] with IdPK {
-  def getSingleton = MessageOutbox
+  def getSingleton: MessageOutbox.type = MessageOutbox
 
   /** Message family; decides how the relay publishes the row. */
   object OutboxType extends MappedString(this, 32) {

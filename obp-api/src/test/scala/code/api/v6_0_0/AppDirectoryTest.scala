@@ -31,6 +31,8 @@ import code.api.v6_0_0.Http4s600.Implementations6_0_0
 import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.util.ApiVersion
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 
 class AppDirectoryTest extends V600ServerSetup {

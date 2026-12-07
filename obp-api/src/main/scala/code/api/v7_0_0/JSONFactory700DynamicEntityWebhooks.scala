@@ -31,6 +31,7 @@ import java.util.Date
 import code.dynamicentitywebhook.{DynamicEntityWebhookFieldCondition, DynamicEntityWebhookTrait}
 import code.messageoutbox.{MessageOutbox, WebhookOutbox}
 import org.json4s.{JBool, JValue}
+import org.json4s.jvalue2monadic
 
 /*
  * The JSON of the v7.0.0 Dynamic Entity webhook endpoints. Package-level case classes, for the reason given in

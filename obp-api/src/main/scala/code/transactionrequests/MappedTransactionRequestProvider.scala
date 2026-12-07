@@ -62,7 +62,7 @@ object MappedTransactionRequestProvider extends TransactionRequestProvider with 
   override def updateAllPendingTransactionRequests: Box[Option[Unit]] = {
     val transactionRequests = MappedTransactionRequest.find(By(MappedTransactionRequest.mStatus, TransactionRequestStatus.PENDING.toString))
     logger.debug("Updating status of all pending transactions: ")
-    val statuses = LocalMappedConnectorInternal.getTransactionRequestStatuses
+    val statuses = LocalMappedConnectorInternal.getTransactionRequestStatuses()
     transactionRequests.map{ tr =>
       for {
         transactionRequest <- tr.toTransactionRequest
@@ -221,7 +221,7 @@ object MappedTransactionRequestProvider extends TransactionRequestProvider with 
       .mOriginator_AccountRoutingScheme(explicitOriginator.map(_.account_routing.scheme).getOrElse(null))
       .mOriginator_AccountRoutingAddress(explicitOriginator.map(_.account_routing.address).getOrElse(null))
 
-      .saveMe
+      .saveMe()
     Full(mappedTransactionRequest).flatMap(_.toTransactionRequest)
   }
 
@@ -276,7 +276,7 @@ object MappedTransactionRequestProvider extends TransactionRequestProvider with 
 
 class MappedTransactionRequest extends LongKeyedMapper[MappedTransactionRequest] with IdPK with CreatedUpdated with CustomJsonFormats with MdcLoggable {
 
-  override def getSingleton = MappedTransactionRequest
+  override def getSingleton: MappedTransactionRequest.type = MappedTransactionRequest
 
   //transaction request fields:
   object mTransactionRequestId extends UUIDString(this)

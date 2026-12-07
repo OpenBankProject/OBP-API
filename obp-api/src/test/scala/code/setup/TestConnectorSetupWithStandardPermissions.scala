@@ -158,7 +158,7 @@ trait TestConnectorSetupWithStandardPermissions extends TestConnectorSetup {
               usePrivateAliasIfOneExists_(false).
               usePublicAliasIfOneExists_(false).
               hideOtherAccountMetadataIfAlias_(false).
-              saveMe
+              saveMe()
           }
           view.map(ViewPermission.resetViewPermissions(
             _,

@@ -36,6 +36,7 @@ import code.api.v3_0_0.Http4s300.Implementations3_0_0
 import code.setup.APIResponse
 import com.github.dwickern.macros.NameOf.nameOf
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 class AccountTest extends V300ServerSetup {
   /**

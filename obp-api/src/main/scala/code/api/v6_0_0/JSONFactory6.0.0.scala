@@ -2903,11 +2903,8 @@ object JSONFactory600 extends CustomJsonFormats with MdcLoggable {
   }
 
   def createOtherAccountJsonV600(bankAccount: ModeratedOtherBankAccount): OtherAccountJsonV600 = {
-    // Extract bank_id from bank_routing when scheme is "OBP", otherwise use the address as best effort
-    val bankId = bankAccount.bankRoutingScheme match {
-      case Some("OBP") => stringOptionOrNull(bankAccount.bankRoutingAddress)
-      case _ => stringOptionOrNull(bankAccount.bankRoutingAddress) // Best effort - use address
-    }
+    // bank_id is the routing address, whatever the scheme (best effort if not OBP)
+    val bankId = stringOptionOrNull(bankAccount.bankRoutingAddress)
 
     OtherAccountJsonV600(
       bank_id = bankId,

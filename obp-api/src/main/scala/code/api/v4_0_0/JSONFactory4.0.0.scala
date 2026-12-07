@@ -976,11 +976,6 @@ case class AtmNotesJsonV400(
   notes: List[String]
 )
 
-case class AtmNotesResponseJsonV400(
-  atm_id: String,
-  notes: List[String]
-)
-
 case class AtmLocationCategoriesJsonV400(
   location_categories: List[String]
 )

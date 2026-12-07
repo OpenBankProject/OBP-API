@@ -379,14 +379,14 @@ object Http4sBGv13PIS extends MdcLoggable {
    */
   private def recordTppRedirects(paymentId: TransactionRequestId, callContext: Option[CallContext]): Future[Unit] = {
     val headers = callContext.map(_.requestHeaders).getOrElse(Nil)
-    val given = tppRedirectHeaders.flatMap(name =>
+    val redirects = tppRedirectHeaders.flatMap(name =>
       RequestHeadersUtil.find(headers, name).flatMap(_.values.headOption).map(_.trim).filter(_.nonEmpty).map(name -> _))
     // A failure here fails the request, so a TPP is never told a payment was initiated whose addresses
     // were not kept, or one the request's transaction then rolled back.
-    if (given.isEmpty) Future.successful(())
+    if (redirects.isEmpty) Future.successful(())
     else (for {
       (payment, _) <- NewStyle.function.getTransactionRequestImpl(paymentId, callContext)
-      _ <- Future.sequence(given.map { case (name, value) =>
+      _ <- Future.sequence(redirects.map { case (name, value) =>
         NewStyle.function.createOrUpdateTransactionRequestAttribute(BankId(payment.from.bank_id), paymentId, None, name,
           com.openbankproject.commons.model.enums.TransactionRequestAttributeType.STRING, value, callContext)
       })

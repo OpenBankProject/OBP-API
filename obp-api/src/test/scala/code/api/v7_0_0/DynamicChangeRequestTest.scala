@@ -46,6 +46,8 @@ import org.json4s.native.Serialization.write
 import org.scalatest.Tag
 
 import java.net.{URLDecoder, URLEncoder}
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 /**
  * Maker/checker for dynamic code (docs/MAKER_CHECKER_DYNAMIC_CODE_DESIGN.md), phase 1, exercised
@@ -159,6 +161,29 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
       Then("maker/checker separation is enforced")
       approve.codeIs(400)
       approve.body.toString should include(MakerCheckerSameUser.split(":").head)
+      storedDoc(doc.requestUrl) should be(None)
+    }
+
+    scenario("a queued create compiles the body without running it", VersionOfApi) {
+      enableMakerChecker(); makerRoles()
+      val probeKey = s"obp.mc.create.probe.${java.util.UUID.randomUUID()}"
+      val doc = newDoc("probe").copy(methodBody = code.api.v6_0_0.ValidateDynamicResourceDocTest.escapingBody(probeKey))
+
+      val resp = makePostRequest((v4 / "management" / "dynamic-resource-docs").POST <@ (user1), write(doc))
+
+      Then("the write is queued, and the statement outside the endpoint did not run")
+      resp.codeIs(202)
+      System.getProperty(probeKey) should be(null)
+    }
+
+    scenario("a queued create still refuses a body that does not compile", VersionOfApi) {
+      enableMakerChecker(); makerRoles()
+      val doc = newDoc("broken").copy(methodBody = URLEncoder.encode("this is not scala", "UTF-8"))
+
+      val resp = makePostRequest((v4 / "management" / "dynamic-resource-docs").POST <@ (user1), write(doc))
+
+      resp.codeIs(400)
+      resp.body.toString should include(DynamicCodeCompileFail.split(":").head)
       storedDoc(doc.requestUrl) should be(None)
     }
 

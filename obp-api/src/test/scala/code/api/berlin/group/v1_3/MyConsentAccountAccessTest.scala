@@ -44,6 +44,8 @@ import com.openbankproject.commons.model.enums.AccountRoutingScheme
 import net.liftweb.mapper.By
 import org.json4s.native.Serialization.write
 import org.scalatest.Tag
+import org.json4s.jvalue2monadic
+import org.json4s.jvalue2extractable
 
 /**
  * PUT /obp/v7.0.0/my/consents/CONSENT_ID/account-access: the PSU choosing the accounts of a bank-offered

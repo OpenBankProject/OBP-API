@@ -42,7 +42,7 @@ import net.liftweb.mapper._
  * into `None`.
  */
 class Asset extends AssetTrait with LongKeyedMapper[Asset] with IdPK {
-  def getSingleton = Asset
+  def getSingleton: Asset.type = Asset
 
   object AssetId extends MappedUUID(this)
   /** Always stored upper case, so a lookup that upper-cases its input ignores case. */
@@ -99,7 +99,7 @@ object Asset extends Asset with LongKeyedMetaMapper[Asset] {
  * ACTIVE, which is not a change, and there is no endpoint that changes a status.
  */
 class AssetStatusHistory extends LongKeyedMapper[AssetStatusHistory] with IdPK {
-  def getSingleton = AssetStatusHistory
+  def getSingleton: AssetStatusHistory.type = AssetStatusHistory
 
   object AssetId extends MappedString(this, 36)
   object FromStatus extends MappedString(this, 16)

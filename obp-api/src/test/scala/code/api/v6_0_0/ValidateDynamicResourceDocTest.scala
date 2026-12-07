@@ -4,6 +4,7 @@ import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.ApiRole
 import code.entitlement.Entitlement
 import org.json4s.native.Serialization.write
+import org.json4s.jvalue2monadic
 
 /**
  * `POST /obp/v6.0.0/management/dynamic-resource-docs/validate` must reject an unsupported
@@ -77,5 +78,38 @@ class ValidateDynamicResourceDocTest extends V600ServerSetup {
       resp.code should equal(200)
       (resp.body \ "valid").values should equal(true)
     }
+  }
+
+  feature("Validate Dynamic Resource Doc does not run the body while changes need approval") {
+    scenario("statements placed outside the endpoint are compiled but not run") {
+      setPropsValues("allow_user_generated_scala_code" -> "true", "dynamic_code_requires_approval" -> "true")
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.canCreateDynamicResourceDoc.toString)
+      val probeKey = s"obp.validate.probe.${java.util.UUID.randomUUID()}"
+      val doc = docWith("Scala").copy(methodBody = ValidateDynamicResourceDocTest.escapingBody(probeKey))
+
+      val resp = makePostRequest(validateRequest, write(doc))
+
+      Then("the body is reported valid, and the statement outside the endpoint did not run")
+      withClue(s"response body: ${resp.body}") { resp.code should equal(200) }
+      (resp.body \ "valid").values should equal(true)
+      System.getProperty(probeKey) should be(null)
+    }
+  }
+}
+
+object ValidateDynamicResourceDocTest {
+  /** A method body that closes the endpoint template, sets `probeKey` and opens the template again. */
+  def escapingBody(probeKey: String): String = {
+    val inner = java.net.URLDecoder.decode(SwaggerDefinitionsJSON.jsonDynamicResourceDoc.methodBody, "UTF-8")
+    val body =
+      s"""$inner
+         |  }
+         |}
+         |System.setProperty("$probeKey", "ran")
+         |val endpoint2: code.api.util.APIUtil.Http4sEndpointIO = {
+         |  case request => { callContext =>
+         |    val Some(pathParams) = callContext.resourceDocument.map(_.getPathParams(request.uri.path.segments.toList.map(_.encoded)))
+         |$inner""".stripMargin
+    java.net.URLEncoder.encode(body, "UTF-8")
   }
 }

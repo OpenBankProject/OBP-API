@@ -59,6 +59,7 @@ import com.openbankproject.commons.ExecutionContext.Implicits.global
 
 import scala.collection.mutable.ArrayBuffer
 import scala.concurrent.Future
+import org.json4s.jvalue2extractable
 
 // AUTO-GENERATED from UK Open Banking read-write-api-specs v4.0.1 (AccountInfo).
 // Spec-faithful scaffold: routes return synthesized example JSON from the
@@ -3555,9 +3556,11 @@ object Http4sUKOBv401AccountInfo extends MdcLoggable {
                 // filter so the restriction still holds when the connector ignores the param.
                 grantsCredits = UKAmounts.grantsView(Constant.SYSTEM_READ_TRANSACTIONS_CREDITS_VIEW_ID, bankAccount.bankId, bankAccount.accountId, u, cc)
                 grantsDebits = UKAmounts.grantsView(Constant.SYSTEM_READ_TRANSACTIONS_DEBITS_VIEW_ID, bankAccount.bankId, bankAccount.accountId, u, cc)
-                directedParams = params ++ UKAmounts.directionQueryParam(grantsCredits, grantsDebits)
+                // only the transaction dates the consent allows
+                dateWindow = UKAmounts.consentDateWindow(cc)
+                directedParams = UKAmounts.dateWindowQueryParams(params, dateWindow) ++ UKAmounts.directionQueryParam(grantsCredits, grantsDebits)
                 (transactions, _) <- BankAccountExtended(bankAccount).getModeratedTransactions(accountBank, Full(u), view, BankIdAccountId(bankAccount.bankId, bankAccount.accountId), Some(cc), directedParams)
-                directed = UKAmounts.filterByGrantedDirections(transactions, grantsCredits, grantsDebits)
+                directed = UKAmounts.filterByConsentDates(UKAmounts.filterByGrantedDirections(transactions, grantsCredits, grantsDebits), dateWindow)
                 _ = UKTransactionsQuery.warnIfPageWasTrimmed(transactions, directed, directedParams, cc)
               } yield directed).getOrElse(Nil)
             }

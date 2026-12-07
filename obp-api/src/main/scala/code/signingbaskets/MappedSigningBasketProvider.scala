@@ -53,7 +53,7 @@ object MappedSigningBasketProvider extends SigningBasketProvider {
     basket.map( i => SigningBasketContent(basket = i, payments = payments, consents = consents))
   }
   override def saveSigningBasketStatus(entityId: String, status: String): Box[SigningBasketContent] = {
-    val basket: Box[MappedSigningBasket] = MappedSigningBasket.find(By(MappedSigningBasket.BasketId, entityId)).map(_.Status(status).saveMe)
+    val basket: Box[MappedSigningBasket] = MappedSigningBasket.find(By(MappedSigningBasket.BasketId, entityId)).map(_.Status(status).saveMe())
     val payments = MappedSigningBasketPayment.findAll(By(MappedSigningBasketPayment.BasketId, entityId), OrderBy(MappedSigningBasketPayment.id, Ascending)).map(_.paymentId) match {
       case Nil => None
       case head :: tail => Some(head :: tail)
@@ -108,7 +108,7 @@ object MappedSigningBasketProvider extends SigningBasketProvider {
 }
 
 class MappedSigningBasket extends SigningBasketTrait with LongKeyedMapper[MappedSigningBasket] with IdPK {
-  override def getSingleton = MappedSigningBasket
+  override def getSingleton: MappedSigningBasket.type = MappedSigningBasket
   object BasketId extends MappedUUID(this)
   object Status extends MappedString(this, 50)
   // The consumer (TPP) that created the basket. Empty, or null, on a basket created before this was recorded.
@@ -130,7 +130,7 @@ object MappedSigningBasket extends MappedSigningBasket with LongKeyedMetaMapper[
 
 
 class MappedSigningBasketPayment extends SigningBasketPaymentTrait with LongKeyedMapper[MappedSigningBasketPayment] with IdPK {
-  override def getSingleton = MappedSigningBasketPayment
+  override def getSingleton: MappedSigningBasketPayment.type = MappedSigningBasketPayment
   object BasketId extends MappedUUID(this)
   object PaymentId extends MappedUUID(this)
 
@@ -145,7 +145,7 @@ object MappedSigningBasketPayment extends MappedSigningBasketPayment with LongKe
 }
 
 class MappedSigningBasketConsent extends SigningBasketConsentTrait with LongKeyedMapper[MappedSigningBasketConsent] with IdPK {
-  override def getSingleton = MappedSigningBasketConsent
+  override def getSingleton: MappedSigningBasketConsent.type = MappedSigningBasketConsent
   object BasketId extends MappedUUID(this)
   object ConsentId extends MappedUUID(this)
 

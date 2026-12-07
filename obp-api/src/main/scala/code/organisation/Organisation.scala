@@ -160,7 +160,7 @@ object Organisations {
 
 class Organisation extends OrganisationTrait with LongKeyedMapper[Organisation] with IdPK {
 
-  def getSingleton = Organisation
+  def getSingleton: Organisation.type = Organisation
 
   object OrganisationId extends MappedString(this, 36)
   // The space that administers the Organisation: a bank id, or SYS. Staff Roles are checked here.
@@ -199,7 +199,7 @@ object Organisation extends Organisation with LongKeyedMetaMapper[Organisation] 
 
 class OrganisationMember extends OrganisationMemberTrait with LongKeyedMapper[OrganisationMember] with IdPK {
 
-  def getSingleton = OrganisationMember
+  def getSingleton: OrganisationMember.type = OrganisationMember
 
   object OrganisationId extends MappedString(this, 36)
   object UserId extends MappedString(this, 36)

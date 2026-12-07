@@ -761,7 +761,8 @@ object DynamicEntityHelper {
         singleExample,
         myErrorMessagesWithJson,
         List(apiTag, apiTagDynamicEntity, apiTagDynamic),
-        if(personalRequiresRole) Some(List(dynamicEntityInfo.canUpdateRole)) else Some(List(dynamicEntityInfo.canUpdateRole)),
+        // the update role is needed only when the entity asks for one
+        if(personalRequiresRole) Some(List(dynamicEntityInfo.canUpdateRole)) else None,
         createdByBankId= dynamicEntityInfo.bankId
       )
 
@@ -790,7 +791,7 @@ object DynamicEntityHelper {
         singleExample,
         myErrorMessagesWithJson,
         List(apiTag, apiTagDynamicEntity, apiTagDynamic),
-        if(personalRequiresRole) Some(List(dynamicEntityInfo.canUpdateRole)) else Some(List(dynamicEntityInfo.canUpdateRole)),
+        if(personalRequiresRole) Some(List(dynamicEntityInfo.canUpdateRole)) else None,
         createdByBankId= dynamicEntityInfo.bankId
       )
 
