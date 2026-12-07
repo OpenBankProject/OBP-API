@@ -2,12 +2,14 @@ package code.bankconnectors
 
 import code.bankconnectors.grpc.GrpcConnector_vFeb2026
 import code.bankconnectors.rabbitmq.RabbitMQConnector_vOct2024
+import code.bankconnectors.rest.RestConnector_vMar2019
+import code.bankconnectors.storedprocedure.StoredProcedureConnector_vDec2019
 import code.setup.ServerSetupWithTestData
 import org.scalatest.Tag
 
 /**
- * Checks that the RabbitMQ and gRPC connectors still list the same message examples,
- * in the same order, now that both take them from CommonConnectorMessageDocs.
+ * Checks that the RabbitMQ, gRPC, REST and stored procedure connectors still list the same
+ * message examples, in the same order, now that all take them from CommonConnectorMessageDocs.
  */
 class GeneratedConnectorMessageDocsTest extends ServerSetupWithTestData {
 
@@ -65,6 +67,18 @@ class GeneratedConnectorMessageDocsTest extends ServerSetupWithTestData {
     shared.init ++ List("obp.openCorridorCreditNotification", "obp.openCorridorSettlementInstruction", shared.last)
   }
 
+  // The REST connector, recorded before the change, lacks thirteen of gRPC's messages
+  private val restMethods = {
+    val missing = Set("checkExternalUserCredentials", "checkExternalUserExists", "getAccountsHeld",
+      "getAccountsHeldByUser", "getCurrentFxRate", "getBankAttributesByBank", "getRegulatedEntities",
+      "getRegulatedEntityByEntityId", "getBankAccountBalancesByAccountId", "getBankAccountsBalancesByAccountIds",
+      "getBankAccountBalanceById", "createOrUpdateBankAccountBalance", "deleteBankAccountBalance").map("obp." + _)
+    grpcMethods.filterNot(missing.contains)
+  }
+
+  // The stored procedure connector, recorded before the change, lists the same messages as gRPC
+  private val storedProcedureMethods = grpcMethods
+
   private def check(name: String, connector: => Connector, format: String, expected: List[String]) = {
     scenario(s"$name lists the recorded message examples, each once and in its own format",
       GeneratedConnectorMessageDocs) {
@@ -79,5 +93,7 @@ class GeneratedConnectorMessageDocsTest extends ServerSetupWithTestData {
   feature("The generated connectors share their message examples") {
     check("The gRPC connector", GrpcConnector_vFeb2026, "grpc_vFeb2026", grpcMethods)
     check("The RabbitMQ connector", RabbitMQConnector_vOct2024, "rabbitmq_vOct2024", rabbitMqMethods)
+    check("The REST connector", RestConnector_vMar2019, "March2019", restMethods)
+    check("The stored procedure connector", StoredProcedureConnector_vDec2019, "Dec2019", storedProcedureMethods)
   }
 }
