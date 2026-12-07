@@ -167,18 +167,23 @@ object JSONFactory700Organisations {
 
   private val exampleDate = APIUtil.DateWithDayExampleObject
 
-  lazy val organisationJsonV700Example = OrganisationJsonV700("8ca8a7e4-6d02-48e3-a029-0b2bf89de9f0", "SYS", "Example Fintech Ltd",
-    "Builds payment apps.", Some("https://fintech.example.com"), "active", "9ca9a7e4-6d02-40e3-a129-0b2bf89de9b1", exampleDate, exampleDate)
+  /** The example Organisation shown in the documentation of the Organisation endpoints. */
+  val ExampleOrganisationName = "Example Fintech Ltd"
+  val ExampleOrganisationDescription = "Builds payment apps."
+  val ExampleOrganisationWebsite = "https://fintech.example.com"
 
-  lazy val myOrganisationJsonV700Example = MyOrganisationJsonV700("8ca8a7e4-6d02-48e3-a029-0b2bf89de9f0", "SYS", "Example Fintech Ltd",
-    "Builds payment apps.", Some("https://fintech.example.com"), "active", "admin", "9ca9a7e4-6d02-40e3-a129-0b2bf89de9b1", exampleDate, exampleDate)
+  lazy val organisationJsonV700Example = OrganisationJsonV700("8ca8a7e4-6d02-48e3-a029-0b2bf89de9f0", "SYS", ExampleOrganisationName,
+    ExampleOrganisationDescription, Some(ExampleOrganisationWebsite), "active", "9ca9a7e4-6d02-40e3-a129-0b2bf89de9b1", exampleDate, exampleDate)
+
+  lazy val myOrganisationJsonV700Example = MyOrganisationJsonV700("8ca8a7e4-6d02-48e3-a029-0b2bf89de9f0", "SYS", ExampleOrganisationName,
+    ExampleOrganisationDescription, Some(ExampleOrganisationWebsite), "active", "admin", "9ca9a7e4-6d02-40e3-a129-0b2bf89de9b1", exampleDate, exampleDate)
 
   lazy val organisationMemberJsonV700Example = OrganisationMemberJsonV700("8ca8a7e4-6d02-48e3-a029-0b2bf89de9f0",
     "9ca9a7e4-6d02-40e3-a129-0b2bf89de9b1", "susan.uk.29@example.com", "https://oidc.example.com", "member",
     "9ca9a7e4-6d02-40e3-a129-0b2bf89de9b1", exampleDate)
 
   lazy val myConsumerJsonV700Example = MyConsumerJsonV700("7uy8a7e4-6d02-40e3-a129-0b2bf89de8uh", "Example Payments App", "Confidential",
-    "Pays bills.", "dev@fintech.example.com", "Example Fintech Ltd", "https://app.fintech.example.com/callback", None, true,
+    "Pays bills.", "dev@fintech.example.com", ExampleOrganisationName, "https://app.fintech.example.com/callback", None, true,
     "9ca9a7e4-6d02-40e3-a129-0b2bf89de9b1", Some("8ca8a7e4-6d02-48e3-a029-0b2bf89de9f0"), exampleDate)
 
   lazy val myConsumerUsageJsonV700Example = MyConsumerUsageJsonV700("7uy8a7e4-6d02-40e3-a129-0b2bf89de8uh",
