@@ -6683,9 +6683,13 @@ object Http4s400 {
 
     lazy val getCorrelatedUsersInfoByCustomerId: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "banks" / _ / "customers" / customerIdStr / "correlated-users" =>
-        EndpointHelpers.withUserAndBank(req) { (_, _, cc) =>
+        EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
           for {
             (customer, _) <- NewStyle.function.getCustomerByCustomerId(customerIdStr, Some(cc))
+            // only customers of the bank in the path
+            _ <- code.util.Helper.booleanToFuture(CustomerNotFoundByCustomerId, 404, cc = Some(cc)) {
+              customer.bankId == bank.bankId.value
+            }
             (links, _) <- code.api.util.newstyle.UserCustomerLinkNewStyle
               .getUserCustomerLinks(customerIdStr, Some(cc))
             (users, _) <- NewStyle.function.getUsersByUserIds(links.map(_.userId), Some(cc))
@@ -6983,7 +6987,7 @@ object Http4s400 {
         |""",
         EmptyBody,
         customerAndUsersWithAttributesResponseJson,
-        List($AuthenticatedUserIsRequired, $BankNotFound, UnknownError),
+        List($AuthenticatedUserIsRequired, $BankNotFound, CustomerNotFoundByCustomerId, UnknownError),
         List(apiTagCustomer),
         Some(List(canGetCorrelatedUsersInfoAtAnyBank, canGetCorrelatedUsersInfo)),
         http4sPartialFunction = Some(getCorrelatedUsersInfoByCustomerId)

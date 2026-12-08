@@ -953,6 +953,14 @@
     },
     {
       "version": "v4_0_0",
+      "endpoint": "getCorrelatedUsersInfoByCustomerId",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerNotFoundByCustomerId: the endpoint now returns 404 when the customer is not at the bank in the path",
+      "lift_digest": "8ffb72b0f6f2bd94179e19b1bd970a051ad05b0f6bf0050671b0e87026f74da4",
+      "http4s_digest": "319f8130c400323b89b848296525bbbcb116047cf9014b33de97afdf09d05edb"
+    },
+    {
+      "version": "v4_0_0",
       "endpoint": "getProductFees",
       "field": "description",
       "reason": "Description uses userAuthenticationMessage(!getProductsIsPublic), as getProduct does, so it says login is required when apiOptions.getProductsIsPublic=false",
