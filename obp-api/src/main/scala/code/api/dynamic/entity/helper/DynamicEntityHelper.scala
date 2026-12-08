@@ -1467,6 +1467,14 @@ object DynamicEntityInfo {
       case None => getOrCreateDynamicApiRole(s"CanGetDynamicEntityField_${entityName}__${fieldName}", true)
     }
 
+  // field Roles made for this entity alone; explicit ones may be shared
+  def generatedFieldRoleNames(entity: code.dynamicEntity.DynamicEntityT): List[String] = (
+    entity.writeRestrictedFields.filter(entity.explicitWriteRole(_).isEmpty)
+      .map(f => s"CanWriteDynamicEntityField_${entity.entityName}__$f") ++
+    entity.readRestrictedFields.filter(entity.explicitReadRole(_).isEmpty)
+      .map(f => s"CanGetDynamicEntityField_${entity.entityName}__$f")
+  ).distinct
+
   /**
    * This says whether a caller may see one field of an entity's records. A field declared
    * `read_role_required` is shown only to a caller holding its read Role in the entity's space; an

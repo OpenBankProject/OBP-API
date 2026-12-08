@@ -79,7 +79,8 @@ trait EntitlementProvider {
    * system space); an entity of the same name in another space keeps its grants. */
   def deleteDynamicEntityEntitlement(
       entityName: String,
-      bankId: Option[String]
+      bankId: Option[String],
+      fieldRoleNames: List[String] = Nil
   ): Box[Boolean]
   def deleteEntitlements(entityNames: List[String], bankId: String): Box[Boolean]
 }
