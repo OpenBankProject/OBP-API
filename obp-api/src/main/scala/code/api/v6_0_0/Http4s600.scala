@@ -1802,6 +1802,10 @@ object Http4s600 {
         EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
           for {
             (customer, callContext) <- NewStyle.function.getCustomerByCustomerId(customerId, Some(cc))
+            // only a customer of the bank in the path
+            _ <- Helper.booleanToFuture(CustomerNotFoundByCustomerId, 404, callContext) {
+              customer.bankId == bank.bankId.value
+            }
             _ <- Helper.booleanToFuture(CustomerTypeMismatch, 404, callContext) {
               customer.customerType.exists(ct => List("CORPORATE", "SUBSIDIARY").contains(ct))
             }
@@ -1817,6 +1821,9 @@ object Http4s600 {
         EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
           for {
             (customer, callContext) <- NewStyle.function.getCustomerByCustomerId(customerId, Some(cc))
+            _ <- Helper.booleanToFuture(CustomerNotFoundByCustomerId, 404, callContext) {
+              customer.bankId == bank.bankId.value
+            }
             _ <- Helper.booleanToFuture(CustomerTypeMismatch, 404, callContext) {
               customer.customerType.exists(ct => List("CORPORATE", "SUBSIDIARY").contains(ct))
             }
@@ -1846,6 +1853,9 @@ object Http4s600 {
         EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
           for {
             (customer, callContext) <- NewStyle.function.getCustomerByCustomerId(customerId, Some(cc))
+            _ <- Helper.booleanToFuture(CustomerNotFoundByCustomerId, 404, callContext) {
+              customer.bankId == bank.bankId.value
+            }
             _ <- Helper.booleanToFuture(CustomerTypeMismatch, 404, callContext) {
               customer.customerType.contains("INDIVIDUAL")
             }
@@ -9015,6 +9025,7 @@ object Http4s600 {
         customerWithAttributesJsonV600,
         List(
           $AuthenticatedUserIsRequired,
+          CustomerNotFoundByCustomerId,
           CustomerTypeMismatch,
           UnknownError
         ),
@@ -9098,6 +9109,7 @@ object Http4s600 {
         customerWithAttributesJsonV600,
         List(
           $AuthenticatedUserIsRequired,
+          CustomerNotFoundByCustomerId,
           CustomerTypeMismatch,
           UnknownError
         ),

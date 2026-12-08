@@ -913,6 +913,22 @@
   "field_mismatches": [
     {
       "version": "v6_0_0",
+      "endpoint": "getCorporateCustomerByCustomerId",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerNotFoundByCustomerId: the endpoint now returns 404 when the customer belongs to a bank other than BANK_ID.",
+      "lift_digest": "1f515b9e687cc3f95779ec7f6cf6fc4fc0339742f96b35e9b61439b5cfbc383a",
+      "http4s_digest": "45cdfcd0d5f7213206022ee5c46265027d1e4582aae61fa8bde1cceb88764486"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getRetailCustomerByCustomerId",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerNotFoundByCustomerId: the endpoint now returns 404 when the customer belongs to a bank other than BANK_ID.",
+      "lift_digest": "1f515b9e687cc3f95779ec7f6cf6fc4fc0339742f96b35e9b61439b5cfbc383a",
+      "http4s_digest": "45cdfcd0d5f7213206022ee5c46265027d1e4582aae61fa8bde1cceb88764486"
+    },
+    {
+      "version": "v6_0_0",
       "endpoint": "getBankChatMessages",
       "field": "errorResponseBodies",
       "reason": "Adds FilterLimitError and FilterOffersetError: limit must be from 1 to 500 and offset must not be negative, so one page cannot load a whole room.",
