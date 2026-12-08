@@ -956,20 +956,11 @@ object Http4s510 {
     // ─── getAllBankAccountBalances (v5.1 override returns BankAccountBalancesJsonV510)
 
     val getAllBankAccountBalances: Http4sRoute = Http4sRoute {
-      case req @ GET -> `prefixPath` / "banks" / bankIdStr / "accounts" / accountIdStr / "balances" =>
-        EndpointHelpers.executeFuture(req) {
-          implicit val cc: code.api.util.CallContext = req.callContext
-          val accountId = AccountId(accountIdStr)
+      case req @ GET -> `prefixPath` / "banks" / _ / "accounts" / _ / "balances" =>
+        // The caller needs a view on this account that can see balances, else any logged-in user reads any account's balances
+        EndpointHelpers.withAccountPermission(req, CAN_SEE_BANK_ACCOUNT_BALANCE) { (_, account, _, cc) =>
           for {
-            user <- Future.successful(cc.user.openOrThrowException(AuthenticatedUserIsRequired))
-            // The caller needs a view on this account that can see balances, else any logged-in user reads any account's balances
-            _ <- Helper.booleanToFuture(
-              ViewDoesNotPermitAccess + s" You need the `${CAN_SEE_BANK_ACCOUNT_BALANCE}` permission on any of your views",
-              403, cc = Some(cc)) {
-              Views.views.vend.privateViewsUserCanAccessForAccount(user, BankIdAccountId(BankId(bankIdStr), accountId))
-                .exists(_.allowed_actions.exists(_ == CAN_SEE_BANK_ACCOUNT_BALANCE))
-            }
-            (balances, _) <- code.api.util.newstyle.BankAccountBalanceNewStyle.getBankAccountBalances(accountId, Some(cc))
+            (balances, _) <- code.api.util.newstyle.BankAccountBalanceNewStyle.getBankAccountBalances(account.accountId, Some(cc))
           } yield JSONFactory510.createBankAccountBalancesJson(balances)
         }
     }
@@ -4142,12 +4133,21 @@ object Http4s510 {
       http4sPartialFunction = Some(createBankAccountBalance)
     )
 
+    // Loads a balance only if it belongs to the account in the path, else 404 as if it did not exist
+    private def getBalanceOfAccount(bankId: BankId, accountId: AccountId, balanceId: BalanceId, cc: code.api.util.CallContext): Future[com.openbankproject.commons.model.BankAccountBalanceTrait] =
+      for {
+        (balance, _) <- code.api.util.newstyle.BankAccountBalanceNewStyle.getBankAccountBalanceById(balanceId, Some(cc))
+        _ <- Helper.booleanToFuture(s"$BankAccountBalanceNotFoundById Current BALANCE_ID(${balanceId.value})", 404, Some(cc)) {
+          balance.bankId == bankId && balance.accountId == accountId
+        }
+      } yield balance
+
     val getBankAccountBalanceById: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "banks" / _ / "accounts" / _ / "balances" / balanceIdStr =>
-        EndpointHelpers.executeFuture(req) {
-          implicit val cc: code.api.util.CallContext = req.callContext
+        // The caller needs a view on this account that can see balances, else any logged-in user reads any balance
+        EndpointHelpers.withAccountPermission(req, CAN_SEE_BANK_ACCOUNT_BALANCE) { (_, account, _, cc) =>
           for {
-            (balance, _) <- code.api.util.newstyle.BankAccountBalanceNewStyle.getBankAccountBalanceById(BalanceId(balanceIdStr), Some(cc))
+            balance <- getBalanceOfAccount(account.bankId, account.accountId, BalanceId(balanceIdStr), cc)
           } yield JSONFactory510.createBankAccountBalanceJson(balance)
         }
     }
@@ -4164,7 +4164,8 @@ object Http4s510 {
       |""",
       EmptyBody,
       bankAccountBalanceResponseJsonV510,
-      List($AuthenticatedUserIsRequired, UserHasMissingRoles, UnknownError),
+      // ViewDoesNotPermitAccess comes from the balance view check; the not-found message also covers another account's balance
+      List($AuthenticatedUserIsRequired, $BankNotFound, $BankAccountNotFound, ViewDoesNotPermitAccess, BankAccountBalanceNotFoundById, UserHasMissingRoles, UnknownError),
       List(apiTagAccount, apiTagBalance),
       None,
       http4sPartialFunction = Some(getBankAccountBalanceById)
@@ -4182,8 +4183,9 @@ object Http4s510 {
             balanceAmount <- NewStyle.function.tryons(s"$InvalidNumber Current balance_amount is  ${postedData.balance_amount}", 400, Some(cc)) {
               BigDecimal(postedData.balance_amount)
             }
-            (_, _) <- code.api.util.newstyle.BankAccountBalanceNewStyle.getBankAccountBalanceById(balanceId, Some(cc))
-            (updated, _) <- code.api.util.newstyle.BankAccountBalanceNewStyle.createOrUpdateBankAccountBalance(
+            // A balance of another account is not updated through this account's path
+            _ <- getBalanceOfAccount(bankId, accountId, balanceId, cc)
+            (updated, _) <-code.api.util.newstyle.BankAccountBalanceNewStyle.createOrUpdateBankAccountBalance(
               bankId, accountId, Some(balanceId), postedData.balance_type, balanceAmount, Some(cc))
           } yield JSONFactory510.createBankAccountBalanceJson(updated)
         }
@@ -4201,18 +4203,19 @@ object Http4s510 {
       |""",
       bankAccountBalanceRequestJsonV510,
       bankAccountBalanceResponseJsonV510,
-      List($AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidJsonFormat, UnknownError),
+      List($AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidJsonFormat, BankAccountBalanceNotFoundById, UnknownError),
       List(apiTagAccount, apiTagBalance),
       Some(List(canUpdateBankAccountBalance)),
       http4sPartialFunction = Some(updateBankAccountBalance)
     )
 
     val deleteBankAccountBalance: Http4sRoute = Http4sRoute {
-      case req @ DELETE -> `prefixPath` / "banks" / _ / "accounts" / _ / "balances" / balanceIdStr =>
+      case req @ DELETE -> `prefixPath` / "banks" / bankIdStr / "accounts" / accountIdStr / "balances" / balanceIdStr =>
         EndpointHelpers.withUserDelete(req) { (_, cc) =>
           val balanceId = BalanceId(balanceIdStr)
           for {
-            (_, _) <- code.api.util.newstyle.BankAccountBalanceNewStyle.getBankAccountBalanceById(balanceId, Some(cc))
+            // A balance of another account is not deleted through this account's path
+            _ <- getBalanceOfAccount(BankId(bankIdStr), AccountId(accountIdStr), balanceId, cc)
             (deleted, _) <- code.api.util.newstyle.BankAccountBalanceNewStyle.deleteBankAccountBalance(balanceId, Some(cc))
           } yield deleted
         }
@@ -4230,7 +4233,7 @@ object Http4s510 {
       |""",
       EmptyBody,
       EmptyBody,
-      List($AuthenticatedUserIsRequired, UserHasMissingRoles, UnknownError),
+      List($AuthenticatedUserIsRequired, UserHasMissingRoles, BankAccountBalanceNotFoundById, UnknownError),
       List(apiTagAccount, apiTagBalance),
       Some(List(canDeleteBankAccountBalance)),
       http4sPartialFunction = Some(deleteBankAccountBalance)
@@ -4296,15 +4299,19 @@ object Http4s510 {
     // ─── Consents family (12) ─────────────────────────────────────────────
 
     val updateConsentStatusByConsent: Http4sRoute = Http4sRoute {
-      case req @ PUT -> `prefixPath` / "management" / "banks" / _ / "consents" / consentId =>
+      case req @ PUT -> `prefixPath` / "management" / "banks" / bankIdStr / "consents" / consentId =>
         EndpointHelpers.executeFuture(req) {
           implicit val cc: code.api.util.CallContext = req.callContext
           for {
             consentJson <- NewStyle.function.tryons(s"$InvalidJsonFormat The Json body should be the $PutConsentStatusJsonV400 ", 400, Some(cc)) {
               com.openbankproject.commons.util.JsonAliases.parse(cc.httpBody.getOrElse("")).extract[PutConsentStatusJsonV400]
             }
-            _ <- Future(Consents.consentProvider.vend.getConsentByConsentId(consentId))
+            existingConsent <- Future(Consents.consentProvider.vend.getConsentByConsentId(consentId))
               .map(unboxFullOrFail(_, Some(cc), s"$ConsentNotFound ($consentId)", 404))
+            // only a consent with a view or a role at the bank in the path
+            _ <- Helper.booleanToFuture(s"$ConsentNotFound ($consentId)", 404, Some(cc)) {
+              Consent.filterStrictlyByBank(List(existingConsent), bankIdStr).nonEmpty
+            }
             status = ConsentStatus.withName(consentJson.status)
             consent <- Future(Consents.consentProvider.vend.updateConsentStatus(consentId, status))
               .map(i => connectorEmptyResponse(i, Some(cc)))
@@ -4340,12 +4347,15 @@ object Http4s510 {
     )
 
     val updateConsentAccountAccessByConsentId: Http4sRoute = Http4sRoute {
-      case req @ PUT -> `prefixPath` / "management" / "banks" / _ / "consents" / consentId / "account-access" =>
+      case req @ PUT -> `prefixPath` / "management" / "banks" / bankIdStr / "consents" / consentId / "account-access" =>
         EndpointHelpers.executeFuture(req) {
           implicit val cc: code.api.util.CallContext = req.callContext
           for {
             consent <- Future(Consents.consentProvider.vend.getConsentByConsentId(consentId))
               .map(unboxFullOrFail(_, Some(cc), s"$ConsentNotFound ($consentId)", 404))
+            _ <- Helper.booleanToFuture(s"$ConsentNotFound ($consentId)", 404, Some(cc)) {
+              Consent.filterStrictlyByBank(List(consent), bankIdStr).nonEmpty
+            }
             consentJson <- NewStyle.function.tryons(s"$InvalidJsonFormat The Json body should be the $PutConsentPayloadJsonV510 ", 400, Some(cc)) {
               com.openbankproject.commons.util.JsonAliases.parse(cc.httpBody.getOrElse("")).extract[PutConsentPayloadJsonV510]
             }
@@ -4354,6 +4364,12 @@ object Http4s510 {
             }
             consentJWT <- Consent.updateAccountAccessOfBerlinGroupConsentJWT(consentJson.access, consent, Some(cc))
               .map(i => connectorEmptyResponse(i, Some(cc)))
+            // every account named in the body must be at the bank in the path
+            _ <- Helper.booleanToFuture(BankAccountNotFoundByIban, 404, Some(cc)) {
+              JwtUtil.getSignedPayloadAsJson(consentJWT)
+                .map(com.openbankproject.commons.util.JsonAliases.parse(_).extract[ConsentJWT])
+                .exists(_.views.forall(_.bank_id == bankIdStr))
+            }
             updatedConsent <- Future(Consents.consentProvider.vend.setJsonWebToken(consent.consentId, consentJWT))
               .map(i => connectorEmptyResponse(i, Some(cc)))
           } yield ConsentJsonV310(updatedConsent.consentId, updatedConsent.jsonWebToken, updatedConsent.status)
@@ -4389,7 +4405,7 @@ object Http4s510 {
         jwt = "eyJhbGciOiJIUzI1NiJ9.eyJlbnRpdGxlbWVudHMiOltdLCJjcmVhdGVkQnlVc2VySWQiOiJhYjY1MzlhOS1iMTA1LTQ0ODktYTg4My0wYWQ4ZDZjNjE2NTciLCJzdWIiOiIyMWUxYzhjYy1mOTE4LTRlYWMtYjhlMy01ZTVlZWM2YjNiNGIiLCJhdWQiOiJlanpuazUwNWQxMzJyeW9tbmhieDFxbXRvaHVyYnNiYjBraWphanNrIiwibmJmIjoxNTUzNTU0ODk5LCJpc3MiOiJodHRwczpcL1wvd3d3Lm9wZW5iYW5rcHJvamVjdC5jb20iLCJleHAiOjE1NTM1NTg0OTksImlhdCI6MTU1MzU1NDg5OSwianRpIjoiMDlmODhkNWYtZWNlNi00Mzk4LThlOTktNjYxMWZhMWNkYmQ1Iiwidmlld3MiOlt7ImFjY291bnRfaWQiOiJtYXJrb19wcml2aXRlXzAxIiwiYmFua19pZCI6ImdoLjI5LnVrLngiLCJ2aWV3X2lkIjoib3duZXIifSx7ImFjY291bnRfaWQiOiJtYXJrb19wcml2aXRlXzAyIiwiYmFua19pZCI6ImdoLjI5LnVrLngiLCJ2aWV3X2lkIjoib3duZXIifV19.8cc7cBEf2NyQvJoukBCmDLT7LXYcuzTcSYLqSpbxLp4",
         status = "AUTHORISED"
       ),
-      List($AuthenticatedUserIsRequired, $BankNotFound, InvalidJsonFormat, ConsentNotFound, InvalidConnectorResponse, UnknownError),
+      List($AuthenticatedUserIsRequired, $BankNotFound, InvalidJsonFormat, ConsentNotFound, InvalidConnectorResponse, BankAccountNotFoundByIban, UnknownError),
       apiTagConsent :: apiTagPSD2AIS :: Nil,
       Some(List(canUpdateConsentAccountAccessAtOneBank, canUpdateConsentAccountAccessAtAnyBank)),
       http4sPartialFunction = Some(updateConsentAccountAccessByConsentId)
