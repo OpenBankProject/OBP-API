@@ -3339,7 +3339,7 @@ object Http4s700 {
             _ <- Helper.booleanToFuture(RoutingSchemeExampleAddressMismatch, 400, Some(cc)) {
               RoutingSchemeValidation.addressMatchesPattern(body.address_pattern, body.example_address)
             }
-            existing <- Future(RoutingSchemes.routingScheme.vend.getRoutingScheme(body.scheme))
+            existing <- Future(RoutingSchemes.routingScheme.vend.getRoutingSchemeIncludingRetired(body.scheme))
             _ <- Helper.booleanToFuture(RoutingSchemeAlreadyExists, 409, Some(cc))(existing.isEmpty)
             created <- Future {
               RoutingSchemes.routingScheme.vend.createRoutingScheme(
@@ -3466,7 +3466,7 @@ object Http4s700 {
       case req @ GET -> `prefixPath` / "routing-schemes" / schemeName =>
         EndpointHelpers.executeAndRespond(req) { cc =>
           for {
-            row <- Future(RoutingSchemes.routingScheme.vend.getRoutingScheme(schemeName))
+            row <- Future(RoutingSchemes.routingScheme.vend.getRoutingSchemeIncludingRetired(schemeName))
               .map(unboxFullOrFail(_, Some(cc), RoutingSchemeNotFound, 404))
           } yield JSONFactory700.createRoutingSchemeJsonV700(row)
         }
@@ -3504,7 +3504,7 @@ object Http4s700 {
       case req @ PUT -> `prefixPath` / "routing-schemes" / schemeName =>
         EndpointHelpers.withUserAndBody[JSONFactory700.PutRoutingSchemeJsonV700, JSONFactory700.RoutingSchemeJsonV700](req) { (_, body, cc) =>
           for {
-            existing <- Future(RoutingSchemes.routingScheme.vend.getRoutingScheme(schemeName))
+            existing <- Future(RoutingSchemes.routingScheme.vend.getRoutingSchemeIncludingRetired(schemeName))
               .map(unboxFullOrFail(_, Some(cc), RoutingSchemeNotFound, 404))
             _ <- Helper.booleanToFuture(InvalidRoutingSchemeStatus, 400, Some(cc)) {
               body.status.forall(RoutingSchemeValidation.ValidStatuses.contains)
@@ -3582,7 +3582,7 @@ object Http4s700 {
       case req @ DELETE -> `prefixPath` / "routing-schemes" / schemeName =>
         EndpointHelpers.withUserDelete(req) { (_, cc) =>
           for {
-            _ <- Future(RoutingSchemes.routingScheme.vend.getRoutingScheme(schemeName))
+            _ <- Future(RoutingSchemes.routingScheme.vend.getRoutingSchemeIncludingRetired(schemeName))
               .map(unboxFullOrFail(_, Some(cc), RoutingSchemeNotFound, 404))
             _ <- Future(RoutingSchemes.routingScheme.vend.deleteRoutingScheme(schemeName))
               .map(unboxFullOrFail(_, Some(cc), DeleteRoutingSchemeError, 400))
@@ -3596,7 +3596,7 @@ object Http4s700 {
       "DELETE",
       "/routing-schemes/SCHEME",
       "Delete Routing Scheme",
-      """Soft-deletes the routing scheme — sets its status to `RETIRED`. The row is kept for audit and resolution of historical records that reference it; subsequent attempts to use the scheme in a routing or payment fail with `OBP-30525`.
+      """Soft-deletes the routing scheme — sets its status to `RETIRED`. The row is kept for audit and resolution of historical records that reference it; subsequent attempts to use the scheme in a payee lookup or payment fail as if the scheme were not registered.
         |
         |Authentication is Required.""".stripMargin,
       EmptyBody,
@@ -3732,7 +3732,7 @@ object Http4s700 {
           for {
             // Scheme must exist in the global registry (and not be retired)
             // before a bank can opt in / out of it.
-            scheme <- Future(RoutingSchemes.routingScheme.vend.getRoutingScheme(schemeName))
+            scheme <- Future(RoutingSchemes.routingScheme.vend.getRoutingSchemeIncludingRetired(schemeName))
               .map(unboxFullOrFail(_, Some(cc), RoutingSchemeNotFound, 404))
             _ <- Helper.booleanToFuture(RoutingSchemeNotSupportedByBank, 400, Some(cc)) {
               scheme.status != "RETIRED"

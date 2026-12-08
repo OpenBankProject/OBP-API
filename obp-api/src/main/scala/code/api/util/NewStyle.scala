@@ -2460,7 +2460,7 @@ object NewStyle extends MdcLoggable{
             case _ => true // Found, or held more than once: either way it is taken.
           })
       def matchesScheme(number: String): Boolean =
-        code.routingscheme.RoutingSchemes.routingScheme.vend.getRoutingScheme(RoutingRules.AccountNumberScheme)
+        code.routingscheme.RoutingSchemes.routingScheme.vend.getRoutingSchemeIncludingRetired(RoutingRules.AccountNumberScheme)
           .map(_.addressPattern).filter(p => p != null && p.trim.nonEmpty)
           .map(pattern => scala.util.Try(number.matches(pattern)).getOrElse(true))
           .openOr(true)

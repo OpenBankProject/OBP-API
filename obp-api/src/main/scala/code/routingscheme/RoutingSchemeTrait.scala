@@ -52,7 +52,11 @@ trait RoutingSchemeProvider {
     createdByUserId: String
   ): Box[RoutingSchemeTrait]
 
+  // A scheme that can still be used: a RETIRED one is not found.
   def getRoutingScheme(scheme: String): Box[RoutingSchemeTrait]
+
+  // Any registered scheme, RETIRED ones too, for managing the registry.
+  def getRoutingSchemeIncludingRetired(scheme: String): Box[RoutingSchemeTrait]
 
   def getRoutingSchemes(
     country: Option[String],
