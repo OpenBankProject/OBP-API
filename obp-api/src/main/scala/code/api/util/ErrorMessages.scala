@@ -677,6 +677,8 @@ object ErrorMessages {
   val RecordAccessOrganisationNotFound = "OBP-30646: Organisation not found. Please specify the ORGANISATION_ID of an Organisation that exists."
   val MyOrganisationBankIdNotAllowed = "OBP-30648: An Organisation you create for yourself is always at SYS, so leave out bank_id. To create an Organisation at a bank, use POST /management/organisations with CanCreateOrganisationAtOneBank at that bank."
   val InvalidRecordAccessEntry = "OBP-30647: Invalid access entry. Each entry needs either a user_id or an organisation_id, not both."
+  val RecordAccessOwnOrCreatorEntry = "OBP-30652: You cannot change your own access to this record, or the access of the User who created it."
+  val RecordAccessRightNotHeld = "OBP-30653: You cannot give a right on this record that you do not hold yourself."
 
   // Data retention (OBP-30582 .. OBP-30596)
   val RetentionPolicyNotFound = "OBP-30609: Retention policy not found in this space. Please specify a valid value for RETENTION_POLICY_ID."
