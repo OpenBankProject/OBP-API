@@ -2162,8 +2162,9 @@ object Http4s500 {
             }
             (existingLink, _) <- Connector.connector.vend.getCustomerAccountLink(postedData.customer_id, postedData.account_id, Some(cc))
             _ <- booleanToFuture(AccountAlreadyExistsForCustomer, 400, Some(cc)) { existingLink.isEmpty }
+            // save the link under the bank in the URL, the one checked above
             (link, _) <- NewStyle.function.createCustomerAccountLink(
-              postedData.customer_id, postedData.bank_id, postedData.account_id, postedData.relationship_type, Some(cc))
+              postedData.customer_id, bankId.value, postedData.account_id, postedData.relationship_type, Some(cc))
           } yield JSONFactory500.createCustomerAccountLinkJson(link)
         }
     }

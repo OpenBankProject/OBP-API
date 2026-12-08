@@ -259,6 +259,31 @@ class CustomerAccountLinkTest extends V500ServerSetup with DefaultUsers {
 
     }
 
+    // the link belongs to the bank in the URL, whatever bank_id the body names
+    scenario("We create a link with a different bank_id in the body", ApiEndpoint1, ApiEndpoint5, VersionOfApi) {
+      val testBankId = randomBankId
+      val testAccountId = testAccountId1
+      val customerId = createAndGetCustomerIdViaEndpoint(testBankId, user1)
+      val postJson = SwaggerDefinitionsJSON.createCustomerAccountLinkJson.copy(
+        customer_id = customerId, bank_id = "some-other-bank", account_id = testAccountId.value)
+      Entitlement.entitlement.vend.addEntitlement(testBankId, resourceUser1.userId, ApiRole.canCreateCustomerAccountLink.toString())
+      Entitlement.entitlement.vend.addEntitlement(testBankId, resourceUser1.userId, ApiRole.canGetCustomerAccountLinks.toString())
+
+      When(s"We make a request $VersionOfApi $ApiEndpoint1")
+      val request1 = (v5_0_0_Request / "banks" / testBankId / "customer-account-links").POST <@(user1)
+      val response1 = makePostRequest(request1, write(postJson))
+      Then("We should get a 201 with the bank in the URL")
+      response1.code should equal(201)
+      val created = response1.body.extract[CustomerAccountLinkJson]
+      created.bank_id should equal(testBankId)
+
+      Then(s"We find the link with $ApiEndpoint5")
+      val request5 = (v5_0_0_Request / "banks" / testBankId / "accounts" / testAccountId.value / "customer-account-links").GET <@(user1)
+      val response5 = makeGetRequest(request5)
+      response5.code should equal(200)
+      response5.body.extract[CustomerAccountLinksJson].links.map(_.customer_account_link_id) should contain(created.customer_account_link_id)
+    }
+
   }
 
-} 
+}
