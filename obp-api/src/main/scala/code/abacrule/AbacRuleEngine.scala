@@ -571,6 +571,14 @@ object AbacRuleEngine {
   def validateRuleCode(ruleCode: String, ruleLanguage: String): Box[String] = {
     if (isTooPermissive(ruleCode, ruleLanguage)) {
       Failure("ABAC rule is too permissive: the rule code contains a tautological expression that would always grant access. Please write a rule that checks specific attributes.")
+    } else if (AbacRuleLanguage.normalise(ruleLanguage) != AbacRuleLanguage.Cel &&
+      code.dynamicchangerequest.MakerChecker.isManaged(com.openbankproject.commons.model.enums.DynamicChangeRequestTargetType.ABAC_RULE)) {
+      // a checker must approve the code first, so only type-check it, never run it
+      if (!DynamicUtil.dynamicCodeExecutionEnabled) Failure(s"Invalid ABAC rule code: Failed to compile ABAC rule: ${ErrorMessages.DynamicCodeExecutionDisabled}")
+      else DynamicUtil.checkScalaCode(buildFullRuleCode(ruleCode)) match {
+        case Nil => Full("ABAC rule code is valid")
+        case problems => Failure(s"Invalid ABAC rule code: Failed to compile ABAC rule: ${problems.map(_.message).mkString("; ")}")
+      }
     } else {
       compileRuleInternal(ruleCode, ruleLanguage) match {
         case Full(_) => Full("ABAC rule code is valid")

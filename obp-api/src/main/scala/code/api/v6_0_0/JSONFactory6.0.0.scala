@@ -3349,8 +3349,15 @@ object JSONFactory600 extends CustomJsonFormats with MdcLoggable {
       is_muted = p.isMuted
     )
   }
-  def createParticipantsJson(participants: List[code.chat.ParticipantTrait]): ParticipantsJsonV600 = {
-    ParticipantsJsonV600(participants.map(createParticipantJson))
+  def createParticipantsJson(participants: List[code.chat.ParticipantTrait],
+                             caller: code.chat.ParticipantTrait): ParticipantsJsonV600 = {
+    val canManage = caller.permissions.contains(code.chat.ChatPermissions.CAN_MANAGE_PERMISSIONS)
+    // only the caller, or a room manager, sees each participant's webhook URL
+    ParticipantsJsonV600(participants.map { p =>
+      val json = createParticipantJson(p)
+      if (canManage || (p.userId.nonEmpty && p.userId == caller.userId)) json
+      else json.copy(webhook_url = "")
+    })
   }
 
   def createChatMessageJson(msg: code.chat.ChatMessageTrait, reactions: List[code.chat.ReactionTrait]): ChatMessageJsonV600 = {

@@ -168,7 +168,7 @@ object UKAmounts {
     params.filter {
       case _: OBPFromDate | _: OBPToDate => false
       case _ => true
-    } ++ narrowedFrom.map(OBPFromDate) ++ narrowedTo.map(OBPToDate)
+    } ++ narrowedFrom.map(OBPFromDate.apply) ++ narrowedTo.map(OBPToDate.apply)
   }
 
   // keeps only rows inside the consent's dates, whatever the connector returned
