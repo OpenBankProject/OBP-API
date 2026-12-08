@@ -732,8 +732,10 @@ object MappedConsent {
              challenge: String = SecureRandomUtil.csprng.nextInt(99999999).toString(),
              salt: String = BCrypt.gensalt(),
              consentRequestId: String = null,
-             apiStandard: String = null,
-             apiVersion: String = null,
+             // "" rather than null: these were plain MappedStrings, which stored "" when a caller left
+             // them unset. A caller that passes null explicitly still stores NULL, as it did then.
+             apiStandard: String = "",
+             apiVersion: String = "",
              recurringIndicator: Boolean = false,
              validUntil: Date = null,
              frequencyPerDay: Int = 0,
