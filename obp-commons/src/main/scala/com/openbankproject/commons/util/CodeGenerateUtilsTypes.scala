@@ -6,39 +6,40 @@ import com.openbankproject.commons.model.{CardAction, CardReplacementReason, Inb
 
 import java.util.Date
 import scala.reflect.runtime.universe._
+import com.openbankproject.commons.util.RuntimeTypes._
 
 /**
  * The `Type` constants `code.api.util.CodeGenerateUtils` (obp-api) dispatches on.
  *
- * Same reason as `SwaggerTypes`: each is `typeOf[T]` for a type that lives in obp-commons or the
- * JDK, which needs the Scala 2 compiler's TypeTag synthesis. obp-commons stays on 2.13, so these
- * are computed once, here.
+ * Each one is built with `RuntimeTypes` rather than `typeOf[T]`, because `typeOf` needs the
+ * Scala 2 compiler to synthesise a `TypeTag`, and Scala 3 does not. `RuntimeTypes` builds the same
+ * `Type` from a class or a name, so this file compiles under both compilers.
  */
 object CodeGenerateUtilsTypes {
 
-  val tOutboundAdapterCallContext: Type = typeOf[OutboundAdapterCallContext]
-  val tInboundAdapterCallContext: Type = typeOf[InboundAdapterCallContext]
-  val tStatus: Type = typeOf[Status]
-  val tString: Type = typeOf[String]
-  val tListCustomerAndAttribute: Type = typeOf[List[CustomerAndAttribute]]
-  val tCardAction: Type = typeOf[CardAction]
-  val tCardReplacementReason: Type = typeOf[CardReplacementReason]
-  val tPinResetReason: Type = typeOf[PinResetReason]
-  val tStrongCustomerAuthenticationValue: Type = typeOf[StrongCustomerAuthentication.Value]
-  val tEnumValue: Type = typeOf[EnumValue]
-  val tDate: Type = typeOf[Date]
-  val tBigDecimal: Type = typeOf[BigDecimal]
-  val tBigInt: Type = typeOf[BigInt]
-  val tInt: Type = typeOf[Int]
-  val tJavaInteger: Type = typeOf[java.lang.Integer]
-  val tLong: Type = typeOf[Long]
-  val tJavaLong: Type = typeOf[java.lang.Long]
-  val tFloat: Type = typeOf[Float]
-  val tJavaFloat: Type = typeOf[java.lang.Float]
-  val tDouble: Type = typeOf[Double]
-  val tJavaDouble: Type = typeOf[java.lang.Double]
-  val tBoolean: Type = typeOf[Boolean]
-  val tJavaBoolean: Type = typeOf[java.lang.Boolean]
-  val tOptionWildcard: Type = typeOf[Option[_]]
-  val tMapStringListString: Type = typeOf[Map[String, List[String]]]
+  val tOutboundAdapterCallContext: Type = of(classOf[OutboundAdapterCallContext])
+  val tInboundAdapterCallContext: Type = of(classOf[InboundAdapterCallContext])
+  val tStatus: Type = of(classOf[Status])
+  val tString: Type = StringTpe
+  val tListCustomerAndAttribute: Type = appliedAlias("scala.package", "List", of(classOf[CustomerAndAttribute]))
+  val tCardAction: Type = of(classOf[CardAction])
+  val tCardReplacementReason: Type = of(classOf[CardReplacementReason])
+  val tPinResetReason: Type = of(classOf[PinResetReason])
+  val tStrongCustomerAuthenticationValue: Type = memberOf(StrongCustomerAuthentication, "Value")
+  val tEnumValue: Type = of(classOf[EnumValue])
+  val tDate: Type = of(classOf[Date])
+  val tBigDecimal: Type = BigDecimalTpe
+  val tBigInt: Type = BigIntTpe
+  val tInt: Type = IntTpe
+  val tJavaInteger: Type = of(classOf[java.lang.Integer])
+  val tLong: Type = LongTpe
+  val tJavaLong: Type = of(classOf[java.lang.Long])
+  val tFloat: Type = FloatTpe
+  val tJavaFloat: Type = of(classOf[java.lang.Float])
+  val tDouble: Type = DoubleTpe
+  val tJavaDouble: Type = of(classOf[java.lang.Double])
+  val tBoolean: Type = BooleanTpe
+  val tJavaBoolean: Type = of(classOf[java.lang.Boolean])
+  val tOptionWildcard: Type = wildcard(classOf[Option[_]])
+  val tMapStringListString: Type = appliedAlias("scala.Predef", "Map", StringTpe, appliedAlias("scala.package", "List", StringTpe))
 }

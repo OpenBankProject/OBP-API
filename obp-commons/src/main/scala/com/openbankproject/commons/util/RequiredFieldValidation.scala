@@ -355,15 +355,17 @@ object RequiredFieldValidation {
     directAnnotated ++ inDirectAnnotated
   }
 
+  private lazy val obpRequiredType: Type = RuntimeTypes.of(classOf[OBPRequired])
+
   private def getAnnotation(fieldName: String, symbol: Symbol, findOverrides: Boolean): Option[RequiredArgs] = {
     val annotation: Option[Annotation] =
       if(findOverrides) {
         symbol.overrides.
           flatMap(_.annotations)
-          .find(_.tree.tpe <:< typeOf[OBPRequired])
+          .find(_.tree.tpe <:< obpRequiredType)
       } else {
         symbol.annotations
-          .find(_.tree.tpe <:< typeOf[OBPRequired])
+          .find(_.tree.tpe <:< obpRequiredType)
       }
 
     annotation.map { (it: Annotation) =>

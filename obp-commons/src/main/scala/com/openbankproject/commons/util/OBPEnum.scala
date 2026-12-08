@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package com.openbankproject.commons.util
 
+import scala.reflect.{ClassTag, classTag}
 import scala.reflect.runtime.universe._
 import scala.reflect.runtime.{universe => ru}
 import Functions.Implicits._
@@ -126,18 +127,20 @@ abstract class OBPEnumerationBase[T <: EnumValue](tpe: ru.Type) {
   def example: T = values.head
 }
 
-abstract class OBPEnumeration[T <: EnumValue: ru.TypeTag] extends OBPEnumerationBase[T](typeTag[T].tpe) // trait not support context bounded type
+// T's type is built from its ClassTag, not taken from a TypeTag: every enumeration's T is a trait
+// with no type parameters, so the class alone gives its full type, and only Scala 2 can
+// synthesise a TypeTag.
+abstract class OBPEnumeration[T <: EnumValue: ClassTag] extends OBPEnumerationBase[T](RuntimeTypes.of(classTag[T].runtimeClass)) // trait not support context bounded type
 
-// Same as OBPEnumeration, but for obp-api's one subclass (AuthenticationType) rather than the many
-// declared here: T's Type is a constructor parameter instead of a TypeTag context bound, because
-// typeTag[T] needs the Scala 2 compiler's TypeTag synthesis at the `extends` clause itself, and
-// obp-api compiles under Scala 3. The subclass passes ReflectUtils.forType("fully.qualified.T")
-// instead - a pure string-based class lookup needing no compiler synthesis.
+// Same as OBPEnumeration, but T's Type is passed in rather than built from a ClassTag. obp-api's
+// subclass (AuthenticationType) passes ReflectUtils.forType("fully.qualified.T").
 abstract class OBPEnumerationWithType[T <: EnumValue](tpe: ru.Type) extends OBPEnumerationBase[T](tpe)
 
 object OBPEnumeration {
+  private lazy val enumValueType: Type = RuntimeTypes.of(classOf[EnumValue])
+
   private def getEnumContainer(tp: Type): OBPEnumerationBase[_] = {
-    require(tp <:< typeOf[EnumValue], s"parameter must be sub-type of ${typeOf[EnumValue]}")
+    require(tp <:< enumValueType, s"parameter must be sub-type of $enumValueType")
     val mirror = ru.runtimeMirror(this.getClass.getClassLoader)
     getEnumContainer(mirror.runtimeClass(tp).asInstanceOf[Class[EnumValue]])
   }

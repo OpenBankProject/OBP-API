@@ -45,7 +45,6 @@ import org.apache.commons.lang3.StringUtils
 import org.apache.commons.lang3.reflect.FieldUtils
 
 import scala.collection.mutable
-import scala.reflect.ClassTag
 
 object ReflectUtils {
   private[this] val mirror: ru.Mirror = ru.runtimeMirror(getClass().getClassLoader)
@@ -611,14 +610,14 @@ object ReflectUtils {
       true
     } else {
       obj match {
-        case _: java.lang.Byte => tp =:= typeOf[Byte]
-        case _: java.lang.Short => tp =:= typeOf[Short]
-        case _: java.lang.Character => tp =:= typeOf[Char]
-        case _: java.lang.Integer => tp =:= typeOf[Int]
-        case _: java.lang.Long => tp =:= typeOf[Long]
-        case _: java.lang.Float => tp =:= typeOf[Float]
-        case _: java.lang.Double => tp =:= typeOf[Double]
-        case _: java.lang.Boolean => tp =:= typeOf[Boolean]
+        case _: java.lang.Byte => tp =:= RuntimeTypes.ByteTpe
+        case _: java.lang.Short => tp =:= RuntimeTypes.ShortTpe
+        case _: java.lang.Character => tp =:= RuntimeTypes.CharTpe
+        case _: java.lang.Integer => tp =:= RuntimeTypes.IntTpe
+        case _: java.lang.Long => tp =:= RuntimeTypes.LongTpe
+        case _: java.lang.Float => tp =:= RuntimeTypes.FloatTpe
+        case _: java.lang.Double => tp =:= RuntimeTypes.DoubleTpe
+        case _: java.lang.Boolean => tp =:= RuntimeTypes.BooleanTpe
         case _ => false
       }
     }
@@ -808,31 +807,6 @@ object ReflectUtils {
 
   def classToType[A](clazz: Class[A]) : ru.Type = mirror.classSymbol(clazz).toType
 
-  def classToTypeTag[A](clazz: Class[A], typeParams: Class[_]*): TypeTag[A] = {
-    import scala.reflect.api
-    val mirror: ru.Mirror = runtimeMirror(clazz.getClassLoader)
-    val sym: ru.ClassSymbol = mirror.classSymbol(clazz)
-
-    val tpe = if(typeParams.isEmpty) {
-      sym.selfType
-    } else {
-      val typeParamList = typeParams.map(mirror.classSymbol(_).toType).toList
-      ru.internal.typeRef(NoPrefix, sym, typeParamList)
-    }
-
-    // create a type tag which contains above type object
-    TypeTag(mirror, new api.TypeCreator {
-      def apply[U <: api.Universe with Singleton](m: api.Mirror[U]) =
-        if (m eq mirror) tpe.asInstanceOf[U # Type]
-        else throw new IllegalArgumentException(s"Type tag defined in $mirror cannot be migrated to other mirrors.")
-    })
-  }
-
-  def typeTagToClass[T: TypeTag]: Class[_] = {
-    val tt = implicitly[TypeTag[T]]
-    tt.mirror.runtimeClass(tt.tpe.typeSymbol.asClass)
-  }
-
   def classToSymbol(clazz: Class[_]): ru.ClassSymbol = ru.runtimeMirror(clazz.getClassLoader).classSymbol(clazz)
 
   /**
@@ -977,19 +951,5 @@ object ReflectUtils {
       }
       case x => x
     }
-  }
-
-
-  /**
-   * get the value by the field name, see the usage :
-   * eg: val value = ReflectUtils.getValueByFieldName(ExampleValue,"bankIdExample").asInstanceOf[ConnectorField].value
-   */
-  def getValueByFieldName[T: TypeTag : ClassTag](obj: T, memberName: String): Any = {
-    val symbol = typeOf[T].member(TermName(memberName)).asMethod
-
-    val m = runtimeMirror(obj.getClass.getClassLoader)
-    val im = m.reflect(obj)
-
-    im.reflectMethod(symbol).apply()
   }
 }

@@ -3,21 +3,22 @@ package com.openbankproject.commons.util
 import com.openbankproject.commons.model._
 
 import scala.reflect.runtime.universe._
+import com.openbankproject.commons.util.RuntimeTypes._
 
 /**
  * The `Type` constants `code.bankconnectors.rest.RestConnector_vMar2019.convertId` dispatches on.
  *
- * Same reason as `SwaggerTypes`: each is `typeOf[T]` for a type that lives in obp-commons or the
- * JDK, which needs the Scala 2 compiler's TypeTag synthesis. obp-commons stays on 2.13, so these
- * are computed once, here.
+ * Each one is built with `RuntimeTypes` rather than `typeOf[T]`, because `typeOf` needs the
+ * Scala 2 compiler to synthesise a `TypeTag`, and Scala 3 does not. `RuntimeTypes` builds the same
+ * `Type` from a class or a name, so this file compiles under both compilers.
  */
 object RestConnectorTypes {
 
-  val tString: Type = typeOf[String]
-  val tCustomerId: Type = typeOf[CustomerId]
-  val tCustomer: Type = typeOf[Customer]
-  val tAccountId: Type = typeOf[AccountId]
-  val tCoreAccount: Type = typeOf[CoreAccount]
-  val tAccountBalance: Type = typeOf[AccountBalance]
-  val tAccountHeld: Type = typeOf[AccountHeld]
+  val tString: Type = StringTpe
+  val tCustomerId: Type = of(classOf[CustomerId])
+  val tCustomer: Type = of(classOf[Customer])
+  val tAccountId: Type = of(classOf[AccountId])
+  val tCoreAccount: Type = of(classOf[CoreAccount])
+  val tAccountBalance: Type = of(classOf[AccountBalance])
+  val tAccountHeld: Type = of(classOf[AccountHeld])
 }

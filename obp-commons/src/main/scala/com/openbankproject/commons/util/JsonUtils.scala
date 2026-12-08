@@ -38,7 +38,6 @@ import org.apache.commons.lang3.{StringUtils, Validate}
 
 import java.util.Objects
 import scala.reflect.runtime.universe
-import scala.reflect.runtime.universe.typeOf
 
 object JsonUtils {
   /* match string that end with '[number]', e.g: hobby[3] */
@@ -625,17 +624,27 @@ object JsonUtils {
     case v => json.compactRender(v)
   }
 
+  // Built from the classes rather than with typeOf, which needs a TypeTag (see RuntimeTypes).
+  private lazy val jNothingType = RuntimeTypes.singleton(JNothing)
+  private lazy val jNullType = RuntimeTypes.singleton(JNull)
+  private lazy val jIntType = RuntimeTypes.of(classOf[JInt])
+  private lazy val jDoubleType = RuntimeTypes.of(classOf[JDouble])
+  private lazy val jBoolType = RuntimeTypes.of(classOf[JBool])
+  private lazy val jStringType = RuntimeTypes.of(classOf[JString])
+  private lazy val jObjectType = RuntimeTypes.of(classOf[JObject])
+  private lazy val jArrayType = RuntimeTypes.of(classOf[JArray])
+
   def getType(jValue: JValue): universe.Type = {
     Objects.requireNonNull(jValue)
     jValue match {
-      case JNothing => typeOf[JNothing.type]
-      case JNull => typeOf[JNull.type]
-      case _: JInt => typeOf[JInt]
-      case _: JDouble => typeOf[JDouble]
-      case _: JBool => typeOf[JBool]
-      case _: JString => typeOf[JString]
-      case _: JObject => typeOf[JObject]
-      case _: JArray => typeOf[JArray]
+      case JNothing => jNothingType
+      case JNull => jNullType
+      case _: JInt => jIntType
+      case _: JDouble => jDoubleType
+      case _: JBool => jBoolType
+      case _: JString => jStringType
+      case _: JObject => jObjectType
+      case _: JArray => jArrayType
     }
   }
 
