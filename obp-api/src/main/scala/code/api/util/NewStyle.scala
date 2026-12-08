@@ -2059,10 +2059,12 @@ object NewStyle extends MdcLoggable{
     } 
     
     def deleteAtmAttributesByAtmId(
+      bankId: BankId,
       atmId: AtmId,
       callContext: Option[CallContext]
     ): OBPReturnType[Boolean] = {
       Connector.connector.vend.deleteAtmAttributesByAtmId(
+        bankId: BankId,
         atmId: AtmId,
         callContext: Option[CallContext]
       ) map {

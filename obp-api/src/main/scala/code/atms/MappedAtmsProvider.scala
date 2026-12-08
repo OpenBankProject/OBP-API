@@ -186,7 +186,11 @@ object MappedAtmsProvider extends AtmsProvider {
   }
 
   override def deleteAtm(atm: AtmT): Box[Boolean] = {
-    MappedAtm.find(By(MappedAtm.mAtmId, atm.atmId.value)).map(_.delete_!)
+    // only this bank's ATM: other banks may use the same ATM id
+    MappedAtm.find(
+      By(MappedAtm.mBankId, atm.bankId.value),
+      By(MappedAtm.mAtmId, atm.atmId.value)
+    ).map(_.delete_!)
   }
 
 }

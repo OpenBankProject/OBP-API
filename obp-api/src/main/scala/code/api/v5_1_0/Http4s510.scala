@@ -620,7 +620,7 @@ object Http4s510 {
           for {
             (atm, _) <- NewStyle.function.getAtm(bankId, atmId, Some(cc))
             (deleted, _) <- NewStyle.function.deleteAtm(atm, Some(cc))
-            (attrsDeleted, _) <- NewStyle.function.deleteAtmAttributesByAtmId(atmId, Some(cc))
+            (attrsDeleted, _) <- NewStyle.function.deleteAtmAttributesByAtmId(bankId, atmId, Some(cc))
           } yield deleted && attrsDeleted
         }
     }
