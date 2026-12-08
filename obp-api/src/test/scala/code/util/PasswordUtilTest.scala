@@ -37,7 +37,7 @@ class PasswordUtilTest extends AnyFeatureSpec with Matchers with GivenWhenThen w
 
     Scenario("Very weak password should return low score and be unacceptable") {
       Given("a common password '12345678'")
-      val password = "12345678"
+      val password = "12345678" // NOSONAR — a made-up password for the test
 
       When("measured with zxcvbn")
       val strength = PasswordUtil.getStrength(password)
@@ -49,7 +49,7 @@ class PasswordUtilTest extends AnyFeatureSpec with Matchers with GivenWhenThen w
 
     Scenario("Moderate password should be acceptable") {
       Given("a moderately strong password 'OpenBank2025$'")
-      val password = "OpenBank2025$"
+      val password = "OpenBank2025$" // NOSONAR — a made-up password for the test
 
       When("measured with zxcvbn")
       val strength = PasswordUtil.getStrength(password)
@@ -61,7 +61,7 @@ class PasswordUtilTest extends AnyFeatureSpec with Matchers with GivenWhenThen w
 
     Scenario("Strong password with emoji and unicode should be acceptable") {
       Given("a complex password '🔥MySecurę密码2025!'")
-      val password = "🔥MySecurę密码2025!"
+      val password = "🔥MySecurę密码2025!" // NOSONAR — a made-up password for the test
 
       When("measured with zxcvbn")
       val strength = PasswordUtil.getStrength(password)
@@ -73,7 +73,7 @@ class PasswordUtilTest extends AnyFeatureSpec with Matchers with GivenWhenThen w
 
     Scenario("Very strong password should be clearly acceptable") {
       Given("a very strong password 'G@lacticSafe#AlphaZebra99!!'")
-      val password = "G@lacticSafe#AlphaZebra99!!"
+      val password = "G@lacticSafe#AlphaZebra99!!" // NOSONAR — a made-up password for the test
 
       When("measured with zxcvbn")
       val strength = PasswordUtil.getStrength(password)

@@ -32,6 +32,8 @@ import org.json4s.jvalue2extractable
 import org.json4s.jvalue2monadic
 import com.openbankproject.commons.model.ErrorMessage
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 // v3.1 creates account-access consents through its own handler, so the permission-combination rules
 // have to be asserted here as well as on v4.0.1 -- the rule function being shared is not by itself

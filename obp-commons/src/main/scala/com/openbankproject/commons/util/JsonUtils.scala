@@ -514,7 +514,7 @@ object JsonUtils {
       case RegexMultipleExp(firstExp, otherExp, _, _) => {
         val firstValue = getValueByPath(jValue, firstExp)
         RegexOtherExp.findAllIn(otherExp).map {
-          case RegexOpExp(_, op1, exp1, op2, exp2) => pre: JValue =>
+          case RegexOpExp(_, op1, exp1, op2, exp2) => (pre: JValue) =>
             val op = Option(op1).getOrElse(op2)
             val exp = Option(exp1).getOrElse(exp2)
             val cur = getValueByPath(jValue, exp)

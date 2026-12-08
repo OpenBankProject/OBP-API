@@ -35,7 +35,7 @@ import code.api.Constant.SYSTEM_OWNER_VIEW_ID
 import code.api.ResponseHeader
 import code.api.util.APIUtil
 import code.api.util.ApiRole.{canAttachOpenCorridorPromise, canConfigureAmqpBankBroker, canGetMessageOutbox, canRetryMessageOutbox, canSettleOpenCorridor, canCreateAccount, canCreateEntitlementAtAnyBank, canCreateTenant, canCreateRoutingScheme, canCreateUtilityVendResult, canDeleteAccountNotificationWebhookAtOneBank, canDeleteEntitlementAtAnyBank, canDeleteTenant, canDeleteRoutingScheme, canDeleteSchedulerJobLock, canDeleteSystemAccountNotificationWebhook, canUpdateSystemView, canGetAccountAccessTrace, canGetAccountDirectoryAtOneBank, canGetTenant, canGetAnyUser, canGetCacheConfig, canGetCacheInfo, canGetCacheNamespaces, canGetCardsForBank, canGetConnectorHealth, canCreateMetricsArchiveRun, canGetCustomersAtOneBank, canGetDatabasePoolInfo, canGetMetricsDiagnostics, canGetMigrations, canGetSchedulerJobLocks, canReadResourceDoc, canUpdateBankSupportedRoutingScheme, canUpdateTenant, canUpdateRoutingScheme}
-import code.api.util.ErrorMessages.{NotPositiveAmount, AccountIdAlreadyExists,AuthenticatedUserIsRequired, BankNotFound, DuplicateUsername, EntitlementAlreadyExists, InvalidAccountRoutings, InvalidJsonFormat, InvalidJsonValue, InvalidTenantIdFormat, InvalidPhoneNumber, InvalidRoutingSchemeName, UserFilterParametersNotSupported, InvalidTransactionRequestId, MessageOutboxRowNotFound, MessageOutboxRowNotSticky, MobileWalletDestinationNotFound, MobileWalletInvalidMsisdn, NotificationWebhookNotFound, AmqpBankBrokerNotConfigured, OpenCorridorDisabled, OpenCorridorPromiseEvidenceConflict, OpenCorridorPromiseNotPending, OpenCorridorPromiseTypeMismatch, OpenCorridorSameBankNotAllowed, OpenCorridorSettlementAddressMissing, OpenCorridorSettlementNotFound, TenantAlreadyExists, TenantNotFound, PayeeLookupAddressMismatch, PayeeLookupIdentifierTypeNotRegistered, PayeeNotFound, RoutingSchemeAlreadyExists, RoutingSchemeExampleAddressMismatch, RoutingSchemeNotFound, SelfServiceBankCreationDisabled, SelfServiceBankLimitReached, SystemViewNotFound, UserHasMissingRoles, UserNotFoundByUserId, UtilityIdentifierTypeWrongCategory, UtilityInvalidIdentifier, UtilityTransactionRequestNotFound, OpenCorridorNetBelowMinimum}
+import code.api.util.ErrorMessages.{NotPositiveAmount, AccountIdAlreadyExists,AuthenticatedUserIsRequired, BankNotFound, DuplicateUsername, EntitlementAlreadyExists, InvalidAccountRoutings, InvalidJsonFormat, InvalidJsonValue, InvalidTenantIdFormat, InvalidPhoneNumber, InvalidRoutingSchemeName, UserFilterParametersNotSupported, InvalidTransactionRequestId, MessageOutboxRowNotFound, MessageOutboxRowNotSticky, MobileWalletDestinationNotFound, MobileWalletInvalidMsisdn, NotificationWebhookNotFound, AmqpBankBrokerNotConfigured, OpenCorridorDisabled, OpenCorridorPromiseEvidenceConflict, OpenCorridorPromiseNotPending, OpenCorridorPromiseTypeMismatch, OpenCorridorSameBankNotAllowed, OpenCorridorSettlementAddressMissing, OpenCorridorSignerWalletMissing, OpenCorridorSettlementNotFound, TenantAlreadyExists, TenantNotFound, PayeeLookupAddressMismatch, PayeeLookupIdentifierTypeNotRegistered, PayeeNotFound, RoutingSchemeAlreadyExists, RoutingSchemeExampleAddressMismatch, RoutingSchemeNotFound, SelfServiceBankCreationDisabled, SelfServiceBankLimitReached, SystemViewNotFound, UserHasMissingRoles, UserNotFoundByUserId, UtilityIdentifierTypeWrongCategory, UtilityInvalidIdentifier, UtilityTransactionRequestNotFound, OpenCorridorNetBelowMinimum, InvalidUtilityCallbackUrl}
 import code.utilitypayment.{UtilityCallbackStatus, UtilityPaymentCallbacks}
 import code.scheduler.JobScheduler
 import code.api.Constant.SYSTEM_AUDITOR_VIEW_ID
@@ -633,6 +633,31 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       val fixtureAccount = accounts.find(a => (a \ "account_id") == JString(testAccountId0.value))
         .getOrElse(fail(s"Expected ${testAccountId0.value} in the directory"))
       (fixtureAccount \ "metadata") shouldBe JNothing
+    }
+
+    scenario("Show only the attributes of this bank's account when another bank has an account with the same id", Http4s700RoutesTag) {
+      Given("testAccount0 exists at two banks, each with its own attribute")
+      addEntitlement(testBankId1.value, resourceUser1.userId, canGetAccountDirectoryAtOneBank.toString)
+      val headers = Map("DirectLogin" -> s"token=${token1.value}")
+      val ownValue = s"own-${APIUtil.generateUUID().take(12)}"
+      val otherValue = s"other-${APIUtil.generateUUID().take(12)}"
+      scala.concurrent.Await.result(code.accountattribute.AccountAttributeX.accountAttributeProvider.vend.createOrUpdateAccountAttribute(
+        testBankId1, testAccountId0, com.openbankproject.commons.model.ProductCode("P1"), None, "SAME_ID",
+        com.openbankproject.commons.model.enums.AccountAttributeType.STRING, ownValue, None), scala.concurrent.duration.Duration(10, "seconds"))
+      scala.concurrent.Await.result(code.accountattribute.AccountAttributeX.accountAttributeProvider.vend.createOrUpdateAccountAttribute(
+        testBankId2, testAccountId0, com.openbankproject.commons.model.ProductCode("P1"), None, "SAME_ID",
+        com.openbankproject.commons.model.enums.AccountAttributeType.STRING, otherValue, None), scala.concurrent.duration.Duration(10, "seconds"))
+
+      When("GET /banks/BANK_ID/account-directory at the first bank")
+      val (statusCode, json, _) = makeHttpRequest(s"$accountDirectoryPath?limit=1000", headers)
+
+      Then("The account carries its own attribute and not the other bank's")
+      statusCode shouldBe 200
+      val account = (json \ "accounts").children.find(a => (a \ "account_id") == JString(testAccountId0.value))
+        .getOrElse(fail(s"Expected ${testAccountId0.value} in the directory"))
+      val values = (account \ "account_attributes").children.map(a => a \ "value")
+      values should contain(JString(ownValue))
+      values should not contain JString(otherValue)
     }
   }
 
@@ -1379,7 +1404,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
 
   Feature("Http4s700 createUser endpoint") {
 
-    val strongPassword = "StrongP@ssw0rd123!"
+    val strongPassword = "StrongP@ssw0rd123!" // NOSONAR — a made-up password for the test
 
     def createUserBody(username: String, mobilePhoneNumberJson: Option[String]): String = {
       val phone = mobilePhoneNumberJson.map(v => s""","mobile_phone_number":$v""").getOrElse("")
@@ -3039,12 +3064,28 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       val creditRows = code.messageoutbox.MessageOutbox.bySubjectId(returnTrId)
       creditRows.map(_.operationName) shouldBe List("obp_credit_notification")
       (parse(creditRows.head.payloadJson) \ "return_of") shouldBe JString(originalId)
+      // It names the bank that wrote the promise, so the receiving node can check the promise's signer on the chain.
+      (parse(creditRows.head.payloadJson) \ "promise_signer_bank_id") shouldBe JString(testBankId1.value)
+      // And the wallet that bank published, which the promise must be signed with.
+      (parse(creditRows.head.payloadJson) \ "promise_signer_address") match {
+        case JString(address) => address should not be empty
+        case other => fail(s"promise_signer_address should be a string, got $other")
+      }
     }
   }
 
   // ─── OPEN_CORRIDOR promise report-back (salt relay intake) ────────────────
 
-  private def promiseEvidencePath(bankId: String, accountId: String, transactionRequestId: String): String =
+  /** The path to report a promise. A bank must have published its wallet before it can report one, so this
+    * publishes a test wallet for the bank first when it has none. */
+  private def promiseEvidencePath(bankId: String, accountId: String, transactionRequestId: String): String = {
+    val published = DoobieBankAccountRoutingQueries.findByBankAccountScheme(
+      CommBankId(bankId), AccountId(code.api.Constant.INCOMING_SETTLEMENT_ACCOUNT_ID), "CARDANO").isDefined
+    if (!published) setIncomingSettlementCardanoAddress(bankId, s"addr_test_$bankId")
+    promiseEvidencePathWithoutWallet(bankId, accountId, transactionRequestId)
+  }
+
+  private def promiseEvidencePathWithoutWallet(bankId: String, accountId: String, transactionRequestId: String): String =
     s"/obp/v7.0.0/banks/$bankId/accounts/$accountId/transaction-requests/$transactionRequestId/open-corridor/promise"
 
   private def promiseEvidenceBody(
@@ -3243,6 +3284,28 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       finally code.scope.Scope.scope.vend.deleteScope(granted)
       statusCode shouldBe 403
       messageOf(json) should include("CanAttachOpenCorridorPromise")
+    }
+
+    Scenario("Attach evidence: refused while the bank has not published its wallet", Http4s700RoutesTag) {
+      Given("A PENDING OPEN_CORRIDOR_PROMISE, the role granted, and no CARDANO routing on the bank's incoming settlement account")
+      addEntitlement(testBankId1.value, resourceUser1.userId, canAttachOpenCorridorPromise.toString)
+      val transactionRequestId = createPendingPromise()
+      val headers = Map("DirectLogin" -> s"token=${token1.value}")
+      val publishedBefore = DoobieBankAccountRoutingQueries.findByBankAccountScheme(
+        CommBankId(testBankId1.value), AccountId(code.api.Constant.INCOMING_SETTLEMENT_ACCOUNT_ID), "CARDANO")
+        .map(_.accountRouting.address)
+      setIncomingSettlementCardanoAddress(testBankId1.value, "")
+
+      When("The bank's node reports the promise")
+      val (statusCode, json, _) = makeHttpRequestWithBody("POST",
+        promiseEvidencePathWithoutWallet(testBankId1.value, testAccountId0.value, transactionRequestId),
+        promiseEvidenceBody(), headers)
+
+      Then("400 OBP-40078, and no credit notification is queued")
+      statusCode shouldBe 400
+      messageOf(json) should include(OpenCorridorSignerWalletMissing)
+      code.messageoutbox.MessageOutbox.bySubjectId(transactionRequestId) shouldBe Nil
+      publishedBefore.foreach(address => setIncomingSettlementCardanoAddress(testBankId1.value, address))
     }
 
     Scenario("Attach evidence: 201, idempotent re-post, conflict refused", Http4s700RoutesTag) {
@@ -4318,6 +4381,40 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       stored.isDefined shouldBe true
       stored.openOrThrowException("callback row").callbackUrl shouldBe "https://example.com/utility/callback"
       stored.openOrThrowException("callback row").status shouldBe UtilityCallbackStatus.Registered
+    }
+
+    // posts a UTILITY payment with this callback_url and checks it is refused with 400
+    def utilityCallbackRefused(callbackUrl: String): Unit = {
+      val bankId = testBankId1.value
+      val accountId = testAccountId0.value
+      val body =
+        s"""{"to":{"scheme":"TZ.UTILITY_METER","value":"24730238417"},"value":{"currency":"TZS","amount":"1000"},
+           |"description":"utility","callback_url":"$callbackUrl"}""".stripMargin
+      val headers = Map("DirectLogin" -> s"token=${token1.value}")
+      val (statusCode, json, _) = makeHttpRequestWithBody("POST", s"/obp/v7.0.0/banks/$bankId/accounts/$accountId/owner/transaction-request-types/UTILITY/transaction-requests", body, headers)
+      statusCode shouldBe 400
+      json match {
+        case JObject(fields) =>
+          toFieldMap(fields).get("message") match {
+            case Some(JString(msg)) => msg should include(InvalidUtilityCallbackUrl)
+            case _ => fail("Expected message field")
+          }
+        case _ => fail("Expected JSON object")
+      }
+    }
+
+    scenario("Return 400 when callback_url points at a private or link-local address", Http4s700RoutesTag) {
+      utilityCallbackRefused("https://169.254.169.254/latest/meta-data")
+      utilityCallbackRefused("https://127.0.0.1:8080/obp/v7.0.0/root")
+    }
+
+    scenario("Return 400 when callback_url uses plain http", Http4s700RoutesTag) {
+      utilityCallbackRefused("http://example.com/utility/callback")
+    }
+
+    scenario("Return 400 when callback_url's host is not in utility_payment.callback_allowed_hosts", Http4s700RoutesTag) {
+      setPropsValues("utility_payment.callback_allowed_hosts" -> "callbacks.biller.example.com")
+      utilityCallbackRefused("https://example.com/utility/callback")
     }
   }
 

@@ -40,6 +40,8 @@ import org.json4s.JsonDSL._
 import org.json4s.{jvalue2extractable, jvalue2monadic}
 import org.json4s.native.JsonMethods.{compact, render}
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 /** Account access granted to a Consumer, used by the application acting as itself (client credentials). */
 class ConsumerAccountAccessTest extends V600ServerSetup {

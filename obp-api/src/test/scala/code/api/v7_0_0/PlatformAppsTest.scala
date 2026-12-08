@@ -42,6 +42,8 @@ import net.liftweb.common.Full
 import org.json4s.JsonDSL._
 import org.json4s.native.JsonMethods.{compact, render}
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 /** Platform Apps: an administrator marks a Consumer, the app declares the Scopes it needs as itself. */
 class PlatformAppsTest extends V600ServerSetup {

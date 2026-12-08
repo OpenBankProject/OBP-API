@@ -24,13 +24,17 @@ class OpenCorridorReplyClassificationTest extends AnyFeatureSpec with Matchers w
         "OBP-BANK-NODE-BAD-MESSAGE",
         "OBP-BANK-NODE-NOT-IMPLEMENTED",
         "OBP-BANK-NODE-SETTLEMENT-NOT-CONFIGURED",
-        "OBP-BANK-NODE-CBS-REJECTED"
+        "OBP-BANK-NODE-CBS-REJECTED",
+        "OBP-BANK-NODE-PROMISE-SIGNER-MISMATCH",
+        "OBP-BANK-NODE-PROMISE-SIGNER-CHANGED"
       ).foreach(code => MessageOutboxRelay.isStickyOpenCorridorError(code) shouldBe true)
     }
 
     scenario("Transient failures are retried") {
       MessageOutboxRelay.isStickyOpenCorridorError("OBP-BANK-NODE-SETTLEMENT-FAILED") shouldBe false
       MessageOutboxRelay.isStickyOpenCorridorError("OBP-BANK-NODE-CBS-DELIVERY-FAILED") shouldBe false
+      // A promise not yet deep enough on the chain is checked again on the next resend.
+      MessageOutboxRelay.isStickyOpenCorridorError("OBP-BANK-NODE-PROMISE-NOT-CONFIRMED") shouldBe false
     }
   }
 }

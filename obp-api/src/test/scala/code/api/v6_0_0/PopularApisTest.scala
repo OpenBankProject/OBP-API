@@ -35,6 +35,7 @@ import code.metrics.{APIMetrics, MetricBatchWriter}
 import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.util.ApiVersion
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 /**
  * Get Popular Endpoints is public, so it must give only the overall ranking.

@@ -382,6 +382,11 @@ object OpenCorridorProcessor {
       _ <- Helper.booleanToFuture(s"$OpenCorridorPromiseNotPending Current status: ${tr.status}.", cc = callContext) {
         tr.status == TransactionRequestStatus.PENDING.toString
       }
+      // The receiving bank checks who signed the promise against the wallet this bank published, so a bank with none cannot report a promise.
+      signerAddress = publishedWalletOf(bankId.value).getOrElse("")
+      _ <- Helper.booleanToFuture(s"$OpenCorridorSignerWalletMissing BANK_ID: ${bankId.value}", cc = callContext) {
+        signerAddress.nonEmpty
+      }
       (existingAttributes, callContext) <- NewStyle.function.getTransactionRequestAttributes(bankId, transactionRequestId, callContext)
       existingEvidence = existingAttributes
         .filter(attribute => promiseEvidenceAttributeNames.contains(attribute.name))
@@ -405,7 +410,7 @@ object OpenCorridorProcessor {
             // promise now exists on-chain, so the beneficiary bank gets its
             // evidence-bearing credit notification immediately — the promise is
             // what gives it the confidence to pay out ahead of settlement.
-            enqueueCreditNotification(transactionRequestId, submittedEvidence, onwardOf(existingAttributes))
+            enqueueCreditNotification(transactionRequestId, submittedEvidence, onwardOf(existingAttributes), bankId.value, signerAddress)
             (buildPromiseJson(tr, submittedEvidence, user.userId, reportedAt), callContext)
           }
         } else {
@@ -425,7 +430,9 @@ object OpenCorridorProcessor {
   private def enqueueCreditNotification(
     transactionRequestId: TransactionRequestId,
     evidence: Map[String, String],
-    onward: Option[OpenCorridorOnward]
+    onward: Option[OpenCorridorOnward],
+    signerBankId: String,
+    signerAddress: String
   ): Unit =
     MappedTransactionRequest
       .findByTransactionRequestId(transactionRequestId.value)
@@ -467,6 +474,9 @@ object OpenCorridorProcessor {
           promise_commitment = evidence.get(PromiseAttributeCommitment),
           promise_salt = evidence.get(PromiseAttributeSalt),
           promise_preimage = evidence.get(PromiseAttributePreimage),
+          // The bank that wrote the promise, and the wallet it published, so the receiving node can check who signed the promise on the chain.
+          promise_signer_bank_id = signerBankId,
+          promise_signer_address = signerAddress,
           onward = onward
         )
         MessageOutbox.enqueue(
@@ -475,6 +485,13 @@ object OpenCorridorProcessor {
           "obp_credit_notification", row.toBankId,
           Serialization.write(wireBody))
       }
+
+  /** A bank's published wallet address: the CARDANO routing on its incoming settlement account. None when it has not published one. */
+  private def publishedWalletOf(bankId: String): Option[String] =
+    code.bankconnectors.DoobieBankAccountRoutingQueries
+      .findAllByBankAccount(BankId(bankId), AccountId(code.api.Constant.INCOMING_SETTLEMENT_ACCOUNT_ID))
+      .map(_.accountRouting)
+      .find(r => Option(r.scheme).exists(_.equalsIgnoreCase("CARDANO"))).flatMap(r => Option(r.address)).filter(_.trim.nonEmpty)
 
   /** The onward leg stored on a payment through a hub. None for a direct payment. */
   private def onwardOf(attributes: List[TransactionRequestAttributeTrait]): Option[OpenCorridorOnward] =

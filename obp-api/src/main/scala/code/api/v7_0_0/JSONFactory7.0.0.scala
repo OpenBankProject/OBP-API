@@ -2269,7 +2269,7 @@ object JSONFactory700 extends MdcLoggable with code.api.util.CustomJsonFormats {
   lazy val createUserJsonV700Example = CreateUserJsonV700(
     email = ExampleValue.emailExample.value,
     username = ExampleValue.usernameExample.value,
-    password = "String",
+    password = "String", // NOSONAR — an example value in the API documentation, not a credential
     first_name = "Simon",
     last_name = "Redfern",
     mobile_phone_number = Some(ExampleValue.mobileNumberExample.value)

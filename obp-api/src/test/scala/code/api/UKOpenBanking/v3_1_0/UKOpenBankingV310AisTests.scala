@@ -42,6 +42,7 @@ import org.scalatest.Tag
 
 import scala.concurrent.Await
 import scala.concurrent.duration._
+import org.json4s.jvalue2extractable
 
 /**
  * UK Open Banking v3.1 — AIS (Account Information) family.
@@ -99,7 +100,8 @@ class UKOpenBankingV310AisTests extends UKOpenBankingV310ServerSetup {
   private def bulkTransactions(
     directions: List[String],
     bankId: BankId,
-    accountIds: List[AccountId] = List(testAccountId1)
+    accountIds: List[AccountId] = List(testAccountId1),
+    transactionFrom: String = "2020-01-01"
   ): List[TransactionInnerJson] = {
     val permissions = Constant.SYSTEM_READ_TRANSACTIONS_BASIC_VIEW_ID :: directions
     permissions.foreach(Views.views.vend.getOrCreateSystemView(_).openOrThrowException("could not create system view"))
@@ -110,12 +112,12 @@ class UKOpenBankingV310AisTests extends UKOpenBankingV310ServerSetup {
       consumerId = Some(testConsumer.consumerId),
       permissions = permissions,
       expirationDateTime = Some(DateWithDayFormat.parse("2030-01-01")),
-      transactionFromDateTime = Some(DateWithDayFormat.parse("2020-01-01")),
+      transactionFromDateTime = Some(DateWithDayFormat.parse(transactionFrom)),
       transactionToDateTime = Some(DateWithDayFormat.parse("2030-01-01")),
       apiStandard = Some("UKOpenBanking"),
       apiVersion = Some("3.1.0")
     ).openOrThrowException("test consent creation failed").consentId
-    val consent = Consents.consentProvider.vend.getConsentByConsentId(consentId)
+    val consent =Consents.consentProvider.vend.getConsentByConsentId(consentId)
       .openOrThrowException(s"consent $consentId not found")
     Await.result(
       Consent.grantUKConsentAccountAccess(resourceUser1, bankId, accountIds.map(_.value), consent, None),
@@ -463,6 +465,29 @@ class UKOpenBankingV310AisTests extends UKOpenBankingV310ServerSetup {
     scenario("each row names the account it belongs to", UKOpenBankingV310) {
       val rows = bulkTransactions(Nil, testBankId1, List(testAccountId0, testAccountId1))
       rows.map(_.AccountId).toSet should equal(Set(testAccountId0.value, testAccountId1.value))
+    }
+    scenario("only transactions inside the consent's dates are returned", UKOpenBankingV310) {
+      val rows = MappedTransaction.findAll(testBankId1, AccountId(acc),
+        code.transaction.TransactionQuery(None, None, None, None, None, None))
+      def setFinishDate(transactionId: String, date: java.util.Date): Unit = {
+        import doobie.implicits._
+        import doobie.implicits.javasql._
+        val at = Option(date).map(d => new java.sql.Timestamp(d.getTime))
+        code.api.util.DoobieUtil.runUpdate(
+          sql"UPDATE mappedtransaction SET tfinishdate = $at WHERE transactionid = $transactionId".update.run)
+        ()
+      }
+      val originalDates = rows.map(r => r.transactionId -> r.tFinishDate)
+      try {
+        // every second row before the consent's start, the others after it
+        val (early, late) = rows.zipWithIndex.partition { case (_, i) => i % 2 == 0 }
+        early.foreach { case (r, _) => setFinishDate(r.transactionId, DateWithDayFormat.parse("2021-06-01")) }
+        late.foreach { case (r, _) => setFinishDate(r.transactionId, DateWithDayFormat.parse("2023-06-01")) }
+        val returned = bulkTransactions(Nil, testBankId1, transactionFrom = "2022-01-01")
+        returned.map(_.TransactionId).toSet should equal(late.map(_._1.transactionId).toSet)
+      } finally {
+        originalDates.foreach { case (id, d) => setFinishDate(id, d) }
+      }
     }
   }
 

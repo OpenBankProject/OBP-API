@@ -37,6 +37,7 @@ import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
 import org.json4s.jvalue2extractable
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 /** POST /my/accounts/account-routing-regex-query, and the v4.0.0 endpoint it replaces not being served at v7.0.0. */
 class MyAccountsByRoutingRegexTest extends V600ServerSetup {

@@ -28,9 +28,10 @@ TESOBE (http://www.tesobe.com/)
 package code.api.v4_0_0
 
 import code.api.Constant.{PARAM_LOCALE, PARAM_TIMESTAMP}
+import scala.concurrent.Await
 import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
-import code.api.util.ApiRole
+import code.api.util.{APIUtil, ApiRole}
 import code.api.util.ApiRole.CanUseAccountFirehoseAtAnyBank
 import code.api.util.ErrorMessages.AccountFirehoseNotAllowedOnThisInstance
 import code.api.v4_0_0.Http4s400.Implementations4_0_0
@@ -39,6 +40,7 @@ import code.setup.PropsReset
 import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.util.ApiVersion
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 class FirehoseTest extends V400ServerSetup  with PropsReset{
   /**
@@ -178,6 +180,29 @@ class FirehoseTest extends V400ServerSetup  with PropsReset{
         accounts.length shouldBe (1)
         accounts.head shouldBe(responseAccounts(1))
       }
+    }
+
+    Scenario("We will see only this bank's attributes on an account id that also exists at another bank", VersionOfApi, ApiEndpoint2) {
+      setPropsValues("allow_account_firehose" -> "true")
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.CanUseAccountFirehoseAtAnyBank.toString)
+      val ownValue = s"own-${APIUtil.generateUUID().take(12)}"
+      val otherValue = s"other-${APIUtil.generateUUID().take(12)}"
+      Await.result(code.accountattribute.AccountAttributeX.accountAttributeProvider.vend.createOrUpdateAccountAttribute(
+        testBankId1, testAccountId0, com.openbankproject.commons.model.ProductCode("P1"), None, "SAME_ID",
+        com.openbankproject.commons.model.enums.AccountAttributeType.STRING, ownValue, None), scala.concurrent.duration.Duration(10, "seconds"))
+      Await.result(code.accountattribute.AccountAttributeX.accountAttributeProvider.vend.createOrUpdateAccountAttribute(
+        testBankId2, testAccountId0, com.openbankproject.commons.model.ProductCode("P1"), None, "SAME_ID",
+        com.openbankproject.commons.model.enums.AccountAttributeType.STRING, otherValue, None), scala.concurrent.duration.Duration(10, "seconds"))
+      When("We send the request")
+      val params = ("limit", "1000") :: Nil
+      val request = (v4_0_0_Request /"management" / "banks" / testBankId1.value /"fast-firehose" / "accounts" ).GET <@ (user1) <<? params
+      val response = makeGetRequest(request)
+      Then("We should get a 200 and only the first bank's attribute")
+      response.code should equal(200)
+      val account = response.body.extract[FastFirehoseAccountsJsonV400].accounts
+        .find(_.id == testAccountId0.value).getOrElse(fail(s"Expected ${testAccountId0.value}"))
+      account.account_attributes.map(_.value) should contain(ownValue)
+      account.account_attributes.map(_.value) should not contain otherValue
     }
 
     Scenario("We will call the endpoint missing role", VersionOfApi, ApiEndpoint1) {

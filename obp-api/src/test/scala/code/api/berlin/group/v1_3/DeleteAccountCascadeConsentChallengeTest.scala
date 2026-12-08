@@ -37,6 +37,7 @@ import com.openbankproject.commons.model.{AccountId, BankId}
 import com.openbankproject.commons.model.enums.AccountRoutingScheme
 import org.json4s.jvalue2extractable
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 /**
  * A Berlin Group consent names its accounts when it is created, so once its PSU starts the

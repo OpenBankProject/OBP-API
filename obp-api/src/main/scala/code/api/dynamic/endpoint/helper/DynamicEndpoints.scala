@@ -229,6 +229,10 @@ object CompiledObjects {
     }
   }
 
+  /** Compiler problems as one line of text, each with its line in the method body when known. */
+  def describeProblems(problems: List[DynamicUtil.CompileProblem]): String =
+    problems.map(p => if (p.line > 0) s"line ${p.line}: ${p.message}" else p.message).mkString("; ")
+
   /** What is wrong with a Dynamic Query body, in full (error code included), or None when it is valid in `bankId`'s space. */
   def queryProblem(decodedMethodBody: String, bankId: Option[String]): Option[String] =
     code.api.dynamic.entity.query.DynamicQueryDeclaration.parse(decodedMethodBody) match {

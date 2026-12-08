@@ -47,6 +47,8 @@ import org.json4s.native.JsonMethods.{compact, render}
 import org.scalatest.Tag
 
 import scala.io.Source
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 /**
  * This suite checks that what an agent creates ends up owned by the person it acts for, rather

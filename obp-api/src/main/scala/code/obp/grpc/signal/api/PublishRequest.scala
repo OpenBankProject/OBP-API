@@ -127,7 +127,7 @@ final case class PublishRequest(
       }
     }
     def toProtoString: _root_.scala.Predef.String = _root_.scalapb.TextFormat.printToUnicodeString(this)
-    def companion = code.obp.grpc.signal.api.PublishRequest
+    def companion: code.obp.grpc.signal.api.PublishRequest.type = code.obp.grpc.signal.api.PublishRequest
 }
 
 object PublishRequest extends scalapb.GeneratedMessageCompanion[code.obp.grpc.signal.api.PublishRequest] {

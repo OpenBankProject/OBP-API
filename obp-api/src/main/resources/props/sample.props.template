@@ -172,6 +172,11 @@ long_endpoint_timeout = 55000
 ## reply writes a record that fires the same webhook again.
 #webhook.circuit_breaker_per_minute=60
 
+## Hosts that UTILITY payment callbacks (callback_url) may be sent to, comma separated, e.g.
+## callbacks.biller.example.com. When it is not set, any host that passes the webhook url rules
+## above may be used (https, and not a loopback, private or link-local address).
+#utility_payment.callback_allowed_hosts=
+
 
 ## Enable user authentication via the connector
 #connector.user.authentication=true

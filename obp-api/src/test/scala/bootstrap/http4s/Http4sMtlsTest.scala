@@ -106,9 +106,9 @@ class Http4sMtlsTest extends AnyFlatSpec with Matchers {
     val certDir = new java.io.File(getClass.getResource(ServerJksResource).toURI).getParent
     val config = Http4sMtls.MtlsConfig(
       keystorePath = s"$certDir/server.jks",
-      keystorePassword = "123456",
+      keystorePassword = "123456", // NOSONAR — the password of the checked-in development keystore, not a real one
       truststorePath = s"$certDir/server.trust.jks",
-      truststorePassword = "123456",
+      truststorePassword = "123456", // NOSONAR — the password of the checked-in development keystore, not a real one
       needClientAuth = true
     )
     val sslContext = Http4sMtls.buildSslContext(config)
@@ -131,9 +131,9 @@ class Http4sMtlsTest extends AnyFlatSpec with Matchers {
     // lacks — clients that do not fall back to CN need this one.
     val config = Http4sMtls.MtlsConfig(
       keystorePath = s"$certDir/localhost_san_dns_ip.pfx",
-      keystorePassword = "123456",
+      keystorePassword = "123456", // NOSONAR — the password of the checked-in development keystore, not a real one
       truststorePath = s"$certDir/server.trust.jks",
-      truststorePassword = "123456",
+      truststorePassword = "123456", // NOSONAR — the password of the checked-in development keystore, not a real one
       needClientAuth = true
     )
     Http4sMtls.buildSslContext(config) should not be null

@@ -52,6 +52,7 @@ import org.json4s.jvalue2monadic
 
 import scala.collection.mutable.ArrayBuffer
 import scala.concurrent.Future
+import org.json4s.jvalue2monadic
 
 /**
  * The v7.0.0 Organisation endpoints, and the endpoints with which the owners of a Consumer read it.

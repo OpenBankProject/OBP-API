@@ -38,6 +38,7 @@ import code.api.v1_4_0.JSONFactory1_4_0.ResourceDocsJson
 import code.api.v4_0_0.Http4s400.Implementations4_0_0
 import code.api.dynamic.endpoint.APIMethodsDynamicEndpoint.ImplementationsDynamicEndpoint
 import code.entitlement.Entitlement
+import code.api.dynamic.endpoint.helper.DynamicEndpointHelper
 import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
@@ -1496,9 +1497,31 @@ class DynamicEndpointsTest extends V400ServerSetup {
         val responseDelete = makeDeleteRequest(requestDelete)
         responseDelete.code should equal(204)
       }
-      
+
     }
-  
+
+    Scenario(s"$ApiEndpoint12 deletes the grants of the endpoint's Roles at its own bank only", ApiEndpoint12, VersionOfApi) {
+      Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, canCreateBankLevelDynamicEndpoint.toString)
+      Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, canDeleteBankLevelDynamicEndpoint.toString)
+      val request = (v4_0_0_Request / "management" /"banks"/testBankId1.value/ "dynamic-endpoints").POST<@ (user1)
+      val responseCreate = makePostRequest(request, postDynamicEndpointSwagger)
+      responseCreate.code should equal(201)
+      val dynamicEndpointId = (responseCreate.body \"dynamic_endpoint_id").asInstanceOf[JString].s
+      val roleName = DynamicEndpointHelper.getRoles(Some(testBankId1.value), dynamicEndpointId).head.toString()
+
+      Given("The same Role name is granted at the endpoint's bank and at another bank")
+      Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, roleName)
+      Entitlement.entitlement.vend.addEntitlement(testBankId2.value, resourceUser2.userId, roleName)
+
+      When(s"We call $ApiEndpoint12")
+      val requestDelete = (v4_0_0_Request / "management" /"banks"/testBankId1.value/ "dynamic-endpoints"/ dynamicEndpointId).DELETE<@ (user1)
+      makeDeleteRequest(requestDelete).code should equal(204)
+
+      Then("Only the grant at the endpoint's bank is deleted")
+      Entitlement.entitlement.vend.getEntitlement(testBankId1.value, resourceUser1.userId, roleName).isDefined should be (false)
+      Entitlement.entitlement.vend.getEntitlement(testBankId2.value, resourceUser2.userId, roleName).isDefined should be (true)
+    }
+
     Scenario(s"$ApiEndpoint9 test the bank level role", ApiEndpoint1, VersionOfApi) {
       When("We make a request v4.0.0")
       Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, canCreateBankLevelDynamicEndpoint.toString)

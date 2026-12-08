@@ -351,7 +351,7 @@ object Http4s700DynamicEntityDefinitions {
     EmptyBody,
     EmptyBody,
     List($BankNotFound, $AuthenticatedUserIsRequired, UserHasMissingRoles, CannotDeleteCascadePersonalEntity,
-      DynamicEntityNotFoundByDynamicEntityId, UnknownError),
+      DynamicEntityHasAuditChain, DynamicEntityNotFoundByDynamicEntityId, UnknownError),
     apiTagManageDynamicEntity :: apiTagApi :: Nil,
     Some(canDeleteCascadeDynamicEntityDefinition :: Nil),
     http4sPartialFunction = Some(deleteDynamicEntityDefinitionCascade)

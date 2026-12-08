@@ -49,6 +49,7 @@ import net.liftweb.util.DefaultConnectionIdentifier
 import org.json4s.jvalue2extractable
 import org.json4s.native.Serialization.write
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 /**
  * A cascading delete either removes everything it covers or nothing: one that fails part way must leave every row

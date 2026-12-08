@@ -4,6 +4,7 @@ import org.json4s.jvalue2monadic
 import code.telemetry.Telemetry
 import com.openbankproject.commons.util.JsonAliases.compactRender
 import org.scalatest.Tag
+import org.json4s.jvalue2monadic
 
 /**
  * This suite checks that the resource-docs `tags` and `functions` filters are normalised: the

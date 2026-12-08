@@ -48,6 +48,8 @@ import net.liftweb.util.Helpers.randomString
 import org.json4s.JsonDSL._
 import org.json4s.native.JsonMethods.{compact, render}
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 class ConsumerGrantTypesTest extends V600ServerSetup {
 

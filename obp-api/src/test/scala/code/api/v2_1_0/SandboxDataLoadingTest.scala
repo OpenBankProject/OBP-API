@@ -89,8 +89,8 @@ class SandboxDataLoadingTest extends AnyFlatSpec with SendServerRequests with Ma
   val server = TestServer
   def baseRequest = host(server.host, server.port)
 
-  val user1Import = SandboxUserImport(email = "user1@example.com", password = "TESOBE520berlin123!", user_name = "user.name_1")
-  val user2Import = SandboxUserImport(email = "user2@example.com", password = "TESOBE520berlin123!", user_name = "user.name_2")
+  val user1Import = SandboxUserImport(email = "user1@example.com", password = "TESOBE520berlin123!", user_name = "user.name_1") // NOSONAR — a made-up password for the example sandbox users
+  val user2Import = SandboxUserImport(email = "user2@example.com", password = "TESOBE520berlin123!", user_name = "user.name_2") // NOSONAR — a made-up password for the example sandbox users
   val differentUsername = "user_one"
   val secondUserName = "user_two"
 
@@ -1156,10 +1156,7 @@ class SandboxDataLoadingTest extends AnyFlatSpec with SendServerRequests with Ma
     Connector.connector.vend.getBankAccountLegacy(BankId(accountWithInvalidOwner.bank), AccountId(accountWithInvalidOwner.id), None).isDefined should equal(false)
 
     //a mix of valid an invalid owners should also not work
-    // `owners + user_name` always concatenated the List's toString with the user name,
-    // yielding one garbage owner string. Kept byte-identical (explicit toString) rather
-    // than "fixed" to :+ — the scenario only needs an invalid owner and asserts FAILED.
-    val accountWithSomeValidSomeInvalidOwners = accountWithInvalidOwner.copy(owners = List(accountWithInvalidOwner.owners.toString + user1Import.user_name))
+    val accountWithSomeValidSomeInvalidOwners = accountWithInvalidOwner.copy(owners = accountWithInvalidOwner.owners :+ user1Import.user_name)
     getResponse(List(Extraction.decompose(accountWithSomeValidSomeInvalidOwners))).code should equal(FAILED)
 
     //it should not have been created

@@ -79,7 +79,7 @@ final case class ListChannelsRequest(
       throw new MatchError(__field.number)
     }
     def toProtoString: _root_.scala.Predef.String = _root_.scalapb.TextFormat.printToUnicodeString(this)
-    def companion = code.obp.grpc.signal.api.ListChannelsRequest
+    def companion: code.obp.grpc.signal.api.ListChannelsRequest.type = code.obp.grpc.signal.api.ListChannelsRequest
 }
 
 object ListChannelsRequest extends scalapb.GeneratedMessageCompanion[code.obp.grpc.signal.api.ListChannelsRequest] {

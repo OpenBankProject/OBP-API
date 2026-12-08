@@ -57,7 +57,7 @@ import org.scalatest.matchers.should.Matchers
  */
 class Http4sMtlsHandshakeTest extends AnyFlatSpec with Matchers with BeforeAndAfterAll {
 
-  private val storePassword = "123456"
+  private val storePassword = "123456" // NOSONAR — the password of the checked-in development keystore, not a real one
 
   private val (serverKey, serverCert) = generateSelfSignedCert("localhost")
   private val (clientKey, clientCert) = generateSelfSignedCert("test-tpp")

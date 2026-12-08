@@ -55,6 +55,7 @@ import org.json4s.jvalue2extractable
 import net.liftweb.util.Helpers.tryo
 import org.apache.commons.lang3.StringUtils
 import org.json4s.JsonAST.{JArray, JNothing, JObject, JValue}
+import org.json4s.jvalue2extractable
 
 /**
  * Maker/checker for runtime-supplied code and configuration. Design: docs/MAKER_CHECKER_DYNAMIC_CODE_DESIGN.md.

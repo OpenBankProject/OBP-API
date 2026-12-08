@@ -41,6 +41,7 @@ import com.openbankproject.commons.util.ApiVersion
 import org.scalatest.Tag
 
 import java.util.Date
+import org.json4s.jvalue2extractable
 
 class MetricsTest extends V500ServerSetup {
   override def beforeAll(): Unit = {

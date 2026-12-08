@@ -38,6 +38,7 @@ import code.scope.Scope
 import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 /**
  * Tests GET /obp/v6.0.0/management/aggregate-metrics, in particular the fields added in v6.0.0:

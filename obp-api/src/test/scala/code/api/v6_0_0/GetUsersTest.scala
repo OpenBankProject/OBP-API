@@ -41,6 +41,8 @@ import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
 import org.scalatest.Tag
 import net.liftweb.common.Full
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 /**
  * Validation / error-path tests for `GET /obp/v6.0.0/users`.

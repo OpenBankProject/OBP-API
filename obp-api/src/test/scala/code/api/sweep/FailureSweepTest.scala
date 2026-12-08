@@ -43,6 +43,8 @@ import org.json4s.native.JsonMethods.{compact, render}
 import org.scalatest.Tag
 import org.typelevel.ci.CIString
 import com.openbankproject.commons.util.JsonAliases.parse
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 /**
  * No endpoint answers a well-formed request with a 500.

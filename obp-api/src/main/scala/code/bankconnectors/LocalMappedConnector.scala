@@ -1426,6 +1426,8 @@ object LocalMappedConnector extends Connector with MdcLoggable {
            from mappedaccountattribute
            where
                 mappedaccountattribute.maccountid = mappedbankaccount.theaccountid
+                 -- only attributes of this bank's account with that id
+                 and mappedaccountattribute.mbankidid = mappedbankaccount.bank
             )
        from mappedbankaccount
                 LEFT JOIN mapperaccountholders
@@ -1539,6 +1541,7 @@ object LocalMappedConnector extends Connector with MdcLoggable {
            from mappedaccountattribute
            where
                 mappedaccountattribute.maccountid = mappedbankaccount.theaccountid
+                 and mappedaccountattribute.mbankidid = mappedbankaccount.bank
             )
        from mappedbankaccount
        WHERE mappedbankaccount.bank = ${bankId.value}

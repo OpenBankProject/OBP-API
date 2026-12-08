@@ -45,6 +45,8 @@ import org.scalatest.Tag
 
 import scala.concurrent.Await
 import scala.concurrent.duration._
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 /**
  * This suite checks the asset registry endpoints. The three reads answer without authentication,

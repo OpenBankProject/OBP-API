@@ -43,6 +43,7 @@ import com.openbankproject.commons.model.enums.AccountAccessRequestStatus
 import com.openbankproject.commons.util.ApiVersion
 import org.json4s.native.Serialization.write
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 /** The checker of an account access request must be a different person from its maker,
  *  also when one of them calls through a Consent of the other. */

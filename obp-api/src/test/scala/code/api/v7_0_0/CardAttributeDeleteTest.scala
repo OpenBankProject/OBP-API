@@ -42,6 +42,7 @@ import com.openbankproject.commons.model.enums.CardAttributeType
 import com.openbankproject.commons.util.ApiVersion
 import net.liftweb.util.Helpers.randomString
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 import java.util.Date
 import scala.concurrent.Await

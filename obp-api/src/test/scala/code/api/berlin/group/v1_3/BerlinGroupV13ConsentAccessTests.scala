@@ -47,6 +47,7 @@ import net.liftweb.util.TimeHelpers.TimeSpan
 import org.scalatest.Tag
 
 import java.util.Date
+import org.json4s.jvalue2extractable
 
 /**
  * Who may drive a Berlin Group consent's authorisation sub-resources.

@@ -181,15 +181,6 @@ object MappedEntitlement {
     DoobieUtil.runUpdate(
       sql"DELETE FROM mappedentitlement WHERE mentitlementid = $entitlementId".update.run) > 0
 
-  def deleteByRoleNames(roleNames: List[String]): Boolean =
-    // Matching Mapper's ByList: an empty list deletes nothing rather than everything.
-    if (roleNames.isEmpty) true
-    else {
-      val in = Fragments.in(fr"mrolename", cats.data.NonEmptyList.fromListUnsafe(roleNames.distinct))
-      DoobieUtil.runUpdate((fr"DELETE FROM mappedentitlement WHERE " ++ in).update.run)
-      true
-    }
-
   def updateGroupId(entitlementId: String, groupId: String): Int =
     DoobieUtil.runUpdate(
       sql"""UPDATE mappedentitlement SET group_id = ${Option(groupId)},
@@ -287,8 +278,9 @@ object MappedEntitlementsProvider extends EntitlementProvider with MdcLoggable {
     Box.tryo(MappedEntitlement.deleteByRoleNamesAndBankIds(roleNames, bankIds))
   }
 
-  override def deleteEntitlements(entityNames: List[String]): Box[Boolean] =
-    Box.tryo(MappedEntitlement.deleteByRoleNames(entityNames))
+  override def deleteEntitlements(entityNames: List[String], bankId: String): Box[Boolean] =
+    // only the grants at this bank, "" being the system level
+    Box.tryo(MappedEntitlement.deleteByRoleNamesAndBankIds(entityNames, List(bankId)))
 
   override def addEntitlement(
       bankId: String,

@@ -29,9 +29,15 @@ package code.api.UKOpenBanking.v2_0_0
 
 import code.api.UKOpenBanking.v2_0_0.JSONFactory_UKOpenBanking_200.{AccountBalancesUKV200, Accounts, TransactionsJsonUKV200}
 import org.json4s.jvalue2extractable
+import code.api.Constant.{CAN_SEE_BANK_ACCOUNT_BALANCE, CAN_SEE_BANK_ACCOUNT_LABEL, CAN_SEE_TRANSACTION_THIS_BANK_ACCOUNT}
 import code.api.util.APIUtil.OAuth._
 import code.setup.{APIResponse, DefaultUsers}
+import code.views.Views
+import com.openbankproject.commons.model.{AccountId, BankIdAccountId, BankIdAccountIdViewId, CreateViewJson}
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
+
+import scala.util.Random
 
 class UKOpenBankingV200Tests extends UKOpenBankingV200ServerSetup with DefaultUsers {
 
@@ -117,6 +123,38 @@ class UKOpenBankingV200Tests extends UKOpenBankingV200ServerSetup with DefaultUs
       Then("We should get a 401 ")
       response.code should equal(401)
     }
+
+    // An account seen only through a view without the balance permission is left out
+    scenario("Only accounts whose view may see the balance are listed", UKOpenBankingV200)
+    {
+      Given("user3 can see the balance of one account and only the label of another")
+      val viewName = s"_balance${Random.alphanumeric.take(8).mkString.toLowerCase}"
+      grantCustomViewToUser3(testAccountId0, viewName, List(CAN_SEE_TRANSACTION_THIS_BANK_ACCOUNT, CAN_SEE_BANK_ACCOUNT_BALANCE))
+      grantCustomViewToUser3(testAccountId1, viewName, List(CAN_SEE_TRANSACTION_THIS_BANK_ACCOUNT, CAN_SEE_BANK_ACCOUNT_LABEL))
+
+      val response = makeGetRequest((UKOpenBankingV200Request / "balances").GET <@ (user3))
+
+      Then("We should get a 200 with only the first account")
+      response.code should equal(200)
+      response.body.extract[AccountBalancesUKV200].Data.Balance.map(_.AccountId) should equal(List(testAccountId0.value))
+    }
+  }
+
+  // Creates a custom view on an account with the given permissions and gives user3 access to it
+  private def grantCustomViewToUser3(accountId: AccountId, viewName: String, allowedActions: List[String]): Unit = {
+    val createViewJson = CreateViewJson(
+      name = viewName,
+      description = "Used by UKOpenBankingV200Tests",
+      metadata_view = viewName,
+      is_public = false,
+      which_alias_to_use = "",
+      hide_metadata_if_alias_used = false,
+      allowed_actions = allowedActions
+    )
+    val view = Views.views.vend.createCustomView(BankIdAccountId(testBankId1, accountId), createViewJson).openOrThrowException("Could not create the custom view")
+    Views.views.vend.grantAccessToCustomView(
+      BankIdAccountIdViewId(testBankId1, accountId, view.viewId), resourceUser3
+    ).openOrThrowException("Could not grant the custom view")
   }
 
   Feature("test the UKOpenBankingV200 GET Account Transactions") {

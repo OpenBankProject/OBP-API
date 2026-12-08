@@ -6,6 +6,7 @@ import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 
 import scala.io.Source
+import org.json4s.reflect.scalaTypeDescribable
 
 /**
  * This suite fails when json4s cannot read the field names of a case class declared inside a

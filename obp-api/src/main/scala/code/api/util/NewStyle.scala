@@ -2443,6 +2443,11 @@ object NewStyle extends MdcLoggable{
         APIUtil.getPropsAsBoolValue("allow_sandbox_account_creation", false) ||
           callContext.flatMap(_.user.toOption).exists(user =>
             APIUtil.hasEntitlement(bankId.value, user.userId, ApiRole.canCreateAccountWithAccountNumber))
+      // Routings others pay to, such as an IBAN, are given only by the bank's staff.
+      def mayGiveRoutings: Boolean =
+        mayGiveNumber || callContext.flatMap(_.user.toOption).exists(user =>
+          APIUtil.hasEntitlement(bankId.value, user.userId, ApiRole.canCreateAccount) ||
+            APIUtil.hasEntitlement(bankId.value, user.userId, ApiRole.canCreateSettlementAccountAtOneBank))
       def numberIsTaken(number: String): Future[Boolean] =
         Connector.connector.vend.getBankAccountByRouting(Some(bankId), RoutingRules.AccountNumberScheme, number, callContext)
           .map(_._1 match {
@@ -2465,6 +2470,7 @@ object NewStyle extends MdcLoggable{
           otherRoutings.forall(_.address.nonEmpty)
         }
         _ <- Helper.booleanToFuture(AccountNumberAssignedByBank, 400, callContext) { suppliedNumber.isEmpty || mayGiveNumber }
+        _ <- Helper.booleanToFuture(AccountRoutingGivenByBank, 403, callContext) { otherRoutings.isEmpty || mayGiveRoutings }
         bankCode <- nubanBankCode
         _ <- Helper.booleanToFuture(s"$NubanBankCodeNotUsable ${bankCode.left.getOrElse("")}", 400, callContext) { bankCode.isRight }
         _ <- Helper.booleanToFuture(NubanCheckDigitInvalid, 400, callContext) {
@@ -2521,11 +2527,12 @@ object NewStyle extends MdcLoggable{
       }
     
     def findCustomers(customerIds: List[String], callContext: Option[CallContext]): OBPReturnType[List[Customer]] = {
+      // look each id up as a customer; ids with no customer are left out
       val customerList = customerIds.filterNot(StringUtils.isBlank).distinct
-        .map(Consumers.consumers.vend.getConsumerByConsumerIdFuture)
+        .map(Connector.connector.vend.getCustomerByCustomerId(_, callContext).map(_.map(_._1)))
       Future.foldLeft(customerList)(List.empty[Customer]) { (prev, next) =>
          next match {
-           case Full(customer:Customer) => customer :: prev
+           case Full(customer) => customer :: prev
            case _ => prev
         }
       } map {
@@ -3771,7 +3778,9 @@ object NewStyle extends MdcLoggable{
         entity <- DynamicEntityProvider.connectorMethodProvider.vend.getById(bankId, dynamicEntityId)
         deleteEntityResult <- DynamicEntityProvider.connectorMethodProvider.vend.delete(entity)
         deleteEntitleMentResult <- if (deleteEntityResult) {
-          Entitlement.entitlement.vend.deleteDynamicEntityEntitlement(entity.entityName, entity.bankId)
+          // Consumers' Scopes go too, so they do not carry over to a new entity of this name
+          code.scope.Scope.scope.vend.deleteDynamicEntityScopes(entity.entityName, entity.bankId)
+            .flatMap(_ => Entitlement.entitlement.vend.deleteDynamicEntityEntitlement(entity.entityName, entity.bankId))
         } else {
           Box !! false
         }
@@ -4134,9 +4143,12 @@ object NewStyle extends MdcLoggable{
           (entity, _) <- dynamicEndpoint
           deleteEndpointResult: Box[Boolean] = {
             val roles = DynamicEndpointHelper.getRoles(bankId, dynamicEndpointId).map(_.toString())
-            roles.foreach(ApiRole.removeDynamicApiRole(_))
-            val rolesDeleteResult: Box[Boolean] = Entitlement.entitlement.vend.deleteEntitlements(roles)
-              Box !! (rolesDeleteResult == Full(true))
+            // keep a Role another Dynamic Endpoint still uses
+            val stillUsed = DynamicEndpointHelper.roleNamesOfOtherDynamicEndpoints(dynamicEndpointId)
+            roles.filterNot(stillUsed.contains).foreach(ApiRole.removeDynamicApiRole(_))
+            val rolesDeleteResult: Box[Boolean] =
+              Entitlement.entitlement.vend.deleteEntitlements(roles, entity.bankId.getOrElse(""))
+            Box !! (rolesDeleteResult == Full(true))
             } 
           deleteSuccess = if(deleteEndpointResult.isDefined && deleteEndpointResult.head) {
             tryo {DynamicEndpointProvider.connectorMethodProvider.vend.delete(bankId, dynamicEndpointId)}

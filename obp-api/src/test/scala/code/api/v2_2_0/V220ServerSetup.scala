@@ -34,6 +34,7 @@ import code.api.v2_0_0.BasicAccountsJSON
 import code.setup.{APIResponse, DefaultUsers, ServerSetupWithTestData}
 
 import scala.util.Random.nextInt
+import org.json4s.jvalue2extractable
 
 trait V220ServerSetup extends ServerSetupWithTestData with  DefaultUsers{
 

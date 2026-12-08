@@ -46,6 +46,8 @@ import doobie.implicits._
 import org.json4s.JsonAST._
 import org.json4s.{jvalue2extractable, jvalue2monadic}
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 /**
  * This suite checks Dynamic Entity audit chains and the root audit chain that ties them together: starting one (the Roles, the STARTED and EXISTING entries, and that it starts only once), the entry each record write adds, that every hash can be worked out again from the entries' JSON alone by the rules in the Glossary, that the check finds records and entries changed behind OBP-API's back, that an entity with a chain cannot be deleted or renamed, that a chain is bound to its entity, and that the root chain finds a chain moved, rewound, deleted or added in the database.
@@ -118,7 +120,7 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       None, owner, None, hasPersonalEntity = false)).openOrThrowException("definition").dynamicEntityId.get
 
   private def record(entityName: String, recordId: String, outcome: String): JObject =
-    JObject(List(JField(s"${entityName}_id", JString(recordId)), JField("outcome", JString(outcome)), JField("score", JDouble(10.5))))
+    JObject(List(JField(code.api.dynamic.entity.helper.DynamicEntityHelper.createEntityId(entityName), JString(recordId)), JField("outcome", JString(outcome)), JField("score", JDouble(10.5))))
 
   private def save(entityName: String, recordId: String, outcome: String): Unit =
     DynamicDataProvider.connectorMethodProvider.vend.save(None, entityName, record(entityName, recordId, outcome), Some(resourceUser1.userId), false)
@@ -372,6 +374,31 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       DynamicEntityProvider.connectorMethodProvider.vend.getById(None, entityId).isDefined should equal(true)
       (check(entityId) \ "is_intact").extract[Boolean] should equal(true)
       DynamicEntityAuditChains.hasChain(entityId) should equal(true)
+    }
+
+    scenario("a cascade delete does not overwrite a ZZ_BAK_ entity with a chain", VersionOfApi) {
+      grantChainRoles()
+      Entitlement.entitlement.vend.addEntitlement(SYS, resourceUser1.userId, canDeleteCascadeDynamicEntityDefinition.toString)
+      val entityName = s"backed_$suffix"
+      val entityId = entityIn(entityName)
+      val recordId = java.util.UUID.randomUUID().toString
+      save(entityName, recordId, "pending")
+      val backupName = s"ZZ_BAK_$entityName"
+      val backupRecordId = java.util.UUID.randomUUID().toString
+      val (backupId, _) = auditedEntityWithOneRecord(backupName, backupRecordId)
+
+      When("the entity whose backup has a chain is deleted with the cascade")
+      val cascaded = makeDeleteRequest((v7 / "management" / "banks" / SYS / "dynamic-entities" / "cascade" / entityId).DELETE <@ (user1))
+      cascaded.code should equal(400)
+      message(cascaded) should include(DynamicEntityHasAuditChain)
+
+      Then("nothing was deleted, the backup was not duplicated, and its chain is intact")
+      DynamicEntityProvider.connectorMethodProvider.vend.getById(None, entityId).isDefined should equal(true)
+      DoobieUtil.runQuery(sql"""SELECT COUNT(*) FROM dynamicdata
+             WHERE dynamicentityname = ${Option(entityName)} AND dynamicdataid = ${Option(recordId)}""".query[Long].unique) should equal(1L)
+      DoobieUtil.runQuery(sql"SELECT COUNT(*) FROM dynamicentity WHERE entityname = ${Option(backupName)}".query[Long].unique) should equal(1L)
+      entriesOf(backupId).map(entry => (entry \ "operation").extract[String]) should equal(List("STARTED", "EXISTING"))
+      (check(backupId) \ "is_intact").extract[Boolean] should equal(true)
     }
   }
 

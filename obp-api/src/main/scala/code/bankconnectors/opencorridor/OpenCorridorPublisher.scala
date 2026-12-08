@@ -44,6 +44,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.Future
+import org.json4s.jvalue2extractable
 
 /**
  * Open Corridor Interface C publisher: server-initiated publish-and-await-reply to a

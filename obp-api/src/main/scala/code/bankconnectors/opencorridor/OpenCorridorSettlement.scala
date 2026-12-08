@@ -49,6 +49,7 @@ import org.json4s.native.Serialization
 import org.json4s.jvalue2monadic
 
 import scala.concurrent.Future
+import org.json4s.jvalue2monadic
 
 /**
  * The Open Corridor settle-pair step (OPEN_CORRIDOR_SIMPLE_NETTING.md §4/§6.4,

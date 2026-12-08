@@ -368,4 +368,33 @@ class CardTest extends V310ServerSetup with DefaultUsers {
     }
   }
 
+  feature("A card's PIN resets are its own") {
+    scenario("Two cards get a PIN reset on the same date", ApiEndpointGetCardForBank, VersionOfApi) {
+      Given("A card with a PIN reset on the example date")
+      Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, CanCreateCustomer.toString)
+      Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, ApiRole.canCreateCardsForBank.toString)
+      Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, ApiRole.canGetCardsForBank.toString)
+      val customerId = makePostRequest(
+        (baseRequest / "obp" / "v5.1.0" / "banks" / testBankId1.value / "customers").POST <@ (user1),
+        write(SwaggerDefinitionsJSON.postCustomerJsonV310)
+      ).body.extract[CustomerJsonV310].customer_id
+      val pinReset = SwaggerDefinitionsJSON.pinResetJSON
+      val firstJson = createPhysicalCardJsonV310.copy(account_id = testAccountId1.value, issue_number = "123",
+        customer_id = customerId, pin_reset = List(pinReset.copy(reason_requested = "FORGOT")))
+      val firstCardId = createCardViaKeptVersion(testBankId1.value, firstJson)
+
+      When("another card is created with a PIN reset on the same date for another reason")
+      val secondJson = firstJson.copy(card_number = "4111111111111112", serial_number = "pin-reset-2",
+        pin_reset = List(pinReset.copy(reason_requested = "GOOD_SECURITY_PRACTICE")))
+      val secondCardId = createCardViaKeptVersion(testBankId1.value, secondJson)
+
+      Then("each card keeps its own PIN reset")
+      def pinResetReasons(cardId: String) =
+        makeGetRequest((v3_1_0_Request / "management" / "banks" / testBankId1.value / "cards" / cardId).GET <@ (user1))
+          .body.extract[PhysicalCardWithAttributesJsonV310].pin_reset.map(_.reason_requested)
+      pinResetReasons(firstCardId) should be (List("FORGOT"))
+      pinResetReasons(secondCardId) should be (List("GOOD_SECURITY_PRACTICE"))
+    }
+  }
+
 }

@@ -78,7 +78,7 @@ class NginxForwarderTest extends AnyFlatSpec with Matchers with BeforeAndAfterAl
     try socket.getLocalPort finally socket.close()
   }
   private val NginxContainer = s"obp-nginx-forwarder-test-$NginxPort"
-  private val Password = "123456"
+  private val Password = "123456" // NOSONAR — the password of the checked-in development keystore, not a real one
 
   private val certDir = new File(getClass.getResource("/cert/dev-ca.crt").toURI).getParentFile
   private def cert(name: String): X509Certificate = {

@@ -38,6 +38,8 @@ import com.openbankproject.commons.util.ApiVersion
 import org.json4s.jvalue2extractable
 import org.json4s.JsonAST.JValue
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 /**
  * Validation / error-path tests for the /signal-channels endpoints.

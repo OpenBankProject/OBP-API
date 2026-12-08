@@ -27,6 +27,8 @@ TESOBE (http://www.tesobe.com/)
 
 package code.scope
 
+import code.api.Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
+import code.api.dynamic.entity.helper.{DynamicEntityInfo, DynamicEntitySpace}
 import code.api.util.{APIUtil, DoobieUtil}
 import com.openbankproject.commons.ExecutionContext.Implicits.global
 import doobie._
@@ -113,6 +115,16 @@ object MappedScope {
     DoobieUtil.runUpdate(sql"DELETE FROM mappedscope".update.run)
     ()
   }
+
+  /** As Mapper's ByList on both columns: an empty list on either side deletes nothing. */
+  def deleteByRoleNamesAndBankIds(roleNames: List[String], bankIds: List[String]): Boolean =
+    if (roleNames.isEmpty || bankIds.isEmpty) true
+    else {
+      val roles = Fragments.in(fr"mrolename", cats.data.NonEmptyList.fromListUnsafe(roleNames.distinct))
+      val banks = Fragments.in(fr"mbankid", cats.data.NonEmptyList.fromListUnsafe(bankIds.distinct))
+      DoobieUtil.runUpdate((fr"DELETE FROM mappedscope WHERE " ++ roles ++ fr"AND" ++ banks).update.run)
+      true
+    }
 }
 
 object MappedScopesProvider extends ScopeProvider {
@@ -140,4 +152,14 @@ object MappedScopesProvider extends ScopeProvider {
 
   override def addScope(bankId: String, consumerId: String, roleName: String): Box[Scope] =
     Some(MappedScope.insert(bankId, consumerId, roleName))
+
+  override def deleteDynamicEntityScopes(entityName: String, bankId: Option[String]): Box[Boolean] = {
+    // only the Scopes of the deleted entity's space, as for its Entitlements
+    val roleNames = DynamicEntityInfo.roleNames(entityName, bankId)
+    val bankIds = DynamicEntitySpace.bankIdOrNoneForSystem(bankId.getOrElse("")) match {
+      case Some(bank) => List(bank)
+      case None => List(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, "")
+    }
+    Box.tryo(MappedScope.deleteByRoleNamesAndBankIds(roleNames, bankIds))
+  }
 }
