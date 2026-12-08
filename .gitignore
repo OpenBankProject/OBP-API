@@ -37,6 +37,11 @@ obp-api/src/test/resources/**
 # lines they are silently untracked, and the test fails on every checkout but the one that wrote them.
 !obp-api/src/test/resources/api-contract/
 !obp-api/src/test/resources/api-contract/**
+# The resource docs snapshots are written only before a change that could alter every response, such as a
+# new JSON library, and are not committed. See obp-api/src/test/resources/api-contract/README.md.
+obp-api/src/test/resources/api-contract/*/obp.json
+obp-api/src/test/resources/api-contract/*/swagger.json
+obp-api/src/test/resources/api-contract/*/openapi.json
 *.iml
 obp-api/src/main/resources/log4j.properties
 obp-api/src/main/scripts/kafka/kafka_*

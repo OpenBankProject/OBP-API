@@ -1,22 +1,46 @@
 # API contract snapshots
 
-This directory holds a snapshot of what each STABLE API version returns from its resource docs endpoint, in
-three formats:
+This directory holds snapshots of what each STABLE API version returns, compared byte for byte by two tests in
+`obp-api/src/test/scala/code/api/ResourceDocs1_4_0`:
+
+- `ApiResponseSnapshotTest` compares the real responses of the most used endpoints with the files in
+  `VERSION/responses/`. These files are committed, and the test runs in CI. See "Real responses" below.
+- `ApiContractSnapshotTest` compares the resource docs of each STABLE version, in three formats, with
+  `VERSION/obp.json`, `VERSION/swagger.json` and `VERSION/openapi.json`. These files are not committed (git
+  ignores them), and the test compares only the ones that exist. See "Resource docs, before a JSON change".
+
+## Resource docs, before a JSON change
+
+The resource docs hold an example request and response body for every endpoint of a version, written by the
+same JSON code that writes real responses. So they show in one run whether a change alters the JSON of any
+endpoint. That matters for a change of JSON library, or for replacing the reflection that builds the swagger
+and openapi schemas. It does not matter for most other changes, and every correction to an endpoint's
+documentation changes these files, so they are written for the change that needs them and not kept:
+
+1. On the code before the change, for example `develop`, write the snapshots:
+
+   ```bash
+   UPDATE_API_CONTRACT_SNAPSHOTS=true mvn -pl obp-commons,obp-api test \
+     -DwildcardSuites=code.api.ResourceDocs1_4_0.ApiContractSnapshotTest -DfailIfNoTests=false
+   ```
+
+2. Switch to the branch with the change. Git ignores the snapshot files, so they stay where they are.
+3. Run the same command without `UPDATE_API_CONTRACT_SNAPSHOTS=true`. Each difference is a change that a client
+   of a STABLE version would see.
+
+Use the same test props for both runs (see the end of "What is compared").
+
+The three files come from these requests:
 
 - `obp.json` from `GET /obp/VERSION/resource-docs/VERSION/obp?content=static`
 - `swagger.json` from `GET /obp/VERSION/resource-docs/VERSION/swagger?content=static`
 - `openapi.json` from `GET /obp/VERSION/resource-docs/VERSION/openapi?content=static`
 
-`ApiContractSnapshotTest` (in `obp-api/src/test/scala/code/api/ResourceDocs1_4_0`) asks the test server for each
-of these and compares the answer with the file here, byte for byte. A STABLE version must not change, and this
-test proves it has not. It matters most before a change of JSON library: the obp format holds an example
-request and response body for every endpoint, written by the same code that writes real responses.
-
 ## What is compared
 
 The test compares the whole response body. Nothing is sorted: endpoints, fields and array items stay in the
 order the server sends them, because a client can see that order. The server sends them in the same order
-every time it starts, and this test fails if that stops being true.
+every time it starts, and the test fails if that stops being true.
 
 Some values come from the clock, so the test replaces them before it compares:
 
@@ -31,9 +55,10 @@ Some values come from the clock, so the test replaces them before it compares:
 not from the code.
 
 The snapshots assume the test props that CI writes in the "Setup props" step of
-`.github/workflows/build_pull_request.yml`. Some of these props change the contract: `hostname` appears in the
-swagger and openapi files, and `allow_cascade_delete=true` adds the cascade delete endpoints. Before you write
-new snapshots, make your local `test.default.props` the same as the one CI writes, or the test will fail in CI.
+`.github/workflows/build_pull_request.yml`. Some of these props change the contract: `hostname` and
+`tests.port` appear in the responses, and `allow_cascade_delete=true` adds the cascade delete endpoints. Before
+you write new snapshots, make your local `test.default.props` the same as the one CI writes, or the test will
+fail in CI. Check also that nothing else is listening on `tests.port`: the requests would reach that server.
 
 ## Real responses
 
@@ -47,7 +72,7 @@ dates, are replaced with placeholders like `<USER_ID>` before the comparison. Ea
 exact value appears. The list of these values, with the reason for each, is in `maskGeneratedValues` in that
 test. Nothing is sorted here either.
 
-To write new response snapshots, run the command below with `ApiResponseSnapshotTest` as the suite.
+To write new response snapshots, run the command in "When the test fails".
 
 ## Layout of the files
 
@@ -60,7 +85,8 @@ already sends over many lines, as most endpoints do, is stored as it is.
 ## Which versions are checked
 
 A version is checked if its status is STABLE, or if it has a directory here. So a version stays protected after
-it stops being STABLE. To stop checking a version, delete its directory.
+it stops being STABLE. To stop checking a version, delete its directory. `ApiContractSnapshotTest` compares only
+the formats that have a snapshot file; when none has, its scenarios are reported as canceled.
 
 ## When the test fails
 
@@ -69,11 +95,10 @@ the whole response to `obp-api/target/api-contract-actual/`, and prints a `diff 
 difference.
 
 If the change was not intended, fix the code. If it was intended, for example a correction that the
-maintainers have agreed to make in a STABLE version, write new snapshots and commit them with the change:
+maintainers have agreed to make in a STABLE version, write new response snapshots and commit them with the
+change:
 
 ```bash
 UPDATE_API_CONTRACT_SNAPSHOTS=true mvn -pl obp-commons,obp-api test \
-  -DwildcardSuites=code.api.ResourceDocs1_4_0.ApiContractSnapshotTest -DfailIfNoTests=false
+  -DwildcardSuites=code.api.ResourceDocs1_4_0.ApiResponseSnapshotTest -DfailIfNoTests=false
 ```
-
-A new STABLE version has no snapshot yet, so the test fails until you run the same command once.

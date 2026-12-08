@@ -43,8 +43,8 @@ import scala.util.matching.Regex
  * Snapshot tests for the API contract of every STABLE API version.
  *
  * For each version, this suite asks the running server for the version's resource docs in the
- * obp, swagger and openapi formats, and compares each response with a snapshot file committed
- * under `obp-api/src/test/resources/api-contract/`. The comparison is byte for byte. The only
+ * obp, swagger and openapi formats, and compares each response with a snapshot file under
+ * `obp-api/src/test/resources/api-contract/`. The comparison is byte for byte. The only
  * changes made to a response before it is compared are listed in [[ApiContractSnapshot.maskVolatileValues]]:
  * values that come from the clock, such as the time of the response.
  *
@@ -54,6 +54,13 @@ import scala.util.matching.Regex
  *
  * Nothing is sorted. The order of endpoints, of fields and of array items is kept as the server
  * sends it, because a client can see that order.
+ *
+ * These snapshots are not committed. The resource docs of a STABLE version change whenever the
+ * documentation of one of its endpoints is corrected, so a committed copy would need writing again
+ * for most changes. They are needed when a change could alter the JSON of every endpoint, such as
+ * a new JSON library: write them on the code before the change, then run this suite on the code
+ * after it. A format that has no snapshot is not compared, and the scenario is reported as
+ * canceled. See `api-contract/README.md` for the steps.
  *
  * A version is checked if its status is STABLE, or if it already has a snapshot directory. The
  * second rule keeps a version protected after it stops being STABLE.
@@ -97,16 +104,21 @@ class ApiContractSnapshotTest extends ResourceDocsV140ServerSetup {
 
     for (format <- docFormats) {
       scenario(s"the $format resource docs of each checked version match their snapshots", ApiContractSnapshotTag) {
-        val failures = versionsToCheck.flatMap { version =>
+        def snapshotFileOf(version: String) = new File(new File(snapshotRoot, version), s"$format.json")
+        val versionsWithThisSnapshot =
+          if (ApiContractSnapshot.updateRequested) versionsToCheck
+          else versionsToCheck.filter(version => snapshotFileOf(version).isFile)
+        assume(versionsWithThisSnapshot.nonEmpty,
+          s"There is no $format.json snapshot to compare with. See api-contract/README.md for how to write one before a change.")
+        val failures = versionsWithThisSnapshot.flatMap { version =>
           When(s"GET /obp/$version/resource-docs/$version/$format?content=static is requested")
           val (code, body) = fetch(version, format)
           if (code != 200) Some(s"GET /obp/$version/resource-docs/$version/$format answered $code, not 200: ${body.take(500)}")
           else {
-            val snapshotFile = new File(new File(snapshotRoot, version), s"$format.json")
-            ApiContractSnapshot.check(snapshotFile, ApiContractSnapshot.maskVolatileValues(body), s"$version/$format.json")
+            ApiContractSnapshot.check(snapshotFileOf(version), ApiContractSnapshot.maskVolatileValues(body), s"$version/$format.json")
           }
         }
-        Then("every response matches its committed snapshot")
+        Then("every response matches its snapshot")
         if (failures.nonEmpty) fail(failures.mkString("\n\n"))
       }
     }
@@ -157,7 +169,7 @@ object ApiContractSnapshot {
   /** Set to true to write new snapshots instead of comparing with the committed ones. */
   val updateEnvironmentVariable = "UPDATE_API_CONTRACT_SNAPSHOTS"
 
-  private def updateRequested: Boolean =
+  def updateRequested: Boolean =
     sys.env.get(updateEnvironmentVariable).exists(_.equalsIgnoreCase("true"))
 
   /**
