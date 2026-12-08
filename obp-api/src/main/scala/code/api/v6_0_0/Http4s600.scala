@@ -5481,21 +5481,40 @@ object Http4s600 {
         dynamicEntityId = None,
         userId = entity.userId,
         bankId = entity.bankId,
-        hasPersonalEntity = entity.hasPersonalEntity)
+        hasPersonalEntity = entity.hasPersonalEntity,
+        // the copies stay behind the same per-record access lists as the originals
+        useRowLevelAccess = entity.useRowLevelAccess)
       code.dynamicEntity.DynamicEntityProvider.connectorMethodProvider.vend.createOrUpdate(backupEntity)
       val originalIdField = code.api.dynamic.entity.helper.DynamicEntityHelper.createEntityId(entity.entityName)
       val backupIdField = code.api.dynamic.entity.helper.DynamicEntityHelper.createEntityId(backupName)
+      val access = code.DynamicData.DynamicDataAccessProvider.provider.vend
       dataRecords.arr.foreach { record =>
         val recordObj = record.asInstanceOf[org.json4s.JObject]
+        val originalId = recordObj \ originalIdField
+        val backupId = java.util.UUID.randomUUID().toString
         val transformedFields = recordObj.obj.map {
           case org.json4s.JField(name, _) if name == originalIdField =>
-            org.json4s.JField(backupIdField,
-              org.json4s.JString(java.util.UUID.randomUUID().toString))
+            org.json4s.JField(backupIdField, org.json4s.JString(backupId))
           case other => other
         }
+        // saved as shared records, as they were read, and the backup stops on a failure
         code.DynamicData.DynamicDataProvider.connectorMethodProvider.vend.save(
           entity.bankId, backupName, org.json4s.JObject(transformedFields),
-          Some(entity.userId), entity.hasPersonalEntity)
+          Some(entity.userId), false)
+          .openOrThrowException(s"$UnknownError Could not copy a record to the backup $backupName.")
+        // each copy gets the same User and Organisation grants as its original
+        originalId match {
+          case org.json4s.JString(id) if entity.useRowLevelAccess =>
+            access.getAccessForRow(entity.bankId, entity.entityName, id).foreach { grant =>
+              access.grant(entity.bankId, backupName, backupId, grant.userId,
+                grant.canRead, grant.canUpdate, grant.canDelete, grant.canGrant, grant.grantedBy)
+            }
+            access.getOrganisationAccessForRow(entity.bankId, entity.entityName, id).foreach { grant =>
+              access.grantToOrganisation(entity.bankId, backupName, backupId, grant.organisationId,
+                grant.canRead, grant.canUpdate, grant.canDelete, grant.canGrant, grant.grantedBy)
+            }
+          case _ =>
+        }
       }
     }
 
@@ -13626,7 +13645,9 @@ object Http4s600 {
           "Backup System Level Dynamic Entity",
           s"""Create a backup copy of a system level DynamicEntity specified by DYNAMIC_ENTITY_ID.
           |
-          |This endpoint creates a backup of the dynamic entity definition and all its data records.
+          |This endpoint creates a backup of the dynamic entity definition and all its shared data records.
+          |Personal records, the ones made through the /my endpoints, are not copied.
+          |On an entity with row-level access, each copy keeps the access list of its record.
           |The backup entity will be named with a _BAK suffix (e.g. my_entity_BAK).
           |If a backup with that name already exists, _BAK2, _BAK3 etc. will be used.
           |
@@ -13659,7 +13680,9 @@ object Http4s600 {
           "Backup Bank Level Dynamic Entity",
           s"""Create a backup copy of a bank level DynamicEntity specified by DYNAMIC_ENTITY_ID.
           |
-          |This endpoint creates a backup of the dynamic entity definition and all its data records.
+          |This endpoint creates a backup of the dynamic entity definition and all its shared data records.
+          |Personal records, the ones made through the /my endpoints, are not copied.
+          |On an entity with row-level access, each copy keeps the access list of its record.
           |The backup entity will be named with a _BAK suffix (e.g. my_entity_BAK).
           |If a backup with that name already exists, _BAK2, _BAK3 etc. will be used.
           |

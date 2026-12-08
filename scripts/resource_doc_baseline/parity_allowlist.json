@@ -1819,9 +1819,9 @@
       "version": "v6_0_0",
       "endpoint": "backupBankLevelDynamicEntity",
       "field": "description",
-      "reason": "Markdown fix: literal <BackupEntityName> (renders as broken/stripped HTML) -> {BackupEntityName}.",
+      "reason": "Markdown fix: literal <BackupEntityName> (renders as broken/stripped HTML) -> {BackupEntityName}. Also says that only shared records are copied and that row-level access lists come with the copies.",
       "lift_digest": "de00efcfa1254232a9f5790b53695dc09e402ac41ed964097ffff58d132c7839",
-      "http4s_digest": "841d99862cc813c235593fc43d722692084dfca390ccc07c2c0dc054ded772a2"
+      "http4s_digest": "ad73ef71e4489079c93b6bc763b67118eed0a88f62785523b12a43de3011b3f2"
     },
     {
       "version": "v6_0_0",
@@ -1829,7 +1829,7 @@
       "field": "description",
       "reason": "Same markdown fix as backupBankLevelDynamicEntity.",
       "lift_digest": "172ecd180e7c87fd9080d231736f8ea1e5d130fdc9224adb017d69494edba066",
-      "http4s_digest": "5f61128bd66efed0f37498698f7819d75cc2dcbb4501d09e96fd74769eeb4c55"
+      "http4s_digest": "1febb2b32c645194f481ae485396b594f62e8cd3c543292947ee95f93756aeb9"
     },
     {
       "version": "v6_0_0",

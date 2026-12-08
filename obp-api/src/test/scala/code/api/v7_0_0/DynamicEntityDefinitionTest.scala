@@ -387,6 +387,12 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
     (response.body \ "dynamic_entity_id").extract[String]
   }
 
+  /** The names of the listed records, under the snake_case keys a list response uses for a backup's name. */
+  private def namesIn(response: code.setup.APIResponse, entityName: String): List[String] = {
+    val single = net.liftweb.util.StringHelpers.snakify(entityName)
+    (response.body \ s"${single}_list").extract[List[JObject]].map(o => (o \ single \ "name").extract[String])
+  }
+
   private def idOf(response: code.setup.APIResponse, entityName: String): String =
     (response.body \ entityName \ s"${entityName}_id").extract[String]
 
@@ -486,6 +492,59 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
         val access = makeGetRequest((dataAt(SYS) / entityName / idOf(created, entityName) / "access").GET <@ (user1))
         access.code should equal(200)
       } finally cascadeDelete(SYS, dynamicEntityId)
+    }
+
+    scenario("a backup of an entity with personal records can be read through the backup", ApiEndpoint5, VersionOfApi) {
+      val entityName = newEntityName()
+      val bankId = testBankId1.value
+      val dynamicEntityId = createdWithFlags(bankId, entityName, "has_personal_entity" -> true)
+      try {
+        Given("a shared record and a personal record of user1")
+        makePostRequest((dataAt(bankId) / entityName).POST <@ (user1), write(("name" -> "shared"): JValue)).code should equal(201)
+        makePostRequest((dataAt(bankId) / "my" / entityName).POST <@ (user1), write(("name" -> "mine"): JValue)).code should equal(201)
+
+        When("the entity is backed up")
+        grant(bankId, canBackupDynamicEntityDefinition)
+        val backup = makePostRequest((definitionsAt(bankId) / dynamicEntityId / "backup").POST <@ (user1), "")
+        backup.code should equal(201)
+        val backupName = (backup.body \ "entity_name").extract[String]
+
+        Then("the shared record is read through the backup with the Role just granted, and only that one")
+        val listed = makeGetRequest((dataAt(bankId) / backupName).GET <@ (user1))
+        listed.code should equal(200)
+        namesIn(listed, backupName) should equal(List("shared"))
+      } finally cascadeDelete(bankId, dynamicEntityId)
+    }
+
+    scenario("a backup of a row-level entity keeps each record's access list", ApiEndpoint5, VersionOfApi) {
+      val entityName = newEntityName()
+      val bankId = testBankId1.value
+      val dynamicEntityId = createdWithFlags(bankId, entityName, "use_row_level_access" -> true)
+      try {
+        Given("a record of user1, who is on its access list as its creator")
+        makePostRequest((dataAt(bankId) / entityName).POST <@ (user1), write(("name" -> "listed"): JValue)).code should equal(201)
+
+        When("the entity is backed up")
+        grant(bankId, canBackupDynamicEntityDefinition)
+        val backup = makePostRequest((definitionsAt(bankId) / dynamicEntityId / "backup").POST <@ (user1), "")
+        backup.code should equal(201)
+        val backupName = (backup.body \ "entity_name").extract[String]
+        Then("the backup uses row-level access too")
+        (backup.body \ "use_row_level_access").extract[Boolean] should equal(true)
+
+        And("user1 reads the copy, because its access list came with it")
+        val listed = makeGetRequest((dataAt(bankId) / backupName).GET <@ (user1))
+        listed.code should equal(200)
+        namesIn(listed, backupName) should equal(List("listed"))
+
+        And("user2, holding the backup's Get Role but on no access list, reads nothing")
+        Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser2.userId,
+          code.api.dynamic.entity.helper.DynamicEntityInfo.canGetRole(backupName, Some(bankId)).toString)
+        val other = makeGetRequest((dataAt(bankId) / backupName).GET <@ (user2))
+        other.code should equal(200)
+        namesIn(other, backupName) shouldBe empty
+        cascadeDelete(bankId, (backup.body \ "dynamic_entity_id").extract[String])
+      } finally cascadeDelete(bankId, dynamicEntityId)
     }
 
     scenario("an entity that does not exist is a 404", VersionOfApi) {
