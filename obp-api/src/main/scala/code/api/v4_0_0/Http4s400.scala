@@ -2757,8 +2757,9 @@ object Http4s400 {
             _ <- code.util.Helper.booleanToFuture(failMsg = BankNotFound, cc = Some(cc)) {
               postedData.bank_id.isEmpty || BankX(BankId(postedData.bank_id), Some(cc)).map(_._1).isDefined
             }
+            // look up by the Consumer's primary key, the key Scopes are stored under
             _ <- code.util.Helper.booleanToFuture(failMsg = EntitlementAlreadyExists, cc = Some(cc)) {
-              !APIUtil.hasScope(postedData.bank_id, consumerId, role)
+              !APIUtil.hasScope(postedData.bank_id, consumer.id.get.toString, role)
             }
             addedEntitlement <- Future {
               code.scope.Scope.scope.vend.addScope(
