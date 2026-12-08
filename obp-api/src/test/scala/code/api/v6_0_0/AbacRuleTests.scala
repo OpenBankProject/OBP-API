@@ -364,6 +364,19 @@ class AbacRuleTests extends V600ServerSetup with DefaultUsers {
       (response.body \ "valid").extract[Boolean] should equal(false)
       (response.body \ "details" \ "error_type").extract[String] should equal("PermissivenessError")
     }
+
+    scenario("Validating a rule while a checker must approve rules never runs its code", ApiEndpoint3, VersionOfApi) {
+      setPropsValues("allow_user_generated_scala_code" -> "true", "dynamic_code_requires_approval" -> "true")
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canCreateAbacRule.toString)
+      System.clearProperty("abac.ran")
+      val validateJson = ValidateAbacRuleJsonV600(rule_code = """false }; System.setProperty("abac.ran", "yes"); { false""")
+      val request = (v6_0_0_Request / "management" / "abac-rules" / "validate").POST <@ (user1)
+      val response = makePostRequest(request, write(validateJson))
+      Then("The code is only type-checked: it is valid, and the statement in it did not run")
+      response.code should equal(200)
+      withClue(write(response.body)) { (response.body \ "valid").extract[Boolean] should equal(true) }
+      System.getProperty("abac.ran") should equal(null)
+    }
   }
 
   // ==================== Statistical Permissiveness Detection Tests ====================

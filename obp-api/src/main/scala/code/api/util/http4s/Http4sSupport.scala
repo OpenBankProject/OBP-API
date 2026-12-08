@@ -33,7 +33,8 @@ import code.api.util.APIUtil.{HTTPParam, ResourceDoc}
 import code.api.util.ErrorMessages.{AuthenticatedUserIsRequired, InvalidJsonFormat}
 import code.api.util.{AuthHeaderParser, CallContext, RemoteIpUtil, WriteMetricUtil}
 import code.util.Helper.MdcLoggable
-import com.openbankproject.commons.model.{Bank, BankAccount, CounterpartyTrait, User, View}
+import code.api.util.newstyle.ViewNewStyle
+import com.openbankproject.commons.model.{Bank, BankAccount, BankIdAccountId, CounterpartyTrait, User, View}
 import net.liftweb.common.{Box, Empty, Full}
 import org.http4s._
 import org.http4s.dsl.io._
@@ -500,6 +501,18 @@ object Http4sRequestAttributes {
       io.attempt.flatMap {
         case Right(result) => toJsonOk(result).flatTap(recordMetric(result, _))
         case Left(err)     => ErrorResponseConverter.toHttp4sResponse(err, cc).flatTap(recordMetric(err.getMessage, _))
+      }
+    }
+
+    /**
+     * Like withBankAccount, but first requires one of the user's views on the account
+     * (including views a consent grants) to have the given permission, else 403.
+     */
+    def withAccountPermission[A](req: Request[IO], permission: String)(f: (User, BankAccount, View, CallContext) => Future[A])(implicit formats: Formats): IO[Response[IO]] = {
+      import com.openbankproject.commons.ExecutionContext.Implicits.global
+      withBankAccount(req) { (user, account, cc) =>
+        ViewNewStyle.checkAccountPermission(user, BankIdAccountId(account.bankId, account.accountId), permission, Some(cc))
+          .flatMap(view => f(user, account, view, cc))
       }
     }
 
