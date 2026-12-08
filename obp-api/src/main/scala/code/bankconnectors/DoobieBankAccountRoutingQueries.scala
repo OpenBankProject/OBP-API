@@ -93,9 +93,10 @@ object DoobieBankAccountRoutingQueries {
       (selectCols ++ fr"WHERE accountroutingscheme = $scheme").query[(Option[String], Option[String], Option[String], Option[String])].to[List]
     ).map(rowOf)
 
+  /** Ordered by scheme, so every database returns an account's routings in the same order. */
   def findAllByBankAccount(bankId: BankId, accountId: AccountId): List[BankAccountRoutingRow] =
     DoobieUtil.runQuery(
-      (selectCols ++ fr"WHERE bankid = ${bankId.value} AND accountid = ${accountId.value}")
+      (selectCols ++ fr"WHERE bankid = ${bankId.value} AND accountid = ${accountId.value} ORDER BY accountroutingscheme")
         .query[(Option[String], Option[String], Option[String], Option[String])].to[List]
     ).map(rowOf)
 

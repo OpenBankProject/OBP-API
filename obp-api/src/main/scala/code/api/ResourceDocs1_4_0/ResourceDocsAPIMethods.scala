@@ -1477,7 +1477,7 @@ so the caller must specify any required filtering by catalog explicitly.
     // Check if we have partialFunctionNames as the parameters, and if so filter by them
     val filteredResources2 : List[ResourceDoc] = partialFunctionNames match {
       case Some(pfNames) => {
-        // This can create duplicates to use toSet below
+        // This can create duplicates, which distinct removes below
         for {
           rd <- filteredResources1
           partialFunctionName <- pfNames
@@ -1497,7 +1497,7 @@ so the caller must specify any required filtering by catalog explicitly.
     val filteredResources4: List[ResourceDoc] = resourceDocTags match {
       // We have tags
       case Some(tags) => {
-        // This can create duplicates to use toSet below
+        // This can create duplicates, which distinct removes below
         for {
           r <- filteredResources3
           t <- tags
@@ -1511,7 +1511,9 @@ so the caller must specify any required filtering by catalog explicitly.
     }
     
 
-    val resourcesToUse = filteredResources4.toSet.toList
+    // distinct, not toSet: it keeps the order of allResources. The hash of a ResourceDoc changes from one
+    // run of the server to the next, so a set would serve the docs in a different order after each restart.
+    val resourcesToUse = filteredResources4.distinct
 
 
     logger.debug(s"allResources count is ${allResources.length}")

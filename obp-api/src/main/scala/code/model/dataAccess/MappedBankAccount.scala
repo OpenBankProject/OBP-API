@@ -92,6 +92,9 @@ case class MappedBankAccount(
         Nil
     }
   }
+  // Ordered by scheme, so every database returns the routings in the same order. Callers that need
+  // one routing take the first, and the responses list them in this order. An account has at most
+  // one routing per scheme (see the unique index on BankAccountRouting).
   override def accountRoutings: List[AccountRouting] = {
     DoobieBankAccountRoutingQueries.findAllByBankAccount(this.bankId, this.accountId)
       .map(_.accountRouting)

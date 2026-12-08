@@ -63,7 +63,7 @@ class AssetLookupTest extends ServerSetup with RestoresSeededAssetRegistry {
       APIUtil.isValidCurrencyISOCode("TOKENAB") shouldBe false
 
       When("a bank registers a deposit token with 4 decimal places")
-      Assets.createAsset("TOKENAB", AssetTypes.DEPOSIT_TOKEN, "Token AB", 4, Some("bank-a"), AssetStatuses.ACTIVE, "user-1")
+      Assets.createAsset(AssetDefinition("TOKENAB", AssetTypes.DEPOSIT_TOKEN, "Token AB", 4, Some("bank-a"), AssetStatuses.ACTIVE), "user-1")
         .openOrThrowException("the token is created")
 
       Then("the code is accepted at once, with 4 decimal places")

@@ -106,14 +106,14 @@ class AssetSeedTest extends ServerSetup with RestoresSeededAssetRegistry {
 
     scenario("A code is stored upper case") {
       Asset.deleteAll()
-      Assets.createAsset("tokenab", AssetTypes.DEPOSIT_TOKEN, "Token AB", 2, Some("bank-a"), AssetStatuses.ACTIVE, "user-1")
+      Assets.createAsset(AssetDefinition("tokenab", AssetTypes.DEPOSIT_TOKEN, "Token AB", 2, Some("bank-a"), AssetStatuses.ACTIVE), "user-1")
         .map(_.assetCode).toOption shouldBe Some("TOKENAB")
     }
 
     scenario("Assets that break the registry's rules are refused") {
       Asset.deleteAll()
       def create(code: String, assetType: String, decimalPlaces: Int, issuer: Option[String], status: String = AssetStatuses.ACTIVE) =
-        Assets.createAsset(code, assetType, "Name", decimalPlaces, issuer, status, "user-1")
+        Assets.createAsset(AssetDefinition(code, assetType, "Name", decimalPlaces, issuer, status), "user-1")
 
       create("AB", AssetTypes.CRYPTO, 2, None).isDefined shouldBe false                     // too short
       create("ABCDEFGHIJK", AssetTypes.CRYPTO, 2, None).isDefined shouldBe false            // too long
@@ -131,8 +131,8 @@ class AssetSeedTest extends ServerSetup with RestoresSeededAssetRegistry {
 
     scenario("A code can only be registered once, whatever its case") {
       Asset.deleteAll()
-      Assets.createAsset("ABCD", AssetTypes.CRYPTO, "First", 2, None, AssetStatuses.ACTIVE, "user-1").isDefined shouldBe true
-      Assets.createAsset("abcd", AssetTypes.CRYPTO, "Second", 2, None, AssetStatuses.ACTIVE, "user-1").isDefined shouldBe false
+      Assets.createAsset(AssetDefinition("ABCD", AssetTypes.CRYPTO, "First", 2, None, AssetStatuses.ACTIVE), "user-1").isDefined shouldBe true
+      Assets.createAsset(AssetDefinition("abcd", AssetTypes.CRYPTO, "Second", 2, None, AssetStatuses.ACTIVE), "user-1").isDefined shouldBe false
       Asset.count() shouldBe 1
     }
   }
