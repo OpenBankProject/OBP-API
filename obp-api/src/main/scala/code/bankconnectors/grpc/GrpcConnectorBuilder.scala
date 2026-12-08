@@ -32,7 +32,8 @@ import net.liftweb.util.StringHelpers
 
 import scala.language.postfixOps
 
-// To regenerate the dynamic region in GrpcConnector_vFeb2026.scala, run:
+// To regenerate the dynamic regions in GrpcConnector_vFeb2026.scala and in
+// CommonConnectorMessageDocs.scala (the message docs all four connectors share), run:
 //   MAVEN_OPTS="--add-opens java.base/java.lang=ALL-UNNAMED" \
 //     mvn exec:java -pl obp-api -Dexec.mainClass="code.bankconnectors.grpc.GrpcConnectorBuilder" -Dexec.classpathScope=compile
 //
@@ -49,4 +50,5 @@ object GrpcConnectorBuilder extends App {
   buildMethods(commonMethodNames.diff(omitMethods),
     "src/main/scala/code/bankconnectors/grpc/GrpcConnector_vFeb2026.scala",
      methodName => s"""sendRequest[InBound]("obp_${StringHelpers.snakify(methodName)}", req, callContext)""")
+  buildSharedMessageDocs()
 }
