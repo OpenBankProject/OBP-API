@@ -283,15 +283,14 @@ object PinReset {
       .map { case (date, reason) => PinResetInfo(date.orNull, PinResetReason.valueOf(reason.orNull)) }
 
   /**
-   * Mapper looked an existing reset up by mReplacementDate ALONE, ignoring which card it belonged
-   * to, so a reset requested on the same instant for a different card was updated instead of a new
-   * row being inserted. Preserved verbatim — narrowing the lookup to the card would change which
-   * rows exist.
+   * Updates this card's PIN reset for that date, or adds one. The lookup matches the card as well
+   * as the date, so a PIN reset of another card on the same date is left alone.
    */
   def upsertByReplacementDate(cardKey: Long, requestedDate: Date, reason: String): Unit = {
     val ts = new java.sql.Timestamp(requestedDate.getTime)
     val updated = DoobieUtil.runUpdate(
-      sql"UPDATE pinreset SET mreplacementreason = $reason WHERE mreplacementdate = $ts".update.run)
+      sql"""UPDATE pinreset SET mreplacementreason = $reason
+            WHERE card = $cardKey AND mreplacementdate = $ts""".update.run)
     if (updated == 0) {
       DoobieUtil.runUpdate(
         sql"""INSERT INTO pinreset (card, mreplacementdate, mreplacementreason)
