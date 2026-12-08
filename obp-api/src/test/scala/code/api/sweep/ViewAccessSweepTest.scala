@@ -28,10 +28,15 @@ TESOBE (http://www.tesobe.com/)
 package code.api.sweep
 
 import cats.effect.unsafe.IORuntime
+import code.api.{Constant, RequestHeader}
+import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.APIUtil.ResourceDoc
-import code.api.util.CustomJsonFormats
+import code.api.util.{Consent, CustomJsonFormats}
+import code.api.v3_1_0.{ConsentJsonV310, PostConsentChallengeJsonV310, PostConsentViewJsonV310}
+import code.model.dataAccess.MappedBankAccount
 import code.setup.{DefaultUsers, ServerSetupWithTestData}
-import org.json4s.Extraction
+import net.liftweb.mapper.By
+import org.json4s.{Extraction, jvalue2extractable}
 import org.json4s.native.JsonMethods.{compact, render}
 import org.scalatest.Tag
 
@@ -64,6 +69,16 @@ import org.scalatest.Tag
  * a refusal (404 tells the caller nothing about an account it may not see). Any other status is
  * not a leak, so it does not fail here, but it is reported with info so that an endpoint which
  * never reaches its view check (a 400 on the example body, say) is visible rather than silent.
+ *
+ * ── Through a consent ──
+ *
+ * The second feature makes the same calls as a user acting through a consent. resourceUser1 owns
+ * two accounts, A and B, and gives a consent with the owner view on A only. The calls name B, and
+ * the sweep also calls every endpoint whose URL names a VIEW_ID. A 2xx on B is a failure even
+ * though the human behind the consent could see B, because a consent must narrow what its caller
+ * sees. An endpoint whose URL names no ACCOUNT_ID lists the caller's accounts, so it fails only if
+ * B is in its answer. A call to Get Account by Id (Core) through the view on A must answer 200,
+ * which shows that the consent works at all.
  */
 object ViewAccessSweepTest {
 
@@ -81,6 +96,13 @@ object ViewAccessSweepTest {
     .filter(EndpointCatalog.skipReason(_).isEmpty)
     .filter(isOnOrAfter510)
     .filter(_.requestUrl.contains("ACCOUNT_ID"))
+    .filter(_.roles.forall(_.isEmpty))
+
+  /** The consent sweep's endpoints: the same, plus those that name a VIEW_ID only. */
+  def consentScope: List[ResourceDoc] = EndpointCatalog.all
+    .filter(EndpointCatalog.skipReason(_).isEmpty)
+    .filter(isOnOrAfter510)
+    .filter(d => d.requestUrl.contains("ACCOUNT_ID") || d.requestUrl.contains("VIEW_ID"))
     .filter(_.roles.forall(_.isEmpty))
 }
 
@@ -123,15 +145,30 @@ class ViewAccessSweepTest extends ServerSetupWithTestData with DefaultUsers with
     Map("BANK_ID" -> bankId, "ACCOUNT_ID" -> accountId, "VIEW_ID" -> "owner")
   }
 
+  /**
+   * Endpoints that may answer 2xx on account B to a user acting through a consent on account A.
+   *
+   * Empty today. The same rules apply as for expectedAccess: each entry needs its reason.
+   */
+  private val consentExpectedAccess: Map[String, String] = Map.empty
+
   /** A failure line for a 2xx that no entry excuses, or None. */
-  private def check(doc: ResourceDoc, ids: Map[String, String]): Option[String] = {
+  private def check(doc: ResourceDoc, ids: Map[String, String],
+                    headers: Map[String, String] = noViewHeaders,
+                    allowed: Map[String, String] = expectedAccess,
+                    caller: String = "a user with no view",
+                    forbiddenAccount: Option[String] = None): Option[String] = {
     val path = EndpointCatalog.concretePath(doc, ids)
-    val (status, json) = callApi(doc.requestVerb, path, noViewHeaders, exampleBody(doc))
+    val (status, json) = callApi(doc.requestVerb, path, headers, exampleBody(doc))
     val where = s"${doc.operationId} ${doc.requestVerb} $path"
-    if (status >= 200 && status < 300)
-      expectedAccess.get(doc.operationId) match {
+    // A URL with no ACCOUNT_ID lists the caller's accounts: it leaks only if B is listed
+    val listsOnlyAllowed = !doc.requestUrl.contains("ACCOUNT_ID") &&
+      forbiddenAccount.exists(b => !compact(render(json)).contains(s""""$b""""))
+    if (status >= 200 && status < 300 && listsOnlyAllowed) None
+    else if (status >= 200 && status < 300)
+      allowed.get(doc.operationId) match {
         case Some(why) => info(s"$where answered $status; allowed: $why"); None
-        case None      => Some(s"$where answered $status to a user with no view: ${compact(render(json)).take(300)}")
+        case None      => Some(s"$where answered $status to $caller: ${compact(render(json)).take(300)}")
       }
     else {
       if (!Set(401, 403, 404).contains(status))
@@ -149,6 +186,45 @@ class ViewAccessSweepTest extends ServerSetupWithTestData with DefaultUsers with
 
   private lazy val byVersion: Map[String, List[ResourceDoc]] =
     ViewAccessSweepTest.scope.groupBy(_.implementedInApiVersion.toString)
+
+  private lazy val consentByVersion: Map[String, List[ResourceDoc]] =
+    ViewAccessSweepTest.consentScope.groupBy(_.implementedInApiVersion.toString)
+
+  /** The consumer of token1: a consent is bound to it, and every consent call names it. */
+  private def consumerKeyHeader: Map[String, String] =
+    Map(RequestHeader.`Consumer-Key` -> testConsumer.key.get)
+
+  /** The bank and two of its accounts, A and B, both owned by resourceUser1. */
+  private def twoOwnedAccounts: (String, String, String) = {
+    val bankId = realBankId.getOrElse(fail("the fixtures created no bank, so no account can be swept"))
+    MappedBankAccount.findAll(By(MappedBankAccount.bank, bankId)).map(_.accountId.value).distinct match {
+      case a :: b :: _ => (bankId, a, b)
+      case _           => fail(s"the fixtures created fewer than two accounts at bank $bankId")
+    }
+  }
+
+  /** Headers for a user acting through an accepted consent with the owner view on account A only. */
+  private def consentHeaders(bankId: String, accountA: String): Map[String, String] = {
+    implicit val formats = CustomJsonFormats.formats
+    setPropsValues("consents.allowed" -> "true", "consumer_validation_method_for_consent" -> "CONSUMER_KEY_VALUE")
+    val body = SwaggerDefinitionsJSON.postConsentImplicitJsonV310.copy(
+      views = List(PostConsentViewJsonV310(bankId, accountA, Constant.SYSTEM_OWNER_VIEW_ID)),
+      entitlements = Nil,
+      consumer_id = Some(testConsumer.consumerId.get))
+    val (created, json) = callApi("POST", "/obp/v5.1.0/my/consents/IMPLICIT",
+      ownerHeaders ++ consumerKeyHeader, compact(render(Extraction.decompose(body))))
+    withClue(s"the account's owner could not create the consent: ${compact(render(json))} ") {
+      created shouldBe 201
+    }
+    val consent = json.extract[ConsentJsonV310]
+    // A consent is used only once its challenge is answered, which makes it ACCEPTED
+    val (answered, answer) = callApi("POST", s"/obp/v5.1.0/banks/$bankId/consents/${consent.consent_id}/challenge",
+      ownerHeaders, compact(render(Extraction.decompose(PostConsentChallengeJsonV310(Consent.challengeAnswerAtTestEnvironment)))))
+    withClue(s"the account's owner could not answer the consent's challenge: ${compact(render(answer))} ") {
+      answered shouldBe 201
+    }
+    Map(RequestHeader.`Consent-JWT` -> consent.jwt) ++ consumerKeyHeader
+  }
 
   feature("Every account endpoint refuses a user with no view on the account") {
 
@@ -180,10 +256,44 @@ class ViewAccessSweepTest extends ServerSetupWithTestData with DefaultUsers with
     }
 
     scenario("every exception names an endpoint that still exists", ViewAccessSweep) {
-      val unknown = expectedAccess.keySet -- EndpointCatalog.all.map(_.operationId).toSet
+      val unknown = (expectedAccess.keySet ++ consentExpectedAccess.keySet) -- EndpointCatalog.all.map(_.operationId).toSet
       withClue(s"these operation ids are not in the registry, so their entry excuses nothing and " +
                s"should be deleted: ${unknown.mkString(", ")}. ") {
         unknown shouldBe empty
+      }
+    }
+  }
+
+  feature("Every account endpoint refuses a consent's user an account the consent does not name") {
+
+    consentByVersion.keys.toList.sorted.foreach { version =>
+      scenario(s"$version -- a consent on account A gets no data of account B", ViewAccessSweep) {
+        // Disabled endpoints answer 404, which would pass here while testing nothing.
+        setPropsValues("api_disabled_endpoints" -> "[]", "api_enabled_endpoints" -> "[]")
+        val docs = consentByVersion(version)
+        val (bankId, accountA, accountB) = twoOwnedAccounts
+        val headers = consentHeaders(bankId, accountA)
+        val ids = Map("BANK_ID" -> bankId, "ACCOUNT_ID" -> accountB, "VIEW_ID" -> Constant.SYSTEM_OWNER_VIEW_ID)
+
+        When(s"each of the ${docs.size} $version account endpoints is called on account B through the consent")
+        val failures = docs.flatMap(check(_, ids, headers, consentExpectedAccess,
+          "a consent that names only another account", Some(accountB)))
+
+        Then("none of them answers 2xx, although the human behind the consent owns account B")
+        withClue(s"${failures.size} of ${docs.size} $version account endpoints answered a consent's user " +
+                 s"about an account the consent does not name:\n${failures.mkString("\n")}\n") {
+          failures shouldBe empty
+        }
+
+        // Without this, a consent that never worked would make every refusal above meaningless
+        And("the consent still reads account A, which it names")
+        val (status, json) = callApi("GET",
+          s"/obp/v5.1.0/banks/$bankId/accounts/$accountA/views/${Constant.SYSTEM_OWNER_VIEW_ID}", headers)
+        withClue(s"Get Account by Id (Core) on account A through the consent answered $status, so the " +
+                 s"refusals above may come from a broken consent rather than a view check: " +
+                 s"${compact(render(json)).take(300)} ") {
+          status shouldBe 200
+        }
       }
     }
   }
