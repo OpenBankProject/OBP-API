@@ -913,6 +913,30 @@
   "field_mismatches": [
     {
       "version": "v6_0_0",
+      "endpoint": "getUsersWithAccountAccess",
+      "field": "requestUrl",
+      "reason": "The account and view moved from the path to the account_id and view_id query parameters, so the request does not need access to the view, only the Role.",
+      "lift_digest": "be4f6ce610d2ce260d1fc8679777d5746adc3549004bcb244ac2de0eba69b4b6",
+      "http4s_digest": "ef35c689008cad033cb8db3dc123f3769118de1a2a07fd58f9bf2ce6281d56e6"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getUsersWithAccountAccess",
+      "field": "description",
+      "reason": "The description explains the account_id and view_id query parameters, and that the Role is enough without access to the view.",
+      "lift_digest": "d60e19b74888d945c0514c7bb2a55568452c8a9676491031d62cd0c275061542",
+      "http4s_digest": "ceba5bcb6493cf317535922c15ed259ee2b4233bd03a3531e6b00cd89b8e79e7"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getUsersWithAccountAccess",
+      "field": "errorResponseBodies",
+      "reason": "Added the login and Role errors the middleware returns, MissingQueryParams for a missing account_id or view_id, and ViewNotFound, which the handler returns.",
+      "lift_digest": "db45f9354966d40aceb304ed653a7e0e22a0e2c78c1d7819001e5dfb45d73b92",
+      "http4s_digest": "3db24b081580339a9de207dbd8a4519b536ca3b9950f5c66829affb2c2515ca7"
+    },
+    {
+      "version": "v6_0_0",
       "endpoint": "getCorporateCustomerByCustomerId",
       "field": "errorResponseBodies",
       "reason": "Added CustomerNotFoundByCustomerId: the endpoint now returns 404 when the customer belongs to a bank other than BANK_ID.",

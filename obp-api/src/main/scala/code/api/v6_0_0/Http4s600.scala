@@ -4892,13 +4892,20 @@ object Http4s600 {
     }
 
     lazy val getUsersWithAccountAccess: Http4sRoute = Http4sRoute {
-      case req @ GET -> `prefixPath` / "banks" / bankIdStr / "accounts" / accountIdStr / "views" / viewIdStr / "users-with-access" =>
-        EndpointHelpers.withBankAccount(req) { (_, _, cc) =>
+      case req @ GET -> `prefixPath` / "banks" / bankIdStr / "users-with-account-access" =>
+        EndpointHelpers.withUserAndBank(req) { (_, _, cc) =>
+          // The account and view are query parameters, so no access to them is implied.
+          val qp = req.uri.query.params
+          val accountIdStr = qp.get("account_id").map(_.trim).getOrElse("")
+          val viewIdStr = qp.get("view_id").map(_.trim).getOrElse("")
+          val missing = List("account_id" -> accountIdStr, "view_id" -> viewIdStr).collect { case (k, "") => k }
           val bankId = BankId(bankIdStr)
           val accountId = com.openbankproject.commons.model.AccountId(accountIdStr)
           val viewId = ViewId(viewIdStr)
           val bia = com.openbankproject.commons.model.BankIdAccountId(bankId, accountId)
           for {
+            _ <- Helper.booleanToFuture(s"$MissingQueryParams ${missing.mkString(", ")}", 400, Some(cc))(missing.isEmpty)
+            _ <- NewStyle.function.checkBankAccountExists(bankId, accountId, Some(cc))
             _ <- Future {
               code.views.Views.views.vend.customViewFuture(viewId, bia).flatMap {
                 case Full(v) => Future.successful(Full(v))
@@ -13224,9 +13231,18 @@ object Http4s600 {
           implementedInApiVersion,
           nameOf(getUsersWithAccountAccess),
           "GET",
-          "/banks/BANK_ID/accounts/ACCOUNT_ID/views/VIEW_ID/users-with-access",
+          "/banks/BANK_ID/users-with-account-access",
           "Get Users With Account Access",
           s"""Get all users who have access to a specific view on a specific account, and how that access was granted.
+          |
+          |Give the account and the view as query parameters. Both are required.
+          |
+          |* account_id: the ID of the account at the bank.
+          |* view_id: the ID of the view on that account.
+          |
+          |For example: /banks/BANK_ID/users-with-account-access?account_id=ACCOUNT_ID&view_id=owner
+          |
+          |You do not need access to the account or the view yourself. The Role is enough.
           |
           |This endpoint combines both traditional AccountAccess records and ABAC (Attribute-Based Access Control)
           |evaluation to provide a complete picture of who can access the specified view.
@@ -13248,8 +13264,12 @@ object Http4s600 {
             ))
           ),
           List(
+            $AuthenticatedUserIsRequired,
+            UserHasMissingRoles,
             $BankNotFound,
+            MissingQueryParams,
             BankAccountNotFound,
+            ViewNotFound,
             UnknownError
           ),
           apiTagAccount :: apiTagView :: Nil,
