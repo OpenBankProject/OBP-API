@@ -74,6 +74,10 @@ object MappedPayeeLookupProvider extends PayeeLookupProvider {
   override def getActivePayeeLookup(lookupId: String): Box[PayeeLookupTrait] = {
     PayeeLookup.find(By(PayeeLookup.LookupId, lookupId)).filter(!_.isExpired)
   }
+
+  override def countPayeeLookupsByUserSince(createdByUserId: String, since: java.util.Date): Long = {
+    PayeeLookup.count(By(PayeeLookup.CreatedByUserId, createdByUserId), By_>(PayeeLookup.CreationDate, since))
+  }
 }
 
 class PayeeLookup extends PayeeLookupTrait with LongKeyedMapper[PayeeLookup] with IdPK {
@@ -119,5 +123,6 @@ class PayeeLookup extends PayeeLookupTrait with LongKeyedMapper[PayeeLookup] wit
 
 object PayeeLookup extends PayeeLookup with LongKeyedMetaMapper[PayeeLookup] {
   override def dbTableName = "PayeeLookup"
-  override def dbIndexes = UniqueIndex(LookupId) :: Index(ExpiresAt) :: super.dbIndexes
+  // lets the per-user lookup limit count a user's recent lookups quickly
+  override def dbIndexes = UniqueIndex(LookupId) :: Index(ExpiresAt) :: Index(CreatedByUserId, CreationDate) :: super.dbIndexes
 }

@@ -41,6 +41,8 @@ import code.scheduler.JobScheduler
 import net.liftweb.mapper.By
 import code.api.Constant.SYSTEM_AUDITOR_VIEW_ID
 import code.views.MapperViews
+import code.api.util.ErrorMessages.{InsufficientAuthorisationToCreateTransactionRequest, PayeeLookupLimitReached}
+import code.payeelookup.{PayeeLookup, PayeeLookups}
 import code.views.system.ViewPermission
 import com.openbankproject.commons.model.ViewId
 import code.routingscheme.RoutingSchemes
@@ -2688,6 +2690,60 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
             case other => fail(s"Expected identifier to be an object {scheme,value,fsp_id}, got: $other")
           }
         case _ => fail("Expected JSON object")
+      }
+    }
+
+    scenario("Return 403 when the view cannot pay from the account", Http4s700RoutesTag) {
+      val bankId = testBankId1.value
+      val accountId = testAccountId0.value
+      // the auditor view can read the account but not pay from it
+      val auditor = MapperViews.getOrCreateSystemView(SYSTEM_AUDITOR_VIEW_ID).openOrThrowException("no auditor view")
+      MapperViews.grantAccessToSystemView(testBankId1, testAccountId0, auditor, resourceUser1)
+      val address = s"2558${(System.currentTimeMillis() % 100000000L).toString.reverse.padTo(8, '0').reverse}"
+      val scheme = seedPayeeForLookup("NOP", address, bankId, accountId)
+      val body = s"""{"identifier":{"scheme":"$scheme","value":"$address"}}"""
+      val headers = Map("DirectLogin" -> s"token=${token1.value}")
+      val (statusCode, json, _) = makeHttpRequestWithBody("POST", s"/obp/v7.0.0/banks/$bankId/accounts/$accountId/$SYSTEM_AUDITOR_VIEW_ID/payees/lookup", body, headers)
+      statusCode shouldBe 403
+      json match {
+        case JObject(fields) =>
+          toFieldMap(fields).get("message") match {
+            case Some(JString(msg)) => msg should include(InsufficientAuthorisationToCreateTransactionRequest)
+            case _ => fail("Expected message field")
+          }
+        case _ => fail("Expected JSON object")
+      }
+    }
+
+    scenario("Return 429 when the user has reached the hourly lookup limit", Http4s700RoutesTag) {
+      val bankId = testBankId1.value
+      val accountId = testAccountId0.value
+      val limit = APIUtil.getPropsAsIntValue("payee_lookup.max_per_user_per_hour", 30)
+      val prefix = s"limit-${randomString(8)}-"
+      (1 to limit).foreach { i =>
+        PayeeLookups.payeeLookup.vend.createPayeeLookup(
+          lookupId = s"$prefix$i", identifierType = "TZ.MSISDN", identifier = "255778300336",
+          fspId = None, networkProvider = None, fullName = "Jane Doe", accountCategory = None,
+          accountType = None, identityType = None, identityValue = None, fromBankId = bankId,
+          fromAccountId = accountId, createdByUserId = resourceUser1.userId, ttlSeconds = 600)
+      }
+      try {
+        val body = """{"identifier":{"scheme":"TZ.MSISDN","value":"255778300336"}}"""
+        val headers = Map("DirectLogin" -> s"token=${token1.value}")
+        val (statusCode, json, _) = makeHttpRequestWithBody("POST", s"/obp/v7.0.0/banks/$bankId/accounts/$accountId/owner/payees/lookup", body, headers)
+        statusCode shouldBe 429
+        json match {
+          case JObject(fields) =>
+            toFieldMap(fields).get("message") match {
+              case Some(JString(msg)) => msg should include(PayeeLookupLimitReached)
+              case _ => fail("Expected message field")
+            }
+          case _ => fail("Expected JSON object")
+        }
+      } finally {
+        // remove the seeded lookups so later scenarios are not limited
+        PayeeLookup.findAll(By(PayeeLookup.CreatedByUserId, resourceUser1.userId))
+          .filter(_.lookupId.startsWith(prefix)).foreach(_.delete_!)
       }
     }
   }

@@ -718,6 +718,7 @@ object ErrorMessages {
   val PayeeLookupAddressMismatch = "OBP-30528: identifier does not match the address_pattern of the identifier_type."
   val PayeeNotFound = "OBP-30529: No payee was found for the given identifier."
   val PayeeLookupCreateError = "OBP-30530: Could not create payee lookup."
+  val PayeeLookupLimitReached = "OBP-30651: This User has made too many payee lookups in the last hour. Please try again later."
 
   // Mobile-Wallet transaction-request (OBP-30531 .. OBP-30535)
   val PayeeLookupExpiredOrNotFound = "OBP-30531: verified_payee_lookup_id is unknown or has expired. Lookups are valid for 10 minutes."

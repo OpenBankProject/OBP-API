@@ -4212,11 +4212,23 @@ object Http4s700 {
 
     private val PayeeLookupValidCategories: Set[String] = Set("ACCOUNT", "BILL", "UTILITY")
     private val PayeeLookupTtlSeconds: Long = 600 // 10 minutes
+    // how many lookups one user may make in an hour
+    private def payeeLookupMaxPerUserPerHour: Int =
+      APIUtil.getPropsAsIntValue("payee_lookup.max_per_user_per_hour", 30)
 
     val createPayeeLookup: Http4sRoute = Http4sRoute {
       case req @ POST -> `prefixPath` / "banks" / _ / "accounts" / _ / _ / "payees" / "lookup" =>
-        EndpointHelpers.withViewAndBodyCreated[JSONFactory700.PostPayeeLookupJsonV700, JSONFactory700.PayeeLookupResponseJsonV700](req) { (user, bankAccount, _, body, cc) =>
+        EndpointHelpers.withViewAndBodyCreated[JSONFactory700.PostPayeeLookupJsonV700, JSONFactory700.PayeeLookupResponseJsonV700](req) { (user, bankAccount, view, body, cc) =>
           for {
+            // only a private view that may pay from this account can look up
+            _ <- Helper.booleanToFuture(s"$InsufficientAuthorisationToCreateTransactionRequest Current ViewId(${view.viewId.value})", 403, Some(cc)) {
+              !view.isPublic && APIUtil.checkAuthorisationToCreateTransactionRequest(
+                view.viewId, BankIdAccountId(bankAccount.bankId, bankAccount.accountId), user, Some(cc)).isDefined
+            }
+            _ <- Helper.booleanToFuture(s"$PayeeLookupLimitReached At most $payeeLookupMaxPerUserPerHour lookups an hour.", 429, Some(cc)) {
+              PayeeLookups.payeeLookup.vend.countPayeeLookupsByUserSince(
+                user.userId, new java.util.Date(System.currentTimeMillis() - 60L * 60 * 1000)) < payeeLookupMaxPerUserPerHour
+            }
             // 1. identifier.scheme must exist in the registry.
             scheme <- Future(RoutingSchemes.routingScheme.vend.getRoutingScheme(body.identifier.scheme))
               .map(unboxFullOrFail(_, Some(cc), PayeeLookupIdentifierTypeNotRegistered, 400))
@@ -4294,7 +4306,9 @@ object Http4s700 {
         |
         |The response includes a `lookup_id` valid for 10 minutes. A subsequent transaction-request can quote it via `verified_payee_lookup_id` to prove the payer saw the resolved name (Confirmation-of-Payee handshake).
         |
-        |Authentication is Required. The caller must have a view on the source account (`/banks/BANK_ID/accounts/ACCOUNT_ID/VIEW_ID`) — the same authorization perimeter as paying from it.""".stripMargin,
+        |Authentication is Required. The view in the path (`/banks/BANK_ID/accounts/ACCOUNT_ID/VIEW_ID`) must let the caller pay from the source account: it must have the permission `can_add_transaction_request_to_any_account` or `can_add_transaction_request_to_beneficiary`, or the caller must have the Role CanCreateAnyTransactionRequest. A public view is refused.
+        |
+        |Each User may make at most `payee_lookup.max_per_user_per_hour` lookups in an hour (30 if the prop is not set). Beyond that, the endpoint returns 429.""".stripMargin,
       JSONFactory700.PostPayeeLookupJsonV700(
         identifier = JSONFactory700.QualifiedIdentifierJsonV700(
           scheme = "TZ.MSISDN", value = "255778300336", fsp_id = Some("503")
@@ -4313,6 +4327,7 @@ object Http4s700 {
         identity = None
       ),
       List($AuthenticatedUserIsRequired, InvalidJsonFormat,
+           InsufficientAuthorisationToCreateTransactionRequest, PayeeLookupLimitReached,
            PayeeLookupIdentifierTypeNotRegistered, PayeeLookupIdentifierTypeWrongCategory,
            PayeeLookupAddressMismatch, PayeeNotFound, PayeeLookupCreateError, UnknownError),
       apiTagPayee :: apiTagAccount :: Nil,
