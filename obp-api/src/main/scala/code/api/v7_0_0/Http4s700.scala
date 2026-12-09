@@ -7041,7 +7041,11 @@ object Http4s700 {
               DynamicChangeRequestOperation.withName(postJson.operation)
             }
             _ <- Helper.booleanToFuture(s"$InvalidJsonFormat operation DEACTIVATE is a direct action, use the deactivation endpoint", cc = Some(cc)) { operation != DynamicChangeRequestOperation.DEACTIVATE }
-            _ <- Helper.booleanToFuture(s"$DynamicChangeRequestTargetTypeNotManaged ${postJson.target_type}", cc = Some(cc)) { MakerChecker.isManaged(targetType) }
+            // re-activating a deactivated row needs a second person even when approval is off
+            _ <- Helper.booleanToFuture(s"$DynamicChangeRequestTargetTypeNotManaged ${postJson.target_type}", cc = Some(cc)) {
+              MakerChecker.isManaged(targetType) ||
+                (operation == DynamicChangeRequestOperation.ACTIVATE && MakerChecker.applicableTargetTypes.contains(targetType))
+            }
             _ <- Helper.booleanToFuture(s"$InvalidJsonFormat target_id is required for ${operation}", cc = Some(cc)) {
               operation == DynamicChangeRequestOperation.CREATE || postJson.target_id.exists(_.nonEmpty)
             }
