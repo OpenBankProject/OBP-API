@@ -142,6 +142,20 @@ object JavaReflectUtils {
       .toMap
   }
 
+  /**
+   * The value `obj` holds under a name: a val, lazy val or var of its class or
+   * a superclass, or else a method without parameters, such as a def of a trait.
+   */
+  def getFieldValue(obj: AnyRef, fieldName: String): Any =
+    sourceFieldsByName(obj.getClass).get(fieldName) match {
+      case Some(field) => readValue(obj, field, accessors)
+      case None =>
+        val method = obj.getClass.getMethods.find(it => it.getParameterCount == 0 && sourceName(it.getName) == fieldName)
+          .getOrElse(throw new IllegalArgumentException(s"${obj.getClass.getName} has no field '$fieldName'"))
+        method.setAccessible(true)
+        method.invoke(obj)
+    }
+
   /** Sets the field `fieldName` of `obj`, even if it holds a val. */
   def setField(obj: AnyRef, fieldName: String, fieldValue: Any): Unit = {
     val field = sourceFieldsByName(obj.getClass)

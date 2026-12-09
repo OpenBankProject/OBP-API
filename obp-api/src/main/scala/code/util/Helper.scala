@@ -51,8 +51,6 @@ import net.liftweb.util.Helpers.tryo
 import java.text.SimpleDateFormat
 import scala.concurrent.Future
 import scala.util.Random
-import scala.reflect.runtime.universe.Type
-import scala.reflect.runtime.universe._
 import scala.concurrent.duration._
 import com.openbankproject.commons.util.JsonAliases.prettyRender
 
@@ -576,16 +574,16 @@ object Helper extends Loggable {
   }
 
   /**
-   * get given type Required Field Info, cache the result
-   * @param tpe
+   * get given class Required Field Info, cache the result
+   * @param clazz
    * @return RequiredInfo
    */
-  def getRequiredFieldInfo(tpe: Type): RequiredInfo = {
+  def getRequiredFieldInfo(clazz: Class[_]): RequiredInfo = {
     var cacheKey = (randomUUID().toString, randomUUID().toString, randomUUID().toString)
     CacheKeyFromArguments.buildCacheKey {
       code.api.cache.Caching.memoizeSyncWithImMemory (Some(cacheKey.toString())) (100000.days) {
 
-        RequiredFieldValidation.getRequiredInfo(tpe)
+        RequiredFieldValidation.getRequiredInfo(clazz)
 
       }
     }

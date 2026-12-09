@@ -469,7 +469,7 @@ package object bankconnectors extends MdcLoggable {
                                          cc: Option[CallContext] = None,
                                          resultIsBox: Boolean = true)(valueAndType: (Any, Type)*): AnyRef = {
     val (lefts, _) = valueAndType
-      .map(it => Helper.getRequiredFieldInfo(it._2).validate(it._1, apiVersion))
+      .map(it => Helper.getRequiredFieldInfo(scala.reflect.runtime.currentMirror.runtimeClass(it._2.erasure)).validate(it._1, apiVersion))
       .classify(_.isLeft)
 
     if(lefts.isEmpty) { // all validation passed
