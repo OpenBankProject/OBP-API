@@ -18,15 +18,6 @@
             <groupId>com.github.hongwei1.lift-persistence</groupId>
             <artifactId>lift-persistence_${scala.version}</artifactId>
         </dependency>
-        <!-- scala-reflect exists only for Scala 2. Scala 3 code uses it as an ordinary library:
-             its runtime mirror reads Scala 2 classes from their Scala signatures and Scala 3
-             classes through Java reflection. -->
-        <dependency>
-            <groupId>org.scala-lang</groupId>
-            <artifactId>scala-reflect</artifactId>
-            <scope>compile</scope>
-            <version>${scala2.compiler}</version>
-        </dependency>
         <!-- Pinned to the compiler's own version. Left to transitive resolution, Maven picks
              whichever older scala3-library_3 a _3 dependency was built against, and bytecode
              compiled by 3.3.8 then runs on an older runtime library (see obp-api's pom for what

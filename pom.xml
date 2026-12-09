@@ -12,8 +12,7 @@
   <inceptionYear>2011</inceptionYear>
   <properties>
     <!-- Both modules compile under Scala 3. scala2.compiler is the version of scala-library,
-         which Scala 3 uses as its standard library, and of scala-reflect, which exists only
-         for Scala 2. -->
+         which Scala 3 uses as its standard library. -->
     <scala.version>3</scala.version>
     <scala.compiler>3.3.8</scala.compiler>
     <scala2.compiler>2.13.18</scala2.compiler>
@@ -378,6 +377,27 @@
                   <requireJavaVersion>
                     <version>[${scalac.release},)</version>
                   </requireJavaVersion>
+                </rules>
+              </configuration>
+            </execution>
+            <!-- scala-reflect is the Scala 2 reflection library. It cannot read the TASTy of a
+                 Scala 3 class, so what it reports about one comes from Java reflection: no
+                 aliases, no case classes, Option[Int] read as Option[Object]. The code reads
+                 types with ScalaSource, from TASTy, and Java reflection; this keeps the library
+                 from coming back, directly or through a dependency. -->
+            <execution>
+              <id>ban-scala-reflect</id>
+              <phase>validate</phase>
+              <goals>
+                <goal>enforce</goal>
+              </goals>
+              <configuration>
+                <rules>
+                  <bannedDependencies>
+                    <excludes>
+                      <exclude>org.scala-lang:scala-reflect</exclude>
+                    </excludes>
+                  </bannedDependencies>
                 </rules>
               </configuration>
             </execution>
