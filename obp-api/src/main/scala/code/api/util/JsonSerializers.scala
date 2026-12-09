@@ -542,7 +542,8 @@ object ObpCommonsProductSerializer extends ObpSerializer[Product] {
   override def serialize(implicit format: Formats): PartialFunction[Any, json.JValue] = {
     case x: Product if x.getClass.getName.startsWith(ObpCommonsPackagePrefix) =>
       val paramNames = paramNamesMemo.memoize(x.getClass) {
-        ReflectUtils.getPrimaryConstructor(ReflectUtils.classToType(x.getClass)).paramLists.headOption.getOrElse(Nil).map(_.name.toString)
+        // getPrimaryConstructorParams gives an object no parameters, so it is written as {}.
+        ReflectUtils.getPrimaryConstructorParams(ReflectUtils.classToType(x.getClass)).map(_.name.toString)
       }
       json.Extraction.decompose(ReflectUtils.getCallByNameValues(x, paramNames: _*))
   }
@@ -574,6 +575,8 @@ object ObpCommonsProductDeserializer extends ObpDeSerializer[AnyRef] {
         && clazz.getName.startsWith(ObpCommonsPackagePrefix)
         && classOf[Product].isAssignableFrom(clazz)
         && !enumValueClass.isAssignableFrom(clazz)
+        // A case object has no constructor to call; json4s's own extraction handles it.
+        && !classOf[scala.deriving.Mirror.Singleton].isAssignableFrom(clazz)
         && ReflectUtils.isCaseClass(clazz) =>
       buildInstance(clazz, jObject)
   }
