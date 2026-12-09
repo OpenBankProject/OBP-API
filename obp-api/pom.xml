@@ -275,11 +275,11 @@
       <artifactId>pekko-slf4j_${scala.version}</artifactId>
       <version>${pekko.version}</version>
     </dependency>
-    <!-- https://mvnrepository.com/artifact/com.github.dwickern/scala-nameof_2.11 -->
+    <!-- 4.0.0 is the first release with a Scala 3 build; 6.0.0 is built against Scala 2.13.18. -->
     <dependency>
       <groupId>com.github.dwickern</groupId>
       <artifactId>scala-nameof_${scala.version}</artifactId>
-      <version>2.0.0</version>
+      <version>6.0.0</version>
     </dependency>
     <!-- https://mvnrepository.com/artifact/com.nimbusds/nimbus-jose-jwt -->
     <dependency>

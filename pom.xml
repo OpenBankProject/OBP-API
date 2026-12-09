@@ -105,8 +105,17 @@
 
     The two that remain are load-bearing: git-OpenBankProject serves OBP's own published artifacts,
     and jitpack.io serves the pinned lift-persistence build.
+
+    Central is listed first, ahead of both. Maven asks repositories in the order they are declared
+    and only falls back to the built-in central after them. JitPack answers any com.github.* request
+    by building that GitHub repository itself, so a library such as com.github.dwickern:scala-nameof
+    came back from JitPack as an empty jar instead of the real one from Central.
   -->
   <repositories>
+    <repository>
+      <id>central</id>
+      <url>https://repo.maven.apache.org/maven2</url>
+    </repository>
     <repository>
       <id>git-OpenBankProject</id>
       <name>OpenBankProject Git based repo</name>
