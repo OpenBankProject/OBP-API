@@ -59,16 +59,17 @@ object ReflectUtils {
   // first lookup of a nested class fails with "no symbol could be loaded from class ...", and only
   // a later one succeeds. Building the enclosing classes' info first, outermost first, makes the
   // first lookup succeed. Each class is done once.
-  private val completedEnclosingClasses = java.util.concurrent.ConcurrentHashMap.newKeySet[Class[_]]()
+  // Kept per mirror: each mirror builds its own symbols, so a class done in one is not done in another.
+  private val completedEnclosingClasses = java.util.concurrent.ConcurrentHashMap.newKeySet[(ru.Mirror, Class[_])]()
 
   private def completeEnclosingClasses(classMirror: ru.Mirror, clazz: Class[_]): Unit =
-    if (clazz != null && !completedEnclosingClasses.contains(clazz)) {
+    if (clazz != null && !completedEnclosingClasses.contains((classMirror, clazz))) {
       val enclosing = Iterator.iterate[Class[_]](clazz.getEnclosingClass)(_.getEnclosingClass).takeWhile(_ != null).toList.reverse
       enclosing.foreach { outer =>
         try classMirror.classSymbol(outer).info
         catch { case scala.util.control.NonFatal(_) => () }
       }
-      completedEnclosingClasses.add(clazz)
+      completedEnclosingClasses.add((classMirror, clazz))
     }
 
   private def classSymbolOf(clazz: Class[_]): ru.ClassSymbol = {
