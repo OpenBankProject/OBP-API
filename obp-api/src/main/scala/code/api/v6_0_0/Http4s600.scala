@@ -2633,6 +2633,7 @@ object Http4s600 {
               com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[PostVerifyUserCredentialsJsonV600]
             }
             decodedProvider = java.net.URLDecoder.decode(postedData.provider, java.nio.charset.StandardCharsets.UTF_8)
+            // no IP: the caller is a server acting for many users, so limit per account only
             resourceUserIdBox = code.model.dataAccess.AuthUser.getResourceUserId(
               postedData.username, postedData.password, decodedProvider)
             _ <- Helper.booleanToFuture(UsernameHasBeenLocked, 401, Some(cc)) {
