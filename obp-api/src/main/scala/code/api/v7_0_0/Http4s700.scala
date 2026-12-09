@@ -215,10 +215,9 @@ object Http4s700 {
     // Route: GET /obp/v7.0.0/root
     val root: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "root" =>
-        val responseJson = convertAnyToJsonString(
-          JSONFactory700.getApiInfoJSON(implementedInApiVersion, versionStatus)
-        )
-        Ok(responseJson)
+        EndpointHelpers.executeFuture(req) {
+          Future.successful(JSONFactory700.getApiInfoJSON(implementedInApiVersion, versionStatus))
+        }
     }
 
     resourceDocs += ResourceDoc(
