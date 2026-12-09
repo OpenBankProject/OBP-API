@@ -43,7 +43,7 @@ import net.liftweb.common._
 import org.json4s.Extraction._
 import com.openbankproject.commons.ExecutionContext.Implicits.global
 import com.openbankproject.commons.model.{AccountBalance, AccountBalances, AccountHeld, AccountId, CoreAccount, Customer, CustomerId, Transaction, TransactionCore, TransactionId}
-import com.openbankproject.commons.util.{ReflectUtils, RequiredFieldValidation, RequiredInfo}
+import com.openbankproject.commons.util.{JavaReflectUtils, RequiredFieldValidation, RequiredInfo}
 import com.tesobe.CacheKeyFromArguments
 
 import net.liftweb.util.Helpers
@@ -619,30 +619,30 @@ object Helper extends Loggable {
     //1st: We must not convert when connector == mapped. this will ignore the implicitly_convert_ids props.
     //2rd: if connector != mapped, we still need the `implicitly_convert_ids == true`
 
-    def isCustomerId(fieldName: String, fieldType: Type, fieldValue: Any, ownerType: Type) = {
-      ownerType =:= typeOf[CustomerId] ||
-        (fieldName.equalsIgnoreCase("customerId") && fieldType =:= typeOf[String]) ||
-        (ownerType <:< typeOf[Customer] && fieldName.equalsIgnoreCase("id") && fieldType =:= typeOf[String])
+    def isCustomerId(fieldName: String, fieldType: Class[_], fieldValue: Any, ownerType: Class[_]) = {
+      ownerType == classOf[CustomerId] ||
+        (fieldName.equalsIgnoreCase("customerId") && fieldType == classOf[String]) ||
+        (classOf[Customer].isAssignableFrom(ownerType) && fieldName.equalsIgnoreCase("id") && fieldType == classOf[String])
     }
 
-    def isAccountId(fieldName: String, fieldType: Type, fieldValue: Any, ownerType: Type) = {
-      ownerType <:< typeOf[AccountId] ||
-        (fieldName.equalsIgnoreCase("accountId") && fieldType =:= typeOf[String])||
-        (ownerType <:< typeOf[CoreAccount] && fieldName.equalsIgnoreCase("id") && fieldType =:= typeOf[String])||
-        (ownerType <:< typeOf[AccountBalance] && fieldName.equalsIgnoreCase("id") && fieldType =:= typeOf[String])||
-        (ownerType <:< typeOf[AccountBalances] && fieldName.equalsIgnoreCase("id") && fieldType =:= typeOf[String])||
-        (ownerType <:< typeOf[AccountHeld] && fieldName.equalsIgnoreCase("id") && fieldType =:= typeOf[String])
+    def isAccountId(fieldName: String, fieldType: Class[_], fieldValue: Any, ownerType: Class[_]) = {
+      classOf[AccountId].isAssignableFrom(ownerType) ||
+        (fieldName.equalsIgnoreCase("accountId") && fieldType == classOf[String])||
+        (classOf[CoreAccount].isAssignableFrom(ownerType) && fieldName.equalsIgnoreCase("id") && fieldType == classOf[String])||
+        (classOf[AccountBalance].isAssignableFrom(ownerType) && fieldName.equalsIgnoreCase("id") && fieldType == classOf[String])||
+        (classOf[AccountBalances].isAssignableFrom(ownerType) && fieldName.equalsIgnoreCase("id") && fieldType == classOf[String])||
+        (classOf[AccountHeld].isAssignableFrom(ownerType) && fieldName.equalsIgnoreCase("id") && fieldType == classOf[String])
     }
 
-    def isTransactionId(fieldName: String, fieldType: Type, fieldValue: Any, ownerType: Type) = {
-      ownerType <:< typeOf[TransactionId] ||
-        (fieldName.equalsIgnoreCase("transactionId") && fieldType =:= typeOf[String])||
-        (ownerType <:< typeOf[TransactionCore] && fieldName.equalsIgnoreCase("id") && fieldType =:= typeOf[String])||
-        (ownerType <:< typeOf[Transaction] && fieldName.equalsIgnoreCase("id") && fieldType =:= typeOf[String])
+    def isTransactionId(fieldName: String, fieldType: Class[_], fieldValue: Any, ownerType: Class[_]) = {
+      classOf[TransactionId].isAssignableFrom(ownerType) ||
+        (fieldName.equalsIgnoreCase("transactionId") && fieldType == classOf[String])||
+        (classOf[TransactionCore].isAssignableFrom(ownerType) && fieldName.equalsIgnoreCase("id") && fieldType == classOf[String])||
+        (classOf[Transaction].isAssignableFrom(ownerType) && fieldName.equalsIgnoreCase("id") && fieldType == classOf[String])
     }
 
     if(APIUtil.getPropsValue("connector","mapped") != "mapped" && APIUtil.getPropsAsBoolValue("implicitly_convert_ids",false)){
-      ReflectUtils.resetNestedFields(obj){
+      JavaReflectUtils.resetNestedFields(obj){
         case (fieldName, fieldType, fieldValue: String, ownerType) if isCustomerId(fieldName, fieldType, fieldValue, ownerType) => customerIdConverter(fieldValue)
         case (fieldName, fieldType, fieldValue: String, ownerType) if isAccountId(fieldName, fieldType, fieldValue, ownerType) => accountIdConverter(fieldValue)
         case (fieldName, fieldType, fieldValue: String, ownerType) if isTransactionId(fieldName, fieldType, fieldValue, ownerType) => transactionIdConverter(fieldValue)
