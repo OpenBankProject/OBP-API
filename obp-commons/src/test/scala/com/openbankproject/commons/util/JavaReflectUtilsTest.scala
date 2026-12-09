@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package com.openbankproject.commons.util
 
+import net.liftweb.common.Full
 import org.scalatest.{FlatSpec, Matchers}
 
 import scala.jdk.CollectionConverters._
@@ -97,6 +98,28 @@ case class JavaReflectUtilsTestSchema(`$schema`: String, title: String) extends 
   lazy val size: Int = title.length
 }
 
+trait JavaReflectUtilsTestAccess {
+  def open(x: Int): Int = x
+  protected def guarded(x: Int): Int = x
+  private[util] def packaged(x: Int): Int = x
+}
+
+object JavaReflectUtilsTestAccessObject {
+  def open(x: Int): Int = x
+  protected def guarded(x: Int): Int = x
+}
+
+trait JavaReflectUtilsTestMembersTrait {
+  var mixedIn: Boolean = false
+}
+
+class JavaReflectUtilsTestMembers extends JavaReflectUtilsTestMembersTrait {
+  val name: String = "plain"
+  def size: Int = 2
+  def twice(x: Int): Int = x * 2
+  protected def hidden: String = "hidden"
+}
+
 class JavaReflectUtilsTest extends FlatSpec with Matchers {
 
   private val testObject = JavaReflectUtilsTestObject
@@ -160,9 +183,9 @@ class JavaReflectUtilsTest extends FlatSpec with Matchers {
     names shouldBe List("label", "isActive", "parenless", "withParens")
   }
 
-  "EmptyParenMethods" should "find the methods declared with an empty parameter list" in {
-    EmptyParenMethods.of(classOf[JavaReflectUtilsTestRecord]).asScala shouldBe Set("isActive", "withParens")
-    EmptyParenMethods.of(classOf[String]).asScala shouldBe empty
+  "ScalaPickle" should "find the methods declared with an empty parameter list" in {
+    ScalaPickle.emptyParenMethods(classOf[JavaReflectUtilsTestRecord]).asScala shouldBe Set("isActive", "withParens")
+    ScalaPickle.emptyParenMethods(classOf[String]).asScala shouldBe empty
   }
 
   "toOther" should "build the sibling class from the members of the same name" in {
@@ -183,5 +206,19 @@ class JavaReflectUtilsTest extends FlatSpec with Matchers {
   "fieldValues" should "give the vals of the class and every lazy val, evaluated" in {
     JavaReflectUtils.fieldValues(JavaReflectUtilsTestSchema("http://schema", "abc")) shouldBe
       Map("$schema" -> "http://schema", "title" -> "abc", "size" -> 3, "fromTrait" -> "trait")
+  }
+
+  it should "find the members that are not public in Scala" in {
+    ScalaPickle.nonPublicMembers(classOf[JavaReflectUtilsTestAccess]).asScala shouldBe Set("guarded", "packaged")
+    ScalaPickle.nonPublicMembers(JavaReflectUtilsTestAccessObject.getClass).asScala shouldBe Set("guarded")
+  }
+
+  "toValueObject" should "turn an object of an OBP class into a map of its public members" in {
+    JavaReflectUtils.toValueObject(Some(List(new JavaReflectUtilsTestMembers))) shouldBe List(Map("name" -> "plain", "size" -> 2))
+  }
+
+  it should "keep a case class as it is" in {
+    val commons = JavaReflectUtilsTestBaseCommons("x", 2L)
+    JavaReflectUtils.toValueObject(Full(commons)).asInstanceOf[AnyRef] should be theSameInstanceAs commons
   }
 }

@@ -534,7 +534,7 @@ object MapperSerializer extends ObpSerializer[Mapper[_]] {
   private def callByNameMethods(clazz: Class[_]): List[java.lang.reflect.Method] = {
     val inherited = ancestors(clazz).flatMap(_.getDeclaredMethods.toList).filter(_.getParameterCount == 0).map(_.getName).toSet
     // a method declared with an empty parameter list, `def isActive(): Boolean`, is not a field
-    val emptyParen = EmptyParenMethods.of(clazz).asScala
+    val emptyParen = ScalaPickle.emptyParenMethods(clazz).asScala
     JavaReflectUtils.sourceMethodsAndVals(clazz)
       .filter(it => it.getParameterCount == 0 && inherited.contains(it.getName) &&
         !emptyParen.contains(NameTransformer.decode(it.getName)) &&

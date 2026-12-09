@@ -200,6 +200,57 @@ object JavaReflectUtils {
     sourceMethods(clazz, keepValAccessors = true).filterNot(it => traitVals.contains(it.getName))
   }
 
+  /** Whether a class is a case class or a case object: scalac writes productArity in its class. */
+  def isCaseClass(clazz: Class[_]): Boolean =
+    classOf[Product].isAssignableFrom(clazz) &&
+      clazz.getDeclaredMethods.exists(it => it.getName == "productArity" && it.getParameterCount == 0)
+
+  /**
+   * Turns a value into plain data: Some, Full and Success give their content, None and Empty give
+   * null, collections are turned item by item, and an object of an OBP class that is not a case
+   * class gives a map of its public members without parameters to their values. For example:
+   * {{{
+   * class Foo { def foo: String = "hello" }
+   * toValueObject(List(new Foo)) == List(Map("foo" -> "hello"))
+   * }}}
+   */
+  def toValueObject(t: Any): Any = {
+    t match {
+      case null => null
+      case v: org.json4s.JValue => v
+      case Some(v) => toValueObject(v)
+      case Full(v) => toValueObject(v)
+      case None | Empty => null
+      case v: net.liftweb.common.Failure => v
+      case Left(v) => Left(toValueObject(v))
+      case v: Right[_, _] => v.map(toValueObject)
+      case v: Success[_] => v.map(toValueObject)
+      case scala.util.Failure(v) => v
+      case it: Iterable[_] => it.map(toValueObject)
+      case array: Array[_] => array.map(toValueObject)
+      case v if isCaseClass(v.getClass) => v
+      case obpObj: AnyRef if ReflectUtils.isObpObject(obpObj) =>
+        val clazz = obpObj.getClass
+        val nonPublic = ScalaPickle.nonPublicMembers(clazz).asScala
+        // only the members the class declares, not those its traits mix in (such as a var of a trait)
+        val declared = Option(ScalaPickle.declaredMembers(clazz)).map(_.asScala)
+        sourceMethodsAndVals(clazz)
+          .filter(it => it.getParameterCount == 0 && Modifier.isPublic(it.getModifiers) &&
+            it.getName != "getSingleton" && !nonPublic.contains(sourceName(it.getName)) &&
+            declared.forall(_.contains(sourceName(it.getName))))
+          .map { method =>
+            method.setAccessible(true)
+            var value = method.invoke(obpObj)
+            if (value != null && value.getClass.getName.matches("(com.openbankproject.commons|code).*") && !isCaseClass(value.getClass)) {
+              value = toValueObject(value)
+            }
+            sourceName(method.getName) -> value
+          }
+          .toMap
+      case x => x
+    }
+  }
+
   /**
    * Builds an instance of `clazz` from `t`, an instance of a sibling class: each constructor
    * parameter of `clazz` takes the value of the member of the same name written in t's class.
@@ -284,6 +335,10 @@ object JavaReflectUtils {
   /** The name and descriptor of each mixin forwarder of `clazz`; see MixinForwarders. */
   private def mixinForwarders(clazz: Class[_]): Set[String] =
     forwarderCache.computeIfAbsent(clazz, (it: Class[_]) => MixinForwarders.of(it).asScala.toSet)
+
+  /** Whether a method of a class is a mixin forwarder: one scalac adds to call a trait's method; see MixinForwarders. */
+  def isMixinForwarder(method: Method): Boolean =
+    mixinForwarders(method.getDeclaringClass).contains(method.getName + " " + descriptor(method))
 
   private val methodOrderCache = new ConcurrentHashMap[Class[_], Map[String, Int]]()
 
