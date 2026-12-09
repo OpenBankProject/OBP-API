@@ -112,6 +112,14 @@ object OBPShape extends OBPEnumeration[OBPShape]{
   object Other extends OBPShape
 }
 
+// Not the companion of its sealed trait, so not a Mirror.Sum, and it gives no declarationOrder.
+sealed trait OBPUnordered extends EnumValue
+
+object OBPUnorderedValues extends OBPEnumeration[OBPUnordered]{
+  object First extends OBPUnordered
+  object Second extends OBPUnordered
+}
+
 sealed trait OBPColor extends EnumValue
 
 object OBPColor extends OBPEnumeration[OBPColor]{
@@ -267,5 +275,9 @@ class OBPEnumerationTest extends AnyFlatSpec with Matchers {
   "call OBPEnumeration.getExampleByClass" should "get one of values" taggedAs(OBPEnumTag) in {
     val unknownClazz = classOf[OBPColor].asInstanceOf[Class[EnumValue]]
     OBPEnumeration.getExampleByClass(unknownClazz) shouldBe(OBPColor.Red)
+  }
+
+  "OBPEnumeration.values" should "fail when nothing gives the order of the values" taggedAs(OBPEnumTag) in {
+    an [AssertionError] should be thrownBy OBPUnorderedValues.values
   }
 }

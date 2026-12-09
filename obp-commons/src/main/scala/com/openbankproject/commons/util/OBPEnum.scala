@@ -119,7 +119,11 @@ abstract class OBPEnumerationBase[T <: EnumValue](tpe: ru.Type) {
     if (order.nonEmpty) found.sortBy(v => order.indexOf(v) match { case -1 => Int.MaxValue; case i => i })
     else (this: Any) match {
       case sum: Mirror.Sum => found.sortBy(v => sum.ordinal(v.asInstanceOf[sum.MirroredMonoType]))
-      case _ => found
+      case _ =>
+        // Without either source the values would stay in the alphabetical order Java reflection
+        // gives, and example and the index lookups would quietly change.
+        assert(found.size == 1, s"$tpe gives no order for its values: make it the companion of its sealed trait, or override declarationOrder")
+        found
     }
   }
 
