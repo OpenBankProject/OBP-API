@@ -86,19 +86,25 @@ object ScalaSource {
    */
   final case class SourceType(fullName: String, simpleName: String, className: String, args: List[SourceType])
 
-  /** A def, val or var a class declares, as the source writes it. */
+  /** A def, val or var a class declares, as the source writes it, with the names of its type parameters. */
   final case class SourceMember(name: String, parameterLists: List[List[(String, SourceType)]],
-                                resultType: SourceType, isDef: Boolean, isNonPublic: Boolean, isAbstract: Boolean)
+                                resultType: SourceType, isDef: Boolean, isNonPublic: Boolean, isAbstract: Boolean,
+                                typeParameters: List[String] = Nil)
 
-  private val sourceMemberCache = new ConcurrentHashMap[Class[_], Option[List[SourceMember]]]()
+  private val sourceMemberCache = new ConcurrentHashMap[(Class[_], Boolean), Option[List[SourceMember]]]()
   private val sourceConstructorCache = new ConcurrentHashMap[Class[_], Option[List[(String, SourceType)]]]()
 
   /**
    * The defs, vals and vars a Scala 3 class declares, in the order of its source, with their
    * names as the source writes them. None for a class without TASTy.
+   *
+   * @param expandAliases whether to give each type with its aliases expanded, at every level:
+   *                      OBPReturnType[Box[Bank]] as Future[(Box[Bank], Option[CallContext])], and a
+   *                      type member such as StrongCustomerAuthentication.SCA as the class it stands for
    */
-  def sourceMembers(clazz: Class[_]): Option[List[SourceMember]] =
-    sourceMemberCache.computeIfAbsent(clazz, (it: Class[_]) => onTastyThread(it)(readSourceMembers(it)))
+  def sourceMembers(clazz: Class[_], expandAliases: Boolean = false): Option[List[SourceMember]] =
+    sourceMemberCache.computeIfAbsent((clazz, expandAliases),
+      (key: (Class[_], Boolean)) => onTastyThread(key._1)(readSourceMembers(key._1, key._2)))
 
   /** The parameters of the first parameter list of the primary constructor of a Scala 3 class. */
   def sourceConstructorParameters(clazz: Class[_]): Option[List[(String, SourceType)]] =
@@ -173,7 +179,7 @@ object ScalaSource {
     symbol.toOption.filter(_.exists)
   }
 
-  private def readSourceMembers(clazz: Class[_])(using quotes: Quotes): Option[List[SourceMember]] = {
+  private def readSourceMembers(clazz: Class[_], expand: Boolean)(using quotes: Quotes): Option[List[SourceMember]] = {
     import quotes.reflect._
     classSymbol(clazz).map { cls =>
       val self = This(cls).tpe
@@ -182,11 +188,16 @@ object ScalaSource {
         .filter(it => (it.isDefDef || it.isValDef) && !it.isClassConstructor && !it.name.contains("$default$") &&
           !it.flags.is(Flags.Synthetic) && !it.flags.is(Flags.Module))
         .map { member =>
-          val (lists, result) = sourceParameterLists(self.memberType(member))
-          SourceMember(member.name, lists, sourceType(result), member.isDefDef,
+          val memberType = self.memberType(member)
+          val typeParameters = memberType match {
+            case PolyType(names, _, _) => names
+            case _ => Nil
+          }
+          val (lists, result) = sourceParameterLists(memberType, expand)
+          SourceMember(member.name, lists, sourceType(result, expand), member.isDefDef,
             member.flags.is(Flags.Private) || member.flags.is(Flags.Protected) ||
               member.privateWithin.isDefined || member.protectedWithin.isDefined,
-            member.flags.is(Flags.Deferred))
+            member.flags.is(Flags.Deferred), typeParameters)
         }
     }
   }
@@ -194,18 +205,18 @@ object ScalaSource {
   private def readSourceConstructor(clazz: Class[_])(using quotes: Quotes): Option[List[(String, SourceType)]] = {
     import quotes.reflect._
     classSymbol(clazz).filter(_.primaryConstructor.exists).map { cls =>
-      sourceParameterLists(This(cls).tpe.memberType(cls.primaryConstructor))._1.headOption.getOrElse(Nil)
+      sourceParameterLists(This(cls).tpe.memberType(cls.primaryConstructor), expand = false)._1.headOption.getOrElse(Nil)
     }
   }
 
-  private def sourceParameterLists(using quotes: Quotes)(tpe: quotes.reflect.TypeRepr)
+  private def sourceParameterLists(using quotes: Quotes)(tpe: quotes.reflect.TypeRepr, expand: Boolean)
       : (List[List[(String, SourceType)]], quotes.reflect.TypeRepr) = {
     import quotes.reflect._
     tpe match {
-      case PolyType(_, _, result) => sourceParameterLists(result)
+      case PolyType(_, _, result) => sourceParameterLists(result, expand)
       case MethodType(names, types, result) =>
-        val (rest, finalResult) = sourceParameterLists(result)
-        (names.zip(types.map(sourceType)) :: rest, finalResult)
+        val (rest, finalResult) = sourceParameterLists(result, expand)
+        (names.zip(types.map(sourceType(_, expand))) :: rest, finalResult)
       case ByNameType(result) => (Nil, result)
       case other => (Nil, other)
     }
@@ -214,7 +225,7 @@ object ScalaSource {
   // scalac's names for the class of an object and for members of objects carry a $: a.b.Obj$.Inner.
   private def scalaName(fullName: String): String = fullName.replace("$.", ".").stripSuffix("$")
 
-  private def sourceType(using quotes: Quotes)(tpe: quotes.reflect.TypeRepr): SourceType = {
+  private def sourceType(using quotes: Quotes)(tpe: quotes.reflect.TypeRepr, expand: Boolean = false): SourceType = {
     import quotes.reflect._
 
     // The JVM name of a class: its package with dots, then its enclosing classes joined with $.
@@ -242,11 +253,11 @@ object ScalaSource {
       case other => scalaName(other.typeSymbol.fullName)
     }
 
-    tpe match {
-      case AnnotatedType(underlying, _) => sourceType(underlying)
-      case ByNameType(underlying) => sourceType(underlying)
+    (if (expand) tpe.dealias else tpe) match {
+      case AnnotatedType(underlying, _) => sourceType(underlying, expand)
+      case ByNameType(underlying) => sourceType(underlying, expand)
       case AppliedType(constructor, args) =>
-        SourceType(fullName(constructor), simpleName(constructor), jvmName(tpe.dealias.typeSymbol), args.map(sourceType))
+        SourceType(fullName(constructor), simpleName(constructor), jvmName(tpe.dealias.typeSymbol), args.map(sourceType(_, expand)))
       case other =>
         val className = if (other.typeSymbol.isTypeParam) other.typeSymbol.name else jvmName(other.dealias.typeSymbol)
         SourceType(fullName(other), simpleName(other), className, Nil)

@@ -38,12 +38,12 @@ import com.github.dwickern.macros.NameOf.nameOf
 import net.liftweb.common.{Box, Failure}
 import java.lang.reflect.{InvocationHandler, Method}
 import code.api.util.{CallContext, DynamicUtil}
-import com.openbankproject.commons.util.ReflectUtils
+import com.openbankproject.commons.util.ScalaSource
+import com.openbankproject.commons.util.ScalaSource.{SourceMember, SourceType}
 import org.apache.commons.lang3.StringUtils
 import org.apache.commons.text.StringEscapeUtils
 import com.github.dwickern.macros.NameOf.{nameOf, qualifiedNameOfType}
 
-import scala.reflect.runtime.universe.{MethodSymbol, TermSymbol, typeOf}
 
 /**
  * InternalConnector is actually the dynamic connector, if set method to `internal`. this allows the developer to use `Create Connector Method`
@@ -88,8 +88,8 @@ object InternalConnector {
   /**
    * Whether dynamic code can supply this method at all. It is the key set of methodNameToSignature,
    * named separately because the handler asks a different question of it than its builder answers:
-   * that map is decls filtered by `!t.isVal && !t.isVar`, so on top of ConnectorProxy's inherited
-   * members it also excludes Connector's own vals - messageDocs among them. Everything it excludes
+   * that map holds only the public defs Connector declares itself, so on top of ConnectorProxy's
+   * inherited members it also excludes Connector's own vals - messageDocs among them. Everything it excludes
    * is answered by the empty stub, which for a val means the stub's own instance.
    */
   private def isDynamicallyImplementable(methodName: String): Boolean =
@@ -298,48 +298,43 @@ object InternalConnector {
     dynamicMethods
   }
 
-  // typeOf[Connector] needs the Scala 2 compiler to synthesise a TypeTag for Connector, which
-  // Scala 3 does not implement; ReflectUtils.forType builds the same Type at runtime from the
-  // class name instead, needing no synthesis under either compiler.
-  //
-  // isVal/isVar are unreliable here and the filter below cannot rely on them alone: they read
-  // from ScalaSig, which only a Scala 2-compiled class carries, and Connector is now Scala
-  // 3-compiled (TASTy). A val getter and a genuine zero-arg def compile to the identical JVM
-  // shape (an interface accessor method), so nothing overridable/isPublic/isMethod can tell them
-  // apart either - the distinction is source-level information a Scala 2 reader simply cannot
-  // recover from a Scala 3 classfile. Connector declares exactly two public vals directly in its
-  // trait body (`implicit val formats`, `val messageDocs`) - both named explicitly here rather
-  // than left to a flag that silently stopped working. Named for documentation/defence-in-depth,
-  // but the real, general guard is the zero-arg-parameter check below: every genuine
-  // dynamic-dispatch connector method operates on some entity (BankId, AccountId, ...) plus
-  // CallContext, so it always takes at least one parameter - the same convention
-  // Connector.scala's own connectorMethods filters on for the identical problem. A val/def added
-  // to Connector later without updating this Set still gets excluded as long as it is zero-arg
-  // like formats/messageDocs are, so this list stopping short of exhaustive isn't a silent gap.
-  private val knownConnectorVals = Set("formats", "messageDocs")
+  // Connector's members as its source declares them, read from its TASTy: a val is told apart from a
+  // def, and a protected helper such as boxToTuple from the public API. Every method dynamic code can
+  // implement operates on some entity (BankId, AccountId, ...) plus CallContext, so it takes at least
+  // one parameter - the same convention Connector.scala's own connectorMethods filters on.
+  private lazy val methodNameToSymbols: Map[String, SourceMember] =
+    ScalaSource.sourceMembers(classOf[Connector], expandAliases = true)
+      .getOrElse(throw new IllegalStateException("the TASTy of code.bankconnectors.Connector is not on the classpath"))
+      .filter(it => it.isDef && !it.isNonPublic && it.parameterLists.headOption.exists(_.nonEmpty))
+      .map(it => it.name -> it)
+      .toMap
 
-  private lazy val methodNameToSymbols: Map[String, MethodSymbol] =
-    ReflectUtils.forType("code.bankconnectors.Connector").decls.collect {
-    case t: TermSymbol if t.isMethod && t.isPublic && !t.isConstructor && !t.isVal && !t.isVar
-      && t.asMethod.paramLists.nonEmpty && t.asMethod.paramLists.head.nonEmpty
-      && !knownConnectorVals.contains(t.name.decodedName.toString.trim) =>
-      val methodName = t.name.decodedName.toString.trim
-      val method = t.asMethod
-      methodName -> method
-  }.toMap
+  // A type as the runtime-compiled method writes it: its full name, except for the classes every
+  // Scala file sees by their short names. The full name keeps the object a value of an enumeration
+  // belongs to (TransactionRequestStatus.Value), which the class, scala.Enumeration#Value, loses. A
+  // type parameter has no full name to write. The regexes above match this text.
+  private def typeText(tp: SourceType): String = {
+    val name = (if (tp.className.contains('.')) tp.fullName else tp.className) match {
+      case "java.lang.String" => "String"
+      case "java.lang.Object" => "Object"
+      case "scala.collection.immutable.List" => "List"
+      case scalaName if scalaName.startsWith("scala.") && !scalaName.substring("scala.".length).contains('.') =>
+        scalaName.substring("scala.".length)
+      case other => other
+    }
+    if (name.matches("""Tuple\d+""")) tp.args.map(typeText).mkString("(", ", ", ")")
+    else if (tp.args.isEmpty) name
+    else tp.args.map(typeText).mkString(s"$name[", ",", "]")
+  }
 
   lazy val methodNameToSignature: Map[String, String] = methodNameToSymbols.map {
-    case (methodName, methodSymbol) =>
-      val signature = methodSymbol.typeSignature.toString
-      val returnType = methodSymbol.returnType.toString
-      // Strip any colon the parameter part already ends with before adding one back. 2.12 rendered
-      // a method type as "(params)ReturnType" and 2.13 renders it as "(params): ReturnType", so
-      // appending unconditionally produced "(params): : ReturnType" - which the runtime compiler
-      // rejected with "identifier expected but ':' found", failing every dynamic connector method.
-      val paramsPart = StringUtils.substringBeforeLast(signature, returnType).trim.stripSuffix(":")
+    case (methodName, method) =>
+      val typeParameters = if (method.typeParameters.isEmpty) "" else method.typeParameters.mkString("[", ", ", "]")
+      val parameters = method.parameterLists
+        .map(_.map { case (name, tp) => s"$name: ${typeText(tp)}" }.mkString("(", ", ", ")"))
+        .mkString
       // No space after the colon: the boxRegx/futureRegx/obpReturnTypeRegx patterns above match
       // ")\\s*:" immediately followed by the type name.
-      val methodSignature = s"$paramsPart:$returnType"
-      methodName -> methodSignature
+      methodName -> s"$typeParameters$parameters:${typeText(method.resultType)}"
   }
 }

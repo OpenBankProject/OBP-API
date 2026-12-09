@@ -61,7 +61,7 @@ object CommonsCaseClassGenerator extends App {
   missingReturnModels.map(_.className.replace('$', '.')).foreach(it => println(s"import $it"))
 
   def mkClass(tp: SourceType) = {
-    val members = runtimeClass(tp).flatMap(ScalaSource.sourceMembers).getOrElse(Nil)
+    val members = runtimeClass(tp).flatMap(ScalaSource.sourceMembers(_)).getOrElse(Nil)
     val varibles = members.map(it => s"${it.name} :${typeText(it.resultType)}").mkString(", \n    ")
 
       s"""
