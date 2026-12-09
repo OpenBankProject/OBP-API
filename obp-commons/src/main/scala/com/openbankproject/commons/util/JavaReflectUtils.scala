@@ -1,0 +1,264 @@
+/**
+Open Bank Project - API
+Copyright (C) 2011-2026, TESOBE GmbH.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+Email: contact@tesobe.com
+TESOBE GmbH.
+Osloer Strasse 16/17
+Berlin 13359, Germany
+
+This product includes software developed at
+TESOBE (http://www.tesobe.com/)
+
+  */
+
+package com.openbankproject.commons.util
+
+import java.lang.invoke.MethodType
+import java.lang.reflect.{Field, Method, Modifier}
+import java.util.concurrent.ConcurrentHashMap
+
+import net.liftweb.common.{Empty, Full}
+
+import scala.concurrent.ExecutionContext.Implicits.global
+import scala.concurrent.Future
+import scala.jdk.CollectionConverters._
+import scala.reflect.{ClassTag, NameTransformer, classTag}
+import scala.util.Success
+
+/**
+ * Reflection helpers that use only Java reflection and the JDK class-file API.
+ *
+ * They do the work of some ReflectUtils methods that use scala-reflect, which
+ * Scala 3 does not have. They rely on how scalac lays out a class: a val, lazy
+ * val or var is a field with an accessor method of the same name, and the
+ * names the compiler adds itself contain a '$'.
+ */
+object JavaReflectUtils {
+
+  private val OBP_TYPE_REGEX = """^(com\.openbankproject\.commons\.|code\.).+""".r
+
+  /** Whether the class of `any` is an OBP class, by its package. */
+  def isObpObject(any: Any): Boolean = any != null && OBP_TYPE_REGEX.findFirstIn(any.getClass.getName).isDefined
+
+  /** The class and its superclasses, up to but not including Object. */
+  private def classChain(clazz: Class[_]): List[Class[_]] =
+    Iterator.iterate[Class[_]](clazz)(_.getSuperclass)
+      .takeWhile(it => it != null && it != classOf[Object])
+      .toList
+
+  /**
+   * The fields that hold the vals, lazy vals and vars declared in the source.
+   * scalac 2.13 makes the fields of a top-level object static, so static fields
+   * count when the class is an object's class, the one with a MODULE$ field.
+   */
+  private def sourceFields(clazz: Class[_]): List[Field] = {
+    val fields = clazz.getDeclaredFields.toList
+    val isObject = fields.exists(it => it.getName == "MODULE$" && Modifier.isStatic(it.getModifiers))
+    fields.filterNot { field =>
+      (Modifier.isStatic(field.getModifiers) && !isObject) || field.isSynthetic || sourceName(field.getName).contains('$')
+    }
+  }
+
+  /**
+   * The name as written in the source. scalac encodes characters that are not
+   * allowed in a JVM name, so `data.bankIdExample` becomes data$u002EbankIdExample.
+   */
+  private def sourceName(name: String): String = NameTransformer.decode(name)
+
+  /**
+   * The fields of the class and its superclasses by name. Where a subclass and
+   * a superclass both have a field of the same name, the subclass's is kept.
+   */
+  private def sourceFieldsByName(clazz: Class[_]): Map[String, Field] =
+    classChain(clazz).reverse.flatMap(sourceFields).map(it => sourceName(it.getName) -> it).toMap
+
+  /** The methods of a class that take no arguments, by name. */
+  private def accessors(clazz: Class[_]): Map[String, Method] =
+    clazz.getDeclaredMethods.toList
+      .filter(method => method.getParameterCount == 0 && !method.isBridge)
+      .map(method => method.getName -> method)
+      .toMap
+
+  /**
+   * The value of a val, lazy val or var. A lazy val's field is empty until its
+   * accessor has run, so the accessor is called when there is one.
+   */
+  private def readValue(obj: AnyRef, field: Field, accessorsOfClass: Class[_] => Map[String, Method]): Any = {
+    accessorsOfClass(field.getDeclaringClass).get(field.getName) match {
+      case Some(method) =>
+        method.setAccessible(true)
+        method.invoke(obj)
+      case None =>
+        field.setAccessible(true)
+        field.get(obj)
+    }
+  }
+
+  /**
+   * The vals, lazy vals and vars of `obj`, declared in its class or inherited,
+   * whose declared type is T or a subtype of T, by name. Lazy vals are evaluated.
+   */
+  def valuesOfType[T: ClassTag](obj: AnyRef): Map[String, T] = {
+    val wanted = classTag[T].runtimeClass
+    val accessorsOfClass = scala.collection.mutable.Map.empty[Class[_], Map[String, Method]]
+    sourceFieldsByName(obj.getClass).collect {
+      case (name, field) if wanted.isAssignableFrom(field.getType) =>
+        name -> readValue(obj, field, clazz => accessorsOfClass.getOrElseUpdate(clazz, accessors(clazz))).asInstanceOf[T]
+    }
+  }
+
+  /**
+   * The vals and vars declared in the class of `obj` itself, by name. Lazy vals
+   * and anything inherited are left out, and lazy vals are not evaluated.
+   */
+  def declaredValValues(obj: AnyRef): Map[String, Any] = {
+    val clazz = obj.getClass
+    val methodNames = clazz.getDeclaredMethods.map(_.getName)
+    val lazyNames = methodNames.collect {
+      case name if name.endsWith("$lzycompute") => name.stripSuffix("$lzycompute")
+    }.toSet
+    // a val of a trait is a field of the class too; scalac gives it a "...$_setter_$name_$eq" method
+    def isFromTrait(field: Field) = methodNames.exists(_.endsWith("$_setter_$" + field.getName + "_$eq"))
+    sourceFields(clazz)
+      .filterNot(field => lazyNames.contains(field.getName) || isFromTrait(field))
+      .map { field =>
+        field.setAccessible(true)
+        sourceName(field.getName) -> field.get(obj)
+      }
+      .toMap
+  }
+
+  /** Sets the field `fieldName` of `obj`, even if it holds a val. */
+  def setField(obj: AnyRef, fieldName: String, fieldValue: Any): Unit = {
+    val field = sourceFieldsByName(obj.getClass)
+      .getOrElse(fieldName, throw new IllegalArgumentException(s"${obj.getClass.getName} has no field '$fieldName'"))
+    field.setAccessible(true)
+    field.set(obj, fieldValue)
+  }
+
+  /**
+   * The constructor parameter names of `obj` with their values, in constructor
+   * order. A case class gives them directly; for any other class the
+   * constructor with the most parameters that all have a field is used.
+   */
+  def constructorArgs(obj: AnyRef): List[(String, Any)] = obj match {
+    case product: Product =>
+      product.productElementNames.zip(product.productIterator).toList
+    case _ =>
+      val clazz = obj.getClass
+      val fields = sourceFieldsByName(clazz)
+      primaryConstructorParamNames(clazz, fields.keySet)
+        .map(name => name -> readValue(obj, fields(name), accessors))
+  }
+
+  private def primaryConstructorParamNames(clazz: Class[_], fieldNames: Set[String]): List[String] = {
+    val candidates = clazz.getDeclaredConstructors.toList.map { constructor =>
+      constructor.getParameters.toList.filter(_.isNamePresent).map(it => sourceName(it.getName)) -> constructor.getParameterCount
+    }.collect {
+      case (names, count) if names.size == count && names.forall(fieldNames.contains) => names
+    }
+    if (candidates.isEmpty) Nil else candidates.maxBy(_.size)
+  }
+
+  private val forwarderCache = new ConcurrentHashMap[Class[_], Set[String]]()
+
+  /** The name and descriptor of each mixin forwarder of `clazz`; see MixinForwarders. */
+  private def mixinForwarders(clazz: Class[_]): Set[String] =
+    forwarderCache.computeIfAbsent(clazz, (it: Class[_]) => MixinForwarders.of(it).asScala.toSet)
+
+  private def descriptor(method: Method): String =
+    MethodType.methodType(method.getReturnType, method.getParameterTypes).toMethodDescriptorString
+
+  /**
+   * The methods written in the source of `clazz`: no constructors, no static
+   * methods, no accessors of vals, lazy vals, vars or nested objects, no methods
+   * the compiler adds (bridges, mixin forwarders, and those with '$' in the
+   * name). Overloads are each in the list. Java reflection cannot see Scala's
+   * `protected` and `private[x]`, which compile to public methods, so callers
+   * that care about visibility must narrow the list themselves.
+   */
+  def sourceMethods(clazz: Class[_]): List[Method] = {
+    val fieldNames = clazz.getDeclaredFields.map(_.getName).toSet
+    val forwarders = mixinForwarders(clazz)
+    def isAccessor(method: Method) =
+      method.getParameterCount == 0 &&
+        (fieldNames.contains(method.getName) || fieldNames.contains(method.getName + "$module"))
+    clazz.getDeclaredMethods.toList.filterNot { method =>
+      Modifier.isStatic(method.getModifiers) ||
+        method.isSynthetic ||
+        method.isBridge ||
+        method.getName.contains('$') ||
+        isAccessor(method) ||
+        forwarders.contains(method.getName + " " + descriptor(method))
+    }
+  }
+
+  /**
+   * Walks an object graph and replaces field values in place.
+   * @param obj the object to change
+   * @param predicate whether an object's own fields should be visited
+   * @param fn called with (field name, field class, field value, class that declares the field);
+   *           where it is defined, its result replaces the field value
+   * @return obj
+   *
+   * @note this changes fields of immutable objects. Only use it where that is safe.
+   */
+  def resetNestedFields(obj: Any, predicate: Any => Boolean = isObpObject)(fn: PartialFunction[(String, Class[_], Any, Class[_]), Any]): Any = {
+    val recurseCallback = resetNestedFields(_: Any, predicate)(fn)
+    obj match {
+      case null | None | Empty | Nil => obj
+      case _: Unit => obj
+      case _: Boolean => obj
+      case _: Byte => obj
+      case _: Char => obj
+      case _: Short => obj
+      case _: Int => obj
+      case _: Long => obj
+      case _: Float => obj
+      case _: Double => obj
+      case it: Iterable[_] if it.isEmpty => obj
+      case v: Some[_] => v.map(recurseCallback)
+      case v: Full[_] => v.map(recurseCallback)
+      case (k, v) => (recurseCallback(k), recurseCallback(v))
+      case v: Future[_] => v.map(recurseCallback)
+      case v: Right[_, _] => v.map(recurseCallback)
+      case v: Success[_] => v.map(recurseCallback)
+      case v: Array[_] => v.map(recurseCallback)
+      case v: Map[_, _] => v.values.map(recurseCallback)
+      case v: Iterable[_] => v.map(recurseCallback)
+      case v if !predicate(v) => v
+      case _ =>
+        val anyRef = obj.asInstanceOf[AnyRef]
+        val clazz = anyRef.getClass
+        val fields = sourceFieldsByName(clazz)
+        val constructorFieldNames = anyRef match {
+          case product: Product => product.productElementNames.toList
+          case _ => primaryConstructorParamNames(clazz, fields.keySet)
+        }
+        constructorFieldNames.flatMap(fields.get).foreach { field =>
+          field.setAccessible(true)
+          val fieldValue = field.get(anyRef)
+          recurseCallback(fieldValue)
+          val args = (sourceName(field.getName), field.getType, fieldValue, field.getDeclaringClass)
+          if (fn.isDefinedAt(args)) {
+            field.set(anyRef, fn(args))
+          }
+        }
+        obj
+    }
+  }
+}
