@@ -947,8 +947,8 @@ object ReflectUtils {
    * Where two members share a name, the first one found wins, in this order: the parameters of
    * clazz's constructors, the constructor with the most parameters first (that is the primary
    * one); then the fields and methods clazz declares; then, if inherited is true, those of its
-   * superclasses and interfaces. So an annotation on an overriding member replaces the one on the
-   * member it overrides.
+   * superclasses and interfaces, in the order of Scala's linearization. So an annotation on an
+   * overriding member replaces the one on the member it overrides.
    */
   def getMemberAnnotations[A <: java.lang.annotation.Annotation](clazz: Class[_], annotation: Class[A], inherited: Boolean = true): List[(String, A)] = {
     def annotated(name: String, element: java.lang.reflect.AnnotatedElement): Option[(String, A)] =
@@ -958,16 +958,21 @@ object ReflectUtils {
       c.getDeclaredFields.toList.flatMap(field => annotated(field.getName, field)) ++
         c.getDeclaredMethods.toList.filter(_.getParameterCount == 0).flatMap(method => annotated(method.getName, method))
 
-    def ancestors(c: Class[_]): List[Class[_]] = {
-      val direct = (Option(c.getSuperclass).toList ++ c.getInterfaces.toList).filterNot(_ == classOf[Object])
-      direct ++ direct.flatMap(ancestors)
+    // Scala's linearization of c: c, then its parents' linearizations, the last parent first, where
+    // a class that comes again later keeps only its later place. So in `class C extends A with B`,
+    // B comes before A, and B's member overrides A's.
+    def linearization(c: Class[_]): List[Class[_]] = {
+      val parents = (Option(c.getSuperclass).toList ++ c.getInterfaces.toList).filterNot(_ == classOf[Object])
+      val all = parents.reverse.flatMap(linearization)
+      c :: all.zipWithIndex.collect { case (p, i) if all.lastIndexOf(p) == i => p }
     }
+    def ancestors(c: Class[_]): List[Class[_]] = linearization(c).tail
 
     val constructorParameters = clazz.getDeclaredConstructors.toList
       .sortBy(-_.getParameterCount)
       .flatMap(_.getParameters.toList)
       .flatMap(parameter => annotated(parameter.getName, parameter))
-    val inheritedMembers = if (inherited) ancestors(clazz).distinct.flatMap(declaredMembers) else Nil
+    val inheritedMembers = if (inherited) ancestors(clazz).flatMap(declaredMembers) else Nil
 
     (constructorParameters ++ declaredMembers(clazz) ++ inheritedMembers).distinctBy(_._1)
   }

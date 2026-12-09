@@ -40,6 +40,15 @@ import com.openbankproject.commons.model.{BankCommons, BankId, ProductAttributeC
 // the failure getFieldValues's own fallback below is now defended against - keeping this class
 // top-level here means the "should exclude a def" test below is actually exercising the field
 // vs. method distinction, not that unrelated refinement-type failure mode.
+// B overrides A's annotated member; in `extends A with B`, B comes first in the linearization.
+trait ReflectUtilsTestAnnotatedA {
+  @OBPRequired(Array("fromA")) def label: String = "a"
+}
+trait ReflectUtilsTestAnnotatedB extends ReflectUtilsTestAnnotatedA {
+  @OBPRequired(Array("fromB")) override def label: String = "b"
+}
+class ReflectUtilsTestAnnotatedC extends ReflectUtilsTestAnnotatedA with ReflectUtilsTestAnnotatedB
+
 class FieldsAndHelpers {
   val realField: String = "field-value"
   lazy val lazyField: String = "lazy-value"
@@ -161,5 +170,10 @@ class ReflectUtilsTest extends AnyFlatSpec with Matchers {
     val tp = RuntimeTypes.of(classOf[ProductAttributeCommons])
     val isActive = ReflectUtils.getPrimaryConstructorParams(tp).find(_.name.toString == "isActive").get
     ReflectUtils.constructorParamType(tp, isActive) should be theSameInstanceAs ReflectUtils.constructorParamType(tp, isActive)
+  }
+
+  "getMemberAnnotations" should "take an inherited annotation from the parent that comes first in the linearization" taggedAs(ReflectUtilsTag) in {
+    val annotations = ReflectUtils.getMemberAnnotations(classOf[ReflectUtilsTestAnnotatedC], classOf[OBPRequired]).toMap
+    annotations("label").value.toList shouldBe List("fromB")
   }
 }
