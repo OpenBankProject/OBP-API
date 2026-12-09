@@ -116,14 +116,15 @@
       <version>9.7.0</version>
     </dependency>
     <!-- Pin protobuf-java to override the 3.21.9 pulled in transitively by mysql-connector-j.
-         Fixes CVE-2024-7254 and CVE-2026-0994. -->
+         Fixes CVE-2024-7254 and CVE-2026-0994. 3.25.8 is what scalapb-runtime 0.11.21 is built
+         against, and scripts/regenerate_grpc.sh runs the protoc of the same release. -->
     <dependency>
       <groupId>com.google.protobuf</groupId>
       <artifactId>protobuf-java</artifactId>
-      <version>3.25.5</version>
+      <version>3.25.8</version>
     </dependency>
     <!-- CEL (Common Expression Language), one of the languages ABAC rules can be written in (code.abacrule.AbacCel).
-         The "-proto3" build is the one made for protobuf-java 3.25.5, the version pinned above. Later CEL releases
+         The "-proto3" build is the one made for protobuf-java 3.25, the line pinned above. Later CEL releases
          need protobuf-java 4.x, so moving to one means moving protobuf-java (and checking the gRPC connector) first. -->
     <dependency>
       <groupId>dev.cel</groupId>
@@ -409,7 +410,7 @@
     <dependency>
       <groupId>com.thesamet.scalapb</groupId>
       <artifactId>scalapb-runtime-grpc_${scala.version}</artifactId>
-      <version>0.9.0</version>
+      <version>0.11.21</version>
     </dependency>
     <dependency>
       <groupId>io.grpc</groupId>
