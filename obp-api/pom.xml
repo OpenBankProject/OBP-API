@@ -233,18 +233,6 @@
       <artifactId>elasticsearch-rest-client</artifactId>
       <version>8.19.26</version>
     </dependency>
-    <!-- DynamicUtil compiles dynamic-endpoint source strings at runtime using this jar as an
-         embedded compiler - a runtime library, not the plugin that compiles this module's own
-         .scala files, so it stays pinned to 2.13 independent of whichever compiler
-         scala-maven-plugin uses for obp-api itself. It compiles 2.13-syntax source strings;
-         letting it follow the module to ${scala.compiler} (3.3.8) would silently start
-         requiring Scala 3 syntax in every dynamic endpoint's source, breaking existing ones. -->
-    <dependency>
-      <groupId>org.scala-lang</groupId>
-      <artifactId>scala-compiler</artifactId>
-      <version>${scala2.compiler}</version>
-      <scope>compile</scope>
-    </dependency>
     <dependency>
       <groupId>org.scala-lang</groupId>
       <artifactId>scala-library</artifactId>

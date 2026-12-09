@@ -21,10 +21,9 @@ case class DynamicCompileDiagnostic(line: Int, column: Int, severity: String, me
 /**
  * The one place that turns a string of Scala source into a runnable value.
  *
- * This exists for the Scala 3 migration. Today the implementation is a Scala 2.13
- * `ToolBox`; Scala 3 has no ToolBox at all (`scala.quoted.staging` compiles quotes, not
- * strings), so the flip replaces the implementation behind this interface rather than
- * editing every caller.
+ * This exists for the Scala 3 migration. The implementation was a Scala 2.13 `ToolBox`;
+ * Scala 3 has no ToolBox at all (`scala.quoted.staging` compiles quotes, not strings), so it
+ * is now `DotcScalaCompiler`, which runs the Scala 3 compiler, and no caller had to change.
  *
  * Why the compiler cannot simply stay on 2.13 while obp-api moves to Scala 3 - the
  * arrangement the migration plan originally assumed: the code being compiled is not
