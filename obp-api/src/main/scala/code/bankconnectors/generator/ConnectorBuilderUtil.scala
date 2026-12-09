@@ -27,10 +27,11 @@ TESOBE (http://www.tesobe.com/)
 
 package code.bankconnectors.generator
 
-import code.api.util.CodeGenerateUtils.createDocExample
+import code.api.util.CodeGenerateUtils.{createDocExample, sourceTypeOf}
 import code.api.util.{APIUtil, CallContext}
 import code.bankconnectors.Connector
-import com.openbankproject.commons.util.ReflectUtils
+import com.openbankproject.commons.util.ScalaSource
+import com.openbankproject.commons.util.ScalaSource.{SourceMember, SourceType}
 import org.apache.commons.io.FileUtils
 import org.apache.commons.lang3.StringUtils.uncapitalize
 
@@ -39,8 +40,6 @@ import java.net.URL
 import java.util.Date
 import scala.jdk.CollectionConverters._
 import scala.language.postfixOps
-import scala.reflect.runtime.universe._
-import scala.reflect.runtime.{universe => ru}
 
 /**
  * this is util for Connector builders, this should never be called by product code.
@@ -88,34 +87,41 @@ object ConnectorBuilderUtil {
    *  eg: getAdapterInfo -->  return InboundAdapterInfoInternal
    *  validateAndCheckIbanNumber -->return IbanChecker
    */
-  def extractReturnModel(tp: ru.Type): ru.Type = {
-    if (tp.typeArgs.isEmpty) {
+  def extractReturnModel(tp: SourceType): SourceType = {
+    if (tp.args.isEmpty) {
       tp
     } else {
-      extractReturnModel(tp.typeArgs(0))
+      extractReturnModel(tp.args(0))
     }
   }
 
-  val mirror: ru.Mirror = ru.runtimeMirror(this.getClass.getClassLoader)
-  // Connector is obp-api's own type, so unlike the JDK/obp-commons cases, its Type can't be
-  // precomputed in obp-commons, which cannot see obp-api - built at runtime instead, same
-  // technique as Connector.scala/InternalConnector.scala.
-  private val connectorType: ru.Type = ReflectUtils.forType("code.bankconnectors.Connector")
-  // code.api.util.CallContext is likewise obp-api's own type.
-  private val optionCallContextType: ru.Type =
-    ru.appliedType(ReflectUtils.forType("scala.Option").typeConstructor, ReflectUtils.forType("code.api.util.CallContext"))
-  val clazz: ru.ClassSymbol = connectorType.typeSymbol.asClass
-  val connectorDecls: MemberScope = connectorType.decls
-  val connectorDeclsMethods: Iterable[Symbol] = connectorDecls.filter(symbol => {
-    val isMethod = symbol.isMethod && !symbol.asMethod.isVal && !symbol.asMethod.isVar && !symbol.asMethod.isConstructor && !symbol.isProtected
-    isMethod})
-  val connectorDeclsMethodsReturnOBPRequiredType: Iterable[MethodSymbol] = connectorDeclsMethods
-    .map(it => it.asMethod)
+  /**
+   * A type as the generated code writes it, where the OBP packages are imported: the bare name, but
+   * Owner.Value and Owner.SCA for the values of an enumeration, and (A, B) for a tuple.
+   */
+  def typeText(tp: SourceType): String =
+    if (tp.fullName.matches("""scala\.Tuple\d+""")) tp.args.map(typeText).mkString("(", ", ", ")")
+    else {
+      val name = tp.simpleName.split('.') match {
+        case Array(owner, member) if member == "Value" || member.matches("[A-Z]+") => s"$owner.$member"
+        case parts => parts.last
+      }
+      if (tp.args.isEmpty) name else tp.args.map(typeText).mkString(s"$name[", ", ", "]")
+    }
+
+  // The methods of Connector as its source declares them, read from its TASTy.
+  val connectorDecls: List[SourceMember] = ScalaSource.sourceMembers(classOf[Connector])
+    .getOrElse(throw new IllegalStateException("the TASTy of code.bankconnectors.Connector is not on the classpath"))
+  val connectorDeclsMethods: List[SourceMember] = connectorDecls.filter(it => it.isDef && !it.isNonPublic)
+  val connectorDeclsMethodsReturnOBPRequiredType: List[SourceMember] = connectorDeclsMethods
     .filter(it => {
-      extractReturnModel(it.returnType).typeSymbol.fullName.matches("((code\\.|com.openbankproject\\.).+)|(scala\\.Boolean)") //to make sure, it returned the OBP class and Boolean.
+      // the class the type expands to: AttributeCategory.Value is a scala.Enumeration#Value, not an OBP class
+      extractReturnModel(it.resultType).className.replace('$', '.').matches("((code\\.|com.openbankproject\\.).+)|(scala\\.Boolean)") //to make sure, it returned the OBP class and Boolean.
     })
-  
-  private val classMirror: ru.ClassMirror = mirror.reflectClass(clazz)
+
+  private def isOptionCallContext(tp: SourceType): Boolean =
+    tp.className == "scala.Option" && tp.args.headOption.exists(_.className == "code.api.util.CallContext")
+
   
   /*
     * generateMethods and buildMethods has the same function, only responseExpression parameter type
@@ -129,13 +135,10 @@ object ConnectorBuilderUtil {
   def buildMethods(connectorMethodNames: List[String], connectorCodePath: String, connectorMethodToResponse: String => String,
                    setTopic: Boolean = false, doCache: Boolean = false): Unit = {
 
-     val nameSignature: Iterable[ConnectorMethodGenerator] = connectorType.decls
-      .filter(_.isMethod)
-      .filter(it => connectorMethodNames.contains(it.name.toString))
-      .map(it => {
-        val (methodName, typeSignature) = (it.name.toString, it.typeSignature)
-        ConnectorMethodGenerator(methodName, typeSignature)
-      })
+     val nameSignature: Iterable[ConnectorMethodGenerator] = connectorDecls
+      .filter(_.isDef)
+      .filter(it => connectorMethodNames.contains(it.name))
+      .map(ConnectorMethodGenerator(_))
 
     // check whether some methods names are wrong typo
     if(connectorMethodNames.size > nameSignature.size) {
@@ -154,8 +157,6 @@ object ConnectorBuilderUtil {
 
     val codeList = nameSignature.map(_.toCode(connectorMethodToResponse, setTopic, doCache, connectorClassName))
 
-    //  private val types: Iterable[ru.Type] = symbols.map(_.typeSignature)
-    //  println(symbols)
     println("-------------------")
     codeList.foreach(println(_))
     println("===================")
@@ -177,50 +178,44 @@ object ConnectorBuilderUtil {
   }
 
 
-  private case class ConnectorMethodGenerator(methodName: String, tp: Type) {
-    private[this] def paramAnResult = tp.toString
-      .replaceAll("""[.\w]+\.(\w+\.([A-Z]+\b|Value)\b)""", "$1") // two times replaceAll to delete package name, but keep enum type name
-      .replaceAll("""([.\w]+\.){2,}(\w+\b)""", "$2")
-      .replaceFirst("\\)", "): ")
-      .replace("cardAttributeType: Value", "cardAttributeType: CardAttributeType.Value") // scala enum is bad for Reflection
-      .replace("productAttributeType: Value", "productAttributeType: ProductAttributeType.Value") // scala enum is bad for Reflection
-      .replace("accountAttributeType: Value", "accountAttributeType: AccountAttributeType.Value") // scala enum is bad for Reflection
-      .replaceFirst("""\btype\b""", "`type`")
+  private case class ConnectorMethodGenerator(method: SourceMember) {
+    val methodName: String = method.name
 
-    private[this] val params = tp.paramLists(0).filterNot(_.asTerm.info =:= optionCallContextType).map(_.name.toString).mkString(", ", ", ", "").replaceFirst("""\btype\b""", "`type`")
+    private[this] def quoted(name: String) = if (name == "type") "`type`" else name
+
+    private[this] val parameters: List[(String, SourceType)] = method.parameterLists.headOption.getOrElse(Nil)
+
+    private[this] val parametersWithoutCallContext = parameters.filterNot(it => isOptionCallContext(it._2))
+
     private[this] val description = methodName.replaceAll("""(\w)([A-Z])""", "$1 $2").capitalize
 
     private[this] val entityName = methodName.replaceFirst("^[a-z]+(OrUpdate)?", "")
 
-    private[this] val resultType = tp.resultType.toString.replaceAll("(\\w+\\.)+", "")
+    private[this] val resultType = typeText(method.resultType)
 
     private[this] val isOBPReturnType = resultType.startsWith("OBPReturnType[")
 
-    private[this] val outBoundExample = {
-      var typeName = s"com.openbankproject.commons.dto.OutBound${methodName.capitalize}"
-      val outBoundType = ReflectUtils.getTypeByName(typeName)
-      createDocExample(outBoundType).replaceAll("(?m)^(\\S)", "      $1")
-    }
-    private[this] val inBoundExample = {
-      var typeName = s"com.openbankproject.commons.dto.InBound${methodName.capitalize}"
-      val inBoundType = ReflectUtils.getTypeByName(typeName)
-      createDocExample(inBoundType).replaceAll("(?m)^(\\S)", "      $1")
-    }
+    private[this] def commonsClass(name: String): Class[_] = Class.forName(s"com.openbankproject.commons.dto.$name")
 
-    var signature = s"$methodName$paramAnResult"
+    private[this] val outBoundExample =
+      createDocExample(sourceTypeOf(commonsClass(s"OutBound${methodName.capitalize}"))).replaceAll("(?m)^(\\S)", "      $1")
+    private[this] val inBoundExample =
+      createDocExample(sourceTypeOf(commonsClass(s"InBound${methodName.capitalize}"))).replaceAll("(?m)^(\\S)", "      $1")
 
-    val hasCallContext = tp.paramLists(0)
-      .exists(_.asTerm.info =:= optionCallContextType)
+    var signature = methodName +
+      method.parameterLists.map(_.map { case (name, tp) => s"${quoted(name)}: ${typeText(tp)}" }.mkString("(", ", ", ")")).mkString +
+      s": $resultType"
+
+    val hasCallContext = parameters.exists(it => isOptionCallContext(it._2))
 
     /**
      * Get all the parameters name as a String from `typeSignature` object.
      * eg: it will return
      * , bankId, accountId, accountType, accountLabel, currency, initialBalance, accountHolderName, branchId, accountRoutingScheme, accountRoutingAddress
      */
-    private[this] val parametersNamesString = tp.paramLists(0)//paramLists will return all the curry parameters set.
-      .filterNot(_.asTerm.info =:= optionCallContextType) // remove the `CallContext` field.
-      .map(_.name.toString)//get all parameters name
-      .map(it => if(it =="type") "`type`" else it)//This is special case for `type`, it is the keyword in scala.
+    private[this] val parametersNamesString = parametersWithoutCallContext // remove the `CallContext` field.
+      .map(_._1)//get all parameters name
+      .map(quoted)//This is special case for `type`, it is the keyword in scala.
       .map(it => if(it == "queryParams") "OBPQueryParam.getLimit(queryParams), OBPQueryParam.getOffset(queryParams), OBPQueryParam.getFromDate(queryParams), OBPQueryParam.getToDate(queryParams)" else it)
     match {
       case Nil if hasCallContext => "callContext.map(_.toOutboundAdapterCallContext).orNull"
@@ -233,21 +228,18 @@ object ConnectorBuilderUtil {
     private[this] val cacheMethodName = if(resultType.startsWith("Box[")) "memoizeSyncWithProvider" else "memoizeWithProvider"
 
     private[this] val timeoutFieldName = uncapitalize(methodName.replaceFirst("^[a-z]+", "")) + "TTL"
-    private[this] val cacheTimeout = ReflectUtils.findMethod(ReflectUtils.forType("code.bankconnectors.rabbitmq.RabbitMQConnector_vOct2024"), timeoutFieldName)(_ => true)
-      .map(_.name.toString)
-      .getOrElse("accountTTL")
+    private[this] val cacheTimeout =
+      if (Class.forName("code.bankconnectors.rabbitmq.RabbitMQConnector_vOct2024").getMethods.exists(_.getName == timeoutFieldName)) timeoutFieldName
+      else "accountTTL"
 
     // end for cache
 
     private val outBoundName = s"OutBound${methodName.capitalize}"
     private val inBoundName = s"InBound${methodName.capitalize}"
 
-    val inboundDataFieldType = ReflectUtils
-      .constructorParamTypeOf(ReflectUtils.getTypeByName(s"com.openbankproject.commons.dto.$inBoundName"), "data")
+    val inboundDataFieldType = ScalaSource.sourceConstructorParameters(commonsClass(inBoundName))
+      .flatMap(_.collectFirst { case ("data", tp) => typeText(tp) })
       .getOrElse(throw new IllegalArgumentException(s"$inBoundName has no data parameter"))
-      .toString.replaceAll(
-      """(\w+\.)+(\w+\.Value)|(\w+\.)+(\w+)""", "$2$4"
-    )
 
     /**
      * The arguments that make up a generated method's cache key: every parameter except
@@ -255,10 +247,8 @@ object ConnectorBuilderUtil {
      * from parametersNamesString, which rewrites queryParams into the outbound adapter's
      * limit/offset/from/to quadruple and is about the WIRE message, not the key.
      */
-    private[this] val cacheKeyArgsString = tp.paramLists(0)
-      .filterNot(_.asTerm.info =:= optionCallContextType)
-      .map(_.name.toString)
-      .map(it => if (it == "type") "`type`" else it)
+    private[this] val cacheKeyArgsString = parametersWithoutCallContext
+      .map(it => quoted(it._1))
       .mkString(", ")
 
     def toCode(responseExpression: String => String, setTopic: Boolean = false, doCache: Boolean = false,
