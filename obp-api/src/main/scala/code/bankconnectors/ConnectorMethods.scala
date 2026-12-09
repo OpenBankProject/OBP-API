@@ -1,6 +1,6 @@
 package code.bankconnectors
 
-import com.openbankproject.commons.util.{JavaReflectUtils, ScalaPickle}
+import com.openbankproject.commons.util.{JavaReflectUtils, ScalaSource}
 
 import java.lang.reflect.{Method, Modifier}
 import scala.jdk.CollectionConverters._
@@ -34,7 +34,7 @@ private[bankconnectors] object ConnectorMethods {
       !method.getName.contains("$_setter_$") // the setter scalac adds for a val of a trait is not a member in Scala
   }
 
-  private def nonPublicMembers(clazz: Class[_]): Set[String] = ScalaPickle.nonPublicMembers(clazz).asScala.toSet
+  private def nonPublicMembers(clazz: Class[_]): Set[String] = ScalaSource.nonPublicMembers(clazz)
 
   /** The methods Connector declares itself, rather than overrides, by name. */
   lazy val declaredByConnector: Map[String, Method] = {

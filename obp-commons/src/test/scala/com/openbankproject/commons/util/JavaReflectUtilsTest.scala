@@ -174,8 +174,8 @@ class JavaReflectUtilsTest extends AnyFlatSpec with Matchers {
     visited should contain(("id", classOf[String], classOf[JavaReflectUtilsTestPerson]))
   }
 
-  "MixinForwarders.mixedInLazyVals" should "find the lazy vals a class gets from its traits, not its own" in {
-    MixinForwarders.mixedInLazyVals(classOf[JavaReflectUtilsTestRecord]).asScala shouldBe Set("createdAt")
+  "ScalaSource.mixedInLazyVals" should "find the lazy vals a class gets from its traits, not its own" in {
+    ScalaSource.mixedInLazyVals(classOf[JavaReflectUtilsTestRecord]) shouldBe Set("createdAt")
   }
 
   "MixinForwarders.methodOrder" should "give the methods in the order they are written in" in {
@@ -184,9 +184,9 @@ class JavaReflectUtilsTest extends AnyFlatSpec with Matchers {
     names shouldBe List("label", "isActive", "parenless", "withParens")
   }
 
-  "ScalaPickle" should "find the methods declared with an empty parameter list" in {
-    ScalaPickle.emptyParenMethods(classOf[JavaReflectUtilsTestRecord]).asScala shouldBe Set("isActive", "withParens")
-    ScalaPickle.emptyParenMethods(classOf[String]).asScala shouldBe empty
+  "ScalaSource" should "find the methods declared with an empty parameter list" in {
+    ScalaSource.emptyParenMethods(classOf[JavaReflectUtilsTestRecord]) shouldBe Set("isActive", "withParens")
+    ScalaSource.emptyParenMethods(classOf[String]) shouldBe empty
   }
 
   "toOther" should "build the sibling class from the members of the same name" in {
@@ -210,8 +210,8 @@ class JavaReflectUtilsTest extends AnyFlatSpec with Matchers {
   }
 
   it should "find the members that are not public in Scala" in {
-    ScalaPickle.nonPublicMembers(classOf[JavaReflectUtilsTestAccess]).asScala shouldBe Set("guarded", "packaged")
-    ScalaPickle.nonPublicMembers(JavaReflectUtilsTestAccessObject.getClass).asScala shouldBe Set("guarded")
+    ScalaSource.nonPublicMembers(classOf[JavaReflectUtilsTestAccess]) shouldBe Set("guarded", "packaged")
+    ScalaSource.nonPublicMembers(JavaReflectUtilsTestAccessObject.getClass) shouldBe Set("guarded")
   }
 
   "toValueObject" should "turn an object of an OBP class into a map of its public members" in {

@@ -66,9 +66,8 @@ object TypeShape {
     val javaConstructors = clazz.getDeclaredConstructors.toList
     def javaParameters(constructor: java.lang.reflect.Constructor[_]) =
       constructor.getParameters.toList.filterNot(_.getName == "$outer")
-    Option(ScalaPickle.constructors(clazz)).flatMap(_.asScala.headOption) match {
-      case Some(scalaConstructor) =>
-        val lists = scalaConstructor.asScala.toList.map(_.asScala.toList)
+    ScalaSource.constructors(clazz).flatMap(_.headOption) match {
+      case Some(lists) =>
         val all = lists.flatten
         val parameters = if (allParameterLists) all else lists.headOption.getOrElse(Nil)
         val javaTypes: List[JavaType] = javaConstructors.map(javaParameters).find(_.size == all.size) match {

@@ -61,16 +61,39 @@ object JavaReflectUtils {
       .toList
 
   /**
-   * The fields that hold the vals, lazy vals and vars declared in the source.
-   * scalac 2.13 makes the fields of a top-level object static, so static fields
-   * count when the class is an object's class, the one with a MODULE$ field.
+   * The fields that hold the vals and vars declared in the source, and the lazy vals of Scala 2.
+   * scalac makes the fields of a top-level object static, so static fields count when the class is
+   * an object's class, the one with a MODULE$ field. Scala 3 keeps a nested object of an object in a
+   * field of its own, which is not a val. A lazy val of Scala 3 is a field "name$lzy1" that holds a
+   * marker until the value is computed; lazyAccessors finds those.
    */
   private def sourceFields(clazz: Class[_]): List[Field] = {
     val fields = clazz.getDeclaredFields.toList
-    val isObject = fields.exists(it => it.getName == "MODULE$" && Modifier.isStatic(it.getModifiers))
+    val isObject = isObjectClass(clazz)
     fields.filterNot { field =>
-      (Modifier.isStatic(field.getModifiers) && !isObject) || field.isSynthetic || isGeneratedName(sourceName(field.getName))
+      (Modifier.isStatic(field.getModifiers) && !isObject) || field.isSynthetic || isGeneratedName(sourceName(field.getName)) ||
+        isObjectClass(field.getType)
     }
+  }
+
+  /** Whether a class is the class of an object: it has a static MODULE$ field. */
+  private def isObjectClass(clazz: Class[_]): Boolean =
+    !clazz.isPrimitive && !clazz.isArray &&
+      clazz.getDeclaredFields.exists(it => it.getName == "MODULE$" && Modifier.isStatic(it.getModifiers))
+
+  // Scala 2 computes a lazy val in a method "name$lzycompute", Scala 3 in "name$lzyINIT1".
+  private val LazyInitializer = """(.+)\$(?:lzycompute|lzyINIT\d+)""".r
+
+  /**
+   * The lazy vals declared in a class, with the accessors that compute them, by source name.
+   * Nested objects, which Scala 3 also computes lazily in a class, are left out.
+   */
+  private def lazyAccessors(clazz: Class[_]): List[(String, Method)] = {
+    val methods = accessors(clazz)
+    clazz.getDeclaredMethods.toList.map(_.getName).collect { case LazyInitializer(name) => name }.distinct
+      .flatMap(name => methods.get(name))
+      .filterNot(method => isObjectClass(method.getReturnType))
+      .map(method => sourceName(method.getName) -> method)
   }
 
   // The names scalac makes up, such as bitmap$0, MODULE$ and $outer. A val written as `$schema` keeps its name.
@@ -118,11 +141,22 @@ object JavaReflectUtils {
   def valuesOfType[T: ClassTag](obj: AnyRef): Map[String, T] = {
     val wanted = classTag[T].runtimeClass
     val accessorsOfClass = scala.collection.mutable.Map.empty[Class[_], Map[String, Method]]
-    sourceFieldsByName(obj.getClass).collect {
+    val fromFields = sourceFieldsByName(obj.getClass).collect {
       case (name, field) if wanted.isAssignableFrom(field.getType) =>
         name -> readValue(obj, field, clazz => accessorsOfClass.getOrElseUpdate(clazz, accessors(clazz))).asInstanceOf[T]
     }
+    // a Scala 3 lazy val has no field of its own type; its accessor tells the type
+    val fromLazyAccessors = lazyAccessorsByName(obj.getClass).collect {
+      case (name, method) if !fromFields.contains(name) && wanted.isAssignableFrom(method.getReturnType) =>
+        method.setAccessible(true)
+        name -> method.invoke(obj).asInstanceOf[T]
+    }
+    fromFields ++ fromLazyAccessors
   }
+
+  /** The lazy vals of a class and its superclasses, by name; a subclass's are kept over a superclass's. */
+  private def lazyAccessorsByName(clazz: Class[_]): Map[String, Method] =
+    classChain(clazz).reverse.flatMap(lazyAccessors).toMap
 
   /**
    * The vals and vars declared in the class of `obj` itself, by name. Lazy vals
@@ -151,14 +185,9 @@ object JavaReflectUtils {
    * superclass or a trait are private to it, so they are left out.
    */
   def fieldValues(obj: AnyRef): Map[String, Any] = {
-    val lazyVals = classChain(obj.getClass).flatMap { clazz =>
-      clazz.getDeclaredMethods.toList.map(_.getName).collect {
-        case name if name.endsWith("$lzycompute") => clazz -> name.stripSuffix("$lzycompute")
-      }
-    }.map { case (clazz, name) =>
-      val accessor = clazz.getDeclaredMethod(name)
+    val lazyVals = classChain(obj.getClass).flatMap(lazyAccessors).map { case (name, accessor) =>
       accessor.setAccessible(true)
-      sourceName(name) -> accessor.invoke(obj)
+      name -> accessor.invoke(obj)
     }
     declaredValValues(obj) ++ lazyVals
   }
@@ -196,7 +225,7 @@ object JavaReflectUtils {
     val traitVals = clazz.getDeclaredMethods.map(_.getName).collect {
       case name if name.contains(setterMarker) && name.endsWith("_$eq") =>
         name.substring(name.indexOf(setterMarker) + setterMarker.length, name.length - "_$eq".length)
-    }.toSet ++ MixinForwarders.mixedInLazyVals(clazz).asScala
+    }.toSet ++ ScalaSource.mixedInLazyVals(clazz)
     sourceMethods(clazz, keepValAccessors = true).filterNot(it => traitVals.contains(it.getName))
   }
 
@@ -231,9 +260,9 @@ object JavaReflectUtils {
       case v if isCaseClass(v.getClass) => v
       case obpObj: AnyRef if ReflectUtils.isObpObject(obpObj) =>
         val clazz = obpObj.getClass
-        val nonPublic = ScalaPickle.nonPublicMembers(clazz).asScala
+        val nonPublic = ScalaSource.nonPublicMembers(clazz)
         // only the members the class declares, not those its traits mix in (such as a var of a trait)
-        val declared = Option(ScalaPickle.declaredMembers(clazz)).map(_.asScala)
+        val declared = ScalaSource.declaredMembers(clazz)
         sourceMethodsAndVals(clazz)
           .filter(it => it.getParameterCount == 0 && Modifier.isPublic(it.getModifiers) &&
             it.getName != "getSingleton" && !nonPublic.contains(sourceName(it.getName)) &&
@@ -363,17 +392,23 @@ object JavaReflectUtils {
    *                         but still not those of nested objects
    */
   def sourceMethods(clazz: Class[_], keepValAccessors: Boolean = false): List[Method] = {
-    val fieldNames = clazz.getDeclaredFields.map(_.getName).toSet
+    // a Scala 3 lazy val is held in a field "name$lzy1"
+    val fieldNames = clazz.getDeclaredFields.map(_.getName).map(name => name.replaceFirst("\\$lzy\\d+$", "")).toSet
     val forwarders = mixinForwarders(clazz)
     def isAccessor(method: Method) =
       method.getParameterCount == 0 &&
-        ((!keepValAccessors && fieldNames.contains(method.getName)) || fieldNames.contains(method.getName + "$module"))
+        ((!keepValAccessors && fieldNames.contains(method.getName)) || fieldNames.contains(method.getName + "$module") ||
+          isObjectClass(method.getReturnType))
+    // Scala 3 gives the class of an object a private writeReplace method
+    def isWriteReplace(method: Method) =
+      method.getName == "writeReplace" && method.getParameterCount == 0 && Modifier.isPrivate(method.getModifiers)
     declaredMethodsInOrder(clazz).filterNot { method =>
       Modifier.isStatic(method.getModifiers) ||
         method.isSynthetic ||
         method.isBridge ||
         method.getName.contains('$') ||
         isAccessor(method) ||
+        isWriteReplace(method) ||
         forwarders.contains(method.getName + " " + descriptor(method))
     }
   }
