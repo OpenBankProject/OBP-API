@@ -274,9 +274,12 @@ object ScalaSource {
           case _ => ref.show
         }
         SourceType(name, name, name, Nil)
+      // A type parameter of the class, where a member uses it
+      case other if other.typeSymbol.isTypeParam =>
+        val name = other.typeSymbol.name
+        SourceType(name, name, name, Nil)
       case other =>
-        val className = if (other.typeSymbol.isTypeParam) other.typeSymbol.name else jvmName(other.dealias.typeSymbol)
-        SourceType(fullName(other), simpleName(other), className, Nil)
+        SourceType(fullName(other), simpleName(other), jvmName(other.dealias.typeSymbol), Nil)
     }
   }
 

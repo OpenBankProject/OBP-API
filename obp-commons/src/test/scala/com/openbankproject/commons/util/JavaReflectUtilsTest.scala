@@ -279,6 +279,11 @@ class JavaReflectUtilsTest extends AnyFlatSpec with Matchers {
     first.resultType shouldBe ScalaSource.SourceType("A", "A", "A", Nil)
   }
 
+  it should "read a type parameter of the class, where a member uses it, by its name" in {
+    val results = ScalaSource.sourceMembers(classOf[JavaReflectUtilsTestGeneric[_]]).get.find(_.name == "results").get
+    results.resultType shouldBe ScalaSource.SourceType("T", "T", "T", Nil)
+  }
+
   it should "not keep a failed read, so that the next call reads again" in {
     val clazz = classOf[JavaReflectUtilsTestGeneric[_]]
     ScalaSource.onTastyThread(clazz)(throw new IllegalStateException("read failed")) shouldBe None
