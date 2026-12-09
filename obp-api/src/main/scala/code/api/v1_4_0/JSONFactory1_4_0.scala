@@ -890,7 +890,14 @@ object JSONFactory1_4_0 extends MdcLoggable{
       // not reflected over for the same reason a List is not: what reflection yields is the
       // collection's own machinery, not API fields.
       case _: Iterable[_] => Map.empty
-      case _ => JavaReflectUtils.fieldValues(extractedEntity.asInstanceOf[AnyRef])
+      // A case class is read through scala.Product: productElementNames and productIterator give
+      // exactly its constructor fields, without the members the compiler adds to every case class.
+      case p: scala.Product => p.productElementNames.zip(p.productIterator).toMap
+      // Only reflect over the entity when it is one of our own types. Reflecting over an arbitrary
+      // AnyRef finds the fields of the JDK class itself, such as the `value` of java.lang.Boolean,
+      // none of which are ever schema fields.
+      case entity: AnyRef if JavaReflectUtils.isObpObject(entity) => JavaReflectUtils.fieldValues(entity)
+      case _ => Map.empty
     }
 
     val convertParamName = (name: String) =>  extractedEntity match {
