@@ -87,7 +87,6 @@ import org.http4s.dsl.io._
 import org.typelevel.ci.CIString
 
 import java.util.UUID
-import java.util.concurrent.ThreadLocalRandom
 import scala.collection.mutable.ArrayBuffer
 import scala.concurrent.Future
 import scala.language.{higherKinds, implicitConversions}
@@ -1915,7 +1914,8 @@ object Http4s500 {
             replacement = postJson.replacement.map(r => CardReplacementInfo(requestedDate = r.requested_date, cardReplacementReason))
             collected = postJson.collected.map(c => CardCollectionInfo(c))
             posted = postJson.posted.map(p => CardPostedInfo(p))
-            cvv = ThreadLocalRandom.current().nextLong(100, 999)
+            // three secure random digits, 000 to 999
+            cvv = f"${SecureRandomUtil.csprng.nextInt(1000)}%03d"
             (card, _) <- NewStyle.function.createPhysicalCard(
               bankCardNumber = postJson.card_number,
               nameOnCard = postJson.name_on_card,
@@ -1935,11 +1935,11 @@ object Http4s500 {
               pinResets = postJson.pin_reset.map(e => PinResetInfo(e.requested_date, PinResetReason.valueOf(e.reason_requested.toUpperCase))),
               collected = collected, posted = posted,
               customerId = postJson.customer_id,
-              cvv = cvv.toString,
+              cvv = cvv,
               brand = postJson.brand,
               Some(cc)
             )
-          } yield createPhysicalCardJson(card, user).copy(cvv = cvv.toString)
+          } yield createPhysicalCardJson(card, user).copy(cvv = cvv)
         }
     }
 
