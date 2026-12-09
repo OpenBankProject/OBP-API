@@ -554,10 +554,18 @@ object ReflectUtils {
 
   def isCaseClass(tp: Type): Boolean = isCaseClass(tp.typeSymbol)
 
+  /**
+   * Whether clazz is a case class or a case object, read from what Scala 3 gives every one of them:
+   * a case object is a `Mirror.Singleton`, and the companion of a case class is a `Mirror.Product`.
+   * Scala 3 gives no `Mirror.Product` to a case class with more than one parameter list or to one
+   * declared inside a method, so for those this is false.
+   */
   def isCaseClass(clazz: Class[_]): Boolean =
     classOf[Product].isAssignableFrom(clazz) && (
       classOf[scala.deriving.Mirror.Singleton].isAssignableFrom(clazz) || {
-        val companion = try Class.forName(clazz.getName + "$", false, clazz.getClassLoader) catch { case _: ClassNotFoundException => null }
+        // LinkageError too: a name that differs only in case from another class's, on a file
+        // system that ignores case, gives NoClassDefFoundError rather than ClassNotFoundException.
+        val companion = try Class.forName(clazz.getName + "$", false, clazz.getClassLoader) catch { case _: ClassNotFoundException | _: LinkageError => null }
         companion != null && classOf[scala.deriving.Mirror.Product].isAssignableFrom(companion)
       })
 
