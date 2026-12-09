@@ -31,7 +31,7 @@ import com.openbankproject.commons.model.enums.{SimpleEnum, SimpleEnumCollection
 import com.openbankproject.commons.model.{JsonFieldReName, ListResult}
 import com.openbankproject.commons.util.Functions.Implicits._
 import com.openbankproject.commons.util.Functions.Memo
-import com.openbankproject.commons.util.{EnumValue, Functions, JavaReflectUtils, JsonAble, OBPEnumeration, ReflectUtils, optional}
+import com.openbankproject.commons.util.{EnumValue, Functions, JavaReflectUtils, JsonAble, OBPEnumeration, ReflectUtils, TypeShape, optional}
 import net.liftweb.common.Box
 import com.openbankproject.commons.util.json
 import org.json4s.JsonAST.JValue
@@ -507,10 +507,9 @@ object ListResultSerializer extends Serializer[ListResult[_]] {
 /**
  * Serializes an obp-commons case class from the values of its primary constructor's parameters.
  *
- * The parameters come from ReflectUtils.getPrimaryConstructor, which picks the constructor whose
- * parameters are the class's own fields. A case class with an auxiliary constructor, such as
- * BankCommons, therefore always serializes the same set of fields, whichever constructor the JVM
- * happens to list first. ObpCommonsProductDeserializer below reads the same constructor back.
+ * A case class writes the fields of its primary constructor, through scala.Product, so a case class
+ * with an auxiliary constructor, such as BankCommons, always serializes the same set of fields.
+ * ObpCommonsProductDeserializer below reads the same constructor back.
  *
  * Scoped to the com.openbankproject.commons package, where the case classes that cross the
  * connector boundary live.
@@ -518,17 +517,10 @@ object ListResultSerializer extends Serializer[ListResult[_]] {
 object ObpCommonsProductSerializer extends ObpSerializer[Product] {
   private val ObpCommonsPackagePrefix = "com.openbankproject.commons."
 
-  // A class's constructor parameter names are fixed once the class is, so they are read once per
-  // class rather than on every value serialized.
-  private val paramNamesMemo = new Memo[Class[_], List[String]]
-
   override def serialize(implicit format: Formats): PartialFunction[Any, json.JValue] = {
+    // An object has no constructor parameters, so it is written as {}.
     case x: Product if x.getClass.getName.startsWith(ObpCommonsPackagePrefix) =>
-      val paramNames = paramNamesMemo.memoize(x.getClass) {
-        // getPrimaryConstructorParams gives an object no parameters, so it is written as {}.
-        ReflectUtils.getPrimaryConstructorParams(ReflectUtils.classToType(x.getClass)).map(_.name.toString)
-      }
-      json.Extraction.decompose(ReflectUtils.getCallByNameValues(x, paramNames: _*))
+      json.Extraction.decompose(JavaReflectUtils.constructorArgs(x.asInstanceOf[AnyRef]).toMap)
   }
 }
 
@@ -576,11 +568,9 @@ object ObpCommonsProductDeserializer extends ObpDeSerializer[AnyRef] {
     constructorInfoMemo.memoize(clazz) {
       val descriptor = Reflector.describeWithFormats(org.json4s.reflect.scalaTypeDescribable(Reflector.scalaTypeOf(clazz)))
         .asInstanceOf[ClassDescriptor]
-      val primaryNames = ReflectUtils.getPrimaryConstructor(ReflectUtils.classToType(clazz))
-        .paramLists.headOption.getOrElse(Nil).map(_.name.decodedName.toString.trim)
+      val primaryNames = TypeShape.constructorParameters(clazz).map(it => scala.reflect.NameTransformer.decode(it._1))
       val constructor = descriptor.constructors.find(_.params.map(_.name) == primaryNames)
         .getOrElse(descriptor.constructors.maxBy(_.params.size))
-      // Read through Java reflection: see ReflectUtils.getMemberAnnotations for why.
       val optionalNames = ReflectUtils.getMemberAnnotations(clazz, classOf[optional], inherited = false).map(_._1).toSet
       ConstructorInfo(constructor, descriptor.companion, optionalNames)
     }
