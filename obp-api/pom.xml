@@ -222,11 +222,9 @@
          original com.sksamuel line stopped publishing past 8.11.5. Package
          names stayed `com.sksamuel.elastic4s.*` so source imports are
          unchanged. -->
-    <!-- No Scala 3 build - pinned to the 2.13 line explicitly (see the lift-persistence
-         comment above for why ${scala.version} alone is not enough here). -->
     <dependency>
       <groupId>nl.gn0s1s</groupId>
-      <artifactId>elastic4s-client-esjava_${scala2.version}</artifactId>
+      <artifactId>elastic4s-client-esjava_${scala.version}</artifactId>
       <version>8.19.1</version>
     </dependency>
     <!-- Pin elasticsearch-rest-client to the same 8.19 patch release as
