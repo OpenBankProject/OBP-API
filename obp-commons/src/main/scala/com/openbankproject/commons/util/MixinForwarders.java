@@ -34,7 +34,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Finds the mixin forwarders of a class by reading its bytecode.
+ * Finds the mixin forwarders of a class, and the order of its methods, by
+ * reading its bytecode.
  *
  * For each concrete method of a trait that a class does not define itself,
  * scalac adds a method to the class that only passes its arguments on to the
@@ -56,17 +57,11 @@ public final class MixinForwarders {
      */
     public static Set<String> of(Class<?> clazz) throws IOException {
         Set<String> result = new HashSet<>();
-        ClassLoader loader = clazz.getClassLoader() != null ? clazz.getClassLoader() : ClassLoader.getSystemClassLoader();
-        String resource = clazz.getName().replace('.', '/') + ".class";
-        byte[] bytes;
-        try (InputStream stream = loader.getResourceAsStream(resource)) {
-            if (stream == null) {
-                return result;
-            }
-            bytes = stream.readAllBytes();
+        byte[] bytes = classBytes(clazz);
+        if (bytes == null) {
+            return result;
         }
-        java.lang.classfile.ClassModel model = java.lang.classfile.ClassFile.of().parse(bytes);
-        for (java.lang.classfile.MethodModel method : model.methods()) {
+        for (java.lang.classfile.MethodModel method : java.lang.classfile.ClassFile.of().parse(bytes).methods()) {
             String name = method.methodName().stringValue();
             java.util.Optional<java.lang.classfile.CodeModel> code = method.code();
             if (code.isPresent() && isForwarderBody(name, code.get())) {
@@ -74,6 +69,70 @@ public final class MixinForwarders {
             }
         }
         return result;
+    }
+
+    /**
+     * The methods of a class in the order of its class file, which for a class
+     * compiled by scalac is the order they are written in, each as its name, a
+     * space and its descriptor. Java reflection gives methods in no set order.
+     * Empty if the class file cannot be read.
+     */
+    public static List<String> methodOrder(Class<?> clazz) throws IOException {
+        List<String> result = new java.util.ArrayList<>();
+        byte[] bytes = classBytes(clazz);
+        if (bytes != null) {
+            for (java.lang.classfile.MethodModel method : java.lang.classfile.ClassFile.of().parse(bytes).methods()) {
+                result.add(method.methodName().stringValue() + " " + method.methodType().stringValue());
+            }
+        }
+        return result;
+    }
+
+    /**
+     * The names of the lazy vals a class gets from its traits: scalac gives the
+     * class the field and a method "name$lzycompute" that sets it by calling the
+     * static method "name$" of the trait's interface. A lazy val written in the
+     * class itself computes its value in the class.
+     * Empty if the class file cannot be read.
+     */
+    public static Set<String> mixedInLazyVals(Class<?> clazz) throws IOException {
+        Set<String> result = new HashSet<>();
+        byte[] bytes = classBytes(clazz);
+        if (bytes == null) {
+            return result;
+        }
+        String suffix = "$lzycompute";
+        for (java.lang.classfile.MethodModel method : java.lang.classfile.ClassFile.of().parse(bytes).methods()) {
+            String name = method.methodName().stringValue();
+            java.util.Optional<java.lang.classfile.CodeModel> code = method.code();
+            if (!name.endsWith(suffix) || code.isEmpty()) {
+                continue;
+            }
+            String valName = name.substring(0, name.length() - suffix.length());
+            for (java.lang.classfile.CodeElement element : code.get().elementList()) {
+                if (element instanceof java.lang.classfile.instruction.InvokeInstruction invoke
+                        && invoke.opcode() == java.lang.classfile.Opcode.INVOKESTATIC
+                        && invoke.isInterface()
+                        && invoke.name().stringValue().equals(valName + "$")) {
+                    result.add(valName);
+                    break;
+                }
+            }
+        }
+        return result;
+    }
+
+    // No java.lang.classfile type may appear in a signature of this class: scalac reads the
+    // signatures of the Java sources it compiles with, and cannot load those types.
+    private static byte[] classBytes(Class<?> clazz) throws IOException {
+        ClassLoader loader = clazz.getClassLoader() != null ? clazz.getClassLoader() : ClassLoader.getSystemClassLoader();
+        String resource = clazz.getName().replace('.', '/') + ".class";
+        try (InputStream stream = loader.getResourceAsStream(resource)) {
+            if (stream == null) {
+                return null;
+            }
+            return stream.readAllBytes();
+        }
     }
 
     private static boolean isForwarderBody(String methodName, java.lang.classfile.CodeModel code) {

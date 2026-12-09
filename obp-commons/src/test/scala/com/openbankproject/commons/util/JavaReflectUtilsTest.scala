@@ -29,6 +29,8 @@ package com.openbankproject.commons.util
 
 import org.scalatest.{FlatSpec, Matchers}
 
+import scala.jdk.CollectionConverters._
+
 trait JavaReflectUtilsTestNamed {
   val inheritedName: String = "inherited"
   def greet(name: String): String = s"hello $name"
@@ -49,6 +51,22 @@ object JavaReflectUtilsTestObject extends JavaReflectUtilsTestNamed {
 case class JavaReflectUtilsTestPerson(id: String, age: Int)
 case class JavaReflectUtilsTestGroup(manager: JavaReflectUtilsTestPerson, id: Int, members: List[JavaReflectUtilsTestPerson])
 class JavaReflectUtilsTestPlain(val first: String, val second: Int)
+
+trait JavaReflectUtilsTestTimestamps {
+  lazy val createdAt: String = "created"
+  val updatedAt: String = "updated"
+  def label: String
+  def isActive(): Boolean
+}
+
+class JavaReflectUtilsTestRecord extends JavaReflectUtilsTestTimestamps {
+  lazy val ownLazy: String = "own"
+  override def label: String = "label"
+  override def isActive(): Boolean = true
+  def parenless: Int = 1
+  def withParens(): Int = 2
+  def withParameter(x: Int): Int = x
+}
 
 class JavaReflectUtilsTest extends FlatSpec with Matchers {
 
@@ -101,5 +119,20 @@ class JavaReflectUtilsTest extends FlatSpec with Matchers {
     group.members.map(_.id) shouldBe List(null, "p1-id-end")
     group.id shouldBe 3
     visited should contain(("id", classOf[String], classOf[JavaReflectUtilsTestPerson]))
+  }
+
+  "MixinForwarders.mixedInLazyVals" should "find the lazy vals a class gets from its traits, not its own" in {
+    MixinForwarders.mixedInLazyVals(classOf[JavaReflectUtilsTestRecord]).asScala shouldBe Set("createdAt")
+  }
+
+  "MixinForwarders.methodOrder" should "give the methods in the order they are written in" in {
+    val names = MixinForwarders.methodOrder(classOf[JavaReflectUtilsTestRecord]).asScala.map(_.takeWhile(_ != ' '))
+      .filter(Set("label", "isActive", "parenless", "withParens"))
+    names shouldBe List("label", "isActive", "parenless", "withParens")
+  }
+
+  "EmptyParenMethods" should "find the methods declared with an empty parameter list" in {
+    EmptyParenMethods.of(classOf[JavaReflectUtilsTestRecord]).asScala shouldBe Set("isActive", "withParens")
+    EmptyParenMethods.of(classOf[String]).asScala shouldBe empty
   }
 }

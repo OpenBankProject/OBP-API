@@ -28,7 +28,7 @@ TESOBE (http://www.tesobe.com/)
 package com.openbankproject.commons.util
 
 import java.lang.invoke.MethodType
-import java.lang.reflect.{Field, Method, Modifier}
+import java.lang.reflect.{Constructor, Field, Method, Modifier, Parameter}
 import java.util.concurrent.ConcurrentHashMap
 
 import net.liftweb.common.{Empty, Full}
@@ -165,6 +165,20 @@ object JavaReflectUtils {
   }
 
   /**
+   * The constructor with the most parameters, which for a Scala class is its
+   * primary constructor. A trait has none.
+   */
+  def primaryConstructor(clazz: Class[_]): Option[Constructor[_]] =
+    clazz.getDeclaredConstructors.toList.sortBy(-_.getParameterCount).headOption
+
+  /**
+   * The parameters of the primary constructor, without the reference to the
+   * enclosing instance that the constructor of an inner class takes first.
+   */
+  def primaryConstructorParameters(clazz: Class[_]): List[Parameter] =
+    primaryConstructor(clazz).toList.flatMap(_.getParameters.toList).filterNot(_.getName == "$outer")
+
+  /**
    * The constructor parameter names of `obj` with their values, in constructor
    * order. A case class gives them directly; for any other class the
    * constructor with the most parameters that all have a field is used.
@@ -194,6 +208,14 @@ object JavaReflectUtils {
   private def mixinForwarders(clazz: Class[_]): Set[String] =
     forwarderCache.computeIfAbsent(clazz, (it: Class[_]) => MixinForwarders.of(it).asScala.toSet)
 
+  private val methodOrderCache = new ConcurrentHashMap[Class[_], Map[String, Int]]()
+
+  /** The declared methods of `clazz` in the order they are written in. */
+  private def declaredMethodsInOrder(clazz: Class[_]): List[Method] = {
+    val position = methodOrderCache.computeIfAbsent(clazz, (it: Class[_]) => MixinForwarders.methodOrder(it).asScala.zipWithIndex.toMap)
+    clazz.getDeclaredMethods.toList.sortBy(method => position.getOrElse(method.getName + " " + descriptor(method), Int.MaxValue))
+  }
+
   private def descriptor(method: Method): String =
     MethodType.methodType(method.getReturnType, method.getParameterTypes).toMethodDescriptorString
 
@@ -203,15 +225,18 @@ object JavaReflectUtils {
    * the compiler adds (bridges, mixin forwarders, and those with '$' in the
    * name). Overloads are each in the list. Java reflection cannot see Scala's
    * `protected` and `private[x]`, which compile to public methods, so callers
-   * that care about visibility must narrow the list themselves.
+   * that care about visibility must narrow the list themselves. The methods
+   * are in the order they are written in.
+   * @param keepValAccessors keep the accessors of vals, lazy vals and vars,
+   *                         but still not those of nested objects
    */
-  def sourceMethods(clazz: Class[_]): List[Method] = {
+  def sourceMethods(clazz: Class[_], keepValAccessors: Boolean = false): List[Method] = {
     val fieldNames = clazz.getDeclaredFields.map(_.getName).toSet
     val forwarders = mixinForwarders(clazz)
     def isAccessor(method: Method) =
       method.getParameterCount == 0 &&
-        (fieldNames.contains(method.getName) || fieldNames.contains(method.getName + "$module"))
-    clazz.getDeclaredMethods.toList.filterNot { method =>
+        ((!keepValAccessors && fieldNames.contains(method.getName)) || fieldNames.contains(method.getName + "$module"))
+    declaredMethodsInOrder(clazz).filterNot { method =>
       Modifier.isStatic(method.getModifiers) ||
         method.isSynthetic ||
         method.isBridge ||
