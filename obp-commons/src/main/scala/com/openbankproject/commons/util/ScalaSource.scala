@@ -258,6 +258,15 @@ object ScalaSource {
       case ByNameType(underlying) => sourceType(underlying, expand)
       case AppliedType(constructor, args) =>
         SourceType(fullName(constructor), simpleName(constructor), jvmName(tpe.dealias.typeSymbol), args.map(sourceType(_, expand)))
+      // A type parameter of the constructor or method whose type this is: the type refers to the
+      // parameter by its place, and typeSymbol would give the class of its upper bound.
+      case ref: ParamRef =>
+        val name = ref.binder match {
+          case PolyType(names, _, _) => names(ref.paramNum)
+          case TypeLambda(names, _, _) => names(ref.paramNum)
+          case _ => ref.show
+        }
+        SourceType(name, name, name, Nil)
       case other =>
         val className = if (other.typeSymbol.isTypeParam) other.typeSymbol.name else jvmName(other.dealias.typeSymbol)
         SourceType(fullName(other), simpleName(other), className, Nil)

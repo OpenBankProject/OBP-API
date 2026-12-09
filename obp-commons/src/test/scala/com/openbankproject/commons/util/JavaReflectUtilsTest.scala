@@ -132,6 +132,10 @@ class JavaReflectUtilsTestSignatures(val id: String, val sca: Option[enums.Stron
   val size: Int = 2
 }
 
+class JavaReflectUtilsTestGeneric[+T <: List[_]](val results: T) {
+  def first[A](items: List[A]): A = items.head
+}
+
 class JavaReflectUtilsTest extends AnyFlatSpec with Matchers {
 
   private val testObject = JavaReflectUtilsTestObject
@@ -264,6 +268,15 @@ class JavaReflectUtilsTest extends AnyFlatSpec with Matchers {
     sca.simpleName shouldBe "StrongCustomerAuthentication.SCA"
     sca.fullName shouldBe "com.openbankproject.commons.model.enums.StrongCustomerAuthentication.SCA"
     sca.className shouldBe "com.openbankproject.commons.model.enums.StrongCustomerAuthentication"
+  }
+
+  it should "give a type parameter by its name, not by its upper bound" in {
+    val results = ScalaSource.sourceConstructorParameters(classOf[JavaReflectUtilsTestGeneric[_]]).get.head._2
+    results shouldBe ScalaSource.SourceType("T", "T", "T", Nil)
+    val first = ScalaSource.sourceMembers(classOf[JavaReflectUtilsTestGeneric[_]]).get.find(_.name == "first").get
+    first.typeParameters shouldBe List("A")
+    first.parameterLists.head.head._2.args shouldBe List(ScalaSource.SourceType("A", "A", "A", Nil))
+    first.resultType shouldBe ScalaSource.SourceType("A", "A", "A", Nil)
   }
 
   it should "give nothing for a class without TASTy" in {
