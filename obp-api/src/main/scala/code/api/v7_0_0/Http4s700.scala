@@ -4388,7 +4388,8 @@ object Http4s700 {
               detailsPlain,
               chargePolicy,
               Some(ChallengeType.OBP_TRANSACTION_REQUEST_CHALLENGE),
-              None,
+              // The SCA method configured for this type, as for every other transaction request type.
+              getScaMethodAtInstance(txnReqType.value).toOption,
               None,
               callCtx
             )
@@ -4542,7 +4543,8 @@ object Http4s700 {
               detailsPlain,
               chargePolicy,
               Some(ChallengeType.OBP_TRANSACTION_REQUEST_CHALLENGE),
-              None,
+              // The SCA method configured for this type, as for every other transaction request type.
+              getScaMethodAtInstance(txnReqType.value).toOption,
               None,
               callCtx
             )

@@ -70,7 +70,7 @@ import com.github.dwickern.macros.NameOf.{nameOf, nameOfType}
 import com.openbankproject.commons.ExecutionContext.Implicits.global
 import com.openbankproject.commons.model._
 import com.openbankproject.commons.model.enums.StrongCustomerAuthentication.SCA
-import com.openbankproject.commons.model.enums.{ContentParam, PemCertificateRole, StrongCustomerAuthentication}
+import com.openbankproject.commons.model.enums.{ContentParam, PemCertificateRole, StrongCustomerAuthentication, TransactionRequestTypes}
 import com.openbankproject.commons.util.Functions.Implicits._
 import com.openbankproject.commons.util._
 import javassist.expr.{ExprEditor, MethodCall}
@@ -4327,6 +4327,20 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
     }
   }
   
+  /**
+   * The SCA props that resolve to DUMMY, whose passcode is the fixed "123": suggested_default_sca_method
+   * and the <TYPE>_OTP_INSTRUCTION_TRANSPORT prop of each known transaction request type.
+   */
+  def propsSelectingDummySca(): List[String] = {
+    val defaultMethod =
+      if (getSuggestedDefaultScaMethod() == Full(StrongCustomerAuthentication.DUMMY)) List("suggested_default_sca_method")
+      else Nil
+    val transports = TransactionRequestTypes.values.map(_.toString)
+      .filter(requestType => getScaMethodAtInstance(requestType) == Full(StrongCustomerAuthentication.DUMMY))
+      .map(requestType => s"${requestType}_OTP_INSTRUCTION_TRANSPORT")
+    defaultMethod ++ transports
+  }
+
   def getSuggestedDefaultScaMethod(): Full[SCA] = {
     val propsName = "suggested_default_sca_method"
     APIUtil.getPropsValue(propsName).map(_.toUpperCase()) match {

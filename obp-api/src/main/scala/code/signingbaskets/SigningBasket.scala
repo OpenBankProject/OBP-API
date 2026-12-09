@@ -45,10 +45,11 @@ trait SigningBasketProvider extends MdcLoggable {
   def getSigningBasketByBasketId(entityId: String): Box[SigningBasketContent]
   def saveSigningBasketStatus(entityId: String, status: String): Box[SigningBasketContent]
 
-  /** Creates the basket, owned by the consumer (TPP) that creates it. */
+  /** Creates the basket, owned by the consumer (TPP) that creates it and, when known, the PSU it acts for. */
   def createSigningBasket(paymentIds: Option[List[String]],
                           consentIds: Option[List[String]],
-                          consumerId: String
+                          consumerId: String,
+                          userId: Option[String] = None
                          ): Box[SigningBasketTrait]
 
   /**
