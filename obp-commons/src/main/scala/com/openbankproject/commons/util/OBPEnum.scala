@@ -41,32 +41,23 @@ import Functions.Implicits._
  *    object Circle extends EnumShape
  *    object Square extends EnumShape
  *    object Other extends EnumShape
+ *    override val values: List[EnumShape] = List(Circle, Square, Other)
  *  }
  * }}}
+ * An enumeration must be the companion object of its value type, and must list its values
+ * itself, in the order they are written in. OBPEnumerationValuesTest checks every list.
  */
 trait EnumValue{
   override def toString: String = this.getClass.getSimpleName.replaceFirst("\\$$", "")
 }
 
-abstract class OBPEnumeration[T <: EnumValue: ru.TypeTag] { // trait not support context bounded type
+abstract class OBPEnumeration[T <: EnumValue] { // trait not support context bounded type
   type Value = T // just keep the same usage with scala enumeration
-  private val tpe: ru.Type = typeTag[T].tpe
 
-  private val mirror: ru.Mirror = ru.runtimeMirror(this.getClass.getClassLoader) // classloader
-  private val instanceMirror: ru.InstanceMirror = mirror.reflect(this)
+  /** All the values, in the order they are written in. */
+  def values: List[T]
 
-  private val clazz: Class[_] = mirror.runtimeClass(tpe)
-  private val modules: List[ru.ModuleMirror] = instanceMirror.symbol.toType.decls.filter(_.isPublic).filter(_.isModule)
-    .map(_.asModule)
-    .map(it => mirror.reflectModule(it))
-    .filter(it => clazz.isInstance(it.instance))
-    .toList
-
-  val values: List[T] = modules.map(_.instance.asInstanceOf[T])
-
-  assert(values.nonEmpty, s"enumeration must at least have one value, please check ${tpe}")
-
-  val nameToValue: Map[String, T] = values.toMapByKey(_.toString)
+  lazy val nameToValue: Map[String, T] = values.toMapByKey(_.toString)
 
   def withNameOption(name: String): Option[T] = nameToValue.get(name)
   def withIndexOption(index: Int): Option[T] = values.lift(index)
@@ -77,22 +68,16 @@ abstract class OBPEnumeration[T <: EnumValue: ru.TypeTag] { // trait not support
 }
 
 object OBPEnumeration {
+  @deprecated("use the Class variants; this one needs scala-reflect", "1.10.1")
   private def getEnumContainer(tp: Type): OBPEnumeration[_] = {
     require(tp <:< typeOf[EnumValue], s"parameter must be sub-type of ${typeOf[EnumValue]}")
-
-    val mirror = ru.runtimeMirror(this.getClass.getClassLoader)
-    val anyImplementation: ru.Symbol = tp.typeSymbol.asClass.knownDirectSubclasses.head
-    val enumContainer: ru.ModuleSymbol = anyImplementation.owner.asClass.module.asModule
-    mirror.reflectModule(enumContainer).instance.asInstanceOf[OBPEnumeration[_]]
+    getEnumContainer(ru.runtimeMirror(this.getClass.getClassLoader).runtimeClass(tp).asInstanceOf[Class[EnumValue]])
   }
 
+  // the enumeration is the companion object of the value type
   private def getEnumContainer[T <: EnumValue](clazz: Class[T]): OBPEnumeration[T] = {
     require(clazz != classOf[EnumValue], s"parameter must be sub-class of ${classOf[EnumValue]}")
-
-    val mirror = ru.runtimeMirror(this.getClass.getClassLoader)
-    val anyImplementation = mirror.classSymbol(clazz).knownDirectSubclasses.head
-    val enumContainer = anyImplementation.owner.asClass.module.asModule
-    mirror.reflectModule(enumContainer).instance.asInstanceOf[OBPEnumeration[T]]
+    Class.forName(clazz.getName + "$", true, clazz.getClassLoader).getField("MODULE$").get(null).asInstanceOf[OBPEnumeration[T]]
   }
 
   def getValuesByType(tp: Type): List[EnumValue] = getEnumContainer(tp).values.map(_.asInstanceOf[EnumValue])

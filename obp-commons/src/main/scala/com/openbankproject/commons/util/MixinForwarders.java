@@ -89,6 +89,30 @@ public final class MixinForwarders {
     }
 
     /**
+     * The binary names of the classes nested directly in a class, in the order of
+     * its InnerClasses attribute. Empty if the class file cannot be read.
+     */
+    public static List<String> nestedClassNames(Class<?> clazz) throws IOException {
+        List<String> result = new java.util.ArrayList<>();
+        byte[] bytes = classBytes(clazz);
+        if (bytes == null) {
+            return result;
+        }
+        java.lang.classfile.ClassModel model = java.lang.classfile.ClassFile.of().parse(bytes);
+        String self = model.thisClass().asInternalName();
+        java.util.Optional<java.lang.classfile.attribute.InnerClassesAttribute> attribute =
+                model.findAttribute(java.lang.classfile.Attributes.innerClasses());
+        if (attribute.isPresent()) {
+            for (java.lang.classfile.attribute.InnerClassInfo info : attribute.get().classes()) {
+                if (info.outerClass().isPresent() && info.outerClass().get().asInternalName().equals(self)) {
+                    result.add(info.innerClass().asInternalName().replace('/', '.'));
+                }
+            }
+        }
+        return result;
+    }
+
+    /**
      * The names of the lazy vals a class gets from its traits: scalac gives the
      * class the field and a method "name$lzycompute" that sets it by calling the
      * static method "name$" of the trait's interface. A lazy val written in the
