@@ -115,19 +115,23 @@ object TypeShape {
     classOf[java.lang.Float] -> classOf[Float], classOf[java.lang.Short] -> classOf[Short],
     classOf[java.lang.Byte] -> classOf[Byte], classOf[java.lang.Character] -> classOf[Char])
 
-  /** The name Scala gives a class, without its package or enclosing classes: Foo for object Foo, $anon for an anonymous class. */
+  /**
+   * The name Scala gives a class, without its package or enclosing classes: Foo for object Foo, $anon for an
+   * anonymous class. Like the name scala-reflect gave, it is the encoded name, as the bytecode writes it.
+   */
   def simpleName(clazz: Class[_]): String =
     if (clazz.isAnonymousClass) "$anon"
     else {
       val javaName = try clazz.getSimpleName catch { case _: InternalError => clazz.getName.split('$').filter(_.nonEmpty).last }
-      val name = if (javaName.endsWith("$") && javaName.length > 1) javaName.dropRight(1) else javaName
-      scala.reflect.NameTransformer.decode(name)
+      if (javaName.endsWith("$") && javaName.length > 1) javaName.dropRight(1) else javaName
     }
 
-  /** The full name Scala gives a class, with dots between the enclosing classes: a.b.Outer.Inner for a.b.Outer$Inner. */
-  def fullName(clazz: Class[_]): String = {
-    val pkg = Option(clazz.getPackage).map(_.getName).filter(_.nonEmpty)
-    val nested = clazz.getName.stripPrefix(pkg.map(_ + ".").getOrElse("")).split('$').filter(_.nonEmpty).map(scala.reflect.NameTransformer.decode)
-    (pkg.toList ++ nested).mkString(".")
+  /**
+   * The full name Scala gives a class, with dots between the enclosing classes: a.b.Outer.Inner for a.b.Outer$Inner.
+   * Like the name scala-reflect gave, it is the encoded name.
+   */
+  def fullName(clazz: Class[_]): String = Option(clazz.getEnclosingClass) match {
+    case Some(outer) => s"${fullName(outer)}.${simpleName(clazz)}"
+    case None => Option(clazz.getPackage).map(_.getName).filter(_.nonEmpty).map(_ + ".").getOrElse("") + simpleName(clazz)
   }
 }

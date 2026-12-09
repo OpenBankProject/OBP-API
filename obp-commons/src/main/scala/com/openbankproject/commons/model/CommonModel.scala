@@ -38,7 +38,6 @@ import org.json4s.{Formats, JInt, JString}
 import java.lang
 import java.util.Date
 import scala.reflect.ClassTag
-import scala.reflect.runtime.universe._
 
 
 // `D <% T` was view-bound syntax; it desugars to exactly the implicit constructor parameter
@@ -1404,13 +1403,9 @@ object ErrorMessage {
  *
  * @param name convert to json single field name
  * @param results convert json single field value
- * @tparam T List type
+ * @tparam T List type. The Swagger code takes the item type from the first result.
  */
-case class ListResult[+T <: List[_] : TypeTag](name: String, results: T) {
-
-  def itemType: Type = implicitly[TypeTag[T]].tpe
-
-}
+case class ListResult[+T <: List[_]](name: String, results: T)
 
 // Trading Offer Models
 case class TradingOffer(
