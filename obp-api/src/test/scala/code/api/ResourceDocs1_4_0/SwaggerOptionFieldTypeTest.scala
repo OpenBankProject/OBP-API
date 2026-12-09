@@ -53,13 +53,8 @@ import org.scalatest.matchers.should.Matchers
  * These are checks on the published contract, not on internals: the swagger definitions are what
  * clients generate code from, and a string that claims to be an array of strings breaks them.
  */
-// Declared at file scope, not nested inside the test class: SwaggerJSONFactory.translateEntity
-// reflects on the value's runtime type via scala.reflect.runtime.universe, which for a nested
-// case class also has to resolve the enclosing class - here that would be a ScalaTest suite
-// (AnyFlatSpec/Matchers/Assertions), and walking that unrelated third-party hierarchy throws
-// (same class of scala-reflect symbol-table limitation as the CyclicReference fix in
-// RestConnector_vMar2019_FrozenTest, reached via a nested-case-class's outer pointer instead of a
-// connector type's base classes). A file-scope case class has no such enclosing class to resolve.
+// Declared at file scope, not nested inside the test class: the scala-reflect code that once read
+// the example values could not load a case class nested in a ScalaTest suite.
 case class Inner(x: String)
 case class OptionalScalars(
   optString: Option[String],

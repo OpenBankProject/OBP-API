@@ -25,9 +25,7 @@ import org.scalatest.matchers.should.Matchers
 // measures in the same single-digit milliseconds as scheduling jitter, which made the timing
 // assertion below flaky. This shape is closer to a real connector's message docs (see
 // MessageDocsJsonSchemaTest, which asserts real connectors have 100+ definitions).
-// Top-level rather than members of the test class: scala-reflect reads these Scala 3 classes
-// through Java reflection, and a type nested in the test class makes it build the test class's
-// ScalaTest parents too, which fails with "no symbol could be loaded".
+// Top-level rather than members of the test class, so that their names do not depend on it.
 case class SchemaCacheTestAddress(city: String, postcode: Option[String], country: String)
 case class SchemaCacheTestContact(email: String, phone: Option[String], address: SchemaCacheTestAddress)
 case class SchemaCacheTestLineItem(sku: String, quantity: Int, unitPrice: BigDecimal, tags: List[String])

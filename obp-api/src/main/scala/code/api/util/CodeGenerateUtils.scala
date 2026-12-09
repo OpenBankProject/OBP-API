@@ -60,7 +60,7 @@ object CodeGenerateUtils {
 
   private def is(tp: SourceType, classNames: String*): Boolean = classNames.contains(tp.className)
 
-  // The name of the class a type stands for, without its package: the name scala-reflect's typeSymbol gave.
+  // The name of the class a type stands for, without its package or enclosing classes.
   private def className(tp: SourceType): String = tp.className.split('.').last.split('$').filter(_.nonEmpty).last
 
   // Its full Scala name: a.b.Outer.Inner for a.b.Outer$Inner.

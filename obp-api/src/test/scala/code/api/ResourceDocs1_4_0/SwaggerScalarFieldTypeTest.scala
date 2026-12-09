@@ -11,13 +11,12 @@ import org.scalatest.matchers.should.Matchers
  * The scalar types with no fallback: pins the shapes nothing else in this test package checks.
  *
  * `buildSwaggerSchema` dispatches through a chain of `isOneOfType`/`isAnyOfType` guards, one pair
- * of `SwaggerTypes.tXxx` constants per scalar kind. For String and the collection-shaped cases, a
+ * of type constants per scalar kind. For String and the collection-shaped cases, a
  * wrong pair still produces the right JSON: the case falls through to the generic
  * "List or Array data" branch (or the final `$ref` case, filtered elsewhere), which recurses and
  * reconstructs an equivalent shape. It is exactly this rescue that let a deliberately swapped
- * constant pass `SwaggerOptionFieldTypeTest`'s full suite unnoticed while writing the SwaggerTypes
- * migration (obp-commons holding the `Type` constants that used to be `TypeTag`-synthesised inline)
- * - proven by injecting the swap and watching all 39 existing Swagger tests stay green.
+ * constant pass `SwaggerOptionFieldTypeTest`'s full suite unnoticed while those constants were moved
+ * to obp-commons - proven by injecting the swap and watching all 39 existing Swagger tests stay green.
  *
  * Int, Long, Float, Double, BigDecimal and Date have no such rescue: a mis-wired constant sends
  * them straight to the final `case t => {"$ref": "#/definitions/..."}`, a structurally different
@@ -25,16 +24,8 @@ import org.scalatest.matchers.should.Matchers
  * BigDecimal in the same injection - which none of the existing Swagger tests catch, because none
  * asserts the JSON shape of one of these six types specifically. These do.
  */
-// Declared at file scope, not nested inside the test class: SwaggerJSONFactory.translateEntity
-// reflects on the value's runtime type via scala.reflect.runtime.universe, which for a nested
-// case class also has to resolve the enclosing class - here that would be a ScalaTest suite
-// (AnyFlatSpec/Matchers/Assertions), and walking that unrelated third-party hierarchy throws
-// (observed: AssertionError on org.scalatest.Assertions$UseDefaultAssertions$, and separately
-// "illegal cyclic inheritance involving class SwaggerScalarFieldTypeTest" for the other fields -
-// the same class of scala-reflect symbol-table limitation as the CyclicReference fix in
-// RestConnector_vMar2019_FrozenTest, just reached via a nested-case-class's outer pointer instead
-// of a connector type's base classes). A file-scope case class has no such enclosing class to
-// resolve.
+// Declared at file scope, not nested inside the test class: the scala-reflect code that once read
+// the example values could not load a case class nested in a ScalaTest suite.
 case class Scalars(
   anInt: Int,
   aLong: Long,

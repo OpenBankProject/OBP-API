@@ -391,9 +391,7 @@ object SwaggerDefinitionsJSON {
   lazy val updateViewJsonV300 = UpdateViewJsonV300(
     description = "this is for family",
     is_public = true,
-    // An Option[Boolean] left at its None default publishes as a $ref to a definition that does not
-    // exist - see refineErasedTypeArgument in SwaggerJSONFactory. The value is what the field's
-    // documented type is derived from, so it has to be present.
+    // A value rather than None, so that the example shows the field.
     is_firehose = Some(false),
     metadata_view = SYSTEM_OWNER_VIEW_ID,
     which_alias_to_use = "family",
@@ -4679,9 +4677,7 @@ object SwaggerDefinitionsJSON {
     api_standard = "Berlin Group",
     api_version = "v1.3",
     jwt_payload = Some(consentJWTV510),
-    // An Option[Int] left at its None default publishes as a $ref to a definition that does not
-    // exist - see refineErasedTypeArgument in SwaggerJSONFactory. The value is what the field's
-    // documented type is derived from, so it has to be present.
+    // A value rather than None, so that the example shows the field.
     frequency_per_day = Some(4),
     remaining_requests = Some(3),
     note = """Tue, 15 Jul 2025 19:16:22

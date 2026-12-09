@@ -12,16 +12,14 @@ import org.scalatest.matchers.should.Matchers
  * is - the gap `SwaggerScalarFieldTypeTest` (bare scalars) and `SwaggerOptionFieldTypeTest`
  * (Option of String / case class / List) leave between them.
  *
- * It is a gap the Scala 3 flip walks straight into. `buildSwaggerSchema` decides a field's shape
- * by comparing the field's runtime `Type` against constants such as `typeOf[Option[Boolean]]`, and
- * that runtime `Type` comes from `scala-reflect`, which reads ScalaSig - an attribute only Scala 2
- * classes carry. On a Scala 3-compiled class it falls back to the class file's Java generic
- * signature, and there `Option[Boolean]` is erased to `scala.Option<java.lang.Object>`, because a
- * value type cannot be a Java type argument (`javap -v` on any of these confirms it). So the
- * `Option[Boolean]` / `Option[Int]` / `Option[Long]` / `Option[Double]` / `Option[Float]` guards
- * cannot match any more, and the field falls all the way through to the final
- * `case t => {"$ref": ...}` - publishing `{"$ref":"#/definitions/Object"}` where the contract says
- * `{"type":"boolean"}`.
+ * A class file's Java generic signature cannot hold a value type as a type argument, so it records
+ * `Option[Boolean]` as `scala.Option<java.lang.Object>` (`javap -v` on any of these confirms it).
+ * `buildSwaggerSchema` decides a field's shape from its type, and a type read from that signature
+ * matches none of the `Option[Boolean]` / `Option[Int]` / `Option[Long]` / `Option[Double]` /
+ * `Option[Float]` cases: the field falls through to the final `$ref` case and is published as
+ * `{"$ref":"#/definitions/Object"}` where the contract says `{"type":"boolean"}`. That happened when
+ * the classes were first compiled by Scala 3 and read by scala-reflect. The types now come from
+ * TypeShape, which takes an erased type argument from TASTy.
  *
  * Reference types are unaffected and are asserted here as controls: `Option[String]`,
  * `Option[Date]` and `Option[BigDecimal]` keep their type argument in the Java signature, so they

@@ -170,18 +170,11 @@ class SwaggerFactoryUnitTest extends V140ServerSetup with MdcLoggable {
       // `Object` - so such a property is a dangling reference: a generated client resolves it to
       // nothing, and the field's real type is gone from the document.
       //
-      // It is the exact shape a field takes when buildSwaggerSchema cannot tell what type it is,
-      // and under Scala 3 that happens by default rather than by accident. scala-reflect reads
-      // ScalaSig, an attribute only Scala 2 classes carry; on a Scala 3 class it falls back to the
-      // class file's Java generic signature, where a value type cannot be a type argument -
-      // `Option[Long]` is emitted as `scala.Option<java.lang.Object>`. refineErasedTypeArgument
-      // recovers the type from the example value, which leaves exactly one hole: a field whose
-      // example is None carries no value to recover it from, and lands back on
-      // {"$ref":"#/definitions/Object"}.
-      //
-      // So this doubles as the check that every Option-of-a-value-type field reachable from a
-      // resource doc's example bodies actually has an example. That is not a documentation nicety
-      // here; it is what the field's published type is derived from.
+      // It is the shape a field takes when buildSwaggerSchema cannot tell what type it is. The
+      // class file's Java generic signature cannot hold a value type as a type argument -
+      // `Option[Long]` is emitted as `scala.Option<java.lang.Object>` - so a field type read from
+      // it alone lands on {"$ref":"#/definitions/Object"}. TypeShape takes the argument from TASTy;
+      // this fails if any field is still read without it.
       val resourceDocList: ArrayBuffer[ResourceDoc] =
         // allResourceDocs, not resourceDocs: the latter is an ArrayBuffer filled by
         // Implementations7_0_0's body, and touching Http4s700 alone does not initialise that

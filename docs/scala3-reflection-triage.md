@@ -1,10 +1,14 @@
 # Scala 3 flip: runtime-reflection triage
 
 Both modules now compile under Scala 3: obp-api moved first, and obp-commons followed.
-`scala-reflect` still runs, as an ordinary 2.13 library. It reads a Scala 2 class from its
-ScalaSig, and a Scala 3 class, which has TASTy instead, through Java reflection. Java
-reflection gives it the fields, the methods and the generic types Java keeps, but not what
-only the ScalaSig held:
+`scala-reflect` has since been removed, and the Maven enforcer bans it. Values and members
+are read with Java reflection (`JavaReflectUtils`), and declared types from TASTy
+(`ScalaSource`, `TypeShape`).
+
+While scala-reflect was still in use, it read a Scala 3 class, which has TASTy instead of a
+ScalaSig, through Java reflection. Java reflection gives the fields, the methods and the
+generic types Java keeps, but not what only the ScalaSig held. The list below is what that
+lost, and where the code now gets it:
 
 - **Scala annotations** (`StaticAnnotation`). `OBPRequired` and `optional` are Java
   annotations kept at run time for this reason, and `ReflectUtils.getMemberAnnotations` reads
@@ -14,20 +18,15 @@ only the ScalaSig held:
 - **A constructor parameter that never became a field.** `RequiredFieldValidation` reads the
   constructor's parameters from the constructor itself.
 - **A value type as an `Option` argument.** `Option[Int]` comes back as `Option[Object]`.
-  `ReflectUtils.constructorParamType` reads the real argument from TASTy through json4s
-  (`ScalaSigReader.readField`), and `JsonSchemaGenerator` uses it. `ObpCommonsProductDeserializer`
-  takes its parameter types from json4s directly. `SwaggerJSONFactory` takes them from the
-  example values.
-- **Whether a class is a case class.** `isCaseClass` is false for every class read through Java
-  reflection. `ReflectUtils.isCaseClass` also accepts a `Product` whose companion is a
-  `Mirror.Product`, or which is itself a `Mirror.Singleton` (a case object).
-- **Objects.** An object is only the class `X$` to Java reflection, so its name ends in `$`
-  (`ReflectUtils.typeName` drops it) and it has no constructor
-  (`ReflectUtils.getPrimaryConstructorParams` gives no parameters for it). The first lookup of a
-  class nested in an object fails with "no symbol could be loaded" until the enclosing class has
-  been loaded, which `ReflectUtils` now does first.
+  `TypeShape` reads the real argument from TASTy, and `JsonSchemaGenerator`,
+  `ObpCommonsProductDeserializer` and `SwaggerJSONFactory` take their field types from it.
+- **Whether a class is a case class.** Java reflection has no notion of a case class.
+  `ReflectUtils.isCaseClass` accepts a `Product` whose companion is a `Mirror.Product`, or
+  which is itself a `Mirror.Singleton` (a case object).
+- **Objects.** An object is only the class `X$` to Java reflection, so its name ends in `$`, and
+  it has no constructor parameters.
 - **Names Scala encodes.** A val named `data.bankId` is the field `data$u002EbankId` in the class
-  file; `ReflectUtils.getFieldValues` matches both spellings.
+  file; `JavaReflectUtils` gives it by its decoded name.
 
 The failure is silent: a missing annotation or member gives an empty result, not an error.
 What caught each of these was a test, or the resource docs and message docs compared byte
