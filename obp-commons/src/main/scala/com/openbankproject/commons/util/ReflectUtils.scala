@@ -848,6 +848,9 @@ object ReflectUtils {
    * (ScalaSigReader.readField, which runs the Scala 3 compiler through scala3-staging), so each
    * `Object` argument is replaced with what it finds. A type with no such argument is returned as
    * it is, and so is one json4s cannot read.
+   *
+   * Only the parameter's own type arguments are recovered. In `Option[List[Int]]` the inner `Int`
+   * stays `Object`; no obp-commons class has a parameter of that shape.
    */
   def constructorParamType(owner: ru.Type, param: ru.Symbol): ru.Type = {
     val tp = param.info
