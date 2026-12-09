@@ -64,7 +64,6 @@ import scala.collection.mutable.ArrayBuffer
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future}
 import scala.language.postfixOps
-import scala.reflect.runtime.universe._
 
 
 // The message examples (the xDoc defs) come from CommonConnectorMessageDocs
@@ -1664,7 +1663,7 @@ trait RestConnector_vMar2019 extends Connector with CommonConnectorMessageDocs w
       .foldLeft(s"$baseUrl/$methodName")((url, pair) => url.concat(s"/${pair._1}/${urlValueConverter(pair._2)}")) + queryParams.getOrElse("")
   }
 
-  private[this] def sendRequest[T <: InBoundTrait[_]: TypeTag : Manifest](url: String, method: HttpMethod, outBound: TopicTrait, callContext: Option[CallContext]): Future[Box[T]] = {
+  private[this] def sendRequest[T <: InBoundTrait[_]: Manifest](url: String, method: HttpMethod, outBound: TopicTrait, callContext: Option[CallContext]): Future[Box[T]] = {
     //transfer accountId to accountReference and customerId to customerReference in outBound
     Helper.convertToReference(outBound)
     val methodRouting = MethodRoutingHolder.methodRouting
@@ -1716,7 +1715,7 @@ trait RestConnector_vMar2019 extends Connector with CommonConnectorMessageDocs w
       .map(_.utf8String)
   }
 
-  private[this] def extractEntity[T: TypeTag: Manifest](responseEntity: ResponseEntity, inBoundMapping: Box[JObject]): Future[Box[T]] = {
+  private[this] def extractEntity[T: Manifest](responseEntity: ResponseEntity, inBoundMapping: Box[JObject]): Future[Box[T]] = {
     this.extractBody(responseEntity)
       .map({
         case null => Empty

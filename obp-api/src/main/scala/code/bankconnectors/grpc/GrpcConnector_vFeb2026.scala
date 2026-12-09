@@ -46,7 +46,6 @@ import java.util.Date
 import scala.collection.mutable.ArrayBuffer
 import scala.concurrent.Future
 import scala.language.postfixOps
-import scala.reflect.runtime.universe._
 
 // The message examples (the xDoc defs) come from CommonConnectorMessageDocs
 trait GrpcConnector_vFeb2026 extends Connector with CommonConnectorMessageDocs with MdcLoggable {
@@ -1526,7 +1525,7 @@ trait GrpcConnector_vFeb2026 extends Connector with CommonConnectorMessageDocs w
     result
   }
 
-  private[this] def sendRequest[T <: InBoundTrait[_]: TypeTag : Manifest](process: String, outBound: TopicTrait, callContext: Option[CallContext]): Future[Box[T]] = {
+  private[this] def sendRequest[T <: InBoundTrait[_]: Manifest](process: String, outBound: TopicTrait, callContext: Option[CallContext]): Future[Box[T]] = {
     //transfer accountId to accountReference and customerId to customerReference in outBound
     Helper.convertToReference(outBound)
     GrpcUtils

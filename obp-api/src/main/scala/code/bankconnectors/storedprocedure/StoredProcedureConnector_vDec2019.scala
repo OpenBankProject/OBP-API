@@ -46,7 +46,6 @@ import java.util.Date
 import scala.collection.mutable.ArrayBuffer
 import scala.concurrent.Future
 import scala.language.postfixOps
-import scala.reflect.runtime.universe._
 
 // The message examples (the xDoc defs) come from CommonConnectorMessageDocs
 trait StoredProcedureConnector_vDec2019 extends Connector with CommonConnectorMessageDocs with MdcLoggable {
@@ -1535,7 +1534,7 @@ trait StoredProcedureConnector_vDec2019 extends Connector with CommonConnectorMe
     result
   }
 
-  private[this] def sendRequest[T <: InBoundTrait[_]: TypeTag : Manifest](procedureName: String, outBound: TopicTrait, callContext: Option[CallContext]): Future[Box[T]] = {
+  private[this] def sendRequest[T <: InBoundTrait[_]: Manifest](procedureName: String, outBound: TopicTrait, callContext: Option[CallContext]): Future[Box[T]] = {
     //transfer accountId to accountReference and customerId to customerReference in outBound
     Helper.convertToReference(outBound)
     Future{
