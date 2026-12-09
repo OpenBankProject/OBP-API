@@ -29,7 +29,6 @@ package com.openbankproject.commons.util
 import java.util.regex.Pattern
 
 import scala.collection.{Factory, immutable}
-import scala.reflect.runtime.universe.Type
 
 /**
  * function utils
@@ -58,8 +57,6 @@ object Functions {
 
   private val obpTypeNamePattern = Pattern.compile("""(code|com\.openbankproject\.commons)\..+""")
 
-  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils.isObpObject or test the class name", "1.10.1")
-  def isOBPType(tp: Type) = obpTypeNamePattern.matcher(tp.typeSymbol.fullName).matches()
   def isOBPClass(clazz: Class[_]) = obpTypeNamePattern.matcher(clazz.getName).matches()
 
   /**

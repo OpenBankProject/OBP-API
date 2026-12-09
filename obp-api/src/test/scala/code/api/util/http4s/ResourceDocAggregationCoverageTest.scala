@@ -29,7 +29,6 @@ package code.api.util.http4s
 
 import code.setup.ServerSetup
 
-import scala.reflect.runtime.{universe => ru}
 
 /**
  * Guards the one thing about `Http4sResourceDocAggregation.allVersions` that a compiler
@@ -48,13 +47,10 @@ class ResourceDocAggregationCoverageTest extends ServerSetup {
 
   /** `v121`, `v600`, … — the per-version catalogs, found reflectively so a new one counts. */
   private val declaredCatalogs: Set[String] = {
-    val mirror = ru.runtimeMirror(getClass.getClassLoader)
-    mirror
-      .classSymbol(Http4sResourceDocAggregation.getClass)
-      .toType
-      .members
-      .filter(_.isTerm)
-      .map(_.name.decodedName.toString.trim)
+    // Each val has a public accessor of its name, so the methods of the object list them.
+    Http4sResourceDocAggregation.getClass.getMethods.toList
+      .filter(_.getParameterCount == 0)
+      .map(_.getName)
       .filter(_.matches("^v\\d{3}$"))
       .toSet
   }

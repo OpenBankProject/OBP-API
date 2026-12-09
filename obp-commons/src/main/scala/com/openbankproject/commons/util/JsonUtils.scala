@@ -37,7 +37,6 @@ import org.json4s.{Diff, JDouble, JInt, JNothing, JNull, JString}
 import org.apache.commons.lang3.{StringUtils, Validate}
 
 import java.util.Objects
-import scala.reflect.runtime.universe
 
 object JsonUtils {
   /* match string that end with '[number]', e.g: hobby[3] */
@@ -624,31 +623,6 @@ object JsonUtils {
     case v => json.compactRender(v)
   }
 
-  // Built from the classes rather than with typeOf, which needs a TypeTag (see RuntimeTypes).
-  private lazy val jNothingType = RuntimeTypes.singleton(JNothing)
-  private lazy val jNullType = RuntimeTypes.singleton(JNull)
-  private lazy val jIntType = RuntimeTypes.of(classOf[JInt])
-  private lazy val jDoubleType = RuntimeTypes.of(classOf[JDouble])
-  private lazy val jBoolType = RuntimeTypes.of(classOf[JBool])
-  private lazy val jStringType = RuntimeTypes.of(classOf[JString])
-  private lazy val jObjectType = RuntimeTypes.of(classOf[JObject])
-  private lazy val jArrayType = RuntimeTypes.of(classOf[JArray])
-
-  @deprecated("needs scala-reflect, which Scala 3 does not have; match on the JValue or use its class", "1.10.1")
-  def getType(jValue: JValue): universe.Type = {
-    Objects.requireNonNull(jValue)
-    jValue match {
-      case JNothing => jNothingType
-      case JNull => jNullType
-      case _: JInt => jIntType
-      case _: JDouble => jDoubleType
-      case _: JBool => jBoolType
-      case _: JString => jStringType
-      case _: JObject => jObjectType
-      case _: JArray => jArrayType
-    }
-  }
-
   /**
    * delete a group of field, field can be nested.
    * @param jValue
@@ -802,7 +776,8 @@ object JsonUtils {
               case JInt(_) :: tail => Validate.isTrue(tail.forall(_.isInstanceOf[JInt]), s"All the items of Json $fullFieldName should be integer type.")
               case (head: JObject) :: tail =>
                 Validate.isTrue(tail.forall(_.isInstanceOf[JObject]), s"All the items of Json $fullFieldName should be object type.")
-                def fieldNameToType(jObject: JObject) = jObject.obj.map(it => it.name -> getType(it.value)).toMap
+                // the kind of each field: JString, JInt, JObject and so on
+                def fieldNameToType(jObject: JObject) = jObject.obj.map(it => it.name -> it.value.getClass).toMap
                 val headFieldNameToType = fieldNameToType(head)
                 val allItemsHaveSameStructure = tail.map(it => fieldNameToType(it.asInstanceOf[JObject])).forall(headFieldNameToType == _)
                 Validate.isTrue(allItemsHaveSameStructure, s"All the items of Json $fullFieldName should the same structure.")

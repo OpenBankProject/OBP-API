@@ -50,8 +50,6 @@ import javax.script.ScriptEngineManager
 import scala.collection.immutable.List
 import scala.collection.mutable.ListBuffer
 import scala.concurrent.{Future, Promise}
-import scala.reflect.runtime.universe
-import scala.reflect.runtime.universe.runtimeMirror
 import scala.runtime.NonLocalReturnControl
 
 object DynamicUtil extends MdcLoggable{

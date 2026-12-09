@@ -27,19 +27,11 @@ TESOBE (http://www.tesobe.com/)
 
 package com.openbankproject.commons.util
 
-
-import scala.reflect.runtime.universe._
 import org.scalatest.Tag
-import org.scalatest.matchers.Matcher
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
-import com.openbankproject.commons.model.{BankCommons, BankId, ProductAttributeCommons}
+import com.openbankproject.commons.model.{BankCommons, BankId}
 
-// Top-level, not a member of ReflectUtilsTest: an inner (path-dependent) class' reflected Type
-// resolves to a refinement runtimeClass can't turn back into a java.lang.Class, which is exactly
-// the failure getFieldValues's own fallback below is now defended against - keeping this class
-// top-level here means the "should exclude a def" test below is actually exercising the field
-// vs. method distinction, not that unrelated refinement-type failure mode.
 // B overrides A's annotated member; in `extends A with B`, B comes first in the linearization.
 trait ReflectUtilsTestAnnotatedA {
   @OBPRequired(Array("fromA")) def label: String = "a"
@@ -75,50 +67,33 @@ class ReflectUtilsTest extends AnyFlatSpec with Matchers {
   case class Aperson(id: String, age: Int)
   case class Agroup(manager: Aperson, id: Int, members: List[Aperson])
 
-  "when modify Apersion#id to append suffix" should "all the not null id be end with suffix" taggedAs(ReflectUtilsTag) in {
-    val members = List(Aperson(null, 10), Aperson("p1-id", 20), Aperson("p2-id", 3))
-    val group = Agroup(Aperson("m-id", 11), 3, members)
-    val someGroup = Some(group)
+  "getField" should "read a val, a lazy val and a method without parameters" taggedAs(ReflectUtilsTag) in {
+    val obj = new FieldsAndHelpers
+    ReflectUtils.getField(obj, "realField") shouldBe "field-value"
+    ReflectUtils.getField(obj, "lazyField") shouldBe "lazy-value"
+    ReflectUtils.getField(obj, "helperMethod") shouldBe "not-a-field"
+  }
 
-    val idSuffix = "---END"
+  "getNestedField" should "follow a path of names" taggedAs(ReflectUtilsTag) in {
+    val group = Agroup(Aperson("m-id", 11), 3, Nil)
+    ReflectUtils.getNestedField(group, "manager", "id") shouldBe "m-id"
+  }
 
-    ReflectUtils.resetNestedFields(someGroup){
-      case (fieldName, fieldType, fieldValue: String, ownerType) if(fieldName == "id" && ownerType =:= RuntimeTypes.of(classOf[Aperson])) =>
-        fieldValue + idSuffix
-    }
+  "setField" should "set a val and give the value it held" taggedAs(ReflectUtilsTag) in {
+    val person = Aperson("before", 1)
+    ReflectUtils.setField(person, "id", "after") shouldBe "before"
+    person.id shouldBe "after"
+  }
 
-    group.manager.id should endWith (idSuffix)
-    group.id shouldBe(3)
-    group.members.head.id shouldBe null
-
-    val endWithSuffix: Matcher[Aperson] = endWith(idSuffix).compose(_.id)
-    every(members.tail) should endWithSuffix
+  "getObject" should "find an object by its full name" taggedAs(ReflectUtilsTag) in {
+    ReflectUtils.getObject("com.openbankproject.commons.util.ReflectUtilsTestLetter") should be theSameInstanceAs ReflectUtilsTestLetter
   }
 
   /**
    * BankCommons has a 10-field primary constructor and a 7-field auxiliary constructor
-   * (bankId..bankRoutingAddress) whose parameter names are all real declared fields too, so both
-   * pass getPrimaryConstructor's "params are a subset of declared fields" filter. Regression for
-   * picking the wrong one when the JVM's `alternatives` happens to return the auxiliary
-   * constructor first.
+   * (bankId..bankRoutingAddress) whose parameter names are all real declared fields too.
+   * Regression for building it with the auxiliary one.
    */
-  "getPrimaryConstructor" should "resolve the 10-field primary constructor for BankCommons, not the 7-field auxiliary one" taggedAs(ReflectUtilsTag) in {
-    val ctor = ReflectUtils.getPrimaryConstructor(RuntimeTypes.of(classOf[BankCommons]))
-    ctor.paramLists.headOption.getOrElse(Nil).size shouldBe 10
-  }
-
-  /**
-   * The zero-arg-method recovery clause added for Scala 3-compiled val/lazy-val members can't
-   * tell a val-accessor from an ordinary def by shape alone - both are a zero-arg method declared
-   * directly on the class. Regression for misreporting a genuine helper method as a field.
-   */
-  "getFieldValues" should "include real vals/lazy vals but exclude an ordinary zero-arg def" taggedAs(ReflectUtilsTag) in {
-    val values = ReflectUtils.getFieldValues(new FieldsAndHelpers)()
-    values.get("realField") shouldBe Some("field-value")
-    values.get("lazyField") shouldBe Some("lazy-value")
-    values.get("helperMethod") shouldBe None
-  }
-
   "toOther" should "build a BankCommons using the 10-field primary constructor, not the 7-field auxiliary one" taggedAs(ReflectUtilsTag) in {
     val bank = BankCommons(
       bankId = BankId("bank-id"),
@@ -131,49 +106,22 @@ class ReflectUtilsTest extends AnyFlatSpec with Matchers {
       swiftBic = "SWIFTBIC",
       nationalIdentifier = "NATID"
     )
-    val converted = ReflectUtils.toOther[BankCommons](bank, RuntimeTypes.of(classOf[BankCommons]))
+    val converted = ReflectUtils.toOther[BankCommons](bank, classOf[BankCommons].getName)
     converted.swiftBic shouldBe "SWIFTBIC"
     converted.nationalIdentifier shouldBe "NATID"
   }
 
-  // scala-reflect builds a Scala 3 class from Java reflection, and the first lookup of a class
-  // nested in an object used to fail with "no symbol could be loaded from class ...".
-  "getType" should "load a case object nested in an object on the first call" taggedAs(ReflectUtilsTag) in {
-    ReflectUtils.typeName(ReflectUtils.getType(ReflectUtilsTestLetter.Alpha)) shouldBe "Alpha"
-    ReflectUtils.getFieldValues(ReflectUtilsTestLetter.Beta)() shouldBe Map.empty
-  }
-
   "isCaseClass" should "recognise a Scala 3 case class and case object, and nothing else" taggedAs(ReflectUtilsTag) in {
-    ReflectUtils.isCaseClass(RuntimeTypes.of(classOf[BankCommons])) shouldBe true // has its own companion
-    ReflectUtils.isCaseClass(RuntimeTypes.of(classOf[BankId])) shouldBe true
-    ReflectUtils.isCaseClass(ReflectUtils.getType(ReflectUtilsTestLetter.Alpha)) shouldBe true
-    ReflectUtils.isCaseClass(ReflectUtils.getType(ReflectUtilsTestLetter.NotACase)) shouldBe false
-    ReflectUtils.isCaseClass(RuntimeTypes.of(classOf[FieldsAndHelpers])) shouldBe false
+    ReflectUtils.isCaseClass(classOf[BankCommons]) shouldBe true // has its own companion
+    ReflectUtils.isCaseClass(classOf[BankId]) shouldBe true
+    ReflectUtils.isCaseClass(ReflectUtilsTestLetter.Alpha.getClass) shouldBe true
+    ReflectUtils.isCaseClass(ReflectUtilsTestLetter.NotACase.getClass) shouldBe false
+    ReflectUtils.isCaseClass(classOf[FieldsAndHelpers]) shouldBe false
   }
 
-  // The class file stores `data.bankId` as `data$u002EbankId`.
-  "getFieldValues" should "read a val whose name has a character Scala encodes" taggedAs(ReflectUtilsTag) in {
-    ReflectUtils.getFieldValues(FieldNameApiVersions)().keySet shouldBe Set("data.bankId")
-  }
-
-  "getPrimaryConstructorParams" should "be empty for an object, which scala-reflect gives no constructor" taggedAs(ReflectUtilsTag) in {
-    ReflectUtils.getPrimaryConstructorParams(ReflectUtils.getType(FieldNameApiVersions)) shouldBe Nil
+  "getConstructorArgs" should "give the fields of a case class, and nothing for an object" taggedAs(ReflectUtilsTag) in {
+    ReflectUtils.getConstructorArgs(Aperson("p", 2)) shouldBe Map("id" -> "p", "age" -> 2)
     ReflectUtils.getConstructorArgs(FieldNameApiVersions) shouldBe Map.empty
-  }
-
-  // The class file erases Option[Boolean] to Option[Object]; the real argument is in the TASTy.
-  "constructorParamType" should "recover a value type used as a type argument" taggedAs(ReflectUtilsTag) in {
-    val tp = RuntimeTypes.of(classOf[ProductAttributeCommons])
-    val isActive = ReflectUtils.getPrimaryConstructorParams(tp).find(_.name.toString == "isActive").get
-    val recovered = ReflectUtils.constructorParamType(tp, isActive)
-    recovered.typeArgs.map(_.typeSymbol.fullName) shouldBe List("scala.Boolean")
-    recovered.typeConstructor.typeSymbol.fullName shouldBe "scala.Option"
-  }
-
-  "constructorParamType" should "read the class file once per parameter" taggedAs(ReflectUtilsTag) in {
-    val tp = RuntimeTypes.of(classOf[ProductAttributeCommons])
-    val isActive = ReflectUtils.getPrimaryConstructorParams(tp).find(_.name.toString == "isActive").get
-    ReflectUtils.constructorParamType(tp, isActive) should be theSameInstanceAs ReflectUtils.constructorParamType(tp, isActive)
   }
 
   "getMemberAnnotations" should "take an inherited annotation from the parent that comes first in the linearization" taggedAs(ReflectUtilsTag) in {
@@ -185,10 +133,15 @@ class ReflectUtilsTest extends AnyFlatSpec with Matchers {
     ReflectUtils.getMemberAnnotations(classOf[ReflectUtilsTestLazyAnnotated], classOf[optional]).map(_._1) should contain ("note")
   }
 
-  "getConstructorArgTypes" should "give the declared type argument, not the erased one" taggedAs(ReflectUtilsTag) in {
-    import com.openbankproject.commons.model.ProductCode
-    import com.openbankproject.commons.model.enums.ProductAttributeType
-    val attribute = ProductAttributeCommons(BankId("b"), ProductCode("p"), "id", "n", ProductAttributeType.STRING, "v", Some(true))
-    ReflectUtils.getConstructorArgTypes(attribute)("isActive").typeArgs.map(_.typeSymbol.fullName) shouldBe List("scala.Boolean")
+  "JavaReflectUtils.fieldValues" should "include real vals/lazy vals but exclude an ordinary zero-arg def" taggedAs(ReflectUtilsTag) in {
+    val values = JavaReflectUtils.fieldValues(new FieldsAndHelpers)
+    values.get("realField") shouldBe Some("field-value")
+    values.get("lazyField") shouldBe Some("lazy-value")
+    values.get("helperMethod") shouldBe None
+  }
+
+  // The class file stores `data.bankId` as `data$u002EbankId`.
+  it should "read a val whose name has a character Scala encodes" taggedAs(ReflectUtilsTag) in {
+    JavaReflectUtils.fieldValues(FieldNameApiVersions).keySet shouldBe Set("data.bankId")
   }
 }
