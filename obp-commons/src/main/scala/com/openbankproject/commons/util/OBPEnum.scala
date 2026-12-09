@@ -77,7 +77,11 @@ object OBPEnumeration {
 
   def getValuesByInstance[T <: EnumValue](instance: T): List[T] = {
     val clazz = instance.getClass
-    val enumType = clazz.getInterfaces.headOption.getOrElse(clazz.getSuperclass)
+    // the value type: the trait or class of the value that extends EnumValue. Scala 3 may list other
+    // interfaces of an object, such as java.io.Serializable, before it.
+    val enumType = (clazz.getInterfaces.toList ++ Option(clazz.getSuperclass))
+      .find(it => it != classOf[EnumValue] && classOf[EnumValue].isAssignableFrom(it))
+      .getOrElse(clazz.getSuperclass)
     getValuesByClass(enumType.asInstanceOf[Class[T]])
   }
 
