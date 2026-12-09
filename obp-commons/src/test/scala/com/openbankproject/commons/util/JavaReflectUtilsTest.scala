@@ -88,6 +88,15 @@ case class JavaReflectUtilsTestBaseCommons(value: String, size: Long) extends Ja
 
 case class JavaReflectUtilsTestAttributesCommons(value: String, productAttributes: List[String])
 
+trait JavaReflectUtilsTestLazyBase {
+  lazy val fromTrait: String = "trait"
+  val hiddenTraitVal: String = "hidden"
+}
+
+case class JavaReflectUtilsTestSchema(`$schema`: String, title: String) extends JavaReflectUtilsTestLazyBase {
+  lazy val size: Int = title.length
+}
+
 class JavaReflectUtilsTest extends FlatSpec with Matchers {
 
   private val testObject = JavaReflectUtilsTestObject
@@ -169,5 +178,10 @@ class JavaReflectUtilsTest extends FlatSpec with Matchers {
   it should "return an instance of the expected class as it is" in {
     val commons = JavaReflectUtilsTestBaseCommons("x", 2L)
     JavaReflectUtils.toOther(commons, classOf[JavaReflectUtilsTestBaseCommons]) should be theSameInstanceAs commons
+  }
+
+  "fieldValues" should "give the vals of the class and every lazy val, evaluated" in {
+    JavaReflectUtils.fieldValues(JavaReflectUtilsTestSchema("http://schema", "abc")) shouldBe
+      Map("$schema" -> "http://schema", "title" -> "abc", "size" -> 3, "fromTrait" -> "trait")
   }
 }

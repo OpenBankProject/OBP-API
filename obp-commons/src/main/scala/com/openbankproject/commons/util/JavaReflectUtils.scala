@@ -69,9 +69,12 @@ object JavaReflectUtils {
     val fields = clazz.getDeclaredFields.toList
     val isObject = fields.exists(it => it.getName == "MODULE$" && Modifier.isStatic(it.getModifiers))
     fields.filterNot { field =>
-      (Modifier.isStatic(field.getModifiers) && !isObject) || field.isSynthetic || sourceName(field.getName).contains('$')
+      (Modifier.isStatic(field.getModifiers) && !isObject) || field.isSynthetic || isGeneratedName(sourceName(field.getName))
     }
   }
+
+  // The names scalac makes up, such as bitmap$0, MODULE$ and $outer. A val written as `$schema` keeps its name.
+  private def isGeneratedName(name: String): Boolean = name == "$outer" || name.indexOf('$', 1) >= 0
 
   /**
    * The name as written in the source. scalac encodes characters that are not
@@ -140,6 +143,24 @@ object JavaReflectUtils {
         sourceName(field.getName) -> field.get(obj)
       }
       .toMap
+  }
+
+  /**
+   * The vals and vars declared in the class of `obj`, as declaredValValues gives them, and the
+   * lazy vals of the class, its superclasses and its traits, evaluated. The vals and vars of a
+   * superclass or a trait are private to it, so they are left out.
+   */
+  def fieldValues(obj: AnyRef): Map[String, Any] = {
+    val lazyVals = classChain(obj.getClass).flatMap { clazz =>
+      clazz.getDeclaredMethods.toList.map(_.getName).collect {
+        case name if name.endsWith("$lzycompute") => clazz -> name.stripSuffix("$lzycompute")
+      }
+    }.map { case (clazz, name) =>
+      val accessor = clazz.getDeclaredMethod(name)
+      accessor.setAccessible(true)
+      sourceName(name) -> accessor.invoke(obj)
+    }
+    declaredValValues(obj) ++ lazyVals
   }
 
   /**
