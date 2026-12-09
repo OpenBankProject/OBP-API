@@ -1,6 +1,6 @@
 package code.util
 
-import java.util.regex.Matcher
+import java.util.regex.{Matcher, Pattern}
 
 /**
  * Spells a frozen field type without its aliases, so that a structure frozen from a Scala 2 class
@@ -20,13 +20,18 @@ object FrozenTypeNames {
     "scala.collection.immutable.Set" -> "Set",
     "scala.collection.immutable.List" -> "List",
     "scala.collection.immutable.Seq" -> "Seq"
-  )
+  ).map { case (full, alias) => ("\\b" + Pattern.quote(full) + "\\b(?!\\.)").r -> alias }
 
-  // A type named after an enumeration object's member is the alias of that enumeration's values.
-  private val enumerationValueAlias = """(com\.openbankproject\.commons\.model\.enums\.\w+)\.\w+""".r
+  // The value aliases the enumerations in model.enums declare: OBPEnumeration's Value, and the
+  // `type X = Value` of each scala.Enumeration there.
+  private val enumerationValueAliases = List("Value", "SCA", "SCAStatus", "ROLE", "TransactionRequestStatus",
+    "AccountAccessRequestStatus", "DynamicChangeRequestStatus", "DynamicChangeRequestOperation",
+    "DynamicChangeRequestTargetType", "AccountRoutingScheme")
+  private val enumerationValueAlias =
+    ("""(com\.openbankproject\.commons\.model\.enums\.\w+)\.(""" + enumerationValueAliases.mkString("|") + """)\b""").r
 
   def normalize(typeName: String): String = {
-    val withoutScalaAliases = scalaAliases.foldLeft(typeName) { case (name, (full, alias)) => name.replace(full, alias) }
+    val withoutScalaAliases = scalaAliases.foldLeft(typeName) { case (name, (full, alias)) => full.replaceAllIn(name, alias) }
     enumerationValueAlias.replaceAllIn(withoutScalaAliases, m => Matcher.quoteReplacement(m.group(1)))
   }
 
