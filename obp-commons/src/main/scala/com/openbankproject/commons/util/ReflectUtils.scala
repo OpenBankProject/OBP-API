@@ -850,9 +850,27 @@ object ReflectUtils {
   def constructorParamType(owner: ru.Type, param: ru.Symbol): ru.Type = {
     val tp = param.info
     if (!tp.typeArgs.exists(_.typeSymbol == ru.definitions.ObjectClass)) tp
-    else try {
-      val ownerClass = runtimeClass(owner)
-      val name = param.name.decodedName.toString.trim
+    else {
+      val ownerClass = try runtimeClass(owner) catch { case scala.util.control.NonFatal(_) => null }
+      if (ownerClass == null) tp
+      else {
+        // Each read runs a compiler, so its answer, the unchanged type included, is kept per parameter.
+        val key = (ownerClass, param.name.decodedName.toString.trim)
+        val known = recoveredParamTypes.get(key)
+        if (known != null) known
+        else {
+          val recovered = readErasedTypeArgs(ownerClass, key._2, tp)
+          recoveredParamTypes.putIfAbsent(key, recovered)
+          recovered
+        }
+      }
+    }
+  }
+
+  private val recoveredParamTypes = new java.util.concurrent.ConcurrentHashMap[(Class[_], String), ru.Type]()
+
+  private def readErasedTypeArgs(ownerClass: Class[_], name: String, tp: ru.Type): ru.Type =
+    try {
       val args = tp.typeArgs.zipWithIndex.map {
         case (arg, index) if arg.typeSymbol == ru.definitions.ObjectClass =>
           val argClass = org.json4s.reflect.ScalaSigReader.readField(name, ownerClass, index)
@@ -864,7 +882,6 @@ object ReflectUtils {
       // LinkageError too: json4s throws NoClassDefFoundError when scala3-staging is missing.
       case scala.util.control.NonFatal(_) | (_: LinkageError) => tp
     }
-  }
 
   /**
    * The declared type of the constructor parameter called `name`, or None when the primary

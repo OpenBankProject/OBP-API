@@ -156,4 +156,10 @@ class ReflectUtilsTest extends AnyFlatSpec with Matchers {
     recovered.typeArgs.map(_.typeSymbol.fullName) shouldBe List("scala.Boolean")
     recovered.typeConstructor.typeSymbol.fullName shouldBe "scala.Option"
   }
+
+  "constructorParamType" should "read the class file once per parameter" taggedAs(ReflectUtilsTag) in {
+    val tp = RuntimeTypes.of(classOf[ProductAttributeCommons])
+    val isActive = ReflectUtils.getPrimaryConstructorParams(tp).find(_.name.toString == "isActive").get
+    ReflectUtils.constructorParamType(tp, isActive) should be theSameInstanceAs ReflectUtils.constructorParamType(tp, isActive)
+  }
 }
