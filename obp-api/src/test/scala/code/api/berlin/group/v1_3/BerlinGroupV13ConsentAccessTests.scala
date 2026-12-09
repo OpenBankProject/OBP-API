@@ -393,19 +393,34 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
 
   private def psuIdHeader(userName: String) = List(("PSU-ID", userName))
 
+  /** A real authorisation of the consent: the SCA status read answers 404 for an id the consent does not have. */
+  private def authorisationOf(consentId: String): String = {
+    val authorisationId = java.util.UUID.randomUUID().toString
+    code.transactionChallenge.MappedChallengeProvider.saveChallenge(
+      authorisationId, "", "", "123", resourceUser1.userId, None,
+      Some(com.openbankproject.commons.model.enums.StrongCustomerAuthenticationStatus.received),
+      Some(consentId), None, None,
+      com.openbankproject.commons.model.enums.ChallengeType.BERLIN_GROUP_CONSENT_CHALLENGE.toString
+    ).openOrThrowException("could not store the test challenge")
+    authorisationId
+  }
+
   // The five reads of a consent resource. They each used to compare
   //   consent.mConsumerId.get == cc.consumer.map(_.consumerId.get).getOrElse("None")
   // by hand, five separate times, rather than going through checkBerlinGroupConsentAccess like the
   // authorisation pair above. Five copies of one security decision is how the two fail-opens fixed
   // in the previous commit came to be fixed in the rule and not at these call sites: a hand-rolled
   // Consumer compare cannot notice that the PSU half exists at all.
-  private def consentReads(consentId: String, session: Option[(Consumer, Token)]) = List(
-    "read the consent" -> makeGetRequest((V1_3_BG / "consents" / consentId).GET <@ (session)),
-    "read its status" -> makeGetRequest((V1_3_BG / "consents" / consentId / "status").GET <@ (session)),
-    "list its authorisations" -> makeGetRequest((V1_3_BG / "consents" / consentId / "authorisations").GET <@ (session)),
-    "read an authorisation's SCA status" ->
-      makeGetRequest((V1_3_BG / "consents" / consentId / "authorisations" / "any-authorisation-id").GET <@ (session))
-  )
+  private def consentReads(consentId: String, session: Option[(Consumer, Token)]) = {
+    val authorisationId = authorisationOf(consentId)
+    List(
+      "read the consent" -> makeGetRequest((V1_3_BG / "consents" / consentId).GET <@ (session)),
+      "read its status" -> makeGetRequest((V1_3_BG / "consents" / consentId / "status").GET <@ (session)),
+      "list its authorisations" -> makeGetRequest((V1_3_BG / "consents" / consentId / "authorisations").GET <@ (session)),
+      "read an authorisation's SCA status" ->
+        makeGetRequest((V1_3_BG / "consents" / consentId / "authorisations" / authorisationId).GET <@ (session))
+    )
+  }
 
   feature("BG v1.3 - the consent reads apply the same ownership rule as the authorisation pair") {
 
@@ -545,7 +560,7 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
 
       val answered = answerAuthorisation(consentId, authorisationId, user1, "123")
       answered.code should equal(200)
-      answered.body.extract[ScaStatusResponse].scaStatus should be ("valid")
+      answered.body.extract[ScaStatusResponse].scaStatus should be ("finalised")
 
       val consent = Consents.consentProvider.vend.getConsentByConsentId(consentId)
         .openOrThrowException("test consent lookup failed")
@@ -668,7 +683,7 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
       Then("The TPP relays the PSU's OTP and the consent binds to the PSU")
       val answered = answerAuthorisation(consentId, authorisationId, clientCredentialsSession, "123")
       answered.code should equal(200)
-      answered.body.extract[ScaStatusResponse].scaStatus should be ("valid")
+      answered.body.extract[ScaStatusResponse].scaStatus should be ("finalised")
 
       val consent = Consents.consentProvider.vend.getConsentByConsentId(consentId)
         .openOrThrowException("test consent lookup failed")

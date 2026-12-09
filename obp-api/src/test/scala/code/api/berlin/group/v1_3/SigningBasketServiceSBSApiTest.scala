@@ -131,6 +131,11 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
 
   /** The stored status of a payment that awaits SCA, and of one that was booked on creation. */
   private val awaitingSca = "RCVD"
+  // Names of the basket operations, used when every one of them is tried in turn.
+  private val GetStatus = "GET status"
+  private val GetAuthorisations = "GET authorisations"
+  private val GetAuthorisation = "GET authorisation"
+  private val PutAuthorisation = "PUT authorisation"
   private val bookedOnCreation = "ACCP"
 
   private def idList(ids: List[String]): String = ids.map(id => s""""$id"""").mkString("[", ",", "]")
@@ -141,7 +146,10 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
   private def createBasket(paymentIds: List[String], as: Option[(Consumer, Token)] = user1): String = {
     val response = postBasket(s"""{"paymentIds":${idList(paymentIds)}}""", as)
     withClue(s"creating a basket of $paymentIds: ${response.body}: ") { response.code should equal(201) }
-    response.body.extract[SigningBasketResponseJson].basketId
+    val basketId = response.body.extract[SigningBasketResponseJson].basketId
+    // The 201 names the created basket in its Location header.
+    response.headers.map(_.get("Location")) should equal(Some(s"/berlin-group/v1.3/signing-baskets/$basketId"))
+    basketId
   }
 
   private def startAuthorisation(basketId: String, as: Option[(Consumer, Token)] = user1, body: String = "{}"): APIResponse =
@@ -205,6 +213,22 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
       None
     ).openOrThrowException("test token creation failed")
     Some(consumer2, Token(token.key.get, token.secret.get))
+  }
+
+  // resourceUser2's token, issued under the same consumer as user1: same TPP, a different PSU.
+  private lazy val otherPsuUnderSameConsumer = {
+    val token = Tokens.tokens.vend.createToken(
+      TokenType.Access,
+      Some(testConsumer.id.get),
+      Some(resourceUser2.id.get),
+      Some(randomString(40).toLowerCase),
+      Some(randomString(40).toLowerCase),
+      Some(tokenDuration),
+      Some(TimeSpan(tokenDuration + System.currentTimeMillis())),
+      Some(new java.util.Date(System.currentTimeMillis())),
+      None
+    ).openOrThrowException("test token creation failed")
+    Some(consumer, Token(token.key.get, token.secret.get))
   }
 
   feature(s"test the BG v1.3 - ${createSigningBasket.name}") {
@@ -438,7 +462,7 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
 
     scenario("C2: _links.scaStatus of a started authorisation is a {href} object (L4801, L10752)", BerlinGroupV1_3, SBS, startSigningBasketAuthorisation) {
       // a challenge the user can be sent: with the default SMS and no linked customer there is no one to send it to
-      setPropsValues("suggested_default_sca_method" -> "DUMMY")
+      enableBasketAuthorisation()
       val basketId = createBasket(List(initiatePayment()))
       val response = startAuthorisation(basketId)
       response.code should equal(201)
@@ -481,6 +505,7 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
     }
 
     scenario("C7: POST authorisations refuses the body variants it does not support instead of discarding them (L3653)", BerlinGroupV1_3, SBS, startSigningBasketAuthorisation) {
+      enableBasketAuthorisation()
       val basketId = createBasket(List(initiatePayment()))
       expectRefusal(startAuthorisation(basketId, body = """{"psuData":{"password":"secret"}}"""), 400, "SERVICE_INVALID", "updatePsuAuthentication")
       expectRefusal(startAuthorisation(basketId, body = """{"authenticationMethodId":"sms"}"""), 400, "SERVICE_INVALID", "selectPsuAuthenticationMethod")
@@ -488,7 +513,7 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
     }
 
     scenario("C7: POST authorisations accepts the two variants it supports (L3653)", BerlinGroupV1_3, SBS, startSigningBasketAuthorisation) {
-      setPropsValues("suggested_default_sca_method" -> "DUMMY")
+      enableBasketAuthorisation()
       val basketId = createBasket(List(initiatePayment()))
       startAuthorisation(basketId, body = "{}").code should equal(201)
       startAuthorisation(basketId, body = """{"scaAuthenticationData":"123"}""").code should equal(201)
@@ -560,12 +585,12 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
       val challengesBefore = Challenges.ChallengeProvider.vend.getChallengesByBasketId(unknown).map(_.size).openOrThrowException("x")
       List(
         "GET basket" -> makeGetRequest(basketUrl(unknown).GET <@ (user1)),
-        "GET status" -> makeGetRequest((basketUrl(unknown) / "status").GET <@ (user1)),
+        GetStatus -> makeGetRequest((basketUrl(unknown) / "status").GET <@ (user1)),
         "DELETE basket" -> makeDeleteRequest(basketUrl(unknown).DELETE <@ (user1)),
-        "GET authorisations" -> makeGetRequest(authorisationsUrl(unknown).GET <@ (user1)),
+        GetAuthorisations -> makeGetRequest(authorisationsUrl(unknown).GET <@ (user1)),
         "POST authorisation" -> startAuthorisation(unknown),
-        "GET authorisation" -> makeGetRequest(authorisationUrl(unknown, unknownAuthorisation).GET <@ (user1)),
-        "PUT authorisation" -> answerAuthorisation(unknown, unknownAuthorisation)
+        GetAuthorisation -> makeGetRequest(authorisationUrl(unknown, unknownAuthorisation).GET <@ (user1)),
+        PutAuthorisation -> answerAuthorisation(unknown, unknownAuthorisation)
       ).foreach { case (what, response) => expectRefusal(response, 403, "RESOURCE_UNKNOWN", what) }
       withClue("starting an authorisation on a basket that does not exist minted no challenge: ") {
         Challenges.ChallengeProvider.vend.getChallengesByBasketId(unknown).map(_.size).openOrThrowException("x") should equal(challengesBefore)
@@ -596,12 +621,12 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
 
       List(
         "GET basket" -> makeGetRequest(basketUrl(started.basketId).GET <@ (user2)),
-        "GET status" -> makeGetRequest((basketUrl(started.basketId) / "status").GET <@ (user2)),
+        GetStatus -> makeGetRequest((basketUrl(started.basketId) / "status").GET <@ (user2)),
         "DELETE basket" -> makeDeleteRequest(basketUrl(started.basketId).DELETE <@ (user2)),
-        "GET authorisations" -> makeGetRequest(authorisationsUrl(started.basketId).GET <@ (user2)),
+        GetAuthorisations -> makeGetRequest(authorisationsUrl(started.basketId).GET <@ (user2)),
         "POST authorisation" -> startAuthorisation(started.basketId, as = user2),
-        "GET authorisation" -> makeGetRequest(authorisationUrl(started.basketId, started.authorisationId).GET <@ (user2)),
-        "PUT authorisation" -> answerAuthorisation(started.basketId, started.authorisationId, as = user2)
+        GetAuthorisation -> makeGetRequest(authorisationUrl(started.basketId, started.authorisationId).GET <@ (user2)),
+        PutAuthorisation -> answerAuthorisation(started.basketId, started.authorisationId, as = user2)
       ).foreach { case (what, response) => expectRefusal(response, 403, "RESOURCE_UNKNOWN", s"user2 tried to $what") }
 
       withClue("the basket, its payments and its challenges are as they were: ") {
@@ -634,6 +659,50 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
       withClue("the legacy basket is kept as it was, for audit: ") {
         storedBasketStatus(legacy.basketId) should equal(Some("RCVD"))
         storedChallengeCount(legacy.basketId) should equal(0)
+      }
+    }
+  }
+
+  feature("BG v1.3 signing baskets - a basket belongs to the PSU who created it") {
+    scenario("a second PSU of the same TPP is refused on every operation, and nothing about the basket changes", BerlinGroupV1_3, SBS, getSigningBasket, getSigningBasketStatus, deleteSigningBasket, getSigningBasketAuthorisation, startSigningBasketAuthorisation, getSigningBasketScaStatus, updateSigningBasketPsuData) {
+      val started = startedBasket()
+      val challengesBefore = storedChallengeCount(started.basketId)
+      val other = otherPsuUnderSameConsumer
+
+      List(
+        "GET basket" -> makeGetRequest(basketUrl(started.basketId).GET <@ (other)),
+        GetStatus -> makeGetRequest((basketUrl(started.basketId) / "status").GET <@ (other)),
+        "DELETE basket" -> makeDeleteRequest(basketUrl(started.basketId).DELETE <@ (other)),
+        GetAuthorisations -> makeGetRequest(authorisationsUrl(started.basketId).GET <@ (other)),
+        "POST authorisation" -> startAuthorisation(started.basketId, as = other),
+        GetAuthorisation -> makeGetRequest(authorisationUrl(started.basketId, started.authorisationId).GET <@ (other)),
+        PutAuthorisation -> answerAuthorisation(started.basketId, started.authorisationId, as = other)
+      ).foreach { case (what, response) => expectRefusal(response, 403, "RESOURCE_UNKNOWN", s"another PSU of the same TPP tried to $what") }
+
+      withClue("the basket, its payments and its challenges are as they were: ") {
+        storedBasketStatus(started.basketId) should equal(Some("RCVD"))
+        started.paymentIds.foreach(storedPaymentStatus(_) should equal(awaitingSca))
+        storedChallengeCount(started.basketId) should equal(challengesBefore)
+      }
+      And("the PSU who created it still can")
+      makeGetRequest((basketUrl(started.basketId) / "status").GET <@ (user1)).code should equal(200)
+    }
+
+    scenario("answering a basket books only payments the caller may still authorise", BerlinGroupV1_3, SBS, updateSigningBasketPsuData) {
+      enableBasketAuthorisation()
+      // A basket whose member was never admitted by this caller: a payment another TPP initiated, put into a
+      // basket of user1's TPP directly, as a basket stored before members were checked could be.
+      val foreignPayment = initiatePayment(as = user2, initiator = resourceUser2)
+      val basketId = SigningBasketX.signingBasketProvider.vend
+        .createSigningBasket(Some(List(foreignPayment)), None, testConsumer.consumerId.get)
+        .openOrThrowException("basket").basketId
+      val started = startAuthorisation(basketId)
+      started.code should equal(201)
+      val answer = answerAuthorisation(basketId, (started.body \ "authorisationId").extract[String])
+      withClue(s"user1 answered a basket holding another TPP's payment: ${answer.body}: ") {
+        answer.code should equal(400)
+        storedPaymentStatus(foreignPayment) should equal(awaitingSca)
+        storedBasketStatus(basketId) should equal(Some("RCVD"))
       }
     }
   }
@@ -710,18 +779,18 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
       }
     }
 
-    scenario("D9: a basket cannot be authorised unless the instance enables it, and nothing changes while it is not", BerlinGroupV1_3, SBS, updateSigningBasketPsuData) {
+    scenario("D9: a basket cannot be authorised, or have an authorisation started, unless the instance enables it", BerlinGroupV1_3, SBS, updateSigningBasketPsuData) {
       setPropsValues("suggested_default_sca_method" -> "DUMMY") // signing_basket_authorisation_enabled is left at its default
       val payment = initiatePayment()
       val basketId = createBasket(List(payment))
-      val authorisationId = (startAuthorisation(basketId).body \ "authorisationId").extract[String]
-      expectRefusal(answerAuthorisation(basketId, authorisationId), 403, "SERVICE_BLOCKED", "an instance that has not enabled it")
+      expectRefusal(startAuthorisation(basketId), 403, "SERVICE_BLOCKED", "starting one on an instance that has not enabled it")
+      withClue("no challenge was raised, so no passcode was sent for an authorisation that cannot be answered: ") {
+        storedChallengeCount(basketId) should equal(0)
+      }
       storedBasketStatus(basketId) should equal(Some("RCVD"))
       storedPaymentStatus(payment) should equal(awaitingSca)
-      withClue("the answer was not consumed: ") {
-        Challenges.ChallengeProvider.vend.getChallenge(authorisationId).map(_.successful) should equal(net.liftweb.common.Full(false))
-      }
       setPropsValues("signing_basket_authorisation_enabled" -> "true")
+      val authorisationId = (startAuthorisation(basketId).body \ "authorisationId").extract[String]
       answerAuthorisation(basketId, authorisationId).code should equal(200)
     }
   }

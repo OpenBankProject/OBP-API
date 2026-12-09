@@ -1066,6 +1066,7 @@ object RequestHeader {
   // V1.3.12, sections 7.1 p.195 and 7.2.1 p.206), which is why it stays out of BerlinGroupCheck's
   // mandatory header list.
   final lazy val `PSU-ID` = "PSU-ID" // Berlin Group
+  final lazy val `PSU-Corporate-ID` = "PSU-Corporate-ID" // Berlin Group
   final lazy val `PSU-Geo-Location` = "PSU-Geo-Location" // Berlin Group
   final lazy val `PSU-Device-Name` = "PSU-Device-Name" // Berlin Group
   final lazy val `PSU-Device-ID` = "PSU-Device-ID" // Berlin Group
