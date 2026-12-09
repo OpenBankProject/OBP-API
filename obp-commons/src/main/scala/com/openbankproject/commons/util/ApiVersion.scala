@@ -185,5 +185,5 @@ object ApiVersion {
    * @param apiPathZero
    */
   def setUrlPrefix(apiPathZero: String): Unit =
-    standardVersions.foreach(ReflectUtils.setField(_, "urlPrefix", apiPathZero))
+    standardVersions.foreach(JavaReflectUtils.setField(_, "urlPrefix", apiPathZero))
 }
