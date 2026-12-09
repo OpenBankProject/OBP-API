@@ -14,19 +14,7 @@
   <packaging>jar</packaging>
   <name>Open Bank Project API</name>
 
-  <!-- obp-api compiles under Scala 3; obp-commons stays permanently on 2.13 (see its own pom).
-       Overriding scala.version/scala.compiler here means every ${scala.version}/${scala.compiler}
-       reference inherited from the root pom's dependencyManagement and plugin config resolves to
-       the _3 line for this module specifically - Maven properties resolve per-module, so
-       obp-commons (which does not override them) keeps resolving the same references to 2.13.
-       scala2.version/scala2.compiler name the 2.13 line explicitly, for the handful of
-       dependencies that have no Scala 3 build and must stay on 2.13 regardless of which compiler
-       compiles this module's own sources. -->
   <properties>
-    <scala.version>3</scala.version>
-    <scala.compiler>3.3.8</scala.compiler>
-    <scala2.version>2.13</scala2.version>
-    <scala2.compiler>2.13.18</scala2.compiler>
     <!-- Referenced (not hardcoded) in the scalatest-maven-plugin config below, so a
          command-line -Dtest.tagsToExclude= override actually takes effect: Maven only lets
          -D override a POM-declared value when the config element is a ${property}
@@ -38,29 +26,9 @@
   </properties>
 
   <dependencies>
-    <!-- obp-commons is permanently Scala 2.13 (it is consumed elsewhere too) and pulls in
-         json4s-native_2.13. obp-api's own json4s-native_3 is declared below. Both publish the
-         same org.json4s.reflect.ScalaSigReader class name with a DIFFERENT implementation - the
-         _2.13 jar has the Scala-2 ScalaSig-based reader, the _3 jar has the Scala-3 quotes-based
-         one that can actually read a Scala-3-compiled case class. With both jars on the runtime
-         classpath, whichever one the classloader resolves first wins for every caller including
-         obp-commons's own json4s code, and it consistently picked the _2.13 one - Scala-3
-         extraction failed even for classes obp-commons never touches. Excluding the _2.13
-         variant forces the whole reactor onto _3, betting that obp-commons's already-compiled
-         2.13 bytecode is binary-compatible with the _3 jar's json4s API surface (org.json4s's
-         public types - Formats, Extraction, JValue, etc. - are ordinary JVM signatures, not
-         Scala-version-specific ABI); this is exactly the "verify binary compatibility" step the
-         json4s-scala3-matrix memory flagged as the fallback if json4s's own upgrade wasn't
-         enough on its own, and it wasn't. -->
     <dependency>
       <groupId>com.tesobe</groupId>
       <artifactId>obp-commons</artifactId>
-      <exclusions>
-        <exclusion>
-          <groupId>io.github.json4s</groupId>
-          <artifactId>json4s-native_2.13</artifactId>
-        </exclusion>
-      </exclusions>
     </dependency>
 
     <!-- logback 1.5.x is the supported branch and requires Java 11+ (which we target).
@@ -75,10 +43,7 @@
          the last of them (docs/scala3-lift-mapper-blocker.md records why that package cannot be
          ported to Scala 3 - a moot point now, since nothing here uses it). What is still pinned
          to _2.13 is the ARTIFACT: lift-persistence bundles common+db+mapper+proto+util as one jar,
-         and no Scala 3 build of it exists because mapper cannot compile under Scala 3. Both the
-         artifactId suffix and the version are pinned explicitly here since the root pom's
-         dependencyManagement entry for this coordinate is keyed to ${scala.version} (= 3 here)
-         and would otherwise not match this _2.13 artifactId at all. -->
+         and no Scala 3 build of it exists because mapper cannot compile under Scala 3. -->
     <dependency>
       <groupId>com.github.OpenBankProject.lift-persistence</groupId>
       <artifactId>lift-persistence_${scala2.version}</artifactId>

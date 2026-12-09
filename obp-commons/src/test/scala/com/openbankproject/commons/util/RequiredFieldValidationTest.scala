@@ -43,7 +43,7 @@ class RequiredFieldValidationTest extends AnyFlatSpec with Matchers {
   object tag extends Tag("RequiredFieldValidation")
 
   "when annotated at constructor param and overriding val" should "all the annotations be extract by call RequiredFieldValidation.getAnnotations" taggedAs tag in {
-    val symbols = RequiredFieldValidation.getAnnotations(typeOf[Bar]).toMapByKey(_.fieldPath)
+    val symbols = RequiredFieldValidation.getAnnotations(RuntimeTypes.of(classOf[Bar])).toMapByKey(_.fieldPath)
 
     symbols should have size 3
 
@@ -57,7 +57,7 @@ class RequiredFieldValidationTest extends AnyFlatSpec with Matchers {
   }
 
   "method RequiredFieldValidation.getAllNestedRequiredInfo" should "extract all nested required info" taggedAs tag in {
-    val requiredArgses = RequiredFieldValidation.getAllNestedRequiredInfo(typeOf[Outer])
+    val requiredArgses = RequiredFieldValidation.getAllNestedRequiredInfo(RuntimeTypes.of(classOf[Outer]))
     val stringToArgs: Map[String, RequiredArgs] = requiredArgses.toMapByKey(_.fieldPath)
 
     val expectedRequireFooAnnoInfo = RequiredArgs("", Array( v1_4_0))
@@ -100,7 +100,7 @@ class RequiredFieldValidationTest extends AnyFlatSpec with Matchers {
   // this test be grouped, every group is more complex than former.
   "method RequiredFieldValidation.getRequiredInfo" should "extract instance of T or invalid path names" taggedAs tag in {
     implicit val formats = org.json4s.DefaultFormats
-    val tp = typeOf[LevelFirst]
+    val tp = RuntimeTypes.of(classOf[LevelFirst])
     val requiredInfo = getRequiredInfo(tp)
 
     {
@@ -285,20 +285,20 @@ class RequiredFieldValidationTest extends AnyFlatSpec with Matchers {
 
 
 trait Foo {
-  @OBPRequired(value = Array(ApiVersion.allVersion))
+  @OBPRequired(value = Array("allVersion"))
   def name:String
-  @OBPRequired(value = Array(v2_0_0, v1_2_1, v1_4_0))
+  @OBPRequired(value = Array("OBPv2.0.0", "OBPv1.2.1", "OBPv1.4.0"))
   val age: Int
-  @OBPRequired(value = Array(ApiVersion.allVersion), exclude = Array(v2_0_0))
+  @OBPRequired(value = Array("allVersion"), exclude = Array("OBPv2.0.0"))
   val email: String
 }
 
-case class Bar(@OBPRequired(Array(ApiVersion.allVersion), Array( v3_0_0)) name: String, age: Int, email: String) extends Foo {
+case class Bar(@OBPRequired(value = Array("allVersion"), exclude = Array("OBPv3.0.0")) name: String, age: Int, email: String) extends Foo {
   def this(@OBPRequired name: String, @OBPRequired email: String) = this(name, 0, email)
 }
 
 class Outer (foo: Foo) {
-  @OBPRequired(Array( v1_4_0))
+  @OBPRequired(Array("OBPv1.4.0"))
   val requireFoo: Foo = Bar("bar name", 12, "bar@tesobe.com")
   val list: List[Foo] = List(requireFoo)
   val array: Array[Foo] = Array(requireFoo)
@@ -312,9 +312,9 @@ class Middle(middleName: String, @OBPRequired middleRequired: Foo, middleNoRequi
 
 case class LevelFirst(@OBPRequired
                       name: String,
-                      @OBPRequired(Array(v3_1_0, v4_0_0))
+                      @OBPRequired(Array("OBPv3.1.0", "OBPv4.0.0"))
                       age: Integer,
-                      @OBPRequired(Array(ApiVersion.allVersion), Array(v2_0_0))
+                      @OBPRequired(value = Array("allVersion"), exclude = Array("OBPv2.0.0"))
                       email: String,
                       second: LevelSecond,
                       listSecond: List[LevelSecond],
@@ -323,9 +323,9 @@ case class LevelFirst(@OBPRequired
 
 case class LevelSecond(@OBPRequired
                        name: String,
-                       @OBPRequired(Array(v3_1_0, v4_0_0))
+                       @OBPRequired(Array("OBPv3.1.0", "OBPv4.0.0"))
                        age: Integer,
-                       @OBPRequired(Array(ApiVersion.allVersion), Array(v2_0_0))
+                       @OBPRequired(value = Array("allVersion"), exclude = Array("OBPv2.0.0"))
                        email: String,
                        third: LevelThird,
                        listThird: List[LevelThird],
@@ -333,9 +333,9 @@ case class LevelSecond(@OBPRequired
                       )
 case class LevelThird(@OBPRequired
                       name: String,
-                      @OBPRequired(Array(v3_1_0, v4_0_0))
+                      @OBPRequired(Array("OBPv3.1.0", "OBPv4.0.0"))
                       age: Integer,
-                      @OBPRequired(Array(ApiVersion.allVersion), Array(v2_0_0))
+                      @OBPRequired(value = Array("allVersion"), exclude = Array("OBPv2.0.0"))
                       email: String,
                       forth: LevelForth,
                       listForth: List[LevelForth],
@@ -343,7 +343,7 @@ case class LevelThird(@OBPRequired
                      )
 case class LevelForth(@OBPRequired
                       name: String,
-                      @OBPRequired(Array(v3_1_0, v4_0_0))
+                      @OBPRequired(Array("OBPv3.1.0", "OBPv4.0.0"))
                       age: Integer,
-                      @OBPRequired(Array(ApiVersion.allVersion), Array(v2_0_0))
+                      @OBPRequired(value = Array("allVersion"), exclude = Array("OBPv2.0.0"))
                       email: String)

@@ -40,7 +40,7 @@ object InOutCaseClassGenerator extends App {
     .map(it => {
       val returnType = it.returnType
       val tp = extractReturnModel(returnType)
-      val isCaseClass = tp.typeSymbol.asClass.isCaseClass
+      val isCaseClass = com.openbankproject.commons.util.ReflectUtils.isCaseClass(tp)
       var payload = returnType.toString
         .replaceAll("([\\w\\.]+\\.)", "")
         .replaceFirst("OBPReturnType\\[Box\\[(.*)\\]\\]$", "$1")

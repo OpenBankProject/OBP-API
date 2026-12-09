@@ -211,7 +211,7 @@ object JsonSchemaGenerator {
       
       val properties = params.map { param =>
         val paramName = param.name.toString
-        val paramType = param.typeSignature
+        val paramType = ReflectUtils.constructorParamType(tpe, param)
         
         // Recursively collect nested definitions
         if (isCaseClass(paramType) && !isPrimitiveOrKnown(paramType)) {
@@ -280,9 +280,7 @@ object JsonSchemaGenerator {
   /**
    * Check if type is a case class
    */
-  private def isCaseClass(tpe: Type): Boolean = {
-    tpe.typeSymbol.isClass && tpe.typeSymbol.asClass.isCaseClass
-  }
+  private def isCaseClass(tpe: Type): Boolean = ReflectUtils.isCaseClass(tpe)
   
   /**
    * Check if type is an enum

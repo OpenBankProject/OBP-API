@@ -219,11 +219,6 @@ object FiledRenameSerializer extends Serializer[JsonFieldReName] {
   // This field is just a tag to declare current JSON already set field name to camelize, to avoid check field repeatedly
   val resetCamelizeFieldNames = "resetCamelizeFieldNamesIsJustBeTag"
 
-  // optional is Scala-2.13-compiled (obp-commons); ru.typeOf[optional] needs the Scala 2
-  // compiler's TypeTag synthesis at the call site, which Scala 3 does not implement for a
-  // cross-module type. ReflectUtils.forType does the equivalent lookup from a class name string.
-  private val optionalType: ru.Type = ReflectUtils.forType("com.openbankproject.commons.util.optional")
-
   // ru.typeOf[Long]/[Double]/[Boolean]/... also needs TypeTag synthesis at the call site, which
   // Scala 3 does not implement even for these standard-library types; forType sidesteps it.
   private val longType: ru.Type = ReflectUtils.forType("scala.Long")
@@ -251,7 +246,7 @@ object FiledRenameSerializer extends Serializer[JsonFieldReName] {
           JObject(newFields)
         }
 
-        val optionalFields: Map[String, JValue] = getAnnotedFields(entityType, optionalType)
+        val optionalFields: Map[String, JValue] = getOptionalFields(entityType)
           .map{
             case (name, tp) if(tp <:< longType || tp <:< intType || tp <:< shortType || tp <:< byteType) => (name, JInt(0))
             case (name, tp) if(tp <:< doubleType || tp <:< floatType) => (name, JDouble(0))
@@ -285,7 +280,7 @@ object FiledRenameSerializer extends Serializer[JsonFieldReName] {
 
   def serialize(implicit format: Formats): PartialFunction[Any, JValue] = {
     case x: JsonFieldReName => {
-      val ignoreFieldNames = getObjAnnotedFields(x, optionalType)
+      val ignoreFieldNames = getOptionalFields(x.getClass)
       val renamedJFields = ReflectUtils.getConstructorArgs(x)
         .filter(pair => !ignoreFieldNames.contains(pair._1))
         .map(pair => {
@@ -341,15 +336,16 @@ object FiledRenameSerializer extends Serializer[JsonFieldReName] {
       }
       )
   }
-  private def getAnnotedFields(clazz: Class[_], annotationType: ru.Type): Map[String, ru.Type] = {
-    val symbol  = ReflectUtils.classToSymbol(clazz)
-    ReflectUtils.getPrimaryConstructor(symbol.toType)
+  // The primary constructor's parameters marked @optional, with their types. The annotation is
+  // read through Java reflection (see ReflectUtils.getMemberAnnotations for why).
+  private def getOptionalFields(clazz: Class[_]): Map[String, ru.Type] = {
+    val optionalNames = ReflectUtils.getMemberAnnotations(clazz, classOf[com.openbankproject.commons.util.optional], inherited = false).map(_._1).toSet
+    ReflectUtils.getPrimaryConstructor(ReflectUtils.classToSymbol(clazz).toType)
       .paramLists.headOption.getOrElse(Nil)
-      .filter(param =>  param.annotations.exists(_.tree.tpe <:< annotationType))
+      .filter(param => optionalNames.contains(param.name.decodedName.toString.trim))
       .map(it => (it.name.toString, it.info))
       .toMap
   }
-  private def getObjAnnotedFields(obj: Any, annotationType: ru.Type): Map[String, ru.Type] = getAnnotedFields(obj.getClass, annotationType)
 }
 
 
@@ -526,39 +522,21 @@ object ListResultSerializer extends Serializer[ListResult[_]] {
 
 
 /**
- * Serializes any obp-commons (Scala-2.13-compiled) case class by reading its constructor arguments
- * through ReflectUtils (scala.reflect.runtime.universe) instead of letting json4s's default
- * Reflector build a field descriptor for it.
+ * Serializes an obp-commons case class from the values of its primary constructor's parameters.
  *
- * json4s's default Reflector-based decompose calls org.json4s.reflect.ScalaSigReader.readField (via
- * scala.quoted.staging, i.e. it launches a Scala 3 compiler run) whenever a field's generic type
- * argument is erased to java.lang.Object on the classfile - which is what happens for an
- * Option[T]/similar field where T is a primitive value type (Boolean, Int, Long, ...; e.g.
- * ViewSpecification.is_firehose: Option[Boolean] or User.isDeleted: Option[Boolean]). readField can
- * only recover the erased type argument by reading TASTy, and a Scala-2.13-compiled class has none,
- * so it always throws NoSuchElementException: None.get for such a field - not only when the
- * offending type is decomposed directly, but recursively, whenever it is reached as a nested field
- * while decomposing some other obp-commons value (e.g. every OutBound message embeds
- * OutboundAdapterCallContext -> User, and User.isDeleted is exactly this shape). ReflectUtils reads
- * Scala-2.13-compiled classes with their own compiler's reflection, which has no such gap, so this
- * sidesteps the problem instead of special-casing individual fields or types. It intercepts every
- * obp-commons Product uniformly (the same shape MapperSerializer once used for the now-removed
- * Mapper[_] entities) so the fix also covers nested/nested-again nulls automatically, since
- * Extraction.decompose re-consults the same Formats for every field value it recurses into.
+ * The parameters come from ReflectUtils.getPrimaryConstructor, which picks the constructor whose
+ * parameters are the class's own fields. A case class with an auxiliary constructor, such as
+ * BankCommons, therefore always serializes the same set of fields, whichever constructor the JVM
+ * happens to list first. ObpCommonsProductDeserializer below reads the same constructor back.
  *
- * Deliberately scoped to the com.openbankproject.commons package only (obp-commons, always
- * Scala-2.13-compiled) - NOT the code.* package (obp-api, Scala 3-compiled), where reflecting via
- * scala.reflect.runtime.universe has its own, unrelated set of gaps (isVal/isVar/isLazy etc.) that
- * this serializer must not be exposed to.
+ * Scoped to the com.openbankproject.commons package, where the case classes that cross the
+ * connector boundary live.
  */
 object ObpCommonsProductSerializer extends ObpSerializer[Product] {
   private val ObpCommonsPackagePrefix = "com.openbankproject.commons."
 
-  // A class's constructor parameter names are fixed once the class is - getConstructorArgs
-  // re-derived them (Type lookup + getPrimaryConstructor's full alternatives scan) on every
-  // single call, for every obp-commons Product this Formats chain serializes. Cache by Class,
-  // the same approach the now-removed MapperSerializer.mapperMethods once used; only the
-  // per-instance values still have to be re-read per call.
+  // A class's constructor parameter names are fixed once the class is, so they are read once per
+  // class rather than on every value serialized.
   private val paramNamesMemo = new Memo[Class[_], List[String]]
 
   override def serialize(implicit format: Formats): PartialFunction[Any, json.JValue] = {
@@ -571,53 +549,24 @@ object ObpCommonsProductSerializer extends ObpSerializer[Product] {
 }
 
 /**
- * Deserializes JSON into any obp-commons (Scala-2.13-compiled) concrete case class by reading its
- * constructor parameter names/types through ReflectUtils (scala.reflect.runtime.universe) and
- * building the instance directly, instead of letting json4s's default Reflector-based extraction
- * walk the class.
+ * Builds an obp-commons case class from JSON, allowing for the parameters marked @optional.
  *
- * This is the extract-direction counterpart of ObpCommonsProductSerializer above, needed for the
- * identical reason: json4s's default Reflector-based extraction calls
- * org.json4s.reflect.ScalaSigReader.readField (via scala.quoted.staging, i.e. a Scala 3 compiler
- * run) whenever a constructor parameter's generic type argument is erased to java.lang.Object on
- * the classfile - which happens for an Option[T] field where T is a primitive value type (Boolean,
- * Int, Long, ...; e.g. User.isDeleted: Option[Boolean]). readField can only recover the erased type
- * argument by reading TASTy, and a Scala-2.13-compiled class has none, so it always throws
- * NoSuchElementException: None.get for such a field. Confirmed by reproducing
- * code.connector.MessageDocTest: extracting an example OutBoundGetAccountsHeld JSON crashes while
- * building its nested `user: User` field - AbstractTypeDeserializer (above) correctly resolves the
- * abstract `User` to the concrete `UserCommons`, but the default Reflector-based extraction of
- * UserCommons itself then hits readField on UserCommons.isDeleted.
+ * A few obp-commons fields may be missing from the JSON although their type is not an Option, for
+ * example BankCommons.swiftBic: String. They are marked @optional
+ * (com.openbankproject.commons.util.optional), and get null when they are missing. Every other
+ * parameter is extracted by json4s itself, through the same Formats, with the type json4s reads
+ * from the class's TASTy. So a type argument that the class file erases, as in Option[Boolean] or
+ * Option[Int], keeps its real type, and a parameter missing from the JSON fails extraction exactly
+ * as json4s would fail it: an incoming request body that leaves out a required field must be
+ * rejected with 400 InvalidJsonFormat rather than build an instance holding null.
  *
- * Unlike the JVM's own generic signature (which erases Option[Boolean]'s type argument to Object),
- * scala.reflect.runtime.universe reads a Scala-2.13-compiled class's ScalaSig directly and returns
- * the real type argument (confirmed empirically: ReflectUtils.getPrimaryConstructor on UserCommons
- * reports `isDeleted`'s type as `Option[Boolean]`, not `Option[Object]`) - so building the instance
- * field-by-field via ReflectUtils sidesteps the gap entirely, the same way
- * ObpCommonsProductSerializer's getConstructorArgs sidesteps it for decompose.
- *
- * Container types (Option/List/Map) are unwrapped by hand, recursing into
- * `extractFieldValue` for each element/value with its own scala-reflect-derived type; a leaf value
- * is extracted by asking json4s to extract into the type's runtime Class directly
- * (`Extraction.extract(jv, TypeInfo(leafClazz, None))`), which re-enters the full Formats chain -
- * so a nested obp-commons class recurses back into this same deserializer (or, if the nested type
- * is itself abstract, into AbstractTypeDeserializer first, which then recurses into this
- * deserializer once it has resolved the concrete class), and a plain type (String, BigDecimal,
- * Date, ...) is handled by json4s's own existing extraction, unaffected by any of this.
- *
- * Deliberately scoped to the com.openbankproject.commons package only (obp-commons, always
- * Scala-2.13-compiled) - NOT the code.* package (obp-api, Scala 3-compiled), mirroring
- * ObpCommonsProductSerializer's scoping for the same reason: reflecting a Scala-3-compiled class
- * via scala.reflect.runtime.universe has its own, unrelated set of gaps this deserializer must not
- * be exposed to.
+ * The constructor used is the primary one, the one ObpCommonsProductSerializer writes.
  */
 object ObpCommonsProductDeserializer extends ObpDeSerializer[AnyRef] {
+  import org.json4s.reflect.{ClassDescriptor, ConstructorDescriptor, Reflector, SingletonDescriptor}
+
   private val ObpCommonsPackagePrefix = "com.openbankproject.commons."
   private val enumValueClass = classOf[EnumValue]
-
-  private val OptionTypeName = "scala.Option"
-  private val ListTypeName = "scala.collection.immutable.List"
-  private val MapTypeName = "scala.collection.immutable.Map"
 
   override def deserialize(implicit format: Formats): PartialFunction[(TypeInfo, JValue), AnyRef] = {
     case (TypeInfo(clazz, _), jObject: JObject)
@@ -625,81 +574,40 @@ object ObpCommonsProductDeserializer extends ObpDeSerializer[AnyRef] {
         && clazz.getName.startsWith(ObpCommonsPackagePrefix)
         && classOf[Product].isAssignableFrom(clazz)
         && !enumValueClass.isAssignableFrom(clazz)
-        && ReflectUtils.classToType(clazz).typeSymbol.asClass.isCaseClass =>
+        && ReflectUtils.isCaseClass(clazz) =>
       buildInstance(clazz, jObject)
   }
 
-  // ru.typeOf[optional] needs the Scala 2 compiler to synthesise a TypeTag at this call site,
-  // which Scala 3 (this file's own compiler) does not implement - built at runtime from the
-  // class name instead, same technique used throughout this migration (ReflectUtils.forType).
-  private val optionalAnnotationType = ReflectUtils.forType("com.openbankproject.commons.util.optional")
+  private case class ConstructorInfo(constructor: ConstructorDescriptor,
+                                     companion: Option[SingletonDescriptor],
+                                     optionalNames: Set[String])
 
-  // Type + constructor param list are fixed once clazz is; buildInstance re-derived them (a
-  // classToType lookup + getPrimaryConstructor's full alternatives scan) on every single JSON
-  // object extracted, for every obp-commons case class this Formats chain deserializes. Cache by
-  // Class, same approach as ObpCommonsProductSerializer.paramNamesMemo above.
-  private val constructorInfoMemo = new Memo[Class[_], (ru.Type, List[ru.Symbol])]
+  // The constructor and the names of its @optional parameters are fixed once the class is, so they
+  // are worked out once per class.
+  private val constructorInfoMemo = new Memo[Class[_], ConstructorInfo]
+
+  private def constructorInfo(clazz: Class[_])(implicit format: Formats): ConstructorInfo =
+    constructorInfoMemo.memoize(clazz) {
+      val descriptor = Reflector.describeWithFormats(org.json4s.reflect.scalaTypeDescribable(Reflector.scalaTypeOf(clazz)))
+        .asInstanceOf[ClassDescriptor]
+      val primaryNames = ReflectUtils.getPrimaryConstructor(ReflectUtils.classToType(clazz))
+        .paramLists.headOption.getOrElse(Nil).map(_.name.decodedName.toString.trim)
+      val constructor = descriptor.constructors.find(_.params.map(_.name) == primaryNames)
+        .getOrElse(descriptor.constructors.maxBy(_.params.size))
+      // Read through Java reflection: see ReflectUtils.getMemberAnnotations for why.
+      val optionalNames = ReflectUtils.getMemberAnnotations(clazz, classOf[optional], inherited = false).map(_._1).toSet
+      ConstructorInfo(constructor, descriptor.companion, optionalNames)
+    }
 
   private def buildInstance(clazz: Class[_], jObject: JObject)(implicit format: Formats): AnyRef = {
-    val (tp, params) = constructorInfoMemo.memoize(clazz) {
-      val t = ReflectUtils.classToType(clazz)
-      (t, ReflectUtils.getPrimaryConstructor(t).paramLists.headOption.getOrElse(Nil))
+    val info = constructorInfo(clazz)
+    val args: Seq[AnyRef] = info.constructor.params.map { param =>
+      val jv = jObject \ param.name
+      val value =
+        if (jv == JNothing && info.optionalNames.contains(param.name)) null
+        else json.Extraction.extract(jv, param.argType)
+      value.asInstanceOf[AnyRef]
     }
-    val args: Seq[Any] = params.map { param =>
-      val jv = jObject \ param.name.toString.trim
-      // @optional (com.openbankproject.commons.util.optional) marks a field the domain genuinely
-      // allows to be absent despite not being Option[T] (e.g. BankCommons.swiftBic: String) - null
-      // is the only sensible value for a missing one. Anything else missing here is a required
-      // field: let extractFieldValue's own Extraction.extract fall-through throw json4s's normal
-      // MappingException for it, the same as a plain (non-Product) required field would get.
-      if (jv == JNothing && param.annotations.exists(_.tree.tpe =:= optionalAnnotationType)) null
-      else extractFieldValue(jv, param.info)
-    }
-    ReflectUtils.invokeConstructor(tp, args: _*).asInstanceOf[AnyRef]
-  }
-
-  private def extractFieldValue(jv: JValue, tp: ru.Type)(implicit format: Formats): Any = {
-    tp.typeSymbol.fullName match {
-      case OptionTypeName =>
-        jv match {
-          case JNothing | JNull => None
-          case x => Some(extractFieldValue(x, tp.typeArgs.head))
-        }
-      case ListTypeName =>
-        jv match {
-          case JArray(items) => items.map(it => extractFieldValue(it, tp.typeArgs.head))
-          case JNothing | JNull => Nil
-          case x => throw new MappingException(s"Can't convert $x to $tp")
-        }
-      case MapTypeName =>
-        jv match {
-          case JObject(fields) =>
-            val valueType = tp.typeArgs(1)
-            fields.map { case JField(name, value) => name -> extractFieldValue(value, valueType) }.toMap
-          case JNothing | JNull => Map.empty[String, Any]
-          case x => throw new MappingException(s"Can't convert $x to $tp")
-        }
-      case _ =>
-        val leafClazz = ReflectUtils.runtimeClass(tp)
-        jv match {
-          // A missing field is not defaulted here, primitive or not: JNothingSerializer (already
-          // earlier in this same Formats chain, see commonFormats) is the mechanism for
-          // tolerating a missing field, and it exists for schema evolution - a stored/cached JSON
-          // blob that predates a newly-added column. Defaulting missing fields again here widened
-          // that tolerance to genuinely untrusted input: an incoming POST body missing a required
-          // field is supposed to fail extraction with 400 InvalidJsonFormat, and a blanket default
-          // here made CreateViewJson accept a body with only {"name": ...} and no other field as
-          // valid (CustomViewsTest's "invalid JSON" scenario: expected 400, got 201) and made a
-          // Berlin Group payment body missing its amount silently build a null-carrying instance
-          // that later NPEs downstream instead of failing extraction itself
-          // (PaymentInitiationServicePISApiTest's "Wrong Json format Body": expected 400, got 500).
-          // The one legitimate case for a missing field - a domain type explicitly marked
-          // @optional despite not being Option[T], e.g. BankCommons.swiftBic: String - is handled
-          // in buildInstance by checking the constructor param's annotations before ever reaching
-          // here, so this case doesn't need to special-case it. Falling through to
-          // Extraction.extract reproduces json4s's own strict behavior for a missing field.
-          case _ => json.Extraction.extract(jv, TypeInfo(leafClazz, None))
-        }
-    }
+    info.constructor.constructor.invoke(info.companion, args).asInstanceOf[AnyRef]
   }
 }

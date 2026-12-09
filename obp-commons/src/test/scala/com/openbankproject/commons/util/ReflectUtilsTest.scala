@@ -33,7 +33,7 @@ import org.scalatest.Tag
 import org.scalatest.matchers.Matcher
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
-import com.openbankproject.commons.model.{BankCommons, BankId}
+import com.openbankproject.commons.model.{BankCommons, BankId, ProductAttributeCommons}
 
 // Top-level, not a member of ReflectUtilsTest: an inner (path-dependent) class' reflected Type
 // resolves to a refinement runtimeClass can't turn back into a java.lang.Class, which is exactly
@@ -44,6 +44,16 @@ class FieldsAndHelpers {
   val realField: String = "field-value"
   lazy val lazyField: String = "lazy-value"
   def helperMethod: String = "not-a-field"
+}
+
+// Values nested in an object, the shape of OBP's enumerations (CardReplacementReason.FIRST,
+// StrongCustomerAuthentication.SMS). Used by nothing else, so the tests below are the first to
+// reflect on them in this JVM.
+sealed trait ReflectUtilsTestLetter
+object ReflectUtilsTestLetter {
+  case object Alpha extends ReflectUtilsTestLetter
+  case object Beta extends ReflectUtilsTestLetter
+  object NotACase extends ReflectUtilsTestLetter
 }
 
 class ReflectUtilsTest extends AnyFlatSpec with Matchers {
@@ -60,7 +70,7 @@ class ReflectUtilsTest extends AnyFlatSpec with Matchers {
     val idSuffix = "---END"
 
     ReflectUtils.resetNestedFields(someGroup){
-      case (fieldName, fieldType, fieldValue: String, ownerType) if(fieldName == "id" && ownerType =:= typeOf[Aperson]) =>
+      case (fieldName, fieldType, fieldValue: String, ownerType) if(fieldName == "id" && ownerType =:= RuntimeTypes.of(classOf[Aperson])) =>
         fieldValue + idSuffix
     }
 
@@ -80,7 +90,7 @@ class ReflectUtilsTest extends AnyFlatSpec with Matchers {
    * constructor first.
    */
   "getPrimaryConstructor" should "resolve the 10-field primary constructor for BankCommons, not the 7-field auxiliary one" taggedAs(ReflectUtilsTag) in {
-    val ctor = ReflectUtils.getPrimaryConstructor(typeOf[BankCommons])
+    val ctor = ReflectUtils.getPrimaryConstructor(RuntimeTypes.of(classOf[BankCommons]))
     ctor.paramLists.headOption.getOrElse(Nil).size shouldBe 10
   }
 
@@ -108,8 +118,42 @@ class ReflectUtilsTest extends AnyFlatSpec with Matchers {
       swiftBic = "SWIFTBIC",
       nationalIdentifier = "NATID"
     )
-    val converted = ReflectUtils.toOther[BankCommons](bank, typeOf[BankCommons])
+    val converted = ReflectUtils.toOther[BankCommons](bank, RuntimeTypes.of(classOf[BankCommons]))
     converted.swiftBic shouldBe "SWIFTBIC"
     converted.nationalIdentifier shouldBe "NATID"
+  }
+
+  // scala-reflect builds a Scala 3 class from Java reflection, and the first lookup of a class
+  // nested in an object used to fail with "no symbol could be loaded from class ...".
+  "getType" should "load a case object nested in an object on the first call" taggedAs(ReflectUtilsTag) in {
+    ReflectUtils.typeName(ReflectUtils.getType(ReflectUtilsTestLetter.Alpha)) shouldBe "Alpha"
+    ReflectUtils.getFieldValues(ReflectUtilsTestLetter.Beta)() shouldBe Map.empty
+  }
+
+  "isCaseClass" should "recognise a Scala 3 case class and case object, and nothing else" taggedAs(ReflectUtilsTag) in {
+    ReflectUtils.isCaseClass(RuntimeTypes.of(classOf[BankCommons])) shouldBe true // has its own companion
+    ReflectUtils.isCaseClass(RuntimeTypes.of(classOf[BankId])) shouldBe true
+    ReflectUtils.isCaseClass(ReflectUtils.getType(ReflectUtilsTestLetter.Alpha)) shouldBe true
+    ReflectUtils.isCaseClass(ReflectUtils.getType(ReflectUtilsTestLetter.NotACase)) shouldBe false
+    ReflectUtils.isCaseClass(RuntimeTypes.of(classOf[FieldsAndHelpers])) shouldBe false
+  }
+
+  // The class file stores `data.bankId` as `data$u002EbankId`.
+  "getFieldValues" should "read a val whose name has a character Scala encodes" taggedAs(ReflectUtilsTag) in {
+    ReflectUtils.getFieldValues(FieldNameApiVersions)().keySet shouldBe Set("data.bankId")
+  }
+
+  "getPrimaryConstructorParams" should "be empty for an object, which scala-reflect gives no constructor" taggedAs(ReflectUtilsTag) in {
+    ReflectUtils.getPrimaryConstructorParams(ReflectUtils.getType(FieldNameApiVersions)) shouldBe Nil
+    ReflectUtils.getConstructorArgs(FieldNameApiVersions) shouldBe Map.empty
+  }
+
+  // The class file erases Option[Boolean] to Option[Object]; the real argument is in the TASTy.
+  "constructorParamType" should "recover a value type used as a type argument" taggedAs(ReflectUtilsTag) in {
+    val tp = RuntimeTypes.of(classOf[ProductAttributeCommons])
+    val isActive = ReflectUtils.getPrimaryConstructorParams(tp).find(_.name.toString == "isActive").get
+    val recovered = ReflectUtils.constructorParamType(tp, isActive)
+    recovered.typeArgs.map(_.typeSymbol.fullName) shouldBe List("scala.Boolean")
+    recovered.typeConstructor.typeSymbol.fullName shouldBe "scala.Option"
   }
 }

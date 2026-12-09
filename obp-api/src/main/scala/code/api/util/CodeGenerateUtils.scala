@@ -275,7 +275,7 @@ object CodeGenerateUtils {
         s"""$str,
            |${valueName}=${value}""".stripMargin
       }).replaceFirst("""^\s*,\s*""", "")
-      val withNew = if(!concreteObpType.get.typeSymbol.asClass.isCaseClass) "new" else ""
+      val withNew = if(!ReflectUtils.isCaseClass(concreteObpType.get)) "new" else ""
       s"$withNew ${concreteObpType.get.typeSymbol.name}($fields)"
     } else {
       throw new IllegalStateException(s"type ${fieldName.map(_+": ").getOrElse("")}$tp is not supported, please add this type to here.")

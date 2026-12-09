@@ -712,7 +712,7 @@ object SwaggerJSONFactory extends MdcLoggable {
         try buildSwaggerSchema(paramType, exampleValue)
         catch {
           case e: RuntimeException =>
-            throw new RuntimeException(s"${entityType.typeSymbol.name}.$paramName: ${e.getMessage}", e)
+            throw new RuntimeException(s"${ReflectUtils.typeName(entityType)}.$paramName: ${e.getMessage}", e)
         }
 
       s""" "$paramName": $definition """
@@ -722,7 +722,7 @@ object SwaggerJSONFactory extends MdcLoggable {
     // add comment
     // fields --> "id" : {"type":"integer", "format":"int32"} ,"name" : {"type":"string"} ,"bank": {"$ref":"#/definitions/Bank"} ,"banks": {"type": "array", "items":{"$ref": "#/definitions/Bank"}}  
     val fields: String = paramNameToType mkString (",")
-    val definition = s""""${entityType.typeSymbol.name}":{$requiredFieldsPart "properties": {$fields}}"""
+    val definition = s""""${ReflectUtils.typeName(entityType)}":{$requiredFieldsPart "properties": {$fields}}"""
     definition
   }
 
@@ -1065,7 +1065,7 @@ object SwaggerJSONFactory extends MdcLoggable {
         // definitions list, but its fields can't be walked, so surface it as a leaf.
         case None => List(obj)
         case Some(entityType) =>
-          val constructorParamList = ReflectUtils.getPrimaryConstructor(entityType).paramLists.headOption.getOrElse(Nil)
+          val constructorParamList = ReflectUtils.getPrimaryConstructorParams(entityType)
           // if exclude current obj, the result list tail will be Nil
           val resultTail = if(excludeTypes.exists(entityType.=:=)) Nil else List(obj)
 
@@ -1227,7 +1227,7 @@ object SwaggerJSONFactory extends MdcLoggable {
       case _ => nestTypeArg
     }
 
-    entityType.typeSymbol.name.toString
+    ReflectUtils.typeName(entityType)
   }
 
   private def isEnumeration(tp: Type) = tp.typeSymbol.isClass && tp.typeSymbol.asClass.fullName == "scala.Enumeration.Value"

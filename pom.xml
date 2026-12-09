@@ -11,8 +11,14 @@
   <name>Open Bank Project API Parent</name>
   <inceptionYear>2011</inceptionYear>
   <properties>
-    <scala.version>2.13</scala.version>
-    <scala.compiler>2.13.18</scala.compiler>
+    <!-- Both modules compile under Scala 3. scala2.version/scala2.compiler name the 2.13 line
+         for the dependencies that have no Scala 3 build (lift-persistence, chill,
+         elastic4s-client-esjava) and for scala-reflect, which only exists for Scala 2: Scala 3
+         code consumes all of them as ordinary 2.13 jars. -->
+    <scala.version>3</scala.version>
+    <scala.compiler>3.3.8</scala.compiler>
+    <scala2.version>2.13</scala2.version>
+    <scala2.compiler>2.13.18</scala2.compiler>
     <liquibase.version>4.29.1</liquibase.version>
     <pekko.version>1.1.5</pekko.version>
     <pekko-http.version>1.1.0</pekko-http.version>
@@ -209,7 +215,8 @@
       </dependency>
       <dependency>
         <groupId>com.github.OpenBankProject.lift-persistence</groupId>
-        <artifactId>lift-persistence_${scala.version}</artifactId>
+        <!-- _2.13 under Scala 3 too: mapper cannot compile under Scala 3, so no _3 build exists. -->
+        <artifactId>lift-persistence_${scala2.version}</artifactId>
         <version>${lift.version}</version>
       </dependency>
       <dependency>
@@ -293,32 +300,12 @@
               <jvmArg>-XX:ReservedCodeCacheSize=512m</jvmArg>
               <jvmArg>-XX:+TieredCompilation</jvmArg>
             </jvmArgs>
-            <!-- Optimized compiler args for speed -->
+            <!-- obp-api declares its own <args>, which replace this list for that module. -->
             <args>
-              <arg>-unchecked</arg>
-              <!-- Removed -explaintypes for faster compilation -->
-              <!--
-              <arg>-verbose</arg>
               <arg>-deprecation</arg>
-              <arg>-explaintypes</arg>
-              -->
-              <!-- -Xsource:2.13 was here to compile the then-2.12 sources under 2.13 language
-                   rules, so constructs changing meaning were reported before the version moved.
-                   Removed with the flip: scalac describes the flag as enabling "warnings and
-                   features for a future version", and 2.13 is not a future version of a 2.13
-                   compiler, so it does nothing now. It never covered the collection types 2.13
-                   removes outright either - only language semantics - which is why those had to
-                   be found by compiling. -->
-              <!-- Reports code that will not compile, or will mean something else, under Scala 3,
-                   and fails the build on it (scala3-migration is an error), so new code stays
-                   free of it. -->
-              <arg>-Xsource:3</arg>
-              <arg>-Wconf:cat=scala3-migration:e</arg>
-              <!-- Replaces the paradise compiler plugin; enables macro annotations on 2.13. -->
-              <arg>-Ymacro-annotations</arg>
-              <!-- Parallel compilation optimization -->
-              <arg>-Ybackend-parallelism</arg>
-              <arg>4</arg>
+              <arg>-feature</arg>
+              <!-- Scala 3.3 rules, with no Scala 2 compatibility mode. -->
+              <arg>-source:3.3</arg>
             </args>
             <!-- Enable incremental compilation with Zinc -->
             <recompileMode>incremental</recompileMode>

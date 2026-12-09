@@ -20,31 +20,34 @@ import org.scalatest.matchers.should.Matchers
  * Each scenario uses its own unique connector name (via a nanoTime suffix) so it always starts
  * from a genuinely cold cache entry, independent of whatever else has run in this JVM.
  */
-class JsonSchemaGeneratorCacheTest extends AnyFlatSpec with Matchers {
+// A case class tree wide and deep enough that the reflection cost this cache exists to avoid
+// clearly dominates JVM/JIT noise -- a handful of fields on a single small type (tried first)
+// measures in the same single-digit milliseconds as scheduling jitter, which made the timing
+// assertion below flaky. This shape is closer to a real connector's message docs (see
+// MessageDocsJsonSchemaTest, which asserts real connectors have 100+ definitions).
+// Top-level rather than members of the test class: scala-reflect reads these Scala 3 classes
+// through Java reflection, and a type nested in the test class makes it build the test class's
+// ScalaTest parents too, which fails with "no symbol could be loaded".
+case class SchemaCacheTestAddress(city: String, postcode: Option[String], country: String)
+case class SchemaCacheTestContact(email: String, phone: Option[String], address: SchemaCacheTestAddress)
+case class SchemaCacheTestLineItem(sku: String, quantity: Int, unitPrice: BigDecimal, tags: List[String])
+case class SchemaCacheTestOrder(
+  id: String, status: String, createdAt: String, contact: SchemaCacheTestContact,
+  items: List[SchemaCacheTestLineItem], notes: Option[String]
+)
+case class SchemaCacheTestBatch(
+  batchId: String, orders: List[SchemaCacheTestOrder], primaryContact: SchemaCacheTestContact,
+  secondaryContacts: List[SchemaCacheTestContact], metadata: Map[String, String]
+)
+case class SchemaCacheTestPayload(
+  id: String,
+  amount: BigDecimal,
+  tags: List[String],
+  address: SchemaCacheTestAddress,
+  batch: SchemaCacheTestBatch
+)
 
-  // A case class tree wide and deep enough that the reflection cost this cache exists to avoid
-  // clearly dominates JVM/JIT noise -- a handful of fields on a single small type (tried first)
-  // measures in the same single-digit milliseconds as scheduling jitter, which made the timing
-  // assertion below flaky. This shape is closer to a real connector's message docs (see
-  // MessageDocsJsonSchemaTest, which asserts real connectors have 100+ definitions).
-  case class SchemaCacheTestAddress(city: String, postcode: Option[String], country: String)
-  case class SchemaCacheTestContact(email: String, phone: Option[String], address: SchemaCacheTestAddress)
-  case class SchemaCacheTestLineItem(sku: String, quantity: Int, unitPrice: BigDecimal, tags: List[String])
-  case class SchemaCacheTestOrder(
-    id: String, status: String, createdAt: String, contact: SchemaCacheTestContact,
-    items: List[SchemaCacheTestLineItem], notes: Option[String]
-  )
-  case class SchemaCacheTestBatch(
-    batchId: String, orders: List[SchemaCacheTestOrder], primaryContact: SchemaCacheTestContact,
-    secondaryContacts: List[SchemaCacheTestContact], metadata: Map[String, String]
-  )
-  case class SchemaCacheTestPayload(
-    id: String,
-    amount: BigDecimal,
-    tags: List[String],
-    address: SchemaCacheTestAddress,
-    batch: SchemaCacheTestBatch
-  )
+class JsonSchemaGeneratorCacheTest extends AnyFlatSpec with Matchers {
 
   private def freshConnectorName(name: String): String =
     s"JsonSchemaGeneratorCacheTest-$name-${System.nanoTime()}"

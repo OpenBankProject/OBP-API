@@ -17,7 +17,6 @@ object CustomJsonFormatsTypes {
 
   val tTopicTrait: Type = of(classOf[TopicTrait])
   val tInBoundTraitWildcard: Type = wildcard(classOf[InBoundTrait[_]])
-  val tOptionalAnnotation: Type = of(classOf[optional])
   val tIterableWildcard: Type = wildcard(classOf[Iterable[_]])
   val tMapWildcardWildcard: Type = wildcardAlias("scala.Predef", "Map")
   val tArrayWildcard: Type = ArrayWildcardTpe

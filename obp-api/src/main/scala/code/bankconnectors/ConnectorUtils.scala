@@ -96,9 +96,7 @@ object ConnectorUtils {
    */
   private def toDeclaredPayloadType(obj: Any, inBoundClass: Class[_]): Any = {
     val dataType: Option[universe.Type] =
-      ReflectUtils.classToType(inBoundClass).members
-        .find(m => m.isMethod && m.name.decodedName.toString == "data")
-        .map(_.asMethod.returnType)
+      ReflectUtils.constructorParamTypeOf(ReflectUtils.classToType(inBoundClass), "data")
 
     // The collection cases come first on purpose: List and Option are themselves abstract classes,
     // so an isAbstract check placed above them would decline to convert every list payload - which
@@ -139,8 +137,8 @@ object LocalMappedOutInBoundTransfer extends OutInBoundTransfer {
   // typeOf[List[OBPQueryParam]]/typeOf[Option[CallContext]] would need the Scala 2 compiler to
   // synthesise a TypeTag - a feature Scala 3 does not implement - AND both OBPQueryParam and this
   // CallContext (code.api.util.CallContext, not the obp-commons one of the same simple name) are
-  // obp-api's own types, so there is no 2.13-compiled module this could be pushed to the way
-  // SwaggerTypes/CustomJsonFormatsTypes push obp-commons types. Built at runtime instead, from
+  // obp-api's own types, so they cannot be built in obp-commons the way SwaggerTypes and
+  // CustomJsonFormatsTypes build obp-commons types. Built at runtime instead, from
   // class names rather than compile-time type literals: appliedType/ReflectUtils.forType are
   // ordinary value-level operations on already-built Type objects, needing no TypeTag synthesis
   // under either compiler. Proven interchangeable with the type it replaces (=:= true, the

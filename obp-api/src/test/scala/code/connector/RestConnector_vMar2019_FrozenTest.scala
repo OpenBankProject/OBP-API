@@ -97,8 +97,9 @@ class RestConnector_vMar2019_FrozenTest extends AnyFlatSpec with Matchers with B
       // json4s defines package-level aliases (org.json4s.JValue) for types inside
       // org.json4s.JsonAST; Scala reflection may report either form depending on how
       // the import is written. Treat them as identical for structural comparison.
+      // FrozenTypeNames.normalize also drops the type aliases a Scala 3 class file no longer carries.
       def normalizeTypeName(name: String): String =
-        name.replace("org.json4s.JsonAST.", "org.json4s.")
+        code.util.FrozenTypeNames.normalize(name.replace("org.json4s.JsonAST.", "org.json4s."))
       def normalizeStructure(m: Map[String, String]): Map[String, String] =
         m.map { case (k, v) => k -> normalizeTypeName(v) }
 

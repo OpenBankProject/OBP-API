@@ -109,14 +109,14 @@ class CustomJsonFormatsTest extends AnyFeatureSpec with Matchers with GivenWhenT
 
 
 trait Foo {
-  @OBPRequired(value = Array(ApiVersion.allVersion))
+  @OBPRequired(value = Array("allVersion"))
   def name:String
-  @OBPRequired(value = Array(OBP_UKOpenBanking_200.apiVersion, ApiVersion.v1_2_1, ApiVersion.v1_4_0))
+  @OBPRequired(value = Array("UKv2.0", "OBPv1.2.1", "OBPv1.4.0"))
   val age: Int
-  @OBPRequired(value = Array.empty)
+  @OBPRequired(value = Array())
   val email: String
 }
 
-case class Bar(@OBPRequired(Array(ApiVersion.allVersion), Array(ApiVersion.v3_0_0)) name: String, age: Int, email: String) extends Foo {
+case class Bar(@OBPRequired(value = Array("allVersion"), exclude = Array("OBPv3.0.0")) name: String, age: Int, email: String) extends Foo {
   def this(@OBPRequired name: String, @OBPRequired email: String) = this(name, 0, email)
 }

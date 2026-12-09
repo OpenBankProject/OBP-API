@@ -98,7 +98,7 @@ object ConnectorBuilderUtil {
 
   val mirror: ru.Mirror = ru.runtimeMirror(this.getClass.getClassLoader)
   // Connector is obp-api's own type, so unlike the JDK/obp-commons cases, its Type can't be
-  // precomputed by the 2.13-compiled obp-commons module - built at runtime instead, same
+  // precomputed in obp-commons, which cannot see obp-api - built at runtime instead, same
   // technique as Connector.scala/InternalConnector.scala.
   private val connectorType: ru.Type = ReflectUtils.forType("code.bankconnectors.Connector")
   // code.api.util.CallContext is likewise obp-api's own type.
@@ -242,9 +242,10 @@ object ConnectorBuilderUtil {
     private val outBoundName = s"OutBound${methodName.capitalize}"
     private val inBoundName = s"InBound${methodName.capitalize}"
 
-    val inboundDataFieldType = ReflectUtils.getTypeByName(s"com.openbankproject.commons.dto.$inBoundName")
-      .member(TermName("data")).asMethod
-      .returnType.toString.replaceAll(
+    val inboundDataFieldType = ReflectUtils
+      .constructorParamTypeOf(ReflectUtils.getTypeByName(s"com.openbankproject.commons.dto.$inBoundName"), "data")
+      .getOrElse(throw new IllegalArgumentException(s"$inBoundName has no data parameter"))
+      .toString.replaceAll(
       """(\w+\.)+(\w+\.Value)|(\w+\.)+(\w+)""", "$2$4"
     )
 

@@ -207,7 +207,7 @@ object ConnectorEndpoints {
       case _ if(tp <:< ConnectorEndpointsTypes.tSetWildcard) => str.split(";").map(convertValue(_, typeArg.get)).toSet
       case _ if(tp <:< ConnectorEndpointsTypes.tArrayWildcard) => str.split(";").map(convertValue(_, typeArg.get))
         // have single param constructor case class
-      case _ if(tp.typeSymbol.asClass.isCaseClass) => {
+      case _ if(ReflectUtils.isCaseClass(tp)) => {
         val paramList: Seq[ru.Symbol] = tp.decl(ru.termNames.CONSTRUCTOR).asMethod.paramLists.headOption.getOrElse(Nil)
         val params: Seq[Any] = paramList.size match {
           case 1 => Seq(convertValue(str, paramList.head.info))

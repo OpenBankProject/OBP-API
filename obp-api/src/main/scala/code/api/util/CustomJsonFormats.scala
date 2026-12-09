@@ -80,7 +80,7 @@ object OptionalFieldSerializer extends ObpSerializer[AnyRef] {
       .split("""\s*,\s*""").filterNot(StringUtils.isBlank).toList
 
   // typeOf[TopicTrait]/typeOf[InBoundTrait[_]] need the Scala 2 compiler to synthesise a
-  // TypeTag; Scala 3 cannot, so the constants live in obp-commons (permanently 2.13) instead -
+  // TypeTag; Scala 3 cannot, so obp-commons builds the constants from class names instead -
   // see CustomJsonFormatsTypes' docstring.
   private val outboundType = CustomJsonFormatsTypes.tTopicTrait
   private val inboundType = CustomJsonFormatsTypes.tInBoundTraitWildcard
@@ -137,7 +137,10 @@ object OptionalFieldSerializer extends ObpSerializer[AnyRef] {
     }
     memo.memoize(tp){
       val fields: List[universe.Symbol] = tp.decls.filter(decl => decl.isTerm && (decl.asTerm.isVal || decl.asTerm.isVar)).toList
-      val (optionalFields, notIgnoreFields) = fields.partition(_.annotations.exists(_.tree.tpe <:< CustomJsonFormatsTypes.tOptionalAnnotation))
+      // @optional is a Java annotation, read through Java reflection (see
+      // ReflectUtils.getMemberAnnotations); on a case class it sits on the constructor parameter.
+      val optionalNames = ReflectUtils.getMemberAnnotations(ReflectUtils.runtimeClass(tp), classOf[optional], inherited = false).map(_._1).toSet
+      val (optionalFields, notIgnoreFields) = fields.partition(field => optionalNames.contains(field.name.decodedName.toString.trim))
       val annotedFieldNames = optionalFields.map(_.name.decodedName.toString.trim)
       val subAnnotedFieldNames = notIgnoreFields.flatMap(it => {
         val fieldName = it.name.decodedName.toString.trim

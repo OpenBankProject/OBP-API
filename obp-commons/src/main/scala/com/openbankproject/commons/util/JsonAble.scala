@@ -7,6 +7,4 @@ object JsonAble {
   def unapply(jsonAble: JsonAble)(implicit format: json.Formats): Option[json.JValue] = Option(jsonAble).map(_.toJValue)
 }
 
-@scala.annotation.meta.field
-@scala.annotation.meta.param
-class optional extends scala.annotation.StaticAnnotation
+// The optional annotation is in optional.java.

@@ -51,6 +51,42 @@ object ReflectUtils {
 
   private val OBP_TYPE_REGEX = """^(com\.openbankproject\.commons\.|code\.).+""".r
 
+  // Every class in both modules is compiled by Scala 3, so it carries TASTy and no ScalaSig.
+  // scala-reflect (the Scala 2.13 library) cannot read TASTy and builds the symbol of such a class
+  // from Java reflection instead. For a nested class, such as a case object or an enumeration
+  // value declared inside an object, it looks the class up among the members of the enclosing
+  // class. Those members exist only once the enclosing class's own info has been built, so the
+  // first lookup of a nested class fails with "no symbol could be loaded from class ...", and only
+  // a later one succeeds. Building the enclosing classes' info first, outermost first, makes the
+  // first lookup succeed. Each class is done once.
+  private val completedEnclosingClasses = java.util.concurrent.ConcurrentHashMap.newKeySet[Class[_]]()
+
+  private def completeEnclosingClasses(classMirror: ru.Mirror, clazz: Class[_]): Unit =
+    if (clazz != null && !completedEnclosingClasses.contains(clazz)) {
+      val enclosing = Iterator.iterate[Class[_]](clazz.getEnclosingClass)(_.getEnclosingClass).takeWhile(_ != null).toList.reverse
+      enclosing.foreach { outer =>
+        try classMirror.classSymbol(outer).info
+        catch { case scala.util.control.NonFatal(_) => () }
+      }
+      completedEnclosingClasses.add(clazz)
+    }
+
+  private def classSymbolOf(clazz: Class[_]): ru.ClassSymbol = {
+    completeEnclosingClasses(mirror, clazz)
+    mirror.classSymbol(clazz)
+  }
+
+  private def reflectInstance(obj: Any): ru.InstanceMirror = {
+    if (obj != null) completeEnclosingClasses(mirror, obj.getClass)
+    mirror.reflect(obj)
+  }
+
+  /**
+   * The name of a type as Scala source spells it. scala-reflect reads a Scala 3 object through
+   * Java reflection, which knows it only as the class `X$`, so the trailing `$` is dropped.
+   */
+  def typeName(tp: Type): String = tp.typeSymbol.name.decodedName.toString.stripSuffix("$")
+
   def isObpObject(any: Any): Boolean = any != null && OBP_TYPE_REGEX.findFirstIn(any.getClass.getName).isDefined
 
   def isObpType(tp: Type): Boolean = tp != null && tp.typeSymbol.isClass && OBP_TYPE_REGEX.findFirstIn(tp.typeSymbol.fullName).isDefined
@@ -67,7 +103,7 @@ object ReflectUtils {
    * @return the given value given field original value
    */
   private def operateField[T](obj: AnyRef, fieldName: String)(fn: (InstanceMirror, TermSymbol) => Unit): T = {
-    val instanceMirror: ru.InstanceMirror = mirror.reflect(obj)
+    val instanceMirror: ru.InstanceMirror = reflectInstance(obj)
     val tp = getType(obj)
 
     def isFieldOrCallByPath(term: ru.TermSymbol) = {
@@ -93,10 +129,10 @@ object ReflectUtils {
     result
   }
 
-  def getInstanceMirror(any: Any): ru.InstanceMirror = mirror.reflect(any)
+  def getInstanceMirror(any: Any): ru.InstanceMirror = reflectInstance(any)
 
   def getFieldValues(obj: AnyRef)(predicate: TermSymbol => Boolean = _=>true): Map[String, Any] = {
-    val instanceMirror = mirror.reflect(obj)
+    val instanceMirror = reflectInstance(obj)
     val tp: ru.Type = instanceMirror.symbol.info
     // Scala 3's LazyVals compiles `lazy val x` to a backing field named `x$lzy1` (verified via
     // javap), not `x` - so a plain isVal/isVar/isLazy-style name match against getDeclaredFields
@@ -117,7 +153,10 @@ object ReflectUtils {
     lazy val declaredFieldNames: Option[Set[String]] =
       try Some(runtimeClass(instanceMirror.symbol.toType).getDeclaredFields.map(_.getName).toSet) catch { case _: Throwable => None }
     def isFieldBacked(name: String): Boolean = declaredFieldNames match {
-      case Some(names) => names.contains(name) || names.exists(_.startsWith(s"$name$$lzy"))
+      case Some(names) =>
+        // A name such as `data.bankId` is stored in the class file as `data$u002EbankId`.
+        val encoded = scala.reflect.NameTransformer.encode(name)
+        names.contains(name) || names.contains(encoded) || names.exists(n => n.startsWith(s"$name$$lzy") || n.startsWith(s"$encoded$$lzy"))
       case None => true
     }
     (tp.members ++ tp.decls).toSet
@@ -287,7 +326,7 @@ object ReflectUtils {
       case _ => {
         val tp = this.getType(obj)
         val clazz = obj.getClass
-        val instanceMirror: ru.InstanceMirror = mirror.reflect(obj)
+        val instanceMirror: ru.InstanceMirror = reflectInstance(obj)
 
         val constructFieldNames: Seq[String] = ReflectUtils.getPrimaryConstructor(tp)
           .paramLists
@@ -393,10 +432,13 @@ object ReflectUtils {
    */
   private def fieldBackedPredicate(obj: AnyRef, tp: ru.Type): String => Boolean = {
     lazy val declaredFieldNames: Option[Set[String]] =
-      try Some(runtimeClass(mirror.reflect(obj).symbol.toType).getDeclaredFields.map(_.getName).toSet)
+      try Some(runtimeClass(reflectInstance(obj).symbol.toType).getDeclaredFields.map(_.getName).toSet)
       catch { case _: Throwable => None }
     name => declaredFieldNames match {
-      case Some(names) => names.contains(name) || names.exists(_.startsWith(s"$name$$lzy"))
+      case Some(names) =>
+        // A name such as `data.bankId` is stored in the class file as `data$u002EbankId`.
+        val encoded = scala.reflect.NameTransformer.encode(name)
+        names.contains(name) || names.contains(encoded) || names.exists(n => n.startsWith(s"$name$$lzy") || n.startsWith(s"$encoded$$lzy"))
       case None => true
     }
   }
@@ -497,11 +539,30 @@ object ReflectUtils {
     * @param symbol
     * @return
     */
-  def isCaseClass(symbol: Symbol): Boolean = symbol.isType && symbol.asType.isClass && symbol.asType.asClass.isCaseClass
+  def isCaseClass(symbol: Symbol): Boolean = symbol.isType && symbol.asType.isClass && {
+    val classSymbol = symbol.asType.asClass
+    classSymbol.isCaseClass || {
+      // scala-reflect builds a Scala 3 class from Java reflection, which has no notion of a case
+      // class, so isCaseClass is false for all of them. Scala 3 gives the companion of every case
+      // class the type scala.deriving.Mirror.Product, and makes every case object a
+      // scala.deriving.Mirror.Singleton, so ask the classes instead.
+      val clazz = try mirror.runtimeClass(classSymbol) catch { case _: Throwable => null }
+      clazz != null && isCaseClass(clazz)
+    }
+  }
+
+  def isCaseClass(tp: Type): Boolean = isCaseClass(tp.typeSymbol)
+
+  def isCaseClass(clazz: Class[_]): Boolean =
+    classOf[Product].isAssignableFrom(clazz) && (
+      classOf[scala.deriving.Mirror.Singleton].isAssignableFrom(clazz) || {
+        val companion = try Class.forName(clazz.getName + "$", false, clazz.getClassLoader) catch { case _: ClassNotFoundException => null }
+        companion != null && classOf[scala.deriving.Mirror.Product].isAssignableFrom(companion)
+      })
 
 
   def invokeMethod(obj: Any, methodName: String, args: Any*): Any = {
-    val objMirror = mirror.reflect(obj)
+    val objMirror = reflectInstance(obj)
     val methodSymbol: Option[ru.MethodSymbol] = findMethodByArgs(obj, methodName, args:_*)
 
     if (methodSymbol.isEmpty) {
@@ -511,7 +572,7 @@ object ReflectUtils {
   }
 
   def invokeMethod(obj: Any, method: ru.MethodSymbol, args: Any*): Any = {
-    val objMirror = mirror.reflect(obj)
+    val objMirror = reflectInstance(obj)
     objMirror.reflectMethod(method).apply(args: _*)
   }
 
@@ -522,7 +583,7 @@ object ReflectUtils {
     * @return name to values get from obj
     */
   def getCallByNameValues(obj: Any, methodNames: String*): Map[String, Any] = {
-    val objMirror = mirror.reflect(obj)
+    val objMirror = reflectInstance(obj)
     val tp = objMirror.symbol.toType
     methodNames
       .map(methodName => tp.member(ru.TermName(methodName)))
@@ -568,7 +629,7 @@ object ReflectUtils {
     * @return
     */
   def getConstructorArgs(obj: Any): Map[String, Any] = {
-    val constructorParamNames = getPrimaryConstructor(obj).paramLists.headOption.getOrElse(Nil).map(_.name.toString)
+    val constructorParamNames = getPrimaryConstructorParams(getType(obj)).map(_.name.toString)
     getCallByNameValues(obj, constructorParamNames :_*)
   }
 
@@ -582,9 +643,7 @@ object ReflectUtils {
     * @return constructor param name to type
     */
   def getConstructorArgTypes(obj: Any): Map[String, ru.Type] =
-     getPrimaryConstructor(obj)
-       .paramLists.headOption
-       .getOrElse(Nil)
+     getPrimaryConstructorParams(getType(obj))
        .map(it => (it.name.toString.trim, it.info))
        .toMap
 
@@ -606,7 +665,7 @@ object ReflectUtils {
   def invokeConstructor(tp: ru.Type, args: Any*): Any = invokeConstructor(tp)(_ => args.toList)
 
   def isTypeOf(tp: ru.Type, obj: Any):Boolean = {
-    if(obj == null || mirror.classSymbol(obj.getClass).toType <:< tp) {
+    if(obj == null || classSymbolOf(obj.getClass).toType <:< tp) {
       true
     } else {
       obj match {
@@ -643,7 +702,7 @@ object ReflectUtils {
   def findMethodByArgs(obj: Any,  methodName: String, args: Any*): Option[ru.MethodSymbol] = findMethodByArgs(getType(obj), methodName, args:_*)
 
 
-  def getType(obj: Any): ru.Type = mirror.reflect(obj).symbol.toType
+  def getType(obj: Any): ru.Type = reflectInstance(obj).symbol.toType
 
   /**
    * get the java.lang.Class that backs a scala-reflect Type, e.g. the class for `Option[Boolean]`'s
@@ -749,9 +808,70 @@ object ReflectUtils {
   // is consumed to compute the real fields, not stored as one itself. Field names are ordinary
   // classfile metadata, so this reads identically regardless of which compiler or environment
   // produced the class.
+  /**
+   * The parameters of the primary constructor of `tp`, or none for a type that has no constructor.
+   * scala-reflect reads a Scala 3 object through Java reflection and finds no constructor for it,
+   * where Scala 2 reported an empty one.
+   */
+  def getPrimaryConstructorParams(tp: ru.Type): List[ru.Symbol] =
+    if (tp.decl(ru.termNames.CONSTRUCTOR) == ru.NoSymbol) Nil
+    else getPrimaryConstructor(tp).paramLists.headOption.getOrElse(Nil)
+
+  private val valueTypesByClass: Map[Class[_], ru.Type] = Map(
+    java.lang.Boolean.TYPE -> ru.definitions.BooleanTpe, classOf[java.lang.Boolean] -> ru.definitions.BooleanTpe,
+    java.lang.Integer.TYPE -> ru.definitions.IntTpe, classOf[java.lang.Integer] -> ru.definitions.IntTpe,
+    java.lang.Long.TYPE -> ru.definitions.LongTpe, classOf[java.lang.Long] -> ru.definitions.LongTpe,
+    java.lang.Double.TYPE -> ru.definitions.DoubleTpe, classOf[java.lang.Double] -> ru.definitions.DoubleTpe,
+    java.lang.Float.TYPE -> ru.definitions.FloatTpe, classOf[java.lang.Float] -> ru.definitions.FloatTpe,
+    java.lang.Short.TYPE -> ru.definitions.ShortTpe, classOf[java.lang.Short] -> ru.definitions.ShortTpe,
+    java.lang.Byte.TYPE -> ru.definitions.ByteTpe, classOf[java.lang.Byte] -> ru.definitions.ByteTpe,
+    java.lang.Character.TYPE -> ru.definitions.CharTpe, classOf[java.lang.Character] -> ru.definitions.CharTpe
+  )
+
+  /**
+   * The type of a constructor parameter of `owner` as the source declares it.
+   *
+   * The class file erases a value type used as a type argument: `Option[Boolean]` is stored as
+   * `Option[Object]`. scala-reflect reads a Scala 3 class through Java reflection and so sees only
+   * `Option[Object]`. json4s reads the real argument back from the class's TASTy
+   * (ScalaSigReader.readField, which runs the Scala 3 compiler through scala3-staging), so each
+   * `Object` argument is replaced with what it finds. A type with no such argument is returned as
+   * it is, and so is one json4s cannot read.
+   */
+  def constructorParamType(owner: ru.Type, param: ru.Symbol): ru.Type = {
+    val tp = param.info
+    if (!tp.typeArgs.exists(_.typeSymbol == ru.definitions.ObjectClass)) tp
+    else try {
+      val ownerClass = runtimeClass(owner)
+      val name = param.name.decodedName.toString.trim
+      val args = tp.typeArgs.zipWithIndex.map {
+        case (arg, index) if arg.typeSymbol == ru.definitions.ObjectClass =>
+          val argClass = org.json4s.reflect.ScalaSigReader.readField(name, ownerClass, index)
+          valueTypesByClass.getOrElse(argClass, classSymbolOf(argClass).toType)
+        case (arg, _) => arg
+      }
+      ru.appliedType(tp.typeConstructor, args)
+    } catch {
+      // LinkageError too: json4s throws NoClassDefFoundError when scala3-staging is missing.
+      case scala.util.control.NonFatal(_) | (_: LinkageError) => tp
+    }
+  }
+
+  /**
+   * The declared type of the constructor parameter called `name`, or None when the primary
+   * constructor has no such parameter. Use this rather than looking the name up among the type's
+   * members: a Scala 3 class read through Java reflection also has the abstract member it inherits
+   * and a bridge method of the same name, and either of them can be found first.
+   */
+  def constructorParamTypeOf(owner: ru.Type, name: String): Option[ru.Type] =
+    getPrimaryConstructorParams(owner)
+      .find(_.name.decodedName.toString.trim == name)
+      .map(constructorParamType(owner, _))
+
   def getPrimaryConstructor(tp: ru.Type): MethodSymbol = {
     val alternatives = tp.decl(ru.termNames.CONSTRUCTOR).alternatives.map(_.asMethod)
-    if (alternatives.size <= 1) alternatives.head
+    if (alternatives.isEmpty) throw new IllegalArgumentException(s"$tp has no constructor")
+    else if (alternatives.size == 1) alternatives.head
     else {
       val declaredFieldNames = runtimeClass(tp).getDeclaredFields.map(_.getName).toSet
       def paramNames(ctor: MethodSymbol): Set[String] =
@@ -791,6 +911,42 @@ object ReflectUtils {
   def getPrimaryConstructor(obj: Any): MethodSymbol = this.getPrimaryConstructor(this.getType(obj))
 
   /**
+   * The given Java annotation on the members of clazz, by member name. A member is a constructor
+   * parameter, a field or a method that takes no parameters.
+   *
+   * Java reflection reads these annotations the same way whichever Scala version compiled clazz,
+   * so annotations meant to be read at run time (OBPRequired, optional) are Java annotations.
+   * Scala's own runtime reflection sees no annotation at all on a class compiled by Scala 3.
+   *
+   * Where two members share a name, the first one found wins, in this order: the parameters of
+   * clazz's constructors, the constructor with the most parameters first (that is the primary
+   * one); then the fields and methods clazz declares; then, if inherited is true, those of its
+   * superclasses and interfaces. So an annotation on an overriding member replaces the one on the
+   * member it overrides.
+   */
+  def getMemberAnnotations[A <: java.lang.annotation.Annotation](clazz: Class[_], annotation: Class[A], inherited: Boolean = true): List[(String, A)] = {
+    def annotated(name: String, element: java.lang.reflect.AnnotatedElement): Option[(String, A)] =
+      Option(element.getAnnotation(annotation)).map(scala.reflect.NameTransformer.decode(name) -> _)
+
+    def declaredMembers(c: Class[_]): List[(String, A)] =
+      c.getDeclaredFields.toList.flatMap(field => annotated(field.getName, field)) ++
+        c.getDeclaredMethods.toList.filter(_.getParameterCount == 0).flatMap(method => annotated(method.getName, method))
+
+    def ancestors(c: Class[_]): List[Class[_]] = {
+      val direct = (Option(c.getSuperclass).toList ++ c.getInterfaces.toList).filterNot(_ == classOf[Object])
+      direct ++ direct.flatMap(ancestors)
+    }
+
+    val constructorParameters = clazz.getDeclaredConstructors.toList
+      .sortBy(-_.getParameterCount)
+      .flatMap(_.getParameters.toList)
+      .flatMap(parameter => annotated(parameter.getName, parameter))
+    val inheritedMembers = if (inherited) ancestors(clazz).distinct.flatMap(declaredMembers) else Nil
+
+    (constructorParameters ++ declaredMembers(clazz) ++ inheritedMembers).distinctBy(_._1)
+  }
+
+  /**
    * get all sub type companions instance
    * @param tp type
    * @return
@@ -805,9 +961,28 @@ object ReflectUtils {
 
   def getSubCompanions[T](clazz: Class[T]): Set[T] = getSubCompanions(classToType(clazz)).map(_.asInstanceOf[T])
 
-  def classToType[A](clazz: Class[A]) : ru.Type = mirror.classSymbol(clazz).toType
+  def classToType[A](clazz: Class[A]) : ru.Type = classSymbolOf(clazz).toType
 
-  def classToSymbol(clazz: Class[_]): ru.ClassSymbol = ru.runtimeMirror(clazz.getClassLoader).classSymbol(clazz)
+  def classToSymbol(clazz: Class[_]): ru.ClassSymbol = {
+    val classMirror = ru.runtimeMirror(clazz.getClassLoader)
+    completeEnclosingClasses(classMirror, clazz)
+    classMirror.classSymbol(clazz)
+  }
+
+  /**
+   * The Scala type of a type as Java reflection gives it: a class, an array or a parameterized
+   * type. None for anything else, such as a type variable or a wildcard.
+   */
+  def javaTypeToType(javaType: java.lang.reflect.Type): Option[ru.Type] = javaType match {
+    case clazz: Class[_] if clazz.isArray => javaTypeToType(clazz.getComponentType).map(RuntimeTypes.arrayOf)
+    case clazz: Class[_] => scala.util.Try(classToType(clazz)).toOption
+    case parameterized: java.lang.reflect.ParameterizedType =>
+      val args = parameterized.getActualTypeArguments.toList.map(javaTypeToType)
+      if (args.forall(_.isDefined)) Some(RuntimeTypes.applied(parameterized.getRawType.asInstanceOf[Class[_]], args.flatten: _*))
+      else None
+    case array: java.lang.reflect.GenericArrayType => javaTypeToType(array.getGenericComponentType).map(RuntimeTypes.arrayOf)
+    case _ => None
+  }
 
   /**
     * if type is concrete, get the constructor parameter name map type
@@ -819,11 +994,8 @@ object ReflectUtils {
     case false => Map.empty[String, ru.Type]
     case true => {
       import scala.collection.immutable.ListMap
-      val paramNameToTypeList = getPrimaryConstructor(tp)
-        .paramLists
-        .headOption
-        .getOrElse(Nil)
-        .map(it => (it.name.toString, it.info))
+      val paramNameToTypeList = getPrimaryConstructorParams(tp)
+        .map(it => (it.name.toString, constructorParamType(tp, it)))
 
       ListMap(paramNameToTypeList:_*)
     }
@@ -872,7 +1044,7 @@ object ReflectUtils {
     val mirrorClass: ru.ClassMirror = mirror.reflectClass(expectType.typeSymbol.asClass)
 
     val paramNames = constructor.paramLists(0).map(_.name.toString)
-    val mirrorObj = mirror.reflect(t)
+    val mirrorObj = reflectInstance(t)
     val info = mirrorObj.symbol.info
     // A same-named source member that isn't a call-by-name method is usually a plain val/var
     // (case class constructor params reflect that way), not the mismatched "attributes" field
@@ -931,7 +1103,7 @@ object ReflectUtils {
       // Every case class is a Product; asking Scala runtime reflection instead fails for classes compiled by Scala 3.
       case v: Product => v
       case obpObj if ReflectUtils.isObpObject(obpObj) => {
-        val mirrorObj = mirror.reflect(obpObj)
+        val mirrorObj = reflectInstance(obpObj)
         mirrorObj.symbol.info.decls
           .filter(it => it.isMethod && it.isPublic && it.name.toString != "getSingleton")
           .filterNot(_.isConstructor)
@@ -941,7 +1113,7 @@ object ReflectUtils {
             var value = mirrorObj.reflectMethod(method).apply()
             if(value != null) {
               val clazz = getType(value).typeSymbol.asClass
-              if(clazz.fullName.matches("(com.openbankproject.commons|code).*") && !clazz.isCaseClass) {
+              if(clazz.fullName.matches("(com.openbankproject.commons|code).*") && !isCaseClass(clazz)) {
                 value = toValueObject(value)
               }
             }

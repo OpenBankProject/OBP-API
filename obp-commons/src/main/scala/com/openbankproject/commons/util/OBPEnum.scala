@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package com.openbankproject.commons.util
 
+import scala.deriving.Mirror
 import scala.reflect.{ClassTag, classTag}
 import scala.reflect.runtime.universe._
 import scala.reflect.runtime.{universe => ru}
@@ -68,12 +69,9 @@ abstract class OBPEnumerationBase[T <: EnumValue](tpe: ru.Type) {
   // AttributeType (obp-commons, Scala 2) once isolated, so this is a self-reflection-during-own-
   // <clinit> problem, not a Scala-3/TASTy one. Deferring to first external access - after the
   // class is fully initialized - gets decls.filter(_.isModule) back to finding the right symbols.
-  // Order is a separate, narrower caveat: decls preserves source declaration order for a
-  // Scala-2-compiled companion (verified by OBPEnumerationTest, which asserts on it), but not for
-  // a Scala-3-compiled one, where it comes back in some other deterministic (observed:
-  // alphabetical) order instead. AuthenticationType, the only Scala-3-compiled subclass today,
-  // gives its `declarationOrder` for that reason; a new Scala-3-compiled subclass whose order
-  // matters should do the same.
+  // Order is a separate caveat: for a Scala-3-compiled companion, decls comes back in
+  // alphabetical order rather than in the order the values are declared. `values` puts them back
+  // in declaration order (see there).
   //
   // The symbol -> runtime instance step still can't go through mirror.reflectModule(sym).instance
   // though: for a Scala-3-compiled nested module, ModuleMirror's own name resolution reconstructs
@@ -96,8 +94,9 @@ abstract class OBPEnumerationBase[T <: EnumValue](tpe: ru.Type) {
   }
 
   /**
-   * The values in the order they are declared, for a subclass whose reflective lookup cannot
-   * return that order (see `modules`). Empty means the reflective order is used as it is.
+   * The values in the order they are declared, for a subclass that is not the companion of a
+   * sealed T and so cannot be sorted by `Mirror.Sum.ordinal` (see `values`). Empty means no
+   * order is given here.
    */
   protected def declarationOrder: List[T] = Nil
 
@@ -113,8 +112,15 @@ abstract class OBPEnumerationBase[T <: EnumValue](tpe: ru.Type) {
     assert(found.nonEmpty, s"enumeration must at least have one value, please check ${tpe}")
     // Reorder rather than replace: the reflective lookup above also loads the nested objects'
     // symbols into the mirror, and code that later reflects on a value relies on that.
+    // Scala 3 makes the companion object of a sealed trait a `Mirror.Sum`, whose `ordinal` is the
+    // position at which each value is declared. That is the order `values` must have: `example`
+    // is the first value, and the index lookups count from it.
     val order = declarationOrder
-    if (order.isEmpty) found else found.sortBy(v => order.indexOf(v) match { case -1 => Int.MaxValue; case i => i })
+    if (order.nonEmpty) found.sortBy(v => order.indexOf(v) match { case -1 => Int.MaxValue; case i => i })
+    else (this: Any) match {
+      case sum: Mirror.Sum => found.sortBy(v => sum.ordinal(v.asInstanceOf[sum.MirroredMonoType]))
+      case _ => found
+    }
   }
 
   lazy val nameToValue: Map[String, T] = values.toMapByKey(_.toString)
