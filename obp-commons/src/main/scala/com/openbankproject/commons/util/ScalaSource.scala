@@ -73,13 +73,44 @@ object ScalaSource {
   def nonPublicMembers(clazz: Class[_]): Set[String] = of(clazz).map(_.nonPublicMembers).getOrElse(Set.empty)
   def constructors(clazz: Class[_]): Option[List[List[List[ScalaPickle.Parameter]]]] = of(clazz).map(_.constructors)
 
+  /**
+   * A type as the source writes it, for tools that write Scala source, such as the connector
+   * generators. Nothing is expanded: OBPReturnType[Box[Bank]] stays that, not the Future it stands for.
+   *
+   * @param fullName   the full name of the type the source names, aliases included
+   * @param simpleName its name as it is written where its package is imported: the bare name, or
+   *                   Owner.Name for a type that is a member of an object, such as
+   *                   StrongCustomerAuthentication.SCA or ChallengeType.Value
+   * @param className  the full name of the class it stands for once aliases are expanded, as the
+   *                   JVM names it (a.b.Outer$Inner), or the name of a type parameter
+   */
+  final case class SourceType(fullName: String, simpleName: String, className: String, args: List[SourceType])
+
+  /** A def, val or var a class declares, as the source writes it. */
+  final case class SourceMember(name: String, parameterLists: List[List[(String, SourceType)]],
+                                resultType: SourceType, isDef: Boolean, isNonPublic: Boolean, isAbstract: Boolean)
+
+  private val sourceMemberCache = new ConcurrentHashMap[Class[_], Option[List[SourceMember]]]()
+  private val sourceConstructorCache = new ConcurrentHashMap[Class[_], Option[List[(String, SourceType)]]]()
+
+  /**
+   * The defs, vals and vars a Scala 3 class declares, in the order of its source, with their
+   * names as the source writes them. None for a class without TASTy.
+   */
+  def sourceMembers(clazz: Class[_]): Option[List[SourceMember]] =
+    sourceMemberCache.computeIfAbsent(clazz, (it: Class[_]) => onTastyThread(it)(readSourceMembers(it)))
+
+  /** The parameters of the first parameter list of the primary constructor of a Scala 3 class. */
+  def sourceConstructorParameters(clazz: Class[_]): Option[List[(String, SourceType)]] =
+    sourceConstructorCache.computeIfAbsent(clazz, (it: Class[_]) => onTastyThread(it)(readSourceConstructor(it)))
+
   /** The lazy vals the class gets from its traits, for a Scala 2 class as its bytecode shows them. */
   def mixedInLazyVals(clazz: Class[_]): Set[String] =
     of(clazz).map(_.mixedInLazyVals).filter(_.nonEmpty)
       .getOrElse(MixinForwarders.mixedInLazyVals(clazz).asScala.toSet)
 
   private def read(clazz: Class[_]): Option[Info] =
-    fromPickle(clazz).orElse(if (hasTasty(clazz)) fromTasty(clazz) else None)
+    fromPickle(clazz).orElse(fromTasty(clazz))
 
   private def fromPickle(clazz: Class[_]): Option[Info] =
     Option(ScalaPickle.constructors(clazz)).map { constructors =>
@@ -118,28 +149,112 @@ object ScalaSource {
   }
 
   // A staging run compiles nothing; it only opens the TASTy of the classpath.
-  private def fromTasty(clazz: Class[_]): Option[Info] =
-    try tastyThread.submit(() => staging.withQuotes(readTasty(clazz))).get()
+  private def fromTasty(clazz: Class[_]): Option[Info] = onTastyThread(clazz)(readTasty(clazz))
+
+  private def onTastyThread[T](clazz: Class[_])(read: Quotes ?=> Option[T]): Option[T] =
+    if (!hasTasty(clazz)) None
+    else try tastyThread.submit(() => staging.withQuotes(read)).get()
     catch { case NonFatal(_) => None }
+
+  // The Scala path of a class: a.b.Outer.Inner for a.b.Outer$Inner, a.b.Holder.Nested for a.b.Holder$Nested. The
+  // enclosing class Java reports for a class nested in an object is the companion class, without the final $.
+  private def scalaPath(c: Class[_]): String = Option(c.getEnclosingClass) match {
+    case None => c.getName.stripSuffix("$")
+    case Some(outer) => scalaPath(outer) + "." + c.getName.stripPrefix(outer.getName).stripPrefix("$").stripSuffix("$")
+  }
+
+  // The symbol of a class, or of the class of an object, found by its path.
+  private def classSymbol(c: Class[_])(using quotes: Quotes): Option[quotes.reflect.Symbol] = {
+    import quotes.reflect._
+    val path = scalaPath(c)
+    val symbol =
+      if (c.getName.endsWith("$")) scala.util.Try(Symbol.requiredModule(path).moduleClass)
+      else scala.util.Try(Symbol.classSymbol(path))
+    symbol.toOption.filter(_.exists)
+  }
+
+  private def readSourceMembers(clazz: Class[_])(using quotes: Quotes): Option[List[SourceMember]] = {
+    import quotes.reflect._
+    classSymbol(clazz).map { cls =>
+      val self = This(cls).tpe
+      cls.declarations
+        // a default argument's getter, such as getTransactions$default$4, is not written in the source
+        .filter(it => (it.isDefDef || it.isValDef) && !it.isClassConstructor && !it.name.contains("$default$") &&
+          !it.flags.is(Flags.Synthetic) && !it.flags.is(Flags.Module))
+        .map { member =>
+          val (lists, result) = sourceParameterLists(self.memberType(member))
+          SourceMember(member.name, lists, sourceType(result), member.isDefDef,
+            member.flags.is(Flags.Private) || member.flags.is(Flags.Protected) ||
+              member.privateWithin.isDefined || member.protectedWithin.isDefined,
+            member.flags.is(Flags.Deferred))
+        }
+    }
+  }
+
+  private def readSourceConstructor(clazz: Class[_])(using quotes: Quotes): Option[List[(String, SourceType)]] = {
+    import quotes.reflect._
+    classSymbol(clazz).filter(_.primaryConstructor.exists).map { cls =>
+      sourceParameterLists(This(cls).tpe.memberType(cls.primaryConstructor))._1.headOption.getOrElse(Nil)
+    }
+  }
+
+  private def sourceParameterLists(using quotes: Quotes)(tpe: quotes.reflect.TypeRepr)
+      : (List[List[(String, SourceType)]], quotes.reflect.TypeRepr) = {
+    import quotes.reflect._
+    tpe match {
+      case PolyType(_, _, result) => sourceParameterLists(result)
+      case MethodType(names, types, result) =>
+        val (rest, finalResult) = sourceParameterLists(result)
+        (names.zip(types.map(sourceType)) :: rest, finalResult)
+      case ByNameType(result) => (Nil, result)
+      case other => (Nil, other)
+    }
+  }
+
+  // scalac's names for the class of an object and for members of objects carry a $: a.b.Obj$.Inner.
+  private def scalaName(fullName: String): String = fullName.replace("$.", ".").stripSuffix("$")
+
+  private def sourceType(using quotes: Quotes)(tpe: quotes.reflect.TypeRepr): SourceType = {
+    import quotes.reflect._
+
+    // The JVM name of a class: its package with dots, then its enclosing classes joined with $.
+    def jvmName(symbol: Symbol): String =
+      if (symbol.isTypeParam || symbol.isAbstractType || !symbol.isClassDef) symbol.name
+      else if (symbol.owner.isPackageDef) {
+        val pkg = symbol.owner.fullName
+        if (pkg == "<root>" || pkg == "<empty>") symbol.name else s"$pkg.${symbol.name}"
+      }
+      else {
+        val owner = jvmName(symbol.owner)
+        if (owner.endsWith("$")) owner + symbol.name else s"$owner$$${symbol.name}"
+      }
+
+    // Owner.Name for a type that is a member of an object, the bare name otherwise.
+    def simpleName(t: TypeRepr): String = t match {
+      case TypeRef(prefix: TermRef, name) if prefix.termSymbol.flags.is(Flags.Module) && !prefix.termSymbol.isPackageDef =>
+        s"${prefix.termSymbol.name}.$name"
+      case other => other.typeSymbol.name
+    }
+
+    def fullName(t: TypeRepr): String = t match {
+      case TypeRef(prefix: TermRef, name) if prefix.termSymbol.flags.is(Flags.Module) && !prefix.termSymbol.isPackageDef =>
+        s"${scalaName(prefix.termSymbol.fullName)}.$name"
+      case other => scalaName(other.typeSymbol.fullName)
+    }
+
+    tpe match {
+      case AnnotatedType(underlying, _) => sourceType(underlying)
+      case ByNameType(underlying) => sourceType(underlying)
+      case AppliedType(constructor, args) =>
+        SourceType(fullName(constructor), simpleName(constructor), jvmName(tpe.dealias.typeSymbol), args.map(sourceType))
+      case other =>
+        val className = if (other.typeSymbol.isTypeParam) other.typeSymbol.name else jvmName(other.dealias.typeSymbol)
+        SourceType(fullName(other), simpleName(other), className, Nil)
+    }
+  }
 
   private def readTasty(clazz: Class[_])(using quotes: Quotes): Option[Info] = {
     import quotes.reflect._
-
-    // The Scala path of a class: a.b.Outer.Inner for a.b.Outer$Inner, a.b.Holder.Nested for a.b.Holder$Nested. The
-    // enclosing class Java reports for a class nested in an object is the companion class, without the final $.
-    def scalaPath(c: Class[_]): String = Option(c.getEnclosingClass) match {
-      case None => c.getName.stripSuffix("$")
-      case Some(outer) => scalaPath(outer) + "." + c.getName.stripPrefix(outer.getName).stripPrefix("$").stripSuffix("$")
-    }
-
-    // The symbol of a class, or of the class of an object, found by its path.
-    def classSymbol(c: Class[_]): Option[Symbol] = {
-      val path = scalaPath(c)
-      val symbol =
-        if (c.getName.endsWith("$")) scala.util.Try(Symbol.requiredModule(path).moduleClass)
-        else scala.util.Try(Symbol.classSymbol(path))
-      symbol.toOption.filter(_.exists)
-    }
 
     def encoded(name: String): String = NameTransformer.encode(name)
 

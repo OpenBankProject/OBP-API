@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package com.openbankproject.commons.util
 
+import com.openbankproject.commons.model.enums
 import net.liftweb.common.Full
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
@@ -119,6 +120,16 @@ class JavaReflectUtilsTestMembers extends JavaReflectUtilsTestMembersTrait {
   def size: Int = 2
   def twice(x: Int): Int = x * 2
   protected def hidden: String = "hidden"
+}
+
+object JavaReflectUtilsTestTypes {
+  type Result[T] = Option[List[T]]
+}
+
+class JavaReflectUtilsTestSignatures(val id: String, val sca: Option[enums.StrongCustomerAuthentication.SCA]) {
+  def find(name: String, limit: Int = 10): JavaReflectUtilsTestTypes.Result[(String, Int)] = None
+  protected def hidden(): Int = 1
+  val size: Int = 2
 }
 
 class JavaReflectUtilsTest extends AnyFlatSpec with Matchers {
@@ -221,5 +232,41 @@ class JavaReflectUtilsTest extends AnyFlatSpec with Matchers {
   it should "keep a case class as it is" in {
     val commons = JavaReflectUtilsTestBaseCommons("x", 2L)
     JavaReflectUtils.toValueObject(Full(commons)).asInstanceOf[AnyRef] should be theSameInstanceAs commons
+  }
+
+  "ScalaSource.sourceMembers" should "give the members as the source declares them, aliases kept" in {
+    val members = ScalaSource.sourceMembers(classOf[JavaReflectUtilsTestSignatures]).get
+    // the vals of the constructor are members too; the getter of the default argument of find is not in the source
+    members.map(_.name) shouldBe List("id", "sca", "find", "hidden", "size")
+
+    val find = members(2)
+    find.isDef shouldBe true
+    find.isNonPublic shouldBe false
+    find.parameterLists.map(_.map(_._1)) shouldBe List(List("name", "limit"))
+    find.parameterLists.head.map(_._2.className) shouldBe List("java.lang.String", "scala.Int")
+
+    val result = find.resultType
+    result.fullName shouldBe "com.openbankproject.commons.util.JavaReflectUtilsTestTypes.Result"
+    result.simpleName shouldBe "JavaReflectUtilsTestTypes.Result"
+    result.className shouldBe "scala.Option"
+    result.args.map(_.fullName) shouldBe List("scala.Tuple2")
+    // String is a member of the object Predef
+    result.args.head.args.map(_.simpleName) shouldBe List("Predef.String", "Int")
+
+    members(3).isNonPublic shouldBe true
+    members(4).isDef shouldBe false
+  }
+
+  "ScalaSource.sourceConstructorParameters" should "keep the object a type member belongs to" in {
+    val parameters = ScalaSource.sourceConstructorParameters(classOf[JavaReflectUtilsTestSignatures]).get
+    parameters.map(_._1) shouldBe List("id", "sca")
+    val sca = parameters(1)._2.args.head
+    sca.simpleName shouldBe "StrongCustomerAuthentication.SCA"
+    sca.fullName shouldBe "com.openbankproject.commons.model.enums.StrongCustomerAuthentication.SCA"
+    sca.className shouldBe "com.openbankproject.commons.model.enums.StrongCustomerAuthentication"
+  }
+
+  it should "give nothing for a class without TASTy" in {
+    ScalaSource.sourceConstructorParameters(classOf[java.lang.StringBuilder]) shouldBe None
   }
 }
