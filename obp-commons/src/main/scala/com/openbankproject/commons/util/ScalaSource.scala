@@ -169,21 +169,31 @@ object ScalaSource {
     else try Some(tastyThread.submit(() => staging.withQuotes(read)).get())
     catch { case NonFatal(_) => None }
 
-  // The Scala path of a class: a.b.Outer.Inner for a.b.Outer$Inner, a.b.Holder.Nested for a.b.Holder$Nested. The
-  // enclosing class Java reports for a class nested in an object is the companion class, without the final $.
-  private def scalaPath(c: Class[_]): String = Option(c.getEnclosingClass) match {
-    case None => c.getName.stripSuffix("$")
-    case Some(outer) => scalaPath(outer) + "." + c.getName.stripPrefix(outer.getName).stripPrefix("$").stripSuffix("$")
-  }
-
-  // The symbol of a class, or of the class of an object, found by its path.
+  // The symbol of a class, or of the class of an object. A top-level one is found by its name, a
+  // nested one among the declarations of the class it is nested in, one level at a time: a.b.Outer
+  // is not a prefix the compiler can resolve to a class nested in the class Outer. Java reports the
+  // class without the final $ as the enclosing class of a class nested in an object: the companion
+  // class, or for an object without one the class that only forwards to it. So every level keeps
+  // both the class and the object of its name, and the search goes on in each of them.
   private def classSymbol(c: Class[_])(using quotes: Quotes): Option[quotes.reflect.Symbol] = {
     import quotes.reflect._
-    val path = scalaPath(c)
-    val symbol =
-      if (c.getName.endsWith("$")) scala.util.Try(Symbol.requiredModule(path).moduleClass)
-      else scala.util.Try(Symbol.classSymbol(path))
-    symbol.toOption.filter(_.exists)
+    def isObject(k: Class[_]) = k.getName.endsWith("$")
+    def existing(symbol: => Symbol): Option[Symbol] = scala.util.Try(symbol).toOption.filter(_.exists)
+    // The symbols of the class and the object of this name, the one the class file is for first.
+    def find(k: Class[_]): List[Symbol] = {
+      val (classes, objects) = Option(k.getEnclosingClass) match {
+        case None =>
+          val name = k.getName.stripSuffix("$")
+          (existing(Symbol.classSymbol(name)).toList, existing(Symbol.requiredModule(name).moduleClass).toList)
+        case Some(outer) =>
+          val name = NameTransformer.decode(k.getName.stripPrefix(outer.getName).stripPrefix("$").stripSuffix("$"))
+          val declarations = find(outer).flatMap(_.declarations).filter(_.name == name)
+          (declarations.filter(it => it.isClassDef && !it.flags.is(Flags.Module)),
+            declarations.filter(it => it.isTerm && it.flags.is(Flags.Module)).map(_.moduleClass).filter(_.exists))
+      }
+      if (isObject(k)) objects ++ classes else classes ++ objects
+    }
+    find(c).headOption
   }
 
   private def readSourceMembers(clazz: Class[_], expand: Boolean)(using quotes: Quotes): Option[List[SourceMember]] = {

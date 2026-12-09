@@ -136,6 +136,16 @@ class JavaReflectUtilsTestGeneric[+T <: List[_]](val results: T) {
   def first[A](items: List[A]): A = items.head
 }
 
+class JavaReflectUtilsTestOuter {
+  class Inner(val inClass: Int)
+}
+object JavaReflectUtilsTestOuter {
+  class InObject(val inObject: String)
+  object Deeper {
+    class Deepest(val deepest: Long)
+  }
+}
+
 class JavaReflectUtilsTest extends AnyFlatSpec with Matchers {
 
   private val testObject = JavaReflectUtilsTestObject
@@ -297,6 +307,14 @@ class JavaReflectUtilsTest extends AnyFlatSpec with Matchers {
     ScalaSource.cached(cache, "key")(read) shouldBe Some(7)
     ScalaSource.cached(cache, "key")(read) shouldBe Some(7)
     reads.get shouldBe 2
+  }
+
+  it should "find a class nested in a class, and one nested in an object, by where they are declared" in {
+    def params(clazz: Class[_]) = ScalaSource.sourceConstructorParameters(clazz).map(_.map(_._1))
+    params(classOf[JavaReflectUtilsTestOuter#Inner]) shouldBe Some(List("inClass"))
+    params(classOf[JavaReflectUtilsTestOuter.InObject]) shouldBe Some(List("inObject"))
+    params(classOf[JavaReflectUtilsTestOuter.Deeper.Deepest]) shouldBe Some(List("deepest"))
+    ScalaSource.sourceMembers(JavaReflectUtilsTestOuter.Deeper.getClass).map(_.map(_.name)) shouldBe Some(Nil)
   }
 
   it should "give nothing for a class without TASTy" in {
