@@ -2,6 +2,7 @@ package com.openbankproject.commons.util;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -19,20 +20,30 @@ import java.util.Set;
  * every protected method of a trait.</li>
  * <li>the members the class declares itself, as opposed to those its traits
  * add to the bytecode of the class.</li>
+ * <li>the types of the constructor parameters as Scala writes them. The Java
+ * signature has Object for a type argument that is a Scala value type, such as
+ * the Int of Option[Int].</li>
  * </ul>
- * It reads only what it needs: the names, the class symbol, and the symbols
- * owned by it. A class without a Scala 2 signature (a Java class, a class
- * nested in another, or a class compiled by Scala 3) gives an empty set.
+ * It reads only what it needs: the names, the class symbol, the symbols owned
+ * by it, and the types of constructor parameters. The signature of a class
+ * nested in an object is in the signature of the top-level class. A class
+ * without a Scala 2 signature (a Java class, a local class, or a class compiled
+ * by Scala 3) gives an empty set, or null where the answer is a list.
  */
 public final class ScalaPickle {
 
     private static final int TERMNAME = 1;
     private static final int TYPENAME = 2;
     private static final int FIRST_SYMBOL_TAG = 3; // NONEsym
+    private static final int TYPE_SYMBOL = 4; // a type parameter or an abstract type
     private static final int CLASS_SYMBOL = 6;
     private static final int VAL_SYMBOL = 8;
+    private static final int EXTERNAL_REF = 9;
     private static final int LAST_SYMBOL_REF_TAG = 10; // EXTMODCLASSref
+    private static final int TYPE_REF_TYPE = 16;
     private static final int METHOD_TYPE = 20;
+    private static final int ANNOTATED_TYPE = 42;
+    private static final int EXISTENTIAL_TYPE = 48;
 
     // flags as the pickle stores them
     private static final long PRIVATE = 1L << 2;
@@ -75,6 +86,55 @@ public final class ScalaPickle {
         Set<String> result = new HashSet<>();
         for (Member member : pickle.members()) {
             result.add(member.name);
+        }
+        return result;
+    }
+
+    /** A type as the Scala signature writes it: the full name of its symbol and its type arguments. */
+    public static final class ScalaType {
+        /** The full name of the symbol, such as scala.Int or scala.package.List; empty for a type that is not a reference to a symbol. */
+        public final String symbol;
+        /** Whether the symbol is a type parameter or an abstract type. */
+        public final boolean isTypeParameter;
+        public final List<ScalaType> args;
+
+        ScalaType(String symbol, boolean isTypeParameter, List<ScalaType> args) {
+            this.symbol = symbol;
+            this.isTypeParameter = isTypeParameter;
+            this.args = Collections.unmodifiableList(args);
+        }
+
+        @Override
+        public String toString() {
+            return args.isEmpty() ? symbol : symbol + args;
+        }
+    }
+
+    /** A constructor parameter: its name as the bytecode writes it, and its type. */
+    public static final class Parameter {
+        public final String name;
+        public final ScalaType type;
+
+        Parameter(String name, ScalaType type) {
+            this.name = name;
+            this.type = type;
+        }
+    }
+
+    /**
+     * The constructors of the class in the order the class declares them, each as its parameter lists. Null when the
+     * class has no Scala signature.
+     */
+    public static List<List<List<Parameter>>> constructors(Class<?> clazz) {
+        Pickle pickle = Pickle.of(clazz);
+        if (pickle == null) {
+            return null;
+        }
+        List<List<List<Parameter>>> result = new ArrayList<>();
+        for (Member member : pickle.members()) {
+            if (member.name.equals("<init>")) {
+                result.add(pickle.parameterLists(member.infoRef));
+            }
         }
         return result;
     }
@@ -122,13 +182,27 @@ public final class ScalaPickle {
             this.classIndex = classIndex;
         }
 
-        // The signature of an object is on its companion class, the class named without the final $.
+        // The signature is on the top-level class. The signature of a top-level object is on its companion class, the
+        // class named without the final $.
         static Pickle of(Class<?> clazz) {
             boolean isObject = clazz.getName().endsWith("$");
-            Class<?> holder = clazz;
-            if (isObject) {
+            Class<?> enclosing;
+            try {
+                enclosing = clazz.getEnclosingClass();
+            } catch (LinkageError | SecurityException e) {
+                return null;
+            }
+            if (enclosing != null && (clazz.isAnonymousClass() || clazz.isLocalClass())) {
+                return null; // a local class has no signature of its own
+            }
+            Class<?> top = clazz;
+            while (top.getEnclosingClass() != null) {
+                top = top.getEnclosingClass();
+            }
+            Class<?> holder = top;
+            if (top.getName().endsWith("$")) {
                 try {
-                    holder = Class.forName(clazz.getName().substring(0, clazz.getName().length() - 1), false, clazz.getClassLoader());
+                    holder = Class.forName(top.getName().substring(0, top.getName().length() - 1), false, clazz.getClassLoader());
                 } catch (ClassNotFoundException e) {
                     return null;
                 }
@@ -156,19 +230,99 @@ public final class ScalaPickle {
                 header.position += length;
             }
             // a class and the class of its companion object have the same name; the MODULE flag tells them apart
-            String simpleName = holder.getSimpleName();
+            String simpleName = withoutFinalDollar(enclosing == null ? holder.getSimpleName() : clazz.getSimpleName());
+            String ownerName = enclosing == null ? null : withoutFinalDollar(enclosing.getSimpleName());
             for (int i = 0; i < count; i++) {
                 if (bytes[start[i]] == CLASS_SYMBOL) {
                     Reader reader = new Reader(bytes, dataStart(bytes, start, i));
                     int nameRef = reader.nat();
-                    reader.nat(); // owner
+                    int ownerRef = reader.nat();
                     long flags = reader.longNat();
-                    if (simpleName.equals(name(bytes, start, nameRef)) && ((flags & MODULE) != 0) == isObject) {
+                    boolean ownerMatches = ownerName == null
+                        ? ScalaPickle.tag(bytes, start, ownerRef) != CLASS_SYMBOL
+                        : ScalaPickle.tag(bytes, start, ownerRef) == CLASS_SYMBOL && ownerName.equals(symbolName(bytes, start, ownerRef));
+                    if (ownerMatches && simpleName.equals(name(bytes, start, nameRef)) && ((flags & MODULE) != 0) == isObject) {
                         return new Pickle(bytes, start, i);
                     }
                 }
             }
             return null;
+        }
+
+        private int end(int index) {
+            Reader reader = new Reader(bytes, start[index] + 1);
+            int length = reader.nat();
+            return reader.position + length;
+        }
+
+        List<List<Parameter>> parameterLists(int infoRef) {
+            List<List<Parameter>> lists = new ArrayList<>();
+            int ref = infoRef;
+            while (tag(ref) == METHOD_TYPE) {
+                Reader reader = new Reader(bytes, dataStart(bytes, start, ref));
+                int end = end(ref);
+                int resultRef = reader.nat();
+                List<Parameter> parameters = new ArrayList<>();
+                while (reader.position < end) {
+                    parameters.add(parameter(reader.nat()));
+                }
+                lists.add(parameters);
+                ref = resultRef; // the next parameter list, or the class itself
+            }
+            return lists;
+        }
+
+        private Parameter parameter(int symbolRef) {
+            Reader reader = new Reader(bytes, dataStart(bytes, start, symbolRef));
+            int nameRef = reader.nat();
+            reader.nat(); // owner
+            reader.longNat(); // flags
+            int infoRef = reader.nat();
+            int refTag = tag(infoRef);
+            if (refTag >= FIRST_SYMBOL_TAG && refTag <= LAST_SYMBOL_REF_TAG) {
+                infoRef = reader.nat(); // the first reference was the private-within symbol
+            }
+            return new Parameter(name(bytes, start, nameRef).trim(), type(infoRef, 0));
+        }
+
+        private ScalaType type(int ref, int depth) {
+            int tag = tag(ref);
+            if (depth > 32) {
+                return new ScalaType("", false, Collections.emptyList());
+            }
+            if (tag == TYPE_REF_TYPE) {
+                Reader reader = new Reader(bytes, dataStart(bytes, start, ref));
+                int end = end(ref);
+                reader.nat(); // prefix
+                int symbolRef = reader.nat();
+                List<ScalaType> args = new ArrayList<>();
+                while (reader.position < end) {
+                    args.add(type(reader.nat(), depth + 1));
+                }
+                return new ScalaType(fullName(symbolRef, 0), tag(symbolRef) == TYPE_SYMBOL, args);
+            }
+            if (tag == ANNOTATED_TYPE || tag == EXISTENTIAL_TYPE) {
+                return type(new Reader(bytes, dataStart(bytes, start, ref)).nat(), depth + 1); // the underlying type comes first
+            }
+            return new ScalaType("", false, Collections.emptyList());
+        }
+
+        // a symbol is written as its name and its owner, whether it is a reference to another class or a symbol of this one
+        private String fullName(int symbolRef, int depth) {
+            int tag = tag(symbolRef);
+            if (tag <= FIRST_SYMBOL_TAG || tag > LAST_SYMBOL_REF_TAG || depth > 32) {
+                return "";
+            }
+            Reader reader = new Reader(bytes, dataStart(bytes, start, symbolRef));
+            String name = name(bytes, start, reader.nat());
+            if (name.equals("<root>") || name.equals("<empty>")) {
+                return "";
+            }
+            String owner = "";
+            if (tag < EXTERNAL_REF || reader.position < end(symbolRef)) {
+                owner = fullName(reader.nat(), depth + 1);
+            }
+            return owner.isEmpty() ? name : owner + "." + name;
         }
 
         int tag(int index) {
@@ -204,6 +358,14 @@ public final class ScalaPickle {
 
     private static int tag(byte[] bytes, int[] start, int index) {
         return bytes[start[index]];
+    }
+
+    private static String symbolName(byte[] bytes, int[] start, int symbolRef) {
+        return name(bytes, start, new Reader(bytes, dataStart(bytes, start, symbolRef)).nat());
+    }
+
+    private static String withoutFinalDollar(String name) {
+        return name.endsWith("$") ? name.substring(0, name.length() - 1) : name;
     }
 
     private static int dataStart(byte[] bytes, int[] start, int index) {
