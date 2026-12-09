@@ -623,8 +623,8 @@ object LocalMappedConnector extends Connector with MdcLoggable {
     case _ =>
       val value = attributes.toList.flatten.find(_.name == "REQUIRED_CHALLENGE_ANSWERS").map(_.value).getOrElse("1")
       tryo(value.trim.toInt) match {
-        case Full(number) => Full(number)
-        case _ => Failure(s"$InvalidConnectorResponse The account attribute REQUIRED_CHALLENGE_ANSWERS is not a number: $value")
+        case Full(number) if number >= 1 => Full(number)
+        case _ => Failure(s"$InvalidConnectorResponse The account attribute REQUIRED_CHALLENGE_ANSWERS is not a whole number of at least 1: $value")
       }
   }
 

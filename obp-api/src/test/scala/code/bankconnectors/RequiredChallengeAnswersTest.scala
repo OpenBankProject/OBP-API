@@ -62,6 +62,12 @@ class RequiredChallengeAnswersTest extends ServerSetup {
       LocalMappedConnector.requiredChallengeAnswersOf(Full(List(attribute("REQUIRED_CHALLENGE_ANSWERS", "two")))) shouldBe a[Failure]
     }
 
+    scenario("no number when the attribute is below one", RequiredChallengeAnswers) {
+      // Zero would let a payment through with no answer at all.
+      LocalMappedConnector.requiredChallengeAnswersOf(Full(List(attribute("REQUIRED_CHALLENGE_ANSWERS", "0")))) shouldBe a[Failure]
+      LocalMappedConnector.requiredChallengeAnswersOf(Full(List(attribute("REQUIRED_CHALLENGE_ANSWERS", "-2")))) shouldBe a[Failure]
+    }
+
     scenario("a payment's challenges do not count as answered when the attributes cannot be read", RequiredChallengeAnswers) {
       val result = Connector.connector.doWith(connectorAnswering(Failure("The adapter did not answer"))) {
         Try(Await.result(LocalMappedConnector.allChallengesSuccessfullyAnswered(
