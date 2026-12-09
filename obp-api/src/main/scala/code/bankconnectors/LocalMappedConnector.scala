@@ -609,6 +609,31 @@ object LocalMappedConnector extends Connector with MdcLoggable {
       (Full(Challenges.ChallengeProvider.vend.validateChallenge(challengeId, hashOfSuppliedAnswer, userId).isDefined), callContext)
     } 
   
+  /**
+   * How many people have to answer a payment's challenge: the account attribute REQUIRED_CHALLENGE_ANSWERS,
+   * or 1 when the account does not set it.
+   *
+   * A failed attribute lookup is a Failure, not 1: it does not tell how many answers the account
+   * requires. The one Failure read as "not set" is the connector saying it does not implement account
+   * attributes, because such a connector cannot store the attribute either.
+   */
+  def requiredChallengeAnswersOf(attributes: Box[List[AccountAttribute]]): Box[Int] = attributes match {
+    case Failure(msg, _, _) if !msg.startsWith(NotImplemented) =>
+      Failure(s"$InvalidConnectorResponse The account attribute REQUIRED_CHALLENGE_ANSWERS could not be read: $msg")
+    case _ =>
+      val value = attributes.toList.flatten.find(_.name == "REQUIRED_CHALLENGE_ANSWERS").map(_.value).getOrElse("1")
+      tryo(value.trim.toInt) match {
+        case Full(number) => Full(number)
+        case _ => Failure(s"$InvalidConnectorResponse The account attribute REQUIRED_CHALLENGE_ANSWERS is not a number: $value")
+      }
+  }
+
+  /** requiredChallengeAnswersOf for an account, read through the connector. */
+  def requiredChallengeAnswers(bankId: BankId, accountId: AccountId, callContext: Option[CallContext]): Future[Int] =
+    Connector.connector.vend.getAccountAttributesByAccount(bankId, accountId, callContext) map { case (attributes, _) =>
+      unboxFullOrFail(requiredChallengeAnswersOf(attributes), callContext, InvalidConnectorResponse)
+    }
+
   override def allChallengesSuccessfullyAnswered(
     bankId: BankId,
     accountId: AccountId,
@@ -617,8 +642,8 @@ object LocalMappedConnector extends Connector with MdcLoggable {
   ): OBPReturnType[Box[Boolean]] = {
     for {
       (accountAttributes, callContext) <- Connector.connector.vend.getAccountAttributesByAccount(bankId, accountId, callContext)
+      quorum <- Future(unboxFullOrFail(requiredChallengeAnswersOf(accountAttributes), callContext, InvalidConnectorResponse))
       (challenges, callContext) <-  NewStyle.function.getChallengesByTransactionRequestId(transReqId.value, callContext)
-      quorum = accountAttributes.toList.flatten.find(_.name == "REQUIRED_CHALLENGE_ANSWERS").map(_.value).getOrElse("1").toInt
       challengeSuccess = challenges.count(_.successful == true) match {
         case number if number >= quorum => true
         case _ =>
@@ -5361,39 +5386,29 @@ object LocalMappedConnector extends Connector with MdcLoggable {
           if(transactionRequestType.value ==TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString) {
             Future(transactionRequest, callContext)
           } else {
-            // return the lists of users, who need to be answered the challenges
+            // The users who have to answer the challenges: the payment's own challenge recipient when one
+            // answer is required, otherwise every person who may answer a challenge on this account.
             def getUsersForChallenges(bankId: BankId,
                                       accountId: AccountId,
-                                      challengeRecipient: User) = {
-              Connector.connector.vend.getAccountAttributesByAccount(bankId, accountId, None) map {
-                _._1.map {
-                  x => {
-                    if (x.find(_.name == "REQUIRED_CHALLENGE_ANSWERS").map(_.value).getOrElse("1").toInt > 1) {
-                      for (
-                        permission <- Views.views.vend.permissions(BankIdAccountId(bankId, accountId))
-                      ) yield {
-                        // An agent that holds a view on this account is skipped even when that view
-                        // carries the permission: a payment challenge is answered by a person, and
-                        // an agent identity has no email address or phone number an OTP could reach.
-                        // See paymentChallengeRecipient for the whole argument.
-                        (permission.views.exists(view =>view.view.allowed_actions.exists( _ == CAN_ANSWER_TRANSACTION_REQUEST_CHALLENGE)) &&
-                          permission.user.isOriginalUser)
-                        match {
-                          case true => Some(permission.user)
-                          case _ => None
-                        }
-                      }
-                    } else List(Some(challengeRecipient))
-                  }.flatten.distinct
-                }
-              }
+                                      challengeRecipient: User,
+                                      requiredAnswers: Int): Future[List[User]] = Future {
+              if (requiredAnswers > 1) {
+                (for (
+                  permission <- Views.views.vend.permissions(BankIdAccountId(bankId, accountId))
+                ) yield {
+                  // An agent that holds a view on this account is skipped even when that view
+                  // carries the permission: a payment challenge is answered by a person, and
+                  // an agent identity has no email address or phone number an OTP could reach.
+                  // See paymentChallengeRecipient for the whole argument.
+                  (permission.views.exists(view =>view.view.allowed_actions.exists( _ == CAN_ANSWER_TRANSACTION_REQUEST_CHALLENGE)) &&
+                    permission.user.isOriginalUser)
+                  match {
+                    case true => Some(permission.user)
+                    case _ => None
+                  }
+                }).flatten.distinct
+              } else List(challengeRecipient)
             }
-  
-            // How many of those users have to answer, as getUsersForChallenges reads it.
-            def requiredChallengeAnswers(bankId: BankId, accountId: AccountId): Future[Int] =
-              Connector.connector.vend.getAccountAttributesByAccount(bankId, accountId, None) map {
-                _._1.toList.flatten.find(_.name == "REQUIRED_CHALLENGE_ANSWERS").map(_.value).getOrElse("1").toInt
-              }
 
             for {
               // The challenge belongs to the person the payment is for, who is not the caller when
@@ -5401,13 +5416,13 @@ object LocalMappedConnector extends Connector with MdcLoggable {
               challengeRecipient <- Future { paymentChallengeRecipient(transactionRequest, initiator) } map {
                 unboxFullOrFail(_, callContext, PaymentChallengeHasNoOnBehalfOfUser, 400)
               }
+              requiredAnswers <- requiredChallengeAnswers(fromAccount.bankId, fromAccount.accountId, callContext)
               //if challenge necessary, create a new one
-              users <- getUsersForChallenges(fromAccount.bankId, fromAccount.accountId, challengeRecipient)
-              requiredAnswers <- requiredChallengeAnswers(fromAccount.bankId, fromAccount.accountId)
+              users <- getUsersForChallenges(fromAccount.bankId, fromAccount.accountId, challengeRecipient, requiredAnswers)
               //now we support multiple challenges. We can support multiple people to answer the challenges.
               //So here we return the challengeIds. 
               (challenges, callContext) <- Connector.connector.vend.createChallengesC2(
-                userIds = users.toList.flatten.map(_.userId),
+                userIds = users.map(_.userId),
                 challengeType = challengeTypeValue,
                 transactionRequestId = Some(transactionRequest.id.value),
                 scaMethod = scaMethod,
@@ -5419,7 +5434,7 @@ object LocalMappedConnector extends Connector with MdcLoggable {
                 case (Full(challenges), callContext) if challenges.length >= requiredAnswers => Future.successful((challenges, callContext))
                 case (result, callContext) =>
                   // With fewer challenges than the answers it needs, the request can never be answered.
-                  val mayAnswer = users.toList.flatten.size
+                  val mayAnswer = users.size
                   val failure: Box[List[ChallengeTrait]] = result match {
                     case _ if mayAnswer < requiredAnswers =>
                       Failure(s"$ChallengeAnswerersTooFew $mayAnswer may answer, $requiredAnswers answers are required.")
