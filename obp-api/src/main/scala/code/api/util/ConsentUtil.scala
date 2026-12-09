@@ -890,12 +890,17 @@ object Consent extends MdcLoggable {
                 logger.debug(s"End of com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT].checkConsent.consentBox: $consentBox")
                 consentBox match { // Check is it Consent-JWT expired
                   case (Full(true)) => // OK
-                    if(isTheServingPass && BerlinGroupCheck.isTppRequestsWithoutPsuInvolvement(callContext.requestHeaders)) {
-                      // Update MappedConsent.usesSoFarTodayCounter field
-                      val consentUpdatedBox = Consents.consentProvider.vend.updateBerlinGroupConsent(consentId, currentCounterState + 1)
-                      logger.debug(s"applyBerlinGroupConsentRulesCommon.consentUpdatedBox: $consentUpdatedBox")
-                    }
-                    applyConsentRules(consent, updatedCallContext)
+                    // A use without the PSU counts against frequencyPerDay. When the count cannot be saved,
+                    // the use is refused: otherwise the consent could be used without limit.
+                    val counterSaved =
+                      if(isTheServingPass && BerlinGroupCheck.isTppRequestsWithoutPsuInvolvement(callContext.requestHeaders)) {
+                        // Update MappedConsent.usesSoFarTodayCounter field
+                        val consentUpdatedBox = Consents.consentProvider.vend.updateBerlinGroupConsent(consentId, currentCounterState + 1)
+                        logger.debug(s"applyBerlinGroupConsentRulesCommon.consentUpdatedBox: $consentUpdatedBox")
+                        consentUpdatedBox.isDefined
+                      } else true
+                    if (counterSaved) applyConsentRules(consent, updatedCallContext)
+                    else Future(Failure(ErrorMessages.ConsentUseCounterNotSaved), Some(updatedCallContext))
                   case failure@Failure(_, _, _) => // Handled errors
                     Future(failure, Some(updatedCallContext))
                   case _ => // Unexpected errors

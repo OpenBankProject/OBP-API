@@ -1031,6 +1031,7 @@ object ErrorMessages {
   val InvalidConsumerGrantTypes = "OBP-35061: Invalid grant types. Each value must be authorization_code, refresh_token, client_credentials or direct_login, and refresh_token requires authorization_code. Send an empty list to remove the grant types. "
   val ConsentAccountsAlreadyNamed = "OBP-35062: This consent already says which accounts it covers: it names them, or asks for all of them. Only a consent that leaves the choice to the PSU, with empty accounts, balances or transactions lists, can have its accounts chosen. "
   val ConsentJwtUnreadable = "OBP-35064: The stored consent cannot be read, so what it covers cannot be established. "
+  val ConsentUseCounterNotSaved = "OBP-35065: The consent's count of uses today could not be saved, so this use of the consent is refused."
   val ConsentAccountAccessDoesNotFit = "OBP-35063: The chosen account access does not fit the consent. Fill only the lists the consent has, name every account by IBAN, name at least one, and choose accounts at one bank. "
   val InvalidPlatformAppDeclaration = "OBP-35048: Invalid Platform App declaration. Send at most 100 required_scopes, each with a known role_name, a bank_id that suits the Role (empty for a system Role), and needed_for between 1 and 1000 characters; version is at most 100 characters."
 
