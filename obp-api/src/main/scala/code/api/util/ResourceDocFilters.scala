@@ -57,7 +57,7 @@ final case class ResourceDocFilters private (
 ) {
   // `copy` and the companion's `apply` are declared so they are as private as the constructor
   // (Scala 3 does this by itself); otherwise a caller could build a value that skipped the builders.
-  private def copy(tags: Option[List[ResourceDocTag]], functions: Option[List[String]]): ResourceDocFilters =
+  private def copy(tags: Option[List[ResourceDocTag]], functions: Option[List[String]]): ResourceDocFilters = // NOSONAR — unused on purpose: it hides the public copy
     new ResourceDocFilters(tags, functions)
 }
 

@@ -34,7 +34,7 @@ import code.api.util.ApiTag._
 import code.api.util.ErrorMessages._
 import code.api.util.{CallContext, CustomJsonFormats, NewStyle}
 import code.api.util.http4s.Http4sRequestAttributes.EndpointHelpers
-import code.asset.{AssetStatuses, AssetTrait, AssetTypes, Assets, ChainSchemes}
+import code.asset.{AssetDefinition, AssetStatuses, AssetTrait, AssetTypes, Assets, ChainSchemes}
 import code.util.Helper
 import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.ExecutionContext.Implicits.global
@@ -225,8 +225,19 @@ object Http4s700Assets {
         val chainScheme = nonBlank(body.chain_scheme).map(_.toUpperCase)
         val chainAssetId = nonBlank(body.chain_asset_id)
         val dti = nonBlank(body.dti).map(_.toUpperCase)
-        lazy val whyInvalid = Assets.whyInvalid(assetCode, assetType, Option(body.name).getOrElse(""), body.decimal_places,
-          if (atSystemBank) None else Some(bankIdInUrl), AssetStatuses.ACTIVE, issuerProductCode, chainScheme, chainAssetId, dti)
+        val definition = AssetDefinition(
+          assetCode = assetCode,
+          assetType = assetType,
+          name = Option(body.name).getOrElse(""),
+          decimalPlaces = body.decimal_places,
+          issuerBankId = if (atSystemBank) None else Some(bankIdInUrl),
+          status = AssetStatuses.ACTIVE,
+          issuerProductCode = issuerProductCode,
+          chainScheme = chainScheme,
+          chainAssetId = chainAssetId,
+          dti = dti
+        )
+        lazy val whyInvalid = Assets.whyInvalid(definition)
         for {
           _ <- Helper.booleanToFuture(s"$InvalidAsset At the SYS bank only an asset of type ${AssetTypes.CRYPTO} can be created. Current asset_type is $assetType.", 400, Some(cc)) {
             !atSystemBank || assetType == AssetTypes.CRYPTO
@@ -254,19 +265,7 @@ object Http4s700Assets {
           _ <- Helper.booleanToFuture(s"$AssetDtiAlreadyExists Current dti is ${dti.getOrElse("")}.", 409, Some(cc)) {
             dti.forall(value => Assets.getAssetByDti(value).isEmpty)
           }
-          created <- Future(Assets.createAsset(
-            assetCode = assetCode,
-            assetType = assetType,
-            name = Option(body.name).getOrElse(""),
-            decimalPlaces = body.decimal_places,
-            issuerBankId = if (atSystemBank) None else Some(bankIdInUrl),
-            status = AssetStatuses.ACTIVE,
-            createdByUserId = user.userId,
-            issuerProductCode = issuerProductCode,
-            chainScheme = chainScheme,
-            chainAssetId = chainAssetId,
-            dti = dti
-          )).map(createdOrFail(_, cc))
+          created <- Future(Assets.createAsset(definition, user.userId)).map(createdOrFail(_, cc))
         } yield JSONFactory700Assets.createAssetJson(created)
       }
   }

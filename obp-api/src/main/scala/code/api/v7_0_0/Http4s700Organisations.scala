@@ -28,6 +28,7 @@ TESOBE (http://www.tesobe.com/)
 package code.api.v7_0_0
 
 import code.api.Constant.ApiPathZero
+import code.api.v7_0_0.JSONFactory700Organisations.{ExampleOrganisationDescription, ExampleOrganisationName, ExampleOrganisationWebsite}
 import code.api.util.APIUtil.{EmptyBody, Http4sRoute, ResourceDoc, unboxFullOrFail}
 import code.api.util.ApiRole.{canCreateOrganisationAtOneBank, canGetOrganisationAtOneBank, canUpdateOrganisationStatusAtOneBank}
 import code.api.util.{APIUtil, ApiRole}
@@ -58,7 +59,7 @@ import org.json4s.jvalue2monadic
  *
  * An Organisation is a company or team that uses the APIs, for example a fintech, and owns Consumers. Its
  * members may act for its Consumers without a Role; its admins also manage it. The rule is "/my/... is yours,
- * /management/... needs a Role". See todo/todo_organisations.md and todo/todo_consumer_owner_access.md.
+ * /management/... needs a Role".
  *
  * It is declared in its own object to keep Http4s700's initialiser under the JVM's 64KB method limit.
  */
@@ -70,6 +71,8 @@ object Http4s700Organisations {
   private val prefixPath = Root / ApiPathZero.toString / implementedInApiVersion.toString
 
   val resourceDocs = ArrayBuffer[ResourceDoc]()
+
+  private val MyOrganisationPath = "/my/organisations/ORGANISATION_ID"
 
   private val organisationDescription =
     """An Organisation is a company or team that uses the APIs, for example a fintech, and owns Consumers. Its
@@ -184,7 +187,7 @@ object Http4s700Organisations {
        |$organisationDescription
        |
        |Authentication is Required.""".stripMargin,
-    PostOrganisationJsonV700("Example Fintech Ltd", Some("Builds payment apps."), Some("https://fintech.example.com")),
+    PostOrganisationJsonV700(ExampleOrganisationName, Some(ExampleOrganisationDescription), Some(ExampleOrganisationWebsite)),
     JSONFactory700Organisations.myOrganisationJsonV700Example,
     List($AuthenticatedUserIsRequired, InvalidJsonFormat, InvalidOrganisationName, MyOrganisationBankIdNotAllowed, CreateOrganisationError, UnknownError),
     apiTagOrganisation :: Nil,
@@ -237,7 +240,7 @@ object Http4s700Organisations {
     implementedInApiVersion,
     nameOf(getMyOrganisation),
     "GET",
-    "/my/organisations/ORGANISATION_ID",
+    MyOrganisationPath,
     "Get My Organisation",
     s"""Get one of your Organisations. An Organisation you are not a member of answers 404.
        |
@@ -270,7 +273,7 @@ object Http4s700Organisations {
     implementedInApiVersion,
     nameOf(updateMyOrganisation),
     "PUT",
-    "/my/organisations/ORGANISATION_ID",
+    MyOrganisationPath,
     "Update My Organisation",
     s"""Change the name, description or website of an Organisation. Only its admins may. Fields left out are
        |not changed.
@@ -278,7 +281,7 @@ object Http4s700Organisations {
        |$organisationDescription
        |
        |Authentication is Required.""".stripMargin,
-    PutOrganisationJsonV700(Some("Example Fintech Ltd"), Some("Builds payment apps."), Some("https://fintech.example.com")),
+    PutOrganisationJsonV700(Some(ExampleOrganisationName), Some(ExampleOrganisationDescription), Some(ExampleOrganisationWebsite)),
     JSONFactory700Organisations.myOrganisationJsonV700Example,
     List($AuthenticatedUserIsRequired, InvalidJsonFormat, OrganisationNotFound, OrganisationAdminRequired, InvalidOrganisationName,
       UpdateOrganisationError, UnknownError),
@@ -304,7 +307,7 @@ object Http4s700Organisations {
     implementedInApiVersion,
     nameOf(deleteMyOrganisation),
     "DELETE",
-    "/my/organisations/ORGANISATION_ID",
+    MyOrganisationPath,
     "Delete My Organisation",
     s"""Delete an Organisation and its memberships. Only its admins may, and only when no Consumer belongs to it.
        |
@@ -497,8 +500,8 @@ object Http4s700Organisations {
        |$organisationDescription
        |
        |Authentication is Required.""".stripMargin,
-    PostManagementOrganisationJsonV700(Some("SYS"), "Example Fintech Ltd", Some("Builds payment apps."),
-      Some("https://fintech.example.com"), "9ca9a7e4-6d02-40e3-a129-0b2bf89de9b1"),
+    PostManagementOrganisationJsonV700(Some("SYS"), ExampleOrganisationName, Some(ExampleOrganisationDescription),
+      Some(ExampleOrganisationWebsite), "9ca9a7e4-6d02-40e3-a129-0b2bf89de9b1"),
     JSONFactory700Organisations.organisationJsonV700Example,
     List($AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidJsonFormat, InvalidOrganisationName, InvalidOrganisationBankId,
       UserNotFoundById, CreateOrganisationError, UnknownError),

@@ -227,7 +227,8 @@ object DoobieConsentQueries {
     val allInserts = viewInserts ++ entitlementInserts
     if (allInserts.nonEmpty) {
       val combined = allInserts.reduce((a, b) => a.flatMap(_ => b))
-      DoobieUtil.runQuery(combined)
+      // These are writes: outside a request only runUpdate commits them (runQuery never commits).
+      DoobieUtil.runUpdate(combined)
     }
   }
 
