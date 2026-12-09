@@ -44,8 +44,6 @@ import org.scalatest.Tag
 import java.util.Date
 import scala.concurrent.Await
 import scala.concurrent.duration._
-import org.json4s.jvalue2extractable
-import org.json4s.jvalue2monadic
 
 /**
  * A strong-customer-authentication challenge belongs to the one resource it was raised for.
