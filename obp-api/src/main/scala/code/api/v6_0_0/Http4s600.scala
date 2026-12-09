@@ -324,8 +324,9 @@ object Http4s600 {
       case req @ GET -> `prefixPath` / "my" / "banks" / _ / "accounts" / _ / "account" =>
         EndpointHelpers.withBankAccount(req) { (user, account, cc) =>
           for {
+            // No owner view on the account is a missing permission: 403
             view <- ViewNewStyle.checkOwnerViewAccessAndReturnOwnerView(
-              user, BankIdAccountId(account.bankId, account.accountId), Some(cc))
+              user, BankIdAccountId(account.bankId, account.accountId), Some(cc), failCode = 403)
             moderatedAccount <- NewStyle.function.moderatedBankAccountCore(account, view, Full(user), Some(cc))
           } yield {
             val availableViews = Views.views.vend.privateViewsUserCanAccessForAccount(
@@ -7183,7 +7184,7 @@ object Http4s600 {
           account_routings = List(AccountRoutingJsonV121("IBAN", "DE89370400440532013000")),
           views_basic = List("owner")
         ),
-        List($AuthenticatedUserIsRequired, $BankAccountNotFound, UnknownError),
+        List($AuthenticatedUserIsRequired, $BankAccountNotFound, UserNoOwnerView, UnknownError),
         apiTagAccount :: apiTagPSD2AIS :: apiTagPsd2 :: Nil,
         None,
         http4sPartialFunction = Some(getCoreAccountByIdV600)
