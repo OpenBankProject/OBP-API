@@ -221,7 +221,9 @@ object RequestScopeConnection extends MdcLoggable {
                     s"[RequestScopeProxy] method=${method.getName} failed: ${cause.getClass.getName}: ${cause.getMessage}",
                     cause
                   )
-                  throw e
+                  // Throw what the connection threw: rethrowing the reflection wrapper would reach
+                  // the caller as an UndeclaredThrowableException, hiding the SQLException.
+                  throw cause
               }
           }
       }
