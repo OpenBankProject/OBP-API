@@ -204,6 +204,8 @@ class ApiResponseSnapshotTest extends ServerSetup with DefaultUsers with Default
    *
    *  - `<USER_ID>`: the user id of resourceUser1, a new UUID each time the test users are made.
    *  - `<CONSUMER_ID>`, `<CONSUMER_KEY>`: the test Consumer, which DefaultUsers makes with random values.
+   *  - `<HOST_NAME>`: the `hostname` prop, which a user's provider and a consent's issuer carry.
+   *    The local test runner gives each shard its own port, so it is not the same on every run.
    *  - `<CONSENT_ID>`, `<CONSENT_REFERENCE_ID>`, `<CONSENT_JWT>`: the consent made for the scenario.
    *    The JWT is signed with a new secret each time.
    *  - From the claims of that JWT, as `jwt_payload` shows them: the subject, a new UUID
@@ -218,7 +220,8 @@ class ApiResponseSnapshotTest extends ServerSetup with DefaultUsers with Default
     val generated = List(
       "<USER_ID>" -> resourceUser1.userId,
       "<CONSUMER_ID>" -> testConsumer.consumerId,
-      "<CONSUMER_KEY>" -> testConsumer.key
+      "<CONSUMER_KEY>" -> testConsumer.key,
+      "<HOST_NAME>" -> code.api.Constant.HostName
     ) ++ consentValues
     // The longest values first, so that a value that contains a shorter one is replaced whole.
     val masked = generated.filter(_._2.nonEmpty).sortBy(-_._2.length).foldLeft(body) {

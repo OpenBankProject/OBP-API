@@ -2,7 +2,7 @@
   "user_id":"<USER_ID>",
   "email":"resourceuser1@123.com",
   "provider_id":"resourceUser1",
-  "provider":"http://localhost:8016",
+  "provider":"<HOST_NAME>",
   "username":"resourceUser1",
   "entitlements":{
     "list":[]
