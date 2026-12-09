@@ -11,13 +11,11 @@
   <name>Open Bank Project API Parent</name>
   <inceptionYear>2011</inceptionYear>
   <properties>
-    <!-- Both modules compile under Scala 3. scala2.version/scala2.compiler name the 2.13 line
-         for the dependencies that have no Scala 3 build (lift-persistence, chill,
-         elastic4s-client-esjava) and for scala-reflect, which only exists for Scala 2: Scala 3
-         code consumes all of them as ordinary 2.13 jars. -->
+    <!-- Both modules compile under Scala 3. scala2.compiler is the version of scala-library,
+         which Scala 3 uses as its standard library, and of scala-reflect, which exists only
+         for Scala 2. -->
     <scala.version>3</scala.version>
     <scala.compiler>3.3.8</scala.compiler>
-    <scala2.version>2.13</scala2.version>
     <scala2.compiler>2.13.18</scala2.compiler>
     <liquibase.version>4.29.1</liquibase.version>
     <pekko.version>1.1.5</pekko.version>

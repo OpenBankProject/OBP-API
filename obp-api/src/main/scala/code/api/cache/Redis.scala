@@ -571,11 +571,14 @@ object Redis extends MdcLoggable {
    * `obp.cache.serialization.version` covers the case the Scala version does not - a dependency
    * upgrade that changes the encoding on its own, which is what chill 0.9.3 to 0.9.5 would have
    * been. Bump it then; the cost is one cold cache.
+   *
+   * The Scala 3 build also names its encoder, `kryo5` (scala-kryo-serialization on Kryo 5), so
+   * entries an earlier Scala 3 build wrote with chill are not addressable either.
    */
   private[cache] val serializationNamespace: String = {
     val libraryBinary = scala.util.Properties.versionNumberString.split('.').take(2).mkString(".")
     // A 2.13 build keeps the spelling develop produces, so only the Scala 3 side moves.
-    val scalaBinary = if (isScala3Runtime) s"3-lib$libraryBinary" else libraryBinary
+    val scalaBinary = if (isScala3Runtime) s"3-lib$libraryBinary-kryo5" else libraryBinary
     val manual = APIUtil.getPropsValue("obp.cache.serialization.version", "1")
     s"obpser$manual-scala$scalaBinary"
   }
@@ -589,12 +592,19 @@ object Redis extends MdcLoggable {
       serializationNamespace,
       s"code.api.cache.Redis.$wrapperMethod($cacheKey)" + ("()" * excludedParamLists))
 
-  import com.twitter.chill.KryoInjection
+  // Kryo with Scala serializers (collections, case objects, Option, Enumeration), from
+  // scala-kryo-serialization. Like chill before it, it writes the class name with each value, so
+  // nothing has to be registered. It keeps a pool of Kryo instances, so it is safe to share.
+  private lazy val kryo = {
+    val loader = getClass.getClassLoader
+    new io.altoo.serialization.kryo.scala.ScalaKryoSerializer(
+      com.typesafe.config.ConfigFactory.defaultReference(loader), loader)
+  }
 
-  private[cache] def encode(value: Any): Array[Byte] = KryoInjection(value)
+  private[cache] def encode(value: Any): Array[Byte] = kryo.serialize(value).get
 
   private[cache] def decode[A](bytes: Array[Byte]): Option[A] =
-    KryoInjection.invert(bytes) match {
+    kryo.deserialize[A](bytes) match {
       case scala.util.Success(v) => Some(v.asInstanceOf[A])
       case scala.util.Failure(e) =>
         logger.error("Redis cache decoding failed; treating as a cache miss and recomputing.", e)

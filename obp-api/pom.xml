@@ -273,16 +273,12 @@
       <artifactId>commons-compress</artifactId>
       <version>1.26.0</version>
     </dependency>
-    <!-- No Scala 3 build for either - pinned to the 2.13 line explicitly. -->
+    <!-- Encodes the values the Redis cache stores (Redis.encode / decode): Kryo 5 with
+         serializers for Scala collections, case objects, Option and Enumeration. -->
     <dependency>
-      <groupId>com.twitter</groupId>
-      <artifactId>chill_${scala2.version}</artifactId>
-      <version>0.9.5</version>
-    </dependency>
-    <dependency>
-      <groupId>com.twitter</groupId>
-      <artifactId>chill-bijection_${scala2.version}</artifactId>
-      <version>0.9.5</version>
+      <groupId>io.altoo</groupId>
+      <artifactId>scala-kryo-serialization_${scala.version}</artifactId>
+      <version>1.5.3</version>
     </dependency>
     <!-- scalacache (redis + guava) was removed: dead upstream (no Scala 3 release since a
          2021 milestone), and the memoize layer it provided is implemented in-house in
