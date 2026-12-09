@@ -487,9 +487,10 @@ This applies in the following scenarios:
     (for {
       (payment, _) <- NewStyle.function.getTransactionRequestImpl(TransactionRequestId(paymentId), callContext)
       (fromAccount, _) <- NewStyle.function.checkBankAccountExists(BankId(payment.from.bank_id), AccountId(payment.from.account_id), callContext)
-      _ <- NewStyle.function.createTransactionAfterChallengeV210(fromAccount, payment, callContext)
-      _ <- NewStyle.function.saveTransactionRequestStatusImpl(payment.id, COMPLETED.toString, callContext)
-    } yield true).recover {
+      // Booked only by the caller that moves it out of the status it is waiting in: a payment answered
+      // through its own authorisation at the same moment is not booked twice.
+      booked <- Http4sBGv13PIS.bookOnce(fromAccount, payment, payment.status, callContext)
+    } yield booked).recover {
       case error =>
         logger.warn(s"Signing basket: payment $paymentId could not be booked: ${error.getMessage}")
         false

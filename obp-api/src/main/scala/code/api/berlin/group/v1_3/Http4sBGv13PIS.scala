@@ -43,6 +43,7 @@ import code.api.RequestHeader
 import code.api.util.{ApiTag, CallContext, Consent, NewStyle, RequestHeadersUtil}
 import code.api.util.http4s.Http4sRequestAttributes.{EndpointHelpers, RequestOps}
 import code.api.util.http4s.{ErrorResponseConverter, RequestScopeConnection}
+import code.bankconnectors.DoobieTransactionRequestQueries
 import code.fx.fx
 import code.transactionrequests.TransactionRequests
 import code.util.Helper
@@ -185,6 +186,28 @@ object Http4sBGv13PIS extends MdcLoggable {
    * authorisation at the ASPSP, if any; until then the on-behalf-of user is the TPP's own user too.
    */
   case class PaymentInitiation(consumerId: Option[String], waitingForPsu: Boolean, authorisingPsu: Option[String])
+
+  /**
+   * Books a payment at most once. The payment is first moved from `awaitingStatus` to PENDING with one
+   * conditional update, and only the caller that made that move books it and marks it COMPLETED; any
+   * other caller gets false and books nothing. If booking fails the payment is put back to
+   * `awaitingStatus`, so it can still be authorised, and the failure is passed on.
+   */
+  def bookOnce(fromAccount: BankAccount, payment: TransactionRequest, awaitingStatus: String,
+               callContext: Option[CallContext]): Future[Boolean] = {
+    val paymentId = payment.id.value
+    Future(DoobieTransactionRequestQueries.compareAndSetStatus(paymentId, awaitingStatus, PENDING.toString)).flatMap {
+      case Full(true) =>
+        (NewStyle.function.createTransactionAfterChallengeV210(fromAccount, payment, callContext) flatMap { _ =>
+          NewStyle.function.saveTransactionRequestStatusImpl(payment.id, COMPLETED.toString, callContext)
+        }).map(_ => true).recoverWith { case error =>
+          Future(DoobieTransactionRequestQueries.compareAndSetStatus(paymentId, PENDING.toString, awaitingStatus))
+            .flatMap(_ => Future.failed(error))
+        }
+      case Full(false) => Future.successful(false)
+      case other => Future.failed(new RuntimeException(s"$UnknownError Payment $paymentId could not be claimed for booking: $other"))
+    }
+  }
 
   def initiationOf(transactionRequest: TransactionRequest): PaymentInitiation = {
     val consumerId = TransactionRequests.transactionRequestProvider.vend
@@ -995,8 +1018,11 @@ object Http4sBGv13PIS extends MdcLoggable {
             )
             _ <- challenge.scaStatus match {
               case Some(status) if status == StrongCustomerAuthenticationStatus.finalised =>
-                NewStyle.function.createTransactionAfterChallengeV210(fromAccount, existingTransactionRequest, callContext) flatMap { _ =>
-                  NewStyle.function.saveTransactionRequestStatusImpl(existingTransactionRequest.id, COMPLETED.toString, callContext)
+                // A payment may have several open authorisations, and each can be answered correctly at the
+                // same moment. Only the answer that moves the payment out of RCVD books it; the others find it
+                // already taken.
+                bookOnce(fromAccount, existingTransactionRequest, TransactionStatus.RCVD.code, callContext) flatMap { booked =>
+                  Helper.booleanToFuture(failMsg = CannotUpdatePSUData, failCode = 409, cc = callContext)(booked)
                 }
               case Some(status) if status == StrongCustomerAuthenticationStatus.failed =>
                 NewStyle.function.saveTransactionRequestStatusImpl(existingTransactionRequest.id, REJECTED.toString, callContext)
