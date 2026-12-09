@@ -133,15 +133,15 @@ class RoutingPolicyTest extends V600ServerSetup {
        |  }
        |}""".stripMargin
 
-  feature(s"test ${UpdatePolicyEndpoint.name} and ${GetPolicyEndpoint.name}") {
-    scenario("Without a login the caller gets 401", UpdatePolicyEndpoint, VersionOfApi) {
+  Feature(s"test ${UpdatePolicyEndpoint.name} and ${GetPolicyEndpoint.name}") {
+    Scenario("Without a login the caller gets 401", UpdatePolicyEndpoint, VersionOfApi) {
       setPropsValues("open_corridor_enabled" -> "true")
       val response = makePutRequest(policyUrl(bankA).PUT, policyBody(List(bankB)))
       response.code should equal(401)
       message(response) should equal(AuthenticatedUserIsRequired)
     }
 
-    scenario("A user without the Role gets 403", UpdatePolicyEndpoint, GetPolicyEndpoint, VersionOfApi) {
+    Scenario("A user without the Role gets 403", UpdatePolicyEndpoint, GetPolicyEndpoint, VersionOfApi) {
       setPropsValues("open_corridor_enabled" -> "true")
       val update = makePutRequest(policyUrl(bankB).PUT <@ user2, policyBody(List(bankA)))
       update.code should equal(403)
@@ -151,7 +151,7 @@ class RoutingPolicyTest extends V600ServerSetup {
       message(read) should startWith(UserHasMissingRoles)
     }
 
-    scenario("A policy is stored, shown with the member each hub names, and replaced whole", UpdatePolicyEndpoint, GetPolicyEndpoint, VersionOfApi) {
+    Scenario("A policy is stored, shown with the member each hub names, and replaced whole", UpdatePolicyEndpoint, GetPolicyEndpoint, VersionOfApi) {
       setPropsValues("open_corridor_enabled" -> "true")
       grant(bankA, canUpdateOpenCorridorRoutingPolicy.toString)
       grant(bankA, canGetOpenCorridorRoutingPolicy.toString)
@@ -169,7 +169,7 @@ class RoutingPolicyTest extends V600ServerSetup {
       makeGetRequest(policyUrl(bankA).GET <@ user1).body.extract[RoutingPolicyJsonV700].approved_hubs should equal(Nil)
     }
 
-    scenario("An approved hub that is not a member, or is the bank itself, is refused", UpdatePolicyEndpoint, VersionOfApi) {
+    Scenario("An approved hub that is not a member, or is the bank itself, is refused", UpdatePolicyEndpoint, VersionOfApi) {
       setPropsValues("open_corridor_enabled" -> "true")
       grant(bankA, canUpdateOpenCorridorRoutingPolicy.toString)
       val notMember = makePutRequest(policyUrl(bankA).PUT <@ user1,
@@ -183,8 +183,8 @@ class RoutingPolicyTest extends V600ServerSetup {
     }
   }
 
-  feature(s"test ${CreatePromiseEndpoint.name} - paying a bank on another OBP instance through a hub") {
-    scenario("OBP-API sends the payment to the approved hub, and the hub's credit notification names the beneficiary bank", CreatePromiseEndpoint, VersionOfApi) {
+  Feature(s"test ${CreatePromiseEndpoint.name} - paying a bank on another OBP instance through a hub") {
+    Scenario("OBP-API sends the payment to the approved hub, and the hub's credit notification names the beneficiary bank", CreatePromiseEndpoint, VersionOfApi) {
       setPropsValues("open_corridor_enabled" -> "true")
       val currency = accountCurrency
       val bankCBic = uniqueBic()
@@ -223,7 +223,7 @@ class RoutingPolicyTest extends V600ServerSetup {
       (onward \ "beneficiary_value" \ "amount") should equal(JString("112.00"))
     }
 
-    scenario("A bank whose policy approves no hub cannot pay through one", CreatePromiseEndpoint, VersionOfApi) {
+    Scenario("A bank whose policy approves no hub cannot pay through one", CreatePromiseEndpoint, VersionOfApi) {
       setPropsValues("open_corridor_enabled" -> "true")
       val currency = accountCurrency
       val bankCBic = uniqueBic()
@@ -237,14 +237,14 @@ class RoutingPolicyTest extends V600ServerSetup {
       message(response) should include("approved no hubs")
     }
 
-    scenario("A bank no member reaches is refused with 404", CreatePromiseEndpoint, VersionOfApi) {
+    Scenario("A bank no member reaches is refused with 404", CreatePromiseEndpoint, VersionOfApi) {
       setPropsValues("open_corridor_enabled" -> "true")
       val response = makePostRequest(promiseUrl(bankA, testAccountId0.value).POST <@ user1, promiseBody(uniqueBic(), accountCurrency))
       response.code should equal(404)
       message(response) should startWith(OpenCorridorNoOnwardRoute)
     }
 
-    scenario("A member is paid directly, and cannot be paid in another currency", CreatePromiseEndpoint, VersionOfApi) {
+    Scenario("A member is paid directly, and cannot be paid in another currency", CreatePromiseEndpoint, VersionOfApi) {
       setPropsValues("open_corridor_enabled" -> "true")
       val currency = accountCurrency
       val direct = promiseBody("ignored", currency)

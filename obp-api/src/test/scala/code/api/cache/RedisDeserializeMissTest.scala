@@ -27,7 +27,8 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.cache
 
-import org.scalatest.{FlatSpec, Matchers}
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 /**
  * Guards the cache self-healing contract of Redis.deserialize.
@@ -48,7 +49,7 @@ import org.scalatest.{FlatSpec, Matchers}
  * ClassCastException for the whole TTL. These tests fail if that sentinel ever
  * comes back.
  */
-class RedisDeserializeMissTest extends FlatSpec with Matchers {
+class RedisDeserializeMissTest extends AnyFlatSpec with Matchers {
 
   private def codec[T](implicit m: Manifest[T]) = Redis.anyToByte[T]
 

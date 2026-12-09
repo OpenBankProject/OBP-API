@@ -51,9 +51,9 @@ class CurrencyCodesUpperCaseMigrationTest extends ServerSetup {
     MigrationScriptLog.find(By(MigrationScriptLog.Name, migrationName))
       .map(_.remark).openOrThrowException(s"the migration $migrationName should have recorded a log entry")
 
-  feature("Upper-casing the stored currency codes") {
+  Feature("Upper-casing the stored currency codes") {
 
-    scenario("Codes in lower or mixed case are rewritten in upper case, and upper-case ones are kept") {
+    Scenario("Codes in lower or mixed case are rewritten in upper case, and upper-case ones are kept") {
       Given("FX rates stored with codes in lower, mixed and upper case")
       addFxRate("eur", "usd")
       addFxRate("Gbp", "JPY")
@@ -82,7 +82,7 @@ class CurrencyCodesUpperCaseMigrationTest extends ServerSetup {
       secondRemark should not include ("mappedfxrate.mfromcurrencycode: ")
     }
 
-    scenario("A code with spaces around it is trimmed, including when it is already in upper case") {
+    Scenario("A code with spaces around it is trimmed, including when it is already in upper case") {
       Given("credit limit currencies stored as 'EUR ' (upper case, trailing space), ' usd' and 'gbp  '")
       List("EUR " -> "1", " usd" -> "2", "gbp  " -> "3").foreach { case (currency, number) =>
         MappedCustomer.create.mBank(bankId).mNumber(s"trim-$number").mCreditLimitCurrency(currency).saveMe()
@@ -97,7 +97,7 @@ class CurrencyCodesUpperCaseMigrationTest extends ServerSetup {
         List("trim-1" -> "EUR", "trim-2" -> "USD", "trim-3" -> "GBP")
     }
 
-    scenario("A currency row whose upper-case code already exists is left as it is") {
+    Scenario("A currency row whose upper-case code already exists is left as it is") {
       if (code.api.util.DBUtil.isSqlServer) {
         cancel("SQL Server uses case-insensitive collation for primary keys, preventing duplicate-case rows")
       }

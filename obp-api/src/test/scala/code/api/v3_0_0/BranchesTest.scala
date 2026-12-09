@@ -358,9 +358,9 @@ class BranchesTest extends V300ServerSetup with DefaultUsers {
   object VersionOfApi extends Tag(ApiVersion.v3_0_0.toString)
   object ApiEndpoint extends Tag(nameOf(Http4s300.Implementations3_0_0.getBranches))
 
-  feature("getBranches -- /banks/BANK_ID/branches -- V300") {
+  Feature("getBranches -- /banks/BANK_ID/branches -- V300") {
 
-    scenario("We try to get bank branches for a bank without a data license for branch information", VersionOfApi, ApiEndpoint) {
+    Scenario("We try to get bank branches for a bank without a data license for branch information", VersionOfApi, ApiEndpoint) {
 
       When("We make a request v3.0.0")
       val request300 = (v3_0Request / "banks" / BankWithoutBranches.value / "branches").GET <@(user1)
@@ -372,7 +372,7 @@ class BranchesTest extends V300ServerSetup with DefaultUsers {
     }
 
 
-    scenario("We try to get bank branches those all not deleted", VersionOfApi, ApiEndpoint) {
+    Scenario("We try to get bank branches those all not deleted", VersionOfApi, ApiEndpoint) {
       Connector.connector.vend.createOrUpdateBank(bankId, "exists bank", "bank", "string", "string", "string", "string", "string", "string", None)
       When("We make a request v3.0.0")
       val request300 = (v3_0Request / "banks" / bankId / "branches").GET <@(user1)
@@ -386,7 +386,7 @@ class BranchesTest extends V300ServerSetup with DefaultUsers {
     }
 
 
-    scenario("We try to get bank branches query by city", VersionOfApi, ApiEndpoint) {
+    Scenario("We try to get bank branches query by city", VersionOfApi, ApiEndpoint) {
 
       When("We make a request v3.0.0")
       var request300 = (v3_0Request / "banks" / bankId / "branches").GET <@(user1)
@@ -402,7 +402,7 @@ class BranchesTest extends V300ServerSetup with DefaultUsers {
       result.branches(0).address.city should be (existsBranch1.address.city)
     }
 
-    scenario("We try to get bank branches query by distance fond one branch", VersionOfApi, ApiEndpoint) {
+    Scenario("We try to get bank branches query by distance fond one branch", VersionOfApi, ApiEndpoint) {
 
       When("We make a request v3.0.0")
       var request300 = (v3_0Request / "banks" / bankId / "branches").GET <@(user1)
@@ -416,7 +416,7 @@ class BranchesTest extends V300ServerSetup with DefaultUsers {
 
     }
 
-    scenario("We try to get bank branches query by distance fond none branch", VersionOfApi, ApiEndpoint) {
+    Scenario("We try to get bank branches query by distance fond none branch", VersionOfApi, ApiEndpoint) {
 
       When("We make a request v3.0.0")
       var request300 = (v3_0Request / "banks" / bankId / "branches").GET <@(user1)
@@ -438,7 +438,7 @@ class BranchesTest extends V300ServerSetup with DefaultUsers {
     object VersionOfApi_3_1_0 extends Tag(ApiVersion.v3_1_0.toString)
     object ApiEndpoint_delete_branch extends Tag(nameOf(Http4s310.Implementations3_1_0.deleteBranch))
 
-    scenario("We try to delete bank branche", VersionOfApi_3_1_0, ApiEndpoint_delete_branch) {
+    Scenario("We try to delete bank branche", VersionOfApi_3_1_0, ApiEndpoint_delete_branch) {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanDeleteBranchAtAnyBank.toString())
       When("We make a request v3.0.0")
       val requestDelete = (baseRequest / "obp" / "v3.1.0" / "banks" / bankId / "branches"/ existsBranch1.branchId.value).DELETE <@(user1)

@@ -58,8 +58,8 @@ class CardTest extends V310ServerSetup with DefaultUsers {
   
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("test Card APIs") {
-    // scenario("We will create Card with many error cases", 
+  // Feature("test Card APIs") {
+    // Scenario("We will create Card with many error cases", 
       // ApiEndpointAddCardForBank, 
       // ApiEndpointUpdatedCardForBank,
       // ApiEndpointGetCardForBank,
@@ -272,8 +272,8 @@ class CardTest extends V310ServerSetup with DefaultUsers {
     // }
   // }
 
-  feature("Get, update and delete a Card (the card is created through v5.1.0)") {
-    scenario("We read, filter, update and delete a card",
+  Feature("Get, update and delete a Card (the card is created through v5.1.0)") {
+    Scenario("We read, filter, update and delete a card",
       ApiEndpointGetCardsForBank, ApiEndpointGetCardForBank, ApiEndpointUpdatedCardForBank,
       ApiEndpointDeleteCardForBank, VersionOfApi) {
       Given("A customer and a card at the test bank")
@@ -335,8 +335,8 @@ class CardTest extends V310ServerSetup with DefaultUsers {
     }
   }
 
-  feature("Delete Card checks only the delete role") {
-    scenario("A user with CanDeleteCardsForBank alone deletes a card", ApiEndpointDeleteCardForBank, VersionOfApi) {
+  Feature("Delete Card checks only the delete role") {
+    Scenario("A user with CanDeleteCardsForBank alone deletes a card", ApiEndpointDeleteCardForBank, VersionOfApi) {
       Given("A card created by user1")
       Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, CanCreateCustomer.toString)
       Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, ApiRole.canCreateCardsForBank.toString)
@@ -368,8 +368,8 @@ class CardTest extends V310ServerSetup with DefaultUsers {
     }
   }
 
-  feature("A card's PIN resets are its own") {
-    scenario("Two cards get a PIN reset on the same date", ApiEndpointGetCardForBank, VersionOfApi) {
+  Feature("A card's PIN resets are its own") {
+    Scenario("Two cards get a PIN reset on the same date", ApiEndpointGetCardForBank, VersionOfApi) {
       Given("A card with a PIN reset on the example date")
       Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, CanCreateCustomer.toString)
       Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, ApiRole.canCreateCardsForBank.toString)

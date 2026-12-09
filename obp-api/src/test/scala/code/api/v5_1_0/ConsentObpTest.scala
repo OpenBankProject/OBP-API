@@ -79,9 +79,9 @@ class ConsentObpTest extends V510ServerSetup {
   val maxTimeToLive = APIUtil.getPropsAsIntValue(nameOfProperty="consents.max_time_to_live", defaultValue=Constant.DEFAULT_CONSENT_TTL)
   val timeToLive: Option[Long] = Some(maxTimeToLive + 10)
   
-  feature(s"test $CreateConsent version $VersionOfApi - Unauthorized access")
+  Feature(s"test $CreateConsent version $VersionOfApi - Unauthorized access")
   {
-    scenario("We will call the endpoint without user credentials-IMPLICIT", CreateConsent, VersionOfApi) {
+    Scenario("We will call the endpoint without user credentials-IMPLICIT", CreateConsent, VersionOfApi) {
       When("We make a request")
       val request = (v5_1_0_Request / "my" / "consents" / "IMPLICIT" ).POST
       val response = makePostRequest(request, write(postConsentImplicitJsonV310))
@@ -90,13 +90,13 @@ class ConsentObpTest extends V510ServerSetup {
       response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
 
-    scenario("We will call the endpoint with user credentials-Implicit", CreateConsent, GetUserByUserId, VersionOfApi, VersionOfApi2) {
+    Scenario("We will call the endpoint with user credentials-Implicit", CreateConsent, GetUserByUserId, VersionOfApi, VersionOfApi2) {
       setPropsValues("consumer_validation_method_for_consent"-> "CONSUMER_KEY_VALUE")
       wholeFunctionalityImplicit(RequestHeader.`Consent-JWT`)
       setPropsValues("consumer_validation_method_for_consent"-> "CONSUMER_CERTIFICATE")
     }
 
-    scenario("We will call the endpoint with user credentials and deprecated header name-Implicit", CreateConsent, GetUserByUserId, VersionOfApi, VersionOfApi2) {
+    Scenario("We will call the endpoint with user credentials and deprecated header name-Implicit", CreateConsent, GetUserByUserId, VersionOfApi, VersionOfApi2) {
       setPropsValues("consumer_validation_method_for_consent"-> "CONSUMER_KEY_VALUE")
       wholeFunctionalityImplicit(RequestHeader.`Consent-Id`)
       setPropsValues("consumer_validation_method_for_consent"-> "CONSUMER_CERTIFICATE")
@@ -190,8 +190,8 @@ class ConsentObpTest extends V510ServerSetup {
     }
   }
 
-  feature(s"$CreateConsent version $VersionOfApi - a consent may carry CanCreateEntitlementAtOneBank, and Just in Time Entitlements never widen it") {
-    scenario("A consent user holding CanCreateEntitlementAtOneBank gets no just-in-time roles", CreateConsent, AnswerConsentChallenge, VersionOfApi) {
+  Feature(s"$CreateConsent version $VersionOfApi - a consent may carry CanCreateEntitlementAtOneBank, and Just in Time Entitlements never widen it") {
+    Scenario("A consent user holding CanCreateEntitlementAtOneBank gets no just-in-time roles", CreateConsent, AnswerConsentChallenge, VersionOfApi) {
       setPropsValues("consents.allowed" -> "true", "consumer_validation_method_for_consent" -> "CONSUMER_KEY_VALUE", "create_just_in_time_entitlements" -> "true")
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanCreateEntitlementAtOneBank.toString)
 
@@ -223,8 +223,8 @@ class ConsentObpTest extends V510ServerSetup {
     }
   }
 
-  feature(s"$CreateConsent version $VersionOfApi - a system role held at a bank never becomes a system role through a consent") {
-    scenario("A consent naming a system role at a bank gives the consent user no system role", CreateConsent, AnswerConsentChallenge, VersionOfApi) {
+  Feature(s"$CreateConsent version $VersionOfApi - a system role held at a bank never becomes a system role through a consent") {
+    Scenario("A consent naming a system role at a bank gives the consent user no system role", CreateConsent, AnswerConsentChallenge, VersionOfApi) {
       setPropsValues("consents.allowed" -> "true", "consumer_validation_method_for_consent" -> "CONSUMER_KEY_VALUE")
       val systemRoleAtBank = List(PostConsentEntitlementJsonV310(bankId, CanGetAnyUser.toString()))
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetAnyUser.toString)

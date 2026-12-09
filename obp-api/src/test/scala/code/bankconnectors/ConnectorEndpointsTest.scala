@@ -71,9 +71,9 @@ class ConnectorEndpointsTest extends ServerSetupWithTestData {
 
   private def message(response: APIResponse): String = response.body.extract[ErrorMessage].message
 
-  feature("POST /connector/METHOD_NAME") {
+  Feature("POST /connector/METHOD_NAME") {
 
-    scenario("is not served when connector.name.export.as.endpoints is not set", ConnectorEndpointsTag) {
+    Scenario("is not served when connector.name.export.as.endpoints is not set", ConnectorEndpointsTag) {
       Given("a logged-in user holding the role, and the prop not set")
       grantRole()
 
@@ -85,21 +85,21 @@ class ConnectorEndpointsTest extends ServerSetupWithTestData {
       message(response) should startWith(InvalidUri)
     }
 
-    scenario("refuses a caller who is not logged in", ConnectorEndpointsTag) {
+    Scenario("refuses a caller who is not logged in", ConnectorEndpointsTag) {
       exportMappedConnector()
       val response = makePostRequest((baseRequest / "connector" / "getBanks").POST, getBanksBody)
       response.code should equal(401)
       message(response) should equal(AuthenticatedUserIsRequired)
     }
 
-    scenario("refuses a caller without the CanGetConnectorEndpoint role", ConnectorEndpointsTag) {
+    Scenario("refuses a caller without the CanGetConnectorEndpoint role", ConnectorEndpointsTag) {
       exportMappedConnector()
       val response = callAsUser1("getBanks", getBanksBody)
       response.code should equal(403)
       message(response) should equal(UserHasMissingRoles + canGetConnectorEndpoint)
     }
 
-    scenario("calls getBanks on the mapped connector", ConnectorEndpointsTag) {
+    Scenario("calls getBanks on the mapped connector", ConnectorEndpointsTag) {
       Given("the mapped connector exported and a user holding the role")
       exportMappedConnector()
       grantRole()
@@ -117,7 +117,7 @@ class ConnectorEndpointsTest extends ServerSetupWithTestData {
       compactRender(data) should include(testBankId1.value)
     }
 
-    scenario("passes the fields of the OutBound body to the connector method", ConnectorEndpointsTag) {
+    Scenario("passes the fields of the OutBound body to the connector method", ConnectorEndpointsTag) {
       exportMappedConnector()
       grantRole()
       val response = callAsUser1("getBank", getBankBody(testBankId1.value))
@@ -125,14 +125,14 @@ class ConnectorEndpointsTest extends ServerSetupWithTestData {
       compactRender(response.body \ "data") should include(testBankId1.value)
     }
 
-    scenario("reports an empty connector result as an error, not as not found", ConnectorEndpointsTag) {
+    Scenario("reports an empty connector result as an error, not as not found", ConnectorEndpointsTag) {
       exportMappedConnector()
       grantRole()
       val response = callAsUser1("getBank", getBankBody("no-such-bank-for-connector-endpoints"))
       response.code should equal(400)
     }
 
-    scenario("returns the connector's own failure message", ConnectorEndpointsTag) {
+    Scenario("returns the connector's own failure message", ConnectorEndpointsTag) {
       Given("a method the mapped connector does not implement, which fails with OBP-10010")
       exportMappedConnector()
       grantRole()
@@ -147,7 +147,7 @@ class ConnectorEndpointsTest extends ServerSetupWithTestData {
       message(response) should include("getCustomerAccountLink")
     }
 
-    scenario("does not serve a method the connector does not have", ConnectorEndpointsTag) {
+    Scenario("does not serve a method the connector does not have", ConnectorEndpointsTag) {
       exportMappedConnector()
       grantRole()
       val response = callAsUser1("noSuchConnectorMethod", getBanksBody)
@@ -155,14 +155,14 @@ class ConnectorEndpointsTest extends ServerSetupWithTestData {
       message(response) should startWith(InvalidUri)
     }
 
-    scenario("does not serve a method when the body lacks a field the method needs", ConnectorEndpointsTag) {
+    Scenario("does not serve a method when the body lacks a field the method needs", ConnectorEndpointsTag) {
       exportMappedConnector()
       grantRole()
       val response = callAsUser1("getBank", getBanksBody)
       response.code should equal(404)
     }
 
-    scenario("serves POST only", ConnectorEndpointsTag) {
+    Scenario("serves POST only", ConnectorEndpointsTag) {
       Given("the mapped connector exported and a user holding the role")
       exportMappedConnector()
       grantRole()
@@ -175,7 +175,7 @@ class ConnectorEndpointsTest extends ServerSetupWithTestData {
       message(response) should startWith(InvalidUri)
     }
 
-    scenario("refuses a body that is not JSON", ConnectorEndpointsTag) {
+    Scenario("refuses a body that is not JSON", ConnectorEndpointsTag) {
       exportMappedConnector()
       grantRole()
       val response = callAsUser1("getBanks", "this is not json")
@@ -184,9 +184,9 @@ class ConnectorEndpointsTest extends ServerSetupWithTestData {
     }
   }
 
-  feature("POST /connector/METHOD_NAME with the stored procedure connector exported") {
+  Feature("POST /connector/METHOD_NAME with the stored procedure connector exported") {
 
-    scenario("returns the adapter's error when the stored procedure call fails", ConnectorEndpointsTag) {
+    Scenario("returns the adapter's error when the stored procedure call fails", ConnectorEndpointsTag) {
       Given("the stored procedure connector exported, with no stored procedure database configured, and internal errors displayed")
       exportStoredProcedureConnector()
       setPropsValues("display_internal_errors" -> "true")
@@ -202,7 +202,7 @@ class ConnectorEndpointsTest extends ServerSetupWithTestData {
       message(response) should include("stored_procedure_connector")
     }
 
-    scenario("returns the adapter's error without the backend's message when internal errors are not displayed", ConnectorEndpointsTag) {
+    Scenario("returns the adapter's error without the backend's message when internal errors are not displayed", ConnectorEndpointsTag) {
       Given("the stored procedure connector exported, with no stored procedure database configured")
       exportStoredProcedureConnector()
       setPropsValues("display_internal_errors" -> "false")
@@ -217,7 +217,7 @@ class ConnectorEndpointsTest extends ServerSetupWithTestData {
       message(response) should not include ("stored_procedure_connector")
     }
 
-    scenario("every stored procedure method can be called with its example OutBound message", ConnectorEndpointsTag) {
+    Scenario("every stored procedure method can be called with its example OutBound message", ConnectorEndpointsTag) {
       Given("the message docs of the stored procedure connector")
       val connector = ConnectorEndpoints.exportedConnector(storedProcedureConnectorName)
       val allDocs = code.bankconnectors.storedprocedure.StoredProcedureConnector_vDec2019.messageDocs.toList

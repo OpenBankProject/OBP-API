@@ -80,9 +80,9 @@ class AccountAccessRequestMakerCheckerTest extends V600ServerSetup {
     v6_0_0_Request / "banks" / testBankId1.value / "accounts" / testAccountId1.value /
       "account-access-requests" / requestId
 
-  feature(s"Maker and checker of an account access request are different people - $VersionOfApi") {
+  Feature(s"Maker and checker of an account access request are different people - $VersionOfApi") {
 
-    scenario("user1 cannot approve a request their own Consent made", ApiEndpoint1, VersionOfApi) {
+    Scenario("user1 cannot approve a request their own Consent made", ApiEndpoint1, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canUpdateAccountAccessRequestAtAnyBank.toString)
       val requestId = requestMadeForUser1()
       val response = makePostRequest((requestPath(requestId) / "approval").POST <@ (user1),
@@ -94,7 +94,7 @@ class AccountAccessRequestMakerCheckerTest extends V600ServerSetup {
         .map(_.status) shouldBe net.liftweb.common.Full(AccountAccessRequestStatus.INITIATED.toString)
     }
 
-    scenario("user1 cannot reject a request their own Consent made", ApiEndpoint2, VersionOfApi) {
+    Scenario("user1 cannot reject a request their own Consent made", ApiEndpoint2, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canUpdateAccountAccessRequestAtAnyBank.toString)
       val requestId = requestMadeForUser1()
       val response = makePostRequest((requestPath(requestId) / "rejection").POST <@ (user1),

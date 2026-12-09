@@ -156,14 +156,14 @@ class UserOptionalHandlerTest extends ServerSetup {
 
   private val needsUser = """EndpointHelpers\s*\.\s*withUser\w*|\.user\s*\.\s*openOrThrowException\(\s*\$?AuthenticatedUserIsRequired""".r
 
-  feature("A handler whose doc says a user is optional works without a user") {
+  Feature("A handler whose doc says a user is optional works without a user") {
 
-    scenario("the docs that need only an identified application are found", UserOptionalHandlerTag) {
+    Scenario("the docs that need only an identified application are found", UserOptionalHandlerTag) {
       // The Berlin Group and UK Open Banking consent and payment endpoints, and the v7.0.0 consumers/current ones
       userOptionalDocs.size should be >= 20
     }
 
-    scenario("none of their handlers insists on a user", UserOptionalHandlerTag) {
+    Scenario("none of their handlers insists on a user", UserOptionalHandlerTag) {
       val problems = userOptionalDocs.flatMap { doc =>
         val label = s"${doc.implementedInApiVersion} ${doc.partialFunctionName}"
         routeNameOf(doc) match {

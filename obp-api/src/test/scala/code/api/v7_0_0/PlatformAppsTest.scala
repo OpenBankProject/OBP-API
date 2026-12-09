@@ -68,9 +68,9 @@ class PlatformAppsTest extends V600ServerSetup {
 
   private val SYS = DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
 
-  feature("Platform Apps") {
+  Feature("Platform Apps") {
 
-    scenario("mark a Consumer, let it declare its Scopes, see which it holds, and unmark it",
+    Scenario("mark a Consumer, let it declare its Scopes, see which it holds, and unmark it",
       ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, ApiEndpoint4, VersionOfApi) {
       val consumerId = testConsumer2.consumerId.get
       PlatformApps.platformAppProvider.vend.deletePlatformApp(consumerId)
@@ -139,7 +139,7 @@ class PlatformAppsTest extends V600ServerSetup {
       }
     }
 
-    scenario("CanCreateScopeAtOneBank grants a missing Scope only at its own bank_id, and a refusal names the bank_id",
+    Scenario("CanCreateScopeAtOneBank grants a missing Scope only at its own bank_id, and a refusal names the bank_id",
       ApiEndpoint5, VersionOfApi) {
       val consumer = testConsumer2
       val bankId = testBankId1.value
@@ -165,7 +165,7 @@ class PlatformAppsTest extends V600ServerSetup {
       }
     }
 
-    scenario("marking an unknown Consumer is a 404", ApiEndpoint1, VersionOfApi) {
+    Scenario("marking an unknown Consumer is a 404", ApiEndpoint1, VersionOfApi) {
       val granted = grant(canCreatePlatformApp)
       try {
         makePostRequest(platformApps.POST <@ (user1), mark("no-such-consumer", "Nothing")).code should equal(404)

@@ -61,9 +61,9 @@ class BerlinGroupV13ConsentLifecycleTest extends BerlinGroupConsentFixtures {
       """{"scaAuthenticationData":"123"}""").code should equal(200)
   }
 
-  feature("a finished consent stays finished") {
+  Feature("a finished consent stays finished") {
 
-    scenario("a consent the TPP terminated cannot be authorised again", BerlinGroupV13ConsentLifecycle) {
+    Scenario("a consent the TPP terminated cannot be authorised again", BerlinGroupV13ConsentLifecycle) {
       setPropsValues("suggested_default_sca_method" -> "DUMMY")
       Given("a consent that was authorised and then terminated by the TPP")
       val consentId = createUnclaimedBerlinGroupConsent().consentId
@@ -85,7 +85,7 @@ class BerlinGroupV13ConsentLifecycleTest extends BerlinGroupConsentFixtures {
       statusOf(consentId) should equal(ConsentStatus.terminatedByTpp.toString)
     }
 
-    scenario("starting an authorisation on a terminated consent is refused", BerlinGroupV13ConsentLifecycle) {
+    Scenario("starting an authorisation on a terminated consent is refused", BerlinGroupV13ConsentLifecycle) {
       setPropsValues("suggested_default_sca_method" -> "DUMMY")
       val consentId = createUnclaimedBerlinGroupConsent().consentId
       authorise(consentId)
@@ -98,9 +98,9 @@ class BerlinGroupV13ConsentLifecycleTest extends BerlinGroupConsentFixtures {
     }
   }
 
-  feature("the dates of a consent") {
+  Feature("the dates of a consent") {
 
-    scenario("a consent valid until today can still be used until the end of today", BerlinGroupV13ConsentLifecycle) {
+    Scenario("a consent valid until today can still be used until the end of today", BerlinGroupV13ConsentLifecycle) {
       val expiry = BgSpecValidation.getDate(LocalDate.now().toString)
 
       withClue("a consent whose last valid day is today is already expired at midnight: ") {
@@ -108,7 +108,7 @@ class BerlinGroupV13ConsentLifecycleTest extends BerlinGroupConsentFixtures {
       }
     }
 
-    scenario("the 180-day ceiling follows the calendar, not the day the server started", BerlinGroupV13ConsentLifecycle) {
+    Scenario("the 180-day ceiling follows the calendar, not the day the server started", BerlinGroupV13ConsentLifecycle) {
       // maxValidDays is evaluated once, when the object is initialised. A server that has been up for
       // 180 days then rejects every validUntil, because the ceiling it compares against is in the past.
       // Time cannot be moved inside a test, so the structure is what is checked: the ceiling must be

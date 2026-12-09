@@ -119,9 +119,9 @@ class ResourceDocRouteBindingTest extends ServerSetup {
     }
   }
 
-  feature("Every ResourceDoc of a converted catalog is bound to the route that serves it") {
+  Feature("Every ResourceDoc of a converted catalog is bound to the route that serves it") {
     convertedCatalogs.foreach { case (label, docs) =>
-      scenario(s"$label: each doc's own route serves its own URL, and selection returns that doc", ResourceDocRouteBindingTag) {
+      Scenario(s"$label: each doc's own route serves its own URL, and selection returns that doc", ResourceDocRouteBindingTag) {
         docs should not be empty
         val problems = unbound(docs)
         withClue(s"\n${problems.mkString("\n")}\n") {

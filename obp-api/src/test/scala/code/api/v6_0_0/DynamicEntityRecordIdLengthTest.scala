@@ -84,9 +84,9 @@ class DynamicEntityRecordIdLengthTest extends V600ServerSetup {
   /** The name of the id field of this entity, as the API generates it: `<entity name>_id`. */
   private val recordIdField = s"${entityName}_id"
 
-  feature("The id of a Dynamic Entity record may be supplied by the caller") {
+  Feature("The id of a Dynamic Entity record may be supplied by the caller") {
 
-    scenario("An id longer than a UUID is stored and can be read back", VersionOfApi) {
+    Scenario("An id longer than a UUID is stored and can be read back", VersionOfApi) {
       val dynamicEntityId = createEntityDefinition()
       try {
         // The exact natural key that used to fail: 53 characters, well past the old 36 character column.
@@ -111,7 +111,7 @@ class DynamicEntityRecordIdLengthTest extends V600ServerSetup {
       }
     }
 
-    scenario("An id longer than the column is refused with a clear error and nothing is stored", VersionOfApi) {
+    Scenario("An id longer than the column is refused with a clear error and nothing is stored", VersionOfApi) {
       val dynamicEntityId = createEntityDefinition()
       try {
         val tooLongId = "x" * 256

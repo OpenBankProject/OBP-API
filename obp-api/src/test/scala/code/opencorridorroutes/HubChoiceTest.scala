@@ -28,7 +28,9 @@ TESOBE (http://www.tesobe.com/)
 package code.opencorridorroutes
 
 import code.opencorridorroutes.HubChoiceOutcome._
-import org.scalatest.{FeatureSpec, GivenWhenThen, Matchers, Tag}
+import org.scalatest.{GivenWhenThen, Tag}
+import org.scalatest.featurespec.AnyFeatureSpec
+import org.scalatest.matchers.should.Matchers
 
 import java.util.Date
 
@@ -38,7 +40,7 @@ import java.util.Date
  * Bank A pays a customer of Bank C. Bank C is not a member of this OBP instance. Hubs B and D are members
  * with onward routes to Bank C.
  */
-class HubChoiceTest extends FeatureSpec with Matchers with GivenWhenThen {
+class HubChoiceTest extends AnyFeatureSpec with Matchers with GivenWhenThen {
 
   object HubChoiceTag extends Tag("HubChoice")
 
@@ -90,83 +92,83 @@ class HubChoiceTest extends FeatureSpec with Matchers with GivenWhenThen {
     case other => fail(s"expected a hub to be chosen, got $other")
   }
 
-  feature("Choosing a hub") {
-    scenario("The approved hub with a route in the currency sent is chosen", HubChoiceTag) {
+  Feature("Choosing a hub") {
+    Scenario("The approved hub with a route in the currency sent is chosen", HubChoiceTag) {
       chosenHubOf(choose(List(routeToBankC("hub.b")), policy(List("hub.b")))) should equal("hub.b")
     }
 
-    scenario("The BIC matches in any letter case and under SWIFT_BIC", HubChoiceTag) {
+    Scenario("The BIC matches in any letter case and under SWIFT_BIC", HubChoiceTag) {
       chosenHubOf(choose(List(routeToBankC("hub.b")), policy(List("hub.b")), scheme = "SWIFT_BIC", address = "demczz22")) should equal("hub.b")
     }
 
-    scenario("The sending bank's order of preference decides between two hubs", HubChoiceTag) {
+    Scenario("The sending bank's order of preference decides between two hubs", HubChoiceTag) {
       val routes = List(routeToBankC("hub.b"), routeToBankC("hub.d"))
       chosenHubOf(choose(routes, policy(List("hub.d", "hub.b")))) should equal("hub.d")
       chosenHubOf(choose(routes, policy(List("hub.b", "hub.d")))) should equal("hub.b")
     }
 
-    scenario("A preferred hub without a route in the currency sent is passed over", HubChoiceTag) {
+    Scenario("A preferred hub without a route in the currency sent is passed over", HubChoiceTag) {
       val routes = List(routeToBankC("hub.d", currencies = List("USD")), routeToBankC("hub.b"))
       chosenHubOf(choose(routes, policy(List("hub.d", "hub.b")))) should equal("hub.b")
     }
 
-    scenario("The sending bank's own route is never used: it pays on its other OBP instance itself", HubChoiceTag) {
+    Scenario("The sending bank's own route is never used: it pays on its other OBP instance itself", HubChoiceTag) {
       choose(List(routeToBankC("bank.a")), policy(List("bank.a"))) shouldBe a[NoRoute]
     }
   }
 
-  feature("Refusing a payment") {
-    scenario("No member reaches the bank", HubChoiceTag) {
+  Feature("Refusing a payment") {
+    Scenario("No member reaches the bank", HubChoiceTag) {
       choose(List(routeToBankC("hub.b", bic = "OTHERBIC")), policy(List("hub.b"))) shouldBe a[NoRoute]
     }
 
-    scenario("No route takes the currency sent", HubChoiceTag) {
+    Scenario("No route takes the currency sent", HubChoiceTag) {
       val outcome = choose(List(routeToBankC("hub.b")), policy(List("hub.b")), currency = "USD")
       outcome shouldBe a[NoRoute]
       outcome.asInstanceOf[NoRoute].reason should include("The routes take KES")
     }
 
-    scenario("The sending bank has approved no hubs", HubChoiceTag) {
+    Scenario("The sending bank has approved no hubs", HubChoiceTag) {
       val outcome = choose(List(routeToBankC("hub.b")), policy())
       outcome shouldBe a[NotAllowedByPolicy]
       outcome.asInstanceOf[NotAllowedByPolicy].reason should include("approved no hubs")
     }
 
-    scenario("The only hub that reaches the bank is not approved", HubChoiceTag) {
+    Scenario("The only hub that reaches the bank is not approved", HubChoiceTag) {
       val outcome = choose(List(routeToBankC("hub.b")), policy(List("hub.d")))
       outcome shouldBe a[NotAllowedByPolicy]
       outcome.asInstanceOf[NotAllowedByPolicy].reason should include("approves none of them")
     }
 
-    scenario("The bank is in an excluded country, or on an excluded OBP instance", HubChoiceTag) {
+    Scenario("The bank is in an excluded country, or on an excluded OBP instance", HubChoiceTag) {
       choose(List(routeToBankC("hub.b")), policy(List("hub.b"), excludedCountries = List("ng"))) shouldBe a[NotAllowedByPolicy]
       choose(List(routeToBankC("hub.b")), policy(List("hub.b"), excludedObpHosts = List("OBP-B.example.org"))) shouldBe a[NotAllowedByPolicy]
     }
 
-    scenario("Two approved hubs place the bank on different OBP instances", HubChoiceTag) {
+    Scenario("Two approved hubs place the bank on different OBP instances", HubChoiceTag) {
       val routes = List(routeToBankC("hub.b"), routeToBankC("hub.d", obpHost = "obp-z.example.org"))
       val outcome = choose(routes, policy(List("hub.b", "hub.d")))
       outcome shouldBe a[ConflictingRoutes]
       outcome.asInstanceOf[ConflictingRoutes].reason should include("hub.d says obp-z.example.org")
     }
 
-    scenario("Two approved hubs place the bank in different countries, even when one route is in another currency", HubChoiceTag) {
+    Scenario("Two approved hubs place the bank in different countries, even when one route is in another currency", HubChoiceTag) {
       val routes = List(routeToBankC("hub.b"), routeToBankC("hub.d", country = "GH", currencies = List("USD")))
       choose(routes, policy(List("hub.b", "hub.d"))) shouldBe a[ConflictingRoutes]
     }
   }
 
-  feature("Ignoring routes from members the sending bank has not approved") {
-    scenario("A route from a hub that is not approved cannot block the payment", HubChoiceTag) {
+  Feature("Ignoring routes from members the sending bank has not approved") {
+    Scenario("A route from a hub that is not approved cannot block the payment", HubChoiceTag) {
       val routes = List(routeToBankC("hub.b"), routeToBankC("hub.d", obpHost = "obp-z.example.org", country = "GH"))
       chosenHubOf(choose(routes, policy(List("hub.b")))) should equal("hub.b")
     }
   }
 
-  feature("Converting currency") {
+  Feature("Converting currency") {
     val kesToNgn = OnwardRouteRate("KES", "NGN", BigDecimal("11.207"), later)
 
-    scenario("The amount received comes from the hub's rate, rounded down to the currency's smallest unit", HubChoiceTag) {
+    Scenario("The amount received comes from the hub's rate, rounded down to the currency's smallest unit", HubChoiceTag) {
       choose(List(routeToBankC("hub.b", rates = List(kesToNgn))), policy(List("hub.b")), beneficiaryCurrency = Some("NGN")) match {
         case Chosen(chosenHub) =>
           chosenHub.beneficiaryCurrency should equal("NGN")
@@ -176,16 +178,16 @@ class HubChoiceTest extends FeatureSpec with Matchers with GivenWhenThen {
       }
     }
 
-    scenario("A hub with no rate for the currency received is passed over", HubChoiceTag) {
+    Scenario("A hub with no rate for the currency received is passed over", HubChoiceTag) {
       val routes = List(routeToBankC("hub.d"), routeToBankC("hub.b", rates = List(kesToNgn)))
       chosenHubOf(choose(routes, policy(List("hub.d", "hub.b")), beneficiaryCurrency = Some("NGN"))) should equal("hub.b")
     }
 
-    scenario("No approved hub has a rate for the currency received", HubChoiceTag) {
+    Scenario("No approved hub has a rate for the currency received", HubChoiceTag) {
       choose(List(routeToBankC("hub.b")), policy(List("hub.b")), beneficiaryCurrency = Some("NGN")) shouldBe a[NotAllowedByPolicy]
     }
 
-    scenario("A beneficiary currency equal to the currency sent needs no rate", HubChoiceTag) {
+    Scenario("A beneficiary currency equal to the currency sent needs no rate", HubChoiceTag) {
       choose(List(routeToBankC("hub.b")), policy(List("hub.b")), beneficiaryCurrency = Some("kes")) match {
         case Chosen(chosenHub) =>
           chosenHub.beneficiaryAmount should equal(BigDecimal("100"))

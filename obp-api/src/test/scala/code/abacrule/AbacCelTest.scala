@@ -31,12 +31,13 @@ import code.entitlement.Entitlement
 import com.openbankproject.commons.model._
 import com.openbankproject.commons.model.enums.AccountAttributeType
 import net.liftweb.common.{Failure, Full}
-import org.scalatest.{FeatureSpec, Matchers}
+import org.scalatest.featurespec.AnyFeatureSpec
+import org.scalatest.matchers.should.Matchers
 
 import java.util.Date
 
 /** Checks the CEL rule language on its own: no server, no database. */
-class AbacCelTest extends FeatureSpec with Matchers {
+class AbacCelTest extends AnyFeatureSpec with Matchers {
 
   private val authenticatedUser: User = UserCommons(UserPrimaryKey(1L), "user-id-1", "alice", "obp", "alice@example.com", "Alice")
 
@@ -71,84 +72,84 @@ class AbacCelTest extends FeatureSpec with Matchers {
       case other => Left(s"unexpected: $other")
     }
 
-  feature("CEL rules are checked when they are compiled") {
+  Feature("CEL rules are checked when they are compiled") {
 
-    scenario("a misspelt field is refused") {
+    Scenario("a misspelt field is refused") {
       val result = run("account != null && account.balanse < 0")
       result.isLeft should be(true)
       result.left.get should include("Field reference not found")
     }
 
-    scenario("an unknown variable is refused") {
+    Scenario("an unknown variable is refused") {
       run("accountOpt != null").left.get should include("Field reference not found")
     }
 
-    scenario("a rule that does not give true or false is refused") {
+    Scenario("a rule that does not give true or false is refused") {
       run("account.balance").left.get should include("Type mismatch")
     }
 
-    scenario("comparing text with a number is refused") {
+    Scenario("comparing text with a number is refused") {
       run("account.accountType == 5").left.get should include("Type mismatch")
     }
 
-    scenario("a syntax error is refused with its position") {
+    Scenario("a syntax error is refused with its position") {
       val message = run("account.balance < 0 &&").left.get
       message should include("Syntax error")
       message should include("1:")
     }
   }
 
-  feature("CEL rules see a view of the data") {
+  Feature("CEL rules see a view of the data") {
 
-    scenario("a rule reads the account and compares a decimal balance with a whole number") {
+    Scenario("a rule reads the account and compares a decimal balance with a whole number") {
       run("account != null && account.balance < 0", accountOpt = Some(account(BigDecimal("-5.25")))) should be(Right(true))
       run("account != null && account.balance < 0", accountOpt = Some(account(BigDecimal("10")))) should be(Right(false))
     }
 
-    scenario("a missing account is null, so a rule that checks for null first denies") {
+    Scenario("a missing account is null, so a rule that checks for null first denies") {
       run("account != null && account.balance < 0") should be(Right(false))
     }
 
-    scenario("reading a field of a missing account is an error, which denies") {
+    Scenario("reading a field of a missing account is an error, which denies") {
       run("account.balance < 0").isLeft should be(true)
     }
 
-    scenario("lists of attributes and roles are checked with exists") {
+    Scenario("lists of attributes and roles are checked with exists") {
       val rule = """authenticatedUserEntitlements.exists(e, e.roleName == "CanReadAccountsAtOneBank") && accountAttributes.exists(a, a.name == "tier" && a.value in ["gold", "platinum"])"""
       run(rule, accountAttributes = List(accountAttribute("tier", "gold")), roles = List("CanReadAccountsAtOneBank")) should be(Right(true))
       run(rule, accountAttributes = List(accountAttribute("tier", "bronze")), roles = List("CanReadAccountsAtOneBank")) should be(Right(false))
       run(rule, accountAttributes = List(accountAttribute("tier", "gold"))) should be(Right(false))
     }
 
-    scenario("account routings and the authenticated user can be read") {
+    Scenario("account routings and the authenticated user can be read") {
       run("""account != null && account.accountRoutings.exists(r, r.scheme == "IBAN" && r.address.startsWith("DE")) && authenticatedUser.emailAddress.endsWith("@example.com")""",
         accountOpt = Some(account(BigDecimal("1")))) should be(Right(true))
     }
 
-    scenario("an optional field with no value is left out, so has() reports it missing") {
+    Scenario("an optional field with no value is left out, so has() reports it missing") {
       run("has(authenticatedUser.createdByConsentId)") should be(Right(false))
       run("!authenticatedUser.isConsentUser") should be(Right(true))
     }
   }
 
-  feature("CEL rules that always give true are found") {
+  Feature("CEL rules that always give true are found") {
 
-    scenario("constant and tautological rules are always true") {
+    Scenario("constant and tautological rules are always true") {
       List("true", "1 == 1", "\"a\" == \"a\"", "!false", "account.balance < 0 || true", "account.balance < 0 || 2 > 1").foreach { ruleCode =>
         withClue(ruleCode) { AbacCel.check(ruleCode).exists(AbacCel.isAlwaysTrue) should be(true) }
       }
     }
 
-    scenario("rules that depend on the data are not") {
+    Scenario("rules that depend on the data are not") {
       List("false", "account != null && account.balance < 0", "account.balance < 0 && true", "authenticatedUser.userId == \"user-id-1\"").foreach { ruleCode =>
         withClue(ruleCode) { AbacCel.check(ruleCode).exists(AbacCel.isAlwaysTrue) should be(false) }
       }
     }
   }
 
-  feature("The documented CEL examples are valid") {
+  Feature("The documented CEL examples are valid") {
 
-    scenario("every example in AbacCel.examples compiles and is not always true") {
+    Scenario("every example in AbacCel.examples compiles and is not always true") {
       AbacCel.examples.foreach { case (ruleName, _, ruleCode, _) =>
         withClue(ruleName) {
           AbacCel.check(ruleCode).isDefined should be(true)
@@ -158,16 +159,16 @@ class AbacCelTest extends FeatureSpec with Matchers {
     }
   }
 
-  feature("The rule language and its approval hash") {
+  Feature("The rule language and its approval hash") {
 
-    scenario("a missing or blank language means Scala, and an unknown one is refused") {
+    Scenario("a missing or blank language means Scala, and an unknown one is refused") {
       AbacRuleLanguage.fromRequest(None) should be(Full(AbacRuleLanguage.Scala))
       AbacRuleLanguage.fromRequest(Some(" CEL ")) should be(Full(AbacRuleLanguage.Cel))
       AbacRuleLanguage.fromRequest(Some("javascript")).isDefined should be(false)
       AbacRuleLanguage.normalise(null) should be(AbacRuleLanguage.Scala)
     }
 
-    scenario("a Scala rule keeps the hash of its code alone, and the same code in CEL has a different hash") {
+    Scenario("a Scala rule keeps the hash of its code alone, and the same code in CEL has a different hash") {
       val ruleCode = "authenticatedUser.userId == \"user-id-1\""
       AbacRuleLanguage.codeHash(AbacRuleLanguage.Scala, ruleCode) should be(code.api.util.APIUtil.sha256Hex(ruleCode))
       AbacRuleLanguage.codeHash(null, ruleCode) should be(code.api.util.APIUtil.sha256Hex(ruleCode))

@@ -91,9 +91,9 @@ class CascadeDeleteAtomicityTest extends V400ServerSetup {
   private def runSql(sql: String): Unit =
     DB.use(DefaultConnectionIdentifier) { conn => DB.prepareStatement(sql, conn)(_.executeUpdate()) }
 
-  feature("A cascading delete that fails part way deletes nothing") {
+  Feature("A cascading delete that fails part way deletes nothing") {
 
-    scenario("An account cascade whose transactions cannot be read keeps the account and its access", DeleteAccountCascade, VersionOfApi) {
+    Scenario("An account cascade whose transactions cannot be read keeps the account and its access", DeleteAccountCascade, VersionOfApi) {
       val bankId = randomBankId
       val accountId = createAccountWithSecondViewer(bankId)
       val accessBefore = accessRows(bankId, accountId)
@@ -110,7 +110,7 @@ class CascadeDeleteAtomicityTest extends V400ServerSetup {
       accessRows(bankId, accountId) should equal(accessBefore)
     }
 
-    scenario("A bank cascade whose account cannot be deleted keeps the bank and the account", DeleteBankCascade, VersionOfApi) {
+    Scenario("A bank cascade whose account cannot be deleted keeps the bank and the account", DeleteBankCascade, VersionOfApi) {
       val bankId = createBank(code.api.util.APIUtil.generateUUID()).bankId.value
       val accountId = createAccountWithSecondViewer(bankId)
       val accessBefore = accessRows(bankId, accountId)
@@ -126,7 +126,7 @@ class CascadeDeleteAtomicityTest extends V400ServerSetup {
       accessRows(bankId, accountId) should equal(accessBefore)
     }
 
-    scenario("An account cascade that a database error stops keeps everything it had deleted", DeleteAccountCascade, VersionOfApi) {
+    Scenario("An account cascade that a database error stops keeps everything it had deleted", DeleteAccountCascade, VersionOfApi) {
       val bankId = randomBankId
       val accountId = createAccountWithSecondViewer(bankId)
       val accessBefore = accessRows(bankId, accountId)
@@ -149,7 +149,7 @@ class CascadeDeleteAtomicityTest extends V400ServerSetup {
       } finally runSql("DROP TABLE cascade_atomicity_blocker")
     }
 
-    scenario("A customer cascade that a database error stops keeps everything it had deleted", DeleteCustomerCascade, VersionOfApi) {
+    Scenario("A customer cascade that a database error stops keeps everything it had deleted", DeleteCustomerCascade, VersionOfApi) {
       val bankId = randomBankId
       val customerId = createAndGetCustomerIdViaEndpoint(bankId, resourceUser1.userId)
       createAndGetCustomerAttributeIdViaEndpoint(bankId, customerId, user1)

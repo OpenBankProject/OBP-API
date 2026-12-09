@@ -78,8 +78,8 @@ class GetOrCreateCounterpartyTest extends ServerSetupWithTestData with DefaultUs
       20.seconds
     )._1
 
-  feature("Paying the same payee again") {
-    scenario("The same routing from the same account gives the same Counterparty", GetOrCreateCounterparty) {
+  Feature("Paying the same payee again") {
+    Scenario("The same routing from the same account gives the same Counterparty", GetOrCreateCounterparty) {
       val payer = newPayer()
       val first = payee(payer, "John Smith", "DEMCZZ22", "settlement-c").openOrThrowException("first payee")
       val second = payee(payer, "John Smith", "DEMCZZ22", "settlement-c").openOrThrowException("second payee")
@@ -87,8 +87,8 @@ class GetOrCreateCounterpartyTest extends ServerSetupWithTestData with DefaultUs
     }
   }
 
-  feature("A payee is looked for only at the paying account") {
-    scenario("Two accounts paying the same routing each get their own Counterparty", GetOrCreateCounterparty) {
+  Feature("A payee is looked for only at the paying account") {
+    Scenario("Two accounts paying the same routing each get their own Counterparty", GetOrCreateCounterparty) {
       val payerA = newPayer()
       val payerB = newPayer()
       val fromA = payee(payerA, "Shared Beneficiary", "DEMDZZ22", "settlement-d").openOrThrowException("payee of A")
@@ -99,8 +99,8 @@ class GetOrCreateCounterpartyTest extends ServerSetupWithTestData with DefaultUs
     }
   }
 
-  feature("A name that is already taken") {
-    scenario("A new routing under a taken name gets a numbered name instead of failing", GetOrCreateCounterparty) {
+  Feature("A name that is already taken") {
+    Scenario("A new routing under a taken name gets a numbered name instead of failing", GetOrCreateCounterparty) {
       val payer = newPayer()
       val first = payee(payer, "John Smith", "DEMBZZ22", "settlement-b").openOrThrowException("first payee")
       val second = payee(payer, "John Smith", "DEMCZZ22", "settlement-c").openOrThrowException("second payee")
@@ -111,7 +111,7 @@ class GetOrCreateCounterpartyTest extends ServerSetupWithTestData with DefaultUs
       second.otherBankRoutingAddress should equal("DEMCZZ22")
     }
 
-    scenario("A long name is shortened so its number still fits", GetOrCreateCounterparty) {
+    Scenario("A long name is shortened so its number still fits", GetOrCreateCounterparty) {
       val payer = newPayer()
       // 36 characters: the longest name the Counterparty name column holds.
       val longName = "Beneficiary with a very long name 36"

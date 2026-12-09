@@ -43,22 +43,22 @@ class TransactionTypesIsPublicTest extends V200ServerSetup with DefaultUsers {
 
   private def messageOf(response: APIResponse): String = (response.body \ "message").extractOpt[String].getOrElse("")
 
-  feature("getTransactionTypes honours apiOptions.getTransactionTypesIsPublic") {
+  Feature("getTransactionTypes honours apiOptions.getTransactionTypesIsPublic") {
 
-    scenario("an anonymous caller gets the transaction types while the prop is true") {
+    Scenario("an anonymous caller gets the transaction types while the prop is true") {
       setPropsValues("apiOptions.getTransactionTypesIsPublic" -> "true")
       val response = makeGetRequest(transactionTypesAt(testBankId1.value))
       response.code should equal(200)
     }
 
-    scenario("an anonymous caller is refused with 401 when the prop is false") {
+    Scenario("an anonymous caller is refused with 401 when the prop is false") {
       setPropsValues("apiOptions.getTransactionTypesIsPublic" -> "false")
       val response = makeGetRequest(transactionTypesAt(testBankId1.value))
       response.code should equal(401)
       messageOf(response) should include(AuthenticatedUserIsRequired)
     }
 
-    scenario("a logged-in User gets the transaction types when the prop is false") {
+    Scenario("a logged-in User gets the transaction types when the prop is false") {
       setPropsValues("apiOptions.getTransactionTypesIsPublic" -> "false")
       val response = makeGetRequest(transactionTypesAt(testBankId1.value) <@ (user1))
       response.code should equal(200)

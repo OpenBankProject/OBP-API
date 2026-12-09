@@ -28,7 +28,8 @@ TESOBE (http://www.tesobe.com/)
 package code.api.cache
 
 import code.setup.RedisTestTarget
-import org.scalatest.{FlatSpec, Matchers}
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 import scalacache.{CacheConfig, DefaultCacheKeyBuilder}
 
 /**
@@ -63,7 +64,7 @@ import scalacache.{CacheConfig, DefaultCacheKeyBuilder}
  * OBP_TEST_REDIS_REQUIRED=true turns that cancel into a failure so CI cannot lose the check
  * silently.
  */
-class CacheSerializationNamespaceTest extends FlatSpec with Matchers {
+class CacheSerializationNamespaceTest extends AnyFlatSpec with Matchers {
 
   /** A stand-in caller key; its value is arbitrary, only its stability across calls matters. */
   private val SampleCallerKey = "code.example.Provider.getAll(Some(bank))"

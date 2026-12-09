@@ -50,11 +50,11 @@ class CustomerTest extends V200ServerSetup with DefaultUsers {
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Assuring that create customer, v2.0.0, feedback and get customer, v1.4.0, feedback are the same") {
+  // Feature("Assuring that create customer, v2.0.0, feedback and get customer, v1.4.0, feedback are the same") {
 
     // // Open point: add a test for AnyBank entitlements
 
-    // scenario("There is a user, and the bank in questions has customer info for that user - v2.0.0") {
+    // Scenario("There is a user, and the bank in questions has customer info for that user - v2.0.0") {
       // Given("The bank in question has customer info")
 
       // val customerPostJSON = createCustomerJson(mockCustomerNumber1)
@@ -147,9 +147,9 @@ class CustomerTest extends V200ServerSetup with DefaultUsers {
       None, None, "", "", ""
     ).openOrThrowException("expected the customer to be created")
 
-  feature("Create Customer Social Media Handle only writes to a customer of the bank in the path - v2.0.0") {
+  Feature("Create Customer Social Media Handle only writes to a customer of the bank in the path - v2.0.0") {
 
-    scenario("The CUSTOMER_ID in the path belongs to another bank - v2.0.0") {
+    Scenario("The CUSTOMER_ID in the path belongs to another bank - v2.0.0") {
       Given("A customer at the second bank, and the Role at the first bank only")
       val otherBankCustomer = createCustomerAtBank(testBankId2.value)
       Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, ApiRole.CanAddSocialMediaHandle.toString)
@@ -167,9 +167,9 @@ class CustomerTest extends V200ServerSetup with DefaultUsers {
     }
   }
 
-  feature("Get Customer Social Media Handles only reads a customer of the bank in the path - v2.0.0") {
+  Feature("Get Customer Social Media Handles only reads a customer of the bank in the path - v2.0.0") {
 
-    scenario("The CUSTOMER_ID in the path belongs to another bank - v2.0.0") {
+    Scenario("The CUSTOMER_ID in the path belongs to another bank - v2.0.0") {
       Given("A customer at the second bank with a handle, and the Role at the first bank only")
       val otherBankCustomer = createCustomerAtBank(testBankId2.value)
       SocialMediaHandle.socialMediaHandleProvider.vend.addSocialMedias(otherBankCustomer.number, "twitter", "@other-bank-customer", new Date(), new Date())

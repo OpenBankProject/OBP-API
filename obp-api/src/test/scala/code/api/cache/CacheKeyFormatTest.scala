@@ -27,7 +27,8 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.cache
 
-import org.scalatest.{FlatSpec, Matchers}
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 import scala.concurrent.duration._
 import scala.jdk.CollectionConverters._
@@ -63,7 +64,7 @@ import scala.jdk.CollectionConverters._
  * until it passes. It is to check every deleteKeysByPattern call site against the new format
  * first -- this test failing is that review being demanded, which is its whole purpose.
  */
-class CacheKeyFormatTest extends FlatSpec with Matchers {
+class CacheKeyFormatTest extends AnyFlatSpec with Matchers {
 
   private val ttl = 60.seconds
 

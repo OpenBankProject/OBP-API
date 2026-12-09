@@ -52,9 +52,9 @@ class OpenCorridorOutboxRetryLimitTest extends ServerSetup with DefaultUsers {
   private def reload(row: MessageOutbox): MessageOutbox =
     MessageOutbox.find(By(MessageOutbox.id, row.id.get)).openOrThrowException("outbox row")
 
-  feature("Open Corridor outbox messages have a retry limit") {
+  Feature("Open Corridor outbox messages have a retry limit") {
 
-    scenario("an undeliverable message stays PENDING below the limit and goes STICKY at it") {
+    Scenario("an undeliverable message stays PENDING below the limit and goes STICKY at it") {
       val row = enqueueUndeliverable()
 
       When("the relay fails to deliver it one time fewer than the limit")

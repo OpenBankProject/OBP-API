@@ -72,16 +72,16 @@ class CrmEventsTest extends V140ServerSetup with DefaultUsers {
       .mCategory("Category X")
       .saveMe()
 
-  feature("getCrmEvents needs authentication and the Role CanGetCrmEvents") {
+  Feature("getCrmEvents needs authentication and the Role CanGetCrmEvents") {
 
-    scenario("an anonymous caller is refused with 401") {
+    Scenario("an anonymous caller is refused with 401") {
       createCrmEvent("CRM-EVENT-1", testBankId1.value, "Customer One")
       val response = makeGetRequest(crmEventsAt(testBankId1.value))
       response.code should equal(401)
       messageOf(response) should include(AuthenticatedUserIsRequired)
     }
 
-    scenario("a User without the Role is refused with 403") {
+    Scenario("a User without the Role is refused with 403") {
       createCrmEvent("CRM-EVENT-1", testBankId1.value, "Customer One")
       val response = makeGetRequest(crmEventsAt(testBankId1.value) <@ (user1))
       response.code should equal(403)
@@ -89,13 +89,13 @@ class CrmEventsTest extends V140ServerSetup with DefaultUsers {
       messageOf(response) should include(CanGetCrmEvents.toString)
     }
 
-    scenario("a User with the Role at another bank is refused with 403") {
+    Scenario("a User with the Role at another bank is refused with 403") {
       Entitlement.entitlement.vend.addEntitlement(testBankId2.value, resourceUser1.userId, CanGetCrmEvents.toString)
       val response = makeGetRequest(crmEventsAt(testBankId1.value) <@ (user1))
       response.code should equal(403)
     }
 
-    scenario("a User with the Role at the bank gets that bank's events only") {
+    Scenario("a User with the Role at the bank gets that bank's events only") {
       createCrmEvent("CRM-EVENT-1", testBankId1.value, "Customer One")
       createCrmEvent("CRM-EVENT-2", testBankId2.value, "Customer Two")
       Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, CanGetCrmEvents.toString)

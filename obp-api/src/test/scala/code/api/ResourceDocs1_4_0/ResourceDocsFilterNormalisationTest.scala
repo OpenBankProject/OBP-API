@@ -24,9 +24,9 @@ class ResourceDocsFilterNormalisationTest extends ResourceDocsV140ServerSetup {
     makeGetRequest((ResourceDocsV5_1Request / "resource-docs" / "v5.1.0" / "obp").GET <<? params)
   }
 
-  feature("Resource-docs filters are normalised") {
+  Feature("Resource-docs filters are normalised") {
 
-    scenario("the order and repeats of tags do not change the response", FilterNormalisation) {
+    Scenario("the order and repeats of tags do not change the response", FilterNormalisation) {
       val first = docs("Bank,Account")
       val second = docs("Account,Bank,Account")
       first.code should equal(200)
@@ -34,7 +34,7 @@ class ResourceDocsFilterNormalisationTest extends ResourceDocsV140ServerSetup {
       compactRender(second.body) should equal(compactRender(first.body))
     }
 
-    scenario("every spelling of the same filter reads the same cached document", FilterNormalisation) {
+    Scenario("every spelling of the same filter reads the same cached document", FilterNormalisation) {
       docs("Customer,Card").code should equal(200)
       val hitsBefore = staticDocsReads("hit")
       val errorsBefore = staticDocsReads("error")
@@ -43,14 +43,14 @@ class ResourceDocsFilterNormalisationTest extends ResourceDocsV140ServerSetup {
       if (staticDocsReads("error") == errorsBefore) staticDocsReads("hit") - hitsBefore shouldBe 1.0
     }
 
-    scenario("a tag no ResourceDoc carries does not change the response", FilterNormalisation) {
+    Scenario("a tag no ResourceDoc carries does not change the response", FilterNormalisation) {
       val known = docs("Bank")
       val withJunk = docs("Bank,not-a-tag-4c1d")
       withJunk.code should equal(200)
       compactRender(withJunk.body) should equal(compactRender(known.body))
     }
 
-    scenario("filters made only of unknown tags all share one cached empty document", FilterNormalisation) {
+    Scenario("filters made only of unknown tags all share one cached empty document", FilterNormalisation) {
       val first = docs("junk-a91")
       first.code should equal(200)
       (first.body \ "resource_docs").children shouldBe empty
@@ -60,7 +60,7 @@ class ResourceDocsFilterNormalisationTest extends ResourceDocsV140ServerSetup {
       if (staticDocsReads("error") == errorsBefore) staticDocsReads("hit") - hitsBefore shouldBe 1.0
     }
 
-    scenario("the order of functions does not change the response", FilterNormalisation) {
+    Scenario("the order of functions does not change the response", FilterNormalisation) {
       val first = docs("Bank", Some("getBanks,getBank"))
       val second = docs("Bank", Some("getBank,getBanks,getBank"))
       compactRender(second.body) should equal(compactRender(first.body))

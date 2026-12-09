@@ -151,9 +151,9 @@ class PersonalFilesTest extends V600ServerSetup {
       makePutRequest((file(fileId) / "scan-status").PUT <@ (user2), write(PutFileScanStatusJsonV700(status, Some("test"))))
     }
 
-  feature(s"Create My File - POST /banks/BANK_ID/my/files - $VersionOfApi") {
+  Feature(s"Create My File - POST /banks/BANK_ID/my/files - $VersionOfApi") {
 
-    scenario("Personal files are off unless the space is listed", PersonalFiles, VersionOfApi) {
+    Scenario("Personal files are off unless the space is listed", PersonalFiles, VersionOfApi) {
       defineEntities()
       setPropsValues("files.personal.enabled_bank_ids" -> "some-other-bank")
       val response = makePostRequest(myFiles.POST <@ (user1), body(personalRecord(user1)))
@@ -161,7 +161,7 @@ class PersonalFilesTest extends V600ServerSetup {
       message(response) should include(PersonalFilesNotEnabled)
     }
 
-    scenario("The owner's email address must be validated", PersonalFiles, VersionOfApi) {
+    Scenario("The owner's email address must be validated", PersonalFiles, VersionOfApi) {
       defineEntities()
       val recordId = personalRecord(user1)
       enable()
@@ -171,7 +171,7 @@ class PersonalFilesTest extends V600ServerSetup {
       message(response) should include(PersonalFileEmailNotValidated)
     }
 
-    scenario("A User stores a pending, private, personal file on their own record, without a Role", PersonalFiles, VersionOfApi) {
+    Scenario("A User stores a pending, private, personal file on their own record, without a Role", PersonalFiles, VersionOfApi) {
       defineEntities()
       enable()
       val recordId = personalRecord(user1)
@@ -187,7 +187,7 @@ class PersonalFilesTest extends V600ServerSetup {
         equal(List((personalEntity, recordId)))
     }
 
-    scenario("Only the owner's own personal records take a personal file", PersonalFiles, VersionOfApi) {
+    Scenario("Only the owner's own personal records take a personal file", PersonalFiles, VersionOfApi) {
       defineEntities()
       enable()
       val someoneElses = personalRecord(user2)
@@ -206,7 +206,7 @@ class PersonalFilesTest extends V600ServerSetup {
       }
     }
 
-    scenario("The personal media types and quota are enforced", PersonalFiles, VersionOfApi) {
+    Scenario("The personal media types and quota are enforced", PersonalFiles, VersionOfApi) {
       defineEntities()
       enable("files.personal.max_files_per_user" -> "1")
       val recordId = personalRecord(user1)
@@ -222,9 +222,9 @@ class PersonalFilesTest extends V600ServerSetup {
     }
   }
 
-  feature(s"Scan status - PUT /banks/BANK_ID/files/FILE_ID/scan-status - $VersionOfApi") {
+  Feature(s"Scan status - PUT /banks/BANK_ID/files/FILE_ID/scan-status - $VersionOfApi") {
 
-    scenario("A pending file's content is served to its owner only, until it is clean", PersonalFiles, VersionOfApi) {
+    Scenario("A pending file's content is served to its owner only, until it is clean", PersonalFiles, VersionOfApi) {
       defineEntities()
       enable()
       val stored = uploaded(personalRecord(user1))
@@ -244,7 +244,7 @@ class PersonalFilesTest extends V600ServerSetup {
       }
     }
 
-    scenario("A rejected file's content is served to nobody, not even its owner", PersonalFiles, VersionOfApi) {
+    Scenario("A rejected file's content is served to nobody, not even its owner", PersonalFiles, VersionOfApi) {
       defineEntities()
       enable()
       val stored = uploaded(personalRecord(user1))
@@ -254,7 +254,7 @@ class PersonalFilesTest extends V600ServerSetup {
       message(response) should include(FileScanRejected)
     }
 
-    scenario("Setting the status needs the Role and a valid status", PersonalFiles, VersionOfApi) {
+    Scenario("Setting the status needs the Role and a valid status", PersonalFiles, VersionOfApi) {
       defineEntities()
       enable()
       val stored = uploaded(personalRecord(user1))
@@ -265,7 +265,7 @@ class PersonalFilesTest extends V600ServerSetup {
       message(invalid) should include(InvalidFileScanStatus)
     }
 
-    scenario("A scanner lists the pending files of a space, and only those without CanGetFileAtOneBank", PersonalFiles, VersionOfApi) {
+    Scenario("A scanner lists the pending files of a space, and only those without CanGetFileAtOneBank", PersonalFiles, VersionOfApi) {
       defineEntities()
       enable()
       val stored = uploaded(personalRecord(user1))

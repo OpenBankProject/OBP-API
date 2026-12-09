@@ -54,8 +54,8 @@ class DeleteEntitlementAtOneBankTest extends ServerSetupWithTestData {
     Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser2.userId, CanGetCustomersAtOneBank.toString)
       .map(_.entitlementId).openOrThrowException("could not create the Entitlement")
 
-  feature("Delete an Entitlement at one bank") {
-    scenario("Anonymous is 401; without the Role it is 403", ApiEndpoint, VersionOfApi) {
+  Feature("Delete an Entitlement at one bank") {
+    Scenario("Anonymous is 401; without the Role it is 403", ApiEndpoint, VersionOfApi) {
       val entitlementId = grantToUser2(testBankId1.value)
       val path = v7 / "banks" / testBankId1.value / "entitlements" / entitlementId
       makeDeleteRequest(path.DELETE).code should equal(401)
@@ -65,7 +65,7 @@ class DeleteEntitlementAtOneBankTest extends ServerSetupWithTestData {
       Entitlement.entitlement.vend.getEntitlementById(entitlementId).isDefined should equal(true)
     }
 
-    scenario("The Role at the bank deletes an Entitlement there, and only there", ApiEndpoint, VersionOfApi) {
+    Scenario("The Role at the bank deletes an Entitlement there, and only there", ApiEndpoint, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, CanDeleteEntitlementAtOneBank.toString)
 
       val atThisBank = grantToUser2(testBankId1.value)

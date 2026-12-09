@@ -28,13 +28,14 @@ TESOBE (http://www.tesobe.com/)
 package code.api.util
 
 import code.api.util.BerlinGroupSignatureHeaderParser.parseKeyIdField
-import org.scalatest.{FlatSpec, Matchers}
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 /**
  * keyId is "SN=<serial number>,CA=<distinguished name of the issuing CA>" (NextGenPSD2 IG 1.3.12, 12.2).
  * The CA's name is a whole distinguished name and may hold commas of its own.
  */
-class BerlinGroupSignatureHeaderParserTest extends FlatSpec with Matchers {
+class BerlinGroupSignatureHeaderParserTest extends AnyFlatSpec with Matchers {
 
   "parseKeyIdField" should "take the CA name whole when it has no O attribute" in {
     val parsed = parseKeyIdField("SN=1A2B,CA=CN=conformator-signing-test,C=DE")

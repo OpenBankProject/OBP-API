@@ -174,9 +174,9 @@ class BerlinGroupConsentClientTokenTest extends BerlinGroupConsentFixtures {
   private def refusal(result: Either[String, Any]): String =
     result.fold(identity, accepted => fail(s"expected a refusal, got $accepted"))
 
-  feature("A Berlin Group consent read with the TPP's own client-credentials token") {
+  Feature("A Berlin Group consent read with the TPP's own client-credentials token") {
 
-    scenario("the consent's own client is accepted, and its token's user takes no part", ConsentClientToken) {
+    Scenario("the consent's own client is accepted, and its token's user takes no part", ConsentClientToken) {
       useTestIdentityProvider()
       val clientId = "tpp-" + randomString(10).toLowerCase
       val tpp = consumerFor(clientId, realm)
@@ -192,7 +192,7 @@ class BerlinGroupConsentClientTokenTest extends BerlinGroupConsentFixtures {
       UserX.findByProviderId(provider = OAuth2Login.Keycloak.clientCredentialsProvider, idGivenByProvider = clientId) shouldBe empty
     }
 
-    scenario("another TPP's client token is refused for this consent", ConsentClientToken) {
+    Scenario("another TPP's client token is refused for this consent", ConsentClientToken) {
       useTestIdentityProvider()
       val clientId = "tpp-" + randomString(10).toLowerCase
       val otherClientId = "tpp-" + randomString(10).toLowerCase
@@ -205,7 +205,7 @@ class BerlinGroupConsentClientTokenTest extends BerlinGroupConsentFixtures {
       refusal(result) should include(ErrorMessages.ConsentNotFound)
     }
 
-    scenario("the same client id at another issuer is a different TPP", ConsentClientToken) {
+    Scenario("the same client id at another issuer is a different TPP", ConsentClientToken) {
       useTestIdentityProvider()
       val clientId = "tpp-" + randomString(10).toLowerCase
       val consentId = validConsentOf(consumerFor(clientId, realm))
@@ -215,7 +215,7 @@ class BerlinGroupConsentClientTokenTest extends BerlinGroupConsentFixtures {
       read(consentId, Some(token(realm, clientId)), Some(clientId)).isRight shouldBe true
     }
 
-    scenario("a token issued to a person proves no TPP: it is ignored, as before, and Consumer-Key decides", ConsentClientToken) {
+    Scenario("a token issued to a person proves no TPP: it is ignored, as before, and Consumer-Key decides", ConsentClientToken) {
       useTestIdentityProvider()
       val clientId = "tpp-" + randomString(10).toLowerCase
       val tpp = consumerFor(clientId, realm)
@@ -227,7 +227,7 @@ class BerlinGroupConsentClientTokenTest extends BerlinGroupConsentFixtures {
       read(consentId, Some(persons), Some("not-a-key")).isLeft shouldBe true
     }
 
-    scenario("a client token does not stand in for the certificate this instance checks a consent's TPP by", ConsentClientToken) {
+    Scenario("a client token does not stand in for the certificate this instance checks a consent's TPP by", ConsentClientToken) {
       useTestIdentityProvider()
       setPropsValues("consumer_validation_method_for_consent" -> "CONSUMER_CERTIFICATE")
       val clientId = "tpp-" + randomString(10).toLowerCase
@@ -236,7 +236,7 @@ class BerlinGroupConsentClientTokenTest extends BerlinGroupConsentFixtures {
       refusal(read(consentId, Some(token(realm, clientId)), None)) should include(ErrorMessages.ConsentDoesNotMatchConsumer)
     }
 
-    scenario("an expired token is refused", ConsentClientToken) {
+    Scenario("an expired token is refused", ConsentClientToken) {
       useTestIdentityProvider()
       val clientId = "tpp-" + randomString(10).toLowerCase
       val consentId = validConsentOf(consumerFor(clientId, realm))
@@ -244,7 +244,7 @@ class BerlinGroupConsentClientTokenTest extends BerlinGroupConsentFixtures {
       read(consentId, Some(token(realm, clientId, expiresInSeconds = -120)), Some(clientId)).isLeft shouldBe true
     }
 
-    scenario("a token signed by a key the identity provider does not publish is refused", ConsentClientToken) {
+    Scenario("a token signed by a key the identity provider does not publish is refused", ConsentClientToken) {
       useTestIdentityProvider()
       val clientId = "tpp-" + randomString(10).toLowerCase
       val consentId = validConsentOf(consumerFor(clientId, realm))
@@ -252,7 +252,7 @@ class BerlinGroupConsentClientTokenTest extends BerlinGroupConsentFixtures {
       read(consentId, Some(token(realm, clientId, key = strangerKey)), Some(clientId)).isLeft shouldBe true
     }
 
-    scenario("a token from an issuer OBP-API does not know is ignored, as before, and Consumer-Key decides", ConsentClientToken) {
+    Scenario("a token from an issuer OBP-API does not know is ignored, as before, and Consumer-Key decides", ConsentClientToken) {
       useTestIdentityProvider()
       val consentId = validConsentOf(testConsumer)
       val foreign = token("https://idp.elsewhere.example.com/realms/x", testConsumer.key.get, key = strangerKey)
@@ -262,7 +262,7 @@ class BerlinGroupConsentClientTokenTest extends BerlinGroupConsentFixtures {
       read(consentId, Some(foreign), Some("not-a-key")).isLeft shouldBe true
     }
 
-    scenario("without a token, a Consumer whose key is the client id is still found by Consumer-Key", ConsentClientToken) {
+    Scenario("without a token, a Consumer whose key is the client id is still found by Consumer-Key", ConsentClientToken) {
       useTestIdentityProvider()
       val consentId = validConsentOf(testConsumer)
 
@@ -271,7 +271,7 @@ class BerlinGroupConsentClientTokenTest extends BerlinGroupConsentFixtures {
       read(consentId, None, Some("not-a-key")).isLeft shouldBe true
     }
 
-    scenario("without a token, a client id in Consumer-Key is still not enough for a Consumer whose key differs", ConsentClientToken) {
+    Scenario("without a token, a client id in Consumer-Key is still not enough for a Consumer whose key differs", ConsentClientToken) {
       useTestIdentityProvider()
       val clientId = "tpp-" + randomString(10).toLowerCase
       val consentId = validConsentOf(consumerFor(clientId, realm))

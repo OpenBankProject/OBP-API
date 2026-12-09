@@ -112,9 +112,9 @@ class DynamicEntityReferenceSpaceTest extends V600ServerSetup {
     Await.result(entity.validateEntityJson(body, None), 30.seconds)
   }
 
-  feature(s"A reference points inside its own space - $VersionOfApi") {
+  Feature(s"A reference points inside its own space - $VersionOfApi") {
 
-    scenario("A definition cannot declare a reference to an entity in another space", VersionOfApi) {
+    Scenario("A definition cannot declare a reference to an entity in another space", VersionOfApi) {
       Given(s"$parentEntity exists in the system space only")
       register(parentEntity, plainProperties, None)
 
@@ -131,7 +131,7 @@ class DynamicEntityReferenceSpaceTest extends V600ServerSetup {
       }
     }
 
-    scenario("A record's reference cannot resolve to a record in another space", VersionOfApi) {
+    Scenario("A record's reference cannot resolve to a record in another space", VersionOfApi) {
       Given(s"$parentEntity exists in the system space and in a bank space, each holding one record")
       register(parentEntity, plainProperties, None)
       register(parentEntity, plainProperties, otherSpace)

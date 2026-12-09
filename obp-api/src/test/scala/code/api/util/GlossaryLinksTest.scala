@@ -39,33 +39,33 @@ class GlossaryLinksTest extends ServerSetup {
 
   private lazy val explorer = Glossary.apiExplorerUrl
 
-  feature("qualifyExplorerLinks") {
-    scenario("prefix links to the API Explorer's pages with its address") {
+  Feature("qualifyExplorerLinks") {
+    Scenario("prefix links to the API Explorer's pages with its address") {
       Glossary.qualifyExplorerLinks("see [here](/glossary#Platform%20Apps) and [it](/resource-docs/OBPv7.0.0?operationid=x)") shouldBe
         s"see [here]($explorer/glossary#Platform%20Apps) and [it]($explorer/resource-docs/OBPv7.0.0?operationid=x)"
       Glossary.qualifyExplorerLinks("""<a href="/message-docs/akka">docs</a> and [bank](/?version=OBPv4.0.0)""") shouldBe
         s"""<a href="$explorer/message-docs/akka">docs</a> and [bank]($explorer/?version=OBPv4.0.0)"""
     }
 
-    scenario("leave external and already qualified links alone") {
+    Scenario("leave external and already qualified links alone") {
       val text = s"[akka](https://akka.io/) and [again]($explorer/glossary#API) and [anchor](#Onboarding)"
       Glossary.qualifyExplorerLinks(text) shouldBe text
     }
 
-    scenario("leave a path that is not one of the API Explorer's pages alone") {
+    Scenario("leave a path that is not one of the API Explorer's pages alone") {
       Glossary.qualifyExplorerLinks("[x](/glossaryish) [y](/banks)") shouldBe "[x](/glossaryish) [y](/banks)"
     }
   }
 
-  feature("getGlossaryItemLink") {
-    scenario("expand to a fully qualified link, with spaces encoded") {
+  Feature("getGlossaryItemLink") {
+    Scenario("expand to a fully qualified link, with spaces encoded") {
       Glossary.expandGlossaryPlaceholders(Glossary.getGlossaryItemLink("Platform Apps")) shouldBe
         s"[here]($explorer/glossary#Platform%20Apps)"
     }
   }
 
-  feature("every served Glossary Item") {
-    scenario("have no site-relative link to the API Explorer") {
+  Feature("every served Glossary Item") {
+    Scenario("have no site-relative link to the API Explorer") {
       val relative = Glossary.glossaryItems.toList.filter(glossaryItem => """\]\(/(glossary|index|resource-docs|message-docs|operationid)\b""".r
         .findFirstIn(glossaryItem.description()).isDefined).map(_.title)
       relative shouldBe empty

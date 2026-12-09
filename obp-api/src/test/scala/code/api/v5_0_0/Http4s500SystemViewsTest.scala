@@ -101,9 +101,9 @@ class Http4s500SystemViewsTest extends ServerSetupWithTestData {
     .copy(metadata_view = randomSystemViewId)
     .toCreateViewJson
 
-  feature("Http4s500 POST /system-views - Create System View") {
+  Feature("Http4s500 POST /system-views - Create System View") {
 
-    scenario("Reject unauthenticated access", Http4s500SystemViewsTag) {
+    Scenario("Reject unauthenticated access", Http4s500SystemViewsTag) {
       Given("POST /obp/v5.0.0/system-views request without auth headers")
       When("Making HTTP request to server")
       val (statusCode, json) = makeHttpRequest(
@@ -127,7 +127,7 @@ class Http4s500SystemViewsTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Reject authenticated access without required role", Http4s500SystemViewsTag) {
+    Scenario("Reject authenticated access without required role", Http4s500SystemViewsTag) {
       Given("POST /obp/v5.0.0/system-views request with auth but no CanCreateSystemView role")
       When("Making HTTP request to server")
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
@@ -154,7 +154,7 @@ class Http4s500SystemViewsTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Create system view when authenticated and entitled", Http4s500SystemViewsTag) {
+    Scenario("Create system view when authenticated and entitled", Http4s500SystemViewsTag) {
       Given("POST /obp/v5.0.0/system-views request with auth and CanCreateSystemView role")
       addEntitlement("", resourceUser1.userId, CanCreateSystemView.toString)
       
@@ -187,9 +187,9 @@ class Http4s500SystemViewsTest extends ServerSetupWithTestData {
     }
   }
 
-  feature("Http4s500 GET /system-views/{VIEW_ID} - Get System View") {
+  Feature("Http4s500 GET /system-views/{VIEW_ID} - Get System View") {
 
-    scenario("Reject unauthenticated access", Http4s500SystemViewsTag) {
+    Scenario("Reject unauthenticated access", Http4s500SystemViewsTag) {
       Given("GET /obp/v5.0.0/system-views/VIEW_ID request without auth headers")
       When("Making HTTP request to server")
       val (statusCode, json) = makeHttpRequest(
@@ -212,7 +212,7 @@ class Http4s500SystemViewsTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Reject authenticated access without required role", Http4s500SystemViewsTag) {
+    Scenario("Reject authenticated access without required role", Http4s500SystemViewsTag) {
       Given("GET /obp/v5.0.0/system-views/VIEW_ID request with auth but no CanGetSystemView role")
       When("Making HTTP request to server")
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
@@ -238,7 +238,7 @@ class Http4s500SystemViewsTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Get system view when authenticated and entitled", Http4s500SystemViewsTag) {
+    Scenario("Get system view when authenticated and entitled", Http4s500SystemViewsTag) {
       Given("GET /obp/v5.0.0/system-views/VIEW_ID request with auth and CanGetSystemView role")
       
       // First create a view
@@ -274,7 +274,7 @@ class Http4s500SystemViewsTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 404 for non-existent view", Http4s500SystemViewsTag) {
+    Scenario("Return 404 for non-existent view", Http4s500SystemViewsTag) {
       Given("GET /obp/v5.0.0/system-views/VIEW_ID request for non-existent view")
       addEntitlement("", resourceUser1.userId, CanGetSystemView.toString)
 
@@ -302,9 +302,9 @@ class Http4s500SystemViewsTest extends ServerSetupWithTestData {
     }
   }
 
-  feature("Http4s500 PUT /system-views/{VIEW_ID} - Update System View") {
+  Feature("Http4s500 PUT /system-views/{VIEW_ID} - Update System View") {
 
-    scenario("Reject unauthenticated access", Http4s500SystemViewsTag) {
+    Scenario("Reject unauthenticated access", Http4s500SystemViewsTag) {
       Given("PUT /obp/v5.0.0/system-views/VIEW_ID request without auth headers")
       val updateJson = updateSystemViewJson500.copy(description = "Updated description")
       
@@ -330,7 +330,7 @@ class Http4s500SystemViewsTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Reject authenticated access without required role", Http4s500SystemViewsTag) {
+    Scenario("Reject authenticated access without required role", Http4s500SystemViewsTag) {
       Given("PUT /obp/v5.0.0/system-views/VIEW_ID request with auth but no CanUpdateSystemView role")
       val updateJson = updateSystemViewJson500.copy(description = "Updated description")
       
@@ -359,7 +359,7 @@ class Http4s500SystemViewsTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Update system view when authenticated and entitled", Http4s500SystemViewsTag) {
+    Scenario("Update system view when authenticated and entitled", Http4s500SystemViewsTag) {
       Given("PUT /obp/v5.0.0/system-views/VIEW_ID request with auth and CanUpdateSystemView role")
       
       // First create a view
@@ -403,9 +403,9 @@ class Http4s500SystemViewsTest extends ServerSetupWithTestData {
     }
   }
 
-  feature("Http4s500 DELETE /system-views/{VIEW_ID} - Delete System View") {
+  Feature("Http4s500 DELETE /system-views/{VIEW_ID} - Delete System View") {
 
-    scenario("Reject unauthenticated access", Http4s500SystemViewsTag) {
+    Scenario("Reject unauthenticated access", Http4s500SystemViewsTag) {
       Given("DELETE /obp/v5.0.0/system-views/VIEW_ID request without auth headers")
       When("Making HTTP request to server")
       val (statusCode, json) = makeHttpRequest(
@@ -428,7 +428,7 @@ class Http4s500SystemViewsTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Reject authenticated access without required role", Http4s500SystemViewsTag) {
+    Scenario("Reject authenticated access without required role", Http4s500SystemViewsTag) {
       Given("DELETE /obp/v5.0.0/system-views/VIEW_ID request with auth but no CanDeleteSystemView role")
       When("Making HTTP request to server")
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
@@ -454,7 +454,7 @@ class Http4s500SystemViewsTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Delete system view when authenticated and entitled", Http4s500SystemViewsTag) {
+    Scenario("Delete system view when authenticated and entitled", Http4s500SystemViewsTag) {
       Given("DELETE /obp/v5.0.0/system-views/VIEW_ID request with auth and CanDeleteSystemView role")
       
       // First create a view
@@ -487,9 +487,9 @@ class Http4s500SystemViewsTest extends ServerSetupWithTestData {
 
   // Ported from the retired Lift-era SystemViewsTests (ApiEndpoint5 getSystemViewsIds),
   // so deleting that suite does not drop the /system-views-ids coverage.
-  feature("Http4s500 GET /system-views-ids - Get System View Ids") {
+  Feature("Http4s500 GET /system-views-ids - Get System View Ids") {
 
-    scenario("Reject unauthenticated access", Http4s500SystemViewsTag) {
+    Scenario("Reject unauthenticated access", Http4s500SystemViewsTag) {
       Given("GET /obp/v5.0.0/system-views-ids request without auth headers")
       When("Making HTTP request to server")
       val (statusCode, json) = makeHttpRequest(
@@ -512,7 +512,7 @@ class Http4s500SystemViewsTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Reject authenticated access without required role", Http4s500SystemViewsTag) {
+    Scenario("Reject authenticated access without required role", Http4s500SystemViewsTag) {
       Given("GET /obp/v5.0.0/system-views-ids request with auth but no CanGetSystemView role")
       When("Making HTTP request to server")
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
@@ -538,7 +538,7 @@ class Http4s500SystemViewsTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Get system view ids when authenticated and entitled", Http4s500SystemViewsTag) {
+    Scenario("Get system view ids when authenticated and entitled", Http4s500SystemViewsTag) {
       Given("GET /obp/v5.0.0/system-views-ids request with auth and CanGetSystemView role")
       addEntitlement("", resourceUser1.userId, CanGetSystemView.toString)
 

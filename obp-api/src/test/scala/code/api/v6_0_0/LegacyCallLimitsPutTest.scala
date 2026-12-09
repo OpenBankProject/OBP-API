@@ -92,9 +92,9 @@ class LegacyCallLimitsPutTest extends V600ServerSetup {
     Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanUpdateRateLimits.toString)
   }
 
-  feature("Set Rate Limits (v4.0.0) next to the rate limits v6.0.0 creates") {
+  Feature("Set Rate Limits (v4.0.0) next to the rate limits v6.0.0 creates") {
 
-    scenario("does not change any of a consumer's several rate limits") {
+    Scenario("does not change any of a consumer's several rate limits") {
       startClean()
       createV600Limit("1000")
       createV600Limit("5000")
@@ -113,7 +113,7 @@ class LegacyCallLimitsPutTest extends V600ServerSetup {
       storedPerHourLimits should equal(List(1000L, 5000L))
     }
 
-    scenario("changes a consumer's only rate limit, and creates one for a consumer that has none") {
+    Scenario("changes a consumer's only rate limit, and creates one for a consumer that has none") {
       startClean()
 
       makePutRequest(callLimitsPath(v4_0_0_Request).PUT <@ (user1), write(v400Body("100"))).code should equal(200)
@@ -123,7 +123,7 @@ class LegacyCallLimitsPutTest extends V600ServerSetup {
       storedPerHourLimits should equal(List(200L))
     }
 
-    scenario("changes a consumer's only rate limit that an older version stored with empty scope fields") {
+    Scenario("changes a consumer's only rate limit that an older version stored with empty scope fields") {
       startClean()
       // As v4.0.0 stored a body that sent "" for api_name, api_version and bank_id.
       RateLimiting.create.ConsumerId(consumerId).FromDate(from).ToDate(to).BankId("").ApiVersion("").ApiName("")
@@ -135,7 +135,7 @@ class LegacyCallLimitsPutTest extends V600ServerSetup {
       storedPerHourLimits should equal(List(100L))
     }
 
-    scenario("applies the change at once") {
+    Scenario("applies the change at once") {
       startClean()
       createV600Limit("1000")
       activePerHourLimit should equal(1000L)
@@ -145,7 +145,7 @@ class LegacyCallLimitsPutTest extends V600ServerSetup {
       activePerHourLimit should equal(100L)
     }
 
-    scenario("v4.0.0 refuses an api_name, api_version or bank_id, and takes an empty one as not set") {
+    Scenario("v4.0.0 refuses an api_name, api_version or bank_id, and takes an empty one as not set") {
       startClean()
 
       val scoped = makePutRequest(callLimitsPath(v4_0_0_Request).PUT <@ (user1), write(v400Body("100").copy(bank_id = Some("some-bank"))))

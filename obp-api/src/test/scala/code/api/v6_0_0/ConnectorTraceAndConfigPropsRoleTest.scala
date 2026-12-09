@@ -57,21 +57,21 @@ class ConnectorTraceAndConfigPropsRoleTest extends V600ServerSetup with DefaultU
   private def connectorTracesRequest = v6_0_0_Request / "management" / "connector" / "traces"
   private def configPropsRequest = v6_0_0_Request / "management" / "config-props"
 
-  feature(s"Get Connector Traces - GET /obp/v6.0.0/management/connector/traces - $VersionOfApi") {
+  Feature(s"Get Connector Traces - GET /obp/v6.0.0/management/connector/traces - $VersionOfApi") {
 
-    scenario("Anonymous access fails with 401", GetConnectorTracesEndpoint, VersionOfApi) {
+    Scenario("Anonymous access fails with 401", GetConnectorTracesEndpoint, VersionOfApi) {
       val response = makeGetRequest(connectorTracesRequest.GET)
       response.code should equal(401)
       response.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
 
-    scenario("A logged-in user without CanGetConnectorTrace gets 403", GetConnectorTracesEndpoint, VersionOfApi) {
+    Scenario("A logged-in user without CanGetConnectorTrace gets 403", GetConnectorTracesEndpoint, VersionOfApi) {
       val response = makeGetRequest(connectorTracesRequest.GET <@ (user1))
       response.code should equal(403)
       response.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanGetConnectorTrace)
     }
 
-    scenario("A user with CanGetConnectorTrace gets 200", GetConnectorTracesEndpoint, VersionOfApi) {
+    Scenario("A user with CanGetConnectorTrace gets 200", GetConnectorTracesEndpoint, VersionOfApi) {
       val addedEntitlement = Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetConnectorTrace.toString)
       val response = try makeGetRequest(connectorTracesRequest.GET <@ (user1))
       finally Entitlement.entitlement.vend.deleteEntitlement(addedEntitlement)
@@ -81,21 +81,21 @@ class ConnectorTraceAndConfigPropsRoleTest extends V600ServerSetup with DefaultU
     }
   }
 
-  feature(s"Get Config Props - GET /obp/v6.0.0/management/config-props - $VersionOfApi") {
+  Feature(s"Get Config Props - GET /obp/v6.0.0/management/config-props - $VersionOfApi") {
 
-    scenario("Anonymous access fails with 401", GetConfigPropsEndpoint, VersionOfApi) {
+    Scenario("Anonymous access fails with 401", GetConfigPropsEndpoint, VersionOfApi) {
       val response = makeGetRequest(configPropsRequest.GET)
       response.code should equal(401)
       response.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
 
-    scenario("A logged-in user without CanGetConfigProps gets 403", GetConfigPropsEndpoint, VersionOfApi) {
+    Scenario("A logged-in user without CanGetConfigProps gets 403", GetConfigPropsEndpoint, VersionOfApi) {
       val response = makeGetRequest(configPropsRequest.GET <@ (user1))
       response.code should equal(403)
       response.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanGetConfigProps)
     }
 
-    scenario("A user with CanGetConfigProps gets 200", GetConfigPropsEndpoint, VersionOfApi) {
+    Scenario("A user with CanGetConfigProps gets 200", GetConfigPropsEndpoint, VersionOfApi) {
       val addedEntitlement = Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetConfigProps.toString)
       val response = try makeGetRequest(configPropsRequest.GET <@ (user1))
       finally Entitlement.entitlement.vend.deleteEntitlement(addedEntitlement)

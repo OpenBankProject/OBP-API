@@ -39,15 +39,15 @@ class ConsentHeaderDispatchTest extends ServerSetup {
     }
   }
 
-  feature("The request path, not the header's letter case, picks the consent scheme") {
+  Feature("The request path, not the header's letter case, picks the consent scheme") {
 
     List(RequestHeader.`Consent-Id`, RequestHeader.`Consent-ID`, "consent-id").foreach { headerName =>
-      scenario(s"On an OBP path, a $headerName header is checked by OBP's consent rules") {
+      Scenario(s"On an OBP path, a $headerName header is checked by OBP's consent rules") {
         val message = errorFor(obpPath, headerName)
         message should include(ErrorMessages.ConsentHeaderValueInvalid)
       }
 
-      scenario(s"On a Berlin Group path, a $headerName header is checked by Berlin Group's consent rules") {
+      Scenario(s"On a Berlin Group path, a $headerName header is checked by Berlin Group's consent rules") {
         val message = errorFor(berlinGroupPath, headerName)
         message should include(ErrorMessages.ConsentNotFound)
         message should include(unknownConsentId)

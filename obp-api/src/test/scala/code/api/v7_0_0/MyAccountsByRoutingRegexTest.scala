@@ -62,16 +62,16 @@ class MyAccountsByRoutingRegexTest extends V600ServerSetup {
     prefix
   }
 
-  feature(s"test ${ApiEndpoint1.name} - Unauthorized access") {
-    scenario("Without a login the caller gets 401", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test ${ApiEndpoint1.name} - Unauthorized access") {
+    Scenario("Without a login the caller gets 401", ApiEndpoint1, VersionOfApi) {
       val response = makePostRequest(query.POST, body("123456789-[A-Z]{3}"))
       response.code should equal(401)
       message(response) should equal(AuthenticatedUserIsRequired)
     }
   }
 
-  feature(s"test ${ApiEndpoint1.name} - Authorized access") {
-    scenario("The owner finds their account; another user finds nothing", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test ${ApiEndpoint1.name} - Authorized access") {
+    Scenario("The owner finds their account; another user finds nothing", ApiEndpoint1, VersionOfApi) {
       val prefix = routedAccount()
 
       When("user1, who holds the owner view of the account, searches")
@@ -94,13 +94,13 @@ class MyAccountsByRoutingRegexTest extends V600ServerSetup {
       none.body.extract[ModeratedAccountsJSON400].accounts should be(List.empty)
     }
 
-    scenario("A pattern that is not a valid regular expression gets 400", ApiEndpoint1, VersionOfApi) {
+    Scenario("A pattern that is not a valid regular expression gets 400", ApiEndpoint1, VersionOfApi) {
       val response = makePostRequest(query.POST <@ user1, body("123456789-[A-Z"))
       response.code should equal(400)
       message(response) should include(InvalidAccountRoutingAddressRegex)
     }
 
-    scenario("A pattern that is too long or too slow to match gets 400", ApiEndpoint1, VersionOfApi) {
+    Scenario("A pattern that is too long or too slow to match gets 400", ApiEndpoint1, VersionOfApi) {
       routedAccount()
       List("A" * 101, ".*" * 20 + "!").foreach { address =>
         val response = makePostRequest(query.POST <@ user1, body(address))
@@ -110,8 +110,8 @@ class MyAccountsByRoutingRegexTest extends V600ServerSetup {
     }
   }
 
-  feature("The v4.0.0 endpoint it replaces") {
-    scenario("is not served at v7.0.0, and is still served at v4.0.0", ApiEndpoint1, VersionOfApi) {
+  Feature("The v4.0.0 endpoint it replaces") {
+    Scenario("is not served at v7.0.0, and is still served at v4.0.0", ApiEndpoint1, VersionOfApi) {
       val oldPath = List("management", "accounts", "account-routing-regex-query")
       val atV7 = makePostRequest(oldPath.foldLeft(v7)(_ / _).POST <@ user1, body("^MYREGEX"))
       atV7.code should equal(404)
@@ -120,7 +120,7 @@ class MyAccountsByRoutingRegexTest extends V600ServerSetup {
       atV4.code should equal(200)
     }
 
-    scenario("is not listed in the v7.0.0 resource docs", ApiEndpoint1, VersionOfApi) {
+    Scenario("is not listed in the v7.0.0 resource docs", ApiEndpoint1, VersionOfApi) {
       val names = Http4s700.allResourceDocs.map(_.partialFunctionName)
       names should contain(nameOf(Http4s700MyAccounts.getMyAccountsByAccountRoutingRegex))
       names should not contain "getAccountsByAccountRoutingRegex"

@@ -59,9 +59,9 @@ class DynamicDataTimestampsTest extends ServerSetup {
 
   private def uniqueEntityName(prefix: String): String = s"${prefix}${APIUtil.generateUUID().take(8).replace("-", "")}"
 
-  feature("A Dynamic Entity record carries created and updated timestamps") {
+  Feature("A Dynamic Entity record carries created and updated timestamps") {
 
-    scenario("a new record has both timestamps", DynamicDataTimestamps) {
+    Scenario("a new record has both timestamps", DynamicDataTimestamps) {
       val entityName = uniqueEntityName("TimestampCreate")
       val before = System.currentTimeMillis()
       val saved = dataProvider.save(Some("bank_timestamps"), entityName, bodyWithId(entityName, "R1", "first"), None, false)
@@ -79,7 +79,7 @@ class DynamicDataTimestampsTest extends ServerSetup {
       readBack.updatedDate.isDefined should equal(true)
     }
 
-    scenario("an update moves the updated timestamp and keeps the created one", DynamicDataTimestamps) {
+    Scenario("an update moves the updated timestamp and keeps the created one", DynamicDataTimestamps) {
       val entityName = uniqueEntityName("TimestampUpdate")
       val saved = dataProvider.save(Some("bank_timestamps"), entityName, bodyWithId(entityName, "R2", "first"), None, false)
         .openOrThrowException("the record should save")
@@ -96,7 +96,7 @@ class DynamicDataTimestampsTest extends ServerSetup {
       readBack.updatedDate.get.after(readBack.createdDate.get) should equal(true)
     }
 
-    scenario("a record written before the columns existed reports no timestamps", DynamicDataTimestamps) {
+    Scenario("a record written before the columns existed reports no timestamps", DynamicDataTimestamps) {
       val entityName = uniqueEntityName("TimestampLegacy")
       dataProvider.save(Some("bank_timestamps"), entityName, bodyWithId(entityName, "R3", "first"), None, false)
         .openOrThrowException("the record should save")

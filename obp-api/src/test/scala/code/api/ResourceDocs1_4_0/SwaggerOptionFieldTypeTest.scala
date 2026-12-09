@@ -31,7 +31,8 @@ import java.util.Date
 
 import org.json4s.JsonAST.{JNothing, JString, JValue}
 import org.json4s.native.JsonMethods.parse
-import org.scalatest.{FlatSpec, Matchers}
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 import org.json4s.jvalue2monadic
 import org.json4s.string2JsonInput
 
@@ -53,7 +54,7 @@ import org.json4s.string2JsonInput
  * These are checks on the published contract, not on internals: the swagger definitions are what
  * clients generate code from, and a string that claims to be an array of strings breaks them.
  */
-class SwaggerOptionFieldTypeTest extends FlatSpec with Matchers {
+class SwaggerOptionFieldTypeTest extends AnyFlatSpec with Matchers {
 
   case class Inner(x: String)
   case class OptionalScalars(

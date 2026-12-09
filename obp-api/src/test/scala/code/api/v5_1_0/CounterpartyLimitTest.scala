@@ -104,9 +104,9 @@ class CounterpartyLimitTest extends V510ServerSetup {
     max_number_of_transactions = 2//if I transfer 1, then transfer 2, then transfer 3 --> we can trigger this guard. 
   )
 
-  feature(s"test $ApiEndpoint1,$ApiEndpoint2, $ApiEndpoint3, $ApiEndpoint4,   Authorized access") {
+  Feature(s"test $ApiEndpoint1,$ApiEndpoint2, $ApiEndpoint3, $ApiEndpoint4,   Authorized access") {
     
-    scenario("We will call the endpoint without user credentials", ApiEndpoint1, ApiEndpoint2,ApiEndpoint3,ApiEndpoint4,VersionOfApi) {
+    Scenario("We will call the endpoint without user credentials", ApiEndpoint1, ApiEndpoint2,ApiEndpoint3,ApiEndpoint4,VersionOfApi) {
       val counterparty = createCounterparty(bankId, accountId, accountId, true, UUID.randomUUID.toString); 
       
       When("We make a request v5.1.0")
@@ -143,7 +143,7 @@ class CounterpartyLimitTest extends V510ServerSetup {
       }
     }
     
-    scenario("We will call the endpoint success case", ApiEndpoint1, ApiEndpoint2,ApiEndpoint3,ApiEndpoint4,VersionOfApi) {
+    Scenario("We will call the endpoint success case", ApiEndpoint1, ApiEndpoint2,ApiEndpoint3,ApiEndpoint4,VersionOfApi) {
       val counterparty = createCounterparty(bankId, accountId, accountId, true, UUID.randomUUID.toString);   
       
       When("We make a request v5.1.0")
@@ -207,7 +207,7 @@ class CounterpartyLimitTest extends V510ServerSetup {
       }
     }
     
-    scenario("We will call the endpoint wrong bankId case", ApiEndpoint1, ApiEndpoint2,ApiEndpoint3,ApiEndpoint4,VersionOfApi) {
+    Scenario("We will call the endpoint wrong bankId case", ApiEndpoint1, ApiEndpoint2,ApiEndpoint3,ApiEndpoint4,VersionOfApi) {
       val counterparty = createCounterparty(bankId, accountId, accountId, true, UUID.randomUUID.toString);   
       
       When("We make a request v5.1.0")
@@ -253,7 +253,7 @@ class CounterpartyLimitTest extends V510ServerSetup {
     }
 
     // the holder of a VRP view must not raise, replace or remove its own limits
-    scenario("We will try to change the limits of a VRP view", ApiEndpoint1, ApiEndpoint3, ApiEndpoint4, VersionOfApi) {
+    Scenario("We will try to change the limits of a VRP view", ApiEndpoint1, ApiEndpoint3, ApiEndpoint4, VersionOfApi) {
       Given("a VRP view granted to the user, like the one a VRP consent request makes")
       val vrpViewName = s"${VRP_VIEW_ID_PREFIX}${UUID.randomUUID.toString}".dropRight(5)
       val vrpView = Views.views.vend.createCustomView(
@@ -287,7 +287,7 @@ class CounterpartyLimitTest extends V510ServerSetup {
       }
     }
 
-    scenario("We will create consent properly, and test the counterparty limit - monthly guard", ApiEndpoint1, ApiEndpoint4, VersionOfApi) {
+    Scenario("We will create consent properly, and test the counterparty limit - monthly guard", ApiEndpoint1, ApiEndpoint4, VersionOfApi) {
       When(s"We try $ApiEndpoint1 v5.1.0")
       val counterparty = createCounterparty(bankId, accountId, accountId, true, UUID.randomUUID.toString);
 
@@ -349,7 +349,7 @@ class CounterpartyLimitTest extends V510ServerSetup {
 
     }
 
-    scenario("We will create consent properly, and test the counterparty limit - yearly guard", ApiEndpoint1, ApiEndpoint4, VersionOfApi) {
+    Scenario("We will create consent properly, and test the counterparty limit - yearly guard", ApiEndpoint1, ApiEndpoint4, VersionOfApi) {
       When(s"We try $ApiEndpoint1 v5.1.0")
       val counterparty = createCounterparty(bankId, accountId, accountId, true, UUID.randomUUID.toString);
 
@@ -403,7 +403,7 @@ class CounterpartyLimitTest extends V510ServerSetup {
 
     }
 
-    scenario("We will create consent properly, and test the counterparty limit - total guard", ApiEndpoint1, ApiEndpoint4, VersionOfApi) {
+    Scenario("We will create consent properly, and test the counterparty limit - total guard", ApiEndpoint1, ApiEndpoint4, VersionOfApi) {
       When(s"We try $ApiEndpoint1 v5.1.0")
       val counterparty = createCounterparty(bankId, accountId, accountId, true, UUID.randomUUID.toString);
 

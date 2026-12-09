@@ -27,7 +27,8 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.dynamic.entity.helper
 
-import org.scalatest.{FlatSpec, Matchers}
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 /**
  * Pure unit tests for [[DynamicEntityHelper.isSchemaCompatibleChange]]: the rule that decides whether a
@@ -36,7 +37,7 @@ import org.scalatest.{FlatSpec, Matchers}
  * metadataJson is stored as the whole definition request, `{"FooBar": {...}}`; the bare inner object is
  * accepted too.
  */
-class SchemaCompatibleChangeSpec extends FlatSpec with Matchers {
+class SchemaCompatibleChangeSpec extends AnyFlatSpec with Matchers {
 
   private def wrap(inner: String, name: String = "FooBar") = s"""{"$name":$inner}"""
 

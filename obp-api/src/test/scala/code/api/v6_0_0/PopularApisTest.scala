@@ -67,8 +67,8 @@ class PopularApisTest extends V600ServerSetup {
     response.body.extract[PopularApisJsonV600]
   }
 
-  feature(s"test $ApiEndpoint1 version $VersionOfApi - filters other than the date range are ignored") {
-    scenario("An anonymous caller asks for one user's or one consumer's endpoints", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $ApiEndpoint1 version $VersionOfApi - filters other than the date range are ignored") {
+    Scenario("An anonymous caller asks for one user's or one consumer's endpoints", ApiEndpoint1, VersionOfApi) {
       Given("Two users who called different endpoints in March 2031")
       saveCall("popular-user-a", "popular-consumer-a", "getBanks", "2031-03-10T10:00:00.000Z")
       saveCall("popular-user-a", "popular-consumer-a", "getBanks", "2031-03-11T10:00:00.000Z")
@@ -92,7 +92,7 @@ class PopularApisTest extends V600ServerSetup {
       byConsumer.operation_ids.size should equal(2)
     }
 
-    scenario("An anonymous caller sets a limit", ApiEndpoint1, VersionOfApi) {
+    Scenario("An anonymous caller sets a limit", ApiEndpoint1, VersionOfApi) {
       Given("Two endpoints called in April 2031")
       saveCall("popular-user-c", "popular-consumer-c", "getBanks", "2031-04-10T10:00:00.000Z")
       saveCall("popular-user-c", "popular-consumer-c", "getBank", "2031-04-11T10:00:00.000Z")
@@ -106,7 +106,7 @@ class PopularApisTest extends V600ServerSetup {
       limited.operation_ids.size should equal(2)
     }
 
-    scenario("An anonymous caller narrows the period", ApiEndpoint1, VersionOfApi) {
+    Scenario("An anonymous caller narrows the period", ApiEndpoint1, VersionOfApi) {
       Given("An endpoint called in May 2031")
       saveCall("popular-user-d", "popular-consumer-d", "getBanks", "2031-05-10T10:00:00.000Z")
 

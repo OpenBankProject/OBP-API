@@ -129,8 +129,8 @@ class DirectLoginV600Test extends V600ServerSetup with BeforeAndAfter {
         Some(KEY_DISABLED), Some(SECRET_DISABLED), Some(false), Some("disabled test application"), None, Some("disabled description"), Some("disabled@example.com"), None,None,None,None,None).openOrThrowException(attemptedToOpenAnEmptyBox)
   }
 
-  feature("DirectLogin v6.0.0") {
-    scenario("Invalid auth header", ApiEndpoint1, VersionOfApi) {
+  Feature("DirectLogin v6.0.0") {
+    Scenario("Invalid auth header", ApiEndpoint1, VersionOfApi) {
 
       //setupUserAndConsumer
 
@@ -148,7 +148,7 @@ class DirectLoginV600Test extends V600ServerSetup with BeforeAndAfter {
       assertResponse(response, ErrorMessages.MissingDirectLoginHeader)
     }
 
-    scenario("Invalid credentials", ApiEndpoint1, VersionOfApi) {
+    Scenario("Invalid credentials", ApiEndpoint1, VersionOfApi) {
 
       //setupUserAndConsumer
 
@@ -165,7 +165,7 @@ class DirectLoginV600Test extends V600ServerSetup with BeforeAndAfter {
       assertResponse(response, ErrorMessages.InvalidLoginCredentials)
     }
 
-    scenario("Invalid Characters", ApiEndpoint1, VersionOfApi) {
+    Scenario("Invalid Characters", ApiEndpoint1, VersionOfApi) {
       When("we try to login with an invalid username Characters and invalid password Characters")
       val request = directLoginV600Request
       val response = makePostRequestAdditionalHeader(request, "", invalidUsernamePasswordCharaterHeaders)
@@ -175,7 +175,7 @@ class DirectLoginV600Test extends V600ServerSetup with BeforeAndAfter {
       assertResponse(response, ErrorMessages.InvalidValueCharacters)
     }
 
-    scenario("valid Username, invalid password, login in too many times. The username will be locked", ApiEndpoint1, VersionOfApi) {
+    Scenario("valid Username, invalid password, login in too many times. The username will be locked", ApiEndpoint1, VersionOfApi) {
       When("login with an valid username and invalid password, failed more than 5 times.")
       val request = directLoginV600Request
       var response = makePostRequestAdditionalHeader(request, "", validUsernameInvalidPasswordHeaders)
@@ -201,7 +201,7 @@ class DirectLoginV600Test extends V600ServerSetup with BeforeAndAfter {
       LoginAttempt.resetBadLoginAttempts(localIdentityProvider, USERNAME)
     }
 
-    scenario("Consumer API key is disabled", ApiEndpoint1, VersionOfApi) {
+    Scenario("Consumer API key is disabled", ApiEndpoint1, VersionOfApi) {
       Given("The app we are testing is registered and disabled")
       When("We try to login with username/password")
       val request = directLoginV600Request
@@ -211,7 +211,7 @@ class DirectLoginV600Test extends V600ServerSetup with BeforeAndAfter {
       assertResponse(response, ErrorMessages.InvalidConsumerKey)
     }
 
-    scenario("Missing DirectLogin header", ApiEndpoint1, VersionOfApi) {
+    Scenario("Missing DirectLogin header", ApiEndpoint1, VersionOfApi) {
 
       //setupUserAndConsumer
 
@@ -228,7 +228,7 @@ class DirectLoginV600Test extends V600ServerSetup with BeforeAndAfter {
       assertResponse(response, ErrorMessages.MissingDirectLoginHeader)
     }
 
-    scenario("Login without consumer key", ApiEndpoint1, VersionOfApi) {
+    Scenario("Login without consumer key", ApiEndpoint1, VersionOfApi) {
 
       //setupUserAndConsumer
 
@@ -245,7 +245,7 @@ class DirectLoginV600Test extends V600ServerSetup with BeforeAndAfter {
       assertResponse(response, ErrorMessages.InvalidConsumerKey)
     }
 
-    scenario("Login with correct everything! - Deprecated Header", ApiEndpoint1, VersionOfApi) {
+    Scenario("Login with correct everything! - Deprecated Header", ApiEndpoint1, VersionOfApi) {
 
       //setupUserAndConsumer
 
@@ -302,7 +302,7 @@ class DirectLoginV600Test extends V600ServerSetup with BeforeAndAfter {
       // currentUserNewStyle.username shouldBe currentUserOldStyle.username
     }
     
-    scenario("Login with correct everything!", ApiEndpoint1, VersionOfApi) {
+    Scenario("Login with correct everything!", ApiEndpoint1, VersionOfApi) {
 
       //setupUserAndConsumer
 
@@ -359,7 +359,7 @@ class DirectLoginV600Test extends V600ServerSetup with BeforeAndAfter {
       // currentUserNewStyle.username shouldBe currentUserOldStyle.username
     } 
     
-    scenario("Login with correct everything and use props local_identity_provider", ApiEndpoint1, VersionOfApi) {
+    Scenario("Login with correct everything and use props local_identity_provider", ApiEndpoint1, VersionOfApi) {
 
       setPropsValues("local_identity_provider"-> code.api.Constant.HostName)
 
@@ -416,7 +416,7 @@ class DirectLoginV600Test extends V600ServerSetup with BeforeAndAfter {
       // currentUserNewStyle.username shouldBe currentUserOldStyle.username
     }
 
-    scenario("Login with correct everything but the user is locked", ApiEndpoint1, VersionOfApi) {
+    Scenario("Login with correct everything but the user is locked", ApiEndpoint1, VersionOfApi) {
       lazy val username = "firstname.lastname"
       lazy val header = ("DirectLogin", "username=%s, password=%s, consumer_key=%s".
         format(username, VALID_PW, KEY))
@@ -468,7 +468,7 @@ class DirectLoginV600Test extends V600ServerSetup with BeforeAndAfter {
       responseCurrentUserOldStyle.body.extract[ErrorMessage].message should include(ErrorMessages.UsernameHasBeenLocked)
     }
 
-    scenario("Test the last issued token is valid as well as a previous one", ApiEndpoint1, VersionOfApi) {
+    Scenario("Test the last issued token is valid as well as a previous one", ApiEndpoint1, VersionOfApi) {
 
       When("The header and credentials are good")
       val request = directLoginV600Request
@@ -503,7 +503,7 @@ class DirectLoginV600Test extends V600ServerSetup with BeforeAndAfter {
       // assertResponse(failedResponse, DirectLoginInvalidToken)
     }
 
-    scenario("Test DirectLogin header value is case insensitive", ApiEndpoint1, VersionOfApi) {
+    Scenario("Test DirectLogin header value is case insensitive", ApiEndpoint1, VersionOfApi) {
 
       When("The header and credentials are good")
       val request = directLoginV600Request

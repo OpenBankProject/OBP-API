@@ -55,9 +55,9 @@ class CustomerOnboardingTest extends V600ServerSetup {
     try f finally added.foreach(Scope.scope.vend.deleteScope)
   }
 
-  feature("An application onboards a person as a Customer, and emails them") {
+  Feature("An application onboards a person as a Customer, and emails them") {
 
-    scenario("With the Scopes, an application acting as itself creates a Customer, links a User, and emails the Customer", Onboarding, VersionOfApi) {
+    Scenario("With the Scopes, an application acting as itself creates a Customer, links a User, and emails the Customer", Onboarding, VersionOfApi) {
       setPropsValues("customer_emails.sender_address" -> "cohort@example.com")
       val body = write(PostCustomerJsonV600(legal_name = "Ali Example", mobile_phone_number = "+968 9000 0000",
         email = Some("ali@example.com")))

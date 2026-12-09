@@ -33,15 +33,17 @@ import code.setup.PropsReset
 import com.openbankproject.commons.model._
 import org.json4s._
 import com.openbankproject.commons.util.JsonAliases._
-import org.scalatest.{FeatureSpec, GivenWhenThen, Matchers}
+import org.scalatest.GivenWhenThen
+import org.scalatest.featurespec.AnyFeatureSpec
+import org.scalatest.matchers.should.Matchers
 
 
-class JSONFactory_BERLIN_GROUP_1_3Test extends FeatureSpec with Matchers with GivenWhenThen with PropsReset {
+class JSONFactory_BERLIN_GROUP_1_3Test extends AnyFeatureSpec with Matchers with GivenWhenThen with PropsReset {
 
     implicit val formats: org.json4s.Formats = CustomJsonFormats.formats
   
-    feature("test createTransactionJSON method") {
-    scenario("createTransactionJSON should return a valid JSON object") {
+    Feature("test createTransactionJSON method") {
+    Scenario("createTransactionJSON should return a valid JSON object") {
       def mockModeratedTransaction(): ModeratedTransaction = {
         val mockThisBankAccount = new code.model.ModeratedBankAccount(
           accountId = AccountId("test-account-id"),
@@ -118,7 +120,7 @@ class JSONFactory_BERLIN_GROUP_1_3Test extends FeatureSpec with Matchers with Gi
       jsonString.contains("debtorAccount") shouldBe false
     }
 
-    scenario("the debtor of an incoming transaction is the counterparty, and only an IBAN is given as its account") {
+    Scenario("the debtor of an incoming transaction is the counterparty, and only an IBAN is given as its account") {
       def otherAccount(label: String, iban: Option[String], scheme: Option[String]) = new code.model.ModeratedOtherBankAccount(
         id = "other-id",
         label = AccountName(label, NoAlias),
@@ -169,7 +171,7 @@ class JSONFactory_BERLIN_GROUP_1_3Test extends FeatureSpec with Matchers with Gi
     }
   }
 
-  feature("createTransactionRequestJson builds the scaRedirect link of a payment initiation") {
+  Feature("createTransactionRequestJson builds the scaRedirect link of a payment initiation") {
     def scaRedirectOf(paymentId: String): JValue = {
       val response = JSONFactory_BERLIN_GROUP_1_3.createTransactionRequestJson(
         TransactionRequestBGV1(TransactionRequestId(paymentId), "INITIATED")
@@ -177,22 +179,22 @@ class JSONFactory_BERLIN_GROUP_1_3Test extends FeatureSpec with Matchers with Gi
       Extraction.decompose(response._links) \ "scaRedirect" \ "href"
     }
 
-    scenario("a URL without PLACEHOLDER gets the payment id appended once") {
+    Scenario("a URL without PLACEHOLDER gets the payment id appended once") {
       setPropsValues("psu_make_payment_sca_redirect_url" -> "https://psu.example/pay")
       scaRedirectOf("p1") shouldBe JString("https://psu.example/pay/p1")
     }
 
-    scenario("a URL with PLACEHOLDER gets the payment id in its place and nowhere else") {
+    Scenario("a URL with PLACEHOLDER gets the payment id in its place and nowhere else") {
       setPropsValues("psu_make_payment_sca_redirect_url" -> "https://psu.example/confirm?PAYMENT_ID=PLACEHOLDER")
       scaRedirectOf("p1") shouldBe JString("https://psu.example/confirm?PAYMENT_ID=p1")
     }
 
-    scenario("a blank psu_make_payment_sca_redirect_url gives no scaRedirect link") {
+    Scenario("a blank psu_make_payment_sca_redirect_url gives no scaRedirect link") {
       setPropsValues("psu_make_payment_sca_redirect_url" -> "  ")
       scaRedirectOf("p1") shouldBe JNothing
     }
 
-    scenario("without psu_make_payment_sca_redirect_url there is no scaRedirect link and no error text") {
+    Scenario("without psu_make_payment_sca_redirect_url there is no scaRedirect link and no error text") {
       scaRedirectOf("p1") shouldBe JNothing
       compactRender(Extraction.decompose(
         JSONFactory_BERLIN_GROUP_1_3.createTransactionRequestJson(TransactionRequestBGV1(TransactionRequestId("p1"), "INITIATED"))

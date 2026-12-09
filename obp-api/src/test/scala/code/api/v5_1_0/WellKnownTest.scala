@@ -48,9 +48,9 @@ class WellKnownTest extends V510ServerSetup {
     case _ => Set.empty
   }
 
-  feature("Get Well Known URIs lists the identity providers") {
+  Feature("Get Well Known URIs lists the identity providers") {
 
-    scenario("anyone gets each provider named in oauth2.oidc_provider, with its discovery URL") {
+    Scenario("anyone gets each provider named in oauth2.oidc_provider, with its discovery URL") {
       setPropsValues("oauth2.oidc_provider" -> "obp-oidc,keycloak", "oauth2.obp_oidc.well_known" -> obpOidcUrl,
         "oauth2.keycloak.well_known" -> keycloakUrl)
       val response = wellKnown()
@@ -58,12 +58,12 @@ class WellKnownTest extends V510ServerSetup {
       providers(response.body).toSet should equal(Set("obp-oidc" -> obpOidcUrl, "keycloak" -> keycloakUrl))
     }
 
-    scenario("only the providers named are listed") {
+    Scenario("only the providers named are listed") {
       setPropsValues("oauth2.oidc_provider" -> "obp-oidc", "oauth2.obp_oidc.well_known" -> obpOidcUrl)
       providers(wellKnown().body) should equal(List("obp-oidc" -> obpOidcUrl))
     }
 
-    scenario("none lists no provider") {
+    Scenario("none lists no provider") {
       setPropsValues("oauth2.oidc_provider" -> "none")
       val response = wellKnown()
       response.code should equal(200)
@@ -71,9 +71,9 @@ class WellKnownTest extends V510ServerSetup {
     }
   }
 
-  feature("The ResourceDoc of Get Well Known URIs shows what it answers") {
+  Feature("The ResourceDoc of Get Well Known URIs shows what it answers") {
 
-    scenario("its example has the fields of a real answer: well_known_uris, each with provider and url") {
+    Scenario("its example has the fields of a real answer: well_known_uris, each with provider and url") {
       setPropsValues("oauth2.oidc_provider" -> "obp-oidc", "oauth2.obp_oidc.well_known" -> obpOidcUrl)
       val answer = wellKnown().body
       val docs = makeGetRequest((v5_1_0_Request / "resource-docs" / "v5.1.0" / "obp").GET <<? List("functions" -> "getOAuth2ServerWellKnown"))

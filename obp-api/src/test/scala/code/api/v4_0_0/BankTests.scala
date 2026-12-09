@@ -68,9 +68,9 @@ class BankTests extends V400ServerSetup with DefaultUsers {
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Assuring that endpoint createBank works as expected - v4.0.0") {
+  // Feature("Assuring that endpoint createBank works as expected - v4.0.0") {
 
-    // scenario("We try to consume endpoint createBank - Anonymous access", ApiEndpoint1, VersionOfApi) {
+    // Scenario("We try to consume endpoint createBank - Anonymous access", ApiEndpoint1, VersionOfApi) {
       // When("We make the request")
       // val requestGet = (v4_0_0_Request / "banks").POST
       // val responseGet = makePostRequest(requestGet, write(bankJson400))
@@ -80,7 +80,7 @@ class BankTests extends V400ServerSetup with DefaultUsers {
       // responseGet.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     // }
 
-    // scenario("We try to consume endpoint createBank without proper role - Authorized access", ApiEndpoint1, VersionOfApi) {
+    // Scenario("We try to consume endpoint createBank without proper role - Authorized access", ApiEndpoint1, VersionOfApi) {
       // When("We make the request")
       // val requestGet = (v4_0_0_Request / "banks").POST <@ (user1)
       // val responseGet = makePostRequest(requestGet, write(bankJson400))
@@ -90,7 +90,7 @@ class BankTests extends V400ServerSetup with DefaultUsers {
       // responseGet.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanCreateBank)
     // }
 
-    // scenario("We try to consume endpoint createBank with proper role - Authorized access", ApiEndpoint1, VersionOfApi) {
+    // Scenario("We try to consume endpoint createBank with proper role - Authorized access", ApiEndpoint1, VersionOfApi) {
       // When("We add required entitlement")
       // Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.CanCreateBank.toString)
       // And("We make the request")
@@ -116,7 +116,7 @@ class BankTests extends V400ServerSetup with DefaultUsers {
     // }
 
     // // An existing BANK_ID is refused, so CanCreateBank cannot overwrite another bank or gain its entitlement admin role
-    // scenario("We try to create a bank with the BANK_ID of an existing bank - Authorized access", ApiEndpoint1, VersionOfApi) {
+    // Scenario("We try to create a bank with the BANK_ID of an existing bank - Authorized access", ApiEndpoint1, VersionOfApi) {
       // Given("A bank that already exists and a user with CanCreateBank")
       // val existingBankId = createBank("testBank0").bankId.value
       // Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.CanCreateBank.toString)

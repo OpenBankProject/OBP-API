@@ -95,61 +95,61 @@ class RoutingLookupTest extends ServerSetupWithTestData with DefaultUsers {
     case other => fail(s"Expected a Failure with ${error.split(":").head}, got $other")
   }
 
-  feature("Finding a stored bank by its BIC") {
+  Feature("Finding a stored bank by its BIC") {
 
-    scenario("The BIC is stored in the bank routing", RoutingLookup) {
+    Scenario("The BIC is stored in the bank routing", RoutingLookup) {
       val bic = newBic(); val bankId = newBankId()
       storeBank(bankId, routingScheme = "BIC", routingAddress = bic)
       findBank("BIC", bic).map(_.bankId.value) should equal(Full(bankId))
     }
 
-    scenario("The BIC is stored only in swift_bic", RoutingLookup) {
+    Scenario("The BIC is stored only in swift_bic", RoutingLookup) {
       val bic = newBic(); val bankId = newBankId()
       storeBank(bankId, routingScheme = "BLZ", routingAddress = randomString(8), swiftBic = bic)
       findBank("BIC", bic).map(_.bankId.value) should equal(Full(bankId))
     }
 
-    scenario("The same BIC is stored in both", RoutingLookup) {
+    Scenario("The same BIC is stored in both", RoutingLookup) {
       val bic = newBic(); val bankId = newBankId()
       storeBank(bankId, routingScheme = "BIC", routingAddress = bic, swiftBic = bic)
       findBank("BIC", bic).map(_.bankId.value) should equal(Full(bankId))
     }
 
-    scenario("Two different BICs are stored: looking up either is an error", RoutingLookup) {
+    Scenario("Two different BICs are stored: looking up either is an error", RoutingLookup) {
       val inRouting = newBic(); val inSwift = newBic()
       storeBank(newBankId(), routingScheme = "BIC", routingAddress = inRouting, swiftBic = inSwift)
       failsWith(findBank("BIC", inRouting), BankBicConflict)
       failsWith(findBank("BIC", inSwift), BankBicConflict)
     }
 
-    scenario("Two stored banks share a BIC, one in its bank routing and one in swift_bic", RoutingLookup) {
+    Scenario("Two stored banks share a BIC, one in its bank routing and one in swift_bic", RoutingLookup) {
       val bic = newBic()
       storeBank(newBankId(), routingScheme = "BIC", routingAddress = bic)
       storeBank(newBankId(), swiftBic = bic)
       failsWith(findBank("BIC", bic), BankRoutingNotUnique)
     }
 
-    scenario("No stored bank has the BIC", RoutingLookup) {
+    Scenario("No stored bank has the BIC", RoutingLookup) {
       findBank("BIC", newBic()) should equal(Empty)
     }
   }
 
-  feature("Finding a stored account by its account number") {
+  Feature("Finding a stored account by its account number") {
 
-    scenario("The number is stored only in the account number field", RoutingLookup) {
+    Scenario("The number is stored only in the account number field", RoutingLookup) {
       val bankId = BankId(storeBank(newBankId()).permalink.get)
       val account = newAccount(bankId, number = "0123456789")
       findAccount(Some(bankId), "ACCOUNT_NUMBER", "0123456789") should equal(Full(account.accountId))
     }
 
-    scenario("The number is stored only in an ACCOUNT_NUMBER account routing", RoutingLookup) {
+    Scenario("The number is stored only in an ACCOUNT_NUMBER account routing", RoutingLookup) {
       val bankId = BankId(storeBank(newBankId()).permalink.get)
       val account = newAccount(bankId)
       storeRouting(account, "ACCOUNT_NUMBER", "0123456789")
       findAccount(Some(bankId), "ACCOUNT_NUMBER", "0123456789") should equal(Full(account.accountId))
     }
 
-    scenario("The number is stored in an account routing named AccountNumber, and looked up as ACCOUNT_NUMBER", RoutingLookup) {
+    Scenario("The number is stored in an account routing named AccountNumber, and looked up as ACCOUNT_NUMBER", RoutingLookup) {
       val bankId = BankId(storeBank(newBankId()).permalink.get)
       val account = newAccount(bankId)
       storeRouting(account, "AccountNumber", "0123456789")
@@ -158,14 +158,14 @@ class RoutingLookupTest extends ServerSetupWithTestData with DefaultUsers {
       findAccount(Some(bankId), "number", "0123456789") should equal(Full(account.accountId))
     }
 
-    scenario("The same number is stored in both", RoutingLookup) {
+    Scenario("The same number is stored in both", RoutingLookup) {
       val bankId = BankId(storeBank(newBankId()).permalink.get)
       val account = newAccount(bankId, number = "0123456789")
       storeRouting(account, "ACCOUNT_NUMBER", "0123456789")
       findAccount(Some(bankId), "ACCOUNT_NUMBER", "0123456789") should equal(Full(account.accountId))
     }
 
-    scenario("Two different numbers are stored: looking up either is an error", RoutingLookup) {
+    Scenario("Two different numbers are stored: looking up either is an error", RoutingLookup) {
       val bankId = BankId(storeBank(newBankId()).permalink.get)
       val account = newAccount(bankId, number = "0123456789")
       storeRouting(account, "ACCOUNT_NUMBER", "9876543210")
@@ -173,14 +173,14 @@ class RoutingLookupTest extends ServerSetupWithTestData with DefaultUsers {
       failsWith(findAccount(Some(bankId), "ACCOUNT_NUMBER", "9876543210"), AccountNumberConflict)
     }
 
-    scenario("Two accounts at the same bank have the same number", RoutingLookup) {
+    Scenario("Two accounts at the same bank have the same number", RoutingLookup) {
       val bankId = BankId(storeBank(newBankId()).permalink.get)
       newAccount(bankId, number = "0123456789")
       newAccount(bankId, number = "0123456789")
       failsWith(findAccount(Some(bankId), "ACCOUNT_NUMBER", "0123456789"), AccountRoutingNotUnique)
     }
 
-    scenario("Accounts at two banks have the same number: each is found at its own bank", RoutingLookup) {
+    Scenario("Accounts at two banks have the same number: each is found at its own bank", RoutingLookup) {
       val bankA = BankId(storeBank(newBankId()).permalink.get)
       val bankB = BankId(storeBank(newBankId()).permalink.get)
       val accountA = newAccount(bankA, number = "0123456789")
@@ -190,7 +190,7 @@ class RoutingLookupTest extends ServerSetupWithTestData with DefaultUsers {
     }
   }
 
-  feature("Finding a stored account by a bank routing and an account routing together") {
+  Feature("Finding a stored account by a bank routing and an account routing together") {
 
     // The resolver reports some failures by throwing, so a thrown error is turned into a Failure here.
     def byRoutings(bank: BankRoutingJson, account: BranchRoutingJsonV141): Box[AccountId] =
@@ -202,21 +202,21 @@ class RoutingLookupTest extends ServerSetupWithTestData with DefaultUsers {
         case e: Exception => Failure(String.valueOf(e.getMessage))
       }
 
-    scenario("The bank is named by its BIC and the account by its number", RoutingLookup) {
+    Scenario("The bank is named by its BIC and the account by its number", RoutingLookup) {
       val bic = newBic()
       val bankId = BankId(storeBank(newBankId(), routingScheme = "BIC", routingAddress = bic).permalink.get)
       val account = newAccount(bankId, number = "0123456789")
       byRoutings(BankRoutingJson("BIC", bic), BranchRoutingJsonV141("ACCOUNT_NUMBER", "0123456789")) should equal(Full(account.accountId))
     }
 
-    scenario("The bank is named by a BIC stored only in swift_bic and the account by its number", RoutingLookup) {
+    Scenario("The bank is named by a BIC stored only in swift_bic and the account by its number", RoutingLookup) {
       val bic = newBic()
       val bankId = BankId(storeBank(newBankId(), swiftBic = bic).permalink.get)
       val account = newAccount(bankId, number = "0123456789")
       byRoutings(BankRoutingJson("BIC", bic), BranchRoutingJsonV141("ACCOUNT_NUMBER", "0123456789")) should equal(Full(account.accountId))
     }
 
-    scenario("The bank is named by its OBP bank id and the account by its number", RoutingLookup) {
+    Scenario("The bank is named by its OBP bank id and the account by its number", RoutingLookup) {
       val bankId = BankId(storeBank(newBankId()).permalink.get)
       val account = newAccount(bankId, number = "0123456789")
       byRoutings(BankRoutingJson("OBP", bankId.value), BranchRoutingJsonV141("ACCOUNT_NUMBER", "0123456789")) should equal(Full(account.accountId))

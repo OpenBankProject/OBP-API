@@ -71,8 +71,8 @@ class MetricsTest extends V500ServerSetup {
     makeGetRequest(request)
   }
 
-  feature(s"test $apiEndpointName version $versionName - Unauthorized access") {
-    scenario("We will call the endpoint without user credentials", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $apiEndpointName version $versionName - Unauthorized access") {
+    Scenario("We will call the endpoint without user credentials", ApiEndpoint1, VersionOfApi) {
       When(s"We make a request $ApiEndpoint1")
       val response400 = getMetrics(None, bankId)
       Then("We should get a 401")
@@ -80,8 +80,8 @@ class MetricsTest extends V500ServerSetup {
       response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
-  feature(s"test $apiEndpointName version $versionName - Authorized access") {
-    scenario("We will call the endpoint without user credentials", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $apiEndpointName version $versionName - Authorized access") {
+    Scenario("We will call the endpoint without user credentials", ApiEndpoint1, VersionOfApi) {
       When(s"We make a request $ApiEndpoint1")
       val response400 = getMetrics(user1, bankId)
       Then("We should get a 403")
@@ -89,8 +89,8 @@ class MetricsTest extends V500ServerSetup {
       response400.body.extract[ErrorMessage].message contains (UserHasMissingRoles + CanGetMetricsAtOneBank) should be (true)
     }
   }
-  feature(s"test $apiEndpointName version $versionName - Authorized access with proper Role") {
-    scenario("We will call the endpoint without user credentials", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $apiEndpointName version $versionName - Authorized access with proper Role") {
+    Scenario("We will call the endpoint without user credentials", ApiEndpoint1, VersionOfApi) {
       When(s"We make a request $ApiEndpoint1")
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetMetricsAtOneBank.toString)
       val response400 = getMetrics(user1, bankId)
@@ -98,7 +98,7 @@ class MetricsTest extends V500ServerSetup {
       response400.code should equal(200)
       response400.body.extract[MetricsJson]
     }
-    scenario("We ask for another bank's metrics with a bank_id query parameter", ApiEndpoint1, VersionOfApi) {
+    Scenario("We ask for another bank's metrics with a bank_id query parameter", ApiEndpoint1, VersionOfApi) {
       Given("A call made at another bank, and the Role at this bank only")
       val otherBankId = testBankId2.value
       val appName = "metrics-at-bank-other-bank-test"

@@ -59,9 +59,9 @@ class GetOidcConsentTest extends V600ServerSetup {
     try block finally Entitlement.entitlement.vend.deleteEntitlement(addedEntitlement)
   }
 
-  feature(s"Get OIDC Consent - GET /obp/v7.0.0/oidc/consents/CONSENT_ID - $VersionOfApi") {
+  Feature(s"Get OIDC Consent - GET /obp/v7.0.0/oidc/consents/CONSENT_ID - $VersionOfApi") {
 
-    scenario("Anonymous access should fail with 401", ApiEndpoint, VersionOfApi) {
+    Scenario("Anonymous access should fail with 401", ApiEndpoint, VersionOfApi) {
       When("We make the request without authentication")
       val request = (v7_0_0_Request / "oidc" / "consents" / "nonexistent_consent_id").GET
       val response = makeGetRequest(request)
@@ -71,7 +71,7 @@ class GetOidcConsentTest extends V600ServerSetup {
       response.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
 
-    scenario("Authenticated user without role should fail with 403", ApiEndpoint, VersionOfApi) {
+    Scenario("Authenticated user without role should fail with 403", ApiEndpoint, VersionOfApi) {
       When("We make the request as an authenticated user without the required role")
       val request = (v7_0_0_Request / "oidc" / "consents" / "nonexistent_consent_id").GET <@ (user1)
       val response = makeGetRequest(request)
@@ -81,7 +81,7 @@ class GetOidcConsentTest extends V600ServerSetup {
       response.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanGetOidcConsent)
     }
 
-    scenario("An unknown CONSENT_ID should fail with 404", ApiEndpoint, VersionOfApi) {
+    Scenario("An unknown CONSENT_ID should fail with 404", ApiEndpoint, VersionOfApi) {
       When("We request a consent that does not exist")
       val request = (v7_0_0_Request / "oidc" / "consents" / "nonexistent_consent_id").GET <@ (user1)
       val response = withRole(makeGetRequest(request))
@@ -91,7 +91,7 @@ class GetOidcConsentTest extends V600ServerSetup {
       response.body.extract[ErrorMessage].message should startWith(ConsentNotFound)
     }
 
-    scenario("An existing consent returns its own user, consumer and consent request", ApiEndpoint, VersionOfApi) {
+    Scenario("An existing consent returns its own user, consumer and consent request", ApiEndpoint, VersionOfApi) {
       Given("A consent created by user2 for testConsumer2 from a consent request")
       val consentRequestId = java.util.UUID.randomUUID().toString
       val consent = Consents.consentProvider.vend
@@ -118,7 +118,7 @@ class GetOidcConsentTest extends V600ServerSetup {
       body.consumer_iss should equal(None)
     }
 
-    scenario("A consent of a Consumer matched to an OIDC client returns the Consumer's azp and iss", ApiEndpoint, VersionOfApi) {
+    Scenario("A consent of a Consumer matched to an OIDC client returns the Consumer's azp and iss", ApiEndpoint, VersionOfApi) {
       Given("A Consumer whose key is its own and whose azp and iss name an OIDC client and its issuer")
       val azp = "dcr-" + java.util.UUID.randomUUID().toString
       val iss = "https://oidc.example.com/obp-oidc"

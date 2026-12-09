@@ -138,9 +138,9 @@ class DynamicEndpointBackedByDynamicEntityTest extends V400ServerSetup {
 
   private def dynamicEndpoint(segments: String*) = segments.foldLeft(baseRequest / "obp" / "dynamic-endpoint")(_ / _)
 
-  feature("A Dynamic Endpoint backed by a Dynamic Entity") {
+  Feature("A Dynamic Endpoint backed by a Dynamic Entity") {
 
-    scenario("a PUT updates the record its URL names in place: same id, new values, one UPDATED", DynamicEndpointPut, VersionOfApi) {
+    Scenario("a PUT updates the record its URL names in place: same id, new values, one UPDATED", DynamicEndpointPut, VersionOfApi) {
       Given("a system level Dynamic Entity, and a webhook on it")
       val entityId = DynamicEntityProvider.connectorMethodProvider.vend.createOrUpdate(DynamicEntityCommons(
         entityName,
@@ -203,7 +203,7 @@ class DynamicEndpointBackedByDynamicEntityTest extends V400ServerSetup {
       queued.foreach(_.payloadJson should include(gadgetId))
     }
 
-    scenario("a POST on a bank level endpoint creates the record at its bank, without write-restricted fields", DynamicEndpointPost, VersionOfApi) {
+    Scenario("a POST on a bank level endpoint creates the record at its bank, without write-restricted fields", DynamicEndpointPost, VersionOfApi) {
       val suffix = newSuffix
       val entityName = s"gadget_$suffix"
       val collectionPath = s"gadgets-$suffix"

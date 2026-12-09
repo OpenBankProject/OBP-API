@@ -69,8 +69,8 @@ class UserAuthContextUpdateTest extends V310ServerSetup {
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Create User Auth Context Update Request v3.1.0") {
-    // scenario("We will call the Create endpoint with user credentials", ApiEndpoint1, VersionOfApi) {
+  // Feature("Create User Auth Context Update Request v3.1.0") {
+    // Scenario("We will call the Create endpoint with user credentials", ApiEndpoint1, VersionOfApi) {
       // When("We try to create the User Auth Context Update v3.1.0")
       // val bankId = randomBankId
       // val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(user1.get._1.key).map(_.id.get.toString).getOrElse("")
@@ -90,7 +90,7 @@ class UserAuthContextUpdateTest extends V310ServerSetup {
       // responseUserAuthContextUpdate310.code should equal(201)
       // responseUserAuthContextUpdate310.body.extract[UserAuthContextUpdateJson]
     // }
-    // scenario("We will call the Answer endpoint with user credentials and wrong challenge answer", ApiEndpoint1, ApiEndpoint2, VersionOfApi) {
+    // Scenario("We will call the Answer endpoint with user credentials and wrong challenge answer", ApiEndpoint1, ApiEndpoint2, VersionOfApi) {
       // When("We try to answer the User Auth Context Update v3.1.0")
       // val bankId = randomBankId
       // val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(user1.get._1.key).map(_.id.get.toString).getOrElse("")
@@ -121,7 +121,7 @@ class UserAuthContextUpdateTest extends V310ServerSetup {
       // And("A wrong answer must not link the User to the Customer")
       // UserCustomerLink.userCustomerLink.vend.getUserCustomerLink(resourceUser1.userId, infoPost.customer_id).isDefined should equal(false)
     // }
-    // scenario("A request needs the App Scope or the User Role CanCreateUserAuthContextUpdate at the bank", ApiEndpoint1, VersionOfApi) {
+    // Scenario("A request needs the App Scope or the User Role CanCreateUserAuthContextUpdate at the bank", ApiEndpoint1, VersionOfApi) {
       // val bankId = testBankId1.value
       // val otherBankId = testBankId2.value
       // Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser2.userId, CanCreateCustomer.toString)
@@ -153,7 +153,7 @@ class UserAuthContextUpdateTest extends V310ServerSetup {
       // Then("The update is created")
       // requestUpdate().code should equal(201)
     // }
-    // scenario("An update can only be answered at the bank it was requested at", ApiEndpoint1, ApiEndpoint2, VersionOfApi) {
+    // Scenario("An update can only be answered at the bank it was requested at", ApiEndpoint1, ApiEndpoint2, VersionOfApi) {
       // val requestBankId = testBankId1.value
       // val otherBankId = testBankId2.value
       // val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(user1.get._1.key).map(_.id.get.toString).getOrElse("")
@@ -199,7 +199,7 @@ class UserAuthContextUpdateTest extends V310ServerSetup {
       // UserCustomerLink.userCustomerLink.vend.getUserCustomerLink(resourceUser1.userId, customerIdAtRequestBank).isDefined should equal(true)
       // UserCustomerLink.userCustomerLink.vend.getUserCustomerLink(resourceUser1.userId, customerIdAtOtherBank).isDefined should equal(false)
     // }
-    // scenario("Another User cannot answer, or use up, the challenge of a User's update", ApiEndpoint1, ApiEndpoint2, VersionOfApi) {
+    // Scenario("Another User cannot answer, or use up, the challenge of a User's update", ApiEndpoint1, ApiEndpoint2, VersionOfApi) {
       // val bankId = randomBankId
       // val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(user1.get._1.key).map(_.id.get.toString).getOrElse("")
       // Scope.scope.vend.addScope(bankId, consumerId, ApiRole.canCreateUserAuthContextUpdate.toString())
@@ -232,7 +232,7 @@ class UserAuthContextUpdateTest extends V310ServerSetup {
       // responseOfUser1.body.extract[UserAuthContextUpdateJson].status should equal(UserAuthContextUpdateStatus.ACCEPTED.toString)
       // UserCustomerLink.userCustomerLink.vend.getUserCustomerLink(resourceUser1.userId, infoPost.customer_id).isDefined should equal(true)
     // }
-    // scenario("We will call the Answer endpoint with user credentials and right challenge answer", ApiEndpoint1, ApiEndpoint2, VersionOfApi) {
+    // Scenario("We will call the Answer endpoint with user credentials and right challenge answer", ApiEndpoint1, ApiEndpoint2, VersionOfApi) {
       // When("We try to answer the User Auth Context Update v3.1.0")
       // val bankId = randomBankId
       // val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(user1.get._1.key).map(_.id.get.toString).getOrElse("")
