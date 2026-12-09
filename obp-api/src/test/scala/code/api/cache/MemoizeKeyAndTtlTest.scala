@@ -49,6 +49,16 @@ class MemoizeKeyAndTtlTest extends AnyFlatSpec with Matchers {
     s"obpser1-scala$scalaBinary"
   }
 
+  "CacheKey" should "render the shape the CacheKeyFromArguments macro produced" in {
+    // Keys already in Redis and the invalidation patterns depend on this exact string.
+    CacheKey("code.api.util.NewStyle.function", "getMethodRoutings", Some("m"), None, Some("b.*")) shouldBe
+      "(code.api.util.NewStyle.function,getMethodRoutings,Some(m)_None_Some(b.*))"
+    CacheKey("code.metrics.MappedMetrics", "getAllAggregateMetricsBox", List(1, 2), true) shouldBe
+      "(code.metrics.MappedMetrics,getAllAggregateMetricsBox,List(1, 2)_true)"
+    CacheKey("code.model.dataAccess.ResourceUser", "getDistinctProviders") shouldBe
+      "(code.model.dataAccess.ResourceUser,getDistinctProviders,)"
+  }
+
   "the in-memory asynchronous key" should "keep the shape scalacache derived" in {
     InMemory.asyncKey(Some("k")) shouldBe "code.api.cache.InMemory.memoizeWithInMemory(Some(k))()()()"
   }

@@ -113,7 +113,7 @@ class TelemetryEndpointTest extends V600ServerSetup {
     }
 
     Scenario("List responses record their item counts, and memoised Connector calls are labelled by method", ApiEndpoint, VersionOfApi) {
-      Given("a list endpoint and a Connector call that is memoised with a key built by CacheKeyFromArguments")
+      Given("a list endpoint and a Connector call that is memoised with a key built by CacheKey")
       makeGetRequest((v7_0_0_Request / "banks").GET).code should equal(200)
       val response = withTelemetryRole { makeGetRequest(telemetryRequest.GET <@ (user1)) }
       val meters = response.body.extract[TelemetryJsonV700].meters

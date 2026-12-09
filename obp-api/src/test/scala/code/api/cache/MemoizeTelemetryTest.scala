@@ -11,7 +11,7 @@ import scala.concurrent.duration._
 /**
  * This suite checks the Telemetry recorded by Caching's memoize functions: a call that had to run
  * the cached function is a miss, a call answered from the cache is a hit, and the `cache` tag names
- * the cached code only when the key was built by CacheKeyFromArguments. A key a caller wrote itself
+ * the cached code only when the key was built by CacheKey. A key a caller wrote itself
  * may contain an identifier, so it is labelled "other".
  */
 class MemoizeTelemetryTest extends AnyFlatSpec with Matchers {
@@ -21,7 +21,7 @@ class MemoizeTelemetryTest extends AnyFlatSpec with Matchers {
       .tags("provider", "in_memory", "cache", cache, "result", result).counter())
       .map(_.count()).getOrElse(0.0)
 
-  "Caching.telemetryLabel" should "name Owner.method for a key built by CacheKeyFromArguments" in {
+  "Caching.telemetryLabel" should "name Owner.method for a key built by CacheKey" in {
     Caching.telemetryLabel(Some("(code.bankconnectors.LocalMappedConnector$,getBanks,List())")) shouldBe
       "code.bankconnectors.LocalMappedConnector$.getBanks"
   }

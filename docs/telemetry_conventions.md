@@ -283,7 +283,7 @@ thread and class figures on its own port. Remove it once the Micrometer JVM bind
 | `obp.api.endpoint.requests` | timer, fixed buckets | `operation`, `api_version`, `status` | `ResourceDocMiddleware`, once per request, by the hop that matched a ResourceDoc |
 | `obp.api.endpoint.response.size` | distribution summary, bytes | `operation` | the same, when the response states its length |
 | `obp.api.endpoint.response.items` | distribution summary, items | `operation` | `EndpointHelpers`, for a response that is a JSON array or an object wrapping exactly one array; counted from the JSON the helper decomposes anyway |
-| `obp.api.memoize.gets` | counter | `provider` (`redis`, `in_memory`), `cache`, `result` (`hit`, `miss`) | `Caching.memoize*`. `cache` is `Owner.method` for a key built by `CacheKeyFromArguments`, and `other` for a key a caller wrote itself, which may hold an identifier |
+| `obp.api.memoize.gets` | counter | `provider` (`redis`, `in_memory`), `cache`, `result` (`hit`, `miss`) | `Caching.memoize*`. `cache` is `Owner.method` for a key built by `CacheKey`, and `other` for a key a caller wrote itself, which may hold an identifier |
 | `obp.api.batch_writer.rows` | counter | `writer` (`api_metrics`, `connector_metrics`), `result` (`queued`, `written`, `lost`) | the batch writers; `lost` is a batch dropped by a failed flush |
 | `obp.api.batch_writer.queue.depth` | gauge | `writer` | rows queued minus rows written or lost (the queue's own `size()` walks it) |
 | `obp.api.batch_writer.flushes` | timer | `writer`, `result` | each flush that had rows |

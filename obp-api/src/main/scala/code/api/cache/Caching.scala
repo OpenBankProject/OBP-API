@@ -39,12 +39,12 @@ object Caching extends MdcLoggable {
 
   // ===== Telemetry =====
 
-  // A key built by CacheKeyFromArguments renders as "(Owner,method,arguments...)". Its first two
+  // A key built by CacheKey renders as "(Owner,method,arguments...)". Its first two
   // fields name the cached code, from a list the code fixes; the arguments do not.
   private val MacroKeyShape = """^\(([A-Za-z_][\w.$]*),([A-Za-z_][\w$]*),""".r.unanchored
 
   /**
-   * The Telemetry label for a cache key: "Owner.method" for a key built by CacheKeyFromArguments,
+   * The Telemetry label for a cache key: "Owner.method" for a key built by CacheKey,
    * and "other" for a key a caller wrote itself, which may contain an identifier (a consumer id,
    * a date) and so must never become a tag value.
    */
