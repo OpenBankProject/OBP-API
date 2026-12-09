@@ -1436,29 +1436,29 @@ object ErrorMessages {
   def $CounterpartyNotFoundByCounterpartyId = CounterpartyNotFoundByCounterpartyId
 
 
-  def getDuplicatedMessageNumbers = {
-    import scala.meta._
-    val source: Source = new java.io.File("src/main/scala/code/api/util/ErrorMessages.scala").parse[Source].get
+  // A message may be a plain string ("OBP-..."), an interpolated one (s"OBP-...") or a triple-quoted one
+  // ("""OBP-..."""). All three are checked; the number is the OBP-NNNNN at the start, without its quotes.
+  // A val's right-hand side may start on the line after the `=`, so \s* spans a line break. A commented-out
+  // val does not match, because the pattern needs the line to start with the val (or its modifiers).
+  private val messageValPattern =
+    """(?m)^[ \t]*(?:(?:final|private|protected|lazy|override|implicit)\s+)*val\s+\w+\s*(?::\s*[\w.]+\s*)?=\s*s?(?:"{3}|")(OBP-[0-9]+)""".r
 
-    // scalameta 4.13.6 (_3) moved Tree#collect from a plain method to the standalone
-    // scala.meta.contrib.TreeOps.collect function - the extension available via
-    // scala.meta.contrib._ only provides collectFirst/descendants/ancestors, not collect.
-    import scala.meta.contrib.TreeOps
-    // A message may be a plain string ("OBP-..."), an interpolated one (s"OBP-...") or a triple-quoted one
-    // ("""OBP-..."""). All three are checked; the number is the OBP-NNNNN at the start, without its quotes.
-    val messageNumberAtStart = """^s?(?:"{3}|")(OBP-[0-9]+)""".r
-    val listOfMessaegeNumbers = TreeOps.collect(source) {
-      case obj: Defn.Object if obj.name.value == "ErrorMessages" =>
-        TreeOps.collect(obj) {
-          case v: Defn.Val if messageNumberAtStart.findFirstMatchIn(v.rhs.syntax).isDefined =>
-            "\"" + messageNumberAtStart.findFirstMatchIn(v.rhs.syntax).get.group(1)
-        }
-    }
-    val list = listOfMessaegeNumbers.flatten
-    val duplicatedMessageNumbers = list
-      .groupBy(x => x).map { case (n, occurrences) => n -> occurrences.length } // Compute the number of occurrences of each message number
-      .toList.filter(_._2 > 1) // Make a list with numbers which have more than 1 occurrences
-    duplicatedMessageNumbers
+  /**
+   * The message numbers that more than one val of `object ErrorMessages` starts with, each with the number of
+   * vals. Works on the text of the file, so nothing but the standard library is needed to run it.
+   */
+  def duplicatedMessageNumbersIn(source: String): List[(String, Int)] = {
+    val objectStart = source.indexOf("object ErrorMessages")
+    val body = if (objectStart >= 0) source.substring(objectStart) else source
+    messageValPattern.findAllMatchIn(body).map(_.group(1)).toList
+      .groupBy(x => x).map { case (n, occurrences) => "\"" + n -> occurrences.length } // Number of occurrences of each message number
+      .toList.filter(_._2 > 1) // Keep the numbers which have more than 1 occurrence
+  }
+
+  def getDuplicatedMessageNumbers: List[(String, Int)] = {
+    val file = new java.io.File("src/main/scala/code/api/util/ErrorMessages.scala")
+    val source = scala.io.Source.fromFile(file, "UTF-8")
+    try duplicatedMessageNumbersIn(source.mkString) finally source.close()
   }
 
   def main (args: Array[String]): Unit = {

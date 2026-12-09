@@ -316,18 +316,6 @@
       <artifactId>nimbus-jose-jwt</artifactId>
       <version>10.5</version>
     </dependency>
-    <!-- https://mvnrepository.com/artifact/org.scalameta/scalameta -->
-    <dependency>
-      <groupId>org.scalameta</groupId>
-      <artifactId>scalameta_${scala.version}</artifactId>
-      <!-- 4.13.6, not 4.1.12: the Scala 3 line does not go back that far, and this is a
-           suffix swap at the flip like every other green-list dependency. Used only by
-           two in-repo lint helpers that parse this project's own sources (ApiRole's
-           name-convention check and ErrorMessages' duplicate-code check, the latter
-           asserted by DuplicatedMessages) - never on a request path. -->
-      <version>4.13.6</version>
-    </dependency>
-
     <!-- https://mvnrepository.com/artifact/com.nimbusds/oauth2-oidc-sdk -->
     <dependency>
       <groupId>com.nimbusds</groupId>
