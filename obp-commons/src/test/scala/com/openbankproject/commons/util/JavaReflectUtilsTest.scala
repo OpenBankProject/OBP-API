@@ -279,6 +279,21 @@ class JavaReflectUtilsTest extends AnyFlatSpec with Matchers {
     first.resultType shouldBe ScalaSource.SourceType("A", "A", "A", Nil)
   }
 
+  it should "not keep a failed read, so that the next call reads again" in {
+    val clazz = classOf[JavaReflectUtilsTestGeneric[_]]
+    ScalaSource.onTastyThread(clazz)(throw new IllegalStateException("read failed")) shouldBe None
+    ScalaSource.onTastyThread(clazz)(Some(1)) shouldBe Some(Some(1))
+    ScalaSource.onTastyThread(classOf[java.lang.StringBuilder])(Some(1)) shouldBe Some(None)
+
+    val cache = new java.util.concurrent.ConcurrentHashMap[String, Option[Int]]()
+    val reads = new java.util.concurrent.atomic.AtomicInteger()
+    def read(key: String): Option[Option[Int]] = if (reads.incrementAndGet() == 1) None else Some(Some(7))
+    ScalaSource.cached(cache, "key")(read) shouldBe None
+    ScalaSource.cached(cache, "key")(read) shouldBe Some(7)
+    ScalaSource.cached(cache, "key")(read) shouldBe Some(7)
+    reads.get shouldBe 2
+  }
+
   it should "give nothing for a class without TASTy" in {
     ScalaSource.sourceConstructorParameters(classOf[java.lang.StringBuilder]) shouldBe None
   }

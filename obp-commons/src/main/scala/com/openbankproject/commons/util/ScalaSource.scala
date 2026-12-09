@@ -66,7 +66,7 @@ object ScalaSource {
   private val cache = new ConcurrentHashMap[Class[_], Option[Info]]()
 
   /** What the Scala 2 signature or the TASTy of the class says, or None when it has neither. */
-  def of(clazz: Class[_]): Option[Info] = cache.computeIfAbsent(clazz, (it: Class[_]) => read(it))
+  def of(clazz: Class[_]): Option[Info] = cached(cache, clazz)(read)
 
   def declaredMembers(clazz: Class[_]): Option[Set[String]] = of(clazz).map(_.declaredMembers)
   def emptyParenMethods(clazz: Class[_]): Set[String] = of(clazz).map(_.emptyParenMethods).getOrElse(Set.empty)
@@ -103,20 +103,26 @@ object ScalaSource {
    *                      type member such as StrongCustomerAuthentication.SCA as the class it stands for
    */
   def sourceMembers(clazz: Class[_], expandAliases: Boolean = false): Option[List[SourceMember]] =
-    sourceMemberCache.computeIfAbsent((clazz, expandAliases),
-      (key: (Class[_], Boolean)) => onTastyThread(key._1)(readSourceMembers(key._1, key._2)))
+    cached(sourceMemberCache, (clazz, expandAliases))(key => onTastyThread(key._1)(readSourceMembers(key._1, key._2)))
 
   /** The parameters of the first parameter list of the primary constructor of a Scala 3 class. */
   def sourceConstructorParameters(clazz: Class[_]): Option[List[(String, SourceType)]] =
-    sourceConstructorCache.computeIfAbsent(clazz, (it: Class[_]) => onTastyThread(it)(readSourceConstructor(it)))
+    cached(sourceConstructorCache, clazz)(it => onTastyThread(it)(readSourceConstructor(it)))
 
   /** The lazy vals the class gets from its traits, for a Scala 2 class as its bytecode shows them. */
   def mixedInLazyVals(clazz: Class[_]): Set[String] =
     of(clazz).map(_.mixedInLazyVals).filter(_.nonEmpty)
       .getOrElse(MixinForwarders.mixedInLazyVals(clazz).asScala.toSet)
 
-  private def read(clazz: Class[_]): Option[Info] =
-    fromPickle(clazz).orElse(fromTasty(clazz))
+  private def read(clazz: Class[_]): Option[Option[Info]] = fromPickle(clazz) match {
+    case found @ Some(_) => Some(found)
+    case None => fromTasty(clazz)
+  }
+
+  // The answer for a key, read once. A read that failed (None) is not cached, so the next call tries
+  // again: computeIfAbsent records nothing when the function gives null.
+  private[util] def cached[K, T](cache: ConcurrentHashMap[K, Option[T]], key: K)(read: K => Option[Option[T]]): Option[T] =
+    Option(cache.computeIfAbsent(key, (it: K) => read(it).orNull)).flatten
 
   private def fromPickle(clazz: Class[_]): Option[Info] =
     Option(ScalaPickle.constructors(clazz)).map { constructors =>
@@ -155,11 +161,12 @@ object ScalaSource {
   }
 
   // A staging run compiles nothing; it only opens the TASTy of the classpath.
-  private def fromTasty(clazz: Class[_]): Option[Info] = onTastyThread(clazz)(readTasty(clazz))
+  private def fromTasty(clazz: Class[_]): Option[Option[Info]] = onTastyThread(clazz)(readTasty(clazz))
 
-  private def onTastyThread[T](clazz: Class[_])(read: Quotes ?=> Option[T]): Option[T] =
-    if (!hasTasty(clazz)) None
-    else try tastyThread.submit(() => staging.withQuotes(read)).get()
+  // Some(answer) when the TASTy was read or the class has none, None when the read failed.
+  private[util] def onTastyThread[T](clazz: Class[_])(read: Quotes ?=> Option[T]): Option[Option[T]] =
+    if (!hasTasty(clazz)) Some(None)
+    else try Some(tastyThread.submit(() => staging.withQuotes(read)).get())
     catch { case NonFatal(_) => None }
 
   // The Scala path of a class: a.b.Outer.Inner for a.b.Outer$Inner, a.b.Holder.Nested for a.b.Holder$Nested. The
