@@ -56,7 +56,6 @@ import com.openbankproject.commons.model.{AccountApplication, AmountOfMoneyJsonV
 import net.liftweb.common.{Box, Full}
 
 import scala.collection.immutable.List
-import scala.reflect.runtime.universe._
 
 case class CreditCardOrderStatusResponseJson(
   cards: List[CardObjectJson] ,

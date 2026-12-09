@@ -34,7 +34,10 @@ import scala.jdk.CollectionConverters._
 import com.openbankproject.commons.util.ApiVersion.allVersion
 import org.json4s.JsonAST.{JArray, JField, JNothing, JNull, JObject, JString}
 
-import scala.reflect.runtime.universe._
+import java.lang.reflect.{GenericArrayType, ParameterizedType, TypeVariable, WildcardType, Type => JavaType}
+
+import scala.jdk.CollectionConverters._
+import scala.reflect.NameTransformer
 import Functions.Implicits._
 import org.json4s.{Formats, JValue}
 import org.json4s.JsonDSL._
@@ -155,8 +158,8 @@ case class RequiredInfo(requiredArgs: Seq[RequiredArgs]) extends RequiredFields 
       val scannedPathValue: Any = prePathValue match {
           case null => null
           case arr: Array[_] => arr.filterNot(null == _)
-            .map(ele => ReflectUtils.getField(ele.asInstanceOf[AnyRef], currentPath))
-          case any: AnyRef => ReflectUtils.getField(any, currentPath)
+            .map(ele => JavaReflectUtils.getFieldValue(ele.asInstanceOf[AnyRef], currentPath))
+          case any: AnyRef => JavaReflectUtils.getFieldValue(any, currentPath)
         }
 
       map(scannedPath) = flatten(scannedPathValue)
@@ -270,27 +273,89 @@ object RequiredFieldValidation {
         s"$OBP_REQUIRED_NAME names an unknown API version: $name. Give a fully qualified version, such as OBPv3.0.0, or allVersion."))
   }
 
+  private def sourceName(name: String): String = NameTransformer.decode(name).trim
+
+  // The superclasses and interfaces of a class, nearest first, without Object.
+  private def ancestors(clazz: Class[_]): List[Class[_]] = {
+    val direct = (Option(clazz.getSuperclass).toList ++ clazz.getInterfaces.toList).filterNot(_ == classOf[Object])
+    (direct ++ direct.flatMap(ancestors)).distinct
+  }
+
+  // The constructors of a class, the primary one (the one with the most parameters) first.
+  private def constructors(clazz: Class[_]) = clazz.getDeclaredConstructors.toList.sortBy(-_.getParameterCount)
+
   /**
-   * get all field name to OBPRequired annotation info
-   * @param tp to process type
-   * @return map of field name to RequiredArgs
+   * The members of a class that carry OBPRequired: the parameters of its constructors, its
+   * fields and its methods without parameters, then those of its superclasses and interfaces.
+   * When a member is annotated more than once, the annotation nearest the class is used.
+   * @param clazz the class to read
+   * @return the field name and versions of each annotated member
    */
-  def getAnnotations(tp: Type): Iterable[RequiredArgs] =
-    ReflectUtils.getMemberAnnotations(ReflectUtils.runtimeClass(tp), classOf[OBPRequired])
+  def getAnnotations(clazz: Class[_]): Iterable[RequiredArgs] = {
+    def annotated(name: String, element: java.lang.reflect.AnnotatedElement): Option[(String, OBPRequired)] =
+      Option(element.getAnnotation(classOf[OBPRequired])).map(sourceName(name) -> _)
+
+    def declaredMembers(c: Class[_]): List[(String, OBPRequired)] =
+      c.getDeclaredFields.toList.flatMap(field => annotated(field.getName, field)) ++
+        c.getDeclaredMethods.toList.filter(_.getParameterCount == 0).flatMap(method => annotated(method.getName, method))
+
+    val constructorParameters = constructors(clazz)
+      .flatMap(_.getParameters.toList)
+      .flatMap(parameter => annotated(parameter.getName, parameter))
+
+    (constructorParameters ++ declaredMembers(clazz) ++ ancestors(clazz).flatMap(declaredMembers))
+      .distinctBy(_._1)
       .map { case (fieldName, required) =>
         RequiredArgs(fieldName, toApiVersions(required.value), toApiVersions(required.exclude))
       }
+  }
 
-  def getAllNestedRequiredInfo(tp: Type,
-                               predicate: Type => Boolean = Functions.isOBPType,
+  // The class a value of this type holds, taking the first type argument at each level, so
+  // List[Option[Bank]] gives Bank and Array[Bank] gives Bank.
+  private def nestFirstTypeArg(tp: JavaType): Option[Class[_]] = tp match {
+    case parameterized: ParameterizedType => parameterized.getActualTypeArguments.headOption.flatMap(nestFirstTypeArg)
+    case array: GenericArrayType => nestFirstTypeArg(array.getGenericComponentType)
+    case clazz: Class[_] if clazz.isArray => nestFirstTypeArg(clazz.getComponentType)
+    case clazz: Class[_] => Some(clazz)
+    case wildcard: WildcardType => wildcard.getUpperBounds.headOption.flatMap(nestFirstTypeArg)
+    case variable: TypeVariable[_] => variable.getBounds.headOption.flatMap(nestFirstTypeArg)
+    case _ => None
+  }
+
+  // The name and type of each value a class holds: its fields and those of its superclasses,
+  // and the parameters of its primary constructor. A constructor parameter the class body never
+  // uses compiles to no field, but it is still part of the class.
+  private def memberTypes(clazz: Class[_]): List[(String, Class[_])] = {
+    val fields = (clazz :: ancestors(clazz)).flatMap(_.getDeclaredFields.toList)
+      .filterNot(field => java.lang.reflect.Modifier.isStatic(field.getModifiers) || field.isSynthetic)
+      .map(field => sourceName(field.getName) -> field.getGenericType)
+    val parameters = constructors(clazz).headOption.toList
+      .flatMap(_.getParameters.toList)
+      .filter(_.isNamePresent)
+      .map(parameter => sourceName(parameter.getName) -> parameter.getParameterizedType)
+    (fields ++ parameters)
+      .filterNot(_._1.contains('$'))
+      .flatMap { case (name, tp) => nestFirstTypeArg(tp).map(name -> _) }
+  }
+
+  def getAllNestedRequiredInfo(clazz: Class[_],
+                               predicate: Class[_] => Boolean = Functions.isOBPClass,
                                fieldName: String = null
+  ): Seq[RequiredArgs] = nestedRequiredInfo(clazz, predicate, fieldName, Set.empty)
+
+  // `path` holds the classes already being walked above this one. A class that holds a value of
+  // its own class, such as a Lift Mapper field typed MappedDateTime[Owner], is not walked again.
+  private def nestedRequiredInfo(clazz: Class[_],
+                                 predicate: Class[_] => Boolean,
+                                 fieldName: String,
+                                 path: Set[Class[_]]
   ): Seq[RequiredArgs] = {
 
-    if(!predicate(tp)) {
+    if(!predicate(clazz) || path.contains(clazz)) {
       return Nil
     }
 
-    val fieldToRequiredInfo: Iterable[RequiredArgs] = getAnnotations(tp)
+    val fieldToRequiredInfo: Iterable[RequiredArgs] = getAnnotations(clazz)
 
     // current type's fields full path to RequiredInfo
     val currentPathToRequiredInfo = fieldName match {
@@ -299,40 +364,20 @@ object RequiredFieldValidation {
     }
 
     // find all sub fields RequiredInfo
-    val subPathToRequiredInfo: Iterable[RequiredArgs] = (tp.members.collect {
-      case m: TermSymbol if m.isLazy=> {
-        (m.name.decodedName.toString.trim, ReflectUtils.getNestFirstTypeArg(m.asMethod.returnType))
-      }
-      case m: TermSymbol if m.isVal || m.isVar => {
-        (m.name.decodedName.toString.trim, ReflectUtils.getNestFirstTypeArg(m.info))
-      }
-    } ++ constructorParameters(tp))
+    val subPathToRequiredInfo: Iterable[RequiredArgs] = memberTypes(clazz)
       .collect({case tuple @(_, fieldType) if predicate(fieldType) => tuple})
       .distinctBy(_._1)
       .flatMap(pair => {
-        val (memberName, membersType) = pair
+        val (memberName, memberType) = pair
         val subFieldName = if(fieldName == null) memberName else s"$fieldName.$memberName"
-        getAllNestedRequiredInfo(membersType, predicate, subFieldName)
+        nestedRequiredInfo(memberType, predicate, subFieldName, path + clazz)
       })
 
     (currentPathToRequiredInfo ++ subPathToRequiredInfo).toSeq.sortBy(_.fieldPath)
   }
 
-  // The name and type of each parameter of tp's primary constructor (the one with the most
-  // parameters). A parameter the class body never uses compiles to no field, so Scala's runtime
-  // reflection, which reads a class compiled by Scala 3 through Java reflection, does not list it
-  // among tp's members; the constructor still has it.
-  private def constructorParameters(tp: Type): List[(String, Type)] =
-    ReflectUtils.runtimeClass(tp).getDeclaredConstructors.toList
-      .sortBy(-_.getParameterCount)
-      .headOption.toList
-      .flatMap(_.getParameters.toList)
-      .flatMap(parameter => ReflectUtils.javaTypeToType(parameter.getParameterizedType)
-        .map(parameterType => parameter.getName -> ReflectUtils.getNestFirstTypeArg(parameterType)))
-
-  def getRequiredInfo(tp: Type, predicate: Type => Boolean = Functions.isOBPType): RequiredInfo = {
-    val requiredArgs = RequiredFieldValidation.getAllNestedRequiredInfo(tp, predicate)
+  def getRequiredInfo(clazz: Class[_], predicate: Class[_] => Boolean = Functions.isOBPClass): RequiredInfo = {
+    val requiredArgs = RequiredFieldValidation.getAllNestedRequiredInfo(clazz, predicate)
     RequiredInfo(requiredArgs)
   }
 }
-

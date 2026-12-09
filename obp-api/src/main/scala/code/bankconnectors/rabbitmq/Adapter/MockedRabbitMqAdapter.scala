@@ -54,7 +54,7 @@ import scala.concurrent.Future
 // stores started returning their own row types implementing the same trait. The cast is erased, so
 // it checks nothing where it is written and throws at the first element access instead;
 // CommonsListConversionTest pins both halves. Every XCommons companion extends
-// Converter/ConverterWithType, so toCommonsList is always available.
+// Converter, so toCommonsList is always available.
 class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
 
   private implicit val formats: org.json4s.Formats = code.api.util.CustomJsonFormats.nullTolerateFormats

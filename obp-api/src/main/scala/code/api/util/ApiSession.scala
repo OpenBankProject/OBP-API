@@ -42,7 +42,7 @@ import code.util.Helper.MdcLoggable
 import code.util.SecureLogging
 import code.views.Views
 import com.openbankproject.commons.model._
-import com.openbankproject.commons.util.{EnumValue, OBPEnumerationWithType, ReflectUtils}
+import com.openbankproject.commons.util.{EnumValue, OBPEnumeration, ReflectUtils}
 import net.liftweb.common.{Box, Empty}
 import org.json4s.JsonAST.JValue
 import net.liftweb.util.Helpers
@@ -320,20 +320,14 @@ case class CallContext(
 }
 
 sealed trait AuthenticationType extends EnumValue
-object AuthenticationType extends OBPEnumerationWithType[AuthenticationType](ReflectUtils.forType("code.api.util.AuthenticationType")){
+object AuthenticationType extends OBPEnumeration[AuthenticationType]{
   object DirectLogin extends AuthenticationType
   object GatewayLogin extends AuthenticationType
   object DAuth extends AuthenticationType
   object OAuth2_OIDC extends AuthenticationType
   object OAuth2_OIDC_FAPI extends AuthenticationType
   object Anonymous extends AuthenticationType
-
-  // The inherited lookup reads the nested objects through runtime reflection, which returns them
-  // in alphabetical order for a class compiled by Scala 3. The order is visible in the API:
-  // `example` is the first value, and the Swagger and OpenAPI enums of the authentication type
-  // validation endpoints list the values in this order.
-  override protected def declarationOrder: List[AuthenticationType] =
-    List(DirectLogin, GatewayLogin, DAuth, OAuth2_OIDC, OAuth2_OIDC_FAPI, Anonymous)
+  override val values: List[AuthenticationType] = List(DirectLogin, GatewayLogin, DAuth, OAuth2_OIDC, OAuth2_OIDC_FAPI, Anonymous)
 }
 
 case class CallContextLight(gatewayLoginRequestPayload: Option[PayloadOfJwtJSON] = None,

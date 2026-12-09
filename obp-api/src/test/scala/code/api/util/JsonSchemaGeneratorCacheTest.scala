@@ -138,8 +138,16 @@ class JsonSchemaGeneratorCacheTest extends AnyFlatSpec with Matchers {
     (schemaB \ "title") should equal(org.json4s.JString(s"$connectorB Message Schemas"))
   }
 
-  "generateSchemaForType" should "give a case object a definition with no properties" in {
-    val schema = JsonSchemaGenerator.generateSchemaForType(com.openbankproject.commons.util.ReflectUtils.classToType(classOf[SchemaCacheTestMarked]))
+  "messageDocsToJsonSchema" should "give a case object a definition with no properties" in {
+    val connectorName = freshConnectorName("case-object")
+    val marked = SchemaCacheTestMarked("name", SchemaCacheTestMarker)
+    val schema = JsonSchemaGenerator.messageDocsToJsonSchema(List(MessageDoc(
+      process = s"obp.$connectorName.getMarked",
+      messageFormat = "JSON",
+      description = "a payload holding a case object",
+      exampleOutboundMessage = marked,
+      exampleInboundMessage = marked
+    )), connectorName)
     val definitions = (schema \ "definitions").asInstanceOf[org.json4s.JObject].obj.map(_._1)
     definitions.exists(_.contains("SchemaCacheTestMarker")) shouldBe true
     org.json4s.native.JsonMethods.compact(org.json4s.native.JsonMethods.render(schema)) should not include ("Schema generation failed")

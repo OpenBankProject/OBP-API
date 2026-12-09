@@ -47,7 +47,6 @@ import java.util.Date
 import scala.collection.mutable.ArrayBuffer
 import scala.concurrent.Future
 import scala.language.postfixOps
-import scala.reflect.runtime.universe._
 
 // The message examples (the xDoc defs) come from CommonConnectorMessageDocs
 trait RabbitMQConnector_vOct2024 extends Connector with CommonConnectorMessageDocs with MdcLoggable {
@@ -1626,10 +1625,6 @@ trait RabbitMQConnector_vOct2024 extends Connector with CommonConnectorMessageDo
     result
   }
 
-  // T: TypeTag was never used in this method's body - the downstream call
-  // (RabbitMQUtils       .sendRequestUndGetResponseFromRabbitMQ[T]) and everything it in turn calls only
-  // need T: Manifest. Scala 3 does not implement TypeTag synthesis; dropping the unused bound
-  // fixes that without touching the Manifest this method actually relies on.
   private[this] def sendRequest[T <: InBoundTrait[_]: Manifest](process: String, outBound: TopicTrait, callContext: Option[CallContext]): Future[Box[T]] = {
     //transfer accountId to accountReference and customerId to customerReference in outBound
     Helper.convertToReference(outBound)

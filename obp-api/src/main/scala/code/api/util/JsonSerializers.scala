@@ -31,7 +31,7 @@ import com.openbankproject.commons.model.enums.{SimpleEnum, SimpleEnumCollection
 import com.openbankproject.commons.model.{JsonFieldReName, ListResult}
 import com.openbankproject.commons.util.Functions.Implicits._
 import com.openbankproject.commons.util.Functions.Memo
-import com.openbankproject.commons.util.{EnumValue, Functions, JsonAble, OBPEnumeration, ReflectUtils, optional}
+import com.openbankproject.commons.util.{EnumValue, Functions, JavaReflectUtils, JsonAble, OBPEnumeration, ReflectUtils, optional}
 import net.liftweb.common.Box
 import com.openbankproject.commons.util.json
 import org.json4s.JsonAST.JValue
@@ -41,8 +41,8 @@ import com.openbankproject.commons.util.JsonAliases._
 import net.liftweb.util.StringHelpers
 
 import java.lang.reflect.{Constructor, Modifier, Parameter}
-import scala.reflect.ManifestFactory
-import scala.reflect.runtime.{universe => ru}
+import scala.jdk.CollectionConverters._
+import scala.reflect.{ManifestFactory, NameTransformer}
 
 object JsonSerializers {
 
@@ -219,16 +219,6 @@ object FiledRenameSerializer extends Serializer[JsonFieldReName] {
   // This field is just a tag to declare current JSON already set field name to camelize, to avoid check field repeatedly
   val resetCamelizeFieldNames = "resetCamelizeFieldNamesIsJustBeTag"
 
-  // ru.typeOf[Long]/[Double]/[Boolean]/... also needs TypeTag synthesis at the call site, which
-  // Scala 3 does not implement even for these standard-library types; forType sidesteps it.
-  private val longType: ru.Type = ReflectUtils.forType("scala.Long")
-  private val intType: ru.Type = ReflectUtils.forType("scala.Int")
-  private val shortType: ru.Type = ReflectUtils.forType("scala.Short")
-  private val byteType: ru.Type = ReflectUtils.forType("scala.Byte")
-  private val doubleType: ru.Type = ReflectUtils.forType("scala.Double")
-  private val floatType: ru.Type = ReflectUtils.forType("scala.Float")
-  private val booleanType: ru.Type = ReflectUtils.forType("scala.Boolean")
-
   def deserialize(implicit format: Formats): PartialFunction[(TypeInfo, JValue), JsonFieldReName] = {
     case (typeInfo @ TypeInfo(entityType, _), json) if isNeedRenameFieldNames(entityType, json) => json match {
       case JObject(fieldList) => {
@@ -246,13 +236,9 @@ object FiledRenameSerializer extends Serializer[JsonFieldReName] {
           JObject(newFields)
         }
 
-        val optionalFields: Map[String, JValue] = getOptionalFields(entityType)
-          .map{
-            case (name, tp) if(tp <:< longType || tp <:< intType || tp <:< shortType || tp <:< byteType) => (name, JInt(0))
-            case (name, tp) if(tp <:< doubleType || tp <:< floatType) => (name, JDouble(0))
-            case (name, tp) if(tp <:< booleanType) => (name, JBool(false))
-            case (name, _) => (name, JNull)
-          }
+        val optionalFields: Map[String, JValue] = optionalParameters(entityType)
+          .map(it => it.getName -> defaultValue(it.getType))
+          .toMap
 
         val addedNullValues: JValue = if(optionalFields.isEmpty) {
           renamedJObject
@@ -280,8 +266,8 @@ object FiledRenameSerializer extends Serializer[JsonFieldReName] {
 
   def serialize(implicit format: Formats): PartialFunction[Any, JValue] = {
     case x: JsonFieldReName => {
-      val ignoreFieldNames = getOptionalFields(x.getClass)
-      val renamedJFields = ReflectUtils.getConstructorArgs(x)
+      val ignoreFieldNames = optionalParameters(x.getClass).map(_.getName).toSet
+      val renamedJFields = JavaReflectUtils.constructorArgs(x).toMap
         .filter(pair => !ignoreFieldNames.contains(pair._1))
         .map(pair => {
           val paramName = StringHelpers.snakify(pair._1)
@@ -289,7 +275,7 @@ object FiledRenameSerializer extends Serializer[JsonFieldReName] {
           isSomeId(paramValue) match {
             case false => JField(paramName, Extraction.decompose(paramValue))
             case true => {
-              val idValue = ReflectUtils.getConstructorArgs(paramValue).head._2
+              val idValue = JavaReflectUtils.constructorArgs(paramValue.asInstanceOf[AnyRef]).head._2
               JField(paramName, Extraction.decompose(idValue))
             }
           }
@@ -313,44 +299,35 @@ object FiledRenameSerializer extends Serializer[JsonFieldReName] {
   // check given object is some Id, only type name ends with "Id" and have a single param constructor
   private def isSomeId(obj: Any) = obj match {
     case null => false
-    case _ => obj.getClass.getSimpleName.endsWith("Id") && ReflectUtils.getPrimaryConstructor(obj).asMethod.paramLists.headOption.exists(_.size == 1)
+    case _ => obj.getClass.getSimpleName.endsWith("Id") && JavaReflectUtils.primaryConstructor(obj.getClass).exists(_.getParameterCount == 1)
   }
-  private def isSomeIdType(tp: ru.Type) = tp.typeSymbol.name.toString.endsWith("Id") && ReflectUtils.getConstructorParamInfo(tp).size == 1
+  private def isSomeIdType(clazz: Class[_]) =
+    clazz.getSimpleName.endsWith("Id") && !clazz.isInterface && JavaReflectUtils.primaryConstructorParameters(clazz).size == 1
 
   /**
    * extract constructor params those type is some id, and return the field name to the id constructor value name
    * for example:
    * case class Foo(name: String, bankId: BankId(value:String))
-   * getSomeIdFieldInfo(typeOf[Foo]) == Map(("bankId" -> "value"))
+   * getSomeIdFieldInfo(classOf[Foo]) == Map(("bankId" -> "value"))
    * @param clazz to do extract class
    * @return field name to id type single value name
    */
-  private def getSomeIdFieldInfo(clazz: Class[_]) = {
-    val paramNameToType: Map[String, ru.Type] = ReflectUtils.getConstructorInfo(clazz)
-    paramNameToType
-      .filter(nameToType => isSomeIdType(nameToType._2))
-      .map(nameToType => {
-        val (name, paramType) = nameToType
-        val singleParamName = ReflectUtils.getConstructorParamInfo(paramType).head._1
-        (name, singleParamName)
-      }
-      )
-  }
-  // The primary constructor's parameters marked @optional, with their types. The annotation is
-  // read through Java reflection (see ReflectUtils.getMemberAnnotations for why), which walks every
-  // member of the class, so the answer is kept per class: it runs for every value written or read.
-  private val optionalFieldsMemo = new java.util.concurrent.ConcurrentHashMap[Class[_], Map[String, ru.Type]]()
-
-  private def getOptionalFields(clazz: Class[_]): Map[String, ru.Type] =
-    optionalFieldsMemo.computeIfAbsent(clazz, readOptionalFields(_))
-
-  private def readOptionalFields(clazz: Class[_]): Map[String, ru.Type] = {
-    val optionalNames = ReflectUtils.getMemberAnnotations(clazz, classOf[com.openbankproject.commons.util.optional], inherited = false).map(_._1).toSet
-    ReflectUtils.getPrimaryConstructor(ReflectUtils.classToSymbol(clazz).toType)
-      .paramLists.headOption.getOrElse(Nil)
-      .filter(param => optionalNames.contains(param.name.decodedName.toString.trim))
-      .map(it => (it.name.toString, it.info))
+  private def getSomeIdFieldInfo(clazz: Class[_]): Map[String, String] =
+    JavaReflectUtils.primaryConstructorParameters(clazz)
+      .filter(param => isSomeIdType(param.getType))
+      .map(param => param.getName -> JavaReflectUtils.primaryConstructorParameters(param.getType).head.getName)
       .toMap
+
+  // the primary constructor parameters marked @optional
+  private def optionalParameters(clazz: Class[_]): List[Parameter] =
+    JavaReflectUtils.primaryConstructorParameters(clazz).filter(_.isAnnotationPresent(classOf[optional]))
+
+  // the value a missing @optional field gets: zero for a number, false for a Boolean, null otherwise
+  private def defaultValue(paramType: Class[_]): JValue = paramType match {
+    case java.lang.Long.TYPE | java.lang.Integer.TYPE | java.lang.Short.TYPE | java.lang.Byte.TYPE => JInt(0)
+    case java.lang.Double.TYPE | java.lang.Float.TYPE => JDouble(0)
+    case java.lang.Boolean.TYPE => JBool(false)
+    case _ => JNull
   }
 }
 
@@ -620,3 +597,4 @@ object ObpCommonsProductDeserializer extends ObpDeSerializer[AnyRef] {
     info.constructor.constructor.invoke(info.companion, args).asInstanceOf[AnyRef]
   }
 }
+// The optional annotation is in optional.java.

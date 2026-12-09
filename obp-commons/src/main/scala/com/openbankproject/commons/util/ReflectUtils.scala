@@ -46,6 +46,10 @@ import org.apache.commons.lang3.reflect.FieldUtils
 
 import scala.collection.mutable
 
+/**
+ * Reflection helpers. Most of them use scala-reflect, which Scala 3 does not have, and are deprecated:
+ * use JavaReflectUtils for values and members, and TypeShape for field types.
+ */
 object ReflectUtils {
   private[this] val mirror: ru.Mirror = ru.runtimeMirror(getClass().getClassLoader)
 
@@ -90,6 +94,7 @@ object ReflectUtils {
 
   def isObpObject(any: Any): Boolean = any != null && OBP_TYPE_REGEX.findFirstIn(any.getClass.getName).isDefined
 
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils or TypeShape", "1.10.1")
   def isObpType(tp: Type): Boolean = tp != null && tp.typeSymbol.isClass && OBP_TYPE_REGEX.findFirstIn(tp.typeSymbol.fullName).isDefined
 
   def isObpClass(clazz: Class[_]): Boolean = clazz != null && OBP_TYPE_REGEX.findFirstIn(clazz.getName).isDefined
@@ -132,6 +137,7 @@ object ReflectUtils {
 
   def getInstanceMirror(any: Any): ru.InstanceMirror = reflectInstance(any)
 
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils or TypeShape", "1.10.1")
   def getFieldValues(obj: AnyRef)(predicate: TermSymbol => Boolean = _=>true): Map[String, Any] = {
     val instanceMirror = reflectInstance(obj)
     val tp: ru.Type = instanceMirror.symbol.info
@@ -229,6 +235,7 @@ object ReflectUtils {
    * @param fieldName field name
    * @return the field value of obj
    */
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils or TypeShape", "1.10.1")
   def getField(obj: AnyRef, fieldName: String): Any = operateField[Any](obj, fieldName)(Functions.doNothingFn)
   /**
    * get given object nested field value
@@ -236,6 +243,7 @@ object ReflectUtils {
    * @param fieldName field name
    * @return the field value of obj
    */
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils or TypeShape", "1.10.1")
   def getNestedField(obj: AnyRef, rootField: String, nestedFields: String*): Any = {
     nestedFields.foldLeft(getField(obj, rootField)) { (parentObject, field) =>
       assert(parentObject != null, s"Can't read `$field` value from null.")
@@ -251,11 +259,14 @@ object ReflectUtils {
    * @param fieldName field name
    * @return field value
    */
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils or TypeShape", "1.10.1")
   def getField(objName: String, fieldName: String): Any = getField(getObject(objName), fieldName)
 
 
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils or TypeShape", "1.10.1")
   def getFieldByType[T](obj: AnyRef, fieldName: String): T = getField(obj, fieldName).asInstanceOf[T]
 
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils or TypeShape", "1.10.1")
   def getFieldByType[T](objName: String, fieldName: String): T = getField(objName, fieldName).asInstanceOf[T]
 
   /**
@@ -285,6 +296,7 @@ object ReflectUtils {
    * @tparam T field type
    * @return the original field value
    */
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils or TypeShape", "1.10.1")
   def setField[T](obj: AnyRef, fieldName: String, fieldValue: T): T = operateField[T](obj, fieldName) { (instanceMirror, term) =>
     assert(term.isVal || term.isVar, s"${obj.getClass.getName} have no field name is '$fieldName'")
     instanceMirror.reflectField(term).set(fieldValue)
@@ -300,6 +312,7 @@ object ReflectUtils {
    *
    * @note be carefully, this method will modify immutable object state, before you call this method, you should very sure it is safe for your logic.
    */
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils or TypeShape", "1.10.1")
   def resetNestedFields(obj: Any, predicate: Any => Boolean = isObpObject)(fn: PartialFunction[(String, Type, Any, Type), Any]): Any = {
     val recurseCallback = resetNestedFields(_: Any, predicate)(fn)
     obj match {
@@ -450,6 +463,7 @@ object ReflectUtils {
     * @param includeVar whether include var values
     * @return List of val or var values
     */
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils or TypeShape", "1.10.1")
   def getValues(obj: AnyRef, excludes: Seq[String] = Nil, includeVar: Boolean = true): List[Any] = getNameToValues(obj, excludes, includeVar).values.toList
 
   /**
@@ -458,6 +472,7 @@ object ReflectUtils {
    * @param mirror : has the default this.mirror
    * @return
    */
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils or TypeShape", "1.10.1")
   def getTypeByName(fullName: String, mirror: ru.Mirror = this.mirror): ru.Type =
       mirror.staticClass(fullName).asType.toType
 
@@ -466,6 +481,7 @@ object ReflectUtils {
    * @param fullName
    * @return
    */
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils or TypeShape", "1.10.1")
   def isTypeExists(fullName: String): Boolean = try {
     getTypeByName(fullName)
     true
@@ -488,6 +504,7 @@ object ReflectUtils {
     * @param typeArgIndexes indexes of type arg
     * @return the nested type parameter
     */
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils or TypeShape", "1.10.1")
   @tailrec
   def getNestTypeArg(tp: ru.Type, typeArgIndexes: Int*): ru.Type = {
     (typeArgIndexes.toList, tp.typeArgs) match {
@@ -512,6 +529,7 @@ object ReflectUtils {
     * @param tp to do parsed type
     * @return the nested type parameter
     */
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils or TypeShape", "1.10.1")
   @tailrec
   def getNestFirstTypeArg(tp: ru.Type): ru.Type = {
     tp.typeArgs match {
@@ -527,6 +545,7 @@ object ReflectUtils {
     * @param tp a Type do check deep generic types
     * @return deep type of generic
     */
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils or TypeShape", "1.10.1")
   def getDeepGenericType(tp: ru.Type): List[ru.Type] = {
     if (tp.typeArgs.isEmpty) {
       List(tp)
@@ -570,6 +589,7 @@ object ReflectUtils {
       })
 
 
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils or TypeShape", "1.10.1")
   def invokeMethod(obj: Any, methodName: String, args: Any*): Any = {
     val objMirror = reflectInstance(obj)
     val methodSymbol: Option[ru.MethodSymbol] = findMethodByArgs(obj, methodName, args:_*)
@@ -580,6 +600,7 @@ object ReflectUtils {
     objMirror.reflectMethod(methodSymbol.get).apply(args: _*)
   }
 
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils or TypeShape", "1.10.1")
   def invokeMethod(obj: Any, method: ru.MethodSymbol, args: Any*): Any = {
     val objMirror = reflectInstance(obj)
     objMirror.reflectMethod(method).apply(args: _*)
@@ -591,6 +612,7 @@ object ReflectUtils {
     * @param methodNames call by name method names or val names
     * @return name to values get from obj
     */
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils or TypeShape", "1.10.1")
   def getCallByNameValues(obj: Any, methodNames: String*): Map[String, Any] = {
     val objMirror = reflectInstance(obj)
     val tp = objMirror.symbol.toType
@@ -626,6 +648,7 @@ object ReflectUtils {
     * @param methodName "call by name" method name or val name
     * @return value of given object through call "call by name" method or val
     */
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils or TypeShape", "1.10.1")
   def getCallByNameValue(obj: Any, methodName: String): Any = getCallByNameValues(obj, methodName).headOption.get._2
 
   /**
@@ -637,6 +660,7 @@ object ReflectUtils {
     * @param obj
     * @return
     */
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils or TypeShape", "1.10.1")
   def getConstructorArgs(obj: Any): Map[String, Any] = {
     val constructorParamNames = getPrimaryConstructorParams(getType(obj)).map(_.name.toString)
     getCallByNameValues(obj, constructorParamNames :_*)
@@ -659,6 +683,7 @@ object ReflectUtils {
   }
 
 
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils or TypeShape", "1.10.1")
   def invokeConstructor(tp: ru.Type)(fn: (Seq[ru.Type]) => Seq[Any]): Any = {
     val classMirror = mirror.reflectClass(tp.typeSymbol.asClass)
     // tp.decl(CONSTRUCTOR).asMethod throws ScalaReflectionException when the class declares more
@@ -673,8 +698,10 @@ object ReflectUtils {
     classMirror.reflectConstructor(constructor).apply(params :_*)
   }
 
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils or TypeShape", "1.10.1")
   def invokeConstructor(tp: ru.Type, args: Any*): Any = invokeConstructor(tp)(_ => args.toList)
 
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils or TypeShape", "1.10.1")
   def isTypeOf(tp: ru.Type, obj: Any):Boolean = {
     if(obj == null || classSymbolOf(obj.getClass).toType <:< tp) {
       true
@@ -693,6 +720,7 @@ object ReflectUtils {
     }
   }
 
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils or TypeShape", "1.10.1")
   def findMethod(tp: ru.Type, methodName: String)(predicate: Map[String, ru.Type] => Boolean): Option[MethodSymbol] = {
     tp.member(TermName(methodName)).alternatives match {
       case Nil => None
@@ -704,12 +732,15 @@ object ReflectUtils {
     }
   }
 
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils or TypeShape", "1.10.1")
   def findMethod(obj: Any, methodName: String)(predicate: Map[String, ru.Type] => Boolean): Option[MethodSymbol] = findMethod(getType(obj), methodName)(predicate)
 
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils or TypeShape", "1.10.1")
   def findMethodByArgs(tp: ru.Type, methodName: String, args: Any*): Option[ru.MethodSymbol] = findMethod(tp, methodName) { nameToType =>
     nameToType.values.zip(args).forall(it => isTypeOf(it._1, it._2))
   }
 
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils or TypeShape", "1.10.1")
   def findMethodByArgs(obj: Any,  methodName: String, args: Any*): Option[ru.MethodSymbol] = findMethodByArgs(getType(obj), methodName, args:_*)
 
 
@@ -723,8 +754,10 @@ object ReflectUtils {
    */
   def runtimeClass(tp: ru.Type): Class[_] = mirror.runtimeClass(tp)
 
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils or TypeShape", "1.10.1")
   def forType(className: String): ru.Type = mirror.staticClass(className).toType
 
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils or TypeShape", "1.10.1")
   def forTypeOption(className: String): Option[ru.Type] = try {
       Some(mirror.staticClass(className).toType)
     } catch {
@@ -939,6 +972,7 @@ object ReflectUtils {
     }
   }
 
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils or TypeShape", "1.10.1")
   def getPrimaryConstructor(obj: Any): MethodSymbol = this.getPrimaryConstructor(this.getType(obj))
 
   /**
@@ -988,6 +1022,7 @@ object ReflectUtils {
    * @param tp type
    * @return
    */
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils or TypeShape", "1.10.1")
   def getSubCompanions(tp: ru.Type): Set[Any] =
       tp
       .typeSymbol
@@ -996,6 +1031,7 @@ object ReflectUtils {
       .map(_.asClass.module.asModule)
       .map(mirror.reflectModule(_).instance)
 
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils or TypeShape", "1.10.1")
   def getSubCompanions[T](clazz: Class[T]): Set[T] = getSubCompanions(classToType(clazz)).map(_.asInstanceOf[T])
 
   def classToType[A](clazz: Class[A]) : ru.Type = classSymbolOf(clazz).toType
@@ -1026,6 +1062,7 @@ object ReflectUtils {
     * @param tp to do extract type
     * @return a map of constructor parameter name to type, if tp is abstract, return empty amp
     */
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils or TypeShape", "1.10.1")
   def getConstructorParamInfo(tp: ru.Type): Map[String, ru.Type] =
     tp.typeSymbol.isClass && !tp.typeSymbol.asClass.isTrait match {
     case false => Map.empty[String, ru.Type]
@@ -1042,6 +1079,7 @@ object ReflectUtils {
     * @param clazz to do extract class object
     * @return a map of constructor parameter name to type, if tp is abstract, return empty amp
     */
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils or TypeShape", "1.10.1")
   def getConstructorInfo(clazz: Class[_]): Map[String, ru.Type] = getConstructorParamInfo(classToSymbol(clazz).toType)
 
   /**
@@ -1066,6 +1104,7 @@ object ReflectUtils {
     * @tparam T expected type, it should have no default constructor
     * @return the expected value
     */
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils or TypeShape", "1.10.1")
   def toOther[T](t: Any, expectType: ru.Type): T = {
     if(isTypeOf(expectType, t)) {
       return t.asInstanceOf[T]
@@ -1123,6 +1162,7 @@ object ReflectUtils {
     * @param t
     * @return
     */
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils or TypeShape", "1.10.1")
   def toValueObject(t: Any): Any = {
     t match {
       case null => null

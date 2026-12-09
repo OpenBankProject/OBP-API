@@ -342,7 +342,7 @@ object Http4s600 {
           } yield {
             // dynamicEntities is List[DynamicEntityT] - the provider trait, not necessarily
             // DynamicEntityCommons - so this can't be a blind asInstanceOf cast; it goes through
-            // DynamicEntityCommons's own ConverterWithType conversion (same reflection machinery
+            // DynamicEntityCommons's own Converter conversion (same reflection machinery
             // as ReflectUtils.toOther, fixed for Scala 3 case-class-val sources this session).
             val listCommons: List[DynamicEntityCommons] = DynamicEntityCommons.toCommonsList(dynamicEntities)
             JSONFactory600.createMyDynamicEntitiesJson(listCommons)

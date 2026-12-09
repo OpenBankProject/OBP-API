@@ -486,7 +486,7 @@ case class DynamicEntityCommons(entityName: String,
                                 useRowLevelAccess: Boolean = false
                                ) extends DynamicEntityT with JsonFieldReName
 
-object DynamicEntityCommons extends ConverterWithType[DynamicEntityT, DynamicEntityCommons](ReflectUtils.forType("code.dynamicEntity.DynamicEntityCommons")) {
+object DynamicEntityCommons extends Converter[DynamicEntityT, DynamicEntityCommons] {
 
   /**
    * create DynamicEntityCommons object, and do validation

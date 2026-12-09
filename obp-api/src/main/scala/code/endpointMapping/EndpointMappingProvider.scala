@@ -31,7 +31,7 @@ package code.endpointMapping
 
 import org.json4s._
 import code.dynamicEntity.DynamicEntity
-import com.openbankproject.commons.model.{Converter, ConverterWithType, JsonFieldReName}
+import com.openbankproject.commons.model.{Converter, JsonFieldReName}
 import net.liftweb.common.Box
 import com.openbankproject.commons.util.{json, ReflectUtils}
 import org.json4s.Formats
@@ -75,7 +75,7 @@ case class EndpointMappingCommons(
   }
 }
 
-object EndpointMappingCommons extends ConverterWithType[EndpointMappingT, EndpointMappingCommons](ReflectUtils.forType("code.endpointMapping.EndpointMappingCommons"))
+object EndpointMappingCommons extends Converter[EndpointMappingT, EndpointMappingCommons]
 
 trait EndpointMappingProvider {
   def getById(bankId: Option[String], endpointMappingId: String): Box[EndpointMappingT]

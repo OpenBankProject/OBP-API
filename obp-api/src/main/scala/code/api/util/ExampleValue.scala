@@ -37,7 +37,7 @@ import code.api.util.Glossary.{glossaryItems, makeGlossaryItem}
 import code.dynamicEntity._
 import com.openbankproject.commons.model.CardAction
 import com.openbankproject.commons.model.enums.{CustomerAttributeType, DynamicEntityFieldType, TransactionRequestStatus, UserInvitationPurpose}
-import com.openbankproject.commons.util.ReflectUtils
+import com.openbankproject.commons.util.JavaReflectUtils
 import com.openbankproject.commons.util.json
 import org.json4s.JObject
 import org.json4s.JsonAST.JField
@@ -2750,7 +2750,7 @@ object ExampleValue {
   /**
    * all ConnectorField type example name map value
    */
-  lazy val exampleNameToValue: Map[String, ConnectorField] = ReflectUtils.getFieldsNameToValue[ConnectorField](this, ReflectUtils.forType("code.api.util.ConnectorField"))
+  lazy val exampleNameToValue: Map[String, ConnectorField] = JavaReflectUtils.valuesOfType[ConnectorField](this)
 }
 
 

@@ -28,20 +28,18 @@ TESOBE (http://www.tesobe.com/)
 package code.bankconnectors
 
 import org.json4s._
-import code.api.util.{CallContext, CustomJsonFormats, OBPQueryParam, OptionalFieldSerializer}
+import code.api.util.{CallContext, OptionalFieldSerializer}
 import com.openbankproject.commons.ExecutionContext.Implicits.global
-import com.openbankproject.commons.dto.{InBoundTrait, OutInBoundTransfer}
-import com.openbankproject.commons.model.TopicTrait
-import com.openbankproject.commons.util.ReflectUtils
+import com.openbankproject.commons.dto.InBoundTrait
+import com.openbankproject.commons.util.{JavaReflectUtils, ReflectUtils, TypeShape}
 import net.liftweb.common.{Box, Full}
 import com.openbankproject.commons.util.json
 import org.json4s.JsonDSL._
-import org.json4s.{Formats, JObject, JValue}
+import org.json4s.{Formats, JValue}
 import org.apache.commons.lang3.StringUtils
 import java.lang.reflect.{InvocationHandler, Method}
 import scala.concurrent.Future
 import scala.reflect.ManifestFactory
-import scala.reflect.runtime.universe
 
 object ConnectorUtils {
   
@@ -95,21 +93,21 @@ object ConnectorUtils {
    * target - is passed through untouched, which is what happened to everything before.
    */
   private def toDeclaredPayloadType(obj: Any, inBoundClass: Class[_]): Any = {
-    val dataType: Option[universe.Type] =
-      ReflectUtils.constructorParamTypeOf(ReflectUtils.classToType(inBoundClass), "data")
+    val dataType: Option[TypeShape] =
+      TypeShape.constructorParameters(inBoundClass).collectFirst { case ("data", tp) => tp }
 
     // The collection cases come first on purpose: List and Option are themselves abstract classes,
     // so an isAbstract check placed above them would decline to convert every list payload - which
     // is most of them - and the whole thing would quietly do nothing.
-    def convert(value: Any, tp: universe.Type): Any = value match {
+    def convert(value: Any, tp: TypeShape): Any = value match {
       case null => null
-      case list: List[_] if tp.typeArgs.nonEmpty =>
-        list.map(item => convert(item, tp.typeArgs.head))
-      case option: Option[_] if tp.typeArgs.nonEmpty =>
-        option.map(item => convert(item, tp.typeArgs.head))
-      case _ if tp.typeSymbol.isAbstract => value
+      case list: List[_] if tp.args.nonEmpty =>
+        list.map(item => convert(item, tp.arg(0)))
+      case option: Option[_] if tp.args.nonEmpty =>
+        option.map(item => convert(item, tp.arg(0)))
+      case _ if !tp.known || tp.isAbstract => value
       case single =>
-        scala.util.Try(ReflectUtils.toOther[Any](single, tp)).getOrElse(single)
+        scala.util.Try(JavaReflectUtils.toOther[Any](single, tp.clazz.asInstanceOf[Class[Any]])).getOrElse(single)
     }
 
     dataType.map(tp => convert(obj, tp)).getOrElse(obj)
@@ -121,7 +119,7 @@ object ConnectorUtils {
       case x if x.startsWith("data.") => StringUtils.substringAfter(x, "data.")
     }
     val payload = toDeclaredPayloadType(obj, inBoundClass)
-    val zson = OptionalFieldSerializer.toIgnoreFieldJson(payload, ReflectUtils.classToType(inBoundClass), processIgnoreFields)
+    val zson = OptionalFieldSerializer.toIgnoreFieldJson(payload, inBoundClass, processIgnoreFields)
 
     val jObj: JValue = "data" -> zson
 
@@ -129,80 +127,4 @@ object ConnectorUtils {
     jObj.extract[InBoundTrait[Any]](formats, mainFest).data
   }
 
-}
-
-object LocalMappedOutInBoundTransfer extends OutInBoundTransfer {
-  private val ConnectorMethodRegex = "(?i)OutBound(.)(.+)".r
-  private lazy val connector: Connector = LocalMappedConnector
-  // typeOf[List[OBPQueryParam]]/typeOf[Option[CallContext]] would need the Scala 2 compiler to
-  // synthesise a TypeTag - a feature Scala 3 does not implement - AND both OBPQueryParam and this
-  // CallContext (code.api.util.CallContext, not the obp-commons one of the same simple name) are
-  // obp-api's own types, so they cannot be built in obp-commons the way SwaggerTypes and
-  // CustomJsonFormatsTypes build obp-commons types. Built at runtime instead, from
-  // class names rather than compile-time type literals: appliedType/ReflectUtils.forType are
-  // ordinary value-level operations on already-built Type objects, needing no TypeTag synthesis
-  // under either compiler. Proven interchangeable with the type it replaces (=:= true, the
-  // strongest equality) before this landed.
-  private val queryParamType =
-    universe.appliedType(
-      ReflectUtils.forType("scala.collection.immutable.List").typeConstructor,
-      ReflectUtils.forType("code.api.util.OBPQueryParam"))
-  private val callContextType =
-    universe.appliedType(
-      ReflectUtils.forType("scala.Option").typeConstructor,
-      ReflectUtils.forType("code.api.util.CallContext"))
-  private implicit val formats: org.json4s.Formats = CustomJsonFormats.nullTolerateFormats
-
-  override def transfer(outbound: TopicTrait): Future[InBoundTrait[_]] = {
-    val connectorMethod: String = outbound.getClass.getSimpleName match {
-      case ConnectorMethodRegex(x, y) => s"${x.toLowerCase()}$y"
-      case x => x
-    }
-    val clazz = Class.forName(s"com.openbankproject.commons.dto.InBound${connectorMethod.capitalize}")
-    implicit val inboundMainFest: Manifest[InBoundTrait[_]] = ManifestFactory.classType[InBoundTrait[_]](clazz)
-
-    connector.callableMethods.get(connectorMethod) match {
-      case None => Future.failed(new IllegalArgumentException(s"Outbound instance $outbound have no corresponding method in the ${connector.getClass.getSimpleName}"))
-      case Some(method) =>
-        val nameToValue = outbound.nameToValue.toMap
-        val argNameToType: List[(String, universe.Type)] = method.paramLists.head.map(it => it.name.decodedName.toString.trim -> it.info)
-        val connectorMethodArgs: List[Any] = argNameToType collect {
-          case (_, tp) if tp <:< callContextType => None // For connector method parameter `callContext: Option[CallContext]`, just pass None
-          case (_, tp) if tp <:< queryParamType =>
-            val limit = nameToValue("limit").asInstanceOf[Int]
-            val offset = nameToValue("offset").asInstanceOf[Int]
-            val fromDate = nameToValue("fromDate").asInstanceOf[String]
-            val toDate = nameToValue("toDate").asInstanceOf[String]
-            val queryParams: List[OBPQueryParam] = OBPQueryParam.toOBPQueryParams(limit, offset, fromDate, toDate)
-            queryParams
-          case (name, _) => nameToValue(name)
-        }
-
-        val connectorResult = ReflectUtils.invokeMethod(connector, method, connectorMethodArgs: _*)
-        val futureResult: Future[InBoundTrait[_]] = transferConnectorResult(connectorResult)
-        futureResult
-    }
-  }
-
-  private def transferConnectorResult(any: Any)(implicit inboundMainFest: Manifest[InBoundTrait[_]]): Future[InBoundTrait[_]] = any match {
-    case x: Future[_] => x.map { it =>
-      val dataJson = json.Extraction.decompose(getData(it))
-      val inboundJson: JObject = "data" -> dataJson
-      inboundJson.extract[InBoundTrait[_]](formats, inboundMainFest)
-    }
-    case x =>
-      Future{
-        val dataJson = json.Extraction.decompose(getData(x))
-        val inboundJson: JObject = "data" -> dataJson
-        inboundJson.extract[InBoundTrait[_]](formats, inboundMainFest)
-      }
-  }
-  // connector methods return different type value, this method just extract value for InboundXX#data
-  private def getData(any: Any): Any = any match {
-    case (Full(v), _: Option[CallContext]) => v
-    case (v, _: Option[CallContext]) => v
-    case Full((v, _: Option[CallContext])) => v
-    case Full(v) => v
-    case v => v
-  }
 }

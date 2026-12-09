@@ -43,7 +43,7 @@ import code.crm.CrmEvent.CrmEvent
 import com.openbankproject.commons.model.TransactionRequestTypeCharge
 import com.openbankproject.commons.model.{Product, _}
 import com.openbankproject.commons.model.enums.I18NResourceDocField
-import com.openbankproject.commons.util.{EnumValue, JsonUtils, OBPEnumeration, ReflectUtils}
+import com.openbankproject.commons.util.{EnumValue, JavaReflectUtils, JsonUtils, OBPEnumeration}
 import net.liftweb.common.Full
 import com.openbankproject.commons.util.json
 import org.json4s.Extraction.decompose
@@ -890,22 +890,7 @@ object JSONFactory1_4_0 extends MdcLoggable{
       // not reflected over for the same reason a List is not: what reflection yields is the
       // collection's own machinery, not API fields.
       case _: Iterable[_] => Map.empty
-      // A case class is read through scala.Product rather than through ReflectUtils: Product's
-      // productElementNames/productIterator are plain method calls, unaffected by which Scala
-      // version compiled the class. ReflectUtils reflects via scala.reflect.runtime.universe,
-      // whose isVal/isVar/isLazy checks come back false for every member of a Scala-3-compiled
-      // class (that reflection library has no TASTy support), and widening it to accept any
-      // zero-arg method instead would also sweep in a case class's own synthetic zero-arg
-      // methods (toString, hashCode, productArity, productPrefix, ...) as bogus schema fields.
-      case p: scala.Product => p.productElementNames.zip(p.productIterator).toMap
-      // Only reflect over the entity when it's genuinely one of our own types: this branch is
-      // unfiltered (predicate = _ => true), and letting it reflect over an arbitrary non-OBP
-      // AnyRef found java.lang.Object.notify() (IllegalMonitorStateException outside a
-      // synchronized block), scala.Any.asInstanceOf (reflectMethod refuses to invoke a generic
-      // method), and a java.util.stream.ReferencePipeline's own zero-arg methods - none of which
-      // are ever schema-relevant fields. A JDK type has no business here in the first place.
-      case entity: AnyRef if ReflectUtils.isObpObject(entity) => ReflectUtils.getFieldValues(entity)()
-      case _ => Map.empty
+      case _ => JavaReflectUtils.fieldValues(extractedEntity.asInstanceOf[AnyRef])
     }
 
     val convertParamName = (name: String) =>  extractedEntity match {

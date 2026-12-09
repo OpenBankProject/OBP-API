@@ -30,7 +30,7 @@ import org.json4s._
 import com.openbankproject.commons.model.enums.StrongCustomerAuthentication.SCA
 import com.openbankproject.commons.model.enums.StrongCustomerAuthenticationStatus.SCAStatus
 import com.openbankproject.commons.model.enums._
-import com.openbankproject.commons.util.{ReflectUtils, RuntimeTypes, json, optional}
+import com.openbankproject.commons.util.{JavaReflectUtils, json, optional}
 import org.json4s.JsonAST.{JObject, JValue}
 import org.json4s.JsonDSL._
 import org.json4s.{Formats, JInt, JString}
@@ -39,34 +39,24 @@ import net.liftweb.common.Box
 
 import java.lang
 import java.util.Date
-import scala.reflect.{ClassTag, classTag}
-import scala.reflect.runtime.universe._
+import scala.reflect.ClassTag
 
 
 // `D <% T` was view-bound syntax; it desugars to exactly the implicit constructor parameter
-// written out here, so subclasses need the same implicit D => T they already needed. Everything
-// else Converter needs - toCommons and the four implicit collection-shaped conversions built on
-// it - is identical to ConverterWithType once dType is fixed to D's type, so it inherits them
-// rather than redeclaring them (same pattern as OBPEnumeration/OBPEnumerationBase below).
-// D's type is built from its ClassTag, not taken from a TypeTag: every D is a class with no type
-// parameters, so the class alone gives its full type, and only Scala 2 can synthesise a TypeTag.
-abstract class Converter[T, D: ClassTag](implicit ev: D => T)
-  extends ConverterWithType[T, D](RuntimeTypes.of(classTag[D].runtimeClass))
+// written out here, so subclasses need the same implicit D => T they already needed.
+abstract class Converter[T, D: ClassTag](implicit ev: D => T){
+  //this method declared as common method to avoid conflict with Predf#$confirms
+  implicit def toCommons(t: T): D = JavaReflectUtils.toSibling[T, D].apply(t)
 
-// Same as Converter, but D's Type is passed in rather than built from a ClassTag. obp-api's
-// subclasses pass ReflectUtils.forType("fully.qualified.D").
-abstract class ConverterWithType[T, D](dType: Type)(implicit ev: D => T){
-  implicit def toCommons(t: T): D = ReflectUtils.toOther[D](t, dType)
+  implicit val toCommonsList: List[T] => List[D] = JavaReflectUtils.toSiblings[T, D]
 
-  implicit val toCommonsList: List[T] => List[D] = (items: List[T]) => items.map(toCommons)
+  implicit val toCommonsBox: net.liftweb.common.Box[T] => net.liftweb.common.Box[D] = JavaReflectUtils.toSiblingBox[T, D]
 
-  implicit val toCommonsBox: Box[T] => Box[D] = (box: Box[T]) => box.map(toCommons)
+  implicit val toCommonsBoxList: net.liftweb.common.Box[List[T]] => net.liftweb.common.Box[List[D]] = JavaReflectUtils.toSiblingsBox[T, D]
 
-  implicit val toCommonsBoxList: Box[List[T]] => Box[List[D]] = (boxItems: Box[List[T]]) => boxItems.map(toCommonsList)
+  implicit val toCommonsOption: Option[T] => Option[D] = JavaReflectUtils.toSiblingOption[T, D]
 
-  implicit val toCommonsOption: Option[T] => Option[D] = (option: Option[T]) => option.map(toCommons)
-
-  implicit val toCommonsOptionList: Option[List[T]] => Option[List[D]] = (optionItems: Option[List[T]]) => optionItems.map(toCommonsList)
+  implicit val toCommonsOptionList: Option[List[T]] => Option[List[D]] = JavaReflectUtils.toSiblingsOption[T, D]
 }
 
 case class ProductAttributeCommons(
@@ -1418,23 +1408,9 @@ object ErrorMessage {
  *
  * @param name convert to json single field name
  * @param results convert json single field value
- * @tparam T List type
+ * @tparam T List type. The Swagger code takes the item type from the first result.
  */
-case class ListResult[+T <: List[_]](name: String, results: T) {
-
-  // T's TypeTag can no longer be synthesised at each of this class's ~50 obp-api call sites once
-  // they compile under Scala 3 - TypeTag synthesis is a Scala 2 compiler feature, and it would be
-  // needed at every construction site, not just here. itemType's only caller
-  // (SwaggerJSONFactory.translateEntity) uses it purely to render a Swagger example's item schema,
-  // and every value it is called on there is a curated, non-empty ResourceDoc example - so
-  // reflecting the concrete list type off the runtime data (an ordinary value-level operation,
-  // not TypeTag synthesis) recovers the same information for that case without touching any
-  // call site's construction.
-  def itemType: Type = results.headOption
-    .map(head => RuntimeTypes.appliedAlias("scala.package", "List", ReflectUtils.getType(head)))
-    .getOrElse(RuntimeTypes.appliedAlias("scala.package", "List", RuntimeTypes.AnyTpe))
-
-}
+case class ListResult[+T <: List[_]](name: String, results: T)
 
 // Trading Offer Models
 case class TradingOffer(

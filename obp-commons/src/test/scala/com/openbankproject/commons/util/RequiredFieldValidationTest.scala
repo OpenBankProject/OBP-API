@@ -27,11 +27,11 @@ TESOBE (http://www.tesobe.com/)
 
 package com.openbankproject.commons.util
 
+import scala.annotation.meta.getter
 import com.openbankproject.commons.util.ApiVersion._
 import org.scalatest.Tag
 import org.scalatest.PartialFunctionValues._
 
-import scala.reflect.runtime.universe._
 import Functions.Implicits.RichCollection
 import org.json4s._
 import com.openbankproject.commons.util.JsonAliases._
@@ -43,7 +43,7 @@ class RequiredFieldValidationTest extends AnyFlatSpec with Matchers {
   object tag extends Tag("RequiredFieldValidation")
 
   "when annotated at constructor param and overriding val" should "all the annotations be extract by call RequiredFieldValidation.getAnnotations" taggedAs tag in {
-    val symbols = RequiredFieldValidation.getAnnotations(RuntimeTypes.of(classOf[Bar])).toMapByKey(_.fieldPath)
+    val symbols = RequiredFieldValidation.getAnnotations(classOf[Bar]).toMapByKey(_.fieldPath)
 
     symbols should have size 3
 
@@ -57,7 +57,7 @@ class RequiredFieldValidationTest extends AnyFlatSpec with Matchers {
   }
 
   "method RequiredFieldValidation.getAllNestedRequiredInfo" should "extract all nested required info" taggedAs tag in {
-    val requiredArgses = RequiredFieldValidation.getAllNestedRequiredInfo(RuntimeTypes.of(classOf[Outer]))
+    val requiredArgses = RequiredFieldValidation.getAllNestedRequiredInfo(classOf[Outer])
     val stringToArgs: Map[String, RequiredArgs] = requiredArgses.toMapByKey(_.fieldPath)
 
     val expectedRequireFooAnnoInfo = RequiredArgs("", Array( v1_4_0))
@@ -100,7 +100,7 @@ class RequiredFieldValidationTest extends AnyFlatSpec with Matchers {
   // this test be grouped, every group is more complex than former.
   "method RequiredFieldValidation.getRequiredInfo" should "extract instance of T or invalid path names" taggedAs tag in {
     implicit val formats = org.json4s.DefaultFormats
-    val tp = RuntimeTypes.of(classOf[LevelFirst])
+    val tp = classOf[LevelFirst]
     val requiredInfo = getRequiredInfo(tp)
 
     {
@@ -284,12 +284,13 @@ class RequiredFieldValidationTest extends AnyFlatSpec with Matchers {
 }
 
 
+// A Java annotation on an abstract val needs the getter target, or Scala 2 drops it.
 trait Foo {
   @OBPRequired(value = Array("allVersion"))
   def name:String
-  @OBPRequired(value = Array("OBPv2.0.0", "OBPv1.2.1", "OBPv1.4.0"))
+  @(OBPRequired @getter)(value = Array("OBPv2.0.0", "OBPv1.2.1", "OBPv1.4.0"))
   val age: Int
-  @OBPRequired(value = Array("allVersion"), exclude = Array("OBPv2.0.0"))
+  @(OBPRequired @getter)(value = Array("allVersion"), exclude = Array("OBPv2.0.0"))
   val email: String
 }
 
@@ -298,7 +299,7 @@ case class Bar(@OBPRequired(value = Array("allVersion"), exclude = Array("OBPv3.
 }
 
 class Outer (foo: Foo) {
-  @OBPRequired(Array("OBPv1.4.0"))
+  @OBPRequired(value = Array("OBPv1.4.0"))
   val requireFoo: Foo = Bar("bar name", 12, "bar@tesobe.com")
   val list: List[Foo] = List(requireFoo)
   val array: Array[Foo] = Array(requireFoo)
@@ -312,7 +313,7 @@ class Middle(middleName: String, @OBPRequired middleRequired: Foo, middleNoRequi
 
 case class LevelFirst(@OBPRequired
                       name: String,
-                      @OBPRequired(Array("OBPv3.1.0", "OBPv4.0.0"))
+                      @OBPRequired(value = Array("OBPv3.1.0", "OBPv4.0.0"))
                       age: Integer,
                       @OBPRequired(value = Array("allVersion"), exclude = Array("OBPv2.0.0"))
                       email: String,
@@ -323,7 +324,7 @@ case class LevelFirst(@OBPRequired
 
 case class LevelSecond(@OBPRequired
                        name: String,
-                       @OBPRequired(Array("OBPv3.1.0", "OBPv4.0.0"))
+                       @OBPRequired(value = Array("OBPv3.1.0", "OBPv4.0.0"))
                        age: Integer,
                        @OBPRequired(value = Array("allVersion"), exclude = Array("OBPv2.0.0"))
                        email: String,
@@ -333,7 +334,7 @@ case class LevelSecond(@OBPRequired
                       )
 case class LevelThird(@OBPRequired
                       name: String,
-                      @OBPRequired(Array("OBPv3.1.0", "OBPv4.0.0"))
+                      @OBPRequired(value = Array("OBPv3.1.0", "OBPv4.0.0"))
                       age: Integer,
                       @OBPRequired(value = Array("allVersion"), exclude = Array("OBPv2.0.0"))
                       email: String,
@@ -343,7 +344,7 @@ case class LevelThird(@OBPRequired
                      )
 case class LevelForth(@OBPRequired
                       name: String,
-                      @OBPRequired(Array("OBPv3.1.0", "OBPv4.0.0"))
+                      @OBPRequired(value = Array("OBPv3.1.0", "OBPv4.0.0"))
                       age: Integer,
                       @OBPRequired(value = Array("allVersion"), exclude = Array("OBPv2.0.0"))
                       email: String)

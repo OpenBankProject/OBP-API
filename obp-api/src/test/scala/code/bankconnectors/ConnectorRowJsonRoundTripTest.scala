@@ -2,7 +2,6 @@ package code.bankconnectors
 
 import code.api.util.OptionalFieldSerializer
 import com.openbankproject.commons.model._
-import com.openbankproject.commons.util.ReflectUtils
 import org.json4s.Formats
 import org.json4s.jvalue2extractable
 import net.liftweb.common.Full
@@ -31,7 +30,7 @@ class ConnectorRowJsonRoundTripTest extends code.setup.ServerSetupWithTestData {
 
   /** Exactly what deleteIgnoreFields does: decompose, then extract as the commons payload type. */
   private def roundTrip[T <: AnyRef : Manifest](row: AnyRef): T = {
-    val json = OptionalFieldSerializer.toIgnoreFieldJson(row, ReflectUtils.getType(row))
+    val json = OptionalFieldSerializer.toIgnoreFieldJson(row, row.getClass)
     json.extract[T]
   }
 

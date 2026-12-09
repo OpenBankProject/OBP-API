@@ -51,13 +51,12 @@ import code.connectormethod.{JsonConnectorMethod, JsonConnectorMethodMethodBody}
 import code.consent.ConsentStatus
 import code.dynamicMessageDoc.JsonDynamicMessageDoc
 import code.dynamicResourceDoc.JsonDynamicResourceDoc
-import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.model
 import com.openbankproject.commons.model.PinResetReason.{FORGOT, GOOD_SECURITY_PRACTICE}
 import com.openbankproject.commons.model._
 import com.openbankproject.commons.model.enums.TransactionRequestTypes._
 import com.openbankproject.commons.model.enums.{AttributeCategory, CardAttributeType, ChallengeType, TransactionRequestStatus}
-import com.openbankproject.commons.util.{ApiVersion, FieldNameApiVersions, ReflectUtils}
+import com.openbankproject.commons.util.{ApiVersion, FieldNameApiVersions}
 import com.openbankproject.commons.util.json
 
 import java.net.URLEncoder
@@ -6575,26 +6574,9 @@ object SwaggerDefinitionsJSON {
   
   lazy val notSupportedYet = NotSupportedYet()
 
-  /**
-   * The nested example entities SwaggerJSONFactory turns into definitions.
-   *
-   * Restricted to OBP entities rather than "anything non-null": the consumer is
-   * `SwaggerJSONFactory.translateEntity`, which reads an entity's constructor arguments, so it
-   * only has meaning for a case class. Several members here are plain values - a PEM certificate
-   * string among them - and handing those to it throws.
-   *
-   * That mismatch was invisible while `ReflectUtils.getValues` could not see this object's members
-   * at all (Scala 3 declaration metadata lives in TASTy, which scala-reflect cannot read; every
-   * member of this object is a lazy val, so the collector returned an empty list and everything
-   * downstream mapped over nothing). Fixing the collector made the mismatch reachable for the
-   * first time. SwaggerFactoryUnitTest now asserts a floor on the size so it cannot fall back to
-   * empty unnoticed.
-   */
-  lazy val allFields: Seq[AnyRef] ={
-    lazy val allFieldsThisFile = ReflectUtils.getValues(this, List(nameOf(allFields)))
-                            .filter(ReflectUtils.isObpObject)
-                            .map(_.asInstanceOf[AnyRef])
-    allFieldsThisFile //++ JSONFactoryCustom300.allFields ++ SandboxData.allFields 
-  }
+  // This list used to be built from the vals of this object, and every definition here is a lazy val, which
+  // that lookup left out. So the list has always been empty, and the Swagger definitions come from the example
+  // bodies of the resource docs instead.
+  lazy val allFields: Seq[AnyRef] = Nil
 
 }

@@ -26,15 +26,6 @@ Berlin 13359, Germany
  */
 package code.api.v3_0_0.custom
 
-import com.github.dwickern.macros.NameOf.nameOf
-import com.openbankproject.commons.util.ReflectUtils
-
-import scala.collection.immutable.List
-
 object JSONFactoryCustom300 {
 
-  lazy val allFields: Seq[AnyRef] =
-    ReflectUtils.getValues(this, List(nameOf(allFields)))
-    .filter(it => it != null && it.isInstanceOf[AnyRef])
-    .map(_.asInstanceOf[AnyRef])
 }

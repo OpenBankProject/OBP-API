@@ -32,13 +32,12 @@ import java.util.{Date, Objects}
 import code.api.util.APIUtil.{HTTPParam, EmptyBody, JArrayBody, PrimaryDataBody, ResourceDoc}
 import code.api.util.ErrorMessages._
 import code.api.util._
-import com.openbankproject.commons.util.{ApiVersion, EnumValue, JsonAble, JsonUtils, OBPEnumeration, ReflectUtils, ScannedApiVersion, SwaggerTypes}
+import com.openbankproject.commons.util.{ApiVersion, EnumValue, JavaReflectUtils, JsonAble, JsonUtils, OBPEnumeration, ScannedApiVersion, TypeShape}
 import org.json4s.JsonAST.JValue
 import org.json4s._
 import com.openbankproject.commons.util.JsonAliases._
 
 import scala.collection.immutable.ListMap
-import scala.reflect.runtime.universe._
 import java.lang.{Boolean => XBoolean, Double => XDouble, Float => XFloat, Integer => XInt, Long => XLong, String => XString}
 import java.math.{BigDecimal => JBigDecimal}
 
@@ -63,21 +62,9 @@ import net.liftweb.common.Box.tryo
 import net.liftweb.common.{EmptyBox, Full}
 import com.openbankproject.commons.util.json
 
-import scala.reflect.runtime.universe
-
 object SwaggerJSONFactory extends MdcLoggable {
-  // GenTraversableLike is gone in 2.13. This alias only ever feeds reflective subtype tests
-  // against declared field types - List[X], Seq[X], Set[X] - so it needs to be a supertype of all
-  // of them and nothing more; no method is ever called through it.
-  //
-  // IterableOnce, not Iterable, and the difference is not cosmetic. These tests run through
-  // scala-reflect at run time, and 2.13's Iterable carries a deep base-class graph (IterableOps,
-  // IterableFactoryDefaults and friends) that the runtime member search walks for every candidate
-  // field. With Iterable here, SwaggerFactoryUnitTest hangs and then dies with a StackOverflowError
-  // inside FindMembers/AsSeenFromMap. IterableOnce is a two-method trait, which is as shallow as
-  // 2.12's GenTraversableLike was, and it is also the closest match to the GenTraversableOnce the
-  // rest of this migration replaced.
-  //
+  // The collections a field type is tested against: List[X], Seq[X], Set[X], Map[K, V], and also
+  // Option[X], which is an IterableOnce in 2.13. elementType gives X, or (K, V) for a Map.
   // Runtime pattern matches that go on to call head or nonEmpty match Iterable directly rather
   // than going through this alias, since IterableOnce has neither.
   type Coll[T] = IterableOnce[T]
@@ -163,7 +150,7 @@ object SwaggerJSONFactory extends MdcLoggable {
 
     override def toJValue(implicit format: Formats): json.JValue = {
       val ListResult(name, head::_) = listResult
-      val schema = buildSwaggerSchema(ReflectUtils.getType(head), head)
+      val schema = buildSwaggerSchema(TypeShape.of(head.getClass), head)
       val definition =
           s"""
             |{
@@ -191,7 +178,7 @@ object SwaggerJSONFactory extends MdcLoggable {
   case class JObjectSchemaJson(jObject: JObject) extends ResponseObjectSchemaJson with JsonAble {
 
     override def toJValue(implicit format: Formats): json.JValue = {
-      val schema = buildSwaggerSchema(SwaggerTypes.tJObject, jObject)
+      val schema = buildSwaggerSchema(TypeShape.of(classOf[JObject]), jObject)
       try {
         json.parse(schema)
       } catch {
@@ -205,7 +192,7 @@ object SwaggerJSONFactory extends MdcLoggable {
   case class JArraySchemaJson(jArray: JArray) extends ResponseObjectSchemaJson with JsonAble {
 
     override def toJValue(implicit format: Formats): json.JValue = {
-      val schema = buildSwaggerSchema(SwaggerTypes.tJArray, jArray)
+      val schema = buildSwaggerSchema(TypeShape.of(classOf[JArray]), jArray)
       try {
         json.parse(schema)
       } catch {
@@ -663,18 +650,21 @@ object SwaggerJSONFactory extends MdcLoggable {
     */
   def translateEntity(entity: Any): String = {
 
-    val entityType = ReflectUtils.getType(entity)
+    val entityName = TypeShape.simpleName(entity.getClass)
 
-    val nameToValue: Map[String, Any] = entity match {
-      case  ListResult(name, results) => Map((name, results))
-      case _ => ReflectUtils.getConstructorArgs(entity)
+    // The constructor parameters in their declared order, with the names the bytecode gives them.
+    // Both maps are built the same way from that order, so they list the parameters in the same order.
+    val parameters: List[(String, TypeShape, Any)] = entity match {
+      case ListResult(name, results) =>
+        val itemType = results.headOption.filter(_ != null).map(it => TypeShape.of(it.getClass)).getOrElse(TypeShape.unknown)
+        List((name, TypeShape(classOf[List[_]], List(itemType)), results))
+      case _ =>
+        TypeShape.constructorParameters(entity.getClass).map { case (name, tpe) => (name, tpe, parameterValue(entity, name)) }
     }
 
+    val nameToValue: Map[String, Any] = parameters.map(it => it._1 -> it._3).toMap
 
-    val nameToType: Map[String, Type] = entity match {
-      case listResult: ListResult[_] => Map((listResult.name, listResult.itemType))
-      case _ => ReflectUtils.getConstructorArgTypes(entity)
-    }
+    val nameToType: Map[String, TypeShape] = parameters.map(it => it._1 -> it._2).toMap
 
 
     val convertParamName = (name: String) =>  entity match {
@@ -685,7 +675,7 @@ object SwaggerJSONFactory extends MdcLoggable {
     //Collect all mandatory fields and make an appropriate string
     // eg return :  "required": ["id","name","bank","banks"],
     val required = nameToType
-      .filterNot(_._2 <:< SwaggerTypes.tOptionWildcard)
+      .filterNot(_._2.isA(classOf[Option[_]]))
       .map(_._1)
       .map(convertParamName)
       .map(it => s""" "$it" """)
@@ -712,7 +702,7 @@ object SwaggerJSONFactory extends MdcLoggable {
         try buildSwaggerSchema(paramType, exampleValue)
         catch {
           case e: RuntimeException =>
-            throw new RuntimeException(s"${ReflectUtils.typeName(entityType)}.$paramName: ${e.getMessage}", e)
+            throw new RuntimeException(s"$entityName.$paramName: ${e.getMessage}", e)
         }
 
       s""" "$paramName": $definition """
@@ -722,28 +712,23 @@ object SwaggerJSONFactory extends MdcLoggable {
     // add comment
     // fields --> "id" : {"type":"integer", "format":"int32"} ,"name" : {"type":"string"} ,"bank": {"$ref":"#/definitions/Bank"} ,"banks": {"type": "array", "items":{"$ref": "#/definitions/Bank"}}  
     val fields: String = paramNameToType mkString (",")
-    val definition = s""""${ReflectUtils.typeName(entityType)}":{$requiredFieldsPart "properties": {$fields}}"""
+    val definition = s""""$entityName":{$requiredFieldsPart "properties": {$fields}}"""
     definition
   }
 
-  private def buildSwaggerSchema(declaredType: Type, exampleValue: Any): String = {
-    // A type argument that erased to java.lang.Object carries no information, so recover it from
-    // the example value before dispatching. See refineErasedTypeArgument.
-    val paramType: Type = refineErasedTypeArgument(declaredType, exampleValue)
+  private def buildSwaggerSchema(declaredType: TypeShape, exampleValue: Any): String = {
+    val paramType = withExampleTypes(declaredType, exampleValue)
 
-    // Scala 3 cannot synthesise a TypeTag for a generic type parameter (see SwaggerTypes'
-    // docstring), so these take the runtime Type as an ordinary value instead of as a
-    // TypeTag-context-bound type parameter. Call sites pass a SwaggerTypes.tXxx constant.
-    def isTypeOf(t: Type): Boolean = paramType <:< t
-
-    def isOneOfType(t: Type, d: Type): Boolean = isTypeOf(t) || isTypeOf(d)
-
-    def isAnyOfType(t: Type, d: Type, e: Type): Boolean = isTypeOf(t) || isTypeOf(d) || isTypeOf(e)
+    // Each test is Scala's paramType <:< X, for X of the form C, Option[C], Coll[C] or Option[Coll[C]].
+    def is(classes: Class[_]*): Boolean = isOneOf(paramType, classes)
+    def isOption(classes: Class[_]*): Boolean = isOptionOf(paramType, classes)
+    def isColl(classes: Class[_]*): Boolean = isCollOf(paramType, classes)
+    def isOptionColl(classes: Class[_]*): Boolean = isOptionOf(paramType, Nil) && isCollOf(paramType.arg(0), classes)
 
     // enum all values to Array structure string: ["red", "green", "other"]
-    def enumsToString(enumTp: Type) = {
-      val enumType: Type = ReflectUtils.getDeepGenericType(enumTp).head
-      OBPEnumeration.getValuesByType(enumType).map(it => s""""$it"""").mkString(",")
+    def enumsToString(enumTp: TypeShape) = {
+      val enumClass = enumTp.leaves.head.clazz.asInstanceOf[Class[EnumValue]]
+      OBPEnumeration.getValuesByClass(enumClass).map(it => s""""$it"""").mkString(",")
     }
     def example = exampleValue match {
         case null | None => ""
@@ -751,20 +736,20 @@ object SwaggerJSONFactory extends MdcLoggable {
       }
 
     paramType match {
-      case _ if isTypeOf(SwaggerTypes.tEnumValue)                    => s""" {"type":"string","enum": [${enumsToString(paramType)}]}"""
-      case _ if isTypeOf(SwaggerTypes.tOptionEnumValue)            => s""" {"type":"string","enum": [${enumsToString(paramType)}]}"""
-      case _ if isTypeOf(SwaggerTypes.tCollEnumValue)             => s""" {"type":"array", "items":{"type":"string","enum": [${enumsToString(paramType)}]}}"""
-      case _ if isTypeOf(SwaggerTypes.tOptionCollEnumValue)     => s""" {"type":"array", "items":{"type":"string","enum": [${enumsToString(paramType)}]}}"""
+      case _ if is(classOf[EnumValue])                 => s""" {"type":"string","enum": [${enumsToString(paramType)}]}"""
+      case _ if isOption(classOf[EnumValue])           => s""" {"type":"string","enum": [${enumsToString(paramType)}]}"""
+      case _ if isColl(classOf[EnumValue])             => s""" {"type":"array", "items":{"type":"string","enum": [${enumsToString(paramType)}]}}"""
+      case _ if isOptionColl(classOf[EnumValue])       => s""" {"type":"array", "items":{"type":"string","enum": [${enumsToString(paramType)}]}}"""
 
       //Boolean - 4 kinds
-      case _ if isAnyOfType(SwaggerTypes.tBoolean, SwaggerTypes.tJBool, SwaggerTypes.tXBoolean)                                         => s""" {"type":"boolean" $example}"""
+      case _ if is(classOf[Boolean], classOf[JBool], classOf[XBoolean])                       => s""" {"type":"boolean" $example}"""
       case _ if exampleValue.isInstanceOf[Boolean]                                            => s""" {"type":"boolean" $example}""" //TODO. Here need to be enhanced.
-      case _ if isAnyOfType(SwaggerTypes.tOptionBoolean, SwaggerTypes.tOptionJBool, SwaggerTypes.tOptionXBoolean)                 => s""" {"type":"boolean" $example}"""
-      case _ if isAnyOfType(SwaggerTypes.tCollBoolean, SwaggerTypes.tCollJBool, SwaggerTypes.tCollXBoolean)                       => s""" {"type":"array", "items":{"type": "boolean"}}"""
-      case _ if isAnyOfType(SwaggerTypes.tOptionCollBoolean, SwaggerTypes.tOptionCollJBool, SwaggerTypes.tOptionCollXBoolean) => s""" {"type":"array", "items":{"type": "boolean"}}"""
+      case _ if isOption(classOf[Boolean], classOf[JBool], classOf[XBoolean])                 => s""" {"type":"boolean" $example}"""
+      case _ if isColl(classOf[Boolean], classOf[JBool], classOf[XBoolean])                   => s""" {"type":"array", "items":{"type": "boolean"}}"""
+      case _ if isOptionColl(classOf[Boolean], classOf[JBool], classOf[XBoolean])             => s""" {"type":"array", "items":{"type": "boolean"}}"""
 
       //String
-      case t if isAnyOfType(SwaggerTypes.tString, SwaggerTypes.tJString, SwaggerTypes.tXString) || isEnumeration(t)                                                  => s""" {"type":"string" $example}"""
+      case t if is(classOf[String], classOf[JString], classOf[XString]) || isEnumeration(t)                                        => s""" {"type":"string" $example}"""
       // Option before Coll, as every other scalar block here already has it. Coll is IterableOnce,
       // which 2.13's Option implements and 2.12's did not, so Coll[String] answers true for
       // Option[String] and this was the one block whose order let that through - publishing every
@@ -776,48 +761,49 @@ object SwaggerJSONFactory extends MdcLoggable {
       // exactly as well as for Option[List[_]], and only the latter is right for it.
       // Carrying the Option[_] enumeration clause up here with the type test made every optional
       // list of enumerations a string. It stays below, after the list forms have had their turn.
-      case t if isAnyOfType(SwaggerTypes.tOptionString, SwaggerTypes.tOptionJString, SwaggerTypes.tOptionXString)                                            => s""" {"type":"string" $example}"""
-      case t if isAnyOfType(SwaggerTypes.tCollString, SwaggerTypes.tCollJString, SwaggerTypes.tCollXString) || isNestEnumeration(SwaggerTypes.tListWildcard, t)                         => s""" {"type":"array", "items":{"type": "string"}}"""
-      case t if isAnyOfType(SwaggerTypes.tOptionCollString, SwaggerTypes.tOptionCollJString, SwaggerTypes.tOptionCollXString) || isNestEnumeration(SwaggerTypes.tOptionListWildcard, t) => s""" {"type":"array", "items":{"type": "string"}}"""
-      case t if isNestEnumeration(SwaggerTypes.tOptionWildcard, t)                                                                          => s""" {"type":"string" $example}"""
+      case t if isOption(classOf[String], classOf[JString], classOf[XString])                                                  => s""" {"type":"string" $example}"""
+      case t if isColl(classOf[String], classOf[JString], classOf[XString]) || isNestEnumeration(t, isListType)                  => s""" {"type":"array", "items":{"type": "string"}}"""
+      case t if isOptionColl(classOf[String], classOf[JString], classOf[XString]) || isNestEnumeration(t, isOptionListType) => s""" {"type":"array", "items":{"type": "string"}}"""
+      case t if isNestEnumeration(t, isOptionType)                                                                        => s""" {"type":"string" $example}"""
 
       //Int
-      case _ if isAnyOfType(SwaggerTypes.tInt, SwaggerTypes.tJInt, SwaggerTypes.tXInt)                                           => s""" {"type":"integer", "format":"int32" $example}"""
-      case _ if isAnyOfType(SwaggerTypes.tOptionInt, SwaggerTypes.tOptionJInt, SwaggerTypes.tOptionXInt)                   => s""" {"type":"integer", "format":"int32" $example}"""
-      case _ if isAnyOfType(SwaggerTypes.tCollInt, SwaggerTypes.tCollJInt, SwaggerTypes.tCollXInt)                         => s""" {"type":"array", "items":{"type":"integer", "format":"int32"}}"""
-      case _ if isAnyOfType(SwaggerTypes.tOptionCollInt, SwaggerTypes.tOptionCollJInt, SwaggerTypes.tOptionCollXInt) => s""" {"type":"array", "items":{"type":"integer", "format":"int32"}}"""
+      case _ if is(classOf[Int], classOf[JInt], classOf[XInt])                         => s""" {"type":"integer", "format":"int32" $example}"""
+      case _ if isOption(classOf[Int], classOf[JInt], classOf[XInt])                   => s""" {"type":"integer", "format":"int32" $example}"""
+      case _ if isColl(classOf[Int], classOf[JInt], classOf[XInt])                     => s""" {"type":"array", "items":{"type":"integer", "format":"int32"}}"""
+      case _ if isOptionColl(classOf[Int], classOf[JInt], classOf[XInt])               => s""" {"type":"array", "items":{"type":"integer", "format":"int32"}}"""
       //Long
-      case _ if isOneOfType(SwaggerTypes.tLong, SwaggerTypes.tXLong)                             => s""" {"type":"integer", "format":"int64" $example}"""
-      case _ if isOneOfType(SwaggerTypes.tOptionLong, SwaggerTypes.tOptionXLong)             => s""" {"type":"integer", "format":"int64" $example}"""
-      case _ if isOneOfType(SwaggerTypes.tCollLong, SwaggerTypes.tCollXLong)                 => s""" {"type":"array", "items":{"type":"integer", "format":"int32"}}"""
-      case _ if isOneOfType(SwaggerTypes.tOptionCollLong, SwaggerTypes.tOptionCollXLong) => s""" {"type":"array", "items":{"type":"integer", "format":"int32"}}"""
+      case _ if is(classOf[Long], classOf[XLong])                   => s""" {"type":"integer", "format":"int64" $example}"""
+      case _ if isOption(classOf[Long], classOf[XLong])             => s""" {"type":"integer", "format":"int64" $example}"""
+      case _ if isColl(classOf[Long], classOf[XLong])               => s""" {"type":"array", "items":{"type":"integer", "format":"int32"}}"""
+      case _ if isOptionColl(classOf[Long], classOf[XLong])         => s""" {"type":"array", "items":{"type":"integer", "format":"int32"}}"""
       //Float
-      case _ if isOneOfType(SwaggerTypes.tFloat, SwaggerTypes.tXFloat)                             => s""" {"type":"number", "format":"float" $example}"""
-      case _ if isOneOfType(SwaggerTypes.tOptionFloat, SwaggerTypes.tOptionXFloat)             => s""" {"type":"number", "format":"float" $example}"""
-      case _ if isOneOfType(SwaggerTypes.tCollFloat, SwaggerTypes.tCollXFloat)                 => s""" {"type":"array", "items":{"type": "float"}}"""
-      case _ if isOneOfType(SwaggerTypes.tOptionCollFloat, SwaggerTypes.tOptionCollXFloat) => s""" {"type":"array", "items":{"type": "float"}}"""
+      case _ if is(classOf[Float], classOf[XFloat])                   => s""" {"type":"number", "format":"float" $example}"""
+      case _ if isOption(classOf[Float], classOf[XFloat])             => s""" {"type":"number", "format":"float" $example}"""
+      case _ if isColl(classOf[Float], classOf[XFloat])               => s""" {"type":"array", "items":{"type": "float"}}"""
+      case _ if isOptionColl(classOf[Float], classOf[XFloat])         => s""" {"type":"array", "items":{"type": "float"}}"""
       //Double
-      case _ if isAnyOfType(SwaggerTypes.tDouble, SwaggerTypes.tJDouble, SwaggerTypes.tXDouble)                                           => s""" {"type":"number", "format":"double" $example}"""
-      case _ if isAnyOfType(SwaggerTypes.tOptionDouble, SwaggerTypes.tOptionJDouble, SwaggerTypes.tOptionXDouble)                   => s""" {"type":"number", "format":"double" $example}"""
-      case _ if isAnyOfType(SwaggerTypes.tCollDouble, SwaggerTypes.tCollJDouble, SwaggerTypes.tCollXDouble)                         => s""" {"type":"array", "items":{"type": "double"}}"""
-      case _ if isAnyOfType(SwaggerTypes.tOptionCollDouble, SwaggerTypes.tOptionCollJDouble, SwaggerTypes.tOptionCollXDouble) => s""" {"type":"array", "items":{"type": "double"}}"""
+      case _ if is(classOf[Double], classOf[JDouble], classOf[XDouble])                       => s""" {"type":"number", "format":"double" $example}"""
+      case _ if isOption(classOf[Double], classOf[JDouble], classOf[XDouble])                 => s""" {"type":"number", "format":"double" $example}"""
+      case _ if isColl(classOf[Double], classOf[JDouble], classOf[XDouble])                   => s""" {"type":"array", "items":{"type": "double"}}"""
+      case _ if isOptionColl(classOf[Double], classOf[JDouble], classOf[XDouble])             => s""" {"type":"array", "items":{"type": "double"}}"""
       //BigDecimal
-      case _ if isOneOfType(SwaggerTypes.tBigDecimal, SwaggerTypes.tJBigDecimal)                             => s""" {"type":"string", "format":"double" $example}"""
-      case _ if isOneOfType(SwaggerTypes.tOptionBigDecimal, SwaggerTypes.tOptionJBigDecimal)             => s""" {"type":"string", "format":"double" $example}"""
-      case _ if isOneOfType(SwaggerTypes.tCollBigDecimal, SwaggerTypes.tCollJBigDecimal)                 => s""" {"type":"array", "items":{"type": "string", "format":"double","example":"123.321"}}"""
-      case _ if isOneOfType(SwaggerTypes.tOptionCollBigDecimal, SwaggerTypes.tOptionCollJBigDecimal) => s""" {"type":"array", "items":{"type": "string", "format":"double","example":"123.321"}}"""
+      case _ if is(classOf[BigDecimal], classOf[JBigDecimal])                   => s""" {"type":"string", "format":"double" $example}"""
+      case _ if isOption(classOf[BigDecimal], classOf[JBigDecimal])             => s""" {"type":"string", "format":"double" $example}"""
+      case _ if isColl(classOf[BigDecimal], classOf[JBigDecimal])               => s""" {"type":"array", "items":{"type": "string", "format":"double","example":"123.321"}}"""
+      case _ if isOptionColl(classOf[BigDecimal], classOf[JBigDecimal])         => s""" {"type":"array", "items":{"type": "string", "format":"double","example":"123.321"}}"""
       //Date
-      case _ if isOneOfType(SwaggerTypes.tDate, SwaggerTypes.tOptionDate)                   => {
+      case _ if is(classOf[Date]) || isOption(classOf[Date])      => {
         val valueBox = tryo {s"""${APIUtil.DateWithSecondsFormat.format(exampleValue)}"""}
-        if(valueBox.isEmpty) logger.debug(s"Date/Option[Date] field - current example value is: $paramType - $exampleValue")
+        if(valueBox.isEmpty) logger.debug(s"Date or Option[Date]- Current Example Value is: $paramType - $exampleValue")
         val value = valueBox.getOrElse(APIUtil.DateWithSecondsExampleString)
         s""" {"type":"string", "format":"date","example":"$value"}"""
       }
-      case _ if isOneOfType(SwaggerTypes.tCollDate, SwaggerTypes.tOptionCollDate)       => s""" {"type":"array", "items":{"type":"string", "format":"date"}}"""
+      case _ if isColl(classOf[Date]) || isOptionColl(classOf[Date]) => s""" {"type":"array", "items":{"type":"string", "format":"date"}}"""
 
-      //List or Array Option data.
-      case t if isOneOfType(SwaggerTypes.tCollOptionWildcard, SwaggerTypes.tArrayOptionWildcard)  =>
-        val tp = ReflectUtils.getNestTypeArg(t, 0, 0)
+      //List Option data. Scala's Array is invariant, so the Array[Option[_]] this case also named
+      // never matched an array of a concrete Option type; arrays go to the List or Array case below.
+      case t if isColl(classOf[Option[_]])  =>
+        val tp = t.arg(0, 0)
         val value = exampleValue match {
           case v: Array[_] => v.headOption.flatMap(_.asInstanceOf[Option[_]]).orNull
           case coll: Iterable[_]  => coll.headOption.flatMap(_.asInstanceOf[Option[_]]).orNull
@@ -826,8 +812,8 @@ object SwaggerJSONFactory extends MdcLoggable {
         s""" {"type": "array", "items":${buildSwaggerSchema(tp, value)}}"""
 
       // Option List or Array data
-      case t if isOneOfType(SwaggerTypes.tOptionCollWildcard, SwaggerTypes.tOptionArrayWildcard) =>
-        val tp = ReflectUtils.getNestTypeArg(t, 0, 0)
+      case t if isOption(classOf[IterableOnce[_]]) || (isOption() && t.arg(0).clazz.isArray) =>
+        val tp = t.arg(0, 0)
         val value = exampleValue match {
           case Some(v: Array[_]) if v.nonEmpty => v.head
           case Some(coll: Iterable[_]) if coll.nonEmpty  => coll.head
@@ -841,8 +827,8 @@ object SwaggerJSONFactory extends MdcLoggable {
       // without this guard every Option the cases above did not name by type - an Option of a case
       // class, of a JValue - is published as an array of it. Option[Coll[_]] is already handled
       // above, so what this excludes falls to the Option case below, which unwraps and recurses.
-      case t if isOneOfType(SwaggerTypes.tCollWildcard, SwaggerTypes.tArrayWildcard) && !isTypeOf(SwaggerTypes.tOptionWildcard)  =>
-        val tp = ReflectUtils.getNestTypeArg(t, 0)
+      case t if (is(classOf[IterableOnce[_]]) || t.clazz.isArray) && !is(classOf[Option[_]])  =>
+        val tp = t.arg(0)
         val value = exampleValue match {
           case v: Array[_] => v.head
           case coll: Iterable[_] if coll.nonEmpty => coll.head
@@ -851,8 +837,8 @@ object SwaggerJSONFactory extends MdcLoggable {
         s""" {"type": "array", "items":${buildSwaggerSchema(tp, value)}}"""
 
       //Option data
-      case t if isTypeOf(SwaggerTypes.tOptionWildcard)               =>
-        val tp = ReflectUtils.getNestTypeArg(t, 0)
+      case t if is(classOf[Option[_]])            =>
+        val tp = t.arg(0)
         val value = exampleValue match {
           case Some(v) => v
           case None => null
@@ -867,26 +853,26 @@ object SwaggerJSONFactory extends MdcLoggable {
       // from the body entirely. No type can be recovered, and "object" is exactly what the null
       // branch further down already answers for the same field. The guard below still fails every
       // other declared type whose example is empty, which is where it earns its keep.
-      case _ if isTypeOf(SwaggerTypes.tJValue) &&
+      case _ if is(classOf[JValue]) &&
                 (exampleValue == null || exampleValue == JNull || exampleValue == JNothing) =>
         """ {"type":"object"}"""
 
       case _ if exampleValue == JNull || exampleValue == JNothing => throw new RuntimeException("Example should neither be JNothing nor JNull")
 
-      case _ if isTypeOf(SwaggerTypes.tJArray)                   =>
+      case _ if is(classOf[JArray])                =>
         exampleValue match {
-          case JArray(v ::_) => s""" {"type": "array", "items":${buildSwaggerSchema(JsonUtils.getType(v), v)} }"""
+          case JArray(v ::_) => s""" {"type": "array", "items":${buildSwaggerSchema(jsonType(v), v)} }"""
           case _ => s""" {"type": "array","items": {}}""" //if array is empty, we can not know the type here.
 //          case _ =>
 //            logger.error(s"Empty JArray is not allowed in request body and response body example.")
 //            throw new RuntimeException("JArray type should not be empty.")
         }
 
-      case _ if isTypeOf(SwaggerTypes.tJObject)         =>
+      case _ if is(classOf[JObject])      =>
         val JObject(jFields) = exampleValue
         val allFields = for {
           JField(name, v) <- jFields
-        } yield s""" "$name": ${buildSwaggerSchema(JsonUtils.getType(v), v)} """
+        } yield s""" "$name": ${buildSwaggerSchema(jsonType(v), v)} """
 
         val requiredFields = if (jFields.isEmpty) "[]" else  jFields.map(_.name).map(name => s""" "$name" """).mkString("[", ",", "]")
 
@@ -896,15 +882,15 @@ object SwaggerJSONFactory extends MdcLoggable {
           s""" {"type":"object", "properties": { ${allFields.mkString(",")} }, "required": $requiredFields }"""
         }
 
-      case _ if isTypeOf(SwaggerTypes.tJValue) =>
+      case _ if is(classOf[JValue]) =>
         // The guard here used to be `Objects.nonNull(exampleValue)`, which returns a Boolean and
-        // discards it - it never stopped anything, and a null example reached JsonUtils.getType,
+        // discards it - it never stopped anything, and a null example reached jsonType,
         // whose own requireNonNull then threw. The collection branches above hand null down
         // whenever the example collection is empty, so this was always reachable; it surfaces now
         // because the array-shaped bodies reworked for 2.13 take that path more often. An unknown
         // example describes the field as a plain object rather than failing the whole document.
         if (exampleValue == null) """ {"type":"object"}"""
-        else buildSwaggerSchema(JsonUtils.getType(exampleValue.asInstanceOf[JValue]), exampleValue)
+        else buildSwaggerSchema(jsonType(exampleValue.asInstanceOf[JValue]), exampleValue)
 
       //Single object
       case t                                                    => s""" {"$$ref":"#/definitions/${getRefEntityName(t, exampleValue)}"}"""
@@ -912,93 +898,19 @@ object SwaggerJSONFactory extends MdcLoggable {
   }
 
   /**
-   * The Scala type of a type argument that the class file erased to `java.lang.Object`, recovered
-   * from the example value.
-   *
-   * `buildSwaggerSchema` decides a field's shape by comparing its runtime `Type` against constants
-   * such as `SwaggerTypes.tLong`, and that runtime `Type` comes from `scala-reflect`, which reads
-   * ScalaSig - an attribute only Scala 2 classes carry. On a Scala 3-compiled class it falls back
-   * to the class file's Java generic signature, and there a *value type* cannot be a type argument:
-   * `Option[Long]` is emitted as `scala.Option<java.lang.Object>` (`javap -v` on any of these
-   * confirms it). Reference types are unaffected - `Option[String]` keeps `<java.lang.String>` -
-   * which is why this is specifically about `Option[Boolean]`, `Option[Int]`, `Option[Long]`,
-   * `Option[Float]` and `Option[Double]`, and about the same value types nested in a collection.
-   *
-   * Without this, the "Option data" case unwraps `Option[Object]` and recurses with the element
-   * type `java.lang.Object`, which matches none of the scalar cases and falls all the way through
-   * to the final `case t => {"$$ref": ...}` - publishing `{"$$ref":"#/definitions/Long"}` where the
-   * contract says `{"type":"integer","format":"int64"}`, and a `$$ref` to a definition that does not
-   * exist in the document at that. Measured on the whole published surface: 68 definitions across
-   * eight API versions.
-   *
-   * The example value is the only runtime source of the erased type, and it is one this generator
-   * already relies on everywhere else (`getRefEntityName` picks the entity type off the value by
-   * the same reasoning, and a Boolean case just below already had an ad-hoc `isInstanceOf` rescue
-   * for exactly this). It cannot help when the example is `None`/absent - there is no value to
-   * inspect - so the example values themselves have to be present; `SwaggerNoDanglingRefTest`
-   * fails on any field where they are not, rather than leaving it to be noticed downstream.
-   *
-   * Only the value types SwaggerTypes actually names are mapped. Anything else is left alone, so a
-   * genuinely `Object`-typed field keeps behaving exactly as before.
-   */
-  private[this] def refineErasedTypeArgument(tp: Type, exampleValue: Any): Type =
-    if (tp.typeSymbol.fullName != "java.lang.Object") tp
-    else exampleValue match {
-      case _: java.lang.Boolean => SwaggerTypes.tBoolean
-      case _: java.lang.Integer => SwaggerTypes.tInt
-      case _: java.lang.Long    => SwaggerTypes.tLong
-      case _: java.lang.Float   => SwaggerTypes.tFloat
-      case _: java.lang.Double  => SwaggerTypes.tDouble
-      case _                    => tp
-    }
-
-  /**
-    * all not swagger ref type
+    * The classes whose fields are not swagger ref types: a field of one of these classes, or an
+    * Option, Coll or Option[Coll] of one, is described in place, not by a reference.
     */
-  private[this] val noneRefTypes = List(
-    SwaggerTypes.tJValue
-    , SwaggerTypes.tOptionJValue
-    , SwaggerTypes.tCollJValue
-    , SwaggerTypes.tOptionCollJValue
-
-    //Boolean - 4 kinds
-    , SwaggerTypes.tBoolean, SwaggerTypes.tJBool, SwaggerTypes.tXBoolean
-    , SwaggerTypes.tOptionBoolean, SwaggerTypes.tOptionJBool, SwaggerTypes.tOptionXBoolean
-    , SwaggerTypes.tCollBoolean, SwaggerTypes.tCollJBool, SwaggerTypes.tCollXBoolean
-    , SwaggerTypes.tOptionCollBoolean, SwaggerTypes.tOptionCollJBool, SwaggerTypes.tOptionCollXBoolean
-    //String
-    , SwaggerTypes.tString, SwaggerTypes.tJString, SwaggerTypes.tXString
-    , SwaggerTypes.tOptionString, SwaggerTypes.tOptionJString, SwaggerTypes.tOptionXString
-    , SwaggerTypes.tCollString, SwaggerTypes.tCollJString, SwaggerTypes.tCollXString
-    , SwaggerTypes.tOptionCollString, SwaggerTypes.tOptionCollJString , SwaggerTypes.tOptionCollXString
-    //Int
-    , SwaggerTypes.tInt, SwaggerTypes.tJInt, SwaggerTypes.tXInt
-    , SwaggerTypes.tOptionInt, SwaggerTypes.tOptionJInt, SwaggerTypes.tOptionXInt
-    , SwaggerTypes.tCollInt, SwaggerTypes.tCollJInt, SwaggerTypes.tCollXInt
-    , SwaggerTypes.tOptionCollInt, SwaggerTypes.tOptionCollJInt, SwaggerTypes.tOptionCollXInt
-    //Long
-    , SwaggerTypes.tLong, SwaggerTypes.tXLong
-    , SwaggerTypes.tOptionLong, SwaggerTypes.tOptionXLong
-    , SwaggerTypes.tCollLong, SwaggerTypes.tCollXLong
-    , SwaggerTypes.tOptionCollLong, SwaggerTypes.tOptionCollXLong
-    //Float
-    , SwaggerTypes.tFloat, SwaggerTypes.tXFloat
-    , SwaggerTypes.tOptionFloat, SwaggerTypes.tOptionXFloat
-    , SwaggerTypes.tCollFloat, SwaggerTypes.tCollXFloat
-    , SwaggerTypes.tOptionCollFloat, SwaggerTypes.tOptionCollXFloat
-    //Double
-    , SwaggerTypes.tDouble, SwaggerTypes.tJDouble, SwaggerTypes.tXDouble
-    , SwaggerTypes.tOptionDouble, SwaggerTypes.tOptionJDouble, SwaggerTypes.tOptionXDouble
-    , SwaggerTypes.tCollDouble, SwaggerTypes.tCollJDouble, SwaggerTypes.tCollXDouble
-    , SwaggerTypes.tOptionCollDouble, SwaggerTypes.tOptionCollJDouble, SwaggerTypes.tOptionCollXDouble
-    //BigDecimal
-    , SwaggerTypes.tBigDecimal, SwaggerTypes.tJBigDecimal
-    , SwaggerTypes.tOptionBigDecimal, SwaggerTypes.tOptionJBigDecimal
-    , SwaggerTypes.tCollBigDecimal, SwaggerTypes.tCollJBigDecimal
-    , SwaggerTypes.tOptionCollBigDecimal, SwaggerTypes.tOptionCollJBigDecimal
-    //Date
-    , SwaggerTypes.tDate, SwaggerTypes.tOptionDate
-    , SwaggerTypes.tCollDate, SwaggerTypes.tOptionCollDate
+  private[this] val noneRefClasses: Seq[Class[_]] = Seq(
+    classOf[JValue],
+    classOf[Boolean], classOf[JBool], classOf[XBoolean],
+    classOf[String], classOf[JString], classOf[XString],
+    classOf[Int], classOf[JInt], classOf[XInt],
+    classOf[Long], classOf[XLong],
+    classOf[Float], classOf[XFloat],
+    classOf[Double], classOf[JDouble], classOf[XDouble],
+    classOf[BigDecimal], classOf[JBigDecimal],
+    classOf[Date]
   )
 
   /**
@@ -1006,26 +918,62 @@ object SwaggerJSONFactory extends MdcLoggable {
      * @param tp
     * @return
     */
-  private[this] def isSwaggerRefType(tp: Type): Boolean = ! noneRefTypes.exists(tp <:< _)
+  private[this] def isSwaggerRefType(tp: TypeShape): Boolean =
+    !(isOneOf(tp, noneRefClasses) || isOptionOf(tp, noneRefClasses) || isCollOf(tp, noneRefClasses) ||
+      (isOptionOf(tp, Nil) && isCollOf(tp.arg(0), noneRefClasses)))
+
+  // Scala's tp <:< C, for a class C.
+  private def isOneOf(tp: TypeShape, classes: Seq[Class[_]]): Boolean = classes.exists(tp.isA)
+
+  // Scala's tp <:< Option[C]; with no classes, tp <:< Option[_].
+  private def isOptionOf(tp: TypeShape, classes: Seq[Class[_]]): Boolean =
+    tp.isA(classOf[Option[_]]) && (classes.isEmpty || isOneOf(tp.arg(0), classes))
+
+  // Scala's tp <:< Coll[C], which is IterableOnce[C].
+  private def isCollOf(tp: TypeShape, classes: Seq[Class[_]]): Boolean = elementType(tp).exists(isOneOf(_, classes))
+
+  // The element type of a collection, as IterableOnce sees it: (K, V) for a Map.
+  private def elementType(tp: TypeShape): Option[TypeShape] =
+    if (!tp.isA(classOf[IterableOnce[_]])) None
+    else if (tp.isA(classOf[scala.collection.Map[_, _]])) Some(TypeShape(classOf[(_, _)], List(tp.arg(0), tp.arg(1))))
+    else Some(tp.args match {
+      case List(element) => element
+      case _ => TypeShape.of(classOf[Object])
+    })
+
+  // The type of a JValue, as JsonUtils.getType gave it: a JLong or a JSet is not one of them.
+  private def jsonType(value: JValue): TypeShape = {
+    Objects.requireNonNull(value)
+    value match {
+      case JNothing | JNull | _: JInt | _: JDouble | _: JBool | _: JString | _: JObject | _: JArray => TypeShape.of(value.getClass)
+    }
+  }
 
   /**
-    * A handful of Scala 3-compiled third-party classes on the classpath (observed: cats-effect's
-    * `Par` trait, whose abstract type member `ParallelF` has no runtime companion class) trip
-    * scala.reflect.runtime's classfile fallback with `AssertionError: no symbol could be loaded
-    * from class ...$ParallelF$` - not because the entity's own type is unreflectable, but because
-    * resolving its *owner chain* (e.g. the enclosing Http4sXXX.ImplementationsX_Y_Z object, whose
-    * signature transitively references IO's companion) walks into that dependency. Any case class
-    * nested in such an object hits this identically, so it can't be worked around per-entity;
-    * treat it as "can't reflect this one" and keep going rather than 400ing the whole document.
+    * The type with each type argument that is unknown taken from the example value. A type argument
+    * is unknown only where a class has no Scala 2 signature, such as a class compiled by Scala 3.
     */
-  private[this] def safeGetType(obj: Any): Option[universe.Type] = {
-    // NonFatal covers AssertionError too - it excludes only VirtualMachineError, ThreadDeath,
-    // InterruptedException, LinkageError and ControlThrowable, none of which this can throw.
-    try Some(ReflectUtils.getType(obj)) catch {
-      case scala.util.control.NonFatal(e) =>
-        logger.warn(s"SwaggerJSONFactory: could not reflect the type of ${obj.getClass.getName}, excluding it from Swagger schema generation: ${e.getMessage}")
-        None
-    }
+  private def withExampleTypes(tp: TypeShape, example: Any): TypeShape = example match {
+    case null | None => tp
+    case _ if !tp.known => TypeShape.of(example.getClass)
+    case _ if isFullyKnown(tp) => tp
+    case Some(value) if tp.isA(classOf[Option[_]]) => tp.copy(args = List(withExampleTypes(tp.arg(0), value)))
+    case values: Iterable[_] if values.nonEmpty && tp.args.size == 1 => tp.copy(args = List(withExampleTypes(tp.arg(0), values.head)))
+    case values: Array[_] if values.nonEmpty && tp.args.size == 1 => tp.copy(args = List(withExampleTypes(tp.arg(0), values.head)))
+    case _ => tp
+  }
+
+  private def isFullyKnown(tp: TypeShape): Boolean = tp.known && tp.args.forall(isFullyKnown)
+
+  // The value of a constructor parameter, from the method of that name that takes no arguments.
+  private def parameterValue(obj: Any, name: String): Any = {
+    val method = Iterator.iterate[Class[_]](obj.getClass)(_.getSuperclass).takeWhile(_ != null)
+      .flatMap(_.getDeclaredMethods.find(it => it.getName == name && it.getParameterCount == 0 && !it.isBridge))
+      .nextOption()
+      .getOrElse(throw new IllegalArgumentException(s"there is no call by name method or val of name $name in Object $obj"))
+    method.setAccessible(true)
+    try method.invoke(obj)
+    catch { case e: java.lang.reflect.InvocationTargetException if e.getCause != null => throw e.getCause }
   }
 
   /**
@@ -1036,7 +984,7 @@ object SwaggerJSONFactory extends MdcLoggable {
   private def getAllEntities(entities: List[AnyRef]) = {
     val notNullEntities = entities.filter(null.!=)
     val notSupportYetEntity = entities.filter(_.getClass.getSimpleName.equals(NotSupportedYet.getClass.getSimpleName.replace("$","")))
-    val existsEntityTypes: Set[universe.Type] = notNullEntities.flatMap(safeGetType).toSet
+    val existsEntityTypes: Set[Class[_]] = notNullEntities.map(_.getClass).toSet
 
     (notSupportYetEntity ::: notNullEntities ::: notNullEntities.flatMap(getNestedRefEntities(_, existsEntityTypes)))
       .distinctBy(_.getClass)
@@ -1049,7 +997,7 @@ object SwaggerJSONFactory extends MdcLoggable {
     * @param excludeTypes exclude these types
     * @return all nested swagger ref type object, include all deep nested ref object
     */
-  private[this] def getNestedRefEntities(obj: Any, excludeTypes: Set[Type]): List[Any] = {
+  private[this] def getNestedRefEntities(obj: Any, excludeTypes: Set[Class[_]]): List[Any] = {
 
     obj match {
       case (Nil  | None | null) => Nil
@@ -1059,26 +1007,26 @@ object SwaggerJSONFactory extends MdcLoggable {
       case Some(v) => getNestedRefEntities(v, excludeTypes)
       case Full(v) => getNestedRefEntities(v, excludeTypes)
       case coll: Coll[_] => coll.toList.flatMap(getNestedRefEntities(_, excludeTypes))
-      case v if(! ReflectUtils.isObpObject(v) && !obj.isInstanceOf[HTTPParam]) => Nil
-      case _ => safeGetType(obj) match {
-        // Can't reflect this entity's own type (see safeGetType) - it still belongs in the
-        // definitions list, but its fields can't be walked, so surface it as a leaf.
-        case None => List(obj)
-        case Some(entityType) =>
-          val constructorParamList = ReflectUtils.getPrimaryConstructorParams(entityType)
-          // if exclude current obj, the result list tail will be Nil
-          val resultTail = if(excludeTypes.exists(entityType.=:=)) Nil else List(obj)
+      case v if(! JavaReflectUtils.isObpObject(v) && !obj.isInstanceOf[HTTPParam]) => Nil
+      case _ => {
+        val constructorParamList = TypeShape.constructorParameters(obj.getClass)
+        // if exclude current obj, the result list tail will be Nil
+        val resultTail = if(excludeTypes.contains(obj.getClass)) Nil else List(obj)
 
-          val refValues: List[Any] = constructorParamList
-            .filter(it => isSwaggerRefType(it.info) && !excludeTypes.exists(_.=:=(it.info)))
-            .map(it => {
-              val paramName = it.name.toString
-              val value = ReflectUtils.invokeMethod(obj, paramName)
-              if(Objects.isNull(value) && isSwaggerRefType(it.info)) {
-                throw new IllegalStateException(s"object ${obj} field $paramName should not be null.")
-              }
-              value
-            }).filterNot(it => it == null || it == Nil || it == None || it.isInstanceOf[EmptyBox])
+        // An excluded class stood for the type of an object, with its own type parameters as type
+        // arguments, so a parameter's type equals it only for a class without type parameters.
+        def isExcluded(tp: TypeShape) =
+          excludeTypes.contains(tp.clazz) && tp.args.isEmpty && tp.clazz.getTypeParameters.isEmpty
+
+        val refValues: List[Any] = constructorParamList
+          .filter { case (_, tp) => isSwaggerRefType(tp) && !isExcluded(tp) }
+          .map { case (paramName, tp) =>
+            val value = parameterValue(obj, paramName)
+            if(Objects.isNull(value) && isSwaggerRefType(tp)) {
+              throw new IllegalStateException(s"object ${obj} field $paramName should not be null.")
+            }
+            value
+          }.filterNot(it => it == null || it == Nil || it == None || it.isInstanceOf[EmptyBox])
 
           refValues.flatMap(getNestedRefEntities(_, excludeTypes)) ::: resultTail
       }
@@ -1204,16 +1152,14 @@ object SwaggerJSONFactory extends MdcLoggable {
     * @param value the value of type tp
     * @return entity type name
     */
-  private def getRefEntityName(tp: Type, value: Any): String = {
-    val nestTypeArg = ReflectUtils.getNestFirstTypeArg(tp)
+  private def getRefEntityName(tp: TypeShape, value: Any): String = {
+    val nestTypeArg = tp.innermostFirstArg
 
-    def isEntityAbstract = {
-      val typeSymbol = nestTypeArg.typeSymbol
-      typeSymbol.isAbstract || (typeSymbol.isClass && typeSymbol.asClass.isAbstract)
-    }
+    // Object stands for a type parameter or Any here, both of which Scala counts as abstract.
+    def isEntityAbstract = nestTypeArg.isAbstract || nestTypeArg.clazz == classOf[Object]
 
     // if tp is not generic type or tp is generic type but it's nested type argument is abstract, then get the nested type by value
-    val entityType = tp.typeArgs match {
+    val entityClass = tp.args match {
       case args if value != null && (args.isEmpty || isEntityAbstract) => {
         val nestValue = value match {
           case Some(head::_) => head
@@ -1222,24 +1168,20 @@ object SwaggerJSONFactory extends MdcLoggable {
           case head::_ => head
           case other => other
         }
-        ReflectUtils.getType(nestValue)
+        nestValue.getClass
       }
-      case _ => nestTypeArg
+      case _ => nestTypeArg.clazz
     }
 
-    ReflectUtils.typeName(entityType)
+    TypeShape.simpleName(entityClass)
   }
 
-  private def isEnumeration(tp: Type) = tp.typeSymbol.isClass && tp.typeSymbol.asClass.fullName == "scala.Enumeration.Value"
+  private def isEnumeration(tp: TypeShape) = tp.clazz == classOf[Enumeration#Value]
 
-  // enumType takes the place of the old T: TypeTag context bound - see SwaggerTypes' docstring
-  // for why Scala 3 cannot synthesise one for a generic type parameter here. Call sites pass a
-  // SwaggerTypes.tXxx constant, e.g. isNestEnumeration(SwaggerTypes.tOptionWildcard, tp).
-  private def isNestEnumeration(enumType: Type, tp: Type): Boolean = {
-    def isNestEnum = isEnumeration(ReflectUtils.getNestFirstTypeArg(tp))
-    enumType match {
-      case t if(tp <:< t && isNestEnum) => true
-      case _ => false
-    }
-  }
+  private val isListType: TypeShape => Boolean = _.isA(classOf[List[_]])
+  private val isOptionType: TypeShape => Boolean = _.isA(classOf[Option[_]])
+  private val isOptionListType: TypeShape => Boolean = tp => isOptionType(tp) && isListType(tp.arg(0))
+
+  private def isNestEnumeration(tp: TypeShape, isOfType: TypeShape => Boolean) =
+    isOfType(tp) && isEnumeration(tp.innermostFirstArg)
 }

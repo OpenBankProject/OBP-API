@@ -52,7 +52,7 @@ import com.openbankproject.commons.model._
 import com.openbankproject.commons.model.enums.StrongCustomerAuthentication.SCA
 import com.openbankproject.commons.model.enums.StrongCustomerAuthenticationStatus.SCAStatus
 import com.openbankproject.commons.model.enums._
-import com.openbankproject.commons.util.{JsonUtils, ReflectUtils}
+import com.openbankproject.commons.util.JsonUtils
 import net.liftweb.common._
 import com.openbankproject.commons.util.json
 import org.json4s.{Formats, JObject, JValue}
@@ -64,7 +64,6 @@ import scala.collection.immutable.{List, Nil}
 import scala.collection.mutable.ArrayBuffer
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future}
-import scala.reflect.runtime.universe.{MethodSymbol, typeOf}
 
 /*
 So we can switch between different sources of resources e.g.
@@ -175,91 +174,19 @@ trait Connector extends MdcLoggable {
 
 
   /**
-   * trait Connector declared methods, name to MethodSymbol.
-   * these methods:
-   *  1. not abstract
-   *  2. public
-   *  3. no override
-   *  4. is not $default$
+   * The methods trait Connector declares, by name: public, with parameters, not overriding a member
+   * of a supertype and not the accessor of a default argument.
    */
-  // Connector declares eight protected implicit def conversions (boxToTuple, tupleToBoxTuple,
-  // tupleToBox, futureReturnTypeToOBPReturnType, OBPReturnTypeToFutureReturnType,
-  // OBPReturnTypeToTupleBox, OBPReturnTypeToBoxTuple, OBPReturnTypeToBox) that exist to adapt
-  // between OBPReturnType and Box/Future shapes, not to be dynamic-dispatch connector methods.
-  // Both isPublic (they're protected) and isImplicit (they're `implicit def`) are source-level
-  // information Scala 2.13's scala.reflect.runtime.universe cannot recover from a Scala
-  // 3-compiled trait - tried both, neither excluded them - so they otherwise pass every filter
-  // below. Named explicitly, same as InternalConnector.knownConnectorVals.
-  private val connectorAdapterMethods = Set(
-    "boxToTuple", "tupleToBoxTuple", "tupleToBox", "futureReturnTypeToOBPReturnType",
-    "OBPReturnTypeToFutureReturnType", "OBPReturnTypeToTupleBox", "OBPReturnTypeToBoxTuple",
-    "OBPReturnTypeToBox"
-  )
+  protected lazy val connectorMethods: Map[String, java.lang.reflect.Method] = ConnectorMethods.declaredByConnector
 
-  protected lazy val connectorMethods: Map[String, MethodSymbol] = {
-    // typeOf[Connector] needs the Scala 2 compiler to synthesise a TypeTag for Connector - this
-    // very trait - which Scala 3 does not implement. Built from the class name at runtime instead
-    // (ReflectUtils.forType is an ordinary value-level lookup, no synthesis involved), the same
-    // fix as the identical typeOf[Connector] a few lines below in implementedMethods.
-    val tp = ReflectUtils.forType("code.bankconnectors.Connector")
-    val result = tp.decls
-      .withFilter(_.isPublic)
-      .withFilter(_.isMethod)
-      .map(m =>(m.name.decodedName.toString.trim, m.asMethod))
-      .collect{
-        case kv @(name, method)
-          if method.overrides.isEmpty &&
-            method.paramLists.nonEmpty &&
-            method.paramLists.head.nonEmpty &&
-            !name.contains("$default$") &&
-            // Same synthetic-setter leak as implementedMethods below, but this filter runs
-            // directly against Connector's own decls rather than a concrete subtype's members -
-            // a trait-level protected val's setter is declared on Connector itself, so it needs
-            // excluding here too, not only where implementedMethods unions this map in. The
-            // decoded name renders the compiler's internal "$" as "_setter_$xyz_=" for most
-            // vals but "_setter_@xyz_=" for a couple of them - matching the bare "_setter_"
-            // substring covers both instead of chasing each decoding variant.
-            !name.contains("_setter_") &&
-            !connectorAdapterMethods.contains(name) => kv
-      }.toMap
-    result
-  }
   /**
-   * current connector instance implemented Connector method,
-   * methodName to method
+   * The Connector methods this connector can be called with, by name: those of Connector, with the
+   * methods this connector's classes and traits write to override them in their place.
    */
-  protected lazy val implementedMethods: Map[String, MethodSymbol] = {
-    val tp = ReflectUtils.getType(this)
-    // Hoisted out of the .collect predicate (was re-resolving "code.bankconnectors.Connector" via
-    // mirror.staticClass once per candidate member of tp) - same hoist connectorMethods above
-    // already does for its own copy of this lookup.
-    val connectorTp = ReflectUtils.forType("code.bankconnectors.Connector")
-    val result = tp.members
-        .withFilter(_.isPublic)
-        .withFilter(_.isMethod)
-        .map(m =>(m.name.decodedName.toString.trim, m.asMethod))
-        .collect{
-          case kv @(name, method)
-            if method.overrides.nonEmpty &&
-            method.paramLists.nonEmpty &&
-            method.paramLists.head.nonEmpty &&
-            method.owner != connectorTp &&
-            !name.contains("$default$") &&
-            // Scala 3 compiles a trait's own protected val (bankTTL, banksTTL, ...) into a
-            // synthetic cross-module setter named "code$bankconnectors$Connector$_setter_$xyz_=",
-            // and isPublic on that symbol reads incorrectly through Scala 2.13's
-            // scala.reflect.runtime.universe (the same cross-compiler gap fixed elsewhere this
-            // migration for isVal/isVar) - so it otherwise passes every filter above and gets
-            // counted as a connector method missing its callContext parameter. The "_setter_$"
-            // marker is a stable Scala compiler naming convention, not implementation detail this
-            // code invented, so filtering on it is safe regardless of which reflection flags are
-            // trustworthy for this symbol.
-            !name.contains("_setter_") => kv
-        }.toMap
-    connectorMethods ++ result // result put after ++ to make sure methods of Connector's subtype be kept when name conflict.
-  }
+  protected lazy val implementedMethods: Map[String, java.lang.reflect.Method] =
+    connectorMethods ++ ConnectorMethods.overriddenIn(getClass) // the connector's own methods win when a name is in both
 
-  def callableMethods: Map[String, MethodSymbol] = implementedMethods
+  def callableMethods: Map[String, java.lang.reflect.Method] = implementedMethods
 
   protected implicit def boxToTuple[T](box: Box[(T, Option[CallContext])]): (Box[T], Option[CallContext]) =
     (box.map(_._1), box.flatMap(_._2))
