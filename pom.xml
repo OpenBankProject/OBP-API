@@ -337,15 +337,6 @@
         </configuration>
       </plugin>
         <plugin>
-          <groupId>net.alchim31.maven</groupId>
-          <artifactId>scala-maven-plugin</artifactId>
-          <configuration>
-            <!-- Macro annotations were a compiler plugin on 2.12 (paradise, released per compiler
-                 patch version and abandoned in 2019) and are a compiler flag on 2.13. The flag is
-                 added to <args> below; there is no plugin to declare. -->
-          </configuration>
-        </plugin>
-        <plugin>
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-resources-plugin</artifactId>
           <version>3.3.1</version>
