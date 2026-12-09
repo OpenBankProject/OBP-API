@@ -332,17 +332,4 @@ object JsonSchemaGenerator {
     // Could be enhanced to read annotations or scaladoc comments
     ""
   }
-  
-  /**
-   * Generate a simplified single-message JSON Schema (for testing)
-   */
-  def generateSchemaForType[T: TypeTag]: JObject = {
-    val tpe = typeOf[T]
-    val definitions = scala.collection.mutable.Map[String, JObject]()
-    collectDefinitions(tpe, definitions)
-    
-    ("$schema" -> "http://json-schema.org/draft-07/schema#") ~
-    typeToJsonSchema(tpe) ~
-    ("definitions" -> JObject(definitions.toList.map { case (name, schema) => JField(name, schema) }))
-  }
 }

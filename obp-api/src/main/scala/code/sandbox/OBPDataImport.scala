@@ -45,10 +45,8 @@ import code.users.Users
 import code.util.Helper
 import code.util.Helper.MdcLoggable
 import code.views.Views
-import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.model.enums.AccountRoutingScheme
 import com.openbankproject.commons.model.{Bank, _}
-import com.openbankproject.commons.util.ReflectUtils
 import net.liftweb.common._
 import net.liftweb.util.SimpleInjector
 
@@ -890,8 +888,4 @@ object SandboxData{
       standardCrmEvent1 :: standardCrmEvent2 :: Nil
     )
 
-    lazy val allFields: Seq[AnyRef] =
-                  ReflectUtils.getValues(this, List(nameOf(allFields)))
-                  .filter(it => it != null && it.isInstanceOf[AnyRef])
-                  .map(_.asInstanceOf[AnyRef])
   }

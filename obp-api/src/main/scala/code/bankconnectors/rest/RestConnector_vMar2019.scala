@@ -46,7 +46,7 @@ import com.openbankproject.commons.dto._
 import com.openbankproject.commons.model.enums.StrongCustomerAuthenticationStatus.SCAStatus
 import com.openbankproject.commons.model.enums._
 import com.openbankproject.commons.model.{Meta, _}
-import com.openbankproject.commons.util.{JsonUtils, ReflectUtils}
+import com.openbankproject.commons.util.JsonUtils
 import net.liftweb.common._
 import com.openbankproject.commons.util.json
 import org.json4s.Extraction.decompose
@@ -1756,42 +1756,6 @@ trait RestConnector_vMar2019 extends Connector with CommonConnectorMessageDocs w
   private[this] def buildCallContext(boxedInboundAdapterCallContext: Box[InboundAdapterCallContext], callContext: Option[CallContext]): Option[CallContext] = boxedInboundAdapterCallContext match {
     case Full(inboundAdapterCallContext) => buildCallContext(inboundAdapterCallContext, callContext)
     case _ => callContext
-  }
-
-  /**
-   * helper function to convert customerId and accountId in a given instance
-   * @param obj
-   * @param customerIdConverter customerId converter, to or from customerReference
-   * @param accountIdConverter accountId converter, to or from accountReference
-   * @tparam T type of instance
-   * @return modified instance
-   */
-  private def convertId[T](obj: T, customerIdConverter: String=> String, accountIdConverter: String=> String): T = {
-    //1st: We must not convert when connector == mapped. this will ignore the implicitly_convert_ids props.
-    //2rd: if connector != mapped, we still need the `implicitly_convert_ids == true`
-
-    def isCustomerId(fieldName: String, fieldType: Type, fieldValue: Any, ownerType: Type) = {
-        ownerType =:= typeOf[CustomerId] ||
-        (fieldName.equalsIgnoreCase("customerId") && fieldType =:= typeOf[String]) ||
-        (ownerType <:< typeOf[Customer] && fieldName.equalsIgnoreCase("id") && fieldType =:= typeOf[String])
-      }
-
-    def isAccountId(fieldName: String, fieldType: Type, fieldValue: Any, ownerType: Type) = {
-        ownerType <:< typeOf[AccountId] ||
-        (fieldName.equalsIgnoreCase("accountId") && fieldType =:= typeOf[String])||
-        (ownerType <:< typeOf[CoreAccount] && fieldName.equalsIgnoreCase("id") && fieldType =:= typeOf[String])||
-        (ownerType <:< typeOf[AccountBalance] && fieldName.equalsIgnoreCase("id") && fieldType =:= typeOf[String])||
-        (ownerType <:< typeOf[AccountHeld] && fieldName.equalsIgnoreCase("id") && fieldType =:= typeOf[String])
-      }
-
-    if(APIUtil.getPropsValue("connector","mapped") != "mapped" && APIUtil.getPropsAsBoolValue("implicitly_convert_ids",false)){
-      ReflectUtils.resetNestedFields(obj){
-        case (fieldName, fieldType, fieldValue: String, ownerType) if isCustomerId(fieldName, fieldType, fieldValue, ownerType) => customerIdConverter(fieldValue)
-        case (fieldName, fieldType, fieldValue: String, ownerType) if isAccountId(fieldName, fieldType, fieldValue, ownerType) => accountIdConverter(fieldValue)
-      }
-      obj
-    } else
-      obj
   }
 
 }
