@@ -206,8 +206,8 @@ object JsonSchemaGenerator {
    */
   private def caseClassToJsonSchema(tpe: Type, definitions: scala.collection.mutable.Map[String, JObject]): JObject = {
     try {
-      val constructor = ReflectUtils.getPrimaryConstructor(tpe)
-      val params = constructor.paramLists.flatten
+      // An object is a case class here too (Mirror.Singleton) and has no constructor: no parameters.
+      val params = ReflectUtils.getPrimaryConstructorParams(tpe)
       
       val properties = params.map { param =>
         val paramName = param.name.toString

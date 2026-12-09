@@ -47,6 +47,10 @@ case class SchemaCacheTestPayload(
   batch: SchemaCacheTestBatch
 )
 
+// A case object is a case class to the generator, and has no constructor.
+case object SchemaCacheTestMarker
+case class SchemaCacheTestMarked(name: String, marker: SchemaCacheTestMarker.type)
+
 class JsonSchemaGeneratorCacheTest extends AnyFlatSpec with Matchers {
 
   private def freshConnectorName(name: String): String =
@@ -132,5 +136,12 @@ class JsonSchemaGeneratorCacheTest extends AnyFlatSpec with Matchers {
 
     (schemaA \ "title") should equal(org.json4s.JString(s"$connectorA Message Schemas"))
     (schemaB \ "title") should equal(org.json4s.JString(s"$connectorB Message Schemas"))
+  }
+
+  "generateSchemaForType" should "give a case object a definition with no properties" in {
+    val schema = JsonSchemaGenerator.generateSchemaForType(com.openbankproject.commons.util.ReflectUtils.classToType(classOf[SchemaCacheTestMarked]))
+    val definitions = (schema \ "definitions").asInstanceOf[org.json4s.JObject].obj.map(_._1)
+    definitions.exists(_.contains("SchemaCacheTestMarker")) shouldBe true
+    org.json4s.native.JsonMethods.compact(org.json4s.native.JsonMethods.render(schema)) should not include ("Schema generation failed")
   }
 }
