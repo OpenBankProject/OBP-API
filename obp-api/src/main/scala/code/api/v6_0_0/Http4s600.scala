@@ -2026,12 +2026,13 @@ object Http4s600 {
           _ <- NewStyle.function.tryons(s"$InvalidWebUiProps name must not exceed 255 characters. Current length: ${nameLower.length}", 400, Some(cc)) {
             require(nameLower.length <= 255)
           }
-          existing <- Future(MappedWebUiPropsProvider.getByName(nameLower))
+          // a prop stored with capitals (brand or locale variant) is updated as it is
+          existing <- Future(MappedWebUiPropsProvider.getByName(webUiPropName).or(MappedWebUiPropsProvider.getByName(nameLower)))
           resourceExists = existing.isDefined
           valueJson <- NewStyle.function.tryons(s"$InvalidJsonFormat The Json body should contain a value field", 400, Some(cc)) {
             com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[code.webuiprops.WebUiPropsPutJsonV600]
           }
-          saved <- Future(MappedWebUiPropsProvider.createOrUpdate(WebUiPropsCommons(nameLower, valueJson.value)))
+          saved <- Future(MappedWebUiPropsProvider.createOrUpdate(WebUiPropsCommons(existing.map(_.name).getOrElse(nameLower), valueJson.value)))
         } yield (saved.openOrThrowException("Could not save WebUiProps"), resourceExists)
 
         RequestScopeConnection.fromFuture(fut).attempt.flatMap {
@@ -2058,7 +2059,8 @@ object Http4s600 {
             _ <- NewStyle.function.tryons(s"$InvalidWebUiProps name must not exceed 255 characters. Current length: ${nameLower.length}", 400, Some(cc)) {
               require(nameLower.length <= 255)
             }
-            existing <- Future(MappedWebUiPropsProvider.getByName(nameLower))
+            // find the prop by its name as given first, so capitals still match
+            existing <- Future(MappedWebUiPropsProvider.getByName(webUiPropName).or(MappedWebUiPropsProvider.getByName(nameLower)))
             _ <- existing match {
               case Full(prop) => Future(MappedWebUiPropsProvider.delete(prop.webUiPropsId.getOrElse("")))
               case _ => Future.successful(Full(true))
