@@ -152,5 +152,30 @@ class DynamicEntityDeleteEntitlementsTest extends ServerSetupWithTestData {
       Then("its Scope goes, so a new entity of that name starts with none")
       consumerBanksFor(readRole) shouldBe empty
     }
+
+    scenario("a cascade delete that replaces an earlier ZZ_BAK_ entity removes that entity's grants", ApiEndpoint1, VersionOfApi) {
+      val entityName = newEntityName()
+      val backupName = s"ZZ_BAK_$entityName"
+      val backupReadRole = s"CanGetDynamicEntityRecord_$backupName"
+      val bank = testBankId1.value
+
+      Given(s"$entityName at $bank, an earlier $backupName there, and user2 granted that entity's read Role")
+      val entityId = createdAt(bank, entityName)
+      val entity = code.dynamicEntity.DynamicEntityProvider.connectorMethodProvider.vend.getById(Some(bank), entityId)
+        .openOrThrowException("the entity should exist")
+      code.dynamicEntity.DynamicEntityProvider.connectorMethodProvider.vend.createOrUpdate(code.dynamicEntity.DynamicEntityCommons(
+        backupName, entity.metadataJson.replace(entityName, backupName), None, resourceUser2.userId, Some(bank),
+        hasPersonalEntity = false)).isDefined should equal(true)
+      grant(bank, resourceUser2.userId, backupReadRole)
+      user2BanksFor(backupReadRole) should equal(Set(bank))
+
+      When(s"$entityName is deleted with the cascade, which replaces $backupName with a copy of it")
+      cascadeDelete(bank, entityId)
+
+      Then("the copy exists, and user2 no longer holds a Role on it")
+      code.dynamicEntity.DynamicEntityProvider.connectorMethodProvider.vend.getByEntityName(Some(bank), backupName)
+        .isDefined should equal(true)
+      user2BanksFor(backupReadRole) shouldBe empty
+    }
   }
 }

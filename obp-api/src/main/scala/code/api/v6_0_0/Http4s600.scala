@@ -2149,8 +2149,12 @@ object Http4s600 {
             }
             consumerBox <- Future(code.consumer.Consumers.consumers.vend.getConsumerByConsumerKey(postedData.client_id))
           } yield {
+            // compare the secrets in constant time, so timing reveals nothing
+            def secretMatches(stored: String): Boolean = java.security.MessageDigest.isEqual(
+              Option(stored).getOrElse("").getBytes("UTF-8"),
+              Option(postedData.client_secret).getOrElse("").getBytes("UTF-8"))
             consumerBox match {
-              case Full(consumer) if consumer.isActive.get && consumer.secret.get == postedData.client_secret =>
+              case Full(consumer) if consumer.isActive.get && secretMatches(consumer.secret.get) =>
                 val redirectUris = Some(code.api.util.RedirectUrlValidation.validEntries(consumer.redirectURL.get)).filter(_.nonEmpty)
                 VerifyOidcClientResponseJsonV600(
                   valid = true,
@@ -2158,7 +2162,10 @@ object Http4s600 {
                   consumer_id = Some(consumer.consumerId.get),
                   redirect_uris = redirectUris,
                   grant_types = Some(code.consumer.ConsumerGrantTypes.oauth2GrantTypes(consumer)))
-              case _ => VerifyOidcClientResponseJsonV600(valid = false)
+              case _ =>
+                // record failed checks so that repeated guessing can be noticed
+                logger.warn(s"verifyOidcClient says: verification failed for client_id '${postedData.client_id}'")
+                VerifyOidcClientResponseJsonV600(valid = false)
             }
           }
         }
@@ -3286,11 +3293,13 @@ object Http4s600 {
 
     // PUT /obp/v6.0.0/banks/BANK_ID/chat-rooms/CHAT_ROOM_ID/archive-status
     lazy val archiveBankChatRoom: Http4sRoute = Http4sRoute {
-      case req @ PUT -> `prefixPath` / "banks" / _ / "chat-rooms" / chatRoomId / "archive-status" =>
+      case req @ PUT -> `prefixPath` / "banks" / bankIdStr / "chat-rooms" / chatRoomId / "archive-status" =>
         EndpointHelpers.withUserAndBank(req) { (_, _, cc) =>
           for {
             roomBox <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend.getChatRoom(chatRoomId))
-            _ <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
+            room <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
+            // only archive a room of the bank in the path
+            _ <- Helper.booleanToFuture(ChatRoomNotFound, 404, cc = Some(cc)) { room.bankId == bankIdStr }
             archivedBox <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend.archiveChatRoom(chatRoomId))
             archived <- Future(unboxFullOrFail(archivedBox, Some(cc),
               s"$UnknownError Cannot archive chat room", 400))
@@ -3485,11 +3494,13 @@ object Http4s600 {
 
     // DELETE /obp/v6.0.0/banks/BANK_ID/chat-rooms/CHAT_ROOM_ID (204)
     lazy val deleteBankChatRoom: Http4sRoute = Http4sRoute {
-      case req @ DELETE -> `prefixPath` / "banks" / _ / "chat-rooms" / chatRoomId =>
+      case req @ DELETE -> `prefixPath` / "banks" / bankIdStr / "chat-rooms" / chatRoomId =>
         EndpointHelpers.executeDelete(req) { cc =>
           for {
             roomBox <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend.getChatRoom(chatRoomId))
-            _ <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
+            room <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
+            // only a room of the bank in the path can be deleted here
+            _ <- Helper.booleanToFuture(ChatRoomNotFound, 404, cc = Some(cc)) { room.bankId == bankIdStr }
             delBox <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend.deleteChatRoom(chatRoomId))
             _ <- Future(unboxFullOrFail(delBox, Some(cc),
               s"$UnknownError Cannot delete chat room", 400))
@@ -3638,11 +3649,11 @@ object Http4s600 {
             roomBox <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend.getChatRoom(chatRoomId))
             _ <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
             partBox <- Future(code.chat.ChatPermissions.isParticipant(chatRoomId, user.userId))
-            _ <- Future(unboxFullOrFail(partBox, Some(cc), NotChatRoomParticipant, 403))
+            caller <- Future(unboxFullOrFail(partBox, Some(cc), NotChatRoomParticipant, 403))
             listBox <- Future(code.chat.ParticipantTrait.participantProvider.vend.getParticipants(chatRoomId))
             participants <- Future(unboxFullOrFail(listBox, Some(cc),
               s"$UnknownError Cannot get participants", 400))
-          } yield JSONFactory600.createParticipantsJson(participants)
+          } yield JSONFactory600.createParticipantsJson(participants, caller)
         }
     }
 
@@ -3653,11 +3664,11 @@ object Http4s600 {
             roomBox <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend.getChatRoom(chatRoomId))
             _ <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
             partBox <- Future(code.chat.ChatPermissions.isParticipant(chatRoomId, user.userId))
-            _ <- Future(unboxFullOrFail(partBox, Some(cc), NotChatRoomParticipant, 403))
+            caller <- Future(unboxFullOrFail(partBox, Some(cc), NotChatRoomParticipant, 403))
             listBox <- Future(code.chat.ParticipantTrait.participantProvider.vend.getParticipants(chatRoomId))
             participants <- Future(unboxFullOrFail(listBox, Some(cc),
               s"$UnknownError Cannot get participants", 400))
-          } yield JSONFactory600.createParticipantsJson(participants)
+          } yield JSONFactory600.createParticipantsJson(participants, caller)
         }
     }
 
@@ -3858,6 +3869,9 @@ object Http4s600 {
         }
     }
 
+    // the most chat messages one page may hold
+    private val MaxChatMessagesLimit = 500
+
     lazy val getBankChatMessages: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "banks" / _ / "chat-rooms" / chatRoomId / "messages" =>
         EndpointHelpers.withUserAndBank(req) { (user, _, cc) =>
@@ -3867,6 +3881,10 @@ object Http4s600 {
           val fromDate = qp.get("from_date").flatMap(APIUtil.parseObpStandardDate(_).toOption).getOrElse(APIUtil.theEpochTime)
           val toDate = qp.get("to_date").flatMap(APIUtil.parseObpStandardDate(_).toOption).getOrElse(APIUtil.DefaultToDate)
           for {
+            // page size from 1 to the maximum, and no negative offset
+            _ <- Helper.booleanToFuture(s"$FilterLimitError Maximum: $MaxChatMessagesLimit.", 400, Some(cc)) {
+              limit >= 1 && limit <= MaxChatMessagesLimit }
+            _ <- Helper.booleanToFuture(FilterOffersetError, 400, Some(cc)) { offset >= 0 }
             roomBox <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend.getChatRoom(chatRoomId))
             _ <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
             partBox <- Future(code.chat.ChatPermissions.isParticipant(chatRoomId, user.userId))
@@ -3886,6 +3904,9 @@ object Http4s600 {
           val fromDate = qp.get("from_date").flatMap(APIUtil.parseObpStandardDate(_).toOption).getOrElse(APIUtil.theEpochTime)
           val toDate = qp.get("to_date").flatMap(APIUtil.parseObpStandardDate(_).toOption).getOrElse(APIUtil.DefaultToDate)
           for {
+            _ <- Helper.booleanToFuture(s"$FilterLimitError Maximum: $MaxChatMessagesLimit.", 400, Some(cc)) {
+              limit >= 1 && limit <= MaxChatMessagesLimit }
+            _ <- Helper.booleanToFuture(FilterOffersetError, 400, Some(cc)) { offset >= 0 }
             roomBox <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend.getChatRoom(chatRoomId))
             _ <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
             partBox <- Future(code.chat.ChatPermissions.isParticipant(chatRoomId, user.userId))
@@ -5434,7 +5455,8 @@ object Http4s600 {
                 entity.bankId, backupName, record.dynamicDataId.getOrElse(""), callerUserId, false)
             }
           // Stop here unless the old backup is gone, so its name is never used twice.
-          code.dynamicEntity.DynamicEntityProvider.connectorMethodProvider.vend.delete(existingBackup)
+          // Its Role grants and Scopes go with it, so they never apply to the new copy.
+          NewStyle.function.deleteDynamicEntityNow(entity.bankId, existingBackup.dynamicEntityId.getOrElse(""))
             .filter(_ == true).openOrThrowException(s"$UnknownError Could not replace the backup $backupName.")
         }
       val originalMetadata = com.openbankproject.commons.util.JsonAliases.parse(entity.metadataJson).asInstanceOf[org.json4s.JObject]
@@ -12055,6 +12077,8 @@ object Http4s600 {
           ))),
           List(
             $AuthenticatedUserIsRequired,
+            FilterLimitError,
+            FilterOffersetError,
             ChatRoomNotFound,
             NotChatRoomParticipant,
             UnknownError
@@ -12097,7 +12121,7 @@ object Http4s600 {
             updated_at = new java.util.Date(),
             reactions = List(ReactionSummaryJsonV600(emoji = "thumbsup", count = 2, user_ids = List("user-1", "user-2")))
           ))),
-          List($AuthenticatedUserIsRequired,
+          List($AuthenticatedUserIsRequired, FilterLimitError, FilterOffersetError,
           ChatRoomNotFound, NotChatRoomParticipant, UnknownError),
           apiTagChat :: Nil,
           None,

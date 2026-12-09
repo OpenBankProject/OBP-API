@@ -32,6 +32,7 @@ import code.api.util.ErrorMessages.ChatRoomParticipantNotFound
 import code.chat.{ChatPermissions, ChatRoomTrait, ParticipantTrait}
 import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
+import org.json4s.jvalue2extractable
 import org.json4s.native.Serialization.write
 import org.scalatest.Tag
 import org.json4s.jvalue2extractable
@@ -45,6 +46,8 @@ class ChatParticipantTest extends V600ServerSetup {
   object ApiEndpointJoinBank extends Tag("joinBankChatRoom")
   object ApiEndpointAddSystem extends Tag("addSystemChatRoomParticipant")
   object ApiEndpointUpdateBank extends Tag("updateBankParticipantPermissions")
+  object ApiEndpointGetBankParticipants extends Tag("getBankChatRoomParticipants")
+  object ApiEndpointGetSystemParticipants extends Tag("getSystemChatRoomParticipants")
 
   // an open room at bankId in which user2 may manage permissions
   private def createOpenRoom(bankId: String) = {
@@ -87,6 +90,48 @@ class ChatParticipantTest extends V600ServerSetup {
       val response = makePostRequest(request, write(PostParticipantJsonV600(Some(resourceUser1.userId), None, None, None)))
       response.code should equal(201)
       ParticipantTrait.participantProvider.vend.getParticipant(room.chatRoomId, resourceUser1.userId).isDefined should equal(true)
+    }
+  }
+
+  private val webhookUrl = "https://hooks.example.com/secret-token"
+
+  // an open room whose manager, user2, has a webhook URL
+  private def createOpenRoomWithWebhook(bankId: String) = {
+    val room = ChatRoomTrait.chatRoomProvider.vend.createChatRoom(
+      bankId, s"hook-${java.util.UUID.randomUUID()}", "open room", resourceUser2.userId).openOrThrowException("room")
+    ChatRoomTrait.chatRoomProvider.vend.setIsOpenRoom(room.chatRoomId, true).openOrThrowException("open")
+    ParticipantTrait.participantProvider.vend.addParticipant(
+      room.chatRoomId, resourceUser2.userId, "", List(ChatPermissions.CAN_MANAGE_PERMISSIONS), webhookUrl).openOrThrowException("participant")
+    room
+  }
+
+  private def webhookOfUser2(participants: ParticipantsJsonV600) =
+    participants.participants.find(_.user_id == resourceUser2.userId).map(_.webhook_url)
+
+  feature(s"Get Chat Room Participants hides other participants' webhook URLs - $VersionOfApi") {
+
+    scenario("Another user of an open room does not see the manager's webhook URL (bank)", ApiEndpointGetBankParticipants, VersionOfApi) {
+      val room = createOpenRoomWithWebhook(testBankId1.value)
+      val request = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / room.chatRoomId / "participants").GET <@ (user3)
+      val response = makeGetRequest(request)
+      response.code should equal(200)
+      webhookOfUser2(response.body.extract[ParticipantsJsonV600]) should equal(Some(""))
+    }
+
+    scenario("The manager sees their own webhook URL (bank)", ApiEndpointGetBankParticipants, VersionOfApi) {
+      val room = createOpenRoomWithWebhook(testBankId1.value)
+      val request = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / room.chatRoomId / "participants").GET <@ (user2)
+      val response = makeGetRequest(request)
+      response.code should equal(200)
+      webhookOfUser2(response.body.extract[ParticipantsJsonV600]) should equal(Some(webhookUrl))
+    }
+
+    scenario("Another user of an open room does not see the manager's webhook URL (system)", ApiEndpointGetSystemParticipants, VersionOfApi) {
+      val room = createOpenRoomWithWebhook("")
+      val request = (v6_0_0_Request / "chat-rooms" / room.chatRoomId / "participants").GET <@ (user3)
+      val response = makeGetRequest(request)
+      response.code should equal(200)
+      webhookOfUser2(response.body.extract[ParticipantsJsonV600]) should equal(Some(""))
     }
   }
 }
