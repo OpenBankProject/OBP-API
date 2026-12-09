@@ -6,11 +6,12 @@ import java.util.regex.{Matcher, Pattern}
  * Spells a frozen field type without its aliases, so that a structure frozen from a Scala 2 class
  * and the same structure read from a Scala 3 class compare equal.
  *
- * A Scala 3 class has no Scala 2 signature, so scala-reflect reads its fields through Java
+ * The snapshots were written over time, partly from Scala 2 classes and partly through Java
  * reflection, where every type alias has already been replaced by the type it stands for:
- * BigDecimal is scala.math.BigDecimal, Map is scala.collection.immutable.Map, and the value
- * alias of an enumeration (CardAttributeType.Value, StrongCustomerAuthentication.SCA) is the
- * enumeration's own type. The type itself has not changed, only its spelling.
+ * BigDecimal as scala.math.BigDecimal, Map as scala.collection.immutable.Map, and the value alias
+ * of an enumeration (CardAttributeType.Value, StrongCustomerAuthentication.SCA) as the
+ * enumeration's own type. The current side, read from TASTy by FrozenSourceTypes, keeps the
+ * aliases. The type itself is the same in either spelling; only its spelling differs.
  */
 object FrozenTypeNames {
   private val scalaAliases = List(

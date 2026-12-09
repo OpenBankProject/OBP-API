@@ -18,8 +18,10 @@ lost, and where the code now gets it:
 - **A constructor parameter that never became a field.** `RequiredFieldValidation` reads the
   constructor's parameters from the constructor itself.
 - **A value type as an `Option` argument.** `Option[Int]` comes back as `Option[Object]`.
-  `TypeShape` reads the real argument from TASTy, and `JsonSchemaGenerator`,
-  `ObpCommonsProductDeserializer` and `SwaggerJSONFactory` take their field types from it.
+  `TypeShape` reads the real argument from TASTy, and `JsonSchemaGenerator` and
+  `SwaggerJSONFactory` take their field types from it. `ObpCommonsProductDeserializer` takes
+  only the parameter names of the primary constructor from it; it takes its parameter types from
+  json4s directly.
 - **Whether a class is a case class.** Java reflection has no notion of a case class.
   `ReflectUtils.isCaseClass` accepts a `Product` whose companion is a `Mirror.Product`, or
   which is itself a `Mirror.Singleton` (a case object).
