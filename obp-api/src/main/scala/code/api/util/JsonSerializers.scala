@@ -337,8 +337,14 @@ object FiledRenameSerializer extends Serializer[JsonFieldReName] {
       )
   }
   // The primary constructor's parameters marked @optional, with their types. The annotation is
-  // read through Java reflection (see ReflectUtils.getMemberAnnotations for why).
-  private def getOptionalFields(clazz: Class[_]): Map[String, ru.Type] = {
+  // read through Java reflection (see ReflectUtils.getMemberAnnotations for why), which walks every
+  // member of the class, so the answer is kept per class: it runs for every value written or read.
+  private val optionalFieldsMemo = new java.util.concurrent.ConcurrentHashMap[Class[_], Map[String, ru.Type]]()
+
+  private def getOptionalFields(clazz: Class[_]): Map[String, ru.Type] =
+    optionalFieldsMemo.computeIfAbsent(clazz, readOptionalFields(_))
+
+  private def readOptionalFields(clazz: Class[_]): Map[String, ru.Type] = {
     val optionalNames = ReflectUtils.getMemberAnnotations(clazz, classOf[com.openbankproject.commons.util.optional], inherited = false).map(_._1).toSet
     ReflectUtils.getPrimaryConstructor(ReflectUtils.classToSymbol(clazz).toType)
       .paramLists.headOption.getOrElse(Nil)
