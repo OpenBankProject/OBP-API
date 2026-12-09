@@ -184,4 +184,11 @@ class ReflectUtilsTest extends AnyFlatSpec with Matchers {
   "getMemberAnnotations" should "find an annotation on a lazy val by the val's name" taggedAs(ReflectUtilsTag) in {
     ReflectUtils.getMemberAnnotations(classOf[ReflectUtilsTestLazyAnnotated], classOf[optional]).map(_._1) should contain ("note")
   }
+
+  "getConstructorArgTypes" should "give the declared type argument, not the erased one" taggedAs(ReflectUtilsTag) in {
+    import com.openbankproject.commons.model.ProductCode
+    import com.openbankproject.commons.model.enums.ProductAttributeType
+    val attribute = ProductAttributeCommons(BankId("b"), ProductCode("p"), "id", "n", ProductAttributeType.STRING, "v", Some(true))
+    ReflectUtils.getConstructorArgTypes(attribute)("isActive").typeArgs.map(_.typeSymbol.fullName) shouldBe List("scala.Boolean")
+  }
 }

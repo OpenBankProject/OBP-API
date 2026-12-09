@@ -651,10 +651,12 @@ object ReflectUtils {
     * @param obj
     * @return constructor param name to type
     */
-  def getConstructorArgTypes(obj: Any): Map[String, ru.Type] =
-     getPrimaryConstructorParams(getType(obj))
-       .map(it => (it.name.toString.trim, it.info))
-       .toMap
+  def getConstructorArgTypes(obj: Any): Map[String, ru.Type] = {
+    val tp = getType(obj)
+    getPrimaryConstructorParams(tp)
+      .map(it => (it.name.toString.trim, constructorParamType(tp, it)))
+      .toMap
+  }
 
 
   def invokeConstructor(tp: ru.Type)(fn: (Seq[ru.Type]) => Seq[Any]): Any = {
