@@ -75,7 +75,7 @@ object ConnectorUtils {
     def processIgnoreFields(fields: List[String]): List[String] = fields.collect {
       case x if x.startsWith("data.") => StringUtils.substringAfter(x, "data.")
     }
-    val zson = OptionalFieldSerializer.toIgnoreFieldJson(obj, ReflectUtils.classToType(inBoundClass), processIgnoreFields)
+    val zson = OptionalFieldSerializer.toIgnoreFieldJson(obj, inBoundClass, processIgnoreFields)
 
     val jObj: JValue = "data" -> zson
 
