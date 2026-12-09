@@ -44,7 +44,7 @@ class ConnectorTest extends V510ServerSetup {
   object ConnectorTestTag extends Tag(NameOf.nameOfType[ConnectorTest])
 
   // Connector/CallContext/OBPQueryParam are obp-api's own types, so unlike stdlib types, their
-  // Type can't be precomputed by the 2.13-compiled obp-commons module - built at runtime
+  // Type can't be precomputed in obp-commons, which cannot see obp-api - built at runtime
   // instead via ReflectUtils.forType (+ appliedType for the parameterized ones), same
   // technique as ConnectorUtils.scala/ConnectorEndpoints.scala.
   private val connectorType = ReflectUtils.forType("code.bankconnectors.Connector")
@@ -60,7 +60,7 @@ class ConnectorTest extends V510ServerSetup {
       universe.appliedType(ReflectUtils.forType("scala.collection.immutable.List").typeConstructor, ReflectUtils.forType("code.api.util.OBPQueryParam"))
 
     // Connector (Scala 3-compiled, resolved via ReflectUtils.forType) and an OutBound DTO
-    // (obp-commons, Scala 2.13-compiled, resolved via a separate ReflectUtils.forTypeOption call)
+    // (obp-commons, resolved via a separate ReflectUtils.forTypeOption call)
     // sometimes fail =:= for a param whose name and shape genuinely match: two Type instances
     // resolved through different forType calls aren't guaranteed comparable by identity/=:= the
     // way two Types from the same resolution path are. Falling back to the rendered type string

@@ -6,6 +6,17 @@ Take some of it with a pinch of salt but probably the direction is a gradual one
 
 S.R. Dec 5, 2026
 
+## Update: the `build/scala-3-migration` branch (December 2026)
+
+On the `build/scala-3-migration` branch (PR #2899), obp-api and obp-commons are both compiled by Scala 3.3. This is how each obstacle listed below was dealt with there:
+
+- **Lift Mapper.** No table uses Mapper any more. Every table is read and written through Doobie, and Liquibase creates the schema. `lift-persistence` stays on the classpath, as its 2.13 build, for `Box` and a few utilities.
+- **ToolBox.** Scala code held in a string is compiled by the Scala 3 compiler (`DotcScalaCompiler`). This covers Dynamic Endpoints, the dynamic methods of the Internal Connector and ABAC rules written in Scala.
+- **Runtime reflection.** `scala-reflect` 2.13 is still used, as a library. It cannot read the type information Scala 3 writes into class files (TASTy), so it reads every class through Java reflection. That loses four things: annotations written in Scala, the order of a sealed type's values, constructor parameters that are not fields, and value types used as type arguments (`Option[Int]` reads as `Option[Object]`). `ReflectUtils` recovers each of them, as `docs/scala3-reflection-triage.md` describes. Replacing runtime reflection with compile-time derivation (step 4 below) is still the better long-term answer.
+- **JSON stays the same.** Snapshot tests compare endpoint responses with stored JSON (`obp-api/src/test/resources/api-contract`, step 5 below). The Resource Docs and Message Docs of every version were also compared byte for byte with their output before obp-commons moved to Scala 3.
+
+The rest of this document is the plan as it was written before that work.
+
 ## Status (December 2026)
 
 There is no decision to move OBP-API to Scala 3, and no date. The approach is to take small steps that are worth doing anyway, on Scala 2.13, so that a move becomes cheaper whenever it happens. Each step must stand on its own: if we never move to Scala 3, the step should still have been worth it.

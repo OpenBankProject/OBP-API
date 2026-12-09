@@ -1500,12 +1500,10 @@ trait RabbitMQConnector_vOct2024 extends Connector with CommonConnectorMessageDo
       InBoundOpenCorridorReply(
         inboundAdapterCallContext = OpenCorridorInboundCallContext(correlationId = "1flssoftxq0cr1nssr68u0mioj"),
         status = OpenCorridorReplyStatus(errorCode = "", backendMessages = Nil),
-        // Built by hand, not Extraction.decompose(InBoundOpenCorridorCreditNotificationData(...)):
-        // that DTO is Scala-2.13-compiled (obp-commons) with an Option field, and json4s's
-        // Scala-3 quotes-based ScalaSigReader.readField (used to recover a generic field's
-        // erased type argument) can only introspect Scala-3-compiled (TASTy) classes - on a
-        // 2.13-compiled one it throws NoSuchElementException: None.get. See
-        // InBoundOpenCorridorSettlementData's example below for the same fix and the full trace.
+        // Built by hand rather than with Extraction.decompose(InBoundOpenCorridorCreditNotificationData(...)).
+        // It was written while obp-commons was compiled by Scala 2.13, when json4s could not read
+        // this DTO's Option field. It is kept by hand so the published example keeps its exact
+        // field order.
         data = ("transaction_request_id" -> "tr-abc-123") ~
           ("verified" -> true) ~
           ("cbs_reference" -> "CBS-1")
@@ -1541,10 +1539,8 @@ trait RabbitMQConnector_vOct2024 extends Connector with CommonConnectorMessageDo
       InBoundOpenCorridorReply(
         inboundAdapterCallContext = OpenCorridorInboundCallContext(correlationId = "1flssoftxq0cr1nssr68u0mioj"),
         status = OpenCorridorReplyStatus(errorCode = "", backendMessages = Nil),
-        // Built by hand, not Extraction.decompose(InBoundOpenCorridorSettlementData(...)) - see
-        // openCorridorCreditNotificationDoc's example above for why (json4s's Scala-3
-        // ScalaSigReader.readField throws NoSuchElementException: None.get introspecting a
-        // Scala-2.13-compiled DTO's Option fields).
+        // Built by hand rather than with Extraction.decompose(InBoundOpenCorridorSettlementData(...)),
+        // for the reason given at openCorridorCreditNotificationDoc's example above.
         data = ("settlement_id" -> "settle-1") ~
           ("status" -> "SUBMITTED") ~
           ("tx_id" -> "787e857c1d49735603d283965b010c0c721aa4cdea627ec1ce8be266a5112845") ~

@@ -11,12 +11,12 @@ import org.scalatest.matchers.should.Matchers
  * MessageDocsSwaggerDefinitions, JSONFactoryCustom300, SandboxData - and it selects members with
  * `symbol.isVal || symbol.isVar`. Those answer from Scala's own declaration metadata, which for
  * Scala 3 lives in TASTy, and scala.reflect.runtime.universe (the Scala 2.13 reflection library
- * obp-commons is pinned to) has no TASTy reader: both come back false for every member of a
+ * ReflectUtils uses) has no TASTy reader: both come back false for every member of a
  * Scala-3-compiled class. So `getValues` returns nothing here, and each of those `allFields` is an
  * empty list - silently, because nothing asserted on their size.
  *
- * This test lives in obp-api rather than beside ReflectUtils in obp-commons for the reason it
- * exists: obp-commons compiles on 2.13, where `isVal` works and the bug cannot be reproduced.
+ * The test was written in obp-api while obp-commons was still compiled by Scala 2.13, where `isVal`
+ * works and the bug could not be reproduced. Both modules are compiled by Scala 3 now.
  */
 /**
  * Top-level, like every real caller (SwaggerDefinitionsJSON, MessageDocsSwaggerDefinitions, ...).

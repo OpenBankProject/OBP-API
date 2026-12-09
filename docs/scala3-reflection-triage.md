@@ -1,26 +1,45 @@
 # Scala 3 flip: runtime-reflection triage
 
-`scala-reflect` reads **ScalaSig**, which only Scala 2 classes carry. Scala 3 classes carry
-TASTy instead, and `scala-reflect` cannot see it: `typeOf[X]`/`typeTag[X]` on a Scala
-3-compiled class yields a symbol with no members, so field enumeration silently returns
-nothing rather than failing loudly.
+Both modules now compile under Scala 3: obp-api moved first, and obp-commons followed.
+`scala-reflect` still runs, as an ordinary 2.13 library. It reads a Scala 2 class from its
+ScalaSig, and a Scala 3 class, which has TASTy instead, through Java reflection. Java
+reflection gives it the fields, the methods and the generic types Java keeps, but not what
+only the ScalaSig held:
 
-The migration keeps **obp-commons on Scala 2.13 permanently** and moves **obp-api to Scala 3**.
-That split is what makes this list finite, and `ReflectUtils` gives the exact test:
+- **Scala annotations** (`StaticAnnotation`). `OBPRequired` and `optional` are Java
+  annotations kept at run time for this reason, and `ReflectUtils.getMemberAnnotations` reads
+  them.
+- **The order of a sealed trait's values.** Scala 3 makes the companion object of a sealed
+  trait a `Mirror.Sum`, and `OBPEnumeration` sorts its values by `ordinal`.
+- **A constructor parameter that never became a field.** `RequiredFieldValidation` reads the
+  constructor's parameters from the constructor itself.
+- **A value type as an `Option` argument.** `Option[Int]` comes back as `Option[Object]`.
+  `ReflectUtils.constructorParamType` reads the real argument from TASTy through json4s
+  (`ScalaSigReader.readField`), and `JsonSchemaGenerator` uses it. `ObpCommonsProductDeserializer`
+  takes its parameter types from json4s directly. `SwaggerJSONFactory` takes them from the
+  example values.
+- **Whether a class is a case class.** `isCaseClass` is false for every class read through Java
+  reflection. `ReflectUtils.isCaseClass` also accepts a `Product` whose companion is a
+  `Mirror.Product`, or which is itself a `Mirror.Singleton` (a case object).
+- **Objects.** An object is only the class `X$` to Java reflection, so its name ends in `$`
+  (`ReflectUtils.typeName` drops it) and it has no constructor
+  (`ReflectUtils.getPrimaryConstructorParams` gives no parameters for it). The first lookup of a
+  class nested in an object fails with "no symbol could be loaded" until the enclosing class has
+  been loaded, which `ReflectUtils` now does first.
+- **Names Scala encodes.** A val named `data.bankId` is the field `data$u002EbankId` in the class
+  file; `ReflectUtils.getFieldValues` matches both spellings.
 
-```scala
-// obp-commons ReflectUtils.scala:26
-private val OBP_TYPE_REGEX = """^(com\.openbankproject\.commons\.|code\.).+""".r
-```
+The failure is silent: a missing annotation or member gives an empty result, not an error.
+What caught each of these was a test, or the resource docs and message docs compared byte
+for byte with a dump taken before the change.
 
-Reflection over `com.openbankproject.commons.*` keeps working after the flip (those classes
-stay Scala 2.13). Reflection that reaches **`code.*`** — obp-api's own classes — stops working.
-So the triage question per file is only: *does its reflection reach `code.*` types?*
+The tables below were written for the first step, when obp-commons was still on 2.13 and only
+reflection over obp-api's own `code.*` classes changed.
 
 | class | meaning | action |
 |---|---|---|
 | **A** | reflects over stdlib/`java.*`/commons types only, or over runtime `Class` objects | nothing to do |
-| **B** | lives in obp-commons, or moves to the 2.13 `obp-dynamic-compiler` module | untouched by the flip |
+| **B** | lives in obp-commons, or moves to the 2.13 `obp-dynamic-compiler` module | untouched by the first step |
 | **C** | reflection reaches `code.*` types | must be rewritten at the flip |
 
 ## Class C — rewrite at the flip
@@ -37,7 +56,7 @@ So the triage question per file is only: *does its reflection reach `code.*` typ
 
 | file / area | why |
 |---|---|
-| `com.openbankproject.commons.util.ReflectUtils` (799 lines), `OBPEnumeration`, the three `knownDirectSubclasses` sites | all in obp-commons, which stays 2.13 — this is the architectural decision that removed the "redesign the reflection core" mountain from this migration |
+| `com.openbankproject.commons.util.ReflectUtils` (799 lines), `OBPEnumeration`, the three `knownDirectSubclasses` sites | all in obp-commons, which stayed on 2.13 for the first step. When it moved to Scala 3 these kept `scala-reflect`; the losses listed at the top were fixed then |
 | `api/util/DynamicUtil.scala` | moves wholesale into the 2.13 `obp-dynamic-compiler` module in S2 (it needs a 2.13 ToolBox anyway) |
 
 ## Class A — no action
@@ -52,7 +71,7 @@ no ScalaSig), and the incidental `typeOf` comparisons in `api/util/APIUtil.scala
 
 ## The obp-commons coordinate
 
-`obp-commons` keeps its unsuffixed artifactId rather than becoming `obp-commons_2.13`.
+`obp-commons` keeps its unsuffixed artifactId rather than becoming `obp-commons_3`.
 
 Measured before deciding: the artifact is an internal reactor module resolved through
 `${project.version}`, and the only poms that name it anywhere on this machine are the two
