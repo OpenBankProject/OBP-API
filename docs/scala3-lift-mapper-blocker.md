@@ -1,5 +1,7 @@
 # The Lift Mapper blocker for the Scala 3 flip
 
+> **Update (December 2026): resolved.** Every table now runs through Doobie, Liquibase creates the schema, and obp-api compiles with Scala 3.3.8 on the `build/scala-3-migration` branch (PR #2899). What is left of Lift is `lift-persistence_3`, for `Box` and a few utilities. This document is kept for the analysis and for the routes that were weighed. `docs/SCALA_3.md` has the current state.
+
 > **Decided (2026-08-16): Doobie first. The Scala 3 flip waits for it.**
 >
 > Of the routes weighed below, the one taken is to remove Lift Mapper rather than to work around
