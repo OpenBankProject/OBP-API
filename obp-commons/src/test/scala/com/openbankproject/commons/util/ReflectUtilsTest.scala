@@ -30,7 +30,7 @@ package com.openbankproject.commons.util
 import org.scalatest.Tag
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
-import com.openbankproject.commons.model.{BankCommons, BankId}
+import com.openbankproject.commons.model.{BankCommons, BankId, BankRoutingJson}
 
 // B overrides A's annotated member; in `extends A with B`, B comes first in the linearization.
 trait ReflectUtilsTestAnnotatedA {
@@ -63,6 +63,20 @@ object ReflectUtilsTestLetter {
 
 // A Product that is not a case class, with an ordinary companion object: isCaseClass has to get
 // past its Product check and reject it on the Mirror checks.
+// Has the members of BankCommons but is no BankCommons, so toOther has to build one.
+class ReflectUtilsTestBankLike {
+  val bankId = BankId("bank-id")
+  val shortName = "short"
+  val fullName = "full"
+  val logoUrl = "logo"
+  val websiteUrl = "website"
+  val bankRoutingScheme = "scheme"
+  val bankRoutingAddress = "address"
+  val swiftBic = "SWIFTBIC"
+  val nationalIdentifier = "NATID"
+  val bankRoutings: List[BankRoutingJson] = List(BankRoutingJson("BIC", "SWIFTBIC"))
+}
+
 class ReflectUtilsTestPlainProduct(val value: String) extends Product {
   def productArity: Int = 1
   def productElement(n: Int): Any = value
@@ -106,20 +120,9 @@ class ReflectUtilsTest extends AnyFlatSpec with Matchers {
    * Regression for building it with the auxiliary one.
    */
   "toOther" should "build a BankCommons using the 10-field primary constructor, not the 7-field auxiliary one" taggedAs(ReflectUtilsTag) in {
-    val bank = BankCommons(
-      bankId = BankId("bank-id"),
-      shortName = "short",
-      fullName = "full",
-      logoUrl = "logo",
-      websiteUrl = "website",
-      bankRoutingScheme = "scheme",
-      bankRoutingAddress = "address",
-      swiftBic = "SWIFTBIC",
-      nationalIdentifier = "NATID"
-    )
-    val converted = ReflectUtils.toOther[BankCommons](bank, classOf[BankCommons].getName)
-    converted.swiftBic shouldBe "SWIFTBIC"
-    converted.nationalIdentifier shouldBe "NATID"
+    val converted = ReflectUtils.toOther[BankCommons](new ReflectUtilsTestBankLike, classOf[BankCommons].getName)
+    converted shouldBe BankCommons(BankId("bank-id"), "short", "full", "logo", "website", "scheme", "address",
+      "SWIFTBIC", "NATID", List(BankRoutingJson("BIC", "SWIFTBIC")))
   }
 
   "isCaseClass" should "recognise a Scala 3 case class and case object, and nothing else" taggedAs(ReflectUtilsTag) in {
