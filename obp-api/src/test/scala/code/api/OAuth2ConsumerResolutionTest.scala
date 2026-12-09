@@ -34,7 +34,9 @@ import code.setup.ServerSetup
 import com.nimbusds.jose.crypto.MACSigner
 import com.nimbusds.jose.{JWSAlgorithm, JWSHeader}
 import com.nimbusds.jwt.{JWTClaimsSet, SignedJWT}
-import net.liftweb.common.{Empty, Failure}
+import code.api.util.CallContext
+import net.liftweb.common.{Empty, Failure, Full}
+import org.scalatest.Tag
 import net.liftweb.mapper.By
 
 import java.net.URI
@@ -52,6 +54,8 @@ import java.net.URI
  *    in with that client), falling back to the description; their consumerId derives from azp
  */
 class OAuth2ConsumerResolutionTest extends ServerSetup {
+
+  object OAuth2ConsumerResolution extends Tag("OAuth2ConsumerResolution")
 
   private val googleIssuer = "https://accounts.google.com"
 
@@ -129,6 +133,21 @@ class OAuth2ConsumerResolutionTest extends ServerSetup {
       Then("resolution fails and no consumer is created")
       result shouldBe a[Failure]
       Consumer.count() should equal(before)
+    }
+
+    scenario("a token with neither azp nor client_id does not log in", OAuth2ConsumerResolution) {
+      // The access-token and the ID-token path both end in userWithConsumer.
+      val consumer = oidcProvider.getOrCreateConsumer(clientCredentialsToken(None, googleIssuer), Empty, Some("OpenID Connect"))
+      val (user, _) = oidcProvider.userWithConsumer(Empty, consumer, CallContext())
+      user shouldBe a[Failure]
+    }
+
+    scenario("a token that names its client logs in with that client's consumer", OAuth2ConsumerResolution) {
+      val clientId = freshClientId()
+      val consumer = oidcProvider.getOrCreateConsumer(idToken(clientId, googleIssuer, sub = "user-one"), Empty, Some("OpenID Connect"))
+      val (user, cc) = oidcProvider.userWithConsumer(Empty, consumer, CallContext())
+      user should not be a[Failure]
+      cc.get.consumer.map(_.azp.get) should equal(Full(clientId))
     }
   }
 
