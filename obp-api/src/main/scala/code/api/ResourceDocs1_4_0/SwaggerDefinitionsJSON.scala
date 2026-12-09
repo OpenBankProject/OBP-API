@@ -56,7 +56,7 @@ import com.openbankproject.commons.model.PinResetReason.{FORGOT, GOOD_SECURITY_P
 import com.openbankproject.commons.model._
 import com.openbankproject.commons.model.enums.TransactionRequestTypes._
 import com.openbankproject.commons.model.enums.{AttributeCategory, CardAttributeType, ChallengeType, TransactionRequestStatus}
-import com.openbankproject.commons.util.{ApiVersion, FieldNameApiVersions}
+import com.openbankproject.commons.util.{ApiVersion, FieldNameApiVersions, JavaReflectUtils}
 import com.openbankproject.commons.util.json
 
 import java.net.URLEncoder
@@ -6574,9 +6574,10 @@ object SwaggerDefinitionsJSON {
   
   lazy val notSupportedYet = NotSupportedYet()
 
-  // This list used to be built from the vals of this object, and every definition here is a lazy val, which
-  // that lookup left out. So the list has always been empty, and the Swagger definitions come from the example
-  // bodies of the resource docs instead.
-  lazy val allFields: Seq[AnyRef] = Nil
+  // Every example of this object, its vals and lazy vals. allFields names itself so that it is not
+  // evaluated while it is being evaluated.
+  lazy val allFields: Seq[AnyRef] =
+    JavaReflectUtils.fieldValues(this, except = Set("allFields")).values.toList
+      .collect { case it: AnyRef if JavaReflectUtils.isObpObject(it) => it }
 
 }

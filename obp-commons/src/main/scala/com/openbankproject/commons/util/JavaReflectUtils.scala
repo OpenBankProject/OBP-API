@@ -182,14 +182,15 @@ object JavaReflectUtils {
   /**
    * The vals and vars declared in the class of `obj`, as declaredValValues gives them, and the
    * lazy vals of the class, its superclasses and its traits, evaluated. The vals and vars of a
-   * superclass or a trait are private to it, so they are left out.
+   * superclass or a trait are private to it, so they are left out. The members named in `except`
+   * are neither read nor evaluated: a lazy val that calls this on its own object must name itself.
    */
-  def fieldValues(obj: AnyRef): Map[String, Any] = {
-    val lazyVals = classChain(obj.getClass).flatMap(lazyAccessors).map { case (name, accessor) =>
+  def fieldValues(obj: AnyRef, except: Set[String] = Set.empty): Map[String, Any] = {
+    val lazyVals = classChain(obj.getClass).flatMap(lazyAccessors).filterNot(it => except.contains(it._1)).map { case (name, accessor) =>
       accessor.setAccessible(true)
       name -> accessor.invoke(obj)
     }
-    declaredValValues(obj) ++ lazyVals
+    declaredValValues(obj).filterNot(it => except.contains(it._1)) ++ lazyVals
   }
 
   /**
