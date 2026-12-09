@@ -294,7 +294,7 @@ object JavaReflectUtils {
    * }}}
    */
   def toOther[T](t: Any, clazz: Class[T]): T = {
-    if (clazz.isInstance(t)) {
+    if (t == null || clazz.isInstance(t)) {
       return t.asInstanceOf[T]
     }
     if (clazz.isInterface || Modifier.isAbstract(clazz.getModifiers)) {

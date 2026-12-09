@@ -125,6 +125,10 @@ class ReflectUtilsTest extends AnyFlatSpec with Matchers {
       "SWIFTBIC", "NATID", List(BankRoutingJson("BIC", "SWIFTBIC")))
   }
 
+  it should "give null for null, as before" taggedAs(ReflectUtilsTag) in {
+    ReflectUtils.toOther[BankCommons](null, classOf[BankCommons].getName) shouldBe null
+  }
+
   "isCaseClass" should "recognise a Scala 3 case class and case object, and nothing else" taggedAs(ReflectUtilsTag) in {
     ReflectUtils.isCaseClass(classOf[BankCommons]) shouldBe true // has its own companion
     ReflectUtils.isCaseClass(classOf[BankId]) shouldBe true
