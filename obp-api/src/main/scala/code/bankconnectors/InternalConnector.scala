@@ -283,11 +283,15 @@ object InternalConnector {
      case _ => value
   }
 
-  private def callableMethods: Map[String, MethodSymbol] = {
-    val dynamicMethods: Map[String, MethodSymbol] = ConnectorMethodProvider.provider.vend.getAll().map {
+  private def callableMethods: Map[String, java.lang.reflect.Method] = {
+    val dynamicMethods: Map[String, java.lang.reflect.Method] = ConnectorMethodProvider.provider.vend.getAll().map {
       case v: JsonConnectorMethod =>
         val methodName = v.methodName
-        methodName -> Box(methodNameToSymbols.get(methodName)).openOrThrowException(s"method name $methodName does not exist in the Connector")
+        val method = classOf[Connector].getDeclaredMethods.find { it =>
+          scala.reflect.NameTransformer.decode(it.getName) == methodName && !java.lang.reflect.Modifier.isStatic(it.getModifiers)
+        }
+        methodName -> Box(method.filter(_ => methodNameToSymbols.contains(methodName)))
+          .openOrThrowException(s"method name $methodName does not exist in the Connector")
     }.toMap
 
     dynamicMethods
