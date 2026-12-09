@@ -125,8 +125,7 @@ class UKOpenBankingV200Tests extends UKOpenBankingV200ServerSetup with DefaultUs
     }
 
     // An account seen only through a view without the balance permission is left out
-    scenario("Only accounts whose view may see the balance are listed", UKOpenBankingV200)
-    {
+    scenario("Only accounts whose view may see the balance are listed", UKOpenBankingV200) {
       Given("user3 can see the balance of one account and only the label of another")
       val viewName = s"_balance${Random.alphanumeric.take(8).mkString.toLowerCase}"
       grantCustomViewToUser3(testAccountId0, viewName, List(CAN_SEE_TRANSACTION_THIS_BANK_ACCOUNT, CAN_SEE_BANK_ACCOUNT_BALANCE))
