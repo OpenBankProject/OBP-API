@@ -160,8 +160,8 @@ object Http4s700Groups {
     "Sync Group Members",
     s"""Bring the Entitlements of every member of a Group in line with the Group's current Roles.
        |
-       |A Group grants its Roles when a user is added to it, so changing a Group's Roles does not change
-       |what its existing members hold. This endpoint does that, for each member:
+       |A Group grants its Roles when a user is added to it, so adding a Role to a Group does not give it
+       |to its existing members. This endpoint does that, for each member:
        |
        |- a Role of the Group that the member does not hold yet is granted, and recorded against this Group.
        |  The member gets an email for it. A Group in SYS grants its system Roles at the empty bank id, where

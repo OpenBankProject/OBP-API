@@ -6068,6 +6068,16 @@ object Http4s600 {
               groupId, putJson.group_name, putJson.group_description,
               putJson.list_of_roles, putJson.is_enabled
             )).map(x => unboxFullOrFail(x, Some(cc), s"$UnknownError Cannot update group", 400))
+            groupEntitlements <- Entitlement.entitlement.vend.getEntitlementsByGroupId(groupId)
+              .map(x => unboxFullOrFail(x, Some(cc), s"$UnknownError Cannot get entitlements", 400))
+            // Members lose the Roles the Group no longer grants, or all if it is disabled
+            withdrawn = groupEntitlements.filter(e => !updated.isEnabled || !updated.listOfRoles.contains(e.roleName))
+            _ <- Future.sequence(withdrawn.map(e => Future {
+              code.group.GroupMemberships.otherGroupGranting(e.userId, e.bankId, e.roleName, groupId) match {
+                case Some(other) => Entitlement.entitlement.vend.setEntitlementGroupId(e.entitlementId, other.groupId)
+                case None => Entitlement.entitlement.vend.deleteEntitlement(Full(e))
+              }
+            }))
           } yield groupToJsonV600(updated)
         }
     }
@@ -14456,6 +14466,8 @@ object Http4s600 {
         "/management/groups/GROUP_ID",
         "Update Group",
         s"""Update a group. All fields are optional.
+        |
+        |Members lose the Entitlements this Group granted for Roles it no longer has, or all of them when the Group is disabled. A Role another of the member's Groups still grants is kept and recorded against that Group.
         |
         |Requires CanUpdateGroupAtOneBank at the Group's bank. For a system level Group, that is SYS, the system space.
         |

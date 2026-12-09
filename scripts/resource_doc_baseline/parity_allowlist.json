@@ -3611,9 +3611,9 @@
       "version": "v6_0_0",
       "endpoint": "updateGroup",
       "field": "description",
-      "reason": "The Group AllBanks Roles were retired (2026-11-29): the description says to hold the OneBank Role at the Group's bank, which is SYS for a system level Group.",
+      "reason": "The Group AllBanks Roles were retired (2026-11-29): the description says to hold the OneBank Role at the Group's bank, which is SYS for a system level Group. It also says members lose the Entitlements the Group granted for Roles it no longer has, or all of them when it is disabled.",
       "lift_digest": "cd07697fa2fe73ddaef85bf55cc9774f62175fb7a5f833e47f0599a6b9ae2090",
-      "http4s_digest": "0b80d595e694f3f0a664f117d44cf55327a668240b75bf27b96b9d67247da650"
+      "http4s_digest": "98b2dffb9d5c4a9e78ee4812a64ef88259f968f888b12884309a0dd0094f34a1"
     },
     {
       "version": "v6_0_0",
