@@ -103,7 +103,6 @@ implicit val formats: org.json4s.Formats = code.api.util.CustomJsonFormats.forma
                                                                              |      
                                                                              |      classOf[CallContext].getTypeName -> "*",
                                                                              |      classOf[ResourceDoc].getTypeName -> "getPathParams",
-                                                                             |      "scala.reflect.runtime.package$" -> "universe",
                                                                              |
                                                                              |      // allow any method of PractiseEndpoint for test
                                                                              |      PractiseEndpoint.getClass.getTypeName + "*" -> "*",
@@ -112,7 +111,7 @@ implicit val formats: org.json4s.Formats = code.api.util.CustomJsonFormats.forma
     val dependencies = dependenciesBox.openOrThrowException("Can not compile the string to Map")
     dependencies.toString contains ("code.api.util.NewStyle") shouldBe (true)
 
-    val dependenciesString = """[NewStyle.function.getClass.getTypeName -> "*",CompiledObjects.getClass.getTypeName -> "sandbox",HttpCode.getClass.getTypeName -> "200",DynamicCompileEndpoint.getClass.getTypeName -> "getPathParams, scalaFutureToBoxedJsonResponse",APIUtil.getClass.getTypeName -> "errorJsonResponse, errorJsonResponse$default$1, errorJsonResponse$default$2, errorJsonResponse$default$3, errorJsonResponse$default$4, scalaFutureToLaFuture, futureToBoxedResponse",ErrorMessages.getClass.getTypeName -> "*",ExecutionContext.Implicits.getClass.getTypeName -> "global",JSONFactory400.getClass.getTypeName -> "createBanksJson",classOf[CallContext].getTypeName -> "*",classOf[ResourceDoc].getTypeName -> "getPathParams","scala.reflect.runtime.package$" -> "universe",PractiseEndpoint.getClass.getTypeName + "*" -> "*"]""".stripMargin
+    val dependenciesString = """[NewStyle.function.getClass.getTypeName -> "*",CompiledObjects.getClass.getTypeName -> "sandbox",HttpCode.getClass.getTypeName -> "200",DynamicCompileEndpoint.getClass.getTypeName -> "getPathParams, scalaFutureToBoxedJsonResponse",APIUtil.getClass.getTypeName -> "errorJsonResponse, errorJsonResponse$default$1, errorJsonResponse$default$2, errorJsonResponse$default$3, errorJsonResponse$default$4, scalaFutureToLaFuture, futureToBoxedResponse",ErrorMessages.getClass.getTypeName -> "*",ExecutionContext.Implicits.getClass.getTypeName -> "global",JSONFactory400.getClass.getTypeName -> "createBanksJson",classOf[CallContext].getTypeName -> "*",classOf[ResourceDoc].getTypeName -> "getPathParams",PractiseEndpoint.getClass.getTypeName + "*" -> "*"]""".stripMargin
     
     // DynamicUtil.Validation.dependenciesScalaCode, not a copy of it. This line used to be a
     // character-for-character duplicate of the production expression, which meant an edit to

@@ -606,7 +606,6 @@ object DynamicUtil extends MdcLoggable{
 //      // class methods
 //      classOf[CallContext].getTypeName -> "*",
 //      classOf[ResourceDoc].getTypeName -> "getPathParams",
-//      "scala.reflect.runtime.package$" -> "universe",
 //
 //      // allow any method of PractiseEndpoint for test
 //      PractiseEndpoint.getClass.getTypeName + "*" -> "*",

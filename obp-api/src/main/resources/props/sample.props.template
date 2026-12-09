@@ -1976,7 +1976,6 @@ dynamic_code_allowed_obp_methods=[\
       JSONFactory400.getClass.getTypeName -> "createBanksJson",\
       classOf[CallContext].getTypeName -> "*",\
       classOf[ResourceDoc].getTypeName -> "getPathParams",\
-      "scala.reflect.runtime.package\$" -> "universe",\
       PractiseEndpoint.getClass.getTypeName + "*" -> "*"\
 ]
 
