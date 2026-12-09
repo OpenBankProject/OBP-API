@@ -80,6 +80,7 @@ object OBPEnumeration {
     Class.forName(clazz.getName + "$", true, clazz.getClassLoader).getField("MODULE$").get(null).asInstanceOf[OBPEnumeration[T]]
   }
 
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use the Class variant", "1.10.1")
   def getValuesByType(tp: Type): List[EnumValue] = getEnumContainer(tp).values.map(_.asInstanceOf[EnumValue])
 
   def getValuesByClass[T <: EnumValue](clazz: Class[T]): List[T] = getEnumContainer(clazz).values
@@ -90,22 +91,27 @@ object OBPEnumeration {
     getValuesByClass(enumType.asInstanceOf[Class[T]])
   }
 
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use the Class variant", "1.10.1")
   def withNameOption(tp: Type, name: String): Option[EnumValue] = getEnumContainer(tp).withNameOption(name).map(_.asInstanceOf[EnumValue])
 
   def withNameOption[T <: EnumValue](clazz: Class[T], name: String): Option[T] = getEnumContainer(clazz).withNameOption(name)
 
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use the Class variant", "1.10.1")
   def withName(tp: Type, name: String): EnumValue = withNameOption(tp, name).get
 
   def withName[T <: EnumValue](clazz: Class[T], name: String): T = withNameOption[T](clazz, name).get
 
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use the Class variant", "1.10.1")
   def withIndexOption(tp: Type, index: Int): Option[EnumValue] = getEnumContainer(tp).withIndexOption(index).map(_.asInstanceOf[EnumValue])
 
   def withIndexOption[T <: EnumValue](clazz: Class[T], index: Int): Option[T] = getEnumContainer(clazz).withIndexOption(index)
 
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use the Class variant", "1.10.1")
   def withIndex(tp: Type, index: Int): EnumValue = withIndexOption(tp, index).get
 
   def withIndex[T <: EnumValue](clazz: Class[T], index: Int): T = withIndexOption[T](clazz, index).get
 
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use the Class variant", "1.10.1")
   def getExampleByType(tp: Type): EnumValue = getEnumContainer(tp).example.asInstanceOf[EnumValue]
 
   def getExampleByClass[T <: EnumValue](clazz: Class[T]): T = getEnumContainer(clazz).example
