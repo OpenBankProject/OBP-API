@@ -61,6 +61,17 @@ object ReflectUtilsTestLetter {
   object NotACase extends ReflectUtilsTestLetter
 }
 
+// A Product that is not a case class, with an ordinary companion object: isCaseClass has to get
+// past its Product check and reject it on the Mirror checks.
+class ReflectUtilsTestPlainProduct(val value: String) extends Product {
+  def productArity: Int = 1
+  def productElement(n: Int): Any = value
+  def canEqual(that: Any): Boolean = that.isInstanceOf[ReflectUtilsTestPlainProduct]
+}
+object ReflectUtilsTestPlainProduct {
+  def of(value: String): ReflectUtilsTestPlainProduct = new ReflectUtilsTestPlainProduct(value)
+}
+
 class ReflectUtilsTest extends AnyFlatSpec with Matchers {
   object ReflectUtilsTag extends Tag("ReflectUtils")
 
@@ -117,6 +128,7 @@ class ReflectUtilsTest extends AnyFlatSpec with Matchers {
     ReflectUtils.isCaseClass(ReflectUtilsTestLetter.Alpha.getClass) shouldBe true
     ReflectUtils.isCaseClass(ReflectUtilsTestLetter.NotACase.getClass) shouldBe false
     ReflectUtils.isCaseClass(classOf[FieldsAndHelpers]) shouldBe false
+    ReflectUtils.isCaseClass(classOf[ReflectUtilsTestPlainProduct]) shouldBe false
   }
 
   "getConstructorArgs" should "give the fields of a case class, and nothing for an object" taggedAs(ReflectUtilsTag) in {
