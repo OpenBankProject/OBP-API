@@ -951,8 +951,9 @@ object ReflectUtils {
    * overriding member replaces the one on the member it overrides.
    */
   def getMemberAnnotations[A <: java.lang.annotation.Annotation](clazz: Class[_], annotation: Class[A], inherited: Boolean = true): List[(String, A)] = {
+    // A lazy val's backing field is named `x$lzy1`; the member is x.
     def annotated(name: String, element: java.lang.reflect.AnnotatedElement): Option[(String, A)] =
-      Option(element.getAnnotation(annotation)).map(scala.reflect.NameTransformer.decode(name) -> _)
+      Option(element.getAnnotation(annotation)).map(scala.reflect.NameTransformer.decode(name.replaceFirst("\\$lzy\\d+$", "")) -> _)
 
     def declaredMembers(c: Class[_]): List[(String, A)] =
       c.getDeclaredFields.toList.flatMap(field => annotated(field.getName, field)) ++

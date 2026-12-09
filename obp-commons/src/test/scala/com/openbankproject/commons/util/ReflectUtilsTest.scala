@@ -49,6 +49,10 @@ trait ReflectUtilsTestAnnotatedB extends ReflectUtilsTestAnnotatedA {
 }
 class ReflectUtilsTestAnnotatedC extends ReflectUtilsTestAnnotatedA with ReflectUtilsTestAnnotatedB
 
+class ReflectUtilsTestLazyAnnotated {
+  @optional lazy val note: String = "note"
+}
+
 class FieldsAndHelpers {
   val realField: String = "field-value"
   lazy val lazyField: String = "lazy-value"
@@ -175,5 +179,9 @@ class ReflectUtilsTest extends AnyFlatSpec with Matchers {
   "getMemberAnnotations" should "take an inherited annotation from the parent that comes first in the linearization" taggedAs(ReflectUtilsTag) in {
     val annotations = ReflectUtils.getMemberAnnotations(classOf[ReflectUtilsTestAnnotatedC], classOf[OBPRequired]).toMap
     annotations("label").value.toList shouldBe List("fromB")
+  }
+
+  "getMemberAnnotations" should "find an annotation on a lazy val by the val's name" taggedAs(ReflectUtilsTag) in {
+    ReflectUtils.getMemberAnnotations(classOf[ReflectUtilsTestLazyAnnotated], classOf[optional]).map(_._1) should contain ("note")
   }
 }
