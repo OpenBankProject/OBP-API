@@ -531,17 +531,12 @@ object MapperSerializer extends ObpSerializer[Mapper[_]] {
   }
 
   // The methods without a parameter list that a Mapper class writes to override a member of a superclass or trait.
-  // The vals and lazy vals that the class gets from a trait are not written in it, though the class holds them.
   private def callByNameMethods(clazz: Class[_]): List[java.lang.reflect.Method] = {
     val inherited = ancestors(clazz).flatMap(_.getDeclaredMethods.toList).filter(_.getParameterCount == 0).map(_.getName).toSet
-    val traitVals = clazz.getDeclaredMethods.map(_.getName).collect {
-      case name if name.contains("$_setter_$") && name.endsWith("_$eq") =>
-        name.substring(name.indexOf("$_setter_$") + "$_setter_$".length, name.length - "_$eq".length)
-    }.toSet ++ MixinForwarders.mixedInLazyVals(clazz).asScala
     // a method declared with an empty parameter list, `def isActive(): Boolean`, is not a field
     val emptyParen = EmptyParenMethods.of(clazz).asScala
-    JavaReflectUtils.sourceMethods(clazz, keepValAccessors = true)
-      .filter(it => it.getParameterCount == 0 && inherited.contains(it.getName) && !traitVals.contains(it.getName) &&
+    JavaReflectUtils.sourceMethodsAndVals(clazz)
+      .filter(it => it.getParameterCount == 0 && inherited.contains(it.getName) &&
         !emptyParen.contains(NameTransformer.decode(it.getName)) &&
         !mapperMethods.contains(NameTransformer.decode(it.getName)))
   }

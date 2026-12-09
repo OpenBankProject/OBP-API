@@ -31,7 +31,7 @@ import java.lang.invoke.MethodType
 import java.lang.reflect.{Constructor, Field, Method, Modifier, Parameter}
 import java.util.concurrent.ConcurrentHashMap
 
-import net.liftweb.common.{Empty, Full}
+import net.liftweb.common.{Box, Empty, Full}
 
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.Future
@@ -163,6 +163,62 @@ object JavaReflectUtils {
     field.setAccessible(true)
     field.set(obj, fieldValue)
   }
+
+  /**
+   * The methods written in the source of `clazz`, as sourceMethods gives them, with the accessors
+   * of the vals, lazy vals and vars written in it. Those the class gets from a trait are not
+   * written in it, though it holds them: a trait val comes with a "..$_setter_$name_$eq" method,
+   * and a trait lazy val is computed by the trait (see MixinForwarders.mixedInLazyVals).
+   */
+  def sourceMethodsAndVals(clazz: Class[_]): List[Method] = {
+    val setterMarker = "$_setter_$"
+    val traitVals = clazz.getDeclaredMethods.map(_.getName).collect {
+      case name if name.contains(setterMarker) && name.endsWith("_$eq") =>
+        name.substring(name.indexOf(setterMarker) + setterMarker.length, name.length - "_$eq".length)
+    }.toSet ++ MixinForwarders.mixedInLazyVals(clazz).asScala
+    sourceMethods(clazz, keepValAccessors = true).filterNot(it => traitVals.contains(it.getName))
+  }
+
+  /**
+   * Builds an instance of `clazz` from `t`, an instance of a sibling class: each constructor
+   * parameter of `clazz` takes the value of the member of the same name written in t's class.
+   * When t's class has no such member, the parameter takes the value of t's `attributes`.
+   * If `t` already is an instance of `clazz`, it is returned as it is. For example:
+   * {{{
+   * trait Base { def value: String }
+   * class SomeImp extends Base { override def value: String = "some value" }
+   * case class BaseCommons(value: String) extends Base
+   * toOther(new SomeImp(), classOf[BaseCommons]) == BaseCommons("some value")
+   * }}}
+   */
+  def toOther[T](t: Any, clazz: Class[T]): T = {
+    if (clazz.isInstance(t)) {
+      return t.asInstanceOf[T]
+    }
+    if (clazz.isInterface || Modifier.isAbstract(clazz.getModifiers)) {
+      throw new IllegalArgumentException(s"expected type is abstract: ${clazz.getName}")
+    }
+    val members = sourceMethodsAndVals(t.getClass).filter(_.getParameterCount == 0)
+    val values = primaryConstructorParameters(clazz).map { param =>
+      val member = members.find(it => sourceName(it.getName) == param.getName)
+        .getOrElse(t.getClass.getMethod("attributes"))
+      member.setAccessible(true)
+      member.invoke(t)
+    }
+    val constructor = primaryConstructor(clazz).get
+    constructor.setAccessible(true)
+    constructor.newInstance(values.map(_.asInstanceOf[AnyRef]): _*).asInstanceOf[T]
+  }
+
+  // the conversions the Converter of a commons class makes implicit
+  def toSibling[T, D](implicit ev: D => T, tag: ClassTag[D]): T => D = (t: T) => toOther(t, classOfTag(tag))
+  def toSiblings[T, D](implicit ev: D => T, tag: ClassTag[D]): List[T] => List[D] = _.map(toSibling[T, D])
+  def toSiblingBox[T, D](implicit ev: D => T, tag: ClassTag[D]): Box[T] => Box[D] = _.map(toSibling[T, D])
+  def toSiblingsBox[T, D](implicit ev: D => T, tag: ClassTag[D]): Box[List[T]] => Box[List[D]] = _.map(toSiblings[T, D])
+  def toSiblingOption[T, D](implicit ev: D => T, tag: ClassTag[D]): Option[T] => Option[D] = _.map(toSibling[T, D])
+  def toSiblingsOption[T, D](implicit ev: D => T, tag: ClassTag[D]): Option[List[T]] => Option[List[D]] = _.map(toSiblings[T, D])
+
+  private def classOfTag[D](tag: ClassTag[D]): Class[D] = tag.runtimeClass.asInstanceOf[Class[D]]
 
   /**
    * The constructor with the most parameters, which for a Scala class is its

@@ -68,6 +68,26 @@ class JavaReflectUtilsTestRecord extends JavaReflectUtilsTestTimestamps {
   def withParameter(x: Int): Int = x
 }
 
+trait JavaReflectUtilsTestBase {
+  def value: String
+  def size: Long
+}
+
+class JavaReflectUtilsTestImpl extends JavaReflectUtilsTestBase {
+  override def value: String = "some value"
+  override val size: Long = 123L
+}
+
+class JavaReflectUtilsTestWithAttributes extends JavaReflectUtilsTestBase {
+  override def value: String = "v"
+  override def size: Long = 1L
+  def attributes: List[String] = List("a1")
+}
+
+case class JavaReflectUtilsTestBaseCommons(value: String, size: Long) extends JavaReflectUtilsTestBase
+
+case class JavaReflectUtilsTestAttributesCommons(value: String, productAttributes: List[String])
+
 class JavaReflectUtilsTest extends FlatSpec with Matchers {
 
   private val testObject = JavaReflectUtilsTestObject
@@ -134,5 +154,20 @@ class JavaReflectUtilsTest extends FlatSpec with Matchers {
   "EmptyParenMethods" should "find the methods declared with an empty parameter list" in {
     EmptyParenMethods.of(classOf[JavaReflectUtilsTestRecord]).asScala shouldBe Set("isActive", "withParens")
     EmptyParenMethods.of(classOf[String]).asScala shouldBe empty
+  }
+
+  "toOther" should "build the sibling class from the members of the same name" in {
+    JavaReflectUtils.toOther(new JavaReflectUtilsTestImpl, classOf[JavaReflectUtilsTestBaseCommons]) shouldBe
+      JavaReflectUtilsTestBaseCommons("some value", 123L)
+  }
+
+  it should "take the value of attributes for a parameter with no member of its name" in {
+    JavaReflectUtils.toOther(new JavaReflectUtilsTestWithAttributes, classOf[JavaReflectUtilsTestAttributesCommons]) shouldBe
+      JavaReflectUtilsTestAttributesCommons("v", List("a1"))
+  }
+
+  it should "return an instance of the expected class as it is" in {
+    val commons = JavaReflectUtilsTestBaseCommons("x", 2L)
+    JavaReflectUtils.toOther(commons, classOf[JavaReflectUtilsTestBaseCommons]) should be theSameInstanceAs commons
   }
 }
