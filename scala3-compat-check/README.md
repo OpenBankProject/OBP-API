@@ -4,7 +4,7 @@ This small Maven project checks whether Scala 3 can use the libraries OBP-API de
 
 There are four checks, each in its own source folder, so that a compiler crash in one does not hide the others:
 
-- `src/mapper`: defines a Lift Mapper entity the way OBP-API does, creates its table in an H2 database in memory, saves a row and reads it back.
+- `src/mapper`: defines a Lift Mapper entity the way OBP-API does. It creates the table in an H2 database in memory, saves a row and reads it back.
 - `src/json`: parses JSON with json4s, extracts it into a case class with the field types OBP-API uses, and writes it back.
 - `src/jsonprobe`: extracts one field type at a time, to show which types fail.
 - `src/macros`: calls `CacheKeyFromArguments.buildCacheKey` from OBP's macros module, as `MappedMetrics` does.
