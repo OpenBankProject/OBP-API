@@ -126,7 +126,7 @@ java.lang.AssertionError: assertion failed
 
 The output is the same on 3.3.8, 3.7.2 and 3.8.4. This confirms what the `build/scala-3-migration` branch found earlier. Scala 3 cannot use the 2.13 build of the keyed Mapper classes (`KeyedMapper`, `KeyedMetaMapper`) to define an entity. A newer compiler does not help.
 
-There is a way round it. The hongwei1 fork of `lift-persistence` has a Scala 3 build (`lift-persistence_3`, tag v1.0.9 on JitPack, from the open pull request hongwei1/lift-persistence#2). With it, the same entity compiles on all three compilers. The check then creates the table in H2, saves a row and reads it back. That pull request is not merged into OpenBankProject/lift-persistence. Its own notes list some open questions, for example a change to how `FatLazy` behaves.
+There is a way round it. The hongwei1 fork of `lift-persistence` has a Scala 3 build (`lift-persistence_3`, tag v1.0.10 on JitPack, from pull request hongwei1/lift-persistence#2, merged on the fork). With it, the same entity compiles on all three compilers. The check then creates the table in H2, saves a row and reads it back. This build is not in OpenBankProject/lift-persistence. The pull request's notes list some open questions, for example a change to how `FatLazy` behaves.
 
 So Mapper is not a blocker, as long as we publish a Scala 3 build of `lift-persistence`. That build already exists on the fork.
 

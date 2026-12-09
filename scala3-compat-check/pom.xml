@@ -90,7 +90,7 @@
 
   <dependencies>
     <!-- Every Scala library here is the _2.13 build, as in OBP-API. Scala 3 reads 2.13 class files. -->
-    <!-- -Dlift.group=com.github.hongwei1.lift-persistence -Dlift.binary=3 -Dlift.version=v1.0.9
+    <!-- -Dlift.group=com.github.hongwei1.lift-persistence -Dlift.binary=3 -Dlift.version=v1.0.10
          tries the Scala 3 build on the hongwei1 fork (not merged into OpenBankProject). -->
     <dependency>
       <groupId>${lift.group}</groupId>
