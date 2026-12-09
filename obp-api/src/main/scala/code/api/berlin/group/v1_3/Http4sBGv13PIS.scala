@@ -103,9 +103,6 @@ object Http4sBGv13PIS extends MdcLoggable {
     PaymentServiceTypes.withName(paymentService.replaceAll("-", "_"))
   }.isDefined
 
-  /** Most authorisations a payment may have started on it; each one sends the PSU a code out of band. */
-  private val MaxAuthorisationsPerPayment = 10
-
   /**
    * A challenge belongs to the one payment it was raised for. The connector's validateChallengeAnswerC4
    * matches on the challenge id and the addressed user only and ignores the payment it is handed, so
@@ -642,9 +639,9 @@ object Http4sBGv13PIS extends MdcLoggable {
           }
           requestChangedCurrencyAmount = fx.convert(transactionRequestAmount, rate, fromAccountCurrency)
           fundsAvailable = (fromAccountBalance >= requestChangedCurrencyAmount)
-          // A payment lodged by a TPP alone has no PSU yet, so the TPP is not entitled to know what the
+          // A payment initiated by a TPP alone has no PSU yet, so the TPP is not entitled to know what the
           // payer's account holds: the answer would let it probe any IBAN's balance one payment at a time.
-          revealFunds = !lodgingOf(transactionRequest).awaitingPsu
+          revealFunds = !initiationOf(transactionRequest).waitingForPsu
           // The funds check only qualifies a payment that has not been executed yet. An executed payment
           // stays executed when the account is later drawn down.
           stillPending = transactionRequestStatus == TransactionStatus.PDNG.code
@@ -707,8 +704,8 @@ object Http4sBGv13PIS extends MdcLoggable {
             (payment, _) <- getOwnPaymentImpl(paymentId, callContext)
             (startedChallenges, _) <- NewStyle.function.getChallengesByTransactionRequestId(paymentId, callContext)
             _ <- Helper.booleanToFuture(TooManyOpenAuthorisations, 409, callContext)(
-              startedChallenges.count(c => c.challengeType == ChallengeType.BERLIN_GROUP_PAYMENT_CHALLENGE.toString &&
-                !c.scaStatus.exists(Set(StrongCustomerAuthenticationStatus.finalised, StrongCustomerAuthenticationStatus.failed).contains)) < MaxAuthorisationsPerPayment)
+              BgOpenAuthorisations.roomForAnother(
+                startedChallenges.filter(_.challengeType == ChallengeType.BERLIN_GROUP_PAYMENT_CHALLENGE.toString)))
             // A payment initiated without a PSU is authorised by the PSU it is for, signed in at the
             // ASPSP: they must be able to pay from the account and the amount must be within their
             // payment limit, the challenge goes to them, and the payment is bound to them from here on.
