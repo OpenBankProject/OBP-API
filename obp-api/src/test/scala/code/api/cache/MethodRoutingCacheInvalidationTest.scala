@@ -47,8 +47,8 @@ import scala.concurrent.duration._
  *    "getMethodRoutings" and pattern-deleting it must force the next read to recompute.
  *
  * 2. Self-healing on corrupt entries: overwriting a memoized key's bytes with garbage
- *    must NOT surface a sentinel/ClassCastException on the next read — the codec throws,
- *    scalacache treats the read as a miss, recomputes, and repopulates the key.
+ *    must NOT surface a sentinel/ClassCastException on the next read — the codec reports a
+ *    failure, Redis treats the read as a miss, recomputes, and repopulates the key.
  */
 class MethodRoutingCacheInvalidationTest extends AnyFlatSpec with Matchers {
 

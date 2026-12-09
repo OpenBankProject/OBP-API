@@ -30,7 +30,6 @@ package code.api.cache
 import code.setup.RedisTestTarget
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
-import scalacache.{CacheConfig, DefaultCacheKeyBuilder}
 
 /**
  * Two OBP-API versions must not read each other's cached bytes.
@@ -74,8 +73,7 @@ class CacheSerializationNamespaceTest extends AnyFlatSpec with Matchers {
   private val CurrentNamespace = "obpser1-scala2.13"
 
   private def keyFor(namespace: String, callerKey: String): String =
-    CacheConfig(cacheKeyBuilder = DefaultCacheKeyBuilder(keyPrefix = Some(namespace)))
-      .cacheKeyBuilder.toCacheKey(Seq(callerKey))
+    Redis.namespacedKey(namespace, callerKey)
 
   "the derived cache key" should "differ between two serialization namespaces" in {
     val a = keyFor("obpser1-scala2.12", SampleCallerKey)

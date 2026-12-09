@@ -3522,7 +3522,7 @@ object NewStyle extends MdcLoggable{
     /**
      * Drop every memoized `getMethodRoutings(...)` entry after a routing is created,
      * updated, or deleted, so the change takes effect on the next connector call instead
-     * of waiting out `methodRouting.cache.ttl.seconds`. The scalacache/Redis memoize key
+     * of waiting out `methodRouting.cache.ttl.seconds`. The Redis memoize key
      * for these entries embeds the literal method name `getMethodRoutings`, so a single
      * pattern delete clears all argument variants. No-op / logged when Redis is
      * unavailable (deleteKeysByPattern swallows and returns 0).

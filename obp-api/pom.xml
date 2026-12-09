@@ -258,17 +258,17 @@
       <artifactId>chill-bijection_${scala.version}</artifactId>
       <version>0.9.5</version>
     </dependency>
-    <!-- https://mvnrepository.com/artifact/com.github.cb372/scalacache-redis -->
+    <!-- The Redis client and the Guava cache behind code.api.cache.Redis and InMemory, which do
+         their own memoization. Both used to arrive through scalacache, which has no Scala 3 build
+         of its Guava module; jedis stays at the version scalacache brought in. -->
     <dependency>
-      <groupId>com.github.cb372</groupId>
-      <artifactId>scalacache-redis_${scala.version}</artifactId>
-      <version>0.28.0</version>
+      <groupId>redis.clients</groupId>
+      <artifactId>jedis</artifactId>
+      <version>2.10.2</version>
     </dependency>
-    <!-- https://mvnrepository.com/artifact/com.github.cb372/scalacache-guava -->
     <dependency>
-      <groupId>com.github.cb372</groupId>
-      <artifactId>scalacache-guava_${scala.version}</artifactId>
-      <version>0.28.0</version>
+      <groupId>com.google.guava</groupId>
+      <artifactId>guava</artifactId>
     </dependency>
     <dependency>
       <groupId>org.apache.pekko</groupId>
