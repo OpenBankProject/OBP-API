@@ -35,7 +35,6 @@ import com.openbankproject.commons.util.ApiVersion
 import org.json4s.jvalue2extractable
 import org.json4s.native.Serialization.write
 import org.scalatest.Tag
-import org.json4s.jvalue2extractable
 
 /**
  * In an open room a user can join, be added and be given permissions.
