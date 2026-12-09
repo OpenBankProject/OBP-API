@@ -28,7 +28,6 @@ TESOBE (http://www.tesobe.com/)
 package code.setup
 
 import net.liftweb.util.Props
-import org.apache.commons.lang3.reflect.FieldUtils
 import org.scalatest.{BeforeAndAfterAll, BeforeAndAfterEach, Suite}
 
 
@@ -162,21 +161,9 @@ trait PropsReset extends BeforeAndAfterAll with BeforeAndAfterEach {
     writeLockedProviders(current.filterNot(PropsReset.isOwned))
   }
 
-  private def getLockedProviders: List[Map[String, String]] = {
-    // Props initializes lazily, so this field is null until something has touched Props. A
-    // suite that mixes in this trait without otherwise using Props (a pure unit suite, say)
-    // would then NPE in beforeAll before running a single test - which is a confusing way to
-    // learn that the suite needed to touch Props first. Reading Props.mode forces the
-    // initializer; the null fallback covers the field simply not being populated yet.
-    Props.mode
-    Option(FieldUtils.readDeclaredField(Props, "net$liftweb$util$Props$$lockedProviders", true))
-      .map(_.asInstanceOf[List[Map[String, String]]])
-      .getOrElse(Nil)
-  }
+  private def getLockedProviders: List[Map[String, String]] = LiftPropsProviders.read()
 
-  private def writeLockedProviders(value: List[Map[String, String]]): Unit = {
-    FieldUtils.writeDeclaredField(Props, "net$liftweb$util$Props$$lockedProviders", value, true)
-  }
+  private def writeLockedProviders(value: List[Map[String, String]]): Unit = LiftPropsProviders.write(value)
 
   def setPropsValues(keyValues: (String, String)*): Unit = {
     // Always create a fresh Map instance — identity-based tracking requires

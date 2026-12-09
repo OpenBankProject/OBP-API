@@ -15,8 +15,8 @@
 
     <dependencies>
         <dependency>
-            <groupId>com.github.OpenBankProject.lift-persistence</groupId>
-            <artifactId>lift-persistence_${scala2.version}</artifactId>
+            <groupId>com.github.hongwei1.lift-persistence</groupId>
+            <artifactId>lift-persistence_${scala.version}</artifactId>
         </dependency>
         <!-- scala-reflect exists only for Scala 2. Scala 3 code uses it as an ordinary library:
              its runtime mirror reads Scala 2 classes from their Scala signatures and Scala 3

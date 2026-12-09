@@ -39,14 +39,11 @@
       <artifactId>logback-classic</artifactId>
       <version>1.5.34</version>
     </dependency>
-    <!-- obp-api itself has had zero references to net.liftweb.mapper since this migration removed
-         the last of them (docs/scala3-lift-mapper-blocker.md records why that package cannot be
-         ported to Scala 3 - a moot point now, since nothing here uses it). What is still pinned
-         to _2.13 is the ARTIFACT: lift-persistence bundles common+db+mapper+proto+util as one jar,
-         and no Scala 3 build of it exists because mapper cannot compile under Scala 3. -->
+    <!-- obp-api has no references to net.liftweb.mapper any more; it uses lift-persistence for
+         Box and a few utilities. -->
     <dependency>
-      <groupId>com.github.OpenBankProject.lift-persistence</groupId>
-      <artifactId>lift-persistence_${scala2.version}</artifactId>
+      <groupId>com.github.hongwei1.lift-persistence</groupId>
+      <artifactId>lift-persistence_${scala.version}</artifactId>
       <version>${lift.version}</version>
     </dependency>
     <dependency>
