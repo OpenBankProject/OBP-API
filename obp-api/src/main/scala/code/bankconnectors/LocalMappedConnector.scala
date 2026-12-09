@@ -4253,9 +4253,10 @@ object LocalMappedConnector extends Connector with MdcLoggable {
       (_, callContext)
     }
   
-  override def deleteAtmAttributesByAtmId(atmId: AtmId, 
+  override def deleteAtmAttributesByAtmId(bankId: BankId,
+                                  atmId: AtmId,
                                   callContext: Option[CallContext]): OBPReturnType[Box[Boolean]] =
-    AtmAttributeX.atmAttributeProvider.vend.deleteAtmAttributesByAtmId(atmId: AtmId) map {
+    AtmAttributeX.atmAttributeProvider.vend.deleteAtmAttributesByAtmId(bankId, atmId) map {
       (_, callContext)
     }
   

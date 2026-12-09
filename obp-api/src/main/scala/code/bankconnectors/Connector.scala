@@ -1405,7 +1405,8 @@ trait Connector extends MdcLoggable {
                          callContext: Option[CallContext]
                          ): OBPReturnType[Box[Boolean]] = Future{(Failure(setUnimplementedError(nameOf(deleteAtmAttribute _))), callContext)}
   
-  def deleteAtmAttributesByAtmId(atmId: AtmId,
+  def deleteAtmAttributesByAtmId(bankId: BankId,
+                                 atmId: AtmId,
                                  callContext: Option[CallContext]
                                 ): OBPReturnType[Box[Boolean]] = Future{(Failure(setUnimplementedError(nameOf(deleteAtmAttributesByAtmId _))), callContext)}
   

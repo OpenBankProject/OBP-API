@@ -4229,5 +4229,20 @@ class DynamicEndpointHelperTest extends FlatSpec with Matchers {
 
     val result4 = DynamicEndpointHelper.changeOpenApiVersionHost(openApiV20NoHost, newHost:String)
     result4 contains newHost shouldBe(true)
+
+    // a host holding JSON text stays one string and changes nothing else
+    val injectedHost = """obp_mock"}],"info":null,"x":[{"a":"b"""
+    val injected3 = json.parse(
+      DynamicEndpointHelper.changeOpenApiVersionHost(openApiV301NoHost, injectedHost))
+    (injected3 \ "servers")(0) \ "url" shouldBe JString(injectedHost)
+    (injected3 \ "info") shouldBe (json.parse(openApiV301NoHost) \ "info")
+    (injected3 \ "x") shouldBe JNothing
+
+    val injectedHost2 = """obp_mock","info":null,"x":"y"""
+    val injected2 = json.parse(
+      DynamicEndpointHelper.changeOpenApiVersionHost(openApiV20NoHost, injectedHost2))
+    (injected2 \ "host") shouldBe JString(injectedHost2)
+    (injected2 \ "info") shouldBe (json.parse(openApiV20NoHost) \ "info")
+    (injected2 \ "x") shouldBe JNothing
   }
 }

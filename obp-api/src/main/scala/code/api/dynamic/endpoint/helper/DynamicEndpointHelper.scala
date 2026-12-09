@@ -70,7 +70,7 @@ import scala.collection.mutable.{ArrayBuffer, ListBuffer}
 import com.openbankproject.commons.util.JsonAliases.RichJField
 
 
-object DynamicEndpointHelper {
+object DynamicEndpointHelper extends code.util.Helper.MdcLoggable {
   implicit val formats: Formats = CustomJsonFormats.formats
 
   /**
@@ -130,18 +130,13 @@ object DynamicEndpointHelper {
     if (openApiVersion.startsWith("3.") && serversField != JNothing) {
       json.compactRender(openApiJValue.replace("servers"::Nil, JArray(List(JObject(List(JField("url",newHost)))))))
     } else if (openApiVersion.startsWith("3.") && serversField == JNothing) {
-      val newServers =  json.parse(s"""{
-                          |  "servers": [
-                          |    {
-                          |      "url": "$newHost"
-                          |    }
-                          |  ]
-                          |}""".stripMargin)
+      // the host is kept as one string value, never read as JSON
+      val newServers = JObject(JField("servers", JArray(List(JObject(JField("url", JString(newHost)))))))
       json.compactRender(openApiJValue merge newServers)
     } else if(hostField != JNothing){
       json.compactRender(openApiJValue.replace("host" :: Nil, JString(newHost)))
     } else {
-      val host =  json.parse(s"""{"host":  "$newHost"}""".stripMargin)
+      val host = JObject(JField("host", JString(newHost)))
       json.compactRender(openApiJValue merge host)
     }
    
@@ -149,7 +144,15 @@ object DynamicEndpointHelper {
   
   private def dynamicEndpointInfos: List[DynamicEndpointInfo] = {
     val dynamicEndpoints: List[DynamicEndpointT] = DynamicEndpointProvider.connectorMethodProvider.vend.getAll(None)
-    val infos = dynamicEndpoints.map(it => buildDynamicEndpointInfo(it.swaggerString, it.dynamicEndpointId.get, it.bankId))
+    // an endpoint whose swagger does not build is skipped, so the others still work
+    val infos = dynamicEndpoints.flatMap { it =>
+      scala.util.Try(buildDynamicEndpointInfo(it.swaggerString, it.dynamicEndpointId.get, it.bankId)) match {
+        case scala.util.Success(info) => Some(info)
+        case scala.util.Failure(e) =>
+          logger.error(s"Dynamic Endpoint ${it.dynamicEndpointId.getOrElse("")} could not be built and is skipped: ${e.getMessage}")
+          None
+      }
+    }
     infos
   }
 

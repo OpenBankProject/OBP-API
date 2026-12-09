@@ -136,11 +136,13 @@ object ViewNewStyle {
     }
   }
 
-  def checkOwnerViewAccessAndReturnOwnerView(user: User, bankAccountId: BankIdAccountId, callContext: Option[CallContext]): Future[View] = {
+  // failCode stays 400 for the older versions; newer endpoints pass 403
+  def checkOwnerViewAccessAndReturnOwnerView(user: User, bankAccountId: BankIdAccountId, callContext: Option[CallContext],
+                                             failCode: Int = 400): Future[View] = {
     Future {
       user.checkOwnerViewAccessAndReturnOwnerView(bankAccountId, callContext)
     } map {
-      unboxFullOrFail(_, callContext, s"$UserNoOwnerView" + "userId : " + user.userId + ". bankId : " + s"${bankAccountId.bankId}" + ". accountId : " + s"${bankAccountId.accountId}")
+      unboxFullOrFail(_, callContext, s"$UserNoOwnerView" + "userId : " + user.userId + ". bankId : " + s"${bankAccountId.bankId}" + ". accountId : " + s"${bankAccountId.accountId}", failCode)
     }
   }
 

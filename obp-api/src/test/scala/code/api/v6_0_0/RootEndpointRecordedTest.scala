@@ -32,6 +32,7 @@ import code.api.util.OBPLimit
 import code.api.util.OBPOrdering
 import code.metrics.{APIMetrics, MetricBatchWriter}
 import com.openbankproject.commons.util.ApiVersion
+import org.json4s.{jvalue2extractable, jvalue2monadic}
 import org.scalatest.Tag
 
 import java.util.UUID

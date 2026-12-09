@@ -11,6 +11,9 @@ RUN --mount=type=cache,target=$HOME/.m2 MAVEN_OPTS="-Xmx3G -Xss2m" mvn install -
 FROM eclipse-temurin:25-jre-alpine
 # Install the latest security fixes for the base image's packages
 RUN apk upgrade --no-cache
+# Run the API as an ordinary user, not root
+RUN addgroup -S obp && adduser -S -h /app -G obp obp
 COPY --from=maven /usr/src/OBP-API/obp-api/target/lib /app/lib
 COPY --from=maven /usr/src/OBP-API/obp-api/target/obp-api.jar /app/obp-api.jar
+USER obp
 ENTRYPOINT ["java", "-jar", "/app/obp-api.jar"]

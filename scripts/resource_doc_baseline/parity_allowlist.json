@@ -913,6 +913,54 @@
   "field_mismatches": [
     {
       "version": "v6_0_0",
+      "endpoint": "getCoreAccountByIdV600",
+      "field": "errorResponseBodies",
+      "reason": "Added UserNoOwnerView: the endpoint answers 403 with it when the caller has no owner view on the account.",
+      "lift_digest": "f46dea161ff3178aec037b726927342bc1a74e8d3590bd84ddc810def2ae55ab",
+      "http4s_digest": "95f4ef28663fad362c9a0f8fc94ba581710e897b9c15912a49448da624ed7cf5"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getUsersWithAccountAccess",
+      "field": "requestUrl",
+      "reason": "The account and view moved from the path to the account_id and view_id query parameters, so the request does not need access to the view, only the Role.",
+      "lift_digest": "be4f6ce610d2ce260d1fc8679777d5746adc3549004bcb244ac2de0eba69b4b6",
+      "http4s_digest": "ef35c689008cad033cb8db3dc123f3769118de1a2a07fd58f9bf2ce6281d56e6"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getUsersWithAccountAccess",
+      "field": "description",
+      "reason": "The description explains the account_id and view_id query parameters, and that the Role is enough without access to the view.",
+      "lift_digest": "d60e19b74888d945c0514c7bb2a55568452c8a9676491031d62cd0c275061542",
+      "http4s_digest": "ceba5bcb6493cf317535922c15ed259ee2b4233bd03a3531e6b00cd89b8e79e7"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getUsersWithAccountAccess",
+      "field": "errorResponseBodies",
+      "reason": "Added the login and Role errors the middleware returns, MissingQueryParams for a missing account_id or view_id, and ViewNotFound, which the handler returns.",
+      "lift_digest": "db45f9354966d40aceb304ed653a7e0e22a0e2c78c1d7819001e5dfb45d73b92",
+      "http4s_digest": "3db24b081580339a9de207dbd8a4519b536ca3b9950f5c66829affb2c2515ca7"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getCorporateCustomerByCustomerId",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerNotFoundByCustomerId: the endpoint now returns 404 when the customer belongs to a bank other than BANK_ID.",
+      "lift_digest": "1f515b9e687cc3f95779ec7f6cf6fc4fc0339742f96b35e9b61439b5cfbc383a",
+      "http4s_digest": "45cdfcd0d5f7213206022ee5c46265027d1e4582aae61fa8bde1cceb88764486"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getRetailCustomerByCustomerId",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerNotFoundByCustomerId: the endpoint now returns 404 when the customer belongs to a bank other than BANK_ID.",
+      "lift_digest": "1f515b9e687cc3f95779ec7f6cf6fc4fc0339742f96b35e9b61439b5cfbc383a",
+      "http4s_digest": "45cdfcd0d5f7213206022ee5c46265027d1e4582aae61fa8bde1cceb88764486"
+    },
+    {
+      "version": "v6_0_0",
       "endpoint": "getBankChatMessages",
       "field": "errorResponseBodies",
       "reason": "Adds FilterLimitError and FilterOffersetError: limit must be from 1 to 500 and offset must not be negative, so one page cannot load a whole room.",
@@ -950,6 +998,14 @@
       "reason": "Added AccountRoutingGivenByBank: routings such as IBAN may be given only on a sandbox or with CanCreateAccount at the bank",
       "lift_digest": "3d96eb88c9699b8440b81d4791e80d7ecd4a6f83c85fcd1f6ec709272d61bfbd",
       "http4s_digest": "a0c6d7396141ac4fa8bf29531e5be95df3ac19752ccb6bba2c9c9da0b18bb663"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "getCorrelatedUsersInfoByCustomerId",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerNotFoundByCustomerId: the endpoint now returns 404 when the customer is not at the bank in the path",
+      "lift_digest": "8ffb72b0f6f2bd94179e19b1bd970a051ad05b0f6bf0050671b0e87026f74da4",
+      "http4s_digest": "319f8130c400323b89b848296525bbbcb116047cf9014b33de97afdf09d05edb"
     },
     {
       "version": "v4_0_0",
@@ -1795,9 +1851,9 @@
       "version": "v6_0_0",
       "endpoint": "backupBankLevelDynamicEntity",
       "field": "description",
-      "reason": "Markdown fix: literal <BackupEntityName> (renders as broken/stripped HTML) -> {BackupEntityName}.",
+      "reason": "Markdown fix: literal <BackupEntityName> (renders as broken/stripped HTML) -> {BackupEntityName}. Also says that only shared records are copied and that row-level access lists come with the copies.",
       "lift_digest": "de00efcfa1254232a9f5790b53695dc09e402ac41ed964097ffff58d132c7839",
-      "http4s_digest": "841d99862cc813c235593fc43d722692084dfca390ccc07c2c0dc054ded772a2"
+      "http4s_digest": "ad73ef71e4489079c93b6bc763b67118eed0a88f62785523b12a43de3011b3f2"
     },
     {
       "version": "v6_0_0",
@@ -1805,7 +1861,7 @@
       "field": "description",
       "reason": "Same markdown fix as backupBankLevelDynamicEntity.",
       "lift_digest": "172ecd180e7c87fd9080d231736f8ea1e5d130fdc9224adb017d69494edba066",
-      "http4s_digest": "5f61128bd66efed0f37498698f7819d75cc2dcbb4501d09e96fd74769eeb4c55"
+      "http4s_digest": "1febb2b32c645194f481ae485396b594f62e8cd3c543292947ee95f93756aeb9"
     },
     {
       "version": "v6_0_0",

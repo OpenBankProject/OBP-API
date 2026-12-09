@@ -2076,10 +2076,12 @@ object NewStyle extends MdcLoggable{
     } 
     
     def deleteAtmAttributesByAtmId(
+      bankId: BankId,
       atmId: AtmId,
       callContext: Option[CallContext]
     ): OBPReturnType[Boolean] = {
       Connector.connector.vend.deleteAtmAttributesByAtmId(
+        bankId: BankId,
         atmId: AtmId,
         callContext: Option[CallContext]
       ) map {
@@ -2475,7 +2477,7 @@ object NewStyle extends MdcLoggable{
             case _ => true // Found, or held more than once: either way it is taken.
           })
       def matchesScheme(number: String): Boolean =
-        code.routingscheme.RoutingSchemes.routingScheme.vend.getRoutingScheme(RoutingRules.AccountNumberScheme)
+        code.routingscheme.RoutingSchemes.routingScheme.vend.getRoutingSchemeIncludingRetired(RoutingRules.AccountNumberScheme)
           .map(_.addressPattern).filter(p => p != null && p.trim.nonEmpty)
           .map(pattern => scala.util.Try(number.matches(pattern)).getOrElse(true))
           .openOr(true)
@@ -3815,11 +3817,12 @@ object NewStyle extends MdcLoggable{
     def deleteDynamicEntityNow(bankId: Option[String], dynamicEntityId: String): Box[Boolean] = {
       val result = for {
         entity <- DynamicEntityProvider.connectorMethodProvider.vend.getById(bankId, dynamicEntityId)
+        fieldRoleNames = DynamicEntityInfo.generatedFieldRoleNames(entity)
         deleteEntityResult <- DynamicEntityProvider.connectorMethodProvider.vend.delete(entity)
         deleteEntitleMentResult <- if (deleteEntityResult) {
           // Consumers' Scopes go too, so they do not carry over to a new entity of this name
           code.scope.Scope.scope.vend.deleteDynamicEntityScopes(entity.entityName, entity.bankId)
-            .flatMap(_ => Entitlement.entitlement.vend.deleteDynamicEntityEntitlement(entity.entityName, entity.bankId))
+            .flatMap(_ => Entitlement.entitlement.vend.deleteDynamicEntityEntitlement(entity.entityName, entity.bankId, fieldRoleNames))
         } else {
           Box !! false
         }
@@ -3831,7 +3834,7 @@ object NewStyle extends MdcLoggable{
             .getDynamicEntities(None, returnBothBankAndSystemLevel = true)
             .exists(_.entityName == entity.entityName)
           if (!nameStillUsed)
-            DynamicEntityInfo.roleNames(entity.entityName, entity.bankId).foreach(ApiRole.removeDynamicApiRole(_))
+            (DynamicEntityInfo.roleNames(entity.entityName, entity.bankId) ++ fieldRoleNames).foreach(ApiRole.removeDynamicApiRole(_))
           // Cascade row-level ACL rows for this entity (§7) — safety net for any rows not already
           // cleaned up by per-row delete; no-op for non-row-level entities.
           code.DynamicData.DynamicDataAccessProvider.provider.vend.deleteAllForEntity(entity.bankId, entity.entityName)

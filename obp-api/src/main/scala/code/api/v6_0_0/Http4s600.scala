@@ -324,8 +324,9 @@ object Http4s600 {
       case req @ GET -> `prefixPath` / "my" / "banks" / _ / "accounts" / _ / "account" =>
         EndpointHelpers.withBankAccount(req) { (user, account, cc) =>
           for {
+            // No owner view on the account is a missing permission: 403
             view <- ViewNewStyle.checkOwnerViewAccessAndReturnOwnerView(
-              user, BankIdAccountId(account.bankId, account.accountId), Some(cc))
+              user, BankIdAccountId(account.bankId, account.accountId), Some(cc), failCode = 403)
             moderatedAccount <- NewStyle.function.moderatedBankAccountCore(account, view, Full(user), Some(cc))
           } yield {
             val availableViews = Views.views.vend.privateViewsUserCanAccessForAccount(
@@ -1804,6 +1805,10 @@ object Http4s600 {
         EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
           for {
             (customer, callContext) <- NewStyle.function.getCustomerByCustomerId(customerId, Some(cc))
+            // only a customer of the bank in the path
+            _ <- Helper.booleanToFuture(CustomerNotFoundByCustomerId, 404, callContext) {
+              customer.bankId == bank.bankId.value
+            }
             _ <- Helper.booleanToFuture(CustomerTypeMismatch, 404, callContext) {
               customer.customerType.exists(ct => List("CORPORATE", "SUBSIDIARY").contains(ct))
             }
@@ -1819,6 +1824,9 @@ object Http4s600 {
         EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
           for {
             (customer, callContext) <- NewStyle.function.getCustomerByCustomerId(customerId, Some(cc))
+            _ <- Helper.booleanToFuture(CustomerNotFoundByCustomerId, 404, callContext) {
+              customer.bankId == bank.bankId.value
+            }
             _ <- Helper.booleanToFuture(CustomerTypeMismatch, 404, callContext) {
               customer.customerType.exists(ct => List("CORPORATE", "SUBSIDIARY").contains(ct))
             }
@@ -1848,6 +1856,9 @@ object Http4s600 {
         EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
           for {
             (customer, callContext) <- NewStyle.function.getCustomerByCustomerId(customerId, Some(cc))
+            _ <- Helper.booleanToFuture(CustomerNotFoundByCustomerId, 404, callContext) {
+              customer.bankId == bank.bankId.value
+            }
             _ <- Helper.booleanToFuture(CustomerTypeMismatch, 404, callContext) {
               customer.customerType.contains("INDIVIDUAL")
             }
@@ -4884,13 +4895,20 @@ object Http4s600 {
     }
 
     lazy val getUsersWithAccountAccess: Http4sRoute = Http4sRoute {
-      case req @ GET -> `prefixPath` / "banks" / bankIdStr / "accounts" / accountIdStr / "views" / viewIdStr / "users-with-access" =>
-        EndpointHelpers.withBankAccount(req) { (_, _, cc) =>
+      case req @ GET -> `prefixPath` / "banks" / bankIdStr / "users-with-account-access" =>
+        EndpointHelpers.withUserAndBank(req) { (_, _, cc) =>
+          // The account and view are query parameters, so no access to them is implied.
+          val qp = req.uri.query.params
+          val accountIdStr = qp.get("account_id").map(_.trim).getOrElse("")
+          val viewIdStr = qp.get("view_id").map(_.trim).getOrElse("")
+          val missing = List("account_id" -> accountIdStr, "view_id" -> viewIdStr).collect { case (k, "") => k }
           val bankId = BankId(bankIdStr)
           val accountId = com.openbankproject.commons.model.AccountId(accountIdStr)
           val viewId = ViewId(viewIdStr)
           val bia = com.openbankproject.commons.model.BankIdAccountId(bankId, accountId)
           for {
+            _ <- Helper.booleanToFuture(s"$MissingQueryParams ${missing.mkString(", ")}", 400, Some(cc))(missing.isEmpty)
+            _ <- NewStyle.function.checkBankAccountExists(bankId, accountId, Some(cc))
             _ <- Future {
               code.views.Views.views.vend.customViewFuture(viewId, bia).flatMap {
                 case Full(v) => Future.successful(Full(v))
@@ -5473,21 +5491,40 @@ object Http4s600 {
         dynamicEntityId = None,
         userId = entity.userId,
         bankId = entity.bankId,
-        hasPersonalEntity = entity.hasPersonalEntity)
+        hasPersonalEntity = entity.hasPersonalEntity,
+        // the copies stay behind the same per-record access lists as the originals
+        useRowLevelAccess = entity.useRowLevelAccess)
       code.dynamicEntity.DynamicEntityProvider.connectorMethodProvider.vend.createOrUpdate(backupEntity)
       val originalIdField = code.api.dynamic.entity.helper.DynamicEntityHelper.createEntityId(entity.entityName)
       val backupIdField = code.api.dynamic.entity.helper.DynamicEntityHelper.createEntityId(backupName)
+      val access = code.DynamicData.DynamicDataAccessProvider.provider.vend
       dataRecords.arr.foreach { record =>
         val recordObj = record.asInstanceOf[org.json4s.JObject]
+        val originalId = recordObj \ originalIdField
+        val backupId = java.util.UUID.randomUUID().toString
         val transformedFields = recordObj.obj.map {
           case org.json4s.JField(name, _) if name == originalIdField =>
-            org.json4s.JField(backupIdField,
-              org.json4s.JString(java.util.UUID.randomUUID().toString))
+            org.json4s.JField(backupIdField, org.json4s.JString(backupId))
           case other => other
         }
+        // saved as shared records, as they were read, and the backup stops on a failure
         code.DynamicData.DynamicDataProvider.connectorMethodProvider.vend.save(
           entity.bankId, backupName, org.json4s.JObject(transformedFields),
-          Some(entity.userId), entity.hasPersonalEntity)
+          Some(entity.userId), false)
+          .openOrThrowException(s"$UnknownError Could not copy a record to the backup $backupName.")
+        // each copy gets the same User and Organisation grants as its original
+        originalId match {
+          case org.json4s.JString(id) if entity.useRowLevelAccess =>
+            access.getAccessForRow(entity.bankId, entity.entityName, id).foreach { grant =>
+              access.grant(entity.bankId, backupName, backupId, grant.userId,
+                grant.canRead, grant.canUpdate, grant.canDelete, grant.canGrant, grant.grantedBy)
+            }
+            access.getOrganisationAccessForRow(entity.bankId, entity.entityName, id).foreach { grant =>
+              access.grantToOrganisation(entity.bankId, backupName, backupId, grant.organisationId,
+                grant.canRead, grant.canUpdate, grant.canDelete, grant.canGrant, grant.grantedBy)
+            }
+          case _ =>
+        }
       }
     }
 
@@ -7147,7 +7184,7 @@ object Http4s600 {
           account_routings = List(AccountRoutingJsonV121("IBAN", "DE89370400440532013000")),
           views_basic = List("owner")
         ),
-        List($AuthenticatedUserIsRequired, $BankAccountNotFound, UnknownError),
+        List($AuthenticatedUserIsRequired, $BankAccountNotFound, UserNoOwnerView, UnknownError),
         apiTagAccount :: apiTagPSD2AIS :: apiTagPsd2 :: Nil,
         None,
         http4sPartialFunction = Some(getCoreAccountByIdV600)
@@ -9017,6 +9054,7 @@ object Http4s600 {
         customerWithAttributesJsonV600,
         List(
           $AuthenticatedUserIsRequired,
+          CustomerNotFoundByCustomerId,
           CustomerTypeMismatch,
           UnknownError
         ),
@@ -9100,6 +9138,7 @@ object Http4s600 {
         customerWithAttributesJsonV600,
         List(
           $AuthenticatedUserIsRequired,
+          CustomerNotFoundByCustomerId,
           CustomerTypeMismatch,
           UnknownError
         ),
@@ -13195,9 +13234,18 @@ object Http4s600 {
           implementedInApiVersion,
           nameOf(getUsersWithAccountAccess),
           "GET",
-          "/banks/BANK_ID/accounts/ACCOUNT_ID/views/VIEW_ID/users-with-access",
+          "/banks/BANK_ID/users-with-account-access",
           "Get Users With Account Access",
           s"""Get all users who have access to a specific view on a specific account, and how that access was granted.
+          |
+          |Give the account and the view as query parameters. Both are required.
+          |
+          |* account_id: the ID of the account at the bank.
+          |* view_id: the ID of the view on that account.
+          |
+          |For example: /banks/BANK_ID/users-with-account-access?account_id=ACCOUNT_ID&view_id=owner
+          |
+          |You do not need access to the account or the view yourself. The Role is enough.
           |
           |This endpoint combines both traditional AccountAccess records and ABAC (Attribute-Based Access Control)
           |evaluation to provide a complete picture of who can access the specified view.
@@ -13219,8 +13267,12 @@ object Http4s600 {
             ))
           ),
           List(
+            $AuthenticatedUserIsRequired,
+            UserHasMissingRoles,
             $BankNotFound,
+            MissingQueryParams,
             BankAccountNotFound,
+            ViewNotFound,
             UnknownError
           ),
           apiTagAccount :: apiTagView :: Nil,
@@ -13616,7 +13668,9 @@ object Http4s600 {
           "Backup System Level Dynamic Entity",
           s"""Create a backup copy of a system level DynamicEntity specified by DYNAMIC_ENTITY_ID.
           |
-          |This endpoint creates a backup of the dynamic entity definition and all its data records.
+          |This endpoint creates a backup of the dynamic entity definition and all its shared data records.
+          |Personal records, the ones made through the /my endpoints, are not copied.
+          |On an entity with row-level access, each copy keeps the access list of its record.
           |The backup entity will be named with a _BAK suffix (e.g. my_entity_BAK).
           |If a backup with that name already exists, _BAK2, _BAK3 etc. will be used.
           |
@@ -13649,7 +13703,9 @@ object Http4s600 {
           "Backup Bank Level Dynamic Entity",
           s"""Create a backup copy of a bank level DynamicEntity specified by DYNAMIC_ENTITY_ID.
           |
-          |This endpoint creates a backup of the dynamic entity definition and all its data records.
+          |This endpoint creates a backup of the dynamic entity definition and all its shared data records.
+          |Personal records, the ones made through the /my endpoints, are not copied.
+          |On an entity with row-level access, each copy keeps the access list of its record.
           |The backup entity will be named with a _BAK suffix (e.g. my_entity_BAK).
           |If a backup with that name already exists, _BAK2, _BAK3 etc. will be used.
           |
