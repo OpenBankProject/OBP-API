@@ -311,6 +311,10 @@ object Http4s600 {
         EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
           for {
             (customer, callContext) <- NewStyle.function.getCustomerByCustomerId(customerId, cc.callContext)
+            // only a customer of the bank in the path
+            _ <- Helper.booleanToFuture(CustomerNotFoundByCustomerId, 404, callContext) {
+              customer.bankId == bank.bankId.value
+            }
             (customerAttributes, _) <- NewStyle.function.getCustomerAttributes(
               bank.bankId, CustomerId(customerId), callContext
             )
@@ -7174,6 +7178,7 @@ object Http4s600 {
           $AuthenticatedUserIsRequired,
           UserHasMissingRoles,
           UserCustomerLinksNotFoundForUser,
+          CustomerNotFoundByCustomerId,
           UnknownError
         ),
         apiTagCustomer :: Nil,

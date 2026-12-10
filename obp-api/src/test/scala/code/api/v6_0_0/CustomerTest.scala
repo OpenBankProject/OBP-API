@@ -174,6 +174,20 @@ class CustomerTest extends V600ServerSetup {
       customerResponse.customer_id should equal(customer.customer_id)
       customerResponse.legal_name should equal(customer.legal_name)
     }
+
+    scenario("We will not get a customer of another bank through BANK_ID in the path", ApiEndpoint2, VersionOfApi) {
+      Given("A customer at the first bank and the role at the second bank only")
+      val customer = createTestCustomer()
+      val otherBankId = testBankId2.value
+      Entitlement.entitlement.vend.addEntitlement(otherBankId, resourceUser1.userId, CanGetCustomersAtOneBank.toString)
+      When(s"We ask $VersionOfApi for the customer under the second bank")
+      val request = (v6_0_0_Request / "banks" / otherBankId / "customers" / customer.customer_id).GET <@ (user1)
+      val response = makeGetRequest(request)
+      Then("We should get a 404")
+      response.code should equal(404)
+      And("error should be " + CustomerNotFoundByCustomerId)
+      response.body.extract[ErrorMessage].message should startWith(CustomerNotFoundByCustomerId)
+    }
   }
 
   feature(s"$ApiEndpoint3 - Get Customer by CUSTOMER_NUMBER $VersionOfApi") {

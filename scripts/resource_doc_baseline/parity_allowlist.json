@@ -961,6 +961,14 @@
     },
     {
       "version": "v6_0_0",
+      "endpoint": "getCustomerByCustomerId",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerNotFoundByCustomerId: the endpoint now returns 404 when the customer belongs to a bank other than BANK_ID.",
+      "lift_digest": "947b8194c217daf2ad1ec178d0dc2bac0c4ea09cbf2af4750c95ee1503d4c962",
+      "http4s_digest": "2ee72db3e0980650c618fbeb0fc17c5b5f3897b0eddac60ace3ba84007c0fc62"
+    },
+    {
+      "version": "v6_0_0",
       "endpoint": "getRetailCustomerByCustomerId",
       "field": "errorResponseBodies",
       "reason": "Added CustomerNotFoundByCustomerId: the endpoint now returns 404 when the customer belongs to a bank other than BANK_ID.",
