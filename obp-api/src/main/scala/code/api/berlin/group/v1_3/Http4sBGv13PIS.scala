@@ -45,7 +45,7 @@ import code.api.util.http4s.Http4sRequestAttributes.{EndpointHelpers, RequestOps
 import code.api.util.http4s.{ErrorResponseConverter, RequestScopeConnection}
 import code.bankconnectors.DoobieTransactionRequestQueries
 import code.fx.fx
-import code.transactionrequests.{PaymentBookingClaim, TransactionRequests}
+import code.transactionrequests.{PaymentBooking, TransactionRequests}
 import code.util.Helper
 import code.util.Helper.{MdcLoggable, booleanToFuture}
 import com.github.dwickern.macros.NameOf.nameOf
@@ -240,23 +240,6 @@ object Http4sBGv13PIS extends MdcLoggable {
       }
     }
 
-  /**
-   * True when booking a payment of this bank moves money only in OBP's own database. Then a booking
-   * that failed and recorded no transaction moved nothing, and the payment can wait for an answer
-   * again. That holds when the connector is the mapped one, or when it is the star connector and both
-   * booking methods route to the mapped one for this bank. Any other connector hands the booking to a
-   * system outside OBP, which may have moved the money before the failure reached OBP.
-   */
-  def bookingRunsInThisDatabase(bankId: BankId): Boolean =
-    code.bankconnectors.Connector.connector.vend match {
-      case code.bankconnectors.LocalMappedConnector => true
-      case star if star eq code.bankconnectors.StarConnector =>
-        List("createTransactionAfterChallengeV210", "makePaymentv210").forall { method =>
-          code.bankconnectors.getConnectorNameAndMethodRouting(method, Array[(String, AnyRef)]("bankId" -> bankId))._2 == "mapped"
-        }
-      case _ => false
-    }
-
   /** True when the mapped store links a booked transaction to the payment (its transaction ids are set). */
   private def transactionRecordedFor(paymentId: TransactionRequestId): Boolean =
     TransactionRequests.transactionRequestProvider.vend.getMappedTransactionRequest(paymentId)
@@ -268,13 +251,11 @@ object Http4sBGv13PIS extends MdcLoggable {
    * to book is passed on.
    *
    * When booking a payment in the mapped store fails before a transaction was recorded for it, and the
-   * booking ran in OBP's own database (see bookingRunsInThisDatabase), the payment is put back to
+   * booking ran in OBP's own database (see PaymentBooking.runsInThisDatabase), the payment is put back to
    * `awaitingStatus`, so it can still be authorised. Otherwise it stays PENDING, so it cannot be booked a
    * second time: a transaction was recorded, or a system outside OBP may have moved the money.
    *
-   * For a payment a connector keeps elsewhere, OBP cannot tell whether the money moved before booking
-   * failed. So the claim stays, the payment is never booked again, and it is marked PENDING: its claim's
-   * outcome says FAILED, and someone has to check with the system that keeps it.
+   * A payment a connector keeps elsewhere is booked by PaymentBooking.bookClaimedPaymentHeldElsewhere.
    */
   def bookOnce(fromAccount: BankAccount, payment: TransactionRequest, awaitingStatus: String,
                callContext: Option[CallContext]): Future[Boolean] = {
@@ -283,11 +264,6 @@ object Http4sBGv13PIS extends MdcLoggable {
       (NewStyle.function.createTransactionAfterChallengeV210(fromAccount, payment, callContext) flatMap { _ =>
         NewStyle.function.saveTransactionRequestStatusImpl(payment.id, COMPLETED.toString, callContext)
       }).map(_ => true)
-    def recordOutcome(outcome: String, detail: Option[String]): Future[Unit] =
-      Future(DoobieTransactionRequestQueries.recordBookingOutcome(paymentId, outcome, detail)).map {
-        case Full(true) => ()
-        case other => logger.error(s"Could not record the booking outcome $outcome of payment $paymentId: $other")
-      }
     Future(claimForBooking(paymentId, awaitingStatus)).flatMap {
       case Full(BookingClaim.Claimed) =>
         // Booking can fail after the money has moved (marking the payment COMPLETED is its last step,
@@ -297,7 +273,7 @@ object Http4sBGv13PIS extends MdcLoggable {
           Future {
             if (transactionRecordedFor(payment.id))
               logger.error(s"Booking payment $paymentId failed after its transaction was recorded; it is left ${PENDING.toString}.", error)
-            else if (!bookingRunsInThisDatabase(fromAccount.bankId))
+            else if (!PaymentBooking.runsInThisDatabase(fromAccount.bankId))
               logger.error(s"Booking payment $paymentId failed in a system outside OBP, which may have moved the money; " +
                 s"it is left ${PENDING.toString}. Check with that system before setting it back to $awaitingStatus.", error)
             else
@@ -305,21 +281,7 @@ object Http4sBGv13PIS extends MdcLoggable {
           }.transformWith(_ => Future.failed(error)) // the booking failure is what the caller needs to see
         }
       case Full(BookingClaim.ClaimedOutsideMappedStore) =>
-        book().transformWith {
-          case scala.util.Success(booked) =>
-            recordOutcome(PaymentBookingClaim.Booked, None).map(_ => booked)
-          case scala.util.Failure(error) =>
-            logger.error(s"Booking payment $paymentId, which a connector keeps outside the mapped store, failed. " +
-              s"It will not be booked again and is marked ${PENDING.toString}: check with the system that keeps it " +
-              "whether the money moved.", error)
-            recordOutcome(PaymentBookingClaim.Failed, Option(error.getMessage))
-              .flatMap(_ => NewStyle.function.saveTransactionRequestStatusImpl(payment.id, PENDING.toString, callContext))
-              .recover { case statusError =>
-                logger.error(s"Payment $paymentId could not be marked ${PENDING.toString} after its booking failed; " +
-                  "the system that keeps it still shows its earlier status.", statusError)
-              }
-              .transformWith(_ => Future.failed(error)) // the booking failure is what the caller needs to see
-        }
+        PaymentBooking.bookClaimedPaymentHeldElsewhere(payment.id, callContext)(book())
       case Full(BookingClaim.TakenAlready) => Future.successful(false)
       case other => Future.failed(new RuntimeException(s"$UnknownError Payment $paymentId could not be claimed for booking: $other"))
     }

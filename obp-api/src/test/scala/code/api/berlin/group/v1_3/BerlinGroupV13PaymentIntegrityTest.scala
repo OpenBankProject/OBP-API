@@ -322,19 +322,19 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
     scenario("booking runs in OBP's database only when the connector, or the routing of both booking methods, is mapped", BerlinGroupV13PaymentIntegrity) {
       import code.methodrouting.{MethodRoutingCommons, MethodRoutingProvider}
       val bankId = ibanAccounts.head.bankId
-      Http4sBGv13PIS.bookingRunsInThisDatabase(bankId) should equal(true)
+      code.transactionrequests.PaymentBooking.runsInThisDatabase(bankId) should equal(true)
       withPaymentCallFailingOutsideObp {
-        Http4sBGv13PIS.bookingRunsInThisDatabase(bankId) should equal(false)
+        code.transactionrequests.PaymentBooking.runsInThisDatabase(bankId) should equal(false)
       }
       for (method <- List("makePaymentv210", "createTransactionAfterChallengeV210")) {
         val routing = MethodRoutingProvider.connectorMethodProvider.vend.createOrUpdate(
           MethodRoutingCommons(method, "stored_procedure_vDec2019", isBankIdExactMatch = false, Some(".*"))
         ).openOrThrowException("the method routing must be stored")
         try withClue(s"$method is routed to a stored procedure: ") {
-          Http4sBGv13PIS.bookingRunsInThisDatabase(bankId) should equal(false)
+          code.transactionrequests.PaymentBooking.runsInThisDatabase(bankId) should equal(false)
         } finally MethodRoutingProvider.connectorMethodProvider.vend.delete(routing.methodRoutingId.get)
       }
-      Http4sBGv13PIS.bookingRunsInThisDatabase(bankId) should equal(true)
+      code.transactionrequests.PaymentBooking.runsInThisDatabase(bankId) should equal(true)
     }
   }
 
