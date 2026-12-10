@@ -67,6 +67,24 @@ object PaymentBooking extends MdcLoggable {
     TransactionRequests.transactionRequestProvider.vend.getMappedTransactionRequest(paymentId).isDefined
 
   /**
+   * Books a payment the mapped store holds with `book`. When booking fails in a system outside OBP (see
+   * runsInThisDatabase), that system may have moved the money, so the payment is marked PENDING: no
+   * answer to its challenge can book it again, and someone has to check with that system. A failure to
+   * book is passed on.
+   */
+  def keepPendingWhenBookingFailsOutside[A](bankId: BankId, paymentId: TransactionRequestId, callContext: Option[CallContext])
+                                          (book: => Future[A]): Future[A] =
+    Future.unit.flatMap(_ => book).recoverWith { case error if !runsInThisDatabase(bankId) =>
+      logger.error(s"Booking payment ${paymentId.value} failed in a system outside OBP, which may have moved the money; " +
+        s"it is marked ${PENDING.toString}. Check with that system before it is authorised again.", error)
+      NewStyle.function.saveTransactionRequestStatusImpl(paymentId, PENDING.toString, callContext)
+        .recover { case statusError =>
+          logger.error(s"Payment ${paymentId.value} could not be marked ${PENDING.toString} after its booking failed.", statusError)
+        }
+        .transformWith(_ => Future.failed(error)) // the booking failure is what the caller needs to see
+    }
+
+  /**
    * Claims a payment that the mapped store does not hold, and books it with `book` only if this call
    * claimed it. Gives None when another caller claimed it first. See bookClaimedPaymentHeldElsewhere for
    * what happens after the claim.

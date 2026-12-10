@@ -3800,7 +3800,7 @@ object Http4s400 {
         // later ones away. A payment a connector keeps elsewhere has no row to lock, so it is claimed first,
         // and an answer that finds it claimed gets the error an answer to a booked payment gets.
         (transReq, _) <- if (code.transactionrequests.PaymentBooking.inMappedStore(transReqId))
-          book()
+          code.transactionrequests.PaymentBooking.keepPendingWhenBookingFailsOutside(fromAccount.bankId, transReqId, Some(cc))(book())
         else
           code.transactionrequests.PaymentBooking.bookPaymentHeldElsewhere(transReqId, Some(cc))(book()).map {
             case Some(booked) => booked
