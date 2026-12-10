@@ -3136,6 +3136,22 @@
       "http4s_digest": "ebe1e09a8ffca0760b403f3e695374ae943920e6c06ad876abf65b7aa0d82353"
     },
     {
+      "version": "v5_0_0",
+      "endpoint": "updateBank",
+      "field": "description",
+      "reason": "Says which Roles Update Bank needs (CanUpdateBank, or CanUpdateBankAtOneBank at the bank), and that a body without bank_routings keeps the bank's routings.",
+      "lift_digest": "f85bbcce902bdb4a4fd77ecea05691d6f90b2f6f3b68ef29b243c6f910a4ccd2",
+      "http4s_digest": "8a5d817f8606fafb12675fbd6cf0981f21172dabfd9d6d657d3f6fa772a5dab8"
+    },
+    {
+      "version": "v5_0_0",
+      "endpoint": "updateBank",
+      "field": "errorResponseBodies",
+      "reason": "Adds UserHasMissingRoles: Update Bank now refuses with 403 a user without CanUpdateBank or CanUpdateBankAtOneBank, instead of accepting CanCreateBank.",
+      "lift_digest": "c2a5be1a05367bd2b083f32f924141cf72cc6863c6c0b77a63febfee4698162f",
+      "http4s_digest": "a97a9ad582711880fdb3926fe967f5d2e67a975bcc3781973acf1fdf41943318"
+    },
+    {
       "version": "v6_0_0",
       "endpoint": "directLoginEndpoint",
       "field": "description",
