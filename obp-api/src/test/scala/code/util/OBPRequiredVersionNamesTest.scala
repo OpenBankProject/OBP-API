@@ -1,5 +1,6 @@
 package code.util
 
+import code.api.berlin.group.ConstantsBG
 import com.openbankproject.commons.util.{OBPRequired, RequiredFieldValidation}
 import org.scalatest.{FlatSpec, Matchers}
 
@@ -9,6 +10,7 @@ import scala.jdk.CollectionConverters._
 import scala.util.Try
 
 case class OBPRequiredVersionNamesTestBad(@OBPRequired(Array("OBPv9.9.9")) name: String)
+case class OBPRequiredVersionNamesTestBerlinGroup(@OBPRequired(Array("BGv2")) name: String)
 
 /**
  * OBPRequired names its versions as strings, which the compiler does not check. A name that is not a
@@ -23,9 +25,12 @@ class OBPRequiredVersionNamesTest extends FlatSpec with Matchers {
       clazz.getDeclaredConstructors.exists(_.getParameters.exists(_.isAnnotationPresent(classOf[OBPRequired])))
   }.getOrElse(false)
 
+  // The versions obp-api declares itself, which the running server has registered before any connector call.
+  private lazy val obpApiVersions = List(ConstantsBG.berlinGroupVersion1, ConstantsBG.berlinGroupVersion2)
+
   // The error reading the OBPRequired of a class gives, if any.
   private def versionError(clazz: Class[_]): Option[String] =
-    Try(RequiredFieldValidation.getAnnotations(clazz).toList).failed.toOption.map(e => s"${clazz.getName}: ${e.getMessage}")
+    Try { obpApiVersions; RequiredFieldValidation.getAnnotations(clazz).toList }.failed.toOption.map(e => s"${clazz.getName}: ${e.getMessage}")
 
   private def classNames(root: File): List[String] =
     if (root.isDirectory) {
@@ -48,6 +53,10 @@ class OBPRequiredVersionNamesTest extends FlatSpec with Matchers {
       .filter(hasOBPRequired)
     annotated.map(_.getName) should contain("com.openbankproject.commons.model.Bank")
     annotated.flatMap(versionError) shouldBe empty
+  }
+
+  it should "accept a version that only obp-api declares" in {
+    versionError(classOf[OBPRequiredVersionNamesTestBerlinGroup]) shouldBe None
   }
 
   "The check" should "report a name that is not an API version" in {
