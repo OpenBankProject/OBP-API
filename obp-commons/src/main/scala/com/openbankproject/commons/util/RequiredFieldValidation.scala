@@ -280,7 +280,8 @@ object RequiredFieldValidation {
   // The constructors of a class, the primary one first.
   private def constructors(clazz: Class[_]): List[java.lang.reflect.Constructor[_]] = {
     val primary = JavaReflectUtils.primaryConstructor(clazz)
-    primary.toList ++ clazz.getDeclaredConstructors.toList.filterNot(it => primary.contains(it))
+    // Java gives constructors in no fixed order, so the others are sorted, those with most parameters first.
+    primary.toList ++ clazz.getDeclaredConstructors.toList.filterNot(it => primary.contains(it)).sortBy(-_.getParameterCount)
   }
 
   /**

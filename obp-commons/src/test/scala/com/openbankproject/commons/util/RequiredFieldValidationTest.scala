@@ -54,6 +54,11 @@ class RequiredFieldValidationTest extends FlatSpec with Matchers {
     symbols("email") should equal(RequiredArgs("email", Array(ApiVersion.allVersion), Array()))
   }
 
+  "an auxiliary constructor with more parameters" should "be read before one with fewer" taggedAs tag in {
+    val symbols = RequiredFieldValidation.getAnnotations(classOf[RequiredFieldValidationTestAuxiliary]).toMapByKey(_.fieldPath)
+    symbols("name") should equal(RequiredArgs("name", Array(v4_0_0), Array.empty))
+  }
+
   "method RequiredFieldValidation.getAllNestedRequiredInfo" should "extract all nested required info" taggedAs tag in {
     val requiredArgses = RequiredFieldValidation.getAllNestedRequiredInfo(classOf[Outer])
     val stringToArgs: Map[String, RequiredArgs] = requiredArgses.toMapByKey(_.fieldPath)
@@ -294,6 +299,12 @@ trait Foo {
 
 case class Bar(@OBPRequired(value = Array("allVersion"), exclude = Array("OBPv3.0.0")) name: String, age: Int, email: String) extends Foo {
   def this(@OBPRequired name: String, @OBPRequired email: String) = this(name, 0, email)
+}
+
+// The primary constructor does not mark name; the auxiliary constructors mark it differently.
+class RequiredFieldValidationTestAuxiliary(val name: String) {
+  def this(@OBPRequired(Array("OBPv4.0.0")) name: String, count: Int, other: Int) = this(name)
+  def this(@OBPRequired(Array("OBPv3.0.0")) name: String, count: Int) = this(name)
 }
 
 class Outer (foo: Foo) {
