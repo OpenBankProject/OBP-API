@@ -71,8 +71,8 @@ object TypeShape {
         val lists = scalaConstructor.asScala.toList.map(_.asScala.toList)
         val all = lists.flatten
         val parameters = if (allParameterLists) all else lists.headOption.getOrElse(Nil)
-        val javaTypes: List[JavaType] = javaConstructors.map(javaParameters).find(_.size == all.size) match {
-          case Some(params) => params.map(_.getParameterizedType)
+        val javaTypes: List[JavaType] = JavaReflectUtils.constructorWithParameters(javaConstructors, all.map(_.name)) match {
+          case Some(constructor) => javaParameters(constructor).map(_.getParameterizedType)
           case None => all.map(_ => classOf[Object])
         }
         parameters.zip(javaTypes).map { case (parameter, javaType) =>

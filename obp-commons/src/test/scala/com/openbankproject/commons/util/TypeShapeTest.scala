@@ -14,6 +14,11 @@ case class TypeShapeTestFields(
 
 case class TypeShapeTestGeneric[T](value: Option[T])
 
+// The auxiliary constructor has as many parameters as the primary one, with other types.
+case class TypeShapeTestTwoConstructors(count: Option[Int], name: String) {
+  def this(name: String, count: Int) = this(Some(count), name)
+}
+
 object TypeShapeTestHolder {
   case class Nested(id: Option[Long])
 }
@@ -45,6 +50,17 @@ class TypeShapeTest extends FlatSpec with Matchers {
 
   it should "take a type parameter as Object, not as unknown" in {
     shapes(classOf[TypeShapeTestGeneric[_]])("value") shouldBe TypeShape(classOf[Option[_]], List(TypeShape.of(classOf[Object])))
+  }
+
+  it should "take the types from the Java constructor that has the parameters of the primary one" in {
+    val constructors = classOf[TypeShapeTestTwoConstructors].getDeclaredConstructors.toList
+    val names = List("count", "name")
+    // Java gives the constructors in no fixed order, so try both.
+    List(constructors, constructors.reverse).foreach { order =>
+      JavaReflectUtils.constructorWithParameters(order, names).map(_.getParameterTypes.toList) shouldBe
+        Some(List(classOf[Option[_]], classOf[String]))
+    }
+    shapes(classOf[TypeShapeTestTwoConstructors])("count") shouldBe TypeShape(classOf[Option[_]], List(TypeShape.of(classOf[Int])))
   }
 
   "of" should "leave a type argument that is Object in the Java signature unknown" in {

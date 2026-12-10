@@ -300,6 +300,18 @@ object JavaReflectUtils {
     clazz.getDeclaredConstructors.toList.sortBy(-_.getParameterCount).headOption
 
   /**
+   * The constructor whose parameters have these names, as the bytecode writes them. The reference to the enclosing
+   * instance that the constructor of an inner class takes first is not counted. When no constructor has these names,
+   * for example because the names are not in the bytecode, the first one with as many parameters is taken.
+   */
+  def constructorWithParameters(constructors: List[Constructor[_]], names: List[String]): Option[Constructor[_]] = {
+    def parameters(constructor: Constructor[_]) = constructor.getParameters.toList.filterNot(_.getName == "$outer")
+    val sameSize = constructors.filter(parameters(_).size == names.size)
+    sameSize.find(it => parameters(it).forall(_.isNamePresent) && parameters(it).map(_.getName) == names)
+      .orElse(sameSize.headOption)
+  }
+
+  /**
    * The parameters of the primary constructor, without the reference to the
    * enclosing instance that the constructor of an inner class takes first.
    */
