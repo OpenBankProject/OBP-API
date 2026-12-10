@@ -60,16 +60,38 @@ class ConsentReferenceIdUpgradeTest extends ServerSetup {
     }
   }
 
-  /** Put back the unique index the changelog builds, in place of the constraint the migration adds. */
+  /**
+   * Put the column back as the changelog builds it - a nullable VARCHAR(36) with a unique index - whether the
+   * scenario got as far as the migration or not: before it, the column may be missing; after it, it is NOT NULL
+   * (NVARCHAR on SQL Server) under a constraint in place of the index. Later suites in the same JVM use it.
+   */
   private def restoreChangelogShape(): Unit = {
-    if (DBUtil.isSqlServer)
+    if (DBUtil.isSqlServer) {
       execute(
         s"""IF EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = '$referenceConstraint' AND parent_object_id = OBJECT_ID('mappedconsent'))
            |  ALTER TABLE mappedconsent DROP CONSTRAINT $referenceConstraint""".stripMargin)
-    else execute(s"ALTER TABLE mappedconsent DROP CONSTRAINT IF EXISTS $referenceConstraint")
+      execute(
+        s"""IF EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('mappedconsent') AND name = '$referenceIndex')
+           |  DROP INDEX $referenceIndex ON mappedconsent""".stripMargin)
+      execute(
+        """IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('mappedconsent') AND name = 'consent_reference_id')
+          |  ALTER TABLE mappedconsent ALTER COLUMN consent_reference_id VARCHAR(36) NULL
+          |ELSE
+          |  ALTER TABLE mappedconsent ADD consent_reference_id VARCHAR(36) NULL""".stripMargin)
+    } else {
+      execute(s"ALTER TABLE mappedconsent DROP CONSTRAINT IF EXISTS $referenceConstraint")
+      execute("ALTER TABLE mappedconsent ADD COLUMN IF NOT EXISTS consent_reference_id VARCHAR(36)")
+      execute("ALTER TABLE mappedconsent ALTER COLUMN consent_reference_id DROP NOT NULL")
+    }
     if (!DbFunction.indexExistsByName("mappedconsent", referenceIndex))
       execute(s"CREATE UNIQUE INDEX $referenceIndex ON mappedconsent(consent_reference_id)")
   }
+
+  private def referenceColumnIsNullable: Boolean =
+    DoobieUtil.runQuery(
+      sql"""SELECT is_nullable FROM information_schema.columns
+            WHERE LOWER(table_name) = 'mappedconsent' AND LOWER(column_name) = 'consent_reference_id'"""
+        .query[String].to[List]) == List("YES")
 
   private def referenceIds(user: String): Map[Long, Option[String]] =
     DoobieUtil.runQuery(
@@ -138,9 +160,19 @@ class ConsentReferenceIdUpgradeTest extends ServerSetup {
         Try(DoobieUtil.runUpdate(sql"DELETE FROM consent_item WHERE bank_id = $bank".update.run))
         Try(DoobieUtil.runUpdate(sql"DELETE FROM mappedconsent WHERE muserid = $user".update.run))
         Try(dropBackups())
-        if (DbFunction.columnExistsByName("mappedconsent", "consent_reference_id")) Try(restoreChangelogShape())
+        Try(restoreChangelogShape())
         Try(MigrationOfConsentView.addConsentView(s"consentReferenceIdUpgradeTest_view_$run"))
       }
+    }
+
+    scenario("the upgrade scenario leaves the consent table as the changelog builds it") {
+      assume(isPostgres || DBUtil.isSqlServer,
+        "the upgrade scenario only runs on Postgres and SQL Server")
+      Then("the reference id column is there, nullable, with its unique index, and v_consent selects it")
+      DbFunction.columnExistsByName("mappedconsent", "consent_reference_id") shouldBe true
+      referenceColumnIsNullable shouldBe true
+      DbFunction.indexExistsByName("mappedconsent", referenceIndex) shouldBe true
+      DbFunction.tableExistsByName("v_consent") shouldBe true
     }
   }
 }
