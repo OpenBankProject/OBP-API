@@ -352,6 +352,11 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
     }
   }
 
+  /** The outcome recorded on the booking claim of a payment held elsewhere, if it was claimed. */
+  private def bookingOutcome(paymentId: String): Option[String] =
+    code.transactionrequests.PaymentBookingClaim
+      .find(By(code.transactionrequests.PaymentBookingClaim.transactionRequestId, paymentId)).map(_.outcome.get).toOption
+
   feature("a claim on a payment held elsewhere while every request holds a connection") {
 
     scenario("the claim is written without waiting for the request connection pool", BerlinGroupV13PaymentIntegrity) {
@@ -514,7 +519,7 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
       }
       booked should equal(List(false, true))
       held.status should equal("COMPLETED")
-      code.bankconnectors.DoobieTransactionRequestQueries.bookingOutcome(held.payment.id.value) should equal(Full(Some("BOOKED")))
+      bookingOutcome(held.payment.id.value) should equal(Some("BOOKED"))
     }
 
     scenario("when booking it fails, it is marked PENDING and never booked again", BerlinGroupV13PaymentIntegrity) {
@@ -533,7 +538,7 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
         held.bookings.get should equal(1)
       }
       held.status should equal("PENDING")
-      code.bankconnectors.DoobieTransactionRequestQueries.bookingOutcome(held.payment.id.value) should equal(Full(Some("FAILED")))
+      bookingOutcome(held.payment.id.value) should equal(Some("FAILED"))
     }
 
     scenario("when booking it fails and its status cannot be changed either, the booking failure is passed on", BerlinGroupV13PaymentIntegrity) {
@@ -552,7 +557,7 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
       }
       second should equal(false)
       held.bookings.get should equal(1)
-      code.bankconnectors.DoobieTransactionRequestQueries.bookingOutcome(held.payment.id.value) should equal(Full(Some("FAILED")))
+      bookingOutcome(held.payment.id.value) should equal(Some("FAILED"))
     }
   }
 

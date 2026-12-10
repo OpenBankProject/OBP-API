@@ -130,14 +130,6 @@ object DoobieTransactionRequestQueries extends MdcLoggable {
     }
   }
 
-  /** The outcome recorded for a payment claimed by claimPaymentHeldElsewhere, if it was claimed. */
-  def bookingOutcome(transReqId: String): Box[Option[String]] =
-    tryo {
-      DoobieUtil.runQuery(
-        sql"SELECT outcome FROM payment_booking_claim WHERE transaction_request_id = $transReqId".query[String].option
-      )
-    }
-
   /**
    * `text` cut to fit payment_booking_claim.detail, a column of 2000. Oracle counts that length in bytes
    * by default, so the text is cut to 2000 bytes of UTF-8, between whole characters.
