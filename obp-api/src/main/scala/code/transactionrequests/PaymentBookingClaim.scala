@@ -43,7 +43,8 @@ import net.liftweb.mapper._
  * moved; `detail` holds the error booking failed with. This includes a booking that the bank refused
  * outright, for example for lack of funds: a connector reports a refusal and a lost answer in the same way,
  * so OBP does not try to tell them apart. If no money moved and the payment should be authorised again,
- * delete its row here and set the payment back to RCVD in the system that keeps it.
+ * delete its row here and, in the system that keeps it, set the payment back to the status it waited in
+ * before it was authorised (RCVD for a payment authorised on its own).
  */
 class PaymentBookingClaim extends LongKeyedMapper[PaymentBookingClaim] with IdPK with CreatedUpdated {
   def getSingleton: PaymentBookingClaim.type = PaymentBookingClaim
