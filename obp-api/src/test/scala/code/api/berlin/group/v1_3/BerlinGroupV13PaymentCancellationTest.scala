@@ -179,7 +179,37 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
         answered.code should equal(400)
         answered.body.toString should include("OBP-50224")
       }
-      statusOf(paymentId) should not equal "CANC"
+      withClue("the bank kept the payment, so it is booked again, not waiting for a cancellation: ") {
+        statusOf(paymentId) should equal("ACCP")
+      }
+      makeDeleteRequest(payment(paymentId).DELETE <@ (user1)).code should equal(202)
+    }
+
+    scenario("two cancellation authorisations answered at the same moment reach the core banking system once", BerlinGroupV13PaymentCancellation) {
+      val paymentId = bookedPayment()
+      val first = cancellationAuthorisationOf(paymentId)
+      val startedSecond = makePostRequest((payment(paymentId) / "cancellation-authorisations").POST <@ (user1), StartAuthorisationBody)
+      startedSecond.code should equal(201)
+      val second = (startedSecond.body \ "authorisationId").extract[String]
+      val confirmations = new java.util.concurrent.atomic.AtomicInteger(0)
+
+      val answers = withConnectorAnswering {
+        case ("confirmPaymentCancellation", args) =>
+          confirmations.incrementAndGet()
+          // Long enough for the other answer to reach the same point if nothing keeps it out.
+          Thread.sleep(500)
+          scala.concurrent.Future.successful((Full(true), args(3)))
+      } {
+        import scala.concurrent.ExecutionContext.Implicits.global
+        val both = List(first, second).map(id => scala.concurrent.Future(answerCancellation(paymentId, id)))
+        scala.concurrent.Await.result(scala.concurrent.Future.sequence(both), scala.concurrent.duration.Duration(60, "s"))
+      }
+
+      withClue(s"answers ${answers.map(a => a.code -> a.body)}: ") {
+        confirmations.get should equal(1)
+        answers.map(_.code).sorted should equal(List(200, 400))
+      }
+      statusOf(paymentId) should equal("CANC")
     }
   }
 

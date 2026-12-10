@@ -923,6 +923,15 @@ object Http4sBGv13PIS extends MdcLoggable {
   }
 
   // ── PUT /{paymentService}/{paymentProduct}/{paymentId}/cancellation-authorisations/{authorisationId} (4 variants) ─
+  /** The statuses of a payment whose cancellation authorisation may be answered. */
+  private val cancellableStatuses = Set(TransactionRequestStatus.INITIATED, TransactionRequestStatus.CANCELLATION_PENDING,
+    TransactionRequestStatus.COMPLETED).map(_.toString)
+
+  /** The status a payment had before its cancellation was asked for: booked if it has a transaction, else pending. */
+  private def statusBeforeCancellation(transactionRequest: TransactionRequest): TransactionRequestStatus.Value =
+    if (Option(transactionRequest.transaction_ids).exists(_.trim.nonEmpty)) TransactionRequestStatus.COMPLETED
+    else TransactionRequestStatus.PENDING
+
   lazy val updatePaymentCancellationPsuDataAll: Http4sRoute = Http4sRoute {
     case req @ PUT -> `bgV13Prefix` / paymentService / paymentProduct / paymentId / "cancellation-authorisations" / authorisationId =>
       EndpointHelpers.executeAndRespond(req) { cc =>
@@ -944,9 +953,7 @@ object Http4sBGv13PIS extends MdcLoggable {
             transactionRequestId = TransactionRequestId(paymentId)
             (existingTransactionRequest, _) <- getOwnPaymentImpl(transactionRequestId.value, callContext)
             _ <- Helper.booleanToFuture(failMsg = CannotUpdatePSUDataCancellation, cc = callContext) {
-              existingTransactionRequest.status == TransactionRequestStatus.INITIATED.toString ||
-              existingTransactionRequest.status == TransactionRequestStatus.CANCELLATION_PENDING.toString ||
-              existingTransactionRequest.status == TransactionRequestStatus.COMPLETED.toString
+              cancellableStatuses.contains(existingTransactionRequest.status)
             }
             (_, _) <- getOwnPaymentImpl(paymentId, callContext)
             (startedChallenge, _) <- NewStyle.function.getChallenge(authorisationId, callContext)
@@ -968,18 +975,34 @@ object Http4sBGv13PIS extends MdcLoggable {
             _ <- challenge.scaStatus match {
               // The PSU has authorised the cancellation, so the bank carries it out. The payment is marked
               // cancelled only once the bank says it is; a refusal is answered with an error and changes nothing.
+              // Two cancellation authorisations can be answered correctly at the same moment: the lock lets one
+              // reach the bank, and the other then finds the payment already cancelled. If the bank refuses, the
+              // payment is put back as it was before its cancellation was asked for.
               case Some(status) if status == StrongCustomerAuthenticationStatus.finalised =>
                 for {
-                  _ <- NewStyle.function.confirmPaymentCancellation(existingTransactionRequest.id,
-                    TransactionId(Option(existingTransactionRequest.transaction_ids).getOrElse("")), challenge.challengeId, callContext)
-                  saved <- NewStyle.function.saveTransactionRequestStatusImpl(existingTransactionRequest.id, CANCELLED.toString, callContext)
+                  _ <- Helper.booleanToFuture(s"$UnknownError ${BgOpenAuthorisations.LockFailed}", 500, callContext)(
+                    BgOpenAuthorisations.lockPayment(paymentId))
+                  (current, _) <- getOwnPaymentImpl(paymentId, callContext)
+                  _ <- Helper.booleanToFuture(failMsg = CannotUpdatePSUDataCancellation, cc = callContext) {
+                    cancellableStatuses.contains(current.status)
+                  }
+                  _ <- NewStyle.function.confirmPaymentCancellation(current.id,
+                    TransactionId(Option(current.transaction_ids).getOrElse("")), challenge.challengeId, callContext
+                  ).recoverWith { case refused =>
+                    val restored =
+                      if (current.status == TransactionRequestStatus.CANCELLATION_PENDING.toString)
+                        NewStyle.function.saveTransactionRequestStatusImpl(current.id, statusBeforeCancellation(current).toString, callContext)
+                      else Future.successful(Full(true))
+                    restored.flatMap(_ => Future.failed(refused))
+                  }
+                  saved <- NewStyle.function.saveTransactionRequestStatusImpl(current.id, CANCELLED.toString, callContext)
                 } yield saved
               // A failed cancellation leaves the payment as it was before its cancellation was asked for.
               // It was booked if it has a transaction, and pending otherwise; it can be cancelled again.
               case Some(status) if status == StrongCustomerAuthenticationStatus.failed &&
                 existingTransactionRequest.status == TransactionRequestStatus.CANCELLATION_PENDING.toString =>
-                val before = if (Option(existingTransactionRequest.transaction_ids).exists(_.trim.nonEmpty)) COMPLETED else PENDING
-                NewStyle.function.saveTransactionRequestStatusImpl(existingTransactionRequest.id, before.toString, callContext)
+                NewStyle.function.saveTransactionRequestStatusImpl(existingTransactionRequest.id,
+                  statusBeforeCancellation(existingTransactionRequest).toString, callContext)
               case _ =>
                 Future(Full(true))
             }
