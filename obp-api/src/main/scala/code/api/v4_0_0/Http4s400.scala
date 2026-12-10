@@ -8435,6 +8435,10 @@ object Http4s400 {
                 .replaceAll("The Customer", s"The Customer($customerId)"),
               cc = Some(cc)) { customer.bankId == bankIdStr }
             (accountAttribute, _) <- NewStyle.function.getCustomerAttributeById(customerAttributeId, Some(cc))
+            // only an attribute of the customer and bank in the path
+            _ <- code.util.Helper.booleanToFuture(CustomerAttributeNotFound, 404, Some(cc)) {
+              accountAttribute.customerId.value == customerId && accountAttribute.bankId.value == bankIdStr
+            }
           } yield JSONFactory400.createCustomerAttributeJson(accountAttribute)
         }
     }
@@ -8701,7 +8705,7 @@ object Http4s400 {
         |""",
         EmptyBody,
         customerAttributeResponseJson,
-        List($AuthenticatedUserIsRequired, $BankNotFound, InvalidJsonFormat, UnknownError),
+        List($AuthenticatedUserIsRequired, $BankNotFound, InvalidJsonFormat, CustomerAttributeNotFound, UnknownError),
         List(apiTagCustomer, apiTagCustomerAttribute, apiTagAttribute),
         Some(List(canGetCustomerAttributeAtOneBank, canGetCustomerAttributeAtAnyBank)),
         http4sPartialFunction = Some(getCustomerAttributeById)

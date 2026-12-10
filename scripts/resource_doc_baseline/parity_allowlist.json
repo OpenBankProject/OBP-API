@@ -1017,6 +1017,14 @@
     },
     {
       "version": "v4_0_0",
+      "endpoint": "getCustomerAttributeById",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerAttributeNotFound: the attribute must belong to the customer and bank in the path",
+      "lift_digest": "4a6bcd1dcace0d920f1d80476f4f604aa8beb71464f5b95d98ba1f1809ad2c74",
+      "http4s_digest": "d1f524cadf8decd778d9409f87d69a495d02e574b4764421777a17da86696913"
+    },
+    {
+      "version": "v4_0_0",
       "endpoint": "getProductFees",
       "field": "description",
       "reason": "Description uses userAuthenticationMessage(!getProductsIsPublic), as getProduct does, so it says login is required when apiOptions.getProductsIsPublic=false",
