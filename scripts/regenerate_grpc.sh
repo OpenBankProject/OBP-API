@@ -52,13 +52,15 @@ protoc_sha256() {
   esac
 }
 
-# Exits unless the file's SHA-256 is the expected one.
+# Exits unless the file's SHA-256 is the expected one. A file that does not match is deleted, so
+# the next run downloads it again instead of failing on the same bad copy.
 verify_sha256() {
   local file="$1" expected="$2" actual
   if command -v sha256sum >/dev/null 2>&1; then actual="$(sha256sum "$file" | cut -d' ' -f1)"
   else actual="$(shasum -a 256 "$file" | cut -d' ' -f1)"; fi
   if [[ "$actual" != "$expected" ]]; then
-    echo "Checksum mismatch for $file: expected $expected, got $actual" >&2
+    echo "Checksum mismatch for $file: expected $expected, got $actual. Deleted it; run again to download it again." >&2
+    rm -f "$file"
     exit 1
   fi
 }
