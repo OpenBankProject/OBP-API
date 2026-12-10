@@ -53,7 +53,8 @@ class CounterpartyLimitLookupTest extends ServerSetupWithTestData with DefaultUs
       val result = check(Failure("The adapter did not answer"))
       result.isFailure shouldBe true
       result.failed.get.getMessage should include(CounterpartyLimitValidationError)
-      result.failed.get.getMessage should include("The adapter did not answer")
+      And("the connector's own failure text is not passed on to the caller")
+      result.failed.get.getMessage should not include "The adapter did not answer"
     }
 
     scenario("The payment is allowed when no limit is set for the counterparty", CounterpartyLimitLookup) {

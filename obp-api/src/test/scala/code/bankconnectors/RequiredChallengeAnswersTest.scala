@@ -55,7 +55,8 @@ class RequiredChallengeAnswersTest extends ServerSetup {
       val result = LocalMappedConnector.requiredChallengeAnswersOf(Failure("The adapter did not answer"))
       result shouldBe a[Failure]
       result.asInstanceOf[Failure].msg should include(InvalidConnectorResponse)
-      result.asInstanceOf[Failure].msg should include("The adapter did not answer")
+      // The connector's own failure text is logged, not passed on to the caller.
+      result.asInstanceOf[Failure].msg should not include "The adapter did not answer"
     }
 
     scenario("no number when the attribute is not a number", RequiredChallengeAnswers) {
@@ -75,6 +76,7 @@ class RequiredChallengeAnswersTest extends ServerSetup {
       }
       result.isFailure shouldBe true
       result.failed.get.getMessage should include("REQUIRED_CHALLENGE_ANSWERS could not be read")
+      result.failed.get.getMessage should not include "The adapter did not answer"
     }
   }
 }

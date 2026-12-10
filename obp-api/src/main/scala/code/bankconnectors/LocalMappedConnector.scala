@@ -623,7 +623,9 @@ object LocalMappedConnector extends Connector with MdcLoggable {
    */
   def requiredChallengeAnswersOf(attributes: Box[List[AccountAttribute]]): Box[Int] = attributes match {
     case Failure(msg, _, _) if !msg.startsWith(NotImplemented) =>
-      Failure(s"$InvalidConnectorResponse The account attribute REQUIRED_CHALLENGE_ANSWERS could not be read: $msg")
+      // The connector's own text may describe its internals, so it is logged and not returned.
+      logger.warn(s"requiredChallengeAnswersOf: the account attribute REQUIRED_CHALLENGE_ANSWERS could not be read: $msg")
+      Failure(s"$InvalidConnectorResponse The account attribute REQUIRED_CHALLENGE_ANSWERS could not be read.")
     case _ =>
       val value = attributes.toList.flatten.find(_.name == "REQUIRED_CHALLENGE_ANSWERS").map(_.value).getOrElse("1")
       tryo(value.trim.toInt) match {
