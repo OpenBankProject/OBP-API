@@ -63,6 +63,7 @@ class CustomViewsTest extends V600ServerSetup with DefaultUsers {
   object VersionOfApi extends Tag(ApiVersion.v6_0_0.toString)
   object ApiEndpoint1 extends Tag(nameOf(Implementations6_0_0.getCustomViews))
   object ApiEndpoint2 extends Tag(nameOf(Implementations6_0_0.createCustomViewManagement))
+  object ApiEndpoint3 extends Tag(nameOf(Implementations6_0_0.getCustomViewById))
 
   feature(s"Test GET /management/custom-views endpoint - $VersionOfApi") {
 
@@ -351,9 +352,21 @@ class CustomViewsTest extends V600ServerSetup with DefaultUsers {
       
       Then("We should get a 400 - Bad Request")
       response.code should equal(400)
-      
+
       And("Error message should indicate invalid JSON format")
       response.body.extract[ErrorMessage].message should include(InvalidJsonFormat)
+    }
+  }
+
+  feature(s"Test GET /management/banks/BANK_ID/accounts/ACCOUNT_ID/views/VIEW_ID endpoint - $VersionOfApi") {
+
+    scenario("We try to get a custom view by id without proper role - Authorized access", ApiEndpoint3, VersionOfApi) {
+      When("We make the request as user1 without the CanGetCustomViews role")
+      val request = (v6_0_0_Request / "management" / "banks" / testBankId1.value / "accounts" / testAccountId1.value / "views" / "owner").GET <@ (user1)
+      val response = makeGetRequest(request)
+      Then("We should get a 403 - Missing Required Role")
+      response.code should equal(403)
+      response.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanGetCustomViews)
     }
   }
 }
