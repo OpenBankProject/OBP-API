@@ -44,6 +44,7 @@ import io.swagger.v3.oas.models.parameters.RequestBody
 import io.swagger.v3.oas.models.responses.{ApiResponse, ApiResponses}
 import io.swagger.v3.oas.models.{OpenAPI, Operation, PathItem}
 import io.swagger.v3.parser.OpenAPIV3Parser
+import io.swagger.v3.parser.core.models.ParseOptions
 import net.liftweb.common.{Box, Full}
 import com.openbankproject.commons.util.json
 import org.json4s.JsonAST.{JArray, JField, JNothing, JObject, JValue}
@@ -428,7 +429,10 @@ object DynamicEndpointHelper extends code.util.Helper.MdcLoggable {
   def parseSwaggerContent(content: String): OpenAPI = {
     val tempSwaggerFile = File.createTempFile("temp", ".swagger")
     FileUtils.write(tempSwaggerFile, content, Charset.forName("utf-8"))
-    val openAPI: OpenAPI = new OpenAPIV3Parser().read(tempSwaggerFile.getAbsolutePath)
+    // never fetch $refs that point at other files or hosts
+    val parseOptions = new ParseOptions()
+    parseOptions.setResolve(false)
+    val openAPI: OpenAPI = new OpenAPIV3Parser().read(tempSwaggerFile.getAbsolutePath, null, parseOptions)
     // Delete temp file when program exits, only if delete fail.
     if(!FileUtils.deleteQuietly(tempSwaggerFile)){
       tempSwaggerFile.deleteOnExit()
