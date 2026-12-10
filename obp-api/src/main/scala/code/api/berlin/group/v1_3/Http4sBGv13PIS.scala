@@ -240,7 +240,22 @@ object Http4sBGv13PIS extends MdcLoggable {
       }
     }
 
-  def bookingRunsInThisDatabase(bankId: BankId): Boolean = true
+  /**
+   * True when booking a payment of this bank moves money only in OBP's own database. Then a booking
+   * that failed and recorded no transaction moved nothing, and the payment can wait for an answer
+   * again. That holds when the connector is the mapped one, or when it is the star connector and both
+   * booking methods route to the mapped one for this bank. Any other connector hands the booking to a
+   * system outside OBP, which may have moved the money before the failure reached OBP.
+   */
+  def bookingRunsInThisDatabase(bankId: BankId): Boolean =
+    code.bankconnectors.Connector.connector.vend match {
+      case code.bankconnectors.LocalMappedConnector => true
+      case star if star eq code.bankconnectors.StarConnector =>
+        List("createTransactionAfterChallengeV210", "makePaymentv210").forall { method =>
+          code.bankconnectors.getConnectorNameAndMethodRouting(method, Array[(String, AnyRef)]("bankId" -> bankId))._2 == "mapped"
+        }
+      case _ => false
+    }
 
   /** True when the mapped store links a booked transaction to the payment (its transaction ids are set). */
   private def transactionRecordedFor(paymentId: TransactionRequestId): Boolean =
@@ -252,9 +267,10 @@ object Http4sBGv13PIS extends MdcLoggable {
    * it COMPLETED; a caller that finds it claimed already gets false and books nothing. Either way a failure
    * to book is passed on.
    *
-   * When booking a payment in the mapped store fails before a transaction was recorded for it, the payment
-   * is put back to `awaitingStatus`, so it can still be authorised; once a transaction is recorded it stays
-   * PENDING, so it cannot be booked a second time.
+   * When booking a payment in the mapped store fails before a transaction was recorded for it, and the
+   * booking ran in OBP's own database (see bookingRunsInThisDatabase), the payment is put back to
+   * `awaitingStatus`, so it can still be authorised. Otherwise it stays PENDING, so it cannot be booked a
+   * second time: a transaction was recorded, or a system outside OBP may have moved the money.
    *
    * For a payment a connector keeps elsewhere, OBP cannot tell whether the money moved before booking
    * failed. So the claim stays, the payment is never booked again, and it is marked PENDING: its claim's
@@ -274,12 +290,16 @@ object Http4sBGv13PIS extends MdcLoggable {
       }
     Future(claimForBooking(paymentId, awaitingStatus)).flatMap {
       case Full(BookingClaim.Claimed) =>
-        // Booking can fail after the money has moved (marking the payment COMPLETED is its last step).
-        // Such a payment must not go back to awaitingStatus, where it could be claimed and booked again.
+        // Booking can fail after the money has moved (marking the payment COMPLETED is its last step,
+        // and a system outside OBP may post the payment and still answer with an error). Such a payment
+        // must not go back to awaitingStatus, where it could be claimed and booked again.
         book().recoverWith { case error =>
           Future {
             if (transactionRecordedFor(payment.id))
               logger.error(s"Booking payment $paymentId failed after its transaction was recorded; it is left ${PENDING.toString}.", error)
+            else if (!bookingRunsInThisDatabase(fromAccount.bankId))
+              logger.error(s"Booking payment $paymentId failed in a system outside OBP, which may have moved the money; " +
+                s"it is left ${PENDING.toString}. Check with that system before setting it back to $awaitingStatus.", error)
             else
               DoobieTransactionRequestQueries.compareAndSetStatus(paymentId, PENDING.toString, awaitingStatus)
           }.transformWith(_ => Future.failed(error)) // the booking failure is what the caller needs to see
