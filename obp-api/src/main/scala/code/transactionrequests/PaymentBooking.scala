@@ -33,8 +33,8 @@ import code.api.util.NewStyle
 import code.bankconnectors.DoobieTransactionRequestQueries
 import code.util.Helper.MdcLoggable
 import com.openbankproject.commons.ExecutionContext.Implicits.global
-import com.openbankproject.commons.model.{BankId, TransactionRequestId}
-import com.openbankproject.commons.model.enums.TransactionRequestStatus.PENDING
+import com.openbankproject.commons.model.{BankId, TransactionRequest, TransactionRequestId}
+import com.openbankproject.commons.model.enums.TransactionRequestStatus.{COMPLETED, INITIATED, NEXT_CHALLENGE_PENDING, PENDING}
 import net.liftweb.common.Full
 
 import scala.concurrent.Future
@@ -74,21 +74,38 @@ object PaymentBooking extends MdcLoggable {
 
   /**
    * Books a payment the mapped store holds with `book`, which calls the connector methods
-   * `bookingMethods`. When booking fails in a system outside OBP (see runsInThisDatabase), that system
-   * may have moved the money, so the payment is marked PENDING: no answer to its challenge can book it
-   * again, and someone has to check with that system. A failure to book is passed on.
+   * `bookingMethods`, and passes a failure to book on.
+   *
+   * When booking runs in OBP's own database (see runsInThisDatabase), the mapped connector sets the
+   * payment's status itself. Otherwise a system outside OBP books it and the payment's row in the mapped
+   * store is left as it was, so it is updated here, because an answer to another of its challenges must
+   * not book it again. After a booking that succeeded, it gets the status the booking returned, or
+   * COMPLETED when that status would still take an answer. After a booking that failed, that system may
+   * have moved the money, so it is marked PENDING, and someone has to check with that system.
    */
-  def keepPendingWhenBookingFailsOutside[A](bankId: BankId, paymentId: TransactionRequestId, bookingMethods: List[String],
-                                           callContext: Option[CallContext])(book: => Future[A]): Future[A] =
-    Future.unit.flatMap(_ => book).recoverWith { case error if !runsInThisDatabase(bankId, bookingMethods) =>
-      logger.error(s"Booking payment ${paymentId.value} failed in a system outside OBP, which may have moved the money; " +
-        s"it is marked ${PENDING.toString}. Check with that system before it is authorised again.", error)
-      NewStyle.function.saveTransactionRequestStatusImpl(paymentId, PENDING.toString, callContext)
-        .recover { case statusError =>
-          logger.error(s"Payment ${paymentId.value} could not be marked ${PENDING.toString} after its booking failed.", statusError)
+  def bookPaymentInMappedStore(bankId: BankId, paymentId: TransactionRequestId, bookingMethods: List[String])
+                              (book: => Future[(TransactionRequest, Option[CallContext])]): Future[(TransactionRequest, Option[CallContext])] = {
+    def setStatus(status: String): Unit =
+      TransactionRequests.transactionRequestProvider.vend.saveTransactionRequestStatusImpl(paymentId, status) match {
+        case Full(true) => ()
+        case other => logger.error(s"Payment ${paymentId.value} could not be marked $status in the mapped store: $other")
+      }
+    Future.unit.flatMap(_ => book).transformWith {
+      case scala.util.Success(booked @ (request, _)) =>
+        if (runsInThisDatabase(bankId, bookingMethods)) Future.successful(booked)
+        else Future {
+          val stillAnswerable = Set(INITIATED.toString, NEXT_CHALLENGE_PENDING.toString)
+          val status = Option(request.status).filterNot(s => s.isEmpty || stillAnswerable.contains(s)).getOrElse(COMPLETED.toString)
+          setStatus(status)
+          (request.copy(status = status), booked._2)
         }
-        .transformWith(_ => Future.failed(error)) // the booking failure is what the caller needs to see
+      case scala.util.Failure(error) if !runsInThisDatabase(bankId, bookingMethods) =>
+        logger.error(s"Booking payment ${paymentId.value} failed in a system outside OBP, which may have moved the money; " +
+          s"it is marked ${PENDING.toString}. Check with that system before it is authorised again.", error)
+        Future(setStatus(PENDING.toString)).transformWith(_ => Future.failed(error)) // the booking failure is what the caller needs to see
+      case scala.util.Failure(error) => Future.failed(error)
     }
+  }
 
   /**
    * Claims a payment that the mapped store does not hold, and books it with `book` only if this call

@@ -3797,12 +3797,13 @@ object Http4s400 {
             (() => NewStyle.function.createTransactionAfterChallengeV210(fromAccount, existingTransactionRequest, Some(cc)),
               PaymentBooking.BookingMethodsV210)
         }
-        // Answers that complete the same payment together must book it once. For a payment in the mapped
-        // store, lockTransactionRequest above makes them wait for each other, and the status check turns the
-        // later ones away. A payment a connector keeps elsewhere has no row to lock, so it is claimed first,
-        // and an answer that finds it claimed gets the error an answer to a booked payment gets.
+        // Answers that complete the same payment must book it once. For a payment in the mapped store,
+        // lockTransactionRequest above makes them wait for each other, and the status check turns the later
+        // ones away, so its status must leave the ones that take an answer (see bookPaymentInMappedStore).
+        // A payment a connector keeps elsewhere has no row to lock, so it is claimed first, and an answer
+        // that finds it claimed gets the error an answer to a booked payment gets.
         (transReq, _) <- if (PaymentBooking.inMappedStore(transReqId))
-          PaymentBooking.keepPendingWhenBookingFailsOutside(fromAccount.bankId, transReqId, bookingMethods, Some(cc))(book())
+          PaymentBooking.bookPaymentInMappedStore(fromAccount.bankId, transReqId, bookingMethods)(book())
         else
           PaymentBooking.bookPaymentHeldElsewhere(transReqId, Some(cc))(book()).map {
             case Some(booked) => booked
