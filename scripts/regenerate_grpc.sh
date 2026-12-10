@@ -38,6 +38,31 @@ SCALAPB_VERSION="0.11.21"
 # the protobuf release the server runs with.
 PROTOC_VERSION="3.25.8"
 
+# SHA-256 of the downloads. The script checks them before it runs anything, so a changed release
+# asset, or a file tampered with in the cache, stops the run. Change them only together with the
+# versions above, from the files the official release publishes.
+SCALAPBC_SHA256="a7ad9eefbf2b93588431f276ff4d9ddc00636c11b638bd8a3ad8b8608abb2155"
+protoc_sha256() {
+  case "$1" in
+    osx-aarch_64)   echo "d2300cc09a7a4f347d289b06ac4c0c9d2f99e4eb44fe6467e9f49a2dca66fd81" ;;
+    osx-x86_64)     echo "85e4b7b9412d9f897d8701d9bb0652bdcec8d047ea318449579f4228da0322b4" ;;
+    linux-x86_64)   echo "e34121274da8409bc86c093b868e05df198cbe1f5017202a560866390ae3d6ec" ;;
+    linux-aarch_64) echo "4e4d9f8a17b2d0f3aa5eb6e668e2a9b36be95e6f6900e73ae9776aa20f958450" ;;
+    *) echo "No protoc checksum for $1" >&2; exit 1 ;;
+  esac
+}
+
+# Exits unless the file's SHA-256 is the expected one.
+verify_sha256() {
+  local file="$1" expected="$2" actual
+  if command -v sha256sum >/dev/null 2>&1; then actual="$(sha256sum "$file" | cut -d' ' -f1)"
+  else actual="$(shasum -a 256 "$file" | cut -d' ' -f1)"; fi
+  if [[ "$actual" != "$expected" ]]; then
+    echo "Checksum mismatch for $file: expected $expected, got $actual" >&2
+    exit 1
+  fi
+}
+
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROTO_DIR="$REPO_ROOT/obp-api/src/main/protobuf"
 OUT_DIR="$REPO_ROOT/obp-api/src/main/scala"
@@ -69,6 +94,8 @@ if [[ ! -x "$PROTOC" ]]; then
     "https://repo1.maven.org/maven2/com/google/protobuf/protoc/$PROTOC_VERSION/protoc-$PROTOC_VERSION-$CLASSIFIER.exe"
   chmod +x "$PROTOC"
 fi
+# Checked on every run, not only after a download: the cached copy is what gets executed.
+verify_sha256 "$PROTOC" "$(protoc_sha256 "$CLASSIFIER")"
 
 # --- scalapbc (for its protoc-gen-scala plugin) -------------------------------------------
 SCALAPBC_HOME="$CACHE_DIR/scalapbc-$SCALAPB_VERSION"
@@ -76,6 +103,7 @@ if [[ ! -d "$SCALAPBC_HOME" ]]; then
   echo "Fetching scalapbc $SCALAPB_VERSION ..."
   curl --proto '=https' --tlsv1.2 -fsSL -o "$CACHE_DIR/scalapbc.zip" \
     "https://github.com/scalapb/ScalaPB/releases/download/v$SCALAPB_VERSION/scalapbc-$SCALAPB_VERSION.zip"
+  verify_sha256 "$CACHE_DIR/scalapbc.zip" "$SCALAPBC_SHA256"
   unzip -q -d "$CACHE_DIR" "$CACHE_DIR/scalapbc.zip"
   rm -f "$CACHE_DIR/scalapbc.zip"
 fi
