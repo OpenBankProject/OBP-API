@@ -79,6 +79,15 @@ class MemoizeKeyAndTtlTest extends AnyFlatSpec with Matchers {
     InMemory.underlyingGuavaCache.getIfPresent(InMemory.syncKey(Some(marker))) shouldBe null
   }
 
+  it should "keep nothing when the TTL is minus infinity" in {
+    val marker = s"MemoizeKeyAndTtlTest-${java.util.UUID.randomUUID()}"
+    var computed = 0
+    def call(): String = InMemory.memoizeSyncWithInMemory(Some(marker))(Duration.MinusInf) { computed += 1; marker }
+    call() shouldBe marker
+    call() shouldBe marker
+    computed shouldBe 2
+  }
+
   "Redis memoization" should "compute once, then serve the stored value until it expires" in {
     RedisTestTarget.requireReachable(Redis.isRedisReady, "the Redis memoization check")
     val marker = s"MemoizeKeyAndTtlTest-${java.util.UUID.randomUUID()}"

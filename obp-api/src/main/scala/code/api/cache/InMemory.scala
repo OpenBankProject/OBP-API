@@ -67,11 +67,11 @@ object InMemory extends MdcLoggable {
         None
     }
 
-  // A negative TTL means the value has already expired, so it is not stored: every call computes
-  // it again, as it did with scalacache. A zero TTL never gets here (Caching does not memoize it),
-  // and an infinite one keeps the value until Guava evicts it.
+  // A negative TTL, minus infinity included, means the value has already expired, so it is not
+  // stored: every call computes it again, as it did with scalacache. A zero TTL never gets here
+  // (Caching does not memoize it), and an infinite one keeps the value until Guava evicts it.
   private def write(key: String, value: Any, ttl: Duration): Unit =
-    if (ttl.isFinite && ttl < Duration.Zero) ()
+    if (ttl < Duration.Zero) ()
     else try {
       val expiresAt = if (ttl.isFinite && ttl > Duration.Zero) Some(System.currentTimeMillis() + ttl.toMillis) else None
       underlyingGuavaCache.put(key, Entry(value, expiresAt))
