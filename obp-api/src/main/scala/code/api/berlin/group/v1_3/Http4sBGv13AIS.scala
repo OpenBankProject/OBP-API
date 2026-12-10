@@ -295,7 +295,7 @@ object Http4sBGv13AIS extends MdcLoggable {
           (account: BankAccount, callContext) <- NewStyle.function.getBankAccountByAccountId(AccountId(accountId), callContext)
           _ <- checkAccountAccess(ViewId(SYSTEM_READ_BALANCES_BERLIN_GROUP_VIEW_ID), u, account, callContext)
           (accountBalances, callContext) <- code.api.util.newstyle.BankAccountBalanceNewStyle.getBankAccountBalances(
-            AccountId(accountId),
+            BankIdAccountId(account.bankId, account.accountId),
             callContext
           )
         } yield {
@@ -347,7 +347,7 @@ object Http4sBGv13AIS extends MdcLoggable {
           (account: BankAccount, callContext) <- NewStyle.function.getBankAccountByAccountId(AccountId(accountId), callContext)
           _ <- checkAccountAccess(ViewId(SYSTEM_READ_BALANCES_BERLIN_GROUP_VIEW_ID), u, account, callContext)
           (accountBalances, callContext) <- code.api.util.newstyle.BankAccountBalanceNewStyle.getBankAccountBalances(
-            AccountId(accountId),
+            BankIdAccountId(account.bankId, account.accountId),
             callContext
           )
         } yield {
@@ -535,7 +535,7 @@ object Http4sBGv13AIS extends MdcLoggable {
           (canReadTransactionsAccounts, callContext) <- NewStyle.function.getAccountCanReadTransactionsOfBerlinGroup(u, callContext)
           _ <- checkAccountAccess(ViewId(SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID), u, account, callContext)
           (accountBalances, callContext) <- code.api.util.newstyle.BankAccountBalanceNewStyle.getBankAccountBalances(
-            AccountId(accountId),
+            BankIdAccountId(account.bankId, account.accountId),
             callContext
           )
         } yield {
@@ -568,7 +568,7 @@ object Http4sBGv13AIS extends MdcLoggable {
             if (withBalance.isEmpty) Some(false) else Some(withBalance.toBoolean)
           }
           (accountBalances, callContext) <- code.api.util.newstyle.BankAccountBalanceNewStyle.getBankAccountBalances(
-            AccountId(accountId),
+            BankIdAccountId(account.bankId, account.accountId),
             callContext
           )
         } yield {
