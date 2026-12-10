@@ -88,7 +88,8 @@ object OpenCorridorRoutingPolicy {
 
   private[opencorridorroutes] def saveProgram(bankId: String, approvedHubs: String, excludedCountries: String,
                                               excludedObpHosts: String, updatedAt: Date,
-                                              updatedByUserId: String): ConnectionIO[Unit] = {
+                                              updatedByUserId: String,
+                                              mySql: Boolean = code.api.util.DBUtil.isMySql): ConnectionIO[Unit] = {
     val at = new java.sql.Timestamp(updatedAt.getTime)
     val update: ConnectionIO[Int] =
       sql"""UPDATE opencorridorroutingpolicy
@@ -106,7 +107,19 @@ object OpenCorridorRoutingPolicy {
     // The insert runs after a savepoint: within a request this is the request's transaction, and on
     // Postgres a failed statement aborts it, so the retry would fail too unless it rolls back to that
     // point first.
-    update.flatMap { updated =>
+    // On MySQL and MariaDB an UPDATE that finds no row takes a gap lock, so two first saves that have both
+    // run it then wait for each other to insert: InnoDB rolls one back as a deadlock, savepoint and all.
+    // One statement that inserts or replaces takes no such lock first.
+    val upsert: ConnectionIO[Int] =
+      sql"""INSERT INTO opencorridorroutingpolicy
+            (bank_id, approved_hubs, excluded_countries, excluded_obp_hosts, updated_at, updated_by_user_id)
+            VALUES (${Option(bankId)}, ${Option(approvedHubs)}, ${Option(excludedCountries)},
+                    ${Option(excludedObpHosts)}, $at, ${Option(updatedByUserId)})
+            ON DUPLICATE KEY UPDATE approved_hubs = VALUES(approved_hubs),
+                excluded_countries = VALUES(excluded_countries), excluded_obp_hosts = VALUES(excluded_obp_hosts),
+                updated_at = VALUES(updated_at), updated_by_user_id = VALUES(updated_by_user_id)""".update.run
+    if (mySql) upsert.void
+    else update.flatMap { updated =>
       if (updated > 0) FC.pure(())
       else FC.setSavepoint.flatMap { savepoint =>
         insert.attempt.flatMap {

@@ -103,4 +103,75 @@ class RoutingPolicyConcurrentSaveTest extends AnyFlatSpec with Matchers {
       try execute(cleanup, s"DROP DATABASE IF EXISTS $databaseName") finally cleanup.close()
     }
   }
+
+  "a first save of a bank's policy on MySQL" should "not fail when another first save of the same bank runs at once" in {
+    // On MySQL an UPDATE that finds no row takes a gap lock. Two first saves that have both done their UPDATE
+    // then each wait for the other's gap lock to insert, InnoDB rolls one of them back as a deadlock, and the
+    // savepoint goes with it. The other save here writes a row of another bank first, so the save under test
+    // is the lighter transaction, the one InnoDB would pick.
+    val target = code.setup.VendorDatabases.mySql.getOrElse(cancel("no OBP_TEST_MYSQL_URL and not a MySQL CI run - skipping"))
+    val race = "obp_suite_routing_policy_race"
+    def on(c: Connection): Connection = { c.setCatalog(race); c }
+    val admin = target.connect()
+    try {
+      execute(admin, s"DROP DATABASE IF EXISTS $race")
+      execute(admin, s"CREATE DATABASE $race")
+    } finally admin.close()
+    try {
+      val setup = on(target.connect())
+      try {
+        execute(setup,
+          """CREATE TABLE opencorridorroutingpolicy (id BIGINT AUTO_INCREMENT PRIMARY KEY, bank_id VARCHAR(255),
+            |approved_hubs TEXT, excluded_countries TEXT, excluded_obp_hosts TEXT, updated_at TIMESTAMP NULL,
+            |updated_by_user_id VARCHAR(255))""".stripMargin)
+        execute(setup, "CREATE UNIQUE INDEX opencorridorroutingpolicy_bank_id ON opencorridorroutingpolicy (bank_id)")
+      } finally setup.close()
+
+      val saving = on(target.connect())
+      val other = on(target.connect())
+      val watcher = on(target.connect())
+      try {
+        saving.setAutoCommit(false)
+        other.setAutoCommit(false)
+
+        // another first save of the bank that has looked for its row and found none
+        execute(other, "INSERT INTO opencorridorroutingpolicy (bank_id, approved_hubs) VALUES ('bank-z', 'z')")
+        execute(other, "UPDATE opencorridorroutingpolicy SET approved_hubs = 'other' WHERE bank_id = 'bank-a'")
+
+        // this save runs, and has to wait for the other
+        val save = Future(runOn(saving,
+          OpenCorridorRoutingPolicy.saveProgram("bank-a", "first", "", "", new Date(), "user-1", mySql = true)))
+        def waiting: Int = {
+          val rs = watcher.createStatement().executeQuery(
+            "SELECT COUNT(*) FROM information_schema.innodb_trx WHERE trx_state = 'LOCK WAIT'")
+          try { rs.next(); rs.getInt(1) } finally rs.close()
+        }
+        val deadline = System.currentTimeMillis() + 10000
+        while (waiting == 0 && !save.isCompleted && System.currentTimeMillis() < deadline) Thread.sleep(20)
+
+        // the other save inserts its row and commits
+        val otherInsert = scala.util.Try(execute(other,
+          "INSERT INTO opencorridorroutingpolicy (bank_id, approved_hubs, updated_by_user_id) VALUES ('bank-a', 'other', 'user-2')"))
+        scala.util.Try(other.commit())
+
+        // neither save failed, and this one, the later, is the policy
+        withClue("the other save failed: ") { otherInsert.isSuccess shouldBe true }
+        Await.result(save, 30.seconds)
+        saving.commit()
+        val rs = watcher.createStatement().executeQuery(
+          "SELECT approved_hubs, updated_by_user_id FROM opencorridorroutingpolicy WHERE bank_id = 'bank-a'")
+        rs.next() should equal(true)
+        rs.getString(1) should equal("first")
+        rs.getString(2) should equal("user-1")
+        rs.next() should equal(false)
+      } finally {
+        saving.close()
+        other.close()
+        watcher.close()
+      }
+    } finally {
+      val cleanup = target.connect()
+      try execute(cleanup, s"DROP DATABASE IF EXISTS $race") finally cleanup.close()
+    }
+  }
 }
