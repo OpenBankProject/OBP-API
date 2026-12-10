@@ -165,7 +165,8 @@ object LocalMappedConnectorInternal extends MdcLoggable {
       _ <- counterpartyLimitBox match {
         case Failure(msg, _, _) if !msg.startsWith(NotImplemented) =>
           // The connector's own text may describe its internals, so it is logged and not returned.
-          logger.warn(s"checkCounterpartyLimit: the counterparty limit could not be read: $msg")
+          logger.warn(s"checkCounterpartyLimit: the limit for counterparty $toCounterpartyId on view ${viewId.value} of account " +
+            s"${fromAccount.accountId.value} at bank ${fromAccount.bankId.value} could not be read: $msg")
           Helper.booleanToFuture(s"$InvalidConnectorResponse The counterparty limit could not be read.", failCode = 500, cc = callContext)(false)
         case _ => Future.successful(Full(()))
       }
