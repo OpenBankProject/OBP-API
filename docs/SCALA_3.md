@@ -100,7 +100,7 @@ This document makes no recommendation about Mapper's future. The Scala 3 questio
 
 ## Library check (December 2026)
 
-This is step 1 of "Next small steps" below. The `scala3-compat-check/` project tries the libraries OBP-API uses, at the versions in OBP-API's pom on `develop`, from Scala 3. Its README says how to run it. Each check was also compiled with Scala 2.13, where all of them pass. So a failure under Scala 3 is not a mistake in the check.
+This is step 1 of "Next small steps" below. The `scala3-compat-check/` project tries the libraries OBP-API uses from Scala 3. It uses the versions that were in OBP-API's pom on `develop` in December 2026. Its README says how to run it. Each check was also compiled with Scala 2.13, where all of them pass. So a failure under Scala 3 is not a mistake in the check.
 
 Compilers tried: Scala 3.3.8 (the long-term support release), 3.7.2 and 3.8.4, on JDK 25 with Maven 3.9.16 and scala-maven-plugin 4.9.5. All three gave the same result in every check.
 
@@ -128,7 +128,7 @@ The output is the same on 3.3.8, 3.7.2 and 3.8.4. This confirms what the `build/
 
 There is a way round it. The hongwei1 fork of `lift-persistence` has a Scala 3 build (`lift-persistence_3`, tag v1.0.10 on JitPack, from pull request hongwei1/lift-persistence#2, merged on the fork). With it, the same entity compiles on all three compilers. The check then creates the table in H2, saves a row and reads it back. This build is not in OpenBankProject/lift-persistence. The pull request's notes describe the three Scala 3 source files it adds. The main change is in `FieldFinder`, which finds an entity's mapped fields by their declared type instead of calling them.
 
-So Mapper is not a blocker, as long as we publish a Scala 3 build of `lift-persistence`. That build already exists on the fork.
+So Mapper is not a blocker, as long as we publish a Scala 3 build of `lift-persistence`. That build already exists on the fork. Pull request hongwei1/OBP-API#135 moves OBP-API to it.
 
 ### json4s
 
@@ -146,13 +146,13 @@ The Scala 3 build of json4s 4.0.7 fails in the same way. json4s 4.1.0-M8 for Sca
 
 ### Macros module
 
-OBP-API uses `CacheKeyFromArguments.buildCacheKey` from the macros module in about 30 places in 17 files. It is a Scala 2 macro, and Scala 3 cannot run Scala 2 macros. Compiling a call to it fails on all three compilers:
+When the check was made, OBP-API called `CacheKeyFromArguments.buildCacheKey` from the macros module in 27 places in 17 files. It is a Scala 2 macro, and Scala 3 cannot run Scala 2 macros. Compiling a call to it fails on all three compilers:
 
 ```
 Scala 2 macro cannot be used in Dotty. See https://docs.scala-lang.org/scala3/reference/dropped-features/macros.html
 ```
 
-There is no Scala 3 version of the module (OpenBankProject/scala-macros has only a `master` branch). The way round it is to write the macro again with Scala 3 macros. The module is small: `buildCacheKey` and the `CacheKeyOmit` annotation.
+There is no Scala 3 version of the module (OpenBankProject/scala-macros has only a `master` branch). One way round it is to write the macro again with Scala 3 macros. The module is small: `buildCacheKey` and the `CacheKeyOmit` annotation. Pull request hongwei1/OBP-API#135 takes the other way. It removes the macro and builds the same keys with an ordinary class, `CacheKey`, which works on both Scala versions.
 
 ### One build detail
 
