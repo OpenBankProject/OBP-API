@@ -261,6 +261,19 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
     }
   }
 
+  feature("a payment whose cancellation is waiting for its authorisation") {
+
+    scenario("is reported with the Berlin Group status it had before, not with an OBP status", BerlinGroupV13PaymentCancellation) {
+      val paymentId = bookedPayment()
+      cancellationAuthorisationOf(paymentId)
+
+      withClue("CANCELLATION_PENDING is not a Berlin Group transaction status: ") {
+        statusOf(paymentId) should equal("ACCP")
+        (makeGetRequest(payment(paymentId).GET <@ (user1)).body \ "transactionStatus").extract[String] should equal("ACCP")
+      }
+    }
+  }
+
   feature("a payment that did not go through is reported with a Berlin Group status") {
 
     scenario("a rejected or failed payment is reported as RJCT", BerlinGroupV13PaymentCancellation) {

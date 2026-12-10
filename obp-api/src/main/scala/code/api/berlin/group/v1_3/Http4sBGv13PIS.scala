@@ -645,7 +645,7 @@ object Http4sBGv13PIS extends MdcLoggable {
           redirects <- if (forFrontEnd) tppRedirectLinks(transactionRequest, callContext) else Future.successful(Nil)
         } yield {
           val body = LiftExtraction.decompose(transactionRequestBody) merge
-            JObject(JField("transactionStatus", JString(mapTransactionStatus(transactionRequest.status))))
+            JObject(JField("transactionStatus", JString(mapTransactionStatus(transactionRequest.status, transactionRequest.transaction_ids))))
           if (redirects.isEmpty) body
           else body merge JObject(
             JField("_links", JObject(redirects.map { case (link, href) => JField(link, JObject(JField("href", JString(href)))) })))
@@ -732,7 +732,7 @@ object Http4sBGv13PIS extends MdcLoggable {
             TransactionRequestTypes.withName(paymentProduct.replaceAll("-", "_").toUpperCase)
           }
           (transactionRequest, _) <- getOwnPaymentImpl(paymentId, callContext)
-          transactionRequestStatus = mapTransactionStatus(transactionRequest.status)
+          transactionRequestStatus = mapTransactionStatus(transactionRequest.status, transactionRequest.transaction_ids)
           transactionRequestAmount <- NewStyle.function.tryons(s"${InvalidNumber} transaction request amount cannot convert to a Decimal", 400, callContext) {
             BigDecimal(transactionRequest.body.to_sepa_credit_transfers.get.instructedAmount.amount)
           }
