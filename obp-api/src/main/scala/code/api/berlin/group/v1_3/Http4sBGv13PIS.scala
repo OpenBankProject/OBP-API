@@ -999,10 +999,20 @@ object Http4sBGv13PIS extends MdcLoggable {
                 } yield saved
               // A failed cancellation leaves the payment as it was before its cancellation was asked for.
               // It was booked if it has a transaction, and pending otherwise; it can be cancelled again.
+              // Under the payment's lock, and only if the payment is still waiting for its cancellation: a
+              // cancellation another authorisation has just carried out is not undone.
               case Some(status) if status == StrongCustomerAuthenticationStatus.failed &&
                 existingTransactionRequest.status == TransactionRequestStatus.CANCELLATION_PENDING.toString =>
-                NewStyle.function.saveTransactionRequestStatusImpl(existingTransactionRequest.id,
-                  statusBeforeCancellation(existingTransactionRequest).toString, callContext)
+                for {
+                  _ <- Helper.booleanToFuture(s"$UnknownError ${BgOpenAuthorisations.LockFailed}", 500, callContext)(
+                    BgOpenAuthorisations.lockPayment(paymentId))
+                  (current, _) <- getOwnPaymentImpl(paymentId, callContext)
+                  restored <-
+                    if (current.status == TransactionRequestStatus.CANCELLATION_PENDING.toString)
+                      NewStyle.function.saveTransactionRequestStatusImpl(current.id,
+                        statusBeforeCancellation(current).toString, callContext)
+                    else Future.successful(Full(true))
+                } yield restored
               case _ =>
                 Future(Full(true))
             }

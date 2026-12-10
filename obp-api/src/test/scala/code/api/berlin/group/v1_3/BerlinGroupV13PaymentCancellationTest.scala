@@ -129,15 +129,19 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
    * as a core banking system does when the PSU gives a wrong code.
    */
   private def withConnectorFailingChallenges[A](body: => A): A = withConnectorAnswering {
-    case ("validateChallengeAnswerC4", args) =>
-      val challenge = Challenges.ChallengeProvider.vend.getChallenge(args(2).asInstanceOf[String])
-        .openOrThrowException("the challenge must exist")
-      val failed = ChallengeCommons(challenge.challengeId, challenge.transactionRequestId, challenge.expectedAnswer,
-        challenge.expectedUserId, challenge.salt, successful = false, challenge.challengeType, challenge.consentId,
-        challenge.basketId, challenge.scaMethod, Some(StrongCustomerAuthenticationStatus.failed),
-        challenge.authenticationMethodId, challenge.attemptCounter)
-      scala.concurrent.Future.successful((Full(failed), args(5)))
+    case ("validateChallengeAnswerC4", args) => failedValidation(args)
   }(body)
+
+  /** The answer to validateChallengeAnswerC4 (with arguments `args`) of a core banking system that found the code wrong. */
+  private def failedValidation(args: Array[AnyRef]): AnyRef = {
+    val challenge = Challenges.ChallengeProvider.vend.getChallenge(args(2).asInstanceOf[String])
+      .openOrThrowException("the challenge must exist")
+    val failed = ChallengeCommons(challenge.challengeId, challenge.transactionRequestId, challenge.expectedAnswer,
+      challenge.expectedUserId, challenge.salt, successful = false, challenge.challengeType, challenge.consentId,
+      challenge.basketId, challenge.scaMethod, Some(StrongCustomerAuthenticationStatus.failed),
+      challenge.authenticationMethodId, challenge.attemptCounter)
+    scala.concurrent.Future.successful((Full(failed), args(5)))
+  }
 
   private def transactionIdsOf(paymentId: String): String =
     code.bankconnectors.Connector.connector.vend
@@ -210,6 +214,33 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
         answers.map(_.code).sorted should equal(List(200, 400))
       }
       statusOf(paymentId) should equal("CANC")
+    }
+
+    scenario("a wrong answer that comes in while the bank is cancelling the payment does not undo the cancellation", BerlinGroupV13PaymentCancellation) {
+      val paymentId = bookedPayment()
+      val right = cancellationAuthorisationOf(paymentId)
+      val startedWrong = makePostRequest((payment(paymentId) / "cancellation-authorisations").POST <@ (user1), StartAuthorisationBody)
+      startedWrong.code should equal(201)
+      val wrong = (startedWrong.body \ "authorisationId").extract[String]
+
+      val answers = withConnectorAnswering {
+        case ("confirmPaymentCancellation", args) =>
+          // The wrong answer arrives while the bank is still cancelling.
+          Thread.sleep(800)
+          scala.concurrent.Future.successful((Full(true), args(3)))
+        case ("validateChallengeAnswerC4", args) if args(2) == wrong => failedValidation(args)
+      } {
+        import scala.concurrent.ExecutionContext.Implicits.global
+        val cancelling = scala.concurrent.Future(answerCancellation(paymentId, right))
+        Thread.sleep(200)
+        val failing = scala.concurrent.Future(answerCancellation(paymentId, wrong))
+        scala.concurrent.Await.result(scala.concurrent.Future.sequence(List(cancelling, failing)), scala.concurrent.duration.Duration(60, "s"))
+      }
+
+      withClue(s"answers ${answers.map(a => a.code -> a.body)}: the bank cancelled the payment, yet it was reported booked again: ") {
+        answers.head.code should equal(200)
+        statusOf(paymentId) should equal("CANC")
+      }
     }
   }
 
