@@ -32,7 +32,7 @@ import doobie.implicits._
 import net.liftweb.common.Box
 import net.liftweb.util.Helpers.tryo
 
-object DoobieSigningBasketQueries {
+object DoobieSigningBasketQueries extends code.util.Helper.MdcLoggable {
 
   /**
    * Locks a signing basket's row until the request-scoped transaction ends. Requests that each want to
@@ -42,11 +42,16 @@ object DoobieSigningBasketQueries {
    * Full(true) = row locked; Full(false) = no such basket (the caller's own lookup reports that);
    * Failure = the lock could not be taken.
    */
-  def lockSigningBasket(basketId: String): Box[Boolean] =
+  def lockSigningBasket(basketId: String): Box[Boolean] = {
+    if (!DoobieUtil.hasRequestScopeConnection) {
+      logger.warn(s"lockSigningBasket($basketId) called without a request-scoped connection: " +
+        "the FOR UPDATE lock is released immediately and provides NO mutual exclusion.")
+    }
     tryo {
       DoobieUtil.runUpdate(
         (fr"SELECT basketid FROM signingbasket" ++ DoobieUtil.lockHint ++
           fr"WHERE basketid = $basketId" ++ DoobieUtil.forUpdate).query[String].option
       ).isDefined
     }
+  }
 }
