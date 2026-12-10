@@ -531,7 +531,15 @@ object Http4sBGv13PIS extends MdcLoggable {
           transactionRequestTypes <- NewStyle.function.tryons(checkPaymentProductError(paymentProduct), 404, callContext) {
             TransactionRequestTypes.withName(paymentProduct.replaceAll("-", "_").toUpperCase)
           }
+          // only SEPA credit transfers can be cancelled here
+          _ <- Helper.booleanToFuture(checkPaymentProductError(paymentProduct), 404, callContext) {
+            transactionRequestTypes == TransactionRequestTypes.SEPA_CREDIT_TRANSFERS
+          }
           (transactionRequest, _) <- getOwnPaymentImpl(paymentId, callContext)
+          // the payment must be of the product named in the path
+          _ <- Helper.booleanToFuture(checkPaymentProductError(paymentProduct), 404, callContext) {
+            transactionRequest.`type` == transactionRequestTypes.toString
+          }
           transactionRequestBody <- NewStyle.function.tryons(s"${UnknownError} No data for Payment Body ", 400, callContext) {
             transactionRequest.body.to_sepa_credit_transfers.get
           }
@@ -1191,7 +1199,7 @@ or * access method is generally applicable, but further authorisation processes 
           startAuthorisation = LinkHrefJson(s"/v1.3/payments/sepa-credit-transfers/cancellation-authorisations/1234-wertiq-983/status")
         )
       ),
-      List(AuthenticatedUserIsRequired, UnknownError),
+      List(AuthenticatedUserIsRequired, InvalidTransactionRequestType, UnknownError),
       apiTagPSD2PIS :: Nil,
       http4sPartialFunction = Some(cancelPayment)
     )
