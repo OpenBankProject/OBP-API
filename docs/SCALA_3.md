@@ -12,7 +12,7 @@ There is no decision to move OBP-API to Scala 3, and no date. The approach is to
 
 Steps already taken:
 
-1. **Scala 2.13.** OBP-API moved from Scala 2.12 to 2.13 in August 2026. Scala 3 can use libraries built for 2.13, so this was the first requirement.
+1. **Scala 2.13.** OBP-API moved from Scala 2.12 to 2.13 in August 2026. Scala 3 can use most libraries built for 2.13, so this was the first requirement. "Library check (December 2026)" below lists the exceptions we found.
 2. **Our own Lift persistence library.** OBP-API no longer depends on the Lift framework. It uses `lift-persistence` (OpenBankProject/lift-persistence), our own build of Lift's Mapper, database and utility code, published for Scala 2.12 and 2.13. The old Lift web framework (`lift-webkit`) is no longer on the classpath.
 3. **http4s for all endpoints.** Every API version is now served by http4s, and no OBP source file uses Lift's web code (PR #2828).
 4. **CEL for ABAC rules.** ABAC rules can be written in CEL instead of Scala (`rule_language` is `scala` or `cel`, with CEL the default in API Manager). This removes one of the reasons OBP-API compiles Scala code while it runs. See "CEL for ABAC rules" below.
@@ -21,11 +21,12 @@ The rest of this document explains what still stands in the way, and the next sm
 
 ## What still stands in the way
 
-OBP-API uses two Scala 2 features that Scala 3 does not have, and one library that would need porting.
+OBP-API uses two Scala 2 features that Scala 3 does not have, and one library that would need porting. The library check found two more problems.
 
 1. **Runtime reflection** (`scala.reflect.runtime`, `TypeTag`, `typeOf`): about 20 files look inside case classes while the server runs, to find field names, field types and whether a field is an `Option` or a list. The main users are Swagger and OpenAPI generation (`SwaggerJSONFactory`, `JsonSchemaGenerator`), the connector code (`ConnectorEndpoints`, `bankconnectors/package.scala`, the connector generator), `CustomJsonFormats` and `ReflectionUtils`.
 2. **ToolBox** (`scala.tools.reflect.ToolBox` in `DynamicUtil.scala`): compiles Scala code held in a string while the server runs. It is used by Dynamic Endpoints, the dynamic methods of the Internal Connector and ABAC rules written in Scala (`AbacRuleEngine` compiles each one).
 3. **Lift Mapper**, the database layer (see "Lift Mapper and Scala 3" below).
+4. **A Scala 2 macro and json4s 3.6.** The cache-key macro in OBP's macros module cannot run under Scala 3. json4s 3.6 cannot read `Option` of a number or a Boolean into a Scala 3 case class. See "Library check (December 2026)" below.
 
 `DynamicUtil` can already run JavaScript (GraalVM Polyglot) and Java (a Java script engine) as well as Scala.
 
