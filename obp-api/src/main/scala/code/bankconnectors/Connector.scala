@@ -177,7 +177,7 @@ trait Connector extends MdcLoggable {
    * The methods trait Connector declares, by name: public, with parameters, not overriding a member
    * of a supertype and not the accessor of a default argument.
    */
-  protected lazy val connectorMethods: Map[String, java.lang.reflect.Method] = ConnectorMethods.declaredByConnector
+  protected def connectorMethods: Map[String, java.lang.reflect.Method] = ConnectorMethods.declaredByConnector
 
   /**
    * The Connector methods this connector can be called with, by name: those of Connector, with the

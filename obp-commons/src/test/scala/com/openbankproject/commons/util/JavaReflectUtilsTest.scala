@@ -309,7 +309,34 @@ class JavaReflectUtilsTest extends AnyFlatSpec with Matchers {
     reads.get shouldBe 2
   }
 
-  it should "find a class nested in a class, and one nested in an object, by where they are declared" in {
+  it should "give up on a read that does not finish, so that the caller is not held, and run the next one" in {
+    val clazz = classOf[JavaReflectUtilsTestGeneric[_]]
+    val started = System.nanoTime()
+    ScalaSource.onTastyThread(clazz, timeoutMillis = 300)({ Thread.sleep(10000); Some(1) }) shouldBe None
+    (System.nanoTime() - started) should be < 5000000000L
+    ScalaSource.onTastyThread(clazz)(Some(2)) shouldBe Some(Some(2))
+  }
+
+  it should "say whether the answer for a class is settled" in {
+    val clazz = classOf[JavaReflectUtilsTestGeneric[_]]
+    ScalaSource.of(clazz)
+    ScalaSource.isSettled(clazz) shouldBe true
+    class NeverAskedAbout
+    ScalaSource.isSettled(classOf[NeverAskedAbout]) shouldBe false
+  }
+
+  "a value kept when settled" should "be worked out again until the answer it was worked out from is settled" in {
+    val settled = new java.util.concurrent.atomic.AtomicBoolean(false)
+    val computes = new java.util.concurrent.atomic.AtomicInteger()
+    val value = new ScalaSource.KeptWhenSettled(settled.get)(computes.incrementAndGet())
+    value.get shouldBe 1
+    value.get shouldBe 2
+    settled.set(true)
+    value.get shouldBe 3
+    value.get shouldBe 3
+  }
+
+  "ScalaSource.sourceConstructorParameters" should "find a class nested in a class, and one nested in an object, by where they are declared" in {
     def params(clazz: Class[_]) = ScalaSource.sourceConstructorParameters(clazz).map(_.map(_._1))
     params(classOf[JavaReflectUtilsTestOuter#Inner]) shouldBe Some(List("inClass"))
     params(classOf[JavaReflectUtilsTestOuter.InObject]) shouldBe Some(List("inObject"))

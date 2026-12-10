@@ -570,19 +570,26 @@ object ObpCommonsProductDeserializer extends ObpDeSerializer[AnyRef] {
                                      optionalNames: Set[String])
 
   // The constructor and the names of its @optional parameters are fixed once the class is, so they
-  // are worked out once per class.
-  private val constructorInfoMemo = new Memo[Class[_], ConstructorInfo]
+  // are worked out once per class: kept once ScalaSource has a settled answer for the class, since a
+  // read of it that failed gives the fallback constructor, which the next call should not be held to.
+  private val constructorInfos = new java.util.concurrent.ConcurrentHashMap[Class[_], ConstructorInfo]()
 
   private def constructorInfo(clazz: Class[_])(implicit format: Formats): ConstructorInfo =
-    constructorInfoMemo.memoize(clazz) {
-      val descriptor = Reflector.describeWithFormats(org.json4s.reflect.scalaTypeDescribable(Reflector.scalaTypeOf(clazz)))
-        .asInstanceOf[ClassDescriptor]
-      val primaryNames = TypeShape.constructorParameters(clazz).map(it => scala.reflect.NameTransformer.decode(it._1))
-      val constructor = descriptor.constructors.find(_.params.map(_.name) == primaryNames)
-        .getOrElse(descriptor.constructors.maxBy(_.params.size))
-      val optionalNames = ReflectUtils.getMemberAnnotations(clazz, classOf[optional], inherited = false).map(_._1).toSet
-      ConstructorInfo(constructor, descriptor.companion, optionalNames)
+    Option(constructorInfos.get(clazz)).getOrElse {
+      val info = readConstructorInfo(clazz)
+      if (com.openbankproject.commons.util.ScalaSource.isSettled(clazz)) constructorInfos.put(clazz, info)
+      info
     }
+
+  private def readConstructorInfo(clazz: Class[_])(implicit format: Formats): ConstructorInfo = {
+    val descriptor = Reflector.describeWithFormats(org.json4s.reflect.scalaTypeDescribable(Reflector.scalaTypeOf(clazz)))
+      .asInstanceOf[ClassDescriptor]
+    val primaryNames = TypeShape.constructorParameters(clazz).map(it => scala.reflect.NameTransformer.decode(it._1))
+    val constructor = descriptor.constructors.find(_.params.map(_.name) == primaryNames)
+      .getOrElse(descriptor.constructors.maxBy(_.params.size))
+    val optionalNames = ReflectUtils.getMemberAnnotations(clazz, classOf[optional], inherited = false).map(_._1).toSet
+    ConstructorInfo(constructor, descriptor.companion, optionalNames)
+  }
 
   private def buildInstance(clazz: Class[_], jObject: JObject)(implicit format: Formats): AnyRef = {
     val info = constructorInfo(clazz)

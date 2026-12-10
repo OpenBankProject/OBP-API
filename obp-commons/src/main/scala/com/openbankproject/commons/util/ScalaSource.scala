@@ -163,11 +163,36 @@ object ScalaSource {
   // A staging run compiles nothing; it only opens the TASTy of the classpath.
   private def fromTasty(clazz: Class[_]): Option[Option[Info]] = onTastyThread(clazz)(readTasty(clazz))
 
-  // Some(answer) when the TASTy was read or the class has none, None when the read failed.
-  private[util] def onTastyThread[T](clazz: Class[_])(read: Quotes ?=> Option[T]): Option[Option[T]] =
+  // Some(answer) when the TASTy was read or the class has none, None when the read failed or took longer than
+  // timeoutMillis. A read given up is cancelled, so that it does not hold the thread every read runs on; the first
+  // read opens the classpath and takes a few hundred milliseconds, the others a few each.
+  private[util] def onTastyThread[T](clazz: Class[_], timeoutMillis: Long = 60000L)(read: Quotes ?=> Option[T]): Option[Option[T]] =
     if (!hasTasty(clazz)) Some(None)
-    else try Some(tastyThread.submit(() => staging.withQuotes(read)).get())
-    catch { case NonFatal(_) => None }
+    else {
+      val task = tastyThread.submit(() => staging.withQuotes(read))
+      try Some(task.get(timeoutMillis, java.util.concurrent.TimeUnit.MILLISECONDS))
+      catch { case NonFatal(_) => task.cancel(true); None }
+    }
+
+  /**
+   * Whether `of` has an answer for the class that will not change: false before the class is asked about,
+   * and after a read that failed, which the next call tries again.
+   */
+  def isSettled(clazz: Class[_]): Boolean = cache.containsKey(clazz)
+
+  /**
+   * A value worked out from what ScalaSource reads, kept once `settled` holds and worked out again while it
+   * does not. Keeping it unconditionally, in a lazy val, would keep the answer of a read that failed for the
+   * life of the process.
+   */
+  final class KeptWhenSettled[T](settled: => Boolean)(compute: => T) {
+    @volatile private var kept: Option[T] = None
+    def get: T = kept.getOrElse {
+      val value = compute
+      if (settled) kept = Some(value)
+      value
+    }
+  }
 
   // The symbol of a class, or of the class of an object. A top-level one is found by its name, a
   // nested one among the declarations of the class it is nested in, one level at a time: a.b.Outer

@@ -36,14 +36,16 @@ private[bankconnectors] object ConnectorMethods {
 
   private def nonPublicMembers(clazz: Class[_]): Set[String] = ScalaSource.nonPublicMembers(clazz)
 
-  /** The methods Connector declares itself, rather than overrides, by name. */
-  lazy val declaredByConnector: Map[String, Method] = {
+  private val declared = new ScalaSource.KeptWhenSettled(ScalaSource.isSettled(classOf[Connector]))({
     val nonPublic = nonPublicMembers(classOf[Connector])
     classOf[Connector].getDeclaredMethods.toList
       .filter(it => isCallable(it, nonPublic) && !overridesAMember(it, classOf[Connector]))
       .map(it => sourceName(it) -> it)
       .toMap
-  }
+  })
+
+  /** The methods Connector declares itself, rather than overrides, by name. */
+  def declaredByConnector: Map[String, Method] = declared.get
 
   /**
    * The methods a connector class, its superclasses and the traits it mixes in write to override a
