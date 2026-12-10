@@ -13,7 +13,7 @@ There is no decision to move OBP-API to Scala 3, and no date. The approach is to
 Steps already taken:
 
 1. **Scala 2.13.** OBP-API moved from Scala 2.12 to 2.13 in August 2026. Scala 3 can use libraries built for 2.13, so this was the first requirement.
-2. **Our own Lift persistence library.** OBP-API no longer depends on the Lift framework. It uses `lift-persistence` (OpenBankProject/lift-persistence), our own build of Lift's Mapper, database and utility code, published for Scala 2.12 and 2.13. The old Lift web framework (`lift-webkit`) is no longer on the classpath.
+2. **Our own Lift persistence library.** OBP-API no longer depends on the Lift framework. It uses `lift-persistence`, our own build of Lift's Mapper, database and utility code. OBP-API pins v1.0.10 from hongwei1/lift-persistence, which is published for Scala 2.13 and for Scala 3 (`lift-persistence_3`). The old Lift web framework (`lift-webkit`) is no longer on the classpath.
 3. **http4s for all endpoints.** Every API version is now served by http4s, and no OBP source file uses Lift's web code (PR #2828).
 4. **CEL for ABAC rules.** ABAC rules can be written in CEL instead of Scala (`rule_language` is `scala` or `cel`, with CEL the default in API Manager). This removes one of the reasons OBP-API compiles Scala code while it runs. See "CEL for ABAC rules" below.
 
