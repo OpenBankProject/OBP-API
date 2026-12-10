@@ -152,7 +152,7 @@ object Thing extends Thing with LongKeyedMetaMapper[Thing]
 
 About 160 files in `obp-api/src/main/scala` define Mapper entities [source]. This, not a missing `_3` artifact, is the largest dependency blocker.
 
-The hongwei1 fork of `lift-persistence` has a Scala 3 build, `lift-persistence_3`, published on JitPack from tag v1.0.9 on [github]. It comes from pull request hongwei1/lift-persistence#2, merged into the fork on 9 December 2026 and tagged v1.0.10. It is not in OpenBankProject/lift-persistence [github]. The fork's pull request #133 to OBP-API reports that the same entity compiles with it on Scala 3.3.8, 3.7.2 and 3.8.4. That check also saves a row to H2 and reads it back [github].
+The hongwei1 fork of `lift-persistence` has a Scala 3 build, `lift-persistence_3`, published on JitPack from tag v1.0.9 onwards [github]. It comes from pull request hongwei1/lift-persistence#2, merged into the fork on 9 December 2026 and tagged v1.0.10. It is not in OpenBankProject/lift-persistence [github]. The fork's pull request #133 to OBP-API reports that the same entity compiles with it on Scala 3.3.8, 3.7.2 and 3.8.4. That check also saves a row to H2 and reads it back [github].
 
 Ways forward:
 
