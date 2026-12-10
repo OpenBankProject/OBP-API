@@ -6031,8 +6031,9 @@ object Http4s700 {
          |  gives the reason).
          |* `message` — human-readable summary.
          |* `run` — the recorded run (run id, counts, duration, success, remark);
-         |  absent when skipped.
-         |* `in_progress` — present only when skipped: the lock that blocked the run
+         |  present only when `status` is `completed`.
+         |* `in_progress` — present only when `status` is `skipped_already_in_progress`:
+         |  the lock that blocked the run
          |  (`job_id`, `api_instance_id`, `started_at`, `age_seconds`). A large
          |  `age_seconds` (much older than a normal run) indicates a stale lock left
          |  by a dead JVM — clear the matching `jobscheduler` row to unblock.
