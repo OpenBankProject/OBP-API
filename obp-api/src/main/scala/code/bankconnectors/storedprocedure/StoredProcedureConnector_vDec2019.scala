@@ -1541,6 +1541,8 @@ trait StoredProcedureConnector_vDec2019 extends Connector with CommonConnectorMe
     Future{
       StoredProcedureUtils.callProcedure[T](procedureName, outBound)
     }.map(Helper.convertToId(_)) recoverWith {
+      // keep the timeout message so the caller sees the procedure ran out of time
+      case e: StoredProcedureTimeoutException => Future(Failure(e.getMessage))
       case e: Exception => Future(Failure(ErrorUtil.adapterUnknownError(e)))
     }
   }
