@@ -2640,6 +2640,23 @@ class DynamicEndpointsTest extends V400ServerSetup {
       response.code should equal(400)
       response.body.extract[ErrorMessage].message contains (InvalidBankLevelDynamicEndpointHost) should be (true)
     }
+
+    scenario(s"$ApiEndpoint8 does not forward a call whose endpoint path contains obp_mock to a host in this instance's own network", ApiEndpoint8, VersionOfApi) {
+      Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, canCreateBankLevelDynamicEndpoint.toString)
+      val request = (v4_0_0_Request / "management" / "banks" / testBankId1.value / "dynamic-endpoints").POST <@ (user1)
+      val responseCreate = makePostRequest(request, swaggerWith("obp_mock", "host-check-obp_mock"))
+      responseCreate.code should equal(201)
+      val dynamicEndpointId = (responseCreate.body \ "dynamic_endpoint_id").asInstanceOf[JString].s
+
+      When("the stored host is changed without the endpoint's check, as for an older endpoint")
+      DynamicEndpointProvider.connectorMethodProvider.vend.updateHost(Some(testBankId1.value), dynamicEndpointId, "https://169.254.169.254")
+
+      val requestCall = (dynamicEndpoint_Request / "banks" / testBankId1.value / "host-check-obp_mock-accounts").POST <@ (user1)
+      val response = makePostRequest(requestCall, postDynamicEndpointSwagger)
+      Then("We should get a 400")
+      response.code should equal(400)
+      response.body.extract[ErrorMessage].message contains (InvalidBankLevelDynamicEndpointHost) should be (true)
+    }
   }
 
 }
