@@ -392,6 +392,10 @@ package object bankconnectors extends MdcLoggable {
   // (_, Some[CallContext])
   private def isPairWithSomeCallContext(tpe: JavaType): Boolean =
     isA(tpe, classOf[(_, _)]) && hasTypeArg(tpe, 1)(it => isA(it, classOf[Some[_]]) && hasTypeArg(it, 0)(isA(_, classOf[CallContext])))
+  // (T, Option[CallContext]) where T is neither a Box nor a pair: the value of an OBPReturnType[T]
+  private def isPairOfValueAndCallContext(tpe: JavaType): Boolean =
+    isA(tpe, classOf[(_, _)]) && hasTypeArg(tpe, 1)(isOptionOfCallContext) &&
+      hasTypeArg(tpe, 0)(it => !isA(it, classOf[Box[_]]) && !isA(it, classOf[(_, _)]))
   // (_, _, Iterable[_])
   private def isTripleEndingWithIterable(tpe: JavaType): Boolean =
     isA(tpe, classOf[(_, _, _)]) && hasTypeArg(tpe, 2)(isA(_, classOf[Iterable[_]]))
@@ -451,8 +455,9 @@ package object bankconnectors extends MdcLoggable {
         RequiredFieldsOf(f, List(v -> classOfType(elementType)), cc.asInstanceOf[Option[CallContext]], resultIsBox = true, pairWithCallContext = Some(cc))
 
       case (v, cc: Option[_])
-        if isPairWithSomeCallContext(returnType) || !isA(returnType, classOf[(_, _)]) =>
-        val elementType = if (isPairWithSomeCallContext(returnType)) typeArg(returnType, 0) else returnType
+        if isPairWithSomeCallContext(returnType) || isPairOfValueAndCallContext(returnType) || !isA(returnType, classOf[(_, _)]) =>
+        val elementType =
+          if (isPairWithSomeCallContext(returnType) || isPairOfValueAndCallContext(returnType)) typeArg(returnType, 0) else returnType
         RequiredFieldsOf(value, List(v -> classOfType(elementType)), cc.asInstanceOf[Option[CallContext]], resultIsBox = false)
 
       case future: Future[_]  =>
