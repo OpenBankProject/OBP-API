@@ -19,6 +19,12 @@ case class TypeShapeTestTwoConstructors(count: Option[Int], name: String) {
   def this(name: String, count: Int) = this(Some(count), name)
 }
 
+// Two classes C, each in an object B, inside one top-level object.
+object TypeShapeTestDeep {
+  object A { object B { case class C(first: Option[Int]) } }
+  object D { object B { case class C(second: Option[Long]) } }
+}
+
 object TypeShapeTestHolder {
   case class Nested(id: Option[Long])
 }
@@ -46,6 +52,11 @@ class TypeShapeTest extends FlatSpec with Matchers {
 
   it should "read a class nested in an object" in {
     shapes(classOf[TypeShapeTestHolder.Nested])("id") shouldBe TypeShape(classOf[Option[_]], List(TypeShape.of(classOf[Long])))
+  }
+
+  it should "read a class nested deeper, told apart by every enclosing class" in {
+    shapes(classOf[TypeShapeTestDeep.D.B.C]) shouldBe Map("second" -> TypeShape(classOf[Option[_]], List(TypeShape.of(classOf[Long]))))
+    shapes(classOf[TypeShapeTestDeep.A.B.C]) shouldBe Map("first" -> TypeShape(classOf[Option[_]], List(TypeShape.of(classOf[Int]))))
   }
 
   it should "take a type parameter as Object, not as unknown" in {

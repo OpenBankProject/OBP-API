@@ -237,23 +237,43 @@ public final class ScalaPickle {
                 header.position += length;
             }
             // a class and the class of its companion object have the same name; the MODULE flag tells them apart
-            String simpleName = withoutFinalDollar(enclosing == null ? holder.getSimpleName() : clazz.getSimpleName());
-            String ownerName = enclosing == null ? null : withoutFinalDollar(enclosing.getSimpleName());
+            Class<?> target = enclosing == null ? holder : clazz;
             for (int i = 0; i < count; i++) {
-                if (bytes[start[i]] == CLASS_SYMBOL) {
-                    Reader reader = new Reader(bytes, dataStart(bytes, start, i));
-                    int nameRef = reader.nat();
-                    int ownerRef = reader.nat();
-                    long flags = reader.longNat();
-                    boolean ownerMatches = ownerName == null
-                        ? ScalaPickle.tag(bytes, start, ownerRef) != CLASS_SYMBOL
-                        : ScalaPickle.tag(bytes, start, ownerRef) == CLASS_SYMBOL && ownerName.equals(symbolName(bytes, start, ownerRef));
-                    if (ownerMatches && simpleName.equals(name(bytes, start, nameRef)) && ((flags & MODULE) != 0) == isObject) {
-                        return new Pickle(bytes, start, i);
-                    }
+                if (bytes[start[i]] == CLASS_SYMBOL && isSymbolOf(bytes, start, i, target, isObject)) {
+                    return new Pickle(bytes, start, i);
                 }
             }
             return null;
+        }
+
+        // Whether a class symbol stands for the class. Its name and MODULE flag must match, and the names of its
+        // enclosing classes, up to a top-level class. The flag is not checked for those: Java may name the class
+        // of a top-level object without its '$'. Two enclosing classes of the same names would compile to the
+        // same JVM class name, so the names are enough there.
+        private static boolean isSymbolOf(byte[] bytes, int[] start, int symbol, Class<?> clazz, boolean isObject) {
+            int ref = symbol;
+            Class<?> current = clazz;
+            boolean checkModule = true;
+            while (true) {
+                if (ScalaPickle.tag(bytes, start, ref) != CLASS_SYMBOL) {
+                    return false;
+                }
+                Reader reader = new Reader(bytes, dataStart(bytes, start, ref));
+                int nameRef = reader.nat();
+                int ownerRef = reader.nat();
+                long flags = reader.longNat();
+                if (!withoutFinalDollar(current.getSimpleName()).equals(name(bytes, start, nameRef))
+                        || (checkModule && ((flags & MODULE) != 0) != isObject)) {
+                    return false;
+                }
+                Class<?> outer = current.getEnclosingClass();
+                if (outer == null) {
+                    return ScalaPickle.tag(bytes, start, ownerRef) != CLASS_SYMBOL;
+                }
+                ref = ownerRef;
+                current = outer;
+                checkModule = false;
+            }
         }
 
         private int end(int index) {
@@ -365,10 +385,6 @@ public final class ScalaPickle {
 
     private static int tag(byte[] bytes, int[] start, int index) {
         return bytes[start[index]];
-    }
-
-    private static String symbolName(byte[] bytes, int[] start, int symbolRef) {
-        return name(bytes, start, new Reader(bytes, dataStart(bytes, start, symbolRef)).nat());
     }
 
     private static String withoutFinalDollar(String name) {
