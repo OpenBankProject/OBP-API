@@ -85,11 +85,11 @@ The second group fails because Java erases the type inside `Option[Int]` while t
 
 Points to weigh:
 
-- 4.1.0-M8 is a milestone, not a final release [central].
+- 4.1.0-M8 is a milestone. The final releases 4.1.0 and 4.1.1 exist, for `_2.13` and `_3`, but under a new group id, `io.github.json4s` instead of `org.json4s` [central]. The tests above did not cover them.
 - `scala3-staging` puts the Scala 3 compiler on the runtime classpath [test].
 - Some of our case classes are defined inside objects. Before a Scala 3 build, check which of them json4s extracts.
 
-Action: upgrade on 2.13 to the 4.1 line together with SCALA_3.md step 5, which adds tests that compare JSON output byte for byte. The `_2.13` build of 4.1.0-M8 exists [central].
+Action: upgrade on 2.13 to `io.github.json4s` 4.1.1 together with SCALA_3.md step 5, which adds tests that compare JSON output byte for byte. Its `_2.13` and `_3` builds exist [central].
 
 ### scala-nameof 2.0.0
 
