@@ -995,7 +995,11 @@ object Http4s600 {
               }
             }
             customerNumber = postedData.customer_number.getOrElse(Random.nextInt(Integer.MAX_VALUE).toString)
-            (_, callContext) <- NewStyle.function.checkCustomerNumberAvailable(bankId, customerNumber, Some(cc))
+            (customerNumberIsAvailable, callContext) <- NewStyle.function.checkCustomerNumberAvailable(bankId, customerNumber, Some(cc))
+            // refuse a customer number already used at this bank
+            _ <- Helper.booleanToFuture(CustomerNumberAlreadyExists, 409, callContext) {
+              customerNumberIsAvailable
+            }
             customerType = postedData.customer_type.getOrElse("INDIVIDUAL")
             _ <- Helper.booleanToFuture(InvalidCustomerType, 400, callContext) {
               List("INDIVIDUAL", "CORPORATE", "SUBSIDIARY").contains(customerType)
@@ -4997,7 +5001,10 @@ object Http4s600 {
               s"$InvalidJsonFormat customer_number can not contain `::::` characters", cc = Some(cc)) {
               !APIUtil.`checkIfContains::::`(customerNumber)
             }
-            _ <- NewStyle.function.checkCustomerNumberAvailable(bankId, customerNumber, Some(cc))
+            (customerNumberIsAvailable, _) <- NewStyle.function.checkCustomerNumberAvailable(bankId, customerNumber, Some(cc))
+            _ <- Helper.booleanToFuture(CustomerNumberAlreadyExists, 409, Some(cc)) {
+              customerNumberIsAvailable
+            }
             (customer, _) <- NewStyle.function.createCustomerC2(
               bankId, postedData.legal_name, customerNumber, postedData.mobile_phone_number,
               postedData.email.getOrElse(""),
@@ -5034,7 +5041,10 @@ object Http4s600 {
               s"$InvalidJsonFormat customer_number can not contain `::::` characters", cc = Some(cc)) {
               !APIUtil.`checkIfContains::::`(customerNumber)
             }
-            _ <- NewStyle.function.checkCustomerNumberAvailable(bankId, customerNumber, Some(cc))
+            (customerNumberIsAvailable, _) <- NewStyle.function.checkCustomerNumberAvailable(bankId, customerNumber, Some(cc))
+            _ <- Helper.booleanToFuture(CustomerNumberAlreadyExists, 409, Some(cc)) {
+              customerNumberIsAvailable
+            }
             customerType = postedData.customer_type.getOrElse("CORPORATE")
             _ <- Helper.booleanToFuture(
               InvalidCustomerType + " For corporate customers, must be CORPORATE or SUBSIDIARY.",
