@@ -140,7 +140,7 @@ It cannot extract a field whose type is `Option` of a number or a Boolean, such 
 org.json4s.package$MappingException: Can't find ScalaSig for class check.POptInt
 ```
 
-The whole extraction fails, not just that field. OBP-API mentions these types about 385 times in 124 source files, although not all of them are in JSON case classes.
+The whole extraction fails, not just that field. OBP-API's main sources mention these types about 385 times in 125 files, although not all of them are in JSON case classes.
 
 The Scala 3 build of json4s 4.0.7 fails in the same way. json4s 4.1.0-M8 for Scala 3 does extract them, but only with `scala3-staging` added as a dependency. That library runs the Scala 3 compiler while the program runs. Without it, the extraction fails with `NoClassDefFoundError: scala/quoted/staging/package$`. 4.1.0-M8 is a milestone release, not a final one.
 
