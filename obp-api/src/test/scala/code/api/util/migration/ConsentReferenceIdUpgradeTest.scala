@@ -1,0 +1,146 @@
+package code.api.util.migration
+
+import code.api.util.{APIUtil, DBUtil, DoobieUtil}
+import code.api.util.migration.Migration.DbFunction
+import code.setup.ServerSetup
+import doobie.implicits._
+import doobie.Fragment
+
+import scala.util.Try
+
+/**
+ * Upgrading a database written by a build from before consents had their own reference id.
+ *
+ * Such a build had no consent_reference_id column on mappedconsent: a consent's reference was its
+ * row id, and consent_item rows pointed at that id. MigrationOfConsentReferenceIdUuid adds the
+ * column, gives every existing consent a reference id of its own, makes the column unique and NOT
+ * NULL, and points each consent item at its consent's new reference id.
+ *
+ * The migration does nothing on H2, whose schema the changelog builds fresh every run, and legacy
+ * migrations do not run on MySQL, MariaDB or Oracle; so the scenario runs on Postgres and SQL Server
+ * and cancels itself elsewhere.
+ */
+class ConsentReferenceIdUpgradeTest extends ServerSetup {
+
+  private val referenceIndex = "mappedconsent_consent_reference_id"
+  private val referenceConstraint = "uq_mappedconsent_consent_reference_id"
+  private val backups = List("backup_2026_05_mappedconsent", "backup_2026_05_consent_item")
+
+  private def isPostgres: Boolean = APIUtil.getPropsValue("db.driver").exists(_.contains("postgresql"))
+
+  private def execute(sql: String): Unit = {
+    DoobieUtil.runUpdate(Fragment.const(sql).update.run)
+    ()
+  }
+
+  private def dropBackups(): Unit =
+    backups.filter(DbFunction.tableExistsByName).foreach(table => execute(s"DROP TABLE $table"))
+
+  /**
+   * Take the consent table back to the shape an older build left: no reference id column, and no
+   * index, constraint or view on it (v_consent selects the column, so the column cannot be dropped
+   * while the view exists; the migration recreates the view).
+   */
+  private def rebuildPreReferenceIdShape(): Unit = {
+    execute("DROP VIEW IF EXISTS v_consent")
+    if (DBUtil.isSqlServer) {
+      execute(
+        s"""IF EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = '$referenceConstraint' AND parent_object_id = OBJECT_ID('mappedconsent'))
+           |  ALTER TABLE mappedconsent DROP CONSTRAINT $referenceConstraint""".stripMargin)
+      execute(
+        s"""IF EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('mappedconsent') AND name = '$referenceIndex')
+           |  DROP INDEX $referenceIndex ON mappedconsent""".stripMargin)
+      execute(
+        """IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('mappedconsent') AND name = 'consent_reference_id')
+          |  ALTER TABLE mappedconsent DROP COLUMN consent_reference_id""".stripMargin)
+    } else {
+      execute(s"ALTER TABLE mappedconsent DROP CONSTRAINT IF EXISTS $referenceConstraint")
+      execute(s"DROP INDEX IF EXISTS $referenceIndex")
+      execute("ALTER TABLE mappedconsent DROP COLUMN IF EXISTS consent_reference_id")
+    }
+  }
+
+  /** Put back the unique index the changelog builds, in place of the constraint the migration adds. */
+  private def restoreChangelogShape(): Unit = {
+    if (DBUtil.isSqlServer)
+      execute(
+        s"""IF EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = '$referenceConstraint' AND parent_object_id = OBJECT_ID('mappedconsent'))
+           |  ALTER TABLE mappedconsent DROP CONSTRAINT $referenceConstraint""".stripMargin)
+    else execute(s"ALTER TABLE mappedconsent DROP CONSTRAINT IF EXISTS $referenceConstraint")
+    if (!DbFunction.indexExistsByName("mappedconsent", referenceIndex))
+      execute(s"CREATE UNIQUE INDEX $referenceIndex ON mappedconsent(consent_reference_id)")
+  }
+
+  private def referenceIds(user: String): Map[Long, Option[String]] =
+    DoobieUtil.runQuery(
+      sql"SELECT id, consent_reference_id FROM mappedconsent WHERE muserid = $user"
+        .query[(Long, Option[String])].to[List]).toMap
+
+  private def itemReferences(bank: String): List[String] =
+    DoobieUtil.runQuery(
+      sql"SELECT consent_reference_id FROM consent_item WHERE bank_id = $bank".query[String].to[List])
+
+  feature("A database from before consents had their own reference id can be upgraded") {
+
+    scenario("existing consents get distinct reference ids, and their items point at them") {
+      assume(isPostgres || DBUtil.isSqlServer,
+        "the migration does nothing on H2, and legacy migrations do not run on MySQL, MariaDB or Oracle")
+      val run = APIUtil.generateUUID().take(8)
+      val user = s"upgrade-$run"
+      val bank = s"bank-$run"
+      try {
+        dropBackups()
+
+        Given("the consent table has the shape an older build left: no reference id column")
+        rebuildPreReferenceIdShape()
+        DbFunction.columnExistsByName("mappedconsent", "consent_reference_id") shouldBe false
+
+        And("three consents, each with a consent item that points at the consent's row id")
+        (1 to 3).foreach { n =>
+          DoobieUtil.runUpdate(
+            sql"""INSERT INTO mappedconsent (mconsentid, muserid, mstatus, mapistandard)
+                  VALUES (${APIUtil.generateUUID()}, $user, ${"VALID"}, ${s"test-$n"})""".update.run)
+        }
+        val rowIds = DoobieUtil.runQuery(
+          sql"SELECT id FROM mappedconsent WHERE muserid = $user".query[Long].to[List]).sorted
+        rowIds.size shouldBe 3
+        rowIds.foreach { rowId =>
+          DoobieUtil.runUpdate(
+            sql"""INSERT INTO consent_item (consent_item_id, consent_reference_id, item_type, bank_id)
+                  VALUES (${APIUtil.generateUUID()}, ${rowId.toString}, ${"ROLE"}, $bank)""".update.run)
+        }
+
+        When("the migration runs")
+        MigrationOfConsentReferenceIdUuid.migrate(s"consentReferenceIdUpgradeTest_$run") shouldBe true
+
+        Then("every existing consent has a reference id, and no two share one")
+        val after = referenceIds(user)
+        after.keySet shouldBe rowIds.toSet
+        after.values.foreach(_ should not be empty)
+        after.values.flatten.toSet.size shouldBe rowIds.size
+
+        And("each consent item points at its consent's new reference id")
+        itemReferences(bank).sorted shouldBe after.values.flatten.toList.sorted
+
+        And("a second consent with the same reference id is refused")
+        val taken = after.values.flatten.head
+        Try(DoobieUtil.runUpdate(
+          sql"""INSERT INTO mappedconsent (mconsentid, muserid, consent_reference_id)
+                VALUES (${APIUtil.generateUUID()}, $user, $taken)""".update.run)).isFailure shouldBe true
+
+        And("the consents as they were before the upgrade are kept in the backup table, and v_consent is back")
+        DbFunction.tableExistsByName("backup_2026_05_mappedconsent") shouldBe true
+        DoobieUtil.runQuery(
+          sql"SELECT COUNT(*) FROM backup_2026_05_mappedconsent WHERE muserid = $user".query[Int].unique) shouldBe 3
+        DbFunction.tableExistsByName("v_consent") shouldBe true
+      } finally {
+        // Each step on its own, so that a failure here cannot hide the one the scenario reported.
+        Try(DoobieUtil.runUpdate(sql"DELETE FROM consent_item WHERE bank_id = $bank".update.run))
+        Try(DoobieUtil.runUpdate(sql"DELETE FROM mappedconsent WHERE muserid = $user".update.run))
+        Try(dropBackups())
+        if (DbFunction.columnExistsByName("mappedconsent", "consent_reference_id")) Try(restoreChangelogShape())
+        Try(MigrationOfConsentView.addConsentView(s"consentReferenceIdUpgradeTest_view_$run"))
+      }
+    }
+  }
+}
