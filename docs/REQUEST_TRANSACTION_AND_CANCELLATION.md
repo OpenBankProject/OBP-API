@@ -32,9 +32,9 @@ After a request is rolled back, these writes are still in the database:
 | a Future on scala's own `ExecutionContext.Implicits.global` | yes |
 | `IO.blocking { ... }` inside the handler | yes |
 | a Future awaited with a plain `IO.fromFuture` instead of `RequestScopeConnection.fromFuture` | yes |
-| a Future started inside the request but not awaited, writing after the commit | yes, through Lift Mapper (new auto-commit connection) |
+| a Future started inside the request but not awaited, writing after the commit | yes, on a new auto-commit connection, through Lift Mapper and through `DoobieUtil` alike |
 
-In main code on develop, 5 files import scala's global execution context. There are 21 uses of
+In main code on develop (counted in December 2026), 5 files import scala's global execution context. There are 21 uses of
 `IO.blocking`, and 12 uses of a plain `IO.fromFuture` outside `RequestScopeConnection.scala`. Not
 every one of them writes. Each one has to be read to know.
 
@@ -63,10 +63,10 @@ every one of them writes. Each one has to be read to know.
 
 Option 2 first, then option 3 for the late-write case only. Option 2 is cheap, keeps the threading
 model as it is, and stops new escapes. The late write (a Future that outlives its request) is the
-case option 2 cannot see. Making `RequestAwareConnectionManager` refuse a closed request proxy,
-instead of opening an auto-commit connection, would make that case an error. `DoobieUtil` should
-then refuse a closed request connection in the same way, so that Lift Mapper and Doobie writes
-behave alike.
+case option 2 cannot see. Today both `RequestAwareConnectionManager` (for Lift Mapper) and
+`DoobieUtil` skip a closed request connection and open an auto-commit one. Making both refuse a
+closed request connection instead would make that case an error, and they would keep behaving
+alike.
 
 ## Gap B: a request is not stopped when its caller gives up
 
