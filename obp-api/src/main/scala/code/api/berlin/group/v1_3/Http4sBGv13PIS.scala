@@ -265,7 +265,18 @@ object Http4sBGv13PIS extends MdcLoggable {
 
   def initiationOf(transactionRequest: TransactionRequest): PaymentInitiation = {
     val stored = scala.util.Try(TransactionRequests.transactionRequestProvider.vend
-      .getMappedTransactionRequest(transactionRequest.id)).toOption.flatMap(_.toOption)
+      .getMappedTransactionRequest(transactionRequest.id)) match {
+      case scala.util.Success(Full(row)) => Some(row)
+      case scala.util.Success(net.liftweb.common.Failure(msg, _, _)) =>
+        logger.warn(s"initiationOf: the stored payment ${transactionRequest.id.value} could not be read: $msg")
+        None
+      case scala.util.Success(_) =>
+        logger.warn(s"initiationOf: no stored payment ${transactionRequest.id.value} was found")
+        None
+      case scala.util.Failure(e) =>
+        logger.warn(s"initiationOf: the stored payment ${transactionRequest.id.value} could not be read", e)
+        None
+    }
     val consumerId = stored.flatMap(tr => Consent.present(tr.mConsumerId.get))
     val initiator = transactionRequest.user_id.filter(_.nonEmpty)
     val waitingForPsu = (for {
