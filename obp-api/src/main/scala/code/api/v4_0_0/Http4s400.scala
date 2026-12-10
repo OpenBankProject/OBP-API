@@ -6651,8 +6651,20 @@ object Http4s400 {
       case req @ GET -> `prefixPath` / "banks" / _ / "accounts" / _ / _ / "transaction-requests" / transactionRequestIdStr =>
         EndpointHelpers.withView(req) { (user, account, view, cc) =>
           for {
+            _ <- NewStyle.function.isEnabledTransactionRequests(Some(cc))
+            // only views allowed to show transaction requests
+            _ <- code.util.Helper.booleanToFuture(
+              s"${ViewDoesNotPermitAccess} You need the `${CAN_SEE_TRANSACTION_REQUESTS}` permission on the View(${view.viewId.value})",
+              403, cc = Some(cc)) {
+              view.allowed_actions.exists(_ == CAN_SEE_TRANSACTION_REQUESTS)
+            }
             (transactionRequest, _) <- NewStyle.function.getTransactionRequestImpl(
               TransactionRequestId(transactionRequestIdStr), Some(cc))
+            // only requests that pay from or to the account in the URL
+            _ <- code.util.Helper.booleanToFuture(
+              s"$InvalidTransactionRequestId Current TRANSACTION_REQUEST_ID($transactionRequestIdStr)", 404, cc = Some(cc)) {
+              transactionRequestInvolvesAccount(transactionRequest, account.bankId, account.accountId)
+            }
           } yield code.api.v2_1_0.JSONFactory210.createTransactionRequestWithChargeJSON(transactionRequest)
         }
     }
@@ -6947,6 +6959,9 @@ object Http4s400 {
           $BankNotFound,
           $BankAccountNotFound,
           $UserNoPermissionAccessView,
+          TransactionRequestsNotEnabled,
+          ViewDoesNotPermitAccess,
+          InvalidTransactionRequestId,
           GetTransactionRequestsException,
           UnknownError
         ),

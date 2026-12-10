@@ -1001,6 +1001,14 @@
     },
     {
       "version": "v4_0_0",
+      "endpoint": "getTransactionRequest",
+      "field": "errorResponseBodies",
+      "reason": "Added TransactionRequestsNotEnabled, ViewDoesNotPermitAccess and InvalidTransactionRequestId: the endpoint checks that transaction requests are on, that the view may show them, and that the request involves the account in the URL",
+      "lift_digest": "70ed82879892574c2789c80e80a24a8572bbf2a17f68230f027683fd21581480",
+      "http4s_digest": "304033733e7736bb1ad1ea7417b7de552e3ea81f5a2c0ca2f0136c8ff457412c"
+    },
+    {
+      "version": "v4_0_0",
       "endpoint": "getCorrelatedUsersInfoByCustomerId",
       "field": "errorResponseBodies",
       "reason": "Added CustomerNotFoundByCustomerId: the endpoint now returns 404 when the customer is not at the bank in the path",
