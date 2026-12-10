@@ -222,8 +222,12 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
 
       Http4sBGv13PIS.claimForBooking(paymentId, "RCVD") should equal(Full(BookingClaim.Claimed))
       Http4sBGv13PIS.claimForBooking(paymentId, "RCVD") should equal(Full(BookingClaim.TakenAlready))
+      val heldElsewhere = java.util.UUID.randomUUID().toString
       withClue("a payment a connector keeps outside the mapped store would be refused on every answer and never booked: ") {
-        Http4sBGv13PIS.claimForBooking(java.util.UUID.randomUUID().toString, "RCVD") should equal(Full(BookingClaim.NotInMappedStore))
+        Http4sBGv13PIS.claimForBooking(heldElsewhere, "RCVD") should equal(Full(BookingClaim.ClaimedOutsideMappedStore))
+      }
+      withClue("a payment a connector keeps outside the mapped store could be claimed, and booked, twice: ") {
+        Http4sBGv13PIS.claimForBooking(heldElsewhere, "RCVD") should equal(Full(BookingClaim.TakenAlready))
       }
     }
   }
@@ -342,6 +346,26 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
       }
       booked should equal(List(false, true))
       held.status should equal("COMPLETED")
+      code.bankconnectors.DoobieTransactionRequestQueries.bookingOutcome(held.payment.id.value) should equal(Full(Some("BOOKED")))
+    }
+
+    scenario("when booking it fails, it is marked PENDING and never booked again", BerlinGroupV13PaymentIntegrity) {
+      val held = lodgedPaymentHeldElsewhere(failBooking = true)
+      val debited = accountOf(ibanAccounts.head)
+
+      val (first, second) = withPaymentHeldElsewhere(held) {
+        val first = Await.ready(Http4sBGv13PIS.bookOnce(debited, held.payment, "RCVD", None), 60.seconds).value
+        val second = Await.result(Http4sBGv13PIS.bookOnce(debited, held.payment, "RCVD", None), 60.seconds)
+        (first, second)
+      }
+
+      withClue("the booking failure was not passed on: ") { first.exists(_.isFailure) should equal(true) }
+      withClue("OBP cannot tell whether the money moved, yet the payment was booked again: ") {
+        second should equal(false)
+        held.bookings.get should equal(1)
+      }
+      held.status should equal("PENDING")
+      code.bankconnectors.DoobieTransactionRequestQueries.bookingOutcome(held.payment.id.value) should equal(Full(Some("FAILED")))
     }
   }
 
