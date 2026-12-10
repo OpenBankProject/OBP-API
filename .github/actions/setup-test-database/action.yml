@@ -110,8 +110,9 @@ runs:
           echo "TEST_DB_URL=jdbc:mysql://localhost:3306/obp_suite_mysql?user=root&password=$SA_PASSWORD&allowPublicKeyRetrieval=true&useSSL=false" >> "$GITHUB_ENV"
           echo "TEST_TIMEOUT_SECONDS=4500" >> "$GITHUB_ENV"
         elif [ "$DB_CHOICE" = "mariadb" ]; then
-          # Reached through the MySQL driver, so Liquibase and the application treat it as MySQL; the same
-          # lower_case_table_names setting applies.
+          # Reached through the MySQL driver, so the application treats it as MySQL. Liquibase does not: it
+          # reads "MariaDB" in the server version and picks its own mariadb type, which is why the changelog
+          # names mariadb next to mysql in every dbms list. The same lower_case_table_names setting applies.
           docker run -d --name mariadb -p 3306:3306 \
             -e MARIADB_ROOT_PASSWORD="$SA_PASSWORD" -e MARIADB_DATABASE=obp_suite_mysql \
             "$MARIADB_IMAGE" --max-connections=400 --lower-case-table-names=1
