@@ -151,6 +151,36 @@ class OAuth2ConsumerResolutionTest extends ServerSetup {
     }
   }
 
+  /**
+   * A provider whose ID-token signature check always passes, so that applyIdTokenRules runs its
+   * own rules on a test token. The audience, provider and token-binding checks keep their defaults.
+   */
+  private object idTokenProvider extends OAuth2Login.OAuth2Util {
+    override def wellKnownOpenidConfiguration: URI = new URI("https://accounts.google.com/.well-known/openid-configuration")
+    override def validateIdToken(idToken: String): net.liftweb.common.Box[com.nimbusds.openid.connect.sdk.claims.IDTokenClaimsSet] = {
+      val claims = SignedJWT.parse(idToken).getJWTClaimsSet
+      val now = System.currentTimeMillis()
+      Full(new com.nimbusds.openid.connect.sdk.claims.IDTokenClaimsSet(new JWTClaimsSet.Builder(claims)
+        .audience(java.util.Arrays.asList("test-audience"))
+        .issueTime(new java.util.Date(now)).expirationTime(new java.util.Date(now + 60000)).build()))
+    }
+  }
+
+  feature("logging in with an ID token") {
+
+    scenario("an ID token with neither azp nor client_id is refused", OAuth2ConsumerResolution) {
+      val (user, _) = idTokenProvider.applyIdTokenRules(clientCredentialsToken(None, googleIssuer), CallContext())
+      user shouldBe a[Failure]
+    }
+
+    scenario("an ID token that names its client logs in with that client's consumer", OAuth2ConsumerResolution) {
+      val clientId = freshClientId()
+      val (user, cc) = idTokenProvider.applyIdTokenRules(idToken(clientId, googleIssuer, sub = "user-" + APIUtil.generateUUID()), CallContext())
+      user should not be a[Failure]
+      cc.get.consumer.map(_.azp.get) should equal(Full(clientId))
+    }
+  }
+
   feature("auto-created consumer metadata") {
 
     scenario("the consumer is named from the token's name claim, falling back to the description") {
