@@ -1435,8 +1435,11 @@ object Http4s400 {
             val availableViews = Views.views.vend.privateViewsUserCanAccessForAccount(
               user, BankIdAccountId(account.bankId, account.accountId))
             val viewsAvailable = availableViews.map(code.api.v1_2_1.JSONFactory.createViewJSON).sortBy(_.short_name)
-            val tags = code.metadata.tags.Tags.tags.vend.getTagsOnAccount(
-              account.bankId, account.accountId)(view.viewId)
+            // tags only when the view may see them
+            val tags =
+              if (view.allowed_actions.exists(_ == code.api.Constant.CAN_SEE_TAGS))
+                code.metadata.tags.Tags.tags.vend.getTagsOnAccount(account.bankId, account.accountId)(view.viewId)
+              else Nil
             createBankAccountJSON(moderatedAccount, viewsAvailable, accountAttributes, tags)
           }
         }
