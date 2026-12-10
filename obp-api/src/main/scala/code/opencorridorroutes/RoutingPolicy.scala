@@ -31,6 +31,7 @@ import code.api.util.DoobieUtil
 import doobie._
 import doobie.implicits._
 import doobie.implicits.javasql._
+import cats.syntax.all._
 import org.json4s._
 import org.json4s.native.Serialization
 
@@ -81,24 +82,42 @@ object OpenCorridorRoutingPolicy {
    * is never broken.
    */
   def save(bankId: String, approvedHubs: String, excludedCountries: String, excludedObpHosts: String,
-           updatedAt: Date, updatedByUserId: String): Unit = {
+           updatedAt: Date, updatedByUserId: String): Unit =
+    DoobieUtil.runUpdate(saveProgram(bankId, approvedHubs, excludedCountries, excludedObpHosts, updatedAt,
+      updatedByUserId))
+
+  private[opencorridorroutes] def saveProgram(bankId: String, approvedHubs: String, excludedCountries: String,
+                                              excludedObpHosts: String, updatedAt: Date,
+                                              updatedByUserId: String): ConnectionIO[Unit] = {
     val at = new java.sql.Timestamp(updatedAt.getTime)
-    def update(): Int = DoobieUtil.runUpdate(
+    val update: ConnectionIO[Int] =
       sql"""UPDATE opencorridorroutingpolicy
             SET approved_hubs = ${Option(approvedHubs)}, excluded_countries = ${Option(excludedCountries)},
                 excluded_obp_hosts = ${Option(excludedObpHosts)}, updated_at = $at,
                 updated_by_user_id = ${Option(updatedByUserId)}
-            WHERE bank_id = ${Option(bankId)}""".update.run)
-    def insert(): Int = DoobieUtil.runUpdate(
+            WHERE bank_id = ${Option(bankId)}""".update.run
+    val insert: ConnectionIO[Int] =
       sql"""INSERT INTO opencorridorroutingpolicy
             (bank_id, approved_hubs, excluded_countries, excluded_obp_hosts, updated_at, updated_by_user_id)
             VALUES (${Option(bankId)}, ${Option(approvedHubs)}, ${Option(excludedCountries)},
-                    ${Option(excludedObpHosts)}, $at, ${Option(updatedByUserId)})""".update.run)
+                    ${Option(excludedObpHosts)}, $at, ${Option(updatedByUserId)})""".update.run
     // Two first saves for one bank can both find no row; the unique index on bank_id refuses the second
     // insert, and that save then replaces the row the first one wrote. Any other insert error is rethrown.
-    if (update() == 0)
-      scala.util.Try(insert()).recover { case _ if update() > 0 => 1 }.get
-    ()
+    // The insert runs after a savepoint: within a request this is the request's transaction, and on
+    // Postgres a failed statement aborts it, so the retry would fail too unless it rolls back to that
+    // point first.
+    update.flatMap { updated =>
+      if (updated > 0) FC.pure(())
+      else FC.setSavepoint.flatMap { savepoint =>
+        insert.attempt.flatMap {
+          // Oracle's and SQL Server's drivers do not release savepoints; it then ends with the transaction.
+          case Right(_) => FC.releaseSavepoint(savepoint).attempt.void
+          case Left(insertError) =>
+            FC.rollback(savepoint) *>
+              update.flatMap(replaced => if (replaced > 0) FC.pure(()) else FC.raiseError[Unit](insertError))
+        }
+      }
+    }
   }
 
   def deleteAll(): Unit = {
