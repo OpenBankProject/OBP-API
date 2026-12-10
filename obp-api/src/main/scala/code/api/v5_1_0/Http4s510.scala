@@ -3690,6 +3690,15 @@ object Http4s510 {
         s"$NoViewPermission change the counterparty limits of a VRP view. Its consent sets them.",
         403, Some(cc)) { !viewId.value.startsWith(VRP_VIEW_ID_PREFIX) }
 
+    // only a user with a view of this account that may manage limits can change them
+    private def checkCanManageCounterpartyLimits(bankId: BankId, accountId: AccountId, cc: code.api.util.CallContext) =
+      Helper.booleanToFuture(
+        s"$NoViewPermission $CAN_MANAGE_COUNTERPARTY_LIMITS. You need it on one of your views of this account.",
+        403, Some(cc)) {
+        cc.user.toList.flatMap(user => Views.views.vend.privateViewsUserCanAccessForAccount(user, BankIdAccountId(bankId, accountId)))
+          .exists(_.allowed_actions.exists(_ == CAN_MANAGE_COUNTERPARTY_LIMITS))
+      }
+
     val createCounterpartyLimit: Http4sRoute = Http4sRoute {
       case req @ POST -> `prefixPath` / "banks" / bankIdStr / "accounts" / accountIdStr / "views" / viewIdStr / "counterparties" / counterpartyIdStr / "limits" =>
         EndpointHelpers.executeFutureCreated(req) {
@@ -3703,6 +3712,7 @@ object Http4s510 {
               isValidCurrencyISOCode(postLimit.currency)
             }
             _ <- checkLimitIsNotOnVrpView(viewId, cc)
+            _ <- checkCanManageCounterpartyLimits(bankId, accountId, cc)
             (existingBox, _) <- Connector.connector.vend.getCounterpartyLimit(bankId.value, accountId.value, viewId.value, counterpartyId.value, Some(cc))
             _ <- Helper.booleanToFuture(
               s"$CounterpartyLimitAlreadyExists Current BANK_ID($bankId), ACCOUNT_ID($accountId), VIEW_ID($viewId),COUNTERPARTY_ID($counterpartyId)",
@@ -3762,6 +3772,7 @@ object Http4s510 {
               isValidCurrencyISOCode(postLimit.currency)
             }
             _ <- checkLimitIsNotOnVrpView(viewId, cc)
+            _ <- checkCanManageCounterpartyLimits(bankId, accountId, cc)
             (counterpartyLimit, _) <- NewStyle.function.createOrUpdateCounterpartyLimit(
               bankId.value, accountId.value, viewId.value, counterpartyId.value,
               postLimit.currency,
@@ -3900,6 +3911,7 @@ object Http4s510 {
           val bankId = BankId(bankIdStr); val accountId = AccountId(accountIdStr); val viewId = ViewId(viewIdStr); val counterpartyId = CounterpartyId(counterpartyIdStr)
           for {
             _ <- checkLimitIsNotOnVrpView(viewId, cc)
+            _ <- checkCanManageCounterpartyLimits(bankId, accountId, cc)
             (counterpartyLimit, _) <- NewStyle.function.deleteCounterpartyLimit(bankId.value, accountId.value, viewId.value, counterpartyId.value, Some(cc))
           } yield counterpartyLimit
         }

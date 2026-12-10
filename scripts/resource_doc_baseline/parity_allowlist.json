@@ -1001,6 +1001,14 @@
     },
     {
       "version": "v4_0_0",
+      "endpoint": "getTransactionRequest",
+      "field": "errorResponseBodies",
+      "reason": "Added TransactionRequestsNotEnabled, ViewDoesNotPermitAccess and InvalidTransactionRequestId: the endpoint checks that transaction requests are on, that the view may show them, and that the request involves the account in the URL",
+      "lift_digest": "70ed82879892574c2789c80e80a24a8572bbf2a17f68230f027683fd21581480",
+      "http4s_digest": "304033733e7736bb1ad1ea7417b7de552e3ea81f5a2c0ca2f0136c8ff457412c"
+    },
+    {
+      "version": "v4_0_0",
       "endpoint": "getCorrelatedUsersInfoByCustomerId",
       "field": "errorResponseBodies",
       "reason": "Added CustomerNotFoundByCustomerId: the endpoint now returns 404 when the customer is not at the bank in the path",
@@ -2824,6 +2832,22 @@
       "http4s_digest": "b79574c091ae746fdd0985366c387504e1a0fc0403438f4be6f64de9d7739585"
     },
     {
+      "version": "v2_0_0",
+      "endpoint": "elasticSearchMetrics",
+      "field": "errorResponseBodies",
+      "reason": "Added InvalidElasticSearchType: the endpoint now refuses an esType that is not a plain name, with 400.",
+      "lift_digest": "f06cd9a2114625e9b6a37b8e57fa91e7bdb6586b9899fcd9265713aed3e873a4",
+      "http4s_digest": "bc086dbbfe3ca3e342486c1e8d847949f7188df7bd5fedbf1f456bc62163a146"
+    },
+    {
+      "version": "v2_0_0",
+      "endpoint": "elasticSearchWarehouse",
+      "field": "errorResponseBodies",
+      "reason": "Added InvalidElasticSearchType: the endpoint now refuses an esType that is not a plain name, with 400.",
+      "lift_digest": "a4853c126a0a5d06e9413ede12d84b41606ed6755e90dd65ea198e6823d25315",
+      "http4s_digest": "1d1f9536224866d3f4d11a060aaa903f0b53c9b144763d0ec44632ebbd78b729"
+    },
+    {
       "version": "v5_1_0",
       "endpoint": "createConsumer",
       "field": "errorResponseBodies",
@@ -3134,6 +3158,22 @@
       "reason": "Adds ConsumerHasMissingRoles, returned when neither the App has the Scope nor the User the Role CanCreateUserAuthContextUpdate at BANK_ID.",
       "lift_digest": "cdb22d6afff7a90bf4a665f9d7d1eed2d90324a073db56537360b1b61618cce3",
       "http4s_digest": "ebe1e09a8ffca0760b403f3e695374ae943920e6c06ad876abf65b7aa0d82353"
+    },
+    {
+      "version": "v5_0_0",
+      "endpoint": "updateBank",
+      "field": "description",
+      "reason": "Says which Roles Update Bank needs (CanUpdateBank, or CanUpdateBankAtOneBank at the bank), and that a body without bank_routings keeps the bank's routings.",
+      "lift_digest": "f85bbcce902bdb4a4fd77ecea05691d6f90b2f6f3b68ef29b243c6f910a4ccd2",
+      "http4s_digest": "8a5d817f8606fafb12675fbd6cf0981f21172dabfd9d6d657d3f6fa772a5dab8"
+    },
+    {
+      "version": "v5_0_0",
+      "endpoint": "updateBank",
+      "field": "errorResponseBodies",
+      "reason": "Adds UserHasMissingRoles: Update Bank now refuses with 403 a user without CanUpdateBank or CanUpdateBankAtOneBank, instead of accepting CanCreateBank.",
+      "lift_digest": "c2a5be1a05367bd2b083f32f924141cf72cc6863c6c0b77a63febfee4698162f",
+      "http4s_digest": "a97a9ad582711880fdb3926fe967f5d2e67a975bcc3781973acf1fdf41943318"
     },
     {
       "version": "v6_0_0",
@@ -3611,9 +3651,9 @@
       "version": "v6_0_0",
       "endpoint": "updateGroup",
       "field": "description",
-      "reason": "The Group AllBanks Roles were retired (2026-11-29): the description says to hold the OneBank Role at the Group's bank, which is SYS for a system level Group.",
+      "reason": "The Group AllBanks Roles were retired (2026-11-29): the description says to hold the OneBank Role at the Group's bank, which is SYS for a system level Group. It also says members lose the Entitlements the Group granted for Roles it no longer has, or all of them when it is disabled.",
       "lift_digest": "cd07697fa2fe73ddaef85bf55cc9774f62175fb7a5f833e47f0599a6b9ae2090",
-      "http4s_digest": "0b80d595e694f3f0a664f117d44cf55327a668240b75bf27b96b9d67247da650"
+      "http4s_digest": "98b2dffb9d5c4a9e78ee4812a64ef88259f968f888b12884309a0dd0094f34a1"
     },
     {
       "version": "v6_0_0",

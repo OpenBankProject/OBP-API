@@ -217,7 +217,7 @@ object Http4s700Assets {
   // Route: POST /obp/v7.0.0/banks/BANK_ID/assets (201)
   lazy val createAsset: Http4sRoute = Http4sRoute {
     case req @ POST -> `prefixPath` / "banks" / bankIdInUrl / "assets" =>
-      EndpointHelpers.withUserAndBodyCreated[PostAssetJsonV700, AssetJsonV700](req) { (user, body, cc) =>
+      EndpointHelpers.withUserAndBodyCreated[PostAssetJsonV700, AssetManagementJsonV700](req) { (user, body, cc) =>
         val atSystemBank = bankIdInUrl == DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
         val assetCode = Assets.normaliseCode(Option(body.asset_code).getOrElse(""))
         val assetType = Option(body.asset_type).map(_.trim.toUpperCase).getOrElse("")
@@ -266,7 +266,7 @@ object Http4s700Assets {
             dti.forall(value => Assets.getAssetByDti(value).isEmpty)
           }
           created <- Future(Assets.createAsset(definition, user.userId)).map(createdOrFail(_, cc))
-        } yield JSONFactory700Assets.createAssetJson(created)
+        } yield JSONFactory700Assets.createAssetManagementJson(created)
       }
   }
 
@@ -303,9 +303,12 @@ object Http4s700Assets {
        |
        |A new asset is `ACTIVE`.
        |
+       |The response is the new asset, with the user who created it (`created_by_user_id`) and when it was
+       |created and last changed. The public asset reads leave those three fields out.
+       |
        |Authentication is Required.""".stripMargin,
     JSONFactory700Assets.postAssetJsonExample,
-    JSONFactory700Assets.issuedAssetJsonExample,
+    JSONFactory700Assets.assetManagementJsonExample,
     List($BankNotFound, $AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidJsonFormat, InvalidAsset,
       ProductNotFoundByProductCode, AssetAlreadyExists, AssetChainIdentityAlreadyExists, AssetDtiAlreadyExists, UnknownError),
     List(apiTagAsset),

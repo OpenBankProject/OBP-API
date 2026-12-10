@@ -557,6 +557,8 @@ object Constant extends MdcLoggable {
   final val CAN_REVOKE_ACCESS_TO_VIEWS = "can_revoke_access_to_views"
   final val CAN_BYPASS_MAKER_CHECKER_SEPARATION = "can_bypass_maker_checker_separation"
   final val CAN_ANSWER_TRANSACTION_REQUEST_CHALLENGE = "can_answer_transaction_request_challenge"
+  // lets a user create, change or delete the counterparty limits on an account
+  final val CAN_MANAGE_COUNTERPARTY_LIMITS = "can_manage_counterparty_limits"
 
   final val SYSTEM_OWNER_VIEW_PERMISSION_ADMIN = List(
     CAN_SEE_AVAILABLE_VIEWS_FOR_BANK_ACCOUNT,
@@ -571,7 +573,8 @@ object Constant extends MdcLoggable {
     CAN_GRANT_ACCESS_TO_VIEWS,
     CAN_REVOKE_ACCESS_TO_VIEWS,
     CAN_BYPASS_MAKER_CHECKER_SEPARATION,
-    CAN_ANSWER_TRANSACTION_REQUEST_CHALLENGE
+    CAN_ANSWER_TRANSACTION_REQUEST_CHALLENGE,
+    CAN_MANAGE_COUNTERPARTY_LIMITS
   )
 
   final val SYSTEM_MANAGER_VIEW_PERMISSION = List(
@@ -1022,6 +1025,7 @@ object Constant extends MdcLoggable {
     CAN_REVOKE_ACCESS_TO_VIEWS,
     CAN_BYPASS_MAKER_CHECKER_SEPARATION,
     CAN_ANSWER_TRANSACTION_REQUEST_CHALLENGE,
+    CAN_MANAGE_COUNTERPARTY_LIMITS,
   )
 
 

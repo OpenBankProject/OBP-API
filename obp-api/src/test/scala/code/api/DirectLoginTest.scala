@@ -234,6 +234,29 @@ class DirectLoginTest extends ServerSetup with BeforeAndAfter {
       assertResponse(response, ErrorMessages.InvalidConsumerKey)
     }
 
+    scenario("The per-IP login rate limit refuses DirectLogin once the caller's IP is over it") {
+      Given("the login rate limit in enforce mode, with a low per-IP limit and a high per-account one")
+      setPropsValues(
+        "auth.rate_limit.enabled" -> "true",
+        "auth.rate_limit.mode" -> "enforce",
+        "auth.rate_limit.per_ip.per_minute" -> "2",
+        "auth.rate_limit.per_ip.per_hour" -> "1000",
+        "auth.rate_limit.per_user.per_minute" -> "1000"
+      )
+
+      When("one IP tries three different unknown usernames")
+      // each attempt uses a new username, so only the per-IP limit can refuse it
+      val responses = (1 to 3).map { _ =>
+        val header = ("DirectLogin", "username=%s, password=%s, consumer_key=%s".format(
+          "ratelimit_" + randomString(10).toLowerCase, NO_EXISTING_PW, KEY))
+        makePostRequestAdditionalHeader(directLoginRequest, "", List(accessControlOriginHeader, header))
+      }
+
+      Then("the third attempt is refused with 429 TooManyRequestsAuth")
+      responses.last.code should equal(429)
+      assertResponse(responses.last, ErrorMessages.TooManyRequestsAuth)
+    }
+
     scenario("DirectLogin is refused, on both paths, when allow_direct_login is false") {
       Given("an instance where DirectLogin is turned off")
       setPropsValues("allow_direct_login" -> "false")

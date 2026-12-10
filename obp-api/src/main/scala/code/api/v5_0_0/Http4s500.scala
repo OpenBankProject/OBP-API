@@ -568,8 +568,15 @@ object Http4s500 {
             bankId <- NewStyle.function.tryons(updateBankError, 400, Some(cc)) {
               bank.id.get
             }
-            (_, _) <- NewStyle.function.getBank(BankId(bankId), Some(cc))
-            bankRoutings <- NewStyle.function.bankRoutingsToStore(bankId, bank.bank_routings.getOrElse(Nil), Some(cc))
+            // only a holder of an Update Bank Role, at any bank or at this one
+            updateBankRoles = canUpdateBank :: canUpdateBankAtOneBank :: Nil
+            _ <- Helper.booleanToFuture(s"$UserHasMissingRoles ${updateBankRoles.mkString(" or ")}", failCode = 403, cc = Some(cc)) {
+              APIUtil.hasAtLeastOneEntitlement(bankId, cc.userId, updateBankRoles)
+            }
+            (existingBank, _) <- NewStyle.function.getBank(BankId(bankId), Some(cc))
+            // without bank_routings in the body, the bank keeps the routings it has
+            requestedRoutings = bank.bank_routings.getOrElse(code.api.util.RoutingRules.bankRoutingsOf(existingBank))
+            bankRoutings <- NewStyle.function.bankRoutingsToStore(bankId, requestedRoutings, Some(cc))
             (success, _) <- NewStyle.function.createOrUpdateBank(
               bankId,
               bank.full_name.getOrElse(""),
@@ -595,12 +602,16 @@ object Http4s500 {
       "Update Bank",
       s"""Update an existing bank (Authenticated access).
       |
+      |The user needs the Role CanUpdateBank, or the Role CanUpdateBankAtOneBank at the bank named by id in the body.
+      |
+      |If the body has no bank_routings, the bank keeps the bank routings it has.
+      |
       |""",
       postBankJson500,
       bankJson500,
-      List(InvalidJsonFormat, $AuthenticatedUserIsRequired, BankNotFound, updateBankError, UnknownError),
+      List(InvalidJsonFormat, $AuthenticatedUserIsRequired, UserHasMissingRoles, BankNotFound, updateBankError, UnknownError),
       List(apiTagBank),
-      Some(List(canCreateBank)),
+      None,
       http4sPartialFunction = Some(updateBank)
     )
 

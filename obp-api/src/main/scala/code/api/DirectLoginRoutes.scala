@@ -97,7 +97,8 @@ object DirectLoginRoutes {
       params = if (parsed.isEmpty) Map("error" -> code.api.util.ErrorMessages.MissingDirectLoginHeader) else parsed
       triple <- DirectLogin.validatorFutureWithParams("authorizationToken", "POST", params)
       (httpCode, message, dlParams) = triple
-      tokenTriple = DirectLogin.createTokenCommonPart(httpCode, message, dlParams)
+      // the caller's IP lets the login rate limit count attempts per IP
+      tokenTriple = DirectLogin.createTokenCommonPart(httpCode, message, dlParams, cc.ipAddress)
       // The post-login grant runs only when a token was issued. On a refused login the third value is a state code
       // (0, locked, email not validated, rate limited), not a user id, so the grant would find no user and log an ERROR.
       _ <- if (tokenTriple._1 == 200) Future(DirectLogin.grantEntitlementsToUseDynamicEndpointsInSpacesInDirectLogin(tokenTriple._3))

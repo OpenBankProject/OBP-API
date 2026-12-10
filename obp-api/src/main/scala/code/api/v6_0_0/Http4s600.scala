@@ -455,7 +455,11 @@ object Http4s600 {
             val availableViews = Views.views.vend.privateViewsUserCanAccessForAccount(
               user, BankIdAccountId(account.bankId, account.accountId))
             val viewsAvailable = availableViews.map(JSONFactory600.createViewJsonV600).sortBy(_.view_name)
-            val tags = Tags.tags.vend.getTagsOnAccount(account.bankId, account.accountId)(ViewId(viewIdStr))
+            // tags only when the view may see them
+            val tags =
+              if (view.allowed_actions.exists(_ == code.api.Constant.CAN_SEE_TAGS))
+                Tags.tags.vend.getTagsOnAccount(account.bankId, account.accountId)(ViewId(viewIdStr))
+              else Nil
             JSONFactory600.createBankAccountJSON600(moderatedAccount, viewsAvailable, accountAttributes, tags)
           }
         }
@@ -2026,12 +2030,13 @@ object Http4s600 {
           _ <- NewStyle.function.tryons(s"$InvalidWebUiProps name must not exceed 255 characters. Current length: ${nameLower.length}", 400, Some(cc)) {
             require(nameLower.length <= 255)
           }
-          existing <- Future(MappedWebUiPropsProvider.getByName(nameLower))
+          // a prop stored with capitals (brand or locale variant) is updated as it is
+          existing <- Future(MappedWebUiPropsProvider.getByName(webUiPropName).or(MappedWebUiPropsProvider.getByName(nameLower)))
           resourceExists = existing.isDefined
           valueJson <- NewStyle.function.tryons(s"$InvalidJsonFormat The Json body should contain a value field", 400, Some(cc)) {
             com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[code.webuiprops.WebUiPropsPutJsonV600]
           }
-          saved <- Future(MappedWebUiPropsProvider.createOrUpdate(WebUiPropsCommons(nameLower, valueJson.value)))
+          saved <- Future(MappedWebUiPropsProvider.createOrUpdate(WebUiPropsCommons(existing.map(_.name).getOrElse(nameLower), valueJson.value)))
         } yield (saved.openOrThrowException("Could not save WebUiProps"), resourceExists)
 
         RequestScopeConnection.fromFuture(fut).attempt.flatMap {
@@ -2058,7 +2063,8 @@ object Http4s600 {
             _ <- NewStyle.function.tryons(s"$InvalidWebUiProps name must not exceed 255 characters. Current length: ${nameLower.length}", 400, Some(cc)) {
               require(nameLower.length <= 255)
             }
-            existing <- Future(MappedWebUiPropsProvider.getByName(nameLower))
+            // find the prop by its name as given first, so capitals still match
+            existing <- Future(MappedWebUiPropsProvider.getByName(webUiPropName).or(MappedWebUiPropsProvider.getByName(nameLower)))
             _ <- existing match {
               case Full(prop) => Future(MappedWebUiPropsProvider.delete(prop.webUiPropsId.getOrElse("")))
               case _ => Future.successful(Full(true))
@@ -2631,6 +2637,7 @@ object Http4s600 {
               com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[PostVerifyUserCredentialsJsonV600]
             }
             decodedProvider = java.net.URLDecoder.decode(postedData.provider, java.nio.charset.StandardCharsets.UTF_8)
+            // no IP: the caller is a server acting for many users, so limit per account only
             resourceUserIdBox = code.model.dataAccess.AuthUser.getResourceUserId(
               postedData.username, postedData.password, decodedProvider)
             _ <- Helper.booleanToFuture(UsernameHasBeenLocked, 401, Some(cc)) {
@@ -6065,6 +6072,16 @@ object Http4s600 {
               groupId, putJson.group_name, putJson.group_description,
               putJson.list_of_roles, putJson.is_enabled
             )).map(x => unboxFullOrFail(x, Some(cc), s"$UnknownError Cannot update group", 400))
+            groupEntitlements <- Entitlement.entitlement.vend.getEntitlementsByGroupId(groupId)
+              .map(x => unboxFullOrFail(x, Some(cc), s"$UnknownError Cannot get entitlements", 400))
+            // Members lose the Roles the Group no longer grants, or all if it is disabled
+            withdrawn = groupEntitlements.filter(e => !updated.isEnabled || !updated.listOfRoles.contains(e.roleName))
+            _ <- Future.sequence(withdrawn.map(e => Future {
+              code.group.GroupMemberships.otherGroupGranting(e.userId, e.bankId, e.roleName, groupId) match {
+                case Some(other) => Entitlement.entitlement.vend.setEntitlementGroupId(e.entitlementId, other.groupId)
+                case None => Entitlement.entitlement.vend.deleteEntitlement(Full(e))
+              }
+            }))
           } yield groupToJsonV600(updated)
         }
     }
@@ -14453,6 +14470,8 @@ object Http4s600 {
         "/management/groups/GROUP_ID",
         "Update Group",
         s"""Update a group. All fields are optional.
+        |
+        |Members lose the Entitlements this Group granted for Roles it no longer has, or all of them when the Group is disabled. A Role another of the member's Groups still grants is kept and recorded against that Group.
         |
         |Requires CanUpdateGroupAtOneBank at the Group's bank. For a system level Group, that is SYS, the system space.
         |
