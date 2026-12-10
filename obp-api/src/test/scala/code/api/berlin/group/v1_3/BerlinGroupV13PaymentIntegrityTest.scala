@@ -352,6 +352,23 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
     }
   }
 
+  feature("a claim on a payment held elsewhere while every request holds a connection") {
+
+    scenario("the claim is written without waiting for the request connection pool", BerlinGroupV13PaymentIntegrity) {
+      // Each request holds a connection of the main pool for its whole transaction. Take every connection
+      // that is left, as many concurrent requests would, and claim a payment as one of them would.
+      val pool = code.api.util.APIUtil.vendor.HikariDatasource.ds
+      val held = scala.collection.mutable.ListBuffer.empty[java.sql.Connection]
+      try {
+        while (pool.getHikariPoolMXBean.getActiveConnections < pool.getMaximumPoolSize) held += pool.getConnection()
+        val claim = scala.concurrent.Future(
+          code.bankconnectors.DoobieTransactionRequestQueries.claimPaymentHeldElsewhere(java.util.UUID.randomUUID().toString)
+        )(scala.concurrent.ExecutionContext.global)
+        Await.result(claim, 10.seconds) should equal(Full(true))
+      } finally held.foreach(_.close())
+    }
+  }
+
   feature("a request cancelled while a system outside OBP books the payment") {
 
     scenario("the payment stays claimed: the request transaction is not rolled back under the booking", BerlinGroupV13PaymentIntegrity) {
