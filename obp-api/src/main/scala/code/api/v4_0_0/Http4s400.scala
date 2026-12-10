@@ -4783,7 +4783,11 @@ object Http4s400 {
               400, Some(cc)) {
               com.openbankproject.commons.model.enums.BankAttributeType.withName(postedData.`type`)
             }
-            (_, _) <- NewStyle.function.getBankAttributeById(bankAttributeId, Some(cc))
+            (existing, _) <- NewStyle.function.getBankAttributeById(bankAttributeId, Some(cc))
+            // only an attribute of the bank in the path can be updated
+            _ <- code.util.Helper.booleanToFuture(BankAttributeNotFound, 404, Some(cc)) {
+              existing.bankId.value == bankIdStr
+            }
             (bankAttribute, _) <- NewStyle.function.createOrUpdateBankAttribute(
               BankId(bankIdStr), Some(bankAttributeId), postedData.name, attrType,
               postedData.value, postedData.is_active, Some(cc))
@@ -5055,7 +5059,7 @@ object Http4s400 {
         |""",
         bankAttributeJsonV400,
         bankAttributeDefinitionJsonV400,
-        List(UserHasMissingRoles, UnknownError),
+        List(UserHasMissingRoles, BankAttributeNotFound, UnknownError),
         List(apiTagBank, apiTagBankAttribute, apiTagAttribute),
         Some(List(canUpdateBankAttribute)),
         http4sPartialFunction = Some(updateBankAttribute)
