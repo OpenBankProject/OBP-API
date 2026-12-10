@@ -183,13 +183,15 @@ object ScalaSource {
   /**
    * A value worked out from what ScalaSource reads, kept once `settled` holds and worked out again while it
    * does not. Keeping it unconditionally, in a lazy val, would keep the answer of a read that failed for the
-   * life of the process.
+   * life of the process. `settled` is asked before the value is worked out: another caller can settle the
+   * answer while this one is still working from a failed read, and that value must not be kept.
    */
   final class KeptWhenSettled[T](settled: => Boolean)(compute: => T) {
     @volatile private var kept: Option[T] = None
     def get: T = kept.getOrElse {
+      val settledBefore = settled
       val value = compute
-      if (settled) kept = Some(value)
+      if (settledBefore) kept = Some(value)
       value
     }
   }

@@ -572,12 +572,14 @@ object ObpCommonsProductDeserializer extends ObpDeSerializer[AnyRef] {
   // The constructor and the names of its @optional parameters are fixed once the class is, so they
   // are worked out once per class: kept once ScalaSource has a settled answer for the class, since a
   // read of it that failed gives the fallback constructor, which the next call should not be held to.
+  // Settled is checked before the read: another caller can settle it while this one works from a failed read.
   private val constructorInfos = new java.util.concurrent.ConcurrentHashMap[Class[_], ConstructorInfo]()
 
   private def constructorInfo(clazz: Class[_])(implicit format: Formats): ConstructorInfo =
     Option(constructorInfos.get(clazz)).getOrElse {
+      val settledBefore = com.openbankproject.commons.util.ScalaSource.isSettled(clazz)
       val info = readConstructorInfo(clazz)
-      if (com.openbankproject.commons.util.ScalaSource.isSettled(clazz)) constructorInfos.put(clazz, info)
+      if (settledBefore) constructorInfos.put(clazz, info)
       info
     }
 

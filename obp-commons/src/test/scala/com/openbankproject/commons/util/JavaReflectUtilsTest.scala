@@ -336,6 +336,16 @@ class JavaReflectUtilsTest extends AnyFlatSpec with Matchers {
     value.get shouldBe 3
   }
 
+  it should "not keep a value worked out while its answer was still unsettled, even if it settled meanwhile" in {
+    // Another caller can settle the answer while this one is still working from a failed read.
+    val settled = new java.util.concurrent.atomic.AtomicBoolean(false)
+    val computes = new java.util.concurrent.atomic.AtomicInteger()
+    val value = new ScalaSource.KeptWhenSettled(settled.get)({ val n = computes.incrementAndGet(); settled.set(true); n })
+    value.get shouldBe 1
+    value.get shouldBe 2
+    value.get shouldBe 2
+  }
+
   "ScalaSource.sourceConstructorParameters" should "find a class nested in a class, and one nested in an object, by where they are declared" in {
     def params(clazz: Class[_]) = ScalaSource.sourceConstructorParameters(clazz).map(_.map(_._1))
     params(classOf[JavaReflectUtilsTestOuter#Inner]) shouldBe Some(List("inClass"))
