@@ -188,6 +188,23 @@ class JavaReflectUtilsTest extends FlatSpec with Matchers {
     ScalaPickle.emptyParenMethods(classOf[String]).asScala shouldBe empty
   }
 
+  it should "read the signature of a class once and give the same unmodifiable result on each call" in {
+    val clazz = classOf[JavaReflectUtilsTestRecord]
+    ScalaPickle.emptyParenMethods(clazz) should be theSameInstanceAs ScalaPickle.emptyParenMethods(clazz)
+    ScalaPickle.declaredMembers(clazz) should be theSameInstanceAs ScalaPickle.declaredMembers(clazz)
+    ScalaPickle.nonPublicMembers(clazz) should be theSameInstanceAs ScalaPickle.nonPublicMembers(clazz)
+    ScalaPickle.constructors(clazz) should be theSameInstanceAs ScalaPickle.constructors(clazz)
+    an[UnsupportedOperationException] should be thrownBy ScalaPickle.declaredMembers(clazz).add("changed")
+    an[UnsupportedOperationException] should be thrownBy ScalaPickle.nonPublicMembers(clazz).clear()
+    ScalaPickle.declaredMembers(classOf[String]) shouldBe null
+  }
+
+  "MixinForwarders.mixedInLazyVals" should "read the class file once and give the same unmodifiable result on each call" in {
+    val clazz = classOf[JavaReflectUtilsTestRecord]
+    MixinForwarders.mixedInLazyVals(clazz) should be theSameInstanceAs MixinForwarders.mixedInLazyVals(clazz)
+    an[UnsupportedOperationException] should be thrownBy MixinForwarders.mixedInLazyVals(clazz).add("changed")
+  }
+
   "toOther" should "build the sibling class from the members of the same name" in {
     JavaReflectUtils.toOther(new JavaReflectUtilsTestImpl, classOf[JavaReflectUtilsTestBaseCommons]) shouldBe
       JavaReflectUtilsTestBaseCommons("some value", 123L)

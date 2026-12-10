@@ -117,9 +117,28 @@ public final class MixinForwarders {
      * class the field and a method "name$lzycompute" that sets it by calling the
      * static method "name$" of the trait's interface. A lazy val written in the
      * class itself computes its value in the class.
-     * Empty if the class file cannot be read.
+     * Empty if the class file cannot be read. The class file is read once for each class.
      */
     public static Set<String> mixedInLazyVals(Class<?> clazz) throws IOException {
+        try {
+            return MIXED_IN_LAZY_VALS.get(clazz);
+        } catch (java.io.UncheckedIOException e) {
+            throw e.getCause();
+        }
+    }
+
+    private static final ClassValue<Set<String>> MIXED_IN_LAZY_VALS = new ClassValue<Set<String>>() {
+        @Override
+        protected Set<String> computeValue(Class<?> type) {
+            try {
+                return java.util.Collections.unmodifiableSet(readMixedInLazyVals(type));
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        }
+    };
+
+    private static Set<String> readMixedInLazyVals(Class<?> clazz) throws IOException {
         Set<String> result = new HashSet<>();
         byte[] bytes = classBytes(clazz);
         if (bytes == null) {

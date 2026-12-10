@@ -55,39 +55,15 @@ public final class ScalaPickle {
 
     /** The methods of the class declared with an empty parameter list. */
     public static Set<String> emptyParenMethods(Class<?> clazz) {
-        Set<String> result = new HashSet<>();
-        Pickle pickle = Pickle.of(clazz);
-        if (pickle == null) {
-            return result;
-        }
-        for (Member member : pickle.members()) {
-            if (pickle.tag(member.infoRef) == METHOD_TYPE) {
-                Reader type = new Reader(pickle.bytes, pickle.start[member.infoRef] + 1);
-                int length = type.nat();
-                int end = type.position + length;
-                type.nat(); // the result type
-                if (type.position == end && !member.name.equals("<init>")) { // no parameter symbols follow; not a constructor
-                    result.add(member.name);
-                }
-            }
-        }
-        return result;
+        return INFO.get(clazz).emptyParenMethods;
     }
 
     /**
-     * The names of the members the class declares itself, so without the members it gets from its traits, or null when
-     * the class has no Scala signature.
+     * The names of the members the class declares itself, so without the members it gets from its traits.
+     * Null when the class has no Scala signature.
      */
     public static Set<String> declaredMembers(Class<?> clazz) {
-        Pickle pickle = Pickle.of(clazz);
-        if (pickle == null) {
-            return null;
-        }
-        Set<String> result = new HashSet<>();
-        for (Member member : pickle.members()) {
-            result.add(member.name);
-        }
-        return result;
+        return INFO.get(clazz).declaredMembers;
     }
 
     /** A type as the Scala signature writes it: the full name of its symbol and its type arguments. */
@@ -126,33 +102,63 @@ public final class ScalaPickle {
      * class has no Scala signature.
      */
     public static List<List<List<Parameter>>> constructors(Class<?> clazz) {
-        Pickle pickle = Pickle.of(clazz);
-        if (pickle == null) {
-            return null;
-        }
-        List<List<List<Parameter>>> result = new ArrayList<>();
-        for (Member member : pickle.members()) {
-            if (member.name.equals("<init>")) {
-                result.add(pickle.parameterLists(member.infoRef));
-            }
-        }
-        return result;
+        return INFO.get(clazz).constructors;
     }
 
     /** The names of the members of the class that are private, protected or private to a package or class. */
     public static Set<String> nonPublicMembers(Class<?> clazz) {
-        Set<String> result = new HashSet<>();
-        Pickle pickle = Pickle.of(clazz);
-        if (pickle == null) {
-            return result;
+        return INFO.get(clazz).nonPublicMembers;
+    }
+
+    // The answers for each class, read once. A class's signature does not change, and decoding it is too slow to
+    // repeat for each value a response holds. A ClassValue lets a class that is no longer used be unloaded.
+    private static final ClassValue<Info> INFO = new ClassValue<Info>() {
+        @Override
+        protected Info computeValue(Class<?> type) {
+            return new Info(Pickle.of(type));
         }
-        for (Member member : pickle.members()) {
-            // The field of a val is always private; the access of the val is on its getter.
-            if (!member.isField && ((member.flags & (PRIVATE | PROTECTED)) != 0 || member.hasPrivateWithin)) {
-                result.add(member.name);
+    };
+
+    private static final class Info {
+        final Set<String> emptyParenMethods;
+        final Set<String> declaredMembers;
+        final Set<String> nonPublicMembers;
+        final List<List<List<Parameter>>> constructors;
+
+        Info(Pickle pickle) {
+            Set<String> emptyParen = new HashSet<>();
+            Set<String> declared = new HashSet<>();
+            Set<String> nonPublic = new HashSet<>();
+            List<List<List<Parameter>>> inits = new ArrayList<>();
+            if (pickle != null) {
+                for (Member member : pickle.members()) {
+                    declared.add(member.name);
+                    // The field of a val is always private; the access of the val is on its getter.
+                    if (!member.isField && ((member.flags & (PRIVATE | PROTECTED)) != 0 || member.hasPrivateWithin)) {
+                        nonPublic.add(member.name);
+                    }
+                    if (member.name.equals("<init>")) {
+                        List<List<Parameter>> lists = new ArrayList<>();
+                        for (List<Parameter> list : pickle.parameterLists(member.infoRef)) {
+                            lists.add(Collections.unmodifiableList(list));
+                        }
+                        inits.add(Collections.unmodifiableList(lists));
+                    } else if (pickle.tag(member.infoRef) == METHOD_TYPE) {
+                        Reader type = new Reader(pickle.bytes, pickle.start[member.infoRef] + 1);
+                        int length = type.nat();
+                        int end = type.position + length;
+                        type.nat(); // the result type
+                        if (type.position == end) { // no parameter symbols follow
+                            emptyParen.add(member.name);
+                        }
+                    }
+                }
             }
+            this.emptyParenMethods = Collections.unmodifiableSet(emptyParen);
+            this.nonPublicMembers = Collections.unmodifiableSet(nonPublic);
+            this.declaredMembers = pickle == null ? null : Collections.unmodifiableSet(declared);
+            this.constructors = pickle == null ? null : Collections.unmodifiableList(inits);
         }
-        return result;
     }
 
     private static final class Member {
