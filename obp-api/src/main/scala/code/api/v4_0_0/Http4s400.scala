@@ -120,6 +120,7 @@ import com.openbankproject.commons.model.enums.{ChallengeType, SuppliedAnswerTyp
 import com.openbankproject.commons.model.enums.TransactionRequestTypes._
 import com.openbankproject.commons.util.{ApiVersion, ApiVersionStatus, ScannedApiVersion}
 import net.liftweb.common.{Box, Failure, Full}
+import code.transactionrequests.PaymentBooking
 import org.json4s.Formats
 import org.json4s.JsonAST.{JArray, JObject, JValue}
 import org.json4s.JsonDSL._
@@ -3791,19 +3792,19 @@ object Http4s400 {
         (book, bookingMethods) = TransactionRequestTypes.withName(transactionRequestTypeStr) match {
           case TRANSFER_TO_PHONE | TRANSFER_TO_ATM | TRANSFER_TO_ACCOUNT =>
             (() => NewStyle.function.createTransactionAfterChallengeV300(
-              user, fromAccount, transReqId, transactionReqType, Some(cc)), List("createTransactionAfterChallengev300"))
+              user, fromAccount, transReqId, transactionReqType, Some(cc)), PaymentBooking.BookingMethodsV300)
           case _ =>
             (() => NewStyle.function.createTransactionAfterChallengeV210(fromAccount, existingTransactionRequest, Some(cc)),
-              code.transactionrequests.PaymentBooking.BookingMethodsV210)
+              PaymentBooking.BookingMethodsV210)
         }
         // Answers that complete the same payment together must book it once. For a payment in the mapped
         // store, lockTransactionRequest above makes them wait for each other, and the status check turns the
         // later ones away. A payment a connector keeps elsewhere has no row to lock, so it is claimed first,
         // and an answer that finds it claimed gets the error an answer to a booked payment gets.
-        (transReq, _) <- if (code.transactionrequests.PaymentBooking.inMappedStore(transReqId))
-          code.transactionrequests.PaymentBooking.keepPendingWhenBookingFailsOutside(fromAccount.bankId, transReqId, bookingMethods, Some(cc))(book())
+        (transReq, _) <- if (PaymentBooking.inMappedStore(transReqId))
+          PaymentBooking.keepPendingWhenBookingFailsOutside(fromAccount.bankId, transReqId, bookingMethods, Some(cc))(book())
         else
-          code.transactionrequests.PaymentBooking.bookPaymentHeldElsewhere(transReqId, Some(cc))(book()).map {
+          PaymentBooking.bookPaymentHeldElsewhere(transReqId, Some(cc))(book()).map {
             case Some(booked) => booked
             case None => unboxFullOrFail(net.liftweb.common.Empty: Box[(TransactionRequest, Option[CallContext])], Some(cc),
               TransactionRequestStatusNotInitiatedOrPendingOrForwarded, 400)

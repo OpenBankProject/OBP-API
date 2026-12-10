@@ -48,6 +48,9 @@ object PaymentBooking extends MdcLoggable {
   /** The connector methods that book a payment after its challenge: the one called, and the one it calls. */
   val BookingMethodsV210: List[String] = List("createTransactionAfterChallengeV210", "makePaymentv210")
 
+  /** The connector method that books a transfer (TRANSFER_TO_PHONE, TRANSFER_TO_ATM, TRANSFER_TO_ACCOUNT) after its challenge. */
+  val BookingMethodsV300: List[String] = List("createTransactionAfterChallengev300")
+
   /**
    * True when booking a payment of this bank with `bookingMethods` moves money only in OBP's own
    * database. Then a booking that failed and recorded no transaction moved nothing, and the payment can
