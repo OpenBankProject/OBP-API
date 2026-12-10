@@ -167,6 +167,27 @@ class JSONFactory_BERLIN_GROUP_1_3Test extends FeatureSpec with Matchers with Gi
       JSONFactory_BERLIN_GROUP_1_3.createTransactionJSON(
         incoming(otherAccount("Payer", Some("DE89370400440532013000"), Some("ACCOUNT_NUMBER")))).debtorAccount shouldBe None
     }
+
+    // a card transaction's originalAmount is its own amount, never the balance
+    scenario("createCardTransactionJson gives the transaction's own amount as originalAmount, not the account balance") {
+      val account = new code.model.ModeratedBankAccount(
+        accountId = AccountId("card-account-id"), owners = Some(Set.empty), accountType = Some("CARD"),
+        balance = "98765.43", currency = Some("GBP"), label = None, nationalIdentifier = None, iban = None,
+        number = Some("12345678"), bankName = None, bankId = BankId("test-bank-id"), bankRoutingScheme = None,
+        bankRoutingAddress = None, accountRoutingScheme = None, accountRoutingAddress = None,
+        accountRoutings = Nil, accountRules = Nil)
+      val transaction = new ModeratedTransaction(
+        UUID = "uuid-card", id = TransactionId("card-t-1"), bankAccount = Some(account), otherBankAccount = None,
+        metadata = None, transactionType = None, amount = Some(BigDecimal("12.50")), currency = Some("EUR"),
+        description = Some("Coffee"), startDate = Some(new java.util.Date()), finishDate = Some(new java.util.Date()),
+        balance = "98765.43", status = Some("COMPLETED"))
+
+      val result = JSONFactory_BERLIN_GROUP_1_3.createCardTransactionJson(transaction)
+
+      result.originalAmount shouldBe result.transactionAmount
+      result.originalAmount.currency shouldBe "EUR"
+      result.originalAmount.amount should not include "98765.43"
+    }
   }
 
   feature("createTransactionRequestJson builds the scaRedirect link of a payment initiation") {

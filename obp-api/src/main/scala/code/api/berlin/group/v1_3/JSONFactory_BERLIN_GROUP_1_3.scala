@@ -586,23 +586,22 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
   }
 
   def createCardTransactionJson(transaction : ModeratedTransaction) : CardTransactionJsonV13 = {
-    val orignalBalnce = transaction.bankAccount.map(_.balance).getOrElse("")
-    val orignalCurrency = transaction.bankAccount.map(_.currency).getOrElse(None).getOrElse("")
-      
     val address = transaction.otherBankAccount.map(_.accountRoutingAddress).getOrElse(None).getOrElse("")
     val scheme: String = transaction.otherBankAccount.map(_.accountRoutingScheme).getOrElse(None).getOrElse("")
 //    val (iban, bban, pan, maskedPan, currency) = extractAccountData(scheme, address)
+    val transactionAmount = AmountOfMoneyV13(transaction.currency.getOrElse(""),
+      if(bgRemoveSignOfAmounts)
+        transaction.amount.get.toString().trim.stripPrefix("-")
+      else
+        transaction.amount.get.toString()
+    )
     CardTransactionJsonV13(
       cardTransactionId = transaction.id.value,
-      transactionAmount = AmountOfMoneyV13(transaction.currency.getOrElse(""),
-        if(bgRemoveSignOfAmounts)
-          transaction.amount.get.toString().trim.stripPrefix("-")
-        else
-          transaction.amount.get.toString()
-      ),
+      transactionAmount = transactionAmount,
       transactionDate = transaction.finishDate.get,
       bookingDate = transaction.startDate.get,
-      originalAmount = AmountOfMoneyV13(orignalCurrency, orignalBalnce),
+      // OBP keeps no separate original amount, so this is the transaction's own
+      originalAmount = transactionAmount,
       maskedPan = "",
       proprietaryBankTransactionCode = "",
       invoiced = true,
