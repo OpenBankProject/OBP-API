@@ -34,6 +34,7 @@ import code.api.util.ErrorMessages.{AuthenticatedUserIsRequired, BankNotFound, U
 import code.api.v6_0_0.V600ServerSetup
 import code.entitlement.Entitlement
 import code.group.{GroupMemberships, GroupTrait}
+import code.scope.Scope
 import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
 import org.json4s.JsonDSL._
@@ -120,6 +121,26 @@ class GroupMembershipSyncTest extends V600ServerSetup {
       val userWithAddOnly = makePostRequest(syncUser(resourceUser2.userId).POST <@ (user1), "")
       userWithAddOnly.code should equal(403)
       message(userWithAddOnly) should startWith(UserHasMissingRoles)
+    }
+
+    scenario("the Roles without the Consumer's Scopes, when Scopes are required", SyncGroupMembers, SyncGroupMember, VersionOfApi) {
+      setPropsValues("require_scopes_for_all_roles" -> "true")
+      grant(canAddUserToGroupAtOneBank, bankId)
+      grant(canRemoveUserFromGroupAtOneBank, bankId)
+      val group = GroupTrait.group.vend.createGroup(Some(bankId), "sync-scopes", "", List(r1), isEnabled = true).openOrThrowException("group")
+
+      Then("the user's Roles alone are refused with 403")
+      val withoutScopes = makePostRequest(sync(group.groupId).POST <@ (user1), "")
+      withoutScopes.code should equal(403)
+      message(withoutScopes) should startWith(UserHasMissingRoles)
+      val oneWithoutScopes = makePostRequest(syncOne(group.groupId, resourceUser2.userId).POST <@ (user1), "")
+      oneWithoutScopes.code should equal(403)
+      message(oneWithoutScopes) should startWith(UserHasMissingRoles)
+
+      Then("with both Roles as Scopes of the Consumer too, the sync goes ahead")
+      Scope.scope.vend.addScope(bankId, testConsumer.id.get.toString, canAddUserToGroupAtOneBank.toString)
+      Scope.scope.vend.addScope(bankId, testConsumer.id.get.toString, canRemoveUserFromGroupAtOneBank.toString)
+      makePostRequest(sync(group.groupId).POST <@ (user1), "").code should equal(200)
     }
 
     scenario("overlapping Groups: membership, sync, and removal", SyncGroupMembers, VersionOfApi) {

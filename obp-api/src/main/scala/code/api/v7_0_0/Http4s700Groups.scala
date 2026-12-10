@@ -34,7 +34,7 @@ import code.api.util.ApiRole._
 import code.api.util.ApiTag._
 import code.api.util.ErrorMessages._
 import code.api.util.http4s.Http4sRequestAttributes.EndpointHelpers
-import code.api.util.{APIUtil, ApiRole, CustomJsonFormats, NewStyle}
+import code.api.util.{APIUtil, ApiRole, CallContext, CustomJsonFormats, NewStyle}
 import code.entitlement.Entitlement
 import code.group.{GroupMemberships, GroupTrait}
 import code.users.{Users => UserVend}
@@ -90,9 +90,12 @@ object Http4s700Groups {
    * CanAddUserToGroupAtOneBank and CanRemoveUserFromGroupAtOneBank at the Group's space, which is SYS for a system
    * level Group.
    */
-  private def mayAddAndRemove(bankId: Option[String], userId: String): Boolean =
-    APIUtil.isSuperAdmin(userId) || (GroupMemberships.mayAddUsers(bankId, userId) &&
-      GroupMemberships.holdsAtSpace(bankId, userId, canRemoveUserFromGroupAtOneBank))
+  private def mayAddAndRemove(bankId: Option[String], userId: String, cc: CallContext): Boolean = {
+    // each Role is checked as the user's and, where required, the app's Scope
+    def holds(role: ApiRole) = APIUtil.handleAccessControlRegardingEntitlementsAndScopes(
+      GroupMemberships.spaceOf(bankId), userId, APIUtil.getConsumerPrimaryKey(Some(cc)), role :: Nil)
+    APIUtil.isSuperAdmin(userId) || (holds(canAddUserToGroupAtOneBank) && holds(canRemoveUserFromGroupAtOneBank))
+  }
 
   private def isDryRun(req: Request[IO]): Boolean =
     req.uri.query.params.get("dry_run").exists(_.equalsIgnoreCase("true"))
@@ -142,7 +145,7 @@ object Http4s700Groups {
         for {
           group <- Future(GroupTrait.group.vend.getGroup(groupId))
             .map(APIUtil.unboxFullOrFail(_, Some(cc), s"$UnknownError Group not found", 404))
-          _ <- Helper.booleanToFuture(missingRolesMessage, failCode = 403, cc = Some(cc))(mayAddAndRemove(group.bankId, user.userId))
+          _ <- Helper.booleanToFuture(missingRolesMessage, failCode = 403, cc = Some(cc))(mayAddAndRemove(group.bankId, user.userId, cc))
           _ <- Helper.booleanToFuture(s"$UnknownError Group is not enabled", 400, Some(cc))(group.isEnabled)
           granted <- Entitlement.entitlement.vend.getEntitlementsByGroupId(groupId)
             .map(APIUtil.unboxFullOrFail(_, Some(cc), s"$UnknownError Cannot get entitlements", 400))
@@ -230,7 +233,7 @@ object Http4s700Groups {
         for {
           group <- Future(GroupTrait.group.vend.getGroup(groupId))
             .map(APIUtil.unboxFullOrFail(_, Some(cc), s"$UnknownError Group not found", 404))
-          _ <- Helper.booleanToFuture(missingRolesMessage, failCode = 403, cc = Some(cc))(mayAddAndRemove(group.bankId, user.userId))
+          _ <- Helper.booleanToFuture(missingRolesMessage, failCode = 403, cc = Some(cc))(mayAddAndRemove(group.bankId, user.userId, cc))
           _ <- NewStyle.function.findByUserId(userId, Some(cc))
           _ <- Helper.booleanToFuture(s"$UnknownError Group is not enabled", 400, Some(cc))(group.isEnabled)
           granted <- Entitlement.entitlement.vend.getEntitlementsByGroupId(groupId)
@@ -300,7 +303,7 @@ object Http4s700Groups {
           deleted = found.collect { case (id, Empty) => id -> held.filter(_.groupId.contains(id)) }.filter(_._2.nonEmpty)
           bankIds = (groups.map(_.bankId) ++ deleted.flatMap(_._2).map(e => Some(e.bankId).filter(_.nonEmpty))).distinct
           _ <- Helper.booleanToFuture(missingRolesMessage, failCode = 403, cc = Some(cc))(
-            bankIds.forall(mayAddAndRemove(_, user.userId)))
+            bankIds.forall(mayAddAndRemove(_, user.userId, cc)))
           synced <- Future {
             val fromDeleted = deleted.map { case (id, orphans) => syncDeletedGroup(id, orphans, userId, dryRun) }
             // In a dry run nothing is granted, so a Role an earlier Group would grant is passed on to the later ones.
