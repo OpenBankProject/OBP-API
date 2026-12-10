@@ -2,7 +2,7 @@ package code.bankconnectors
 
 import code.api.util.APIUtil.OBPReturnType
 import code.api.util.CallContext
-import code.api.util.ErrorMessages.{CounterpartyLimitValidationError, NotImplemented}
+import code.api.util.ErrorMessages.{CounterpartyLimitValidationError, InvalidConnectorResponse, NotImplemented}
 import code.model.BankAccountX
 import code.setup.{DefaultUsers, ServerSetupWithTestData}
 import com.openbankproject.commons.model.{AccountId, AmountOfMoneyJsonV121, BankAccount, CounterpartyLimitTrait, ViewId}
@@ -52,7 +52,9 @@ class CounterpartyLimitLookupTest extends ServerSetupWithTestData with DefaultUs
     scenario("The payment is refused when the limit cannot be read", CounterpartyLimitLookup) {
       val result = check(Failure("The adapter did not answer"))
       result.isFailure shouldBe true
-      result.failed.get.getMessage should include(CounterpartyLimitValidationError)
+      And("it is reported as a connector problem, not as a payment over its limit")
+      result.failed.get.getMessage should include(InvalidConnectorResponse)
+      result.failed.get.getMessage should not include CounterpartyLimitValidationError
       And("the connector's own failure text is not passed on to the caller")
       result.failed.get.getMessage should not include "The adapter did not answer"
       And("it is answered as a server error, not as a fault in the request")
