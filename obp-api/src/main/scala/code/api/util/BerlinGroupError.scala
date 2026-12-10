@@ -169,9 +169,44 @@ object BerlinGroupError {
 
       case "429" if message.contains("OBP-10018") => "ACCESS_EXCEEDED"
 
+      // An error with no code of its own above is given the code its HTTP status stands for in the table,
+      // so a TPP never receives a bare status number as a code.
+      case "400" => "FORMAT_ERROR"
+      case "403" | "404" => "RESOURCE_UNKNOWN"
+      case "405" => "SERVICE_INVALID"
+      case "406" => "REQUESTED_FORMATS_INVALID"
+      case "409" => "STATUS_INVALID"
+      case "429" => "ACCESS_EXCEEDED"
 
       case _ => code
     }
+  }
+
+  private val BackendDetailsMarker = "CoreBank - Status.errorCode:"
+
+  /**
+   * The text of a Berlin Group error without what a core banking system put into it. An instance that shows
+   * internal errors chains the connector's failure, "CoreBank - Status.errorCode: ... Error.details: ...", onto
+   * the OBP message; that part is for the bank's operators, not for a TPP.
+   */
+  def withoutBackendDetails(message: String): String =
+    Option(message).map(_.indexOf(BackendDetailsMarker)).filter(_ >= 0) match {
+      case None => message
+      case Some(at) =>
+        val kept = message.substring(0, at).trim.stripSuffix("<-").trim
+        if (kept.nonEmpty) kept else ErrorMessages.AnUnspecifiedOrInternalErrorOccurred
+    }
+
+  /**
+   * A connector's answer to a lookup, with "not found" made Empty, so the caller's own message and status apply.
+   * A failure is "not found" unless it carries a status code other than 404: a remote connector passes on the
+   * code its core banking system answered with.
+   */
+  def notFoundAsEmpty[T](box: net.liftweb.common.Box[T]): net.liftweb.common.Box[T] = box match {
+    case net.liftweb.common.ParamFailure(_, _, _, failure: code.api.APIFailure) if failure.responseCode != 404 => box
+    case net.liftweb.common.ParamFailure(_, _, _, failure: code.api.APIFailureNewStyle) if failure.failCode != 404 => box
+    case net.liftweb.common.Full(_) => box
+    case _ => net.liftweb.common.Empty
   }
 
 }
