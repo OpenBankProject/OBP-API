@@ -37,6 +37,7 @@ import code.context.MappedUserAuthContextUpdate
 import code.customer.CustomerX
 import code.entitlement.MappedEntitlement
 import code.migration.MigrationScriptLogProvider
+import code.scheduler.JobScheduler
 import code.util.Helper.MdcLoggable
 import com.github.dwickern.macros.NameOf.nameOf
 import net.liftweb.mapper.Schemifier.getDefaultSchemaName
@@ -372,8 +373,8 @@ object Migration extends MdcLoggable {
 
     /**
      * Remove natural-key duplicate rows so Schemifier's CREATE UNIQUE INDEX on
-     * `mapperaccountholders` (user_c, bank, account) and `mappedentitlement` (bank, user, role)
-     * cannot abort boot on an existing DB that still holds duplicates.
+     * `mapperaccountholders` (user_c, bank, account), `mappedentitlement` (bank, user, role) and
+     * `jobscheduler` (name) cannot abort boot on an existing DB that still holds duplicates.
      *
      * Deliberately invoked directly from `Boot` BEFORE `schemifyAll()` and NOT routed through
      * `executeScripts`/`runOnce`: those passes run AFTER Schemifier (too late — the index DDL has
@@ -406,6 +407,13 @@ object Migration extends MdcLoggable {
         // away a Role the user was also granted directly.
         keepFirst = Some(s"CASE WHEN ${MappedEntitlement.mGroupId.dbColumnName} IS NULL OR " +
           s"${MappedEntitlement.mGroupId.dbColumnName} = '' THEN 0 ELSE 1 END")
+      )
+      // A job's lock row is unique by name. Before that index existed two instances could each
+      // insert a row for the same job; the oldest one is kept, as it is the lock taken first.
+      deduplicateNaturalKeyDups(
+        tableName = JobScheduler._dbTableNameLC,
+        idCol     = JobScheduler.id.dbColumnName,
+        groupCols = List(JobScheduler.Name.dbColumnName)
       )
     }
 

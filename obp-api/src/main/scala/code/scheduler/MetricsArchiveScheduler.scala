@@ -124,41 +124,53 @@ object MetricsArchiveScheduler extends MdcLoggable {
       case Full(job) => // There is an ongoing/hanging job
         logger.info(s"MetricsArchiveScheduler.runOnce skipped due to ongoing job. Job ID: ${job.JobId.get}, started at: ${job.createdAt.get}, api_instance_id: ${job.ApiInstanceId.get}")
         RunSkippedAlreadyInProgress(job.JobId.get, job.ApiInstanceId.get, job.createdAt.get)
-      case _ => // Start a new job
+      case _ => // Start a new job, unless another instance takes the lock first
         val uniqueId = generateUUID()
-        val job = JobScheduler.create
-          .JobId(uniqueId)
-          .Name(jobName)
-          .ApiInstanceId(apiInstanceId)
-          .saveMe()
-        logger.info(s"Starting Job ID: $uniqueId")
-        val startedAt = new Date()
-        var rowsMoved = 0
-        var rowsDeleted = 0
-        try {
-          val moveResult = conditionalDeleteMetricsRow()
-          rowsMoved = moveResult.moved
-          rowsDeleted = deleteOutdatedRowsFromMetricsArchive()
-          // A genuine copy failure marks the run NOT successful, with a remark, so the
-          // run log and the diagnostics endpoint surface it instead of silently
-          // leaving rows behind.
-          val runSucceeded = moveResult.failed == 0
-          val remark =
-            if (moveResult.failed > 0) Some(s"${moveResult.failed} metric row(s) failed to copy to the archive and were left in place.")
-            else None
-          val run = MetricsArchiveRun.recordRun(uniqueId, apiInstanceId, startedAt, new Date(),
-            rowsMoved, rowsDeleted, success = runSucceeded, remark)
-          RunCompleted(run)
-        } catch {
-          case e: Exception =>
-            logger.error(s"MetricsArchiveScheduler Job ID: $uniqueId failed", e)
-            val run = MetricsArchiveRun.recordRun(uniqueId, apiInstanceId, startedAt, new Date(),
-              rowsMoved, rowsDeleted, success = false, Some(Option(e.getMessage).getOrElse(e.toString)))
-            RunCompleted(run)
-        } finally {
-          JobScheduler.delete_!(job) // Allow future jobs
-          logger.info(s"End of Job ID: $uniqueId (rows moved to archive: $rowsMoved, outdated archive rows deleted: $rowsDeleted)")
+        JobScheduler.tryAcquire(jobName, apiInstanceId, uniqueId) match {
+          case Full(job) => runWithLock(job, uniqueId)
+          case notTaken =>
+            // Usually another instance, or the timer racing the manual trigger, inserted its lock row
+            // between the read above and this insert. Read the holder only to report it.
+            val holder = JobScheduler.find(By(JobScheduler.Name, jobName))
+            logger.info(s"MetricsArchiveScheduler.runOnce skipped. ${JobScheduler.whyNotAcquired(notTaken)} " +
+              s"(holder api_instance_id: ${holder.map(_.ApiInstanceId.get).openOr("unknown")})")
+            RunSkippedAlreadyInProgress(
+              holder.map(_.JobId.get).openOr(""),
+              holder.map(_.ApiInstanceId.get).openOr(""),
+              holder.map(_.createdAt.get).openOr(new Date()))
         }
+    }
+  }
+
+  /** One archive run, made while `job` holds the lock. The lock is released on the way out. */
+  private def runWithLock(job: JobScheduler, uniqueId: String): RunOutcome = {
+    logger.info(s"Starting Job ID: $uniqueId")
+    val startedAt = new Date()
+    var rowsMoved = 0
+    var rowsDeleted = 0
+    try {
+      val moveResult = conditionalDeleteMetricsRow()
+      rowsMoved = moveResult.moved
+      rowsDeleted = deleteOutdatedRowsFromMetricsArchive()
+      // A genuine copy failure marks the run NOT successful, with a remark, so the
+      // run log and the diagnostics endpoint surface it instead of silently
+      // leaving rows behind.
+      val runSucceeded = moveResult.failed == 0
+      val remark =
+        if (moveResult.failed > 0) Some(s"${moveResult.failed} metric row(s) failed to copy to the archive and were left in place.")
+        else None
+      val run = MetricsArchiveRun.recordRun(uniqueId, apiInstanceId, startedAt, new Date(),
+        rowsMoved, rowsDeleted, success = runSucceeded, remark)
+      RunCompleted(run)
+    } catch {
+      case e: Exception =>
+        logger.error(s"MetricsArchiveScheduler Job ID: $uniqueId failed", e)
+        val run = MetricsArchiveRun.recordRun(uniqueId, apiInstanceId, startedAt, new Date(),
+          rowsMoved, rowsDeleted, success = false, Some(Option(e.getMessage).getOrElse(e.toString)))
+        RunCompleted(run)
+    } finally {
+      JobScheduler.delete_!(job) // Allow future jobs
+      logger.info(s"End of Job ID: $uniqueId (rows moved to archive: $rowsMoved, outdated archive rows deleted: $rowsDeleted)")
     }
   }
 

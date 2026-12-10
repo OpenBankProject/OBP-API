@@ -76,19 +76,21 @@ object DataBaseCleanerScheduler extends MdcLoggable {
           JobScheduler.find(By(JobScheduler.Name, jobName)) match {
             case Full(job) => // There is an ongoing/hanging job
               logger.info(s"Cannot start $jobName.start.run due to ongoing job. Job ID: ${job.JobId}")
-            case _ => // Start a new job
+            case _ => // Start a new job, unless another instance takes the lock first
               val uniqueId = generateUUID()
-              val job = JobScheduler.create
-                .JobId(uniqueId)
-                .Name(jobName)
-                .ApiInstanceId(apiInstanceId)
-                .saveMe()
-              logger.info(s"Starting $jobName.Job ID: $uniqueId")
-              deleteExpiredTokensAndNonces()
-              JobScheduler.delete_!(job) // Allow future jobs
-              logger.info(s"End of $jobName.Job ID: $uniqueId")
+              JobScheduler.tryAcquire(jobName, apiInstanceId, uniqueId) match {
+                case Full(job) =>
+                  logger.info(s"Starting $jobName.Job ID: $uniqueId")
+                  try deleteExpiredTokensAndNonces()
+                  finally {
+                    JobScheduler.delete_!(job) // Allow future jobs
+                    logger.info(s"End of $jobName.Job ID: $uniqueId")
+                  }
+                case notTaken =>
+                  logger.info(s"Cannot start $jobName.start.run. ${JobScheduler.whyNotAcquired(notTaken)}")
+              }
           }
-        } 
+        }
       }
     )
     logger.info(s"Bye from $jobName.start")

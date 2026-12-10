@@ -28,7 +28,11 @@ TESOBE (http://www.tesobe.com/)
 package code.scheduler
 
 import code.util.MappedUUID
+import net.liftweb.common.{Box, Failure, Full}
 import net.liftweb.mapper._
+import net.liftweb.util.DefaultConnectionIdentifier
+
+import scala.util.control.NonFatal
 
 class JobScheduler extends JobSchedulerTrait with LongKeyedMapper[JobScheduler] with IdPK with CreatedUpdated {
 
@@ -46,7 +50,51 @@ class JobScheduler extends JobSchedulerTrait with LongKeyedMapper[JobScheduler] 
 }
 
 object JobScheduler extends JobScheduler with LongKeyedMetaMapper[JobScheduler] {
-  override def dbIndexes: List[BaseIndex[JobScheduler]] = UniqueIndex(JobId) :: super.dbIndexes
+  /**
+   * A job takes its lock by inserting a row named after itself, so UniqueIndex(Name) is what makes
+   * the table a lock: of several inserts for the same job name the database accepts exactly one.
+   * Every insert carries a new JobId, so UniqueIndex(JobId) alone never stops a second row.
+   */
+  override def dbIndexes: List[BaseIndex[JobScheduler]] = UniqueIndex(JobId) :: UniqueIndex(Name) :: super.dbIndexes
+
+  /**
+   * Take the lock of `jobName` for this instance.
+   *
+   * Full(row) means the caller holds the lock and must delete the row when the job ends, in a
+   * finally. A Failure means the lock was not taken, almost always because another instance, or
+   * another thread of this one, holds it; its message carries the database's reason. The caller must
+   * not run the job. The row is inserted without looking first: the unique index on Name
+   * decides who gets the lock, so a read followed by an insert cannot let two callers through.
+   *
+   * When the connection is in a transaction (a request on the http4s path), the insert runs under
+   * a savepoint, and a refused insert rolls back to it. On PostgreSQL a failed statement would
+   * otherwise abort the whole transaction, and every later statement of the request would fail.
+   */
+  def tryAcquire(jobName: String, apiInstanceId: String, jobId: String): Box[JobScheduler] =
+    DB.use(DefaultConnectionIdentifier) { conn =>
+      val jdbc = conn.connection
+      val savepoint = if (jdbc.getAutoCommit) None else Some(jdbc.setSavepoint())
+      val inserted =
+        try Right(JobScheduler.create.JobId(jobId).Name(jobName).ApiInstanceId(apiInstanceId).saveMe())
+        catch { case NonFatal(e) => Left(e) }
+      inserted match {
+        case Right(row) =>
+          // Oracle's driver does not release savepoints; the transaction's end releases it anyway.
+          savepoint.foreach(sp => try jdbc.releaseSavepoint(sp) catch { case NonFatal(_) => () })
+          Full(row)
+        case Left(e) =>
+          savepoint.foreach(jdbc.rollback)
+          // Usually the unique index refusing a second row; the cause says when it was something else.
+          Failure(s"Could not take the $jobName lock, most likely because another instance or thread holds it: " +
+            Option(e.getMessage).getOrElse(e.toString), Full(e), net.liftweb.common.Empty)
+      }
+    }
+
+  /** Why a `tryAcquire` result is not a lock, for the caller's log line. */
+  def whyNotAcquired(result: Box[JobScheduler]): String = result match {
+    case Failure(reason, _, _) => reason
+    case _ => "the lock was not taken"
+  }
 
   /**
    * The most recent scheduler-lock rows, newest first, capped at `limit`.
