@@ -240,6 +240,8 @@ object Http4sBGv13PIS extends MdcLoggable {
       }
     }
 
+  def bookingRunsInThisDatabase(bankId: BankId): Boolean = true
+
   /** True when the mapped store links a booked transaction to the payment (its transaction ids are set). */
   private def transactionRecordedFor(paymentId: TransactionRequestId): Boolean =
     TransactionRequests.transactionRequestProvider.vend.getMappedTransactionRequest(paymentId)

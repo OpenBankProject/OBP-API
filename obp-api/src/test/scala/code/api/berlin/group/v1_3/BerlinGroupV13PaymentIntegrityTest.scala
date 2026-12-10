@@ -276,6 +276,69 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
   }
 
   /**
+   * Runs `body` with a connector that answers every request to move money (makePaymentv210) with an
+   * error, as a core banking system outside OBP does when the connection drops or times out, whether or
+   * not it has posted the payment. Everything else goes to the real connector.
+   */
+  private def withPaymentCallFailingOutsideObp[A](body: => A): A = {
+    val original = code.bankconnectors.Connector.connector.vend
+    val handler = new java.lang.reflect.InvocationHandler {
+      override def invoke(proxy: AnyRef, method: java.lang.reflect.Method, args: Array[AnyRef]): AnyRef =
+        if (method.getName == "makePaymentv210")
+          scala.concurrent.Future.successful((net.liftweb.common.Failure("connection reset by the core banking system"), args.last))
+        else
+          try method.invoke(original, Option(args).getOrElse(Array.empty[AnyRef]): _*)
+          catch { case e: java.lang.reflect.InvocationTargetException => throw e.getCause }
+    }
+    val replacement = java.lang.reflect.Proxy
+      .newProxyInstance(classOf[code.bankconnectors.Connector].getClassLoader, Array(classOf[code.bankconnectors.Connector]), handler)
+      .asInstanceOf[code.bankconnectors.Connector]
+    code.bankconnectors.Connector.connector.default.set(replacement)
+    try body finally code.bankconnectors.Connector.connector.default.set(original)
+  }
+
+  feature("a payment in the mapped store whose money a system outside OBP moves") {
+
+    scenario("when booking it fails, it stays PENDING and is not booked again", BerlinGroupV13PaymentIntegrity) {
+      import Http4sBGv13PIS.BookingClaim
+      val lodged = initiateAsPsu("2002")
+      lodged.code should equal(201)
+      val paymentId = lodged.body.extract[InitiatePaymentResponseJson].paymentId
+      val payment = code.bankconnectors.Connector.connector.vend
+        .getTransactionRequestImpl(TransactionRequestId(paymentId), None).map(_._1)
+        .openOrThrowException("the payment must be stored")
+      val debited = ibanAccounts.head
+
+      val attempt = withPaymentCallFailingOutsideObp {
+        Await.ready(Http4sBGv13PIS.bookOnce(accountOf(debited), payment, "RCVD", None), 60.seconds).value
+      }
+
+      attempt.exists(_.isFailure) should equal(true)
+      withClue("the system outside OBP may have posted the payment, yet it went back to RCVD where it can be booked again: ") {
+        Http4sBGv13PIS.claimForBooking(paymentId, "RCVD") should equal(Full(BookingClaim.TakenAlready))
+      }
+    }
+
+    scenario("booking runs in OBP's database only when the connector, or the routing of both booking methods, is mapped", BerlinGroupV13PaymentIntegrity) {
+      import code.methodrouting.{MethodRoutingCommons, MethodRoutingProvider}
+      val bankId = ibanAccounts.head.bankId
+      Http4sBGv13PIS.bookingRunsInThisDatabase(bankId) should equal(true)
+      withPaymentCallFailingOutsideObp {
+        Http4sBGv13PIS.bookingRunsInThisDatabase(bankId) should equal(false)
+      }
+      for (method <- List("makePaymentv210", "createTransactionAfterChallengeV210")) {
+        val routing = MethodRoutingProvider.connectorMethodProvider.vend.createOrUpdate(
+          MethodRoutingCommons(method, "stored_procedure_vDec2019", isBankIdExactMatch = false, Some(".*"))
+        ).openOrThrowException("the method routing must be stored")
+        try withClue(s"$method is routed to a stored procedure: ") {
+          Http4sBGv13PIS.bookingRunsInThisDatabase(bankId) should equal(false)
+        } finally MethodRoutingProvider.connectorMethodProvider.vend.delete(routing.methodRoutingId.get)
+      }
+      Http4sBGv13PIS.bookingRunsInThisDatabase(bankId) should equal(true)
+    }
+  }
+
+  /**
    * A payment that a connector keeps outside the mapped store, as a stored procedure, REST or RabbitMQ
    * connector does. `bookings` counts how often the connector was asked to book it; `failBooking` makes
    * that booking fail, and `failStatusChange` makes every change of its status fail.
