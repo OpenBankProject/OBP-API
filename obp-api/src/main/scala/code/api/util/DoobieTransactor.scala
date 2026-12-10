@@ -362,13 +362,23 @@ object DoobieUtil extends MdcLoggable {
 
   /**
    * The values of `expr` across a group joined by `separator`: string_agg on Postgres, H2 and SQL Server,
-   * GROUP_CONCAT on MySQL and LISTAGG on Oracle. No order is asked for, as string_agg without ORDER BY.
+   * GROUP_CONCAT on MySQL (whose length limit each connection lifts, see DBUtil.mySqlConnectionInitSql) and an
+   * XML aggregate into a CLOB on Oracle. No order is asked for, as string_agg without ORDER BY.
    */
-  def stringAgg(expr: Fragment, separator: String): Fragment = {
+  def stringAgg(expr: Fragment, separator: String): Fragment =
+    stringAggFor(DBUtil.isMySql, DBUtil.isOracle, expr, separator)
+
+  private[util] def stringAggFor(mySql: Boolean, oracle: Boolean, expr: Fragment, separator: String): Fragment = {
     // A literal, not a bound parameter: MySQL's SEPARATOR and Oracle's LISTAGG delimiter take only a constant.
     val sep = Fragment.const("'" + separator.replace("'", "''") + "'")
-    if (DBUtil.isMySql) fr"GROUP_CONCAT(" ++ expr ++ fr"SEPARATOR" ++ sep ++ fr")"
-    else if (DBUtil.isOracle) fr"LISTAGG(" ++ expr ++ fr"," ++ sep ++ fr") WITHIN GROUP (ORDER BY NULL)"
+    if (mySql) fr"GROUP_CONCAT(" ++ expr ++ fr"SEPARATOR" ++ sep ++ fr")"
+    // LISTAGG returns a VARCHAR2 and fails past 4000 bytes, so Oracle aggregates into a CLOB through XML: each
+    // value with the separator in front, the text of all of them, the first separator cut off, and the
+    // characters XML escaped turned back. No rows give NULL, as string_agg does.
+    else if (oracle)
+      fr"DBMS_XMLGEN.CONVERT(SUBSTR(XMLAGG(XMLELEMENT(E," ++ sep ++ fr"|| (" ++ expr ++
+        fr")).EXTRACT('//text()') ORDER BY NULL).GETCLOBVAL()," ++ Fragment.const((separator.length + 1).toString) ++
+        fr"), 1)"
     else fr"string_agg(" ++ expr ++ fr"," ++ sep ++ fr")"
   }
 

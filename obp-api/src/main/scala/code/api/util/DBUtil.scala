@@ -49,6 +49,13 @@ object DBUtil {
     dbUrl.startsWith("jdbc:mysql:") || dbUrl.startsWith("jdbc:mariadb:") ||
       APIUtil.getPropsValue("db.driver").exists(d => d.contains("mysql") || d.contains("mariadb"))
 
+  /**
+   * Run on each new MySQL or MariaDB connection. GROUP_CONCAT, which DoobieUtil.stringAgg writes there, cuts its
+   * result at group_concat_max_len, 1024 bytes by default, and only warns; this lifts the limit to the largest
+   * value both accept, so the result is bounded by max_allowed_packet instead.
+   */
+  val mySqlConnectionInitSql: String = "SET SESSION group_concat_max_len = 4294967295"
+
   /** Whether the configured database is Oracle, worked out once for the same reason. */
   lazy val isOracle: Boolean =
     dbUrl.startsWith("jdbc:oracle:") || APIUtil.getPropsValue("db.driver").exists(_.contains("oracle"))

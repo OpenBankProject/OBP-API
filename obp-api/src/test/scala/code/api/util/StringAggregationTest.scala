@@ -1,0 +1,62 @@
+package code.api.util
+
+import cats.effect.IO
+import cats.effect.unsafe.implicits.global
+import doobie._
+import doobie.implicits._
+import cats.syntax.all._
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
+
+import java.sql.{Connection, DriverManager}
+
+/**
+ * DoobieUtil.stringAgg must return every value of the group, however long the result. The account
+ * firehose and the account directory join an account's owners, routings and attributes with it.
+ *
+ * MySQL's GROUP_CONCAT cuts its result at group_concat_max_len, 1024 bytes unless the session raises
+ * it, and only warns. Oracle's LISTAGG returns a VARCHAR2 and fails with ORA-01489 past 4000 bytes.
+ * Each check needs the database, from OBP_TEST_MYSQL_URL or OBP_TEST_ORACLE_URL, and cancels without
+ * it.
+ */
+class StringAggregationTest extends AnyFlatSpec with Matchers {
+
+  private val rows = 200
+  // Characters XML would escape, and a trailing ':' that must not merge into the separator.
+  private val item: String = ("x" * 45) + "&<>\":"
+  private val expected = List.fill(rows)(item).mkString("::")
+
+  /** The aggregate over all rows, and over none. */
+  private def aggregate(url: String, mySql: Boolean, oracle: Boolean,
+                        connectionInitSql: Option[String]): (Option[String], Option[String]) = {
+    val c: Connection = DriverManager.getConnection(url)
+    try {
+      val st = c.createStatement()
+      try {
+        connectionInitSql.foreach(st.execute)
+        st.execute("DROP TABLE IF EXISTS obp_suite_agg_probe")
+        st.execute("CREATE TABLE obp_suite_agg_probe (v VARCHAR(100))")
+        (1 to rows).foreach(_ => st.execute(s"INSERT INTO obp_suite_agg_probe (v) VALUES ('$item')"))
+      } finally st.close()
+      val xa = Transactor.fromConnection[IO](c, None).copy(strategy0 = doobie.util.transactor.Strategy.void)
+      def query(where: Fragment) =
+        (fr"SELECT" ++ DoobieUtil.stringAggFor(mySql, oracle, fr"v", "::") ++ fr"FROM obp_suite_agg_probe" ++ where)
+          .query[Option[String]].unique
+      try (query(Fragment.empty), query(fr"WHERE v IS NULL")).tupled.transact(xa).unsafeRunSync()
+      finally {
+        val drop = c.createStatement()
+        try drop.execute("DROP TABLE IF EXISTS obp_suite_agg_probe") finally drop.close()
+      }
+    } finally c.close()
+  }
+
+  "stringAgg on MySQL" should "return the whole result, not the first 1024 bytes" in {
+    val url = sys.env.getOrElse("OBP_TEST_MYSQL_URL", cancel("no OBP_TEST_MYSQL_URL - skipping"))
+    aggregate(url, mySql = true, oracle = false, Some(DBUtil.mySqlConnectionInitSql)) should equal((Some(expected), None))
+  }
+
+  "stringAgg on Oracle" should "return the whole result, past 4000 bytes, with its characters as stored" in {
+    val url = sys.env.getOrElse("OBP_TEST_ORACLE_URL", cancel("no OBP_TEST_ORACLE_URL - skipping"))
+    aggregate(url, mySql = false, oracle = true, None) should equal((Some(expected), None))
+  }
+}

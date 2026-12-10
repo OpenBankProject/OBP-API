@@ -86,6 +86,7 @@ class CustomDBVendor(driverName: String,
     // Oracle's driver binds a double as a decimal NUMBER unless told otherwise, which keeps about 15 significant
     // digits; with this it sends the IEEE 754 value, which the BINARY_DOUBLE columns store exactly.
     if (code.api.util.DBUtil.isOracle) config.addDataSourceProperty("SetFloatAndDoubleUseBinary", "true")
+    if (code.api.util.DBUtil.isMySql) config.setConnectionInitSql(code.api.util.DBUtil.mySqlConnectionInitSql)
 
     config.addDataSourceProperty("cachePrepStmts", "true")
     config.addDataSourceProperty("prepStmtCacheSize", "250")
