@@ -138,8 +138,26 @@ object DoobieTransactionRequestQueries extends MdcLoggable {
       )
     }
 
-  /** `text` cut to fit payment_booking_claim.detail. */
-  private[bankconnectors] def fitDetail(text: String): String = text.take(2000)
+  /**
+   * `text` cut to fit payment_booking_claim.detail, a column of 2000. Oracle counts that length in bytes
+   * by default, so the text is cut to 2000 bytes of UTF-8, between whole characters.
+   */
+  private[bankconnectors] def fitDetail(text: String): String = {
+    val maxBytes = 2000
+    def utf8Length(codePoint: Int): Int =
+      if (codePoint < 0x80) 1 else if (codePoint < 0x800) 2 else if (codePoint < 0x10000) 3 else 4
+    var end = 0
+    var used = 0
+    var fits = true
+    while (fits && end < text.length) {
+      val codePoint = text.codePointAt(end)
+      if (used + utf8Length(codePoint) <= maxBytes) {
+        used += utf8Length(codePoint)
+        end += Character.charCount(codePoint)
+      } else fits = false
+    }
+    text.substring(0, end)
+  }
 
   /**
    * True when `error`, or an error that caused it, is a unique constraint violation. PostgreSQL and H2
