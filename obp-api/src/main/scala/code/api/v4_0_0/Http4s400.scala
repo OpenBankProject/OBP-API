@@ -7757,8 +7757,15 @@ object Http4s400 {
 
     lazy val deleteUserCustomerLink: Http4sRoute = Http4sRoute {
       case req @ DELETE -> `prefixPath` / "banks" / _ / "user_customer_links" / userCustomerLinkId =>
-        EndpointHelpers.withUserAndBank(req) { (_, _, cc) =>
+        EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
           for {
+            (link, _) <- code.api.util.newstyle.UserCustomerLinkNewStyle
+              .getUserCustomerLinkByUserCustomerLinkId(userCustomerLinkId, Some(cc))
+            (customer, _) <- NewStyle.function.getCustomerByCustomerId(link.customerId, Some(cc))
+            // only a link to a customer of the bank in the path
+            _ <- code.util.Helper.booleanToFuture(UserCustomerLinkNotFound, 404, Some(cc)) {
+              customer.bankId == bank.bankId.value
+            }
             (deleted, _) <- code.api.util.newstyle.UserCustomerLinkNewStyle
               .deleteUserCustomerLink(userCustomerLinkId, Some(cc))
           } yield Full(deleted)
@@ -8087,7 +8094,7 @@ object Http4s400 {
         |""",
         EmptyBody,
         EmptyBody,
-        List($AuthenticatedUserIsRequired, $BankNotFound, UserHasMissingRoles, UnknownError),
+        List($AuthenticatedUserIsRequired, $BankNotFound, UserHasMissingRoles, UserCustomerLinkNotFound, CustomerNotFoundByCustomerId, UnknownError),
         List(apiTagCustomer),
         Some(List(canDeleteUserCustomerLink)),
         http4sPartialFunction = Some(deleteUserCustomerLink)

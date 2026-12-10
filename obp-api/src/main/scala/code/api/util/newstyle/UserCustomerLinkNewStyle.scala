@@ -27,7 +27,8 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.util.newstyle
 
-import code.api.util.APIUtil.{OBPReturnType, fullBoxOrException}
+import code.api.util.APIUtil.{OBPReturnType, fullBoxOrException, unboxFullOrFail}
+import code.api.util.ErrorMessages.UserCustomerLinkNotFound
 import code.api.util.CallContext
 import code.usercustomerlinks.{UserCustomerLink}
 import com.openbankproject.commons.ExecutionContext.Implicits.global
@@ -47,7 +48,16 @@ object UserCustomerLinkNewStyle {
                             ): OBPReturnType[List[UserCustomerLink]] = {
     Future(UserCustomerLink.userCustomerLink.vend.getUserCustomerLinksByCustomerId(customerId: String), callContext)
   }
-  
+  def getUserCustomerLinkByUserCustomerLinkId(userCustomerLinkId: String,
+                                              callContext: Option[CallContext]
+                                             ): OBPReturnType[UserCustomerLink] = {
+    Future(UserCustomerLink.userCustomerLink.vend.getUserCustomerLinkByUserCustomerLinkId(userCustomerLinkId)) map {
+      unboxFullOrFail(_, callContext, s"$UserCustomerLinkNotFound Current UserCustomerLinkId($userCustomerLinkId)", 404)
+    } map {
+      i => (i, callContext)
+    }
+  }
+
   def deleteUserCustomerLink(UserCustomerLinkId: String,
                              callContext: Option[CallContext]
                             ): OBPReturnType[Box[Boolean]] = {
