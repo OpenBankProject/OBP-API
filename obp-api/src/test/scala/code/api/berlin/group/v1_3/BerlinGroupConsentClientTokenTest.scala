@@ -36,7 +36,7 @@ import code.api.RequestHeader
 import code.api.berlin.group.ConstantsBG
 import code.api.util.APIUtil.HTTPParam
 import code.api.util.{APIUtil, CallContext, Consent, ErrorMessages}
-import code.consent.{ConsentStatus, Consents}
+import code.consent.{ConsentProvider, ConsentStatus, Consents, MappedConsentProvider}
 import code.consumer.Consumers
 import code.model.{Consumer => ModelConsumer, UserX}
 import com.nimbusds.jose.crypto.RSASSASigner
@@ -157,12 +157,14 @@ class BerlinGroupConsentClientTokenTest extends BerlinGroupConsentFixtures {
   }
 
   /** Authentication of a Berlin Group account read with these credentials: the user and call context, or the refusal. */
-  private def read(consentId: String, bearer: Option[String], consumerKeyHeader: Option[String])
+  private def read(consentId: String, bearer: Option[String], consumerKeyHeader: Option[String], served: Boolean = false)
   : Either[String, (Box[code.api.util.CallContext], Box[com.openbankproject.commons.model.User])] = {
     val headers = List(HTTPParam(RequestHeader.`Consent-ID`, List(consentId))) ++
       consumerKeyHeader.map(k => HTTPParam(RequestHeader.`Consumer-Key`, List(k)))
+    // A served request carries the ResourceDoc of the endpoint that serves it; only then is a use counted.
     val cc = CallContext(url = "/berlin-group/v1.3/accounts",
-      verb = "GET", requestHeaders = headers, authReqHeaderField = Box(bearer.map(t => s"Bearer $t")))
+      verb = "GET", requestHeaders = headers, authReqHeaderField = Box(bearer.map(t => s"Bearer $t")),
+      resourceDocument = if (served) Http4sBGv13AIS.resourceDocs.headOption else None)
     Try(Await.result(APIUtil.getUserAndSessionContextFuture(cc), 30.seconds)) match {
       case scala.util.Success((Full(user), callContext)) => Right((Box(callContext), Full(user)))
       case scala.util.Success((Failure(message, _, _), _)) => Left(message)
@@ -277,6 +279,43 @@ class BerlinGroupConsentClientTokenTest extends BerlinGroupConsentFixtures {
       val consentId = validConsentOf(consumerFor(clientId, realm))
 
       read(consentId, None, Some(clientId)).isLeft shouldBe true
+    }
+  }
+
+  /** The stored consents as they are, except that recording a use of a consent today fails. */
+  private val consentsThatCannotCountUses: ConsentProvider =
+    java.lang.reflect.Proxy.newProxyInstance(
+      classOf[ConsentProvider].getClassLoader,
+      Array[Class[_]](classOf[ConsentProvider]),
+      (_: AnyRef, method: java.lang.reflect.Method, args: Array[AnyRef]) =>
+        if (method.getName == "compareAndSetBerlinGroupUsesSoFarToday") Failure("The database did not answer")
+        else try method.invoke(MappedConsentProvider, (if (args == null) Array.empty[AnyRef] else args): _*)
+        catch { case e: java.lang.reflect.InvocationTargetException => throw e.getCause }
+    ).asInstanceOf[ConsentProvider]
+
+  feature("Counting a Berlin Group consent's uses without the PSU") {
+
+    scenario("a use without the PSU is counted", ConsentClientToken) {
+      useTestIdentityProvider()
+      val clientId = "tpp-" + randomString(10).toLowerCase
+      val consentId = validConsentOf(consumerFor(clientId, realm))
+
+      read(consentId, Some(token(realm, clientId)), Some(clientId), served = true).isRight shouldBe true
+
+      Consents.consentProvider.vend.getConsentByConsentId(consentId)
+        .map(_.usesSoFarTodayCounter) shouldBe Full(1)
+    }
+
+    scenario("a use without the PSU is refused when it cannot be recorded", ConsentClientToken) {
+      useTestIdentityProvider()
+      val clientId = "tpp-" + randomString(10).toLowerCase
+      val consentId = validConsentOf(consumerFor(clientId, realm))
+
+      val result = Consents.consentProvider.doWith(consentsThatCannotCountUses) {
+        read(consentId, Some(token(realm, clientId)), Some(clientId), served = true)
+      }
+
+      refusal(result) should include(ErrorMessages.ConsentAccessNotRecorded.trim)
     }
   }
 }
