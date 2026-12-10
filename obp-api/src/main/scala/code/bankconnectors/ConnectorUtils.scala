@@ -28,20 +28,17 @@ TESOBE (http://www.tesobe.com/)
 package code.bankconnectors
 
 import org.json4s._
-import code.api.util.{CallContext, CustomJsonFormats, OBPQueryParam, OptionalFieldSerializer}
+import code.api.util.{CallContext, OptionalFieldSerializer}
 import com.openbankproject.commons.ExecutionContext.Implicits.global
-import com.openbankproject.commons.dto.{InBoundTrait, OutInBoundTransfer}
-import com.openbankproject.commons.model.TopicTrait
+import com.openbankproject.commons.dto.InBoundTrait
 import com.openbankproject.commons.util.ReflectUtils
 import net.liftweb.common.Full
-import com.openbankproject.commons.util.json
 import org.json4s.JsonDSL._
-import org.json4s.{Formats, JObject, JValue}
+import org.json4s.{Formats, JValue}
 import org.apache.commons.lang3.StringUtils
 import java.lang.reflect.{InvocationHandler, Method}
 import scala.concurrent.Future
 import scala.reflect.ManifestFactory
-import scala.reflect.runtime.universe
 
 object ConnectorUtils {
   
@@ -78,7 +75,7 @@ object ConnectorUtils {
     def processIgnoreFields(fields: List[String]): List[String] = fields.collect {
       case x if x.startsWith("data.") => StringUtils.substringAfter(x, "data.")
     }
-    val zson = OptionalFieldSerializer.toIgnoreFieldJson(obj, ReflectUtils.classToType(inBoundClass), processIgnoreFields)
+    val zson = OptionalFieldSerializer.toIgnoreFieldJson(obj, inBoundClass, processIgnoreFields)
 
     val jObj: JValue = "data" -> zson
 
@@ -86,65 +83,4 @@ object ConnectorUtils {
     jObj.extract[InBoundTrait[Any]](formats, mainFest).data
   }
 
-}
-
-object LocalMappedOutInBoundTransfer extends OutInBoundTransfer {
-  private val ConnectorMethodRegex = "(?i)OutBound(.)(.+)".r
-  private lazy val connector: Connector = LocalMappedConnector
-  private val queryParamType = universe.typeOf[List[OBPQueryParam]]
-  private val callContextType = universe.typeOf[Option[CallContext]]
-  private implicit val formats: org.json4s.Formats = CustomJsonFormats.nullTolerateFormats
-
-  override def transfer(outbound: TopicTrait): Future[InBoundTrait[_]] = {
-    val connectorMethod: String = outbound.getClass.getSimpleName match {
-      case ConnectorMethodRegex(x, y) => s"${x.toLowerCase()}$y"
-      case x => x
-    }
-    val clazz = Class.forName(s"com.openbankproject.commons.dto.InBound${connectorMethod.capitalize}")
-    implicit val inboundMainFest: Manifest[InBoundTrait[_]] = ManifestFactory.classType[InBoundTrait[_]](clazz)
-
-    connector.callableMethods.get(connectorMethod) match {
-      case None => Future.failed(new IllegalArgumentException(s"Outbound instance $outbound have no corresponding method in the ${connector.getClass.getSimpleName}"))
-      case Some(method) =>
-        val nameToValue = outbound.nameToValue.toMap
-        val argNameToType: List[(String, universe.Type)] = method.paramLists.head.map(it => it.name.decodedName.toString.trim -> it.info)
-        val connectorMethodArgs: List[Any] = argNameToType collect {
-          case (_, tp) if tp <:< callContextType => None // For connector method parameter `callContext: Option[CallContext]`, just pass None
-          case (_, tp) if tp <:< queryParamType =>
-            val limit = nameToValue("limit").asInstanceOf[Int]
-            val offset = nameToValue("offset").asInstanceOf[Int]
-            val fromDate = nameToValue("fromDate").asInstanceOf[String]
-            val toDate = nameToValue("toDate").asInstanceOf[String]
-            val queryParams: List[OBPQueryParam] = OBPQueryParam.toOBPQueryParams(limit, offset, fromDate, toDate)
-            queryParams
-          case (name, _) => nameToValue(name)
-        }
-
-        val connectorResult = ReflectUtils.invokeMethod(connector, method, connectorMethodArgs: _*)
-        val futureResult: Future[InBoundTrait[_]] = transferConnectorResult(connectorResult)
-        futureResult
-    }
-  }
-
-  private def transferConnectorResult(any: Any)(implicit inboundMainFest: Manifest[InBoundTrait[_]]): Future[InBoundTrait[_]] = any match {
-    case x: Future[_] => x.map { it =>
-      val dataJson = json.Extraction.decompose(getData(it))
-      val inboundJson: JObject = "data" -> dataJson
-      inboundJson.extract[InBoundTrait[_]](formats, inboundMainFest)
-    }
-    case x =>
-      Future{
-        val dataJson = json.Extraction.decompose(getData(x))
-        val inboundJson: JObject = "data" -> dataJson
-        inboundJson.extract[InBoundTrait[_]](formats, inboundMainFest)
-      }
-  }
-  // connector methods return different type value, this method just extract value for InboundXX#data
-  private def getData(any: Any): Any = any match {
-    case (Full(v), _: Option[CallContext]) => v
-    case (v, _: Option[CallContext]) => v
-    case Full((v, _: Option[CallContext])) => v
-    case Full(v) => v
-    case v => v
-  }
 }

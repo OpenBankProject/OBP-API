@@ -27,7 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.util
 
-import com.openbankproject.commons.util.ReflectUtils
+import com.openbankproject.commons.util.JavaReflectUtils
 
 import scala.collection.mutable.{Map => MutableMap}
 
@@ -214,7 +214,7 @@ object ApiTag {
     */
   def apply(tagSymbol: String): ResourceDocTag =  this.tagNameSymbolMapTag.getOrElseUpdate(tagSymbol, ResourceDocTag(tagSymbol))
 
-  private lazy val staticTags: Map[String, ResourceDocTag] = ReflectUtils.getFieldsNameToValue[ResourceDocTag](this)
+  private lazy val staticTags: Map[String, ResourceDocTag] = JavaReflectUtils.valuesOfType[ResourceDocTag](this)
 
   val staticTagNames: Set[String] = staticTags.values.map(_.displayTag).toSet
   /**

@@ -43,7 +43,7 @@ import code.crm.CrmEvent.CrmEvent
 import com.openbankproject.commons.model.TransactionRequestTypeCharge
 import com.openbankproject.commons.model.{Product, _}
 import com.openbankproject.commons.model.enums.I18NResourceDocField
-import com.openbankproject.commons.util.{EnumValue, JsonUtils, OBPEnumeration, ReflectUtils}
+import com.openbankproject.commons.util.{EnumValue, JavaReflectUtils, JsonUtils, OBPEnumeration}
 import net.liftweb.common.Full
 import com.openbankproject.commons.util.json
 import org.json4s.Extraction.decompose
@@ -893,7 +893,7 @@ object JSONFactory1_4_0 extends MdcLoggable{
       // not reflected over for the same reason a List is not: what reflection yields is the
       // collection's own machinery, not API fields.
       case _: Iterable[_] => Map.empty
-      case _ => ReflectUtils.getFieldValues(extractedEntity.asInstanceOf[AnyRef])()
+      case _ => JavaReflectUtils.fieldValues(extractedEntity.asInstanceOf[AnyRef])
     }
 
     val convertParamName = (name: String) =>  extractedEntity match {
@@ -901,8 +901,12 @@ object JSONFactory1_4_0 extends MdcLoggable{
       case _ => name
     }
 
+    // The fields are listed in order of their names, the same order as the required list below.
+    // Going through mapOfFields directly is not enough. The `key = ...` step below would first build a
+    // map keyed by (name, value), and its order follows the hash of each example value. Some of those
+    // values come from the clock, so the order of the fields changed every time the server started.
     val properties = for {
-      (name, value) <- mapOfFields
+      (name, value) <- mapOfFields.toList.sortBy(_._1)
       key = convertParamName(name)
       if(value != None)
     } yield {

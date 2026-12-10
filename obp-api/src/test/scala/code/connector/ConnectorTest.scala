@@ -98,7 +98,7 @@ class ConnectorTest extends V510ServerSetup {
       val mappedConnectorObject = Connector.nameToConnector.get("mapped")
 
       val allConnectorMethods = mappedConnectorObject.map(_.callableMethods)
-      val noCallcontextMethods: Option[Map[String, universe.MethodSymbol]] = allConnectorMethods.map(_.filterNot(_._2.paramLists.toString.contains("callContext")))
+      val noCallcontextMethods: Option[Map[String, java.lang.reflect.Method]] = allConnectorMethods.map(_.filterNot(_._2.getParameters.exists(_.getName.contains("callContext"))))
       val noCallcontextMethodsNames = noCallcontextMethods.map(_.keys.toList).getOrElse(Nil)
         .filterNot(_=="equals")
         .filterNot(_=="==")
@@ -111,7 +111,7 @@ class ConnectorTest extends V510ServerSetup {
       val mappedConnectorObject = Connector.nameToConnector.get("mapped")
 
       val allConnectorMethods = mappedConnectorObject.map(_.callableMethods)
-      val wrongReturnTypeMethods= allConnectorMethods.map(_.map(_._2.returnType.toString)).toList.flatten
+      val wrongReturnTypeMethods= allConnectorMethods.map(_.map(_._2.getGenericReturnType.getTypeName)).toList.flatten
         .filterNot(_.contains("OBPReturnType"))
         .filterNot(_.contains("Future"))
       println(wrongReturnTypeMethods.mkString("\n"))

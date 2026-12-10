@@ -98,7 +98,6 @@ import java.security.AccessControlException
 import java.util.Date
 import java.util.UUID.randomUUID
 import scala.concurrent.Future
-import scala.reflect.runtime.universe.MethodSymbol
 
 object NewStyle extends MdcLoggable{
 
@@ -4114,7 +4113,7 @@ object NewStyle extends MdcLoggable{
       }
     }
 
-    def getConnectorMethod(connectorName: String, methodName: String): Option[MethodSymbol] = {
+    def getConnectorMethod(connectorName: String, methodName: String): Option[java.lang.reflect.Method] = {
       getConnectorByName(connectorName).flatMap(_.callableMethods.get(methodName))
     }
 
