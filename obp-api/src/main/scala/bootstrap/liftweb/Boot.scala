@@ -1130,6 +1130,7 @@ object ToSchemify extends MdcLoggable {
     MappedCounterpartyMetadata,
     MappedCounterpartyWhereTag,
     MappedTransactionRequest,
+    code.transactionrequests.TransactionRequestClaim,
     TransactionRequestAttribute,
     AmqpBankBroker,
     MessageOutbox,

@@ -2650,7 +2650,9 @@ trait CommonConnectorMessageDocs {
   def createTransactionAfterChallengeV210Doc = MessageDoc(
     process = "obp.createTransactionAfterChallengeV210",
     messageFormat = messageFormat,
-    description = "Create Transaction After Challenge V210",
+    // the backend is told to book each transaction request id once
+    description = "Create Transaction After Challenge V210. The backend must book a transaction request id at most once: " +
+      "a second call with the same transaction request id must not move money again.",
     outboundTopic = None,
     inboundTopic = None,
     exampleOutboundMessage = (
