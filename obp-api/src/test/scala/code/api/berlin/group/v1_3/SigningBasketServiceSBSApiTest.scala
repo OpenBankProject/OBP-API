@@ -921,6 +921,21 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
       }
     }
 
+    scenario("a basket has at most ten authorisations open at once, as payments and consents do", BerlinGroupV1_3, SBS, startSigningBasketAuthorisation) {
+      enableBasketAuthorisation()
+      val basketId = createBasket(List(initiatePayment(), initiatePayment()))
+      (1 to BgOpenAuthorisations.MaxOpenPerResource).foreach { n =>
+        withClue(s"authorisation $n: ") { startAuthorisation(basketId).code should equal(201) }
+      }
+
+      val oneTooMany = startAuthorisation(basketId)
+
+      withClue(s"every start sends the PSU a code, so they cannot be started without limit: ${oneTooMany.body}: ") {
+        oneTooMany.code should equal(409)
+        oneTooMany.body.toString should include(TooManyOpenAuthorisations.take(9))
+      }
+    }
+
   }
 
   /**
