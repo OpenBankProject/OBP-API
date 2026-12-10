@@ -432,6 +432,29 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
       result.asInstanceOf[Failure].msg should include("OBP-20251")
     }
 
+    scenario("A front-end call made under the front end's own client identity, without a PSU, is still checked", MandatoryHeaders) {
+      setPropsValues(frontEndProps: _*)
+      // What a client-credentials token leaves on the call: a user named after the Consumer's key.
+      val ownIdentity = code.model.UserX.createResourceUser(
+        provider = defaultProvider,
+        providerId = Some(testConsumer.key.get),
+        createdByConsentId = None,
+        name = Some(testConsumer.key.get),
+        email = Some("front.end.own.identity@example.com"),
+        userId = None,
+        company = Some("Tesobe GmbH")
+      ).openOrThrowException("test client identity creation failed")
+      val withoutPsu = (net.liftweb.common.Full(ownIdentity), frontEnd._2)
+      val payment = s"/berlin-group/v1.3/payments/sepa-credit-transfers/$paymentId"
+      for ((url, verb) <- Seq(s"$bgConsentUrl/$consentId/authorisations" -> "POST", payment -> "GET")) {
+        val result = callValidate(url, verb, Map.empty, withoutPsu)
+        withClue(s"$verb $url: ") {
+          result shouldBe a[Failure]
+          result.asInstanceOf[Failure].msg should include("OBP-20251")
+        }
+      }
+    }
+
     scenario("A front-end call that presents a consent is still checked", MandatoryHeaders) {
       // Under a consent OBP-API takes the Consumer from the certificate or Consumer-Key header, which
       // anyone can send, so only the signature would prove the caller is the front end.
