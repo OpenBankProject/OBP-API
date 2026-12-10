@@ -34,7 +34,7 @@ import code.api.Constant
 import code.api.util.APIUtil.generateUUID
 import code.metrics.{APIMetric, APIMetrics, MappedMetric, MetricArchive, MetricsArchiveRun, MetricsProps}
 import code.util.Helper.MdcLoggable
-import net.liftweb.common.Full
+import net.liftweb.common.{Box, Full}
 import net.liftweb.mapper.{Ascending, By, By_<=, By_>=, MaxRows, OrderBy}
 
 import scala.concurrent.duration._
@@ -63,6 +63,12 @@ case class RunCompleted(run: MetricsArchiveRun) extends RunOutcome
  * a real run; one minutes/hours/days old is almost certainly abandoned.
  */
 case class RunSkippedAlreadyInProgress(jobId: String, apiInstanceId: String, startedAt: Date) extends RunOutcome
+/**
+ * No run started, and no run holds the lock either: taking the lock failed for another reason,
+ * such as a database error, or the holder finished in between. `reason` says what the database
+ * reported.
+ */
+case class RunNotStarted(reason: String) extends RunOutcome
 
 
 object MetricsArchiveScheduler extends MdcLoggable {
@@ -116,16 +122,27 @@ object MetricsArchiveScheduler extends MdcLoggable {
           case notTaken =>
             // Usually another instance, or the timer racing the manual trigger, inserted its lock row
             // between the read above and this insert. Read the holder only to report it.
-            val holder = JobScheduler.find(By(JobScheduler.Name, jobName))
-            logger.info(s"MetricsArchiveScheduler.runOnce skipped. ${JobScheduler.whyNotAcquired(notTaken)} " +
-              s"(holder api_instance_id: ${holder.map(_.ApiInstanceId.get).openOr("unknown")})")
-            RunSkippedAlreadyInProgress(
-              holder.map(_.JobId.get).openOr(""),
-              holder.map(_.ApiInstanceId.get).openOr(""),
-              holder.map(_.createdAt.get).openOr(new Date()))
+            val outcome = outcomeWhenLockNotTaken(notTaken, JobScheduler.find(By(JobScheduler.Name, jobName)))
+            outcome match {
+              case RunNotStarted(reason) => logger.warn(s"MetricsArchiveScheduler.runOnce did not start: $reason")
+              case _ => logger.info(s"MetricsArchiveScheduler.runOnce skipped: $outcome")
+            }
+            outcome
         }
     }
   }
+
+  /**
+   * What runOnce reports when `tryAcquire` gave `notTaken` instead of the lock, given the lock row
+   * read afterwards (`holder`). With a holder, another run has the lock. Without one, the lock was
+   * refused for another reason, such as a database error, and the run is reported as not started
+   * rather than as one in progress.
+   */
+  private[scheduler] def outcomeWhenLockNotTaken(notTaken: Box[JobScheduler], holder: Box[JobScheduler]): RunOutcome =
+    holder match {
+      case Full(job) => RunSkippedAlreadyInProgress(job.JobId.get, job.ApiInstanceId.get, job.createdAt.get)
+      case _ => RunNotStarted(JobScheduler.whyNotAcquired(notTaken))
+    }
 
   /** One archive run, made while `job` holds the lock. The lock is released on the way out. */
   private def runWithLock(job: JobScheduler, uniqueId: String): RunOutcome = {

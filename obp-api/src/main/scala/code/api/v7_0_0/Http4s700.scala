@@ -6025,8 +6025,10 @@ object Http4s700 {
          |  log, exactly as a scheduled run would be.
          |
          |Response fields:
-         |* `status` — `completed` (a run executed — inspect `run.success`) or
-         |  `skipped_already_in_progress`.
+         |* `status` — `completed` (a run executed — inspect `run.success`),
+         |  `skipped_already_in_progress`, or `not_started` (taking the lock failed
+         |  although no run holds it, for example on a database error; `message`
+         |  gives the reason).
          |* `message` — human-readable summary.
          |* `run` — the recorded run (run id, counts, duration, success, remark);
          |  absent when skipped.

@@ -210,4 +210,31 @@ class MetricsArchiveSchedulerTest extends ServerSetup {
       MetricsArchiveRun.maxRowsToKeep should equal(1000)
     }
   }
+
+  feature("What runOnce reports when it does not get the lock") {
+
+    scenario("Another holder of the lock: the run is skipped, naming that holder") {
+      val holder = JobScheduler.create.JobId("held-job").Name(jobName).ApiInstanceId("other-node")
+      val outcome = MetricsArchiveScheduler.outcomeWhenLockNotTaken(
+        net.liftweb.common.Failure("duplicate key"), net.liftweb.common.Full(holder))
+      outcome shouldBe a[RunSkippedAlreadyInProgress]
+      val skipped = outcome.asInstanceOf[RunSkippedAlreadyInProgress]
+      skipped.jobId should equal("held-job")
+      skipped.apiInstanceId should equal("other-node")
+    }
+
+    scenario("No holder of the lock: the run did not start, and the database's reason is given") {
+      val outcome = MetricsArchiveScheduler.outcomeWhenLockNotTaken(
+        net.liftweb.common.Failure("Could not take the lock: connection refused"), net.liftweb.common.Empty)
+      outcome should equal(RunNotStarted("Could not take the lock: connection refused"))
+    }
+
+    scenario("The trigger endpoint reports a run that did not start as not_started") {
+      val json = code.api.v7_0_0.JSONFactory700.createTriggerMetricsArchiveRunResponseJsonV700(RunNotStarted("connection refused"))
+      json.status should equal("not_started")
+      json.message should include("connection refused")
+      json.run shouldBe None
+      json.in_progress shouldBe None
+    }
+  }
 }
