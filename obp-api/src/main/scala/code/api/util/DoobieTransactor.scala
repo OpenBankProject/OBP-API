@@ -217,14 +217,18 @@ object DoobieUtil extends MdcLoggable {
     }
   }
 
+  private lazy val ownTransactionTransactor: Transactor[IO] =
+    Transactor.fromDataSource[IO].apply(APIUtil.vendor.HikariDatasource.ownTransactionDs, BlockingIoExecutionContext.ec)
+
   /**
    * Run a Doobie update in a transaction of its own, committed when the update returns, even inside an
-   * http4s request scope. Use it only for a write that has to outlast the request transaction: one that
-   * records something done outside this database, which a rollback of the request would not undo.
-   * Inside a request it takes a second connection from the pool while the request holds its own.
+   * http4s request scope. Use it only for a short write that has to outlast the request transaction: one
+   * that records something done outside this database, which a rollback of the request would not undo.
+   * Its connection comes from a small pool of its own (see CustomDBVendor.HikariDatasource.ownTransactionDs),
+   * so it does not wait for the main pool while requests hold every connection there.
    */
   def runUpdateInOwnTransaction[A](query: ConnectionIO[A]): A =
-    query.transact(fallbackUpdateTransactor).unsafeRunSync()
+    query.transact(ownTransactionTransactor).unsafeRunSync()
 
   /**
    * Check if the database is SQL Server (for syntax differences like TOP vs LIMIT)
