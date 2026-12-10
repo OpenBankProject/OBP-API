@@ -2163,7 +2163,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
         val (helper, created, challengeOfUser1, challengeOfUser2, challengeOfUser3) = paymentNeedingTwoOfThreeAnswers()
         val bookings = new java.util.concurrent.atomic.AtomicInteger(0)
 
-        val (completing, later) = withBookingFailingOutsideObp(TransactionRequestId(created.id), bookings) {
+        val (completing, later) = withBookingOutsideObp(TransactionRequestId(created.id), bookings, succeeds = false) {
           answerChallenge(helper, created.id, challengeOfUser1, user1).body.extract[ErrorMessage].message should
             include(extractErrorMessageCode(NextChallengePending))
           (answerChallenge(helper, created.id, challengeOfUser2, user2), answerChallenge(helper, created.id, challengeOfUser3, user3))
@@ -2176,6 +2176,33 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
           code.transactionrequests.TransactionRequests.transactionRequestProvider.vend
             .getTransactionRequest(TransactionRequestId(created.id)).map(_.status) should equal(
             net.liftweb.common.Full(TransactionRequestStatus.PENDING.toString))
+        }
+      }
+    }
+  }
+
+  feature("a payment in the mapped store that a system outside OBP books") {
+
+    if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
+      ignore("once booked, it is COMPLETED and a later answer does not book it again", ApiEndpoint1) {}
+    } else {
+      scenario("once booked, it is COMPLETED and a later answer does not book it again", ApiEndpoint1) {
+        val (helper, created, challengeOfUser1, challengeOfUser2, challengeOfUser3) = paymentNeedingTwoOfThreeAnswers()
+        val bookings = new java.util.concurrent.atomic.AtomicInteger(0)
+
+        val (completing, later) = withBookingOutsideObp(TransactionRequestId(created.id), bookings, succeeds = true) {
+          answerChallenge(helper, created.id, challengeOfUser1, user1).body.extract[ErrorMessage].message should
+            include(extractErrorMessageCode(NextChallengePending))
+          (answerChallenge(helper, created.id, challengeOfUser2, user2), answerChallenge(helper, created.id, challengeOfUser3, user3))
+        }
+
+        withClue(s"answers: ${List(completing, later).map(r => r.code -> r.body)}: ") {
+          completing.code should equal(202)
+          later.code should equal(400)
+          bookings.get() should equal(1)
+          code.transactionrequests.TransactionRequests.transactionRequestProvider.vend
+            .getTransactionRequest(TransactionRequestId(created.id)).map(_.status) should equal(
+            net.liftweb.common.Full(TransactionRequestStatus.COMPLETED.toString))
         }
       }
     }
@@ -2214,19 +2241,22 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
   }
 
   /**
-   * Runs `body` with a connector whose booking of `paymentId` fails, as it can in a system outside OBP
-   * after the money has moved, and that passes everything else to the real connector. `bookings` counts
-   * how often the payment was booked.
+   * Runs `body` with a connector that books `paymentId` in a system outside OBP, leaving the mapped store
+   * as it is, and passes everything else to the real connector. The booking succeeds, or fails as it can
+   * after the money has moved. `bookings` counts how often the payment was booked.
    */
-  private def withBookingFailingOutsideObp[A](paymentId: TransactionRequestId,
-                                             bookings: java.util.concurrent.atomic.AtomicInteger)(body: => A): A = {
+  private def withBookingOutsideObp[A](paymentId: TransactionRequestId, bookings: java.util.concurrent.atomic.AtomicInteger,
+                                      succeeds: Boolean)(body: => A): A = {
     val original = code.bankconnectors.Connector.connector.vend
     val handler = new java.lang.reflect.InvocationHandler {
       override def invoke(proxy: AnyRef, method: java.lang.reflect.Method, args: Array[AnyRef]): AnyRef =
         (method.getName, Option(args).map(_.toList).getOrElse(Nil)) match {
           case ("createTransactionAfterChallengeV210", _ :: (request: TransactionRequest) :: cc :: Nil) if request.id == paymentId =>
             bookings.incrementAndGet()
-            scala.concurrent.Future.successful((net.liftweb.common.Failure("the core banking system did not answer"), cc))
+            val result: net.liftweb.common.Box[TransactionRequest] =
+              if (succeeds) net.liftweb.common.Full(request.copy(status = TransactionRequestStatus.COMPLETED.toString))
+              else net.liftweb.common.Failure("the core banking system did not answer")
+            scala.concurrent.Future.successful((result, cc))
           case _ =>
             try method.invoke(original, Option(args).getOrElse(Array.empty[AnyRef]): _*)
             catch { case e: java.lang.reflect.InvocationTargetException => throw e.getCause }
