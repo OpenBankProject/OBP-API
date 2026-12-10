@@ -836,7 +836,7 @@ object LocalMappedConnector extends Connector with MdcLoggable {
 
     def getTransactionsCached(bankId: BankId, accountId: AccountId, optionalParams: Seq[QueryParam[MappedTransaction]]): Box[List[Transaction]]
     = {
-      val cacheKey = CacheKey("code.bankconnectors.LocalMappedConnector", "getTransactionsCached", bankId, accountId, optionalParams)
+      val cacheKey = TransactionsCacheKeys.transactions(bankId, accountId, optionalParams)
       Caching.memoizeSyncWithProvider(Some(cacheKey))(getTransactionsTTL millisecond) {
 
         //logger.info("Cache miss getTransactionsCached")
@@ -861,7 +861,7 @@ object LocalMappedConnector extends Connector with MdcLoggable {
 
     def getTransactionsCached(bankId: BankId, accountId: AccountId, optionalParams: Seq[QueryParam[MappedTransaction]]): Box[List[TransactionCore]]
     = {
-      val cacheKey = CacheKey("code.bankconnectors.LocalMappedConnector", "getTransactionsCached", bankId, accountId, optionalParams)
+      val cacheKey = TransactionsCacheKeys.transactionsCore(bankId, accountId, optionalParams)
       Caching.memoizeSyncWithProvider(Some(cacheKey))(getTransactionsTTL millisecond) {
 
         //logger.info("Cache miss getTransactionsCached")
@@ -6916,4 +6916,17 @@ object LocalMappedConnector extends Connector with MdcLoggable {
     }
   }
 
+}
+
+/**
+ * The cache keys of the transactions of an account. LocalMappedConnector caches them in two
+ * shapes, Transaction and TransactionCore, so each shape has its own key: a shared key would hand
+ * one shape to a caller expecting the other. The Transaction key keeps the shape it always had.
+ */
+private[code] object TransactionsCacheKeys {
+  def transactions(bankId: BankId, accountId: AccountId, optionalParams: Seq[Any]): String =
+    CacheKey("code.bankconnectors.LocalMappedConnector", "getTransactionsCached", bankId, accountId, optionalParams)
+
+  def transactionsCore(bankId: BankId, accountId: AccountId, optionalParams: Seq[Any]): String =
+    CacheKey("code.bankconnectors.LocalMappedConnector", "getTransactionsCoreCached", bankId, accountId, optionalParams)
 }
