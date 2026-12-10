@@ -43,6 +43,16 @@ class RowLimitDialectTest extends AnyFlatSpec with Matchers {
     norm(pageFor(LimitDialect, ordered, None, None).internals.sql) should equal(norm(ordered.internals.sql))
   }
 
+  it should "give MySQL a LIMIT whenever it has an OFFSET, as MySQL refuses OFFSET alone" in {
+    norm(pageFor(MySqlLimitDialect, ordered, Some(10), Some(20)).internals.sql) should equal(
+      "SELECT id FROM t WHERE a = ? ORDER BY id DESC LIMIT ? OFFSET ?")
+    norm(pageFor(MySqlLimitDialect, ordered, None, Some(20)).internals.sql) should equal(
+      "SELECT id FROM t WHERE a = ? ORDER BY id DESC LIMIT 18446744073709551615 OFFSET ?")
+    norm(pageFor(MySqlLimitDialect, ordered, Some(10), None).internals.sql) should equal(
+      "SELECT id FROM t WHERE a = ? ORDER BY id DESC LIMIT ?")
+    norm(firstRowFor(MySqlLimitDialect, unordered).internals.sql) should equal("SELECT id FROM t WHERE a = ? LIMIT 1")
+  }
+
   it should "put OFFSET before FETCH on SQL Server and Oracle" in {
     norm(pageFor(SqlServerFetchDialect, ordered, Some(10), Some(20)).internals.sql) should equal(
       "SELECT id FROM t WHERE a = ? ORDER BY id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY")

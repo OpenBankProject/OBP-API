@@ -248,6 +248,8 @@ object DoobieUtil extends MdcLoggable {
   /** How a database writes a row limit: LIMIT, or the standard OFFSET ... FETCH that SQL Server and Oracle take. */
   private[util] sealed trait RowLimitDialect
   private[util] case object LimitDialect extends RowLimitDialect
+  /** MySQL and MariaDB: LIMIT ... OFFSET, where OFFSET is refused without a LIMIT. */
+  private[util] case object MySqlLimitDialect extends RowLimitDialect
   /** SQL Server: OFFSET ... FETCH, and only after an ORDER BY. */
   private[util] case object SqlServerFetchDialect extends RowLimitDialect
   /** Oracle: OFFSET ... FETCH, with or without an ORDER BY. */
@@ -260,14 +262,17 @@ object DoobieUtil extends MdcLoggable {
   private val gap: Fragment = Fragment.const0(" ")
 
   private def rowLimitDialect: RowLimitDialect =
-    if (isSqlServer) SqlServerFetchDialect else if (DBUtil.isOracle) OracleFetchDialect else LimitDialect
+    if (isSqlServer) SqlServerFetchDialect else if (DBUtil.isOracle) OracleFetchDialect
+    else if (DBUtil.isMySql) MySqlLimitDialect else LimitDialect
+
+  private def takesLimit(dialect: RowLimitDialect): Boolean = dialect == LimitDialect || dialect == MySqlLimitDialect
 
   /**
    * The page clause in the form the database takes. SQL Server and Oracle write it as OFFSET ... FETCH, and
    * SQL Server requires an ORDER BY in front of it; the other databases take LIMIT ... OFFSET.
    */
   def pagination(limit: Int, offset: Int): Fragment =
-    if (rowLimitDialect == LimitDialect) gap ++ fr"LIMIT $limit OFFSET $offset"
+    if (takesLimit(rowLimitDialect)) gap ++ fr"LIMIT $limit OFFSET $offset"
     else gap ++ fr"OFFSET $offset ROWS FETCH NEXT $limit ROWS ONLY"
 
   /**
@@ -305,8 +310,10 @@ object DoobieUtil extends MdcLoggable {
   private[util] def pageFor(dialect: RowLimitDialect, query: Fragment, limit: Option[Int], offset: Option[Int]): Fragment =
     if (limit.isEmpty && offset.isEmpty) query
     else dialect match {
-      case LimitDialect =>
-        query ++ gap ++ limit.map(n => fr"LIMIT $n").getOrElse(Fragment.empty) ++
+      case LimitDialect | MySqlLimitDialect =>
+        // MySQL takes OFFSET only after a LIMIT; its manual gives the largest row count as the way to write "all rows".
+        val noLimit = if (dialect == MySqlLimitDialect && offset.nonEmpty) fr"LIMIT 18446744073709551615" else Fragment.empty
+        query ++ gap ++ limit.map(n => fr"LIMIT $n").getOrElse(noLimit) ++
           offset.map(n => fr"OFFSET $n").getOrElse(Fragment.empty)
       case _ =>
         // ORDER BY (SELECT NULL) asks for no particular order, which is what LIMIT without ORDER BY means.
@@ -335,7 +342,7 @@ object DoobieUtil extends MdcLoggable {
   def firstRowOf(query: Fragment): Fragment = firstRowFor(rowLimitDialect, query)
 
   private[util] def firstRowFor(dialect: RowLimitDialect, query: Fragment): Fragment = dialect match {
-    case LimitDialect => query ++ gap ++ fr"LIMIT 1"
+    case LimitDialect | MySqlLimitDialect => query ++ gap ++ fr"LIMIT 1"
     case dialect =>
       val order =
         if (dialect == SqlServerFetchDialect && !hasTopLevelOrderBy(query.internals.sql)) fr"ORDER BY (SELECT NULL)"
