@@ -243,9 +243,7 @@ object FiledRenameSerializer extends Serializer[JsonFieldReName] {
         val addedNullValues: JValue = if(optionalFields.isEmpty) {
           renamedJObject
         } else {
-          val children = renamedJObject.asInstanceOf[JObject].obj
-          val nullFields = optionalFields.filter(pair => !children.contains(pair._1)).map(pair => JField(pair._1, pair._2)).toList
-          JObject(children ++: nullFields)
+          JObject(withDefaultsForMissing(renamedJObject.asInstanceOf[JObject].obj, optionalFields))
         }
 
         val idFieldToIdValueName: Map[String, String] = getSomeIdFieldInfo(entityType)
@@ -319,6 +317,17 @@ object FiledRenameSerializer extends Serializer[JsonFieldReName] {
       .toMap
 
   // the primary constructor parameters marked @optional
+  /**
+   * The fields, with a default appended for each optional field they do not carry. A field they do carry gets no
+   * default: two fields of one name reach json4s as an array, and extracting the field then fails.
+   */
+  private[util] def withDefaultsForMissing(children: List[JField], optionalFields: Map[String, JValue]): List[JField] = {
+    val defaults = optionalFields.collect {
+      case (name, default) if !children.exists(_._1 == name) => JField(name, default)
+    }.toList
+    children ++: defaults
+  }
+
   private def optionalParameters(clazz: Class[_]): List[Parameter] =
     JavaReflectUtils.primaryConstructorParameters(clazz).filter(_.isAnnotationPresent(classOf[optional]))
 
