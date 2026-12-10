@@ -33,4 +33,4 @@ The `mapper`, `json` and `macros` checks print `OK` lines when they work, and a 
 
 - Another Scala 3 compiler: `-Dscala3.version=3.7.2`. From Scala 3.8 the standard library is published as `scala-library` 3.8, so also pass `-Dscala3.stdlib.version=3.8.4` with `-Dscala3.version=3.8.4`.
 - The Scala 3 build of `lift-persistence` on the hongwei1 fork: `-Dlift.group=com.github.hongwei1.lift-persistence -Dlift.binary=3 -Dlift.version=v1.0.10`.
-- The Scala 3 build of json4s: `-Djson4s.binary=3 -Djson4s.version=4.1.0-M8`, with `-Pscala3,json4s-staging` to add the `scala3-staging` library that version needs.
+- The Scala 3 build of json4s: `-Djson4s.binary=3 -Djson4s.version=4.1.0-M8`, with `-Pscala3,json4s-staging` to add the `scala3-staging` library that version needs. With `-Djson4s.version=4.0.7` instead, the Scala 3 build fails like the 2.13 one.

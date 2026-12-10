@@ -28,7 +28,9 @@
     <lift.binary>2.13</lift.binary>
     <lift.version>v1.0.5</lift.version>
     <json4s.version>3.6.12</json4s.version>
-    <!-- 2.13 as in OBP-API; set -Djson4s.binary=3 -Djson4s.version=4.0.7 to try json4s's own Scala 3 build. -->
+    <!-- 2.13 as in OBP-API. -Djson4s.binary=3 -Djson4s.version=4.0.7 tries json4s's own Scala 3 build,
+         which fails like the 2.13 one. -Djson4s.binary=3 -Djson4s.version=4.1.0-M8 with
+         -Pscala3,json4s-staging tries the milestone that works. -->
     <json4s.binary>2.13</json4s.binary>
     <macros.version>v1.0.0-alpha.4</macros.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
