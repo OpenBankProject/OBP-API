@@ -91,7 +91,8 @@
   </profiles>
 
   <dependencies>
-    <!-- Every Scala library here is the _2.13 build, as in OBP-API. Scala 3 reads 2.13 class files. -->
+    <!-- By default every Scala library here is the _2.13 build, as in OBP-API. Scala 3 reads 2.13
+         class files. lift.binary and json4s.binary switch a library to its Scala 3 build. -->
     <!-- -Dlift.group=com.github.hongwei1.lift-persistence -Dlift.binary=3 -Dlift.version=v1.0.10
          tries the Scala 3 build on the hongwei1 fork (not merged into OpenBankProject). -->
     <dependency>
