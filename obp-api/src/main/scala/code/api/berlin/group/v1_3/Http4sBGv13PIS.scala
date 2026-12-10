@@ -501,7 +501,7 @@ object Http4sBGv13PIS extends MdcLoggable {
       _ <- NewStyle.function.isEnabledTransactionRequests(callContext)
       // The account to pay from is named in the body, so an unknown one is 403 RESOURCE_UNKNOWN, not 404.
       _ <- code.bankconnectors.Connector.connector.vend.getBankAccountByIban(sepaCreditTransfersBerlinGroupV13.debtorAccount.iban, callContext) map { found =>
-        code.api.util.APIUtil.unboxFullOrFail(code.api.util.BerlinGroupError.notFoundAsEmpty(found._1), callContext,
+        code.api.util.BerlinGroupError.foundOrFail(found._1, callContext,
           s"$BankAccountNotFoundByIban Current IBAN is ${sepaCreditTransfersBerlinGroupV13.debtorAccount.iban}", 403)
       }
       (createdTransactionRequest, _) <- transactionRequestType match {

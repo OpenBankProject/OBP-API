@@ -134,6 +134,35 @@ class BerlinGroupV13ErrorMappingTest extends BerlinGroupServerSetupV1_3 with Def
     }
   }
 
+  /** What a connector hands back when it could not ask its core banking system at all. */
+  private def connectorDown(args: Array[AnyRef]): AnyRef =
+    scala.concurrent.Future.successful((net.liftweb.common.Failure("OBP-50000: Unknown Error. The core banking system did not answer."), args.last))
+
+  feature("a connector that cannot answer") {
+
+    scenario("is not reported as an unknown debtor account", BerlinGroupV13ErrorMapping) {
+      val response = withConnectorAnswering("getBankAccountByIban", connectorDown)(paymentFrom(UnknownIban))
+
+      withClue(s"body ${response.body}: ") {
+        response.code should equal(500)
+        tppMessage(response).code should not equal "RESOURCE_UNKNOWN"
+        tppMessage(response).text should include("did not answer")
+      }
+    }
+
+    scenario("is not reported as an unknown transaction", BerlinGroupV13ErrorMapping) {
+      grantUserAccessToViewViaEndpoint(APIUtil.defaultBankId, testAccountId1.value, resourceUser1.userId, user1,
+        PostViewJsonV400(view_id = Constant.SYSTEM_READ_TRANSACTIONS_BERLIN_GROUP_VIEW_ID, is_system = true))
+      val response = withConnectorAnswering("getTransaction", connectorDown)(
+        makeGetRequest((V1_3_BG / "accounts" / testAccountId1.value / "transactions" / "any-transaction").GET <@ (user1)))
+
+      withClue(s"body ${response.body}: ") {
+        response.code should equal(500)
+        tppMessage(response).code should not equal "RESOURCE_UNKNOWN"
+      }
+    }
+  }
+
   feature("an unknown transaction in the path") {
 
     def transactionOf(transactionId: String): APIResponse = {

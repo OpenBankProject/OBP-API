@@ -452,7 +452,7 @@ object Http4sBGv13AIS extends MdcLoggable {
           // The transaction is named in the path, so an unknown one is 404 RESOURCE_UNKNOWN. Access to the
           // account through the view was checked above.
           (transaction, callContext) <- code.bankconnectors.Connector.connector.vend.getTransaction(account.bankId, account.accountId, TransactionId(transactionId), callContext) map {
-            found => (unboxFullOrFail(code.api.util.BerlinGroupError.notFoundAsEmpty(found._1), callContext, TransactionNotFound, 404), found._2)
+            found => (code.api.util.BerlinGroupError.foundOrFail(found._1, callContext, TransactionNotFound, 404), found._2)
           }
           moderatedTransaction <- Future(view.moderateTransaction(transaction)) map {
             unboxFullOrFail(_, callContext, GetTransactionsException)

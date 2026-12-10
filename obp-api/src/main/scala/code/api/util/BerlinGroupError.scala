@@ -198,15 +198,25 @@ object BerlinGroupError {
     }
 
   /**
-   * A connector's answer to a lookup, with "not found" made Empty, so the caller's own message and status apply.
-   * A failure is "not found" unless it carries a status code other than 404: a remote connector passes on the
-   * code its core banking system answered with.
+   * What a connector found by a lookup, or the error to answer with. Nothing found (Empty, or a failure with
+   * status 404, which is how a remote connector passes on its core banking system's "not found") is answered
+   * with `notFoundMessage` and `notFoundCode`. Any other failure keeps its own message, and its own status when
+   * it carries one, else 500: a connector that could not answer has not said the resource is unknown.
    */
-  def notFoundAsEmpty[T](box: net.liftweb.common.Box[T]): net.liftweb.common.Box[T] = box match {
-    case net.liftweb.common.ParamFailure(_, _, _, failure: code.api.APIFailure) if failure.responseCode != 404 => box
-    case net.liftweb.common.ParamFailure(_, _, _, failure: code.api.APIFailureNewStyle) if failure.failCode != 404 => box
-    case net.liftweb.common.Full(_) => box
-    case _ => net.liftweb.common.Empty
+  def foundOrFail[T](box: net.liftweb.common.Box[T], callContext: Option[CallContext], notFoundMessage: String,
+                     notFoundCode: Int)(implicit m: Manifest[T]): T = {
+    import net.liftweb.common.{Empty, ParamFailure}
+    val status = box match {
+      case ParamFailure(_, _, _, failure: code.api.APIFailure) => Some(failure.responseCode)
+      case ParamFailure(_, _, _, failure: code.api.APIFailureNewStyle) => Some(failure.failCode)
+      case _ => None
+    }
+    box match {
+      case net.liftweb.common.Full(_) => APIUtil.unboxFullOrFail(box, callContext)
+      case Empty => APIUtil.unboxFullOrFail(box, callContext, notFoundMessage, notFoundCode)
+      case _ if status.contains(404) => APIUtil.unboxFullOrFail(Empty, callContext, notFoundMessage, notFoundCode)
+      case _ => APIUtil.unboxFullOrFail(box, callContext, emptyBoxErrorCode = status.getOrElse(500))
+    }
   }
 
 }
