@@ -163,7 +163,7 @@ From Scala 3.8, the standard library is published as `scala-library` 3.8 instead
 Each step works on Scala 2.13 and changes nothing for users. They are listed roughly from cheapest to most expensive.
 
 1. **Test the libraries under Scala 3.** Done in December 2026; see "Library check (December 2026)" above. Mapper needs a Scala 3 build of `lift-persistence`, which exists on the hongwei1 fork. The 2.13 build of json4s fails on `Option` of a number or a Boolean, and json4s 4.1.0-M8 for Scala 3 handles it. The macros module needs rewriting for Scala 3, or replacing.
-2. **Turn on Scala 3 warnings.** Add the `-Xsource:3` compiler flag on 2.13. It warns about code that will break or behave differently under Scala 3. Fix the warnings a few files at a time, and keep new code free of them.
+2. **Turn on Scala 3 warnings.** Done. The build passes `-Xsource:3` on 2.13, which warns about code that will break or behave differently under Scala 3. It also passes `-Wconf:cat=scala3-migration:e`, which makes those warnings errors, so new code cannot add them.
 3. **Count stored Scala code.** Find out how many deployments store Scala code in Dynamic Endpoints, Internal Connector methods and ABAC rules. If few do, offer JavaScript and CEL as the replacements.
 4. **Remove runtime reflection.** Replace the reflection users listed above with compile-time derivation, or with schemas built from the example JSON in each Resource Doc. Both work on 2.13 and 3.
 5. **Check JSON stays the same.** Before changing JSON libraries, add tests that compare each endpoint's response byte for byte with the current one. STABLE versions must not change, and these tests prove they have not.
