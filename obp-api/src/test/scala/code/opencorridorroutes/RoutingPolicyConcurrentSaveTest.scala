@@ -73,11 +73,11 @@ class RoutingPolicyConcurrentSaveTest extends AnyFlatSpec with Matchers {
         second.setAutoCommit(false)
 
         // The first save inserts and has not committed yet.
-        runOn(first, OpenCorridorRoutingPolicy.saveProgram("bank-a", "first", "", "", new Date(), "user-1"))
+        runOn(first, OpenCorridorRoutingPolicy.saveProgram("bank-a", "first", "", "", new Date(), "user-1", mySql = false))
 
         // The second save finds no committed row, so it inserts, and waits on the first's key.
         val secondSave = Future(
-          runOn(second, OpenCorridorRoutingPolicy.saveProgram("bank-a", "second", "", "", new Date(), "user-2")))
+          runOn(second, OpenCorridorRoutingPolicy.saveProgram("bank-a", "second", "", "", new Date(), "user-2", mySql = false)))
         Thread.sleep(500)
         first.commit()
 
