@@ -1446,7 +1446,7 @@ object LocalMappedConnector extends Connector with MdcLoggable {
           bankId = bankIdCol.orNull,
           label = label.orNull,
           number = number.orNull,
-          owners = parseOwners(owners.getOrElse("")),
+          owners = parseOwners(DoobieUtil.readStringAgg(owners, "::").getOrElse("")),
           productCode = kind.orNull,
           balance = AmountOfMoney(
             currency = currency.orNull,
@@ -1457,8 +1457,8 @@ object LocalMappedConnector extends Connector with MdcLoggable {
               ).toString()
             ).orNull
           ),
-          accountRoutings = parseRoutings(routings.getOrElse("")),
-          accountAttributes = parseAttributes(attributes.getOrElse(""))
+          accountRoutings = parseRoutings(DoobieUtil.readStringAgg(routings, "::").getOrElse("")),
+          accountAttributes = parseAttributes(DoobieUtil.readStringAgg(attributes, "::").getOrElse(""))
         )
       })
     DoobieUtil.runQuery(query)
@@ -1561,8 +1561,8 @@ object LocalMappedConnector extends Connector with MdcLoggable {
           number = number.orNull,
           productCode = kind.orNull,
           branchId = branchId.orNull,
-          accountRoutings = parseRoutings(routings.getOrElse("")),
-          accountAttributes = parseAttributes(attributes.getOrElse(""))
+          accountRoutings = parseRoutings(DoobieUtil.readStringAgg(routings, "::").getOrElse("")),
+          accountAttributes = parseAttributes(DoobieUtil.readStringAgg(attributes, "::").getOrElse(""))
         )
       })
     DoobieUtil.runQuery(query)

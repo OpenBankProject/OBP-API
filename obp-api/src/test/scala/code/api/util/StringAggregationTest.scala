@@ -17,15 +17,17 @@ import java.sql.Connection
  * firehose and the account directory join an account's owners, routings and attributes with it.
  *
  * MySQL's GROUP_CONCAT cuts its result at group_concat_max_len, 1024 bytes unless the session raises
- * it, and only warns. Oracle's LISTAGG returns a VARCHAR2 and fails with ORA-01489 past 4000 bytes.
- * Each check needs the database, from OBP_TEST_MYSQL_URL or OBP_TEST_ORACLE_URL or a CI run on that
- * database (see VendorDatabases), and cancels without it.
+ * it, and only warns. Oracle's LISTAGG returns a VARCHAR2 and fails with ORA-01489 past 4000 bytes, and
+ * an XML aggregate fails with ORA-64451 on a control character. A NULL value is left out, as string_agg
+ * leaves it out. Each check needs the database, from OBP_TEST_MYSQL_URL or OBP_TEST_ORACLE_URL or a CI
+ * run on that database (see VendorDatabases), and cancels without it.
  */
 class StringAggregationTest extends AnyFlatSpec with Matchers {
 
   private val rows = 200
-  // Characters XML would escape, and a trailing ':' that must not merge into the separator.
-  private val item: String = ("x" * 45) + "&<>\":"
+  // Characters XML would escape, a control character XML cannot hold, and a trailing ':' that must not
+  // merge into the separator.
+  private val item: String = ("x" * 45) + "&<>\"\u0001:"
   private val expected = List.fill(rows)(item).mkString("::")
 
   /** The aggregate over all rows, and over none. */
@@ -38,14 +40,21 @@ class StringAggregationTest extends AnyFlatSpec with Matchers {
         connectionInitSql.foreach(st.execute)
         st.execute("DROP TABLE IF EXISTS obp_suite_agg_probe")
         st.execute("CREATE TABLE obp_suite_agg_probe (v VARCHAR(100))")
-        (1 to rows).foreach(_ => st.execute(s"INSERT INTO obp_suite_agg_probe (v) VALUES ('$item')"))
       } finally st.close()
-      val xa = Transactor.fromConnection[IO](c, None).copy(strategy0 = doobie.util.transactor.Strategy.void)
-      def query(where: Fragment) =
-        (fr"SELECT" ++ DoobieUtil.stringAggFor(mySql, oracle, fr"v", "::") ++ fr"FROM obp_suite_agg_probe" ++ where)
-          .query[Option[String]].unique
-      try (query(Fragment.empty), query(fr"WHERE v IS NULL")).tupled.transact(xa).unsafeRunSync()
-      finally {
+      try {
+        val insert = c.prepareStatement("INSERT INTO obp_suite_agg_probe (v) VALUES (?)")
+        try {
+          (1 to rows).foreach { _ => insert.setString(1, item); insert.executeUpdate() }
+          insert.setNull(1, java.sql.Types.VARCHAR)
+          insert.executeUpdate()
+        } finally insert.close()
+        val xa = Transactor.fromConnection[IO](c, None).copy(strategy0 = doobie.util.transactor.Strategy.void)
+        def query(where: Fragment) =
+          (fr"SELECT" ++ DoobieUtil.stringAggFor(mySql, oracle, fr"v", "::") ++ fr"FROM obp_suite_agg_probe" ++ where)
+            .query[Option[String]].unique
+        val (all, none) = (query(Fragment.empty), query(fr"WHERE v IS NULL")).tupled.transact(xa).unsafeRunSync()
+        (DoobieUtil.readStringAggFor(oracle, all, "::"), DoobieUtil.readStringAggFor(oracle, none, "::"))
+      } finally {
         val drop = c.createStatement()
         try drop.execute("DROP TABLE IF EXISTS obp_suite_agg_probe") finally drop.close()
       }

@@ -362,23 +362,36 @@ object DoobieUtil extends MdcLoggable {
 
   /**
    * The values of `expr` across a group joined by `separator`: string_agg on Postgres, H2 and SQL Server,
-   * GROUP_CONCAT on MySQL (whose length limit each connection lifts, see DBUtil.mySqlConnectionInitSql) and an
-   * XML aggregate into a CLOB on Oracle. No order is asked for, as string_agg without ORDER BY.
+   * GROUP_CONCAT on MySQL (whose length limit each connection lifts, see DBUtil.mySqlConnectionInitSql) and a
+   * JSON array in a CLOB on Oracle. NULL values are left out, and a group with none gives NULL. No order is
+   * asked for, as string_agg without ORDER BY. Read the column through `readStringAgg`, which turns Oracle's
+   * array into the same joined text.
    */
   def stringAgg(expr: Fragment, separator: String): Fragment =
     stringAggFor(DBUtil.isMySql, DBUtil.isOracle, expr, separator)
+
+  /** A column `stringAgg` wrote, as the values joined by `separator` on every database. */
+  def readStringAgg(value: Option[String], separator: String): Option[String] =
+    readStringAggFor(DBUtil.isOracle, value, separator)
+
+  private[util] def readStringAggFor(oracle: Boolean, value: Option[String], separator: String): Option[String] =
+    if (!oracle) value
+    else value.flatMap { json =>
+      org.json4s.native.JsonMethods.parse(json) match {
+        case org.json4s.JArray(items) =>
+          Some(items.collect { case org.json4s.JString(item) => item }).filter(_.nonEmpty).map(_.mkString(separator))
+        case other => throw new IllegalStateException(s"stringAgg gave $other on Oracle, not a JSON array")
+      }
+    }
 
   private[util] def stringAggFor(mySql: Boolean, oracle: Boolean, expr: Fragment, separator: String): Fragment = {
     // A literal, not a bound parameter: MySQL's SEPARATOR and Oracle's LISTAGG delimiter take only a constant.
     val sep = Fragment.const("'" + separator.replace("'", "''") + "'")
     if (mySql) fr"GROUP_CONCAT(" ++ expr ++ fr"SEPARATOR" ++ sep ++ fr")"
-    // LISTAGG returns a VARCHAR2 and fails past 4000 bytes, so Oracle aggregates into a CLOB through XML: each
-    // value with the separator in front, the text of all of them, the first separator cut off, and the
-    // characters XML escaped turned back. No rows give NULL, as string_agg does.
-    else if (oracle)
-      fr"DBMS_XMLGEN.CONVERT(SUBSTR(XMLAGG(XMLELEMENT(E," ++ sep ++ fr"|| (" ++ expr ++
-        fr")).EXTRACT('//text()') ORDER BY NULL).GETCLOBVAL()," ++ Fragment.const((separator.length + 1).toString) ++
-        fr"), 1)"
+    // LISTAGG returns a VARCHAR2 and fails past 4000 bytes, and an XML aggregate fails with ORA-64451 on a
+    // control character, which XML cannot hold. A JSON array in a CLOB has neither limit: JSON escapes every
+    // character, and leaves NULL values out by default. readStringAggFor joins it.
+    else if (oracle) fr"JSON_ARRAYAGG(" ++ expr ++ fr"RETURNING CLOB)"
     else fr"string_agg(" ++ expr ++ fr"," ++ sep ++ fr")"
   }
 
