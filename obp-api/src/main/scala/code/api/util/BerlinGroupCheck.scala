@@ -398,14 +398,24 @@ object BerlinGroupCheck extends MdcLoggable {
    * signature identify, so those checks are not applied to it. Whether the PSU may address the consent
    * or the payment is still decided by the endpoint. Every other request from that Consumer, and every
    * request without a signed-in user, is checked as usual.
+   *
+   * A request that presents a consent (Consent-ID or Consent-JWT) is never a front-end call. Under a
+   * consent OBP-API takes the Consumer from the certificate or Consumer-Key header and the user from
+   * the consent, so the Consumer is only what the caller says it is until the signature proves it.
+   * The front end acts in the PSU's own session and presents no consent.
    */
-  def isScaFrontEndCall(verb: String, url: String, forwardResult: (Box[User], Option[CallContext])): Boolean =
+  def isScaFrontEndCall(verb: String, url: String, reqHeaders: List[HTTPParam], forwardResult: (Box[User], Option[CallContext])): Boolean =
     forwardResult._1.isDefined &&
+      !presentsAConsent(reqHeaders) &&
       isScaFrontEndRequest(verb, url) &&
       Consent.isScaFrontEnd(forwardResult._2.flatMap(_.consumer.toOption).map(_.consumerId.get))
 
+  /** Whether any Consent-ID, Consent-Id or Consent-JWT header is present, whatever its value. */
+  private def presentsAConsent(reqHeaders: List[HTTPParam]): Boolean =
+    Seq(RequestHeader.`Consent-ID`, RequestHeader.`Consent-JWT`).exists(RequestHeadersUtil.find(reqHeaders, _).isDefined)
+
   def validate(body: Box[String], verb: String, url: String, reqHeaders: List[HTTPParam], forwardResult: (Box[User], Option[CallContext])): OBPReturnType[Box[User]] = {
-    if (url.contains(ConstantsBG.berlinGroupVersion1.urlPrefix) && isScaFrontEndCall(verb, url, forwardResult)) {
+    if (url.contains(ConstantsBG.berlinGroupVersion1.urlPrefix) && isScaFrontEndCall(verb, url, reqHeaders, forwardResult)) {
       logger.debug(s"Berlin Group TPP header and signature checks skipped: $verb $url comes from the SCA front end")
       Future(forwardResult)
     } else if(url.contains(ConstantsBG.berlinGroupVersion1.urlPrefix)) {
