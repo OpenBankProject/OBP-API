@@ -404,8 +404,10 @@
             <!-- Every Scala library is the Scala 3 build (_3). A _2.13 artifact is a Scala 2.13
                  library that Scala 3 can call but that brings the Scala 2 macros, reflection and
                  serialization with it; the last ones went with scalameta, and this keeps one from
-                 coming back, directly or through a dependency. scala-library itself has no suffix
-                 and is not affected. -->
+                 coming back, directly or through a dependency. A _2.12, _2.11 or _2.10 artifact is
+                 not even binary compatible with the 2.13 standard library Scala 3 runs on, and
+                 fails at runtime with NoSuchMethodError. scala-library itself has no suffix and is
+                 not affected. -->
             <execution>
               <id>ban-scala-2-13-artifacts</id>
               <phase>validate</phase>
@@ -417,6 +419,9 @@
                   <bannedDependencies>
                     <excludes>
                       <exclude>*:*_2.13</exclude>
+                      <exclude>*:*_2.12</exclude>
+                      <exclude>*:*_2.11</exclude>
+                      <exclude>*:*_2.10</exclude>
                     </excludes>
                   </bannedDependencies>
                 </rules>

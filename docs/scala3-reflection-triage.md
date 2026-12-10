@@ -81,8 +81,9 @@ external consumer — does not depend on it at all. So the suffix would be a bre
 coordinate change with no consumer to protect today.
 
 What replaces it: the binary version is pinned by the reactor itself (one obp-commons, built
-from source in the same build), and `scripts/check_single_scala_suffix.sh` fails the build if
-any artifact ever appears with two Scala suffixes at once. Revisit this the day obp-commons is
+from source in the same build), and the Maven enforcer (`ban-scala-2-13-artifacts` in the root
+pom) fails the build on any artifact with a Scala 2 suffix, _2.10 to _2.13, so every Scala
+library on the classpath is a `_3` build. Revisit this the day obp-commons is
 published for outside consumption.
 
 ## Why this is not "just" a code list
