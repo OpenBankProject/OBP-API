@@ -110,6 +110,7 @@
       <artifactId>macros_2.13</artifactId>
       <version>${macros.version}</version>
     </dependency>
+    <!-- Only the database the mapper check writes to. Its version does not affect the result. -->
     <dependency>
       <groupId>com.h2database</groupId>
       <artifactId>h2</artifactId>
