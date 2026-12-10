@@ -45,18 +45,21 @@ import scala.concurrent.Future
  */
 object PaymentBooking extends MdcLoggable {
 
+  /** The connector methods that book a payment after its challenge: the one called, and the one it calls. */
+  val BookingMethodsV210: List[String] = List("createTransactionAfterChallengeV210", "makePaymentv210")
+
   /**
-   * True when booking a payment of this bank moves money only in OBP's own database. Then a booking
-   * that failed and recorded no transaction moved nothing, and the payment can wait for an answer
-   * again. That holds when the connector is the mapped one, or when it is the star connector and both
-   * booking methods route to the mapped one for this bank. Any other connector hands the booking to a
-   * system outside OBP, which may have moved the money before the failure reached OBP.
+   * True when booking a payment of this bank with `bookingMethods` moves money only in OBP's own
+   * database. Then a booking that failed and recorded no transaction moved nothing, and the payment can
+   * wait for an answer again. That holds when the connector is the mapped one, or when it is the star
+   * connector and every booking method routes to the mapped one for this bank. Any other connector hands
+   * the booking to a system outside OBP, which may have moved the money before the failure reached OBP.
    */
-  def runsInThisDatabase(bankId: BankId): Boolean =
+  def runsInThisDatabase(bankId: BankId, bookingMethods: List[String] = BookingMethodsV210): Boolean =
     code.bankconnectors.Connector.connector.vend match {
       case code.bankconnectors.LocalMappedConnector => true
       case star if star eq code.bankconnectors.StarConnector =>
-        List("createTransactionAfterChallengeV210", "makePaymentv210").forall { method =>
+        bookingMethods.forall { method =>
           code.bankconnectors.getConnectorNameAndMethodRouting(method, Array[(String, AnyRef)]("bankId" -> bankId))._2 == "mapped"
         }
       case _ => false
@@ -67,14 +70,14 @@ object PaymentBooking extends MdcLoggable {
     TransactionRequests.transactionRequestProvider.vend.getMappedTransactionRequest(paymentId).isDefined
 
   /**
-   * Books a payment the mapped store holds with `book`. When booking fails in a system outside OBP (see
-   * runsInThisDatabase), that system may have moved the money, so the payment is marked PENDING: no
-   * answer to its challenge can book it again, and someone has to check with that system. A failure to
-   * book is passed on.
+   * Books a payment the mapped store holds with `book`, which calls the connector methods
+   * `bookingMethods`. When booking fails in a system outside OBP (see runsInThisDatabase), that system
+   * may have moved the money, so the payment is marked PENDING: no answer to its challenge can book it
+   * again, and someone has to check with that system. A failure to book is passed on.
    */
-  def keepPendingWhenBookingFailsOutside[A](bankId: BankId, paymentId: TransactionRequestId, callContext: Option[CallContext])
-                                          (book: => Future[A]): Future[A] =
-    Future.unit.flatMap(_ => book).recoverWith { case error if !runsInThisDatabase(bankId) =>
+  def keepPendingWhenBookingFailsOutside[A](bankId: BankId, paymentId: TransactionRequestId, bookingMethods: List[String],
+                                           callContext: Option[CallContext])(book: => Future[A]): Future[A] =
+    Future.unit.flatMap(_ => book).recoverWith { case error if !runsInThisDatabase(bankId, bookingMethods) =>
       logger.error(s"Booking payment ${paymentId.value} failed in a system outside OBP, which may have moved the money; " +
         s"it is marked ${PENDING.toString}. Check with that system before it is authorised again.", error)
       NewStyle.function.saveTransactionRequestStatusImpl(paymentId, PENDING.toString, callContext)

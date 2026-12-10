@@ -336,6 +336,20 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
       }
       code.transactionrequests.PaymentBooking.runsInThisDatabase(bankId) should equal(true)
     }
+
+    scenario("for a payment booked by another method, the routing of that method decides", BerlinGroupV13PaymentIntegrity) {
+      import code.methodrouting.{MethodRoutingCommons, MethodRoutingProvider}
+      val bankId = ibanAccounts.head.bankId
+      val transferBooking = List("createTransactionAfterChallengev300")
+      code.transactionrequests.PaymentBooking.runsInThisDatabase(bankId, transferBooking) should equal(true)
+      val routing = MethodRoutingProvider.connectorMethodProvider.vend.createOrUpdate(
+        MethodRoutingCommons("createTransactionAfterChallengev300", "stored_procedure_vDec2019", isBankIdExactMatch = false, Some(".*"))
+      ).openOrThrowException("the method routing must be stored")
+      try {
+        code.transactionrequests.PaymentBooking.runsInThisDatabase(bankId, transferBooking) should equal(false)
+        code.transactionrequests.PaymentBooking.runsInThisDatabase(bankId) should equal(true)
+      } finally MethodRoutingProvider.connectorMethodProvider.vend.delete(routing.methodRoutingId.get)
+    }
   }
 
   feature("a request cancelled while a system outside OBP books the payment") {
