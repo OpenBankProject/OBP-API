@@ -220,4 +220,20 @@ class JSONFactory_BERLIN_GROUP_1_3Test extends FeatureSpec with Matchers with Gi
       )) should not include "OBP-00010"
     }
   }
+
+  feature("createCardAccountListJson links each card account to the card account endpoints") {
+    scenario("the balances and transactions links point to /card-accounts/ACCOUNT_ID") {
+      val card = BankAccountCommons(
+        accountId = AccountId("card-1"), accountType = "CARD", balance = BigDecimal("0"), currency = "EUR",
+        name = "Card", label = "", number = "", bankId = BankId("bank-1"), lastUpdate = new java.util.Date(),
+        branchId = "", accountRoutings = Nil, accountRules = Nil, accountHolder = "")
+      val readable = List(BankIdAccountId(BankId("bank-1"), AccountId("card-1")))
+      // the user is not used when building the list
+      val links = JSONFactory_BERLIN_GROUP_1_3.createCardAccountListJson(List(card), readable, readable, null)
+        .cardAccounts.head._links
+      val prefix = s"/${OBP_BERLIN_GROUP_1_3.apiVersion.urlPrefix}/${OBP_BERLIN_GROUP_1_3.version}/card-accounts/card-1"
+      links.balances.map(_.href) shouldBe Some(s"$prefix/balances")
+      links.transactions.map(_.href) shouldBe Some(s"$prefix/transactions")
+    }
+  }
 }
