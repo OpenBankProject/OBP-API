@@ -404,11 +404,14 @@ object BerlinGroupCheck extends MdcLoggable {
    * the consent, so the Consumer is only what the caller says it is until the signature proves it.
    * The front end acts in the PSU's own session and presents no consent.
    */
-  def isScaFrontEndCall(verb: String, url: String, reqHeaders: List[HTTPParam], forwardResult: (Box[User], Option[CallContext])): Boolean =
-    forwardResult._1.isDefined &&
+  def isScaFrontEndCall(verb: String, url: String, reqHeaders: List[HTTPParam], forwardResult: (Box[User], Option[CallContext])): Boolean = {
+    val consumer = forwardResult._2.flatMap(_.consumer.toOption)
+    // A signed-in PSU: a person, not the client identity a client-credentials token leaves on the call.
+    forwardResult._1.toOption.exists(user => !Consent.isConsumersOwnUser(user, consumer)) &&
       !presentsAConsent(reqHeaders) &&
       isScaFrontEndRequest(verb, url) &&
-      Consent.isScaFrontEnd(forwardResult._2.flatMap(_.consumer.toOption).map(_.consumerId.get))
+      Consent.isScaFrontEnd(consumer.map(_.consumerId.get))
+  }
 
   /** Whether any Consent-ID, Consent-Id or Consent-JWT header is present, whatever its value. */
   private def presentsAConsent(reqHeaders: List[HTTPParam]): Boolean =
