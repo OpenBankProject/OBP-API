@@ -28,7 +28,7 @@ TESOBE (http://www.tesobe.com/)
 package code.api.v5_1_0
 import org.json4s._
 import java.util.UUID
-import code.api.Constant.{CAN_ADD_TRANSACTION_REQUEST_TO_BENEFICIARY, CAN_GET_COUNTERPARTY, CAN_SEE_TRANSACTION_REQUESTS, SYSTEM_OWNER_VIEW_ID, VRP_VIEW_ID_PREFIX}
+import code.api.Constant.{CAN_ADD_TRANSACTION_REQUEST_TO_ANY_ACCOUNT, CAN_ADD_TRANSACTION_REQUEST_TO_BENEFICIARY, CAN_GET_COUNTERPARTY, CAN_MANAGE_COUNTERPARTY_LIMITS, CAN_SEE_TRANSACTION_REQUESTS, SYSTEM_OWNER_VIEW_ID, VRP_VIEW_ID_PREFIX}
 import code.views.Views
 import com.openbankproject.commons.model.{AccountId, BankId, BankIdAccountId, CreateViewJson}
 import code.api.util.ErrorMessages._
@@ -285,6 +285,53 @@ class CounterpartyLimitTest extends V510ServerSetup {
         response.code should equal(403)
         response.body.extract[ErrorMessage].message should startWith(NoViewPermission)
       }
+    }
+
+    // a user whose views of the account cannot manage limits must not change them
+    scenario("We will try to change the limits of a view without the permission to manage them", ApiEndpoint1, ApiEndpoint3, ApiEndpoint4, VersionOfApi) {
+      Given("a custom view that may pay but not manage limits, granted to user1 and user2")
+      val customViewName = s"_${UUID.randomUUID.toString.replace("-", "")}".take(30)
+      val customView = Views.views.vend.createCustomView(
+        BankIdAccountId(BankId(bankId), AccountId(accountId)),
+        CreateViewJson(
+          name = customViewName,
+          description = customViewName,
+          metadata_view = customViewName,
+          is_public = false,
+          which_alias_to_use = "",
+          hide_metadata_if_alias_used = false,
+          allowed_actions = List(CAN_ADD_TRANSACTION_REQUEST_TO_ANY_ACCOUNT, CAN_GET_COUNTERPARTY)
+        )
+      ).openOrThrowException(attemptedToOpenAnEmptyBox)
+      Views.views.vend.grantAccessToCustomView(customView.uid, resourceUser1)
+      Views.views.vend.grantAccessToCustomView(customView.uid, resourceUser2)
+      val customViewId = customView.viewId.value
+      val counterparty = createCounterparty(bankId, accountId, accountId, true, UUID.randomUUID.toString)
+      val limitsRequest = v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "views" / customViewId / "counterparties" / counterparty.counterpartyId / "limits"
+      val refusal = s"$NoViewPermission $CAN_MANAGE_COUNTERPARTY_LIMITS"
+
+      When("user2, who holds only the custom view, creates a limit on it")
+      val createResponse = makePostRequest(limitsRequest.POST <@ (user2), write(postCounterpartyLimitTestMonthly))
+      Then("the call is refused with 403")
+      createResponse.code should equal(403)
+      createResponse.body.extract[ErrorMessage].message should startWith(refusal)
+
+      When("user1, who holds the owner view as well, sets a limit on the custom view")
+      makePostRequest(limitsRequest.POST <@ (user1), write(postCounterpartyLimitTestMonthly)).code should equal(201)
+
+      Then("user2 can neither raise nor delete that limit")
+      val responses = List(
+        makePutRequest(limitsRequest.PUT <@ (user2), write(putCounterpartyLimitV510)),
+        makeDeleteRequest(limitsRequest.DELETE <@ (user2))
+      )
+      responses.foreach { response =>
+        response.code should equal(403)
+        response.body.extract[ErrorMessage].message should startWith(refusal)
+      }
+      And("the limit is unchanged")
+      val getResponse = makeGetRequest(limitsRequest.GET <@ (user1))
+      getResponse.code should equal(200)
+      getResponse.body.extract[CounterpartyLimitV510].max_single_amount should equal(postCounterpartyLimitTestMonthly.max_single_amount)
     }
 
     scenario("We will create consent properly, and test the counterparty limit - monthly guard", ApiEndpoint1, ApiEndpoint4, VersionOfApi) {
