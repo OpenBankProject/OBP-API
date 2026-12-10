@@ -64,7 +64,7 @@ object JobScheduler extends JobScheduler with LongKeyedMetaMapper[JobScheduler] 
    * Full(row) means the caller holds the lock and must delete the row when the job ends, in a
    * finally. A Failure means the lock was not taken, almost always because another instance, or
    * another thread of this one, holds it; its message carries the database's reason. The caller must
-   * not run the job. The row is inserted without looking first: the unique index on Name
+   * not run the job. It never throws. The row is inserted without looking first: the unique index on Name
    * decides who gets the lock, so a read followed by an insert cannot let two callers through.
    *
    * When the connection is in a transaction, which Lift's connections always are, the insert runs
@@ -76,7 +76,7 @@ object JobScheduler extends JobScheduler with LongKeyedMetaMapper[JobScheduler] 
    * same row waits for that commit instead of being refused.
    */
   def tryAcquire(jobName: String, apiInstanceId: String, jobId: String): Box[JobScheduler] =
-    DB.use(DefaultConnectionIdentifier) { conn =>
+    try DB.use(DefaultConnectionIdentifier) { conn =>
       val jdbc = conn.connection
       val savepoint = if (jdbc.getAutoCommit) None else Some(jdbc.setSavepoint())
       val inserted =
@@ -88,11 +88,20 @@ object JobScheduler extends JobScheduler with LongKeyedMetaMapper[JobScheduler] 
           savepoint.foreach(sp => try jdbc.releaseSavepoint(sp) catch { case NonFatal(_) => () })
           Full(row)
         case Left(e) =>
-          savepoint.foreach(jdbc.rollback)
+          // A deadlock victim (MySQL, SQL Server) has its whole transaction rolled back, savepoint
+          // included, so rolling back to the savepoint can throw; the insert was refused either way.
+          savepoint.foreach(sp => try jdbc.rollback(sp) catch { case NonFatal(_) => () })
           // Usually the unique index refusing a second row; the cause says when it was something else.
           Failure(s"Could not take the $jobName lock, most likely because another instance or thread holds it: " +
             Option(e.getMessage).getOrElse(e.toString), Full(e), net.liftweb.common.Empty)
       }
+    }
+    catch {
+      // No connection, for example. A scheduler's timer stops repeating when its task throws, so
+      // every failure is a result here.
+      case NonFatal(e) =>
+        Failure(s"Could not take the $jobName lock: " + Option(e.getMessage).getOrElse(e.toString),
+          Full(e), net.liftweb.common.Empty)
     }
 
   /**
