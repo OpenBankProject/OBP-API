@@ -31,6 +31,7 @@ import com.openbankproject.commons.model.enums.DynamicEntityFieldType
 import org.json4s.JsonAST._
 
 import scala.util.Try
+import org.json4s.jvalue2monadic
 
 /**
  * Pure, side-effect-free evaluation of a [[QueryPlan]] over an in-memory list of records.

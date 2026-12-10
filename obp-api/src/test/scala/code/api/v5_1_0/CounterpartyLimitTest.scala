@@ -28,7 +28,9 @@ TESOBE (http://www.tesobe.com/)
 package code.api.v5_1_0
 import org.json4s._
 import java.util.UUID
-import code.api.Constant.{SYSTEM_OWNER_VIEW_ID}
+import code.api.Constant.{CAN_ADD_TRANSACTION_REQUEST_TO_BENEFICIARY, CAN_GET_COUNTERPARTY, CAN_SEE_TRANSACTION_REQUESTS, SYSTEM_OWNER_VIEW_ID, VRP_VIEW_ID_PREFIX}
+import code.views.Views
+import com.openbankproject.commons.model.{AccountId, BankId, BankIdAccountId, CreateViewJson}
 import code.api.util.ErrorMessages._
 import code.api.util.APIUtil.OAuth._
 import code.api.v2_1_0.{CounterpartyIdJson, TransactionRequestBodyCounterpartyJSON}
@@ -247,6 +249,41 @@ class CounterpartyLimitTest extends V510ServerSetup {
         Then("We should get a 404")
         response510.code should equal(404)
         response510.body.extract[ErrorMessage].message contains(BankNotFound) shouldBe (true)
+      }
+    }
+
+    // the holder of a VRP view must not raise, replace or remove its own limits
+    scenario("We will try to change the limits of a VRP view", ApiEndpoint1, ApiEndpoint3, ApiEndpoint4, VersionOfApi) {
+      Given("a VRP view granted to the user, like the one a VRP consent request makes")
+      val vrpViewName = s"${VRP_VIEW_ID_PREFIX}${UUID.randomUUID.toString}".dropRight(5)
+      val vrpView = Views.views.vend.createCustomView(
+        BankIdAccountId(BankId(bankId), AccountId(accountId)),
+        CreateViewJson(
+          name = vrpViewName,
+          description = vrpViewName,
+          metadata_view = vrpViewName,
+          is_public = false,
+          which_alias_to_use = vrpViewName,
+          hide_metadata_if_alias_used = true,
+          allowed_actions = List(CAN_ADD_TRANSACTION_REQUEST_TO_BENEFICIARY, CAN_GET_COUNTERPARTY, CAN_SEE_TRANSACTION_REQUESTS)
+        )
+      ).openOrThrowException(attemptedToOpenAnEmptyBox)
+      Views.views.vend.grantAccessToCustomView(vrpView.uid, resourceUser1)
+      val vrpViewId = vrpView.viewId.value
+      vrpViewId should startWith(VRP_VIEW_ID_PREFIX)
+      val counterparty = createCounterparty(bankId, accountId, accountId, true, UUID.randomUUID.toString)
+      val limitsRequest = v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "views" / vrpViewId / "counterparties" / counterparty.counterpartyId / "limits"
+
+      When("We create, update and delete its limit")
+      val responses = List(
+        makePostRequest(limitsRequest.POST <@ (user1), write(postCounterpartyLimitTestMonthly)),
+        makePutRequest(limitsRequest.PUT <@ (user1), write(putCounterpartyLimitV510)),
+        makeDeleteRequest(limitsRequest.DELETE <@ (user1))
+      )
+      Then("Each call is refused with 403")
+      responses.foreach { response =>
+        response.code should equal(403)
+        response.body.extract[ErrorMessage].message should startWith(NoViewPermission)
       }
     }
 

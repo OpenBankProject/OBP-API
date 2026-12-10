@@ -33,7 +33,7 @@ import com.openbankproject.commons.model.TransactionRequestReasonsTrait
 import net.liftweb.mapper._
 
 class TransactionRequestReasons extends TransactionRequestReasonsTrait with LongKeyedMapper[TransactionRequestReasons] with IdPK with CreatedUpdated{
-  def getSingleton = TransactionRequestReasons
+  def getSingleton: TransactionRequestReasons.type = TransactionRequestReasons
 
   object TransactionRequestReasonId extends UUIDString(this) {
     override def defaultValue = APIUtil.generateUUID()

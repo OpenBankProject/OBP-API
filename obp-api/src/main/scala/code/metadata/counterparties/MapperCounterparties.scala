@@ -109,7 +109,7 @@ object MapperCounterparties extends Counterparties with MdcLoggable {
                 .thisAccountId(accountId.value)
                 .counterpartyName(counterpartyName)
                 .publicAlias(newPublicAliasName())
-                .saveMe
+                .saveMe()
             } match {
               case Full(created) => Full(created)
               case Failure(_, _, _) =>
@@ -154,7 +154,7 @@ object MapperCounterparties extends Counterparties with MdcLoggable {
     MappedCounterpartyMetadata.create
       .thisBankId(bankId.value)
       .thisAccountId(accountId.value)
-      .saveMe
+      .saveMe()
     )
   }
 
@@ -168,14 +168,14 @@ object MapperCounterparties extends Counterparties with MdcLoggable {
   }
   
   //TODO, here has a problem, MappedCounterparty has no unique constrain on IBan. But we get Counterparty By Iban. For now, we do not support update Counterpary endpoint. Here we only return the latest record.
-  override def getCounterpartyByIban(iban : String)= {
+  override def getCounterpartyByIban(iban : String): net.liftweb.common.Box[code.metadata.counterparties.MappedCounterparty]= {
     MappedCounterparty.find(
       By(MappedCounterparty.mOtherAccountSecondaryRoutingAddress, iban),
       OrderBy(MappedCounterparty.id, Descending) //Always use the latest record. 
     )
   }
 
-  def getCounterpartyByIbanAndBankAccountId(iban : String, bankId: BankId, accountId: AccountId) = {
+  def getCounterpartyByIbanAndBankAccountId(iban : String, bankId: BankId, accountId: AccountId): net.liftweb.common.Box[code.metadata.counterparties.MappedCounterparty] = {
     MappedCounterparty.find(
       By(MappedCounterparty.mOtherAccountSecondaryRoutingAddress, iban),
       By(MappedCounterparty.mThisBankId, bankId.value),
@@ -213,6 +213,46 @@ object MapperCounterparties extends Counterparties with MdcLoggable {
   
   
   
+  override def getCounterpartyByRoutingsAtAccount(
+    thisBankId: String,
+    thisAccountId: String,
+    thisViewId: String,
+    otherBankRoutingScheme: String,
+    otherBankRoutingAddress: String,
+    otherBranchRoutingScheme: String,
+    otherBranchRoutingAddress: String,
+    otherAccountRoutingScheme: String,
+    otherAccountRoutingAddress: String
+  ): Box[CounterpartyTrait] = {
+    MappedCounterparty.find(
+      By(MappedCounterparty.mThisBankId, thisBankId),
+      By(MappedCounterparty.mThisAccountId, thisAccountId),
+      By(MappedCounterparty.mThisViewId, thisViewId),
+      By(MappedCounterparty.mOtherBankRoutingScheme, otherBankRoutingScheme),
+      By(MappedCounterparty.mOtherBankRoutingAddress, otherBankRoutingAddress),
+      By(MappedCounterparty.mOtherBranchRoutingScheme, otherBranchRoutingScheme),
+      By(MappedCounterparty.mOtherBranchRoutingAddress, otherBranchRoutingAddress),
+      By(MappedCounterparty.mOtherAccountRoutingScheme, otherAccountRoutingScheme),
+      By(MappedCounterparty.mOtherAccountRoutingAddress, otherAccountRoutingAddress)
+    )
+  }
+
+  override def getCounterpartyBySecondaryRoutingAtAccount(
+    thisBankId: String,
+    thisAccountId: String,
+    thisViewId: String,
+    otherAccountSecondaryRoutingScheme: String,
+    otherAccountSecondaryRoutingAddress: String
+  ): Box[CounterpartyTrait] = {
+    MappedCounterparty.find(
+      By(MappedCounterparty.mThisBankId, thisBankId),
+      By(MappedCounterparty.mThisAccountId, thisAccountId),
+      By(MappedCounterparty.mThisViewId, thisViewId),
+      By(MappedCounterparty.mOtherAccountSecondaryRoutingScheme, otherAccountSecondaryRoutingScheme),
+      By(MappedCounterparty.mOtherAccountSecondaryRoutingAddress, otherAccountSecondaryRoutingAddress)
+    )
+  }
+
   override def getCounterparties(thisBankId: BankId, thisAccountId: AccountId, viewId: ViewId): Box[List[CounterpartyTrait]] = {
     Full(MappedCounterparty.findAll(By(MappedCounterparty.mThisAccountId, thisAccountId.value),
       By(MappedCounterparty.mThisBankId, thisBankId.value),
@@ -265,7 +305,7 @@ object MapperCounterparties extends Counterparties with MdcLoggable {
     tryo{
       val (actorUserId, onBehalfOfUserId) = counterpartyCreators(createdByUserId)
       val mappedCounterparty = MappedCounterparty.create
-        .mCounterPartyId(APIUtil.createExplicitCounterpartyId) //We create the Counterparty_Id here, it means, it will be created in each connector.
+        .mCounterPartyId(APIUtil.createExplicitCounterpartyId()) //We create the Counterparty_Id here, it means, it will be created in each connector.
         .mName(name)
         .mCreatedByUserId(actorUserId)
         .mCreatedByOnBehalfOfUserId(onBehalfOfUserId)
@@ -397,7 +437,7 @@ object MapperCounterparties extends Counterparties with MdcLoggable {
 // They are relevant somehow, but they are different data for now.
 
 class MappedCounterpartyMetadata extends CounterpartyMetadata with LongKeyedMapper[MappedCounterpartyMetadata] with IdPK with CreatedUpdated {
-  override def getSingleton = MappedCounterpartyMetadata
+  override def getSingleton: MappedCounterpartyMetadata.type = MappedCounterpartyMetadata
 
   //these define the counterparty, not metadata
   object counterpartyId extends UUIDString(this)
@@ -444,7 +484,7 @@ class MappedCounterpartyMetadata extends CounterpartyMetadata with LongKeyedMapp
         .date(datePosted)
         .geoLongitude(longitude)
         .geoLatitude(latitude)
-        .saveMe
+        .saveMe()
     }
   }
 
@@ -504,7 +544,7 @@ object MappedCounterpartyMetadata extends MappedCounterpartyMetadata with LongKe
 
 class MappedCounterpartyWhereTag extends GeoTag with LongKeyedMapper[MappedCounterpartyWhereTag] with IdPK with CreatedUpdated {
 
-  def getSingleton = MappedCounterpartyWhereTag
+  def getSingleton: MappedCounterpartyWhereTag.type = MappedCounterpartyWhereTag
 
   object user extends MappedLongForeignKey(this, ResourceUser)
   object date extends MappedDateTime(this)
@@ -529,7 +569,7 @@ object MappedCounterpartyWhereTag extends MappedCounterpartyWhereTag with LongKe
 // 2nd is generated by obp implicitly, when use `getTransactions` endpoint. This will not be stored in database, but we create the CounterpartyMetadata for it. And the CounterpartyMetadata is in database. 
 // They are relevant somehow, but they are different data for now.
 class MappedCounterparty extends CounterpartyTrait with LongKeyedMapper[MappedCounterparty] with IdPK with CreatedUpdated with OneToMany[Long, MappedCounterparty] {
-  def getSingleton = MappedCounterparty
+  def getSingleton: MappedCounterparty.type = MappedCounterparty
 
   object mCreatedByUserId extends MappedString(this, 36)
   /**

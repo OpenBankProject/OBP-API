@@ -42,6 +42,7 @@ import org.scalatest.Tag
 import java.time.format.DateTimeFormatter
 import java.time.{ZoneId, ZonedDateTime}
 import java.util.Date
+import org.json4s.jvalue2extractable
 
 class RateLimitingTest extends V510ServerSetup with PropsReset {
 

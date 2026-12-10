@@ -91,7 +91,7 @@ object MappedTransactionTypeProvider extends TransactionTypeProvider {
 }
 class MappedTransactionType extends LongKeyedMapper[MappedTransactionType] with IdPK with CreatedUpdated with MdcLoggable {
 
-  override def getSingleton = MappedTransactionType
+  override def getSingleton: MappedTransactionType.type = MappedTransactionType
 
   object mTransactionTypeId extends UUIDString(this)
   object mBankId extends UUIDString(this)

@@ -95,7 +95,38 @@ case class OutBoundOpenCorridorCreditNotification(
   promise_blockchain: Option[String],
   promise_commitment: Option[String],
   promise_salt: Option[String],
-  promise_preimage: Option[String]
+  promise_preimage: Option[String],
+  /// The bank that wrote the promise: the sending bank of this leg.
+  promise_signer_bank_id: String,
+  /// That bank's published wallet address: the CARDANO routing on its incoming settlement account.
+  /// The receiving node checks that the promise on the chain was signed by this wallet before it credits anyone.
+  /// OBP-API refuses a promise report from a bank with no published wallet (OBP-40078), so this is never empty.
+  promise_signer_address: String,
+  /// Set when the receiving bank is a hub: the bank on another OBP instance
+  /// it is to carry the payment on to, and what the beneficiary receives.
+  /// Absent when the receiving bank is the beneficiary's own bank.
+  onward: Option[OpenCorridorOnward] = None
+)
+
+/** One routing of a bank, for example BIC DEMCZZ22. */
+case class OpenCorridorBankRouting(
+  scheme: String,
+  address: String
+)
+
+/**
+ * The onward leg a hub is asked to make: the beneficiary bank, which is a
+ * member of `obp_host` and not of the OBP instance that sent the
+ * notification, and the value the beneficiary receives. `rate` is the hub's
+ * own rate from its onward route when it converts, as a decimal string.
+ */
+case class OpenCorridorOnward(
+  beneficiary_bank_full_name: String,
+  beneficiary_bank_routings: List[OpenCorridorBankRouting],
+  obp_host: String,
+  country: String,
+  beneficiary_value: OpenCorridorMoneyValue,
+  rate: Option[String]
 )
 
 /**

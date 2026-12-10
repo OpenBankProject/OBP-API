@@ -32,6 +32,7 @@ import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole
 import code.api.util.ApiRole._
 import code.entitlement.Entitlement
+import code.scope.Scope
 import code.setup.ServerSetupWithTestData
 import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.util.ApiVersion
@@ -120,6 +121,61 @@ class DynamicEntityDeleteEntitlementsTest extends ServerSetupWithTestData {
       Then("its grant goes, and with no entity of that name left the Role is no longer registered")
       user2BanksFor(readRole) shouldBe empty
       ApiRole.availableRoles should not contain readRole
+    }
+
+    scenario("the Scopes granted to a Consumer go with the entity, in its own space only", ApiEndpoint1, VersionOfApi) {
+      val entityName = newEntityName()
+      val readRole = s"CanGetDynamicEntityRecord_$entityName"
+      val bank = testBankId1.value
+      val consumerId = "delete-scopes-" + UUID.randomUUID().toString.take(8)
+      def consumerBanksFor(roleName: String): Set[String] =
+        Scope.scope.vend.getScopesByConsumerId(consumerId).openOr(Nil)
+          .filter(_.roleName == roleName).map(_.bankId).toSet
+
+      Given(s"$entityName at ${bank} and at SYS, and a Consumer given its read Role as a Scope at both, and at the empty bank id")
+      val atBank = createdAt(bank, entityName)
+      val atSys = createdAt(SYS, entityName)
+      Scope.scope.vend.addScope(bank, consumerId, readRole)
+      Scope.scope.vend.addScope(SYS, consumerId, readRole)
+      Scope.scope.vend.addScope("", consumerId, readRole)
+      consumerBanksFor(readRole) should equal(Set(bank, SYS, ""))
+
+      When("the system level entity is deleted")
+      cascadeDelete(SYS, atSys)
+
+      Then("only the system space's Scopes are gone")
+      consumerBanksFor(readRole) should equal(Set(bank))
+
+      When("the bank's entity is deleted too")
+      cascadeDelete(bank, atBank)
+
+      Then("its Scope goes, so a new entity of that name starts with none")
+      consumerBanksFor(readRole) shouldBe empty
+    }
+
+    scenario("a cascade delete that replaces an earlier ZZ_BAK_ entity removes that entity's grants", ApiEndpoint1, VersionOfApi) {
+      val entityName = newEntityName()
+      val backupName = s"ZZ_BAK_$entityName"
+      val backupReadRole = s"CanGetDynamicEntityRecord_$backupName"
+      val bank = testBankId1.value
+
+      Given(s"$entityName at $bank, an earlier $backupName there, and user2 granted that entity's read Role")
+      val entityId = createdAt(bank, entityName)
+      val entity = code.dynamicEntity.DynamicEntityProvider.connectorMethodProvider.vend.getById(Some(bank), entityId)
+        .openOrThrowException("the entity should exist")
+      code.dynamicEntity.DynamicEntityProvider.connectorMethodProvider.vend.createOrUpdate(code.dynamicEntity.DynamicEntityCommons(
+        backupName, entity.metadataJson.replace(entityName, backupName), None, resourceUser2.userId, Some(bank),
+        hasPersonalEntity = false)).isDefined should equal(true)
+      grant(bank, resourceUser2.userId, backupReadRole)
+      user2BanksFor(backupReadRole) should equal(Set(bank))
+
+      When(s"$entityName is deleted with the cascade, which replaces $backupName with a copy of it")
+      cascadeDelete(bank, entityId)
+
+      Then("the copy exists, and user2 no longer holds a Role on it")
+      code.dynamicEntity.DynamicEntityProvider.connectorMethodProvider.vend.getByEntityName(Some(bank), backupName)
+        .isDefined should equal(true)
+      user2BanksFor(backupReadRole) shouldBe empty
     }
   }
 }

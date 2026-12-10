@@ -48,7 +48,6 @@ import code.consumer.Consumers
 import code.context.{ConsentAuthContextProvider, UserAuthContextProvider}
 import code.entitlement.Entitlement
 import code.model.Consumer
-import code.model.dataAccess.BankAccountRouting
 import code.scheduler.ConsentScheduler.currentDate
 import code.users.Users
 import code.util.Helper
@@ -98,7 +97,10 @@ case class ConsentJWT(createdByUserId: String,
                       entitlements: List[Role],
                       views: List[ConsentView],
                       access: Option[ConsentAccessJson],
-                      my_resources: Option[ConsentMyResources] = None) {
+                      my_resources: Option[ConsentMyResources] = None,
+                      // A bank-offered Berlin Group consent's access as the TPP created it, kept once the PSU
+                      // has chosen its accounts so that a later choice is measured against the offer.
+                      bank_offered_access: Option[ConsentAccessJson] = None) {
   def toConsent(): Consent = {
     Consent(
       createdByUserId=this.createdByUserId, 
@@ -280,7 +282,8 @@ object Consent extends MdcLoggable {
 
 
   private def verifyHmacSignedJwt(jwtToken: String, c: MappedConsent): Boolean = {
-    logger.debug(s"code.api.util.Consent.verifyHmacSignedJwt beginning:: jwtToken($jwtToken), MappedConsent($c)")
+    // only the consent reference id: the consent id, the JWT and the consent's secret are credentials
+    logger.debug(s"code.api.util.Consent.verifyHmacSignedJwt beginning:: consentReferenceId(${c.consentReferenceId})")
     val result = JwtUtil.verifyHmacSignedJwt(jwtToken, c.secret)
     logger.debug(s"code.api.util.Consent.verifyHmacSignedJwt result:: result($result)")
     result
@@ -293,6 +296,15 @@ object Consent extends MdcLoggable {
     val consumerBox = Consumers.consumers.vend.getConsumerByConsumerId(consent.aud)
     logger.debug(s"code.api.util.Consent.checkConsumerIsActiveAndMatched.getConsumerByConsumerId consumerBox:: consumerBox($consumerBox)")
     consumerBox match {
+      // The caller proved this Consumer with its own client-credentials token, and checkConsent has already
+      // found it to be the consent's. Where consumer_validation_method_for_consent compares the Consumer-Key
+      // header, the token is the stronger proof and the header is not asked for. A certificate method is
+      // still applied below: a token is no certificate.
+      case Full(consumerFromConsent) if consumerFromConsent.isActive.get == true && callContext.consumerAuthenticatedByToken &&
+        callContext.consumer.exists(_.consumerId.get == consumerFromConsent.consumerId.get) &&
+        Set("CONSUMER_KEY_VALUE", "NONE").contains(
+          APIUtil.getPropsValue(nameOfProperty = "consumer_validation_method_for_consent", defaultValue = "CONSUMER_CERTIFICATE")) =>
+        Full(true)
       case Full(consumerFromConsent) if consumerFromConsent.isActive.get == true => // Consumer is active
         val validationMethod = APIUtil.getPropsValue(nameOfProperty = "consumer_validation_method_for_consent", defaultValue = "CONSUMER_CERTIFICATE")
         if(validationMethod != "CONSUMER_CERTIFICATE" && Props.mode == Props.RunModes.Production) {
@@ -360,9 +372,10 @@ object Consent extends MdcLoggable {
   }
 
   private def checkConsent(consent: ConsentJWT, consentIdAsJwt: String, callContext: CallContext): Box[Boolean] = {
-    logger.debug(s"code.api.util.Consent.checkConsent beginning: consent($consent), consentIdAsJwt($consentIdAsJwt)")
+    // A consent is named in the log by its consent reference id only: its consent id (the JWT's jti), its JWT and its secret are credentials.
+    logger.debug("code.api.util.Consent.checkConsent beginning")
     val consentBox = Consents.consentProvider.vend.getConsentByConsentId(consent.jti)
-    logger.debug(s"code.api.util.Consent.checkConsent.getConsentByConsentId: consentBox($consentBox)")
+    logger.debug(s"code.api.util.Consent.checkConsent.getConsentByConsentId: consent reference id ${consentBox.map(_.consentReferenceId).openOr("none")}")
     val result = consentBox match {
       case Full(c) =>
         if (!tppIsConsentHolder(c.mConsumerId.get, callContext)) { // Always check TPP first
@@ -370,11 +383,11 @@ object Consent extends MdcLoggable {
           val requestConsumerId = callContext.consumer.map(_.consumerId.get).getOrElse("NONE")
           val consumerValidationMethodForConsent = APIUtil.getPropsValue("consumer_validation_method_for_consent").openOr("")
           if(requestConsumerId == "NONE" || consumerValidationMethodForConsent.isEmpty) {
-            logger.warn(s"consumer_validation_method_for_consent is empty while request consumer_id=NONE - consent_id=${consent.jti}, aud=${consent.aud}")
+            logger.warn(s"consumer_validation_method_for_consent is empty while request consumer_id=NONE - consent reference id ${c.consentReferenceId}, aud=${consent.aud}")
           }
           // Consumers are identified by consumer_id: the key is a credential and never goes into a log
           val detailedErrorMsg = s"${ErrorMessages.ConsentNotFound} Consumer mismatch: consent has consumer_id='$consentConsumerId', but current request has consumer_id='$requestConsumerId'"
-          logger.debug(s"ConsentNotFound: TPP/Consumer mismatch. Consent holder consumer_id=$consentConsumerId, Request consumer_id=$requestConsumerId, consent_id=${consent.jti}")
+          logger.debug(s"ConsentNotFound: TPP/Consumer mismatch. Consent holder consumer_id=$consentConsumerId, Request consumer_id=$requestConsumerId, consent reference id ${c.consentReferenceId}")
           logger.debug(s"ConsentNotFound: $detailedErrorMsg")
           ErrorUtil.apiFailureToBox(ErrorMessages.ConsentNotFound, 401)(Some(callContext))
         } else if (!verifyHmacSignedJwt(consentIdAsJwt, c)) { // verify signature
@@ -395,7 +408,7 @@ object Consent extends MdcLoggable {
               c.mStatus.toString.toUpperCase != ConsentStatus.ACCEPTED.toString) {
               Failure(s"${ErrorMessages.ConsentStatusIssue}${ConsentStatus.ACCEPTED.toString}.")
             } else {
-              logger.debug(s"start code.api.util.Consent.checkConsent.checkConsumerIsActiveAndMatched(consent($consent))")
+              logger.debug(s"start code.api.util.Consent.checkConsent.checkConsumerIsActiveAndMatched(consent reference id ${c.consentReferenceId})")
               val consumerResult = checkConsumerIsActiveAndMatched(consent, callContext)
               logger.debug(s"end code.api.util.Consent.checkConsent.checkConsumerIsActiveAndMatched: result($consumerResult)")
               consumerResult
@@ -403,13 +416,13 @@ object Consent extends MdcLoggable {
           }
         }
       case Empty =>
-        logger.info(s"ConsentNotFound: Consent does not exist in database. consent_id=${consent.jti}")
+        logger.info("ConsentNotFound: Consent does not exist in database.")
         Failure(ErrorMessages.ConsentNotFound)
       case Failure(msg, _, _) =>
-        logger.info(s"ConsentNotFound: Failed to retrieve consent from database. consent_id=${consent.jti}, error=$msg")
+        logger.info(s"ConsentNotFound: Failed to retrieve consent from database. error=$msg")
         Failure(ErrorMessages.ConsentNotFound)
       case _ =>
-        logger.info(s"ConsentNotFound: Unexpected error retrieving consent. consent_id=${consent.jti}")
+        logger.info("ConsentNotFound: Unexpected error retrieving consent.")
         Failure(ErrorMessages.ConsentNotFound)
     }
     logger.debug(s"code.api.util.Consent.checkConsent.result: result($result)")
@@ -417,7 +430,7 @@ object Consent extends MdcLoggable {
   }
 
   private def getOrCreateUser(subject: String, issuer: String, consentId: Option[String], name: Option[String], email: Option[String]): Future[(Box[User], Boolean)] = {
-    logger.debug(s"getOrCreateUser(subject($subject), issuer($issuer), consentId($consentId), name($name), email($email))")
+    logger.debug(s"getOrCreateUser(subject($subject), issuer($issuer), name($name), email($email))")
     Users.users.vend.getOrCreateUserByProviderIdFuture(
       provider = issuer,
       idGivenByProvider = subject,
@@ -448,11 +461,13 @@ object Consent extends MdcLoggable {
         case true =>
           val role = ApiRole.valueOf(entitlement.role_name)
           existingEntitlements.exists(_.roleName == entitlement.role_name) match { // Check is a role already added to a user
+            // a bank Role needs a bank id and a system Role must have none
+            case false if role.requiresBankId != entitlement.bank_id.nonEmpty =>
+              (entitlement, InvalidEntitlement + entitlement)
             case false =>
-              val bankId = if (role.requiresBankId) entitlement.bank_id else ""
               // Tagged consent_user: this is the ONE writer allowed to target a consent
               // user — addEntitlement redirects untagged grants to the granting human.
-              Entitlement.entitlement.vend.addEntitlement(bankId, user.userId, entitlement.role_name,
+              Entitlement.entitlement.vend.addEntitlement(entitlement.bank_id, user.userId, entitlement.role_name,
                 createdByProcess = Constant.consent_user) match {
                 case Full(_) => (entitlement, "AddedOrExisted")
                 case _ =>
@@ -598,9 +613,9 @@ object Consent extends MdcLoggable {
     JwtUtil.getSignedPayloadAsJson(consentIdAsJwt) match {
       case Full(jsonAsString) =>
         try {
-          logger.debug(s"applyConsentRulesCommonOldStyle.getSignedPayloadAsJson.Start of com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT]: $jsonAsString")
+          logger.debug("applyConsentRulesCommonOldStyle.getSignedPayloadAsJson.Start of com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT]")
           val consent = com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT]
-          logger.debug(s"applyConsentRulesCommonOldStyle.getSignedPayloadAsJson.End of com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT]: $consent")
+          logger.debug("applyConsentRulesCommonOldStyle.getSignedPayloadAsJson.End of com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT]")
           checkConsent(consent, consentIdAsJwt, calContext) match { // Check is it Consent-JWT expired
             case (Full(true)) => // OK
               // A Consent-JWT / Consent-Id is an OBP-native gate: reject a consent created by
@@ -688,9 +703,9 @@ object Consent extends MdcLoggable {
     JwtUtil.getSignedPayloadAsJson(consentAsJwt) match {
       case Full(jsonAsString) =>
         try {
-          logger.debug(s"applyConsentRulesCommon.Start of com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT]: $jsonAsString")
+          logger.debug("applyConsentRulesCommon.Start of com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT]")
           val consent = com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT]
-          logger.debug(s"applyConsentRulesCommon.End of com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT]: $consent")
+          logger.debug("applyConsentRulesCommon.End of com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT]")
           checkConsent(consent, consentAsJwt, callContext) match { // Check is it Consent-JWT expired
             case (Full(true)) => // OK
               // A Consent-JWT / Consent-Id is an OBP-native gate: reject a consent created by
@@ -718,6 +733,15 @@ object Consent extends MdcLoggable {
         Future(Failure("Cannot extract data from: " + consentAsJwt), Some(callContext))
     }
   }
+
+  /** Whether this instance uses consents at all (consents.allowed, default false): as a login and, so that no consent
+   * is made that could never be used, when one is created. */
+  def consentsAllowed: Boolean = APIUtil.getPropsAsBoolValue(nameOfProperty = "consents.allowed", defaultValue = false)
+
+  /** The first step of every endpoint that creates a consent or a consent request: refused with OBP-35007 while
+   * consents.allowed is off, before any challenge is sent or anything is stored. */
+  def checkConsentsAllowed(callContext: Option[CallContext]): Future[Box[Unit]] =
+    Helper.booleanToFuture(ErrorMessages.ConsentDisabled, 401, callContext)(consentsAllowed)
 
   def applyRules(consentJwt: Option[String], callContext: CallContext): Future[(Box[User], Option[CallContext])] = {
     val allowed = APIUtil.getPropsAsBoolValue(nameOfProperty="consents.allowed", defaultValue=false)
@@ -858,19 +882,36 @@ object Consent extends MdcLoggable {
           JwtUtil.getSignedPayloadAsJson(storedConsent.jsonWebToken) match {
             case Full(jsonAsString) =>
               try {
-                logger.debug(s"applyBerlinGroupConsentRulesCommon.Start of com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT]: $jsonAsString")
+                logger.debug(s"applyBerlinGroupConsentRulesCommon.Start of com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT]: consent reference id ${storedConsent.consentReferenceId}")
                 val consent = com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT]
-                logger.debug(s"applyBerlinGroupConsentRulesCommon.End of com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT]: $consent")
+                logger.debug("applyBerlinGroupConsentRulesCommon.End of com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT]")
                 val consentBox = checkConsent(consent, storedConsent.jsonWebToken, updatedCallContext)
-                logger.debug(s"End of com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT].checkConsent.consentBox: $consent")
+                logger.debug(s"End of com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT].checkConsent.consentBox: $consentBox")
                 consentBox match { // Check is it Consent-JWT expired
                   case (Full(true)) => // OK
-                    if(isTheServingPass && BerlinGroupCheck.isTppRequestsWithoutPsuInvolvement(callContext.requestHeaders)) {
-                      // Update MappedConsent.usesSoFarTodayCounter field
-                      val consentUpdatedBox = Consents.consentProvider.vend.updateBerlinGroupConsent(consentId, currentCounterState + 1)
-                      logger.debug(s"applyBerlinGroupConsentRulesCommon.consentUpdatedBox: $consentUpdatedBox")
+                    // Spend one access. The counter was read at the top of this call, so another request may
+                    // have spent in between: the write only succeeds if the counter is still what was read,
+                    // and otherwise the allowance is worked out again from the fresh value.
+                    val spendsAccess = isTheServingPass && BerlinGroupCheck.isTppRequestsWithoutPsuInvolvement(callContext.requestHeaders)
+                    val outcome =
+                      if (!spendsAccess) ConsentAccessCounter.Spent
+                      else ConsentAccessCounter.spend[code.consent.ConsentTrait](
+                        storedConsent,
+                        c => checkFrequencyPerDay(c),
+                        _.usesSoFarTodayCounter,
+                        (expected, newValue) => Consents.consentProvider.vend.compareAndSetBerlinGroupUsesSoFarToday(consentId, expected, newValue),
+                        () => Consents.consentProvider.vend.getConsentByConsentId(consentId))
+                    outcome match {
+                      case ConsentAccessCounter.Spent =>
+                        applyConsentRules(consent, updatedCallContext)
+                      case ConsentAccessCounter.AllowanceUsedUp =>
+                        val errorMessage = ErrorMessages.TooManyRequests + s" ${RequestHeader.`Consent-ID`}: $consentId"
+                        Future(fullBoxOrException(Empty ~> APIFailureNewStyle(errorMessage, 429, Some(callContext.toLight))), Some(callContext))
+                      case ConsentAccessCounter.NotRecorded =>
+                        // Not the TPP's doing: the allowance may well have room, the server just could not record the access.
+                        val errorMessage = ErrorMessages.ConsentAccessNotRecorded + s" ${RequestHeader.`Consent-ID`}: $consentId"
+                        Future(fullBoxOrException(Empty ~> APIFailureNewStyle(errorMessage, 503, Some(callContext.toLight))), Some(callContext))
                     }
-                    applyConsentRules(consent, updatedCallContext)
                   case failure@Failure(_, _, _) => // Handled errors
                     Future(failure, Some(updatedCallContext))
                   case _ => // Unexpected errors
@@ -1025,7 +1066,7 @@ object Consent extends MdcLoggable {
     revoked match {
       case Full((count, stuck)) =>
         if (count > 0) {
-          logger.info(s"revokeConsentAccountAccess: dropped $count account access rows for consent ${consent.consentId}")
+          logger.info(s"revokeConsentAccountAccess: dropped $count account access rows for consent with consent reference id ${consent.consentReferenceId}")
         }
         // revokeAccessToViewForUserAndConsumer can fail (for example when the row is not found), so
         // counting the attempts rather than the successes would report rows as gone while they were
@@ -1134,19 +1175,19 @@ object Consent extends MdcLoggable {
                 }
               case other =>
                 logger.warn(s"releaseVrpMandateArtefacts: could not list counterparties on " +
-                  s"${viewId.value} for consent ${consent.consentId}, limits left in place: $other")
+                  s"${viewId.value} for consent with consent reference id ${consent.consentReferenceId}, limits left in place: $other")
             }
 
             Views.views.vend.removeCustomView(viewId, BankIdAccountId(bankId, accountId)) match {
               case Full(_) =>
-                logger.info(s"releaseVrpMandateArtefacts: released ${viewId.value} for consent ${consent.consentId}")
+                logger.info(s"releaseVrpMandateArtefacts: released ${viewId.value} for consent with consent reference id ${consent.consentReferenceId}")
               case other =>
                 // Something still holds the view. Its authority is gone either way; say so and stop.
-                logger.info(s"releaseVrpMandateArtefacts: kept ${viewId.value} for consent ${consent.consentId}: $other")
+                logger.info(s"releaseVrpMandateArtefacts: kept ${viewId.value} for consent with consent reference id ${consent.consentReferenceId}: $other")
             }
           }
         case _ =>
-          logger.warn(s"releaseVrpMandateArtefacts: no PSU on consent ${consent.consentId}, mandate views left in place")
+          logger.warn(s"releaseVrpMandateArtefacts: no PSU on consent with consent reference id ${consent.consentReferenceId}, mandate views left in place")
       }
     }
   }
@@ -1267,7 +1308,7 @@ object Consent extends MdcLoggable {
             // the data-read endpoints call -- the consent-management endpoints stay reachable so the
             // TPP can still inspect and revoke the consent this is about. See CallContext.
             logger.warn(
-              s"applyUKConsentPrincipalFromToken: UK consent ${storedConsent.consentId} could not be " +
+              s"applyUKConsentPrincipalFromToken: UK consent with consent reference id ${storedConsent.consentReferenceId} could not be " +
               s"resolved to its shadow user, so this request is NOT scoped to it. Data access is " +
               s"refused by checkUKConsent. Reason: $reason" +
               outcome.failed.map(e => s" (threw ${e.getClass.getSimpleName}: ${e.getMessage})").getOrElse(""))
@@ -1327,14 +1368,14 @@ object Consent extends MdcLoggable {
     if (!namesRealAccounts) {
       if (APIUtil.getPropsAsBoolValue(nameOfProperty = "uk_consent_allow_unbound_legacy", defaultValue = false)) {
         logger.warn(
-          s"UK consent ${storedConsent.consentId} names no real account in its JWT views -- it predates " +
+          s"UK consent with consent reference id ${storedConsent.consentReferenceId} names no real account in its JWT views -- it predates " +
           s"account binding. uk_consent_allow_unbound_legacy is set, so it runs as the PSU: this consent's " +
           s"declared Permissions place no limit on what it can read. Re-authorise it to bind it to accounts, " +
           s"then unset the property.")
         Full(psu)
       } else {
         logger.warn(
-          s"UK consent ${storedConsent.consentId} names no real account in its JWT views -- it predates " +
+          s"UK consent with consent reference id ${storedConsent.consentReferenceId} names no real account in its JWT views -- it predates " +
           s"account binding, so there is nothing it can be scoped to and it is refused. Re-authorise it to " +
           s"bind it to accounts. Set uk_consent_allow_unbound_legacy=true to serve it as the PSU meanwhile, " +
           s"which places no limit on what it can read.")
@@ -1618,7 +1659,8 @@ object Consent extends MdcLoggable {
   }
   def updateAccountAccessOfBerlinGroupConsentJWT(access: ConsentAccessJson,
                                                  consent: MappedConsent,
-                                                 callContext: Option[CallContext]): Future[Box[String]] = {
+                                                 callContext: Option[CallContext],
+                                                 bankOfferedAccess: Option[ConsentAccessJson] = None): Future[Box[String]] = {
     implicit val dateFormats = CustomJsonFormats.formats
     val payloadToUpdate: Box[ConsentJWT] = JwtUtil.getSignedPayloadAsJson(consent.jsonWebToken) // Payload as JSON string
       .map(com.openbankproject.commons.util.JsonAliases.parse(_).extract[ConsentJWT]) // Extract case class
@@ -1669,6 +1711,7 @@ object Consent extends MdcLoggable {
         val updatedPayload = payloadToUpdate.map(i =>
           i.copy(views = views) // Update the field "views"
             .copy(access = Some(access)) // Update the field "access"
+            .copy(bank_offered_access = bankOfferedAccess) // What the TPP offered, if the PSU made this choice
         )
         val jwtPayloadAsJson = compactRender(Extraction.decompose(updatedPayload))
         val jwtClaims: JWTClaimsSet = JWTClaimsSet.parse(jwtPayloadAsJson)
@@ -1683,8 +1726,8 @@ object Consent extends MdcLoggable {
    * That shape names no IBAN — the standard requires accounts/balances/transactions to be absent or
    * empty when it is used — so createBerlinGroupConsentJWT, which builds views by resolving the
    * IBANs in the access object, has nothing to resolve and writes `views: []`. The consent means
-   * "every account this PSU holds", and which accounts those are cannot be known at lodging time:
-   * the TPP lodges the consent, and the PSU is only settled at SCA. So this is where the accounts
+   * "every account this PSU holds", and which accounts those are cannot be known when the consent is created:
+   * the TPP creates the consent, and the PSU is only settled at SCA. So this is where the accounts
    * become known, and it must run as the PSU — the holdings are the whole of the scope.
    *
    * Until this existed the shape was accepted, validated and authorised, and then served nothing:
@@ -1699,9 +1742,17 @@ object Consent extends MdcLoggable {
    * nothing else, so it must not hand out balances or transactions on accounts the consent never
    * asked about.
    *
+   * `"allPsd2": "allAccounts"` is bound the same way, with the balances and transactions views as
+   * well: IG 6.3.1.2 makes it a consent on all of the PSU's accounts for every PSD2 account
+   * information service.
+   *
    * Only accounts with an IBAN routing are included. Berlin Group addresses accounts by IBAN
    * throughout, so an account with no IBAN is not addressable through this API and granting a view
-   * on it would widen the consent without making anything reachable.
+   * on it would widen the consent without making anything reachable. The routings are read from the
+   * accounts the connector returns, the same call GET /accounts serves the list from: where the core
+   * banking system keeps the routings, the local routing table is empty. An account the connector
+   * does not return is left out, and a connector that cannot answer refuses the authorisation rather
+   * than letting the consent go valid with nothing bound to it.
    *
    * A JWT that cannot be read is refused rather than treated as "not this shape". This function's
    * whole job is to write the consent's next JWT, and it cannot do that from a payload it could not
@@ -1711,56 +1762,62 @@ object Consent extends MdcLoggable {
    * the caller happens to run its checks in.
    */
   def grantBerlinGroupAvailableAccountsAccess(psu: User,
-                                              storedConsent: consent.ConsentTrait): Future[Box[consent.ConsentTrait]] = Future {
+                                              storedConsent: consent.ConsentTrait,
+                                              callContext: Option[CallContext]): Future[Box[consent.ConsentTrait]] = {
     implicit val dateFormats: Formats = CustomJsonFormats.formats
     val payload: Box[ConsentJWT] = JwtUtil.getSignedPayloadAsJson(storedConsent.jsonWebToken)
       .map(com.openbankproject.commons.util.JsonAliases.parse(_).extract[ConsentJWT])
 
     payload match {
-      case Full(consentJwt) if !isAvailableAccountsConsent(consentJwt) =>
+      case Full(consentJwt) if allAccountsViewIds(consentJwt).isEmpty =>
         // Nothing to do: this consent named its accounts, and they were resolved at creation.
-        Full(storedConsent)
+        Future.successful(Full(storedConsent))
       case Full(consentJwt) =>
+        val viewIds = allAccountsViewIds(consentJwt)
         // .exists, not .isDefined: the predecessor of this function asked
         // `access.map(_.availableAccounts.contains("allAccounts")).isDefined`, which is true
         // whenever `access` is present at all -- and createBerlinGroupConsentJWT always writes
         // `access`. Every consent would have taken this branch, so a consent narrowed to one IBAN
         // would have been widened to the PSU's whole estate. See isAvailableAccountsConsent.
-        val heldWithIban: List[ConsentView] = AccountHolders.accountHolders.vend
-          .getAccountsHeldByUser(psu).toList
-          .filter { held =>
-            BankAccountRouting.find(
-              By(BankAccountRouting.BankId, held.bankId.value),
-              By(BankAccountRouting.AccountId, held.accountId.value),
-              By(BankAccountRouting.AccountRoutingScheme, AccountRoutingScheme.IBAN.toString)
-            ).isDefined
+        val held: List[BankIdAccountId] = AccountHolders.accountHolders.vend.getAccountsHeldByUser(psu).toList
+        val heldAccounts: Future[Box[List[BankAccount]]] =
+          if (held.isEmpty) Future.successful(Full(Nil))
+          else Connector.connector.vend.getBankAccounts(held, callContext).map(_._1)
+        heldAccounts.map(_.flatMap { accounts =>
+          val heldSet = held.toSet
+          val heldWithIban: List[ConsentView] = accounts
+            // Only what the PSU holds: the connector's answer is not allowed to widen the consent.
+            .filter(account => heldSet.contains(BankIdAccountId(account.bankId, account.accountId)))
+            // An IBAN routing with no address names no IBAN, so it does not make the account addressable.
+            .filter(_.accountRoutings.exists(routing =>
+              routing.scheme.equalsIgnoreCase(AccountRoutingScheme.IBAN.toString) && routing.address.trim.nonEmpty))
+            .flatMap { account =>
+              viewIds.map(viewId => ConsentView(
+                bank_id = account.bankId.value,
+                account_id = account.accountId.value,
+                view_id = viewId,
+                None
+              ))
+            }
+          val merged = (consentJwt.views ::: heldWithIban).distinct
+          if (merged == consentJwt.views) {
+            // The PSU holds no IBAN-addressable account, or every one of them is already named. Not
+            // an error -- an "allAccounts" consent over an empty estate is a consent over nothing --
+            // so leave the JWT alone rather than re-signing it to the same content.
+            logger.debug(s"grantBerlinGroupAvailableAccountsAccess: consent with consent reference id ${storedConsent.consentReferenceId} " +
+              s"gained no view; the PSU holds ${held.size} account(s), ${heldWithIban.size} of them IBAN-addressable.")
+            Full(storedConsent)
+          } else {
+            val jwtPayloadAsJson = compactRender(Extraction.decompose(consentJwt.copy(views = merged)))
+            val jwtClaims: JWTClaimsSet = JWTClaimsSet.parse(jwtPayloadAsJson)
+            val jwt = CertificateUtil.jwtWithHmacProtection(jwtClaims, storedConsent.secret)
+            Consents.consentProvider.vend.setJsonWebToken(storedConsent.consentId, jwt)
           }
-          .map { held =>
-            ConsentView(
-              bank_id = held.bankId.value,
-              account_id = held.accountId.value,
-              view_id = Constant.SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID,
-              None
-            )
-          }
-        val merged = (consentJwt.views ::: heldWithIban).distinct
-        if (merged == consentJwt.views) {
-          // The PSU holds no IBAN-addressable account, or every one of them is already named. Not
-          // an error -- an "allAccounts" consent over an empty estate is a consent over nothing --
-          // so leave the JWT alone rather than re-signing it to the same content.
-          logger.debug(s"grantBerlinGroupAvailableAccountsAccess: consent ${storedConsent.consentId} " +
-            s"gained no view; the PSU holds ${heldWithIban.size} IBAN-addressable account(s).")
-          Full(storedConsent)
-        } else {
-          val jwtPayloadAsJson = compactRender(Extraction.decompose(consentJwt.copy(views = merged)))
-          val jwtClaims: JWTClaimsSet = JWTClaimsSet.parse(jwtPayloadAsJson)
-          val jwt = CertificateUtil.jwtWithHmacProtection(jwtClaims, storedConsent.secret)
-          Consents.consentProvider.vend.setJsonWebToken(storedConsent.consentId, jwt)
-        }
+        })
       case failure @ Failure(_, _, _) =>
-        failure
+        Future.successful(failure)
       case _ =>
-        Failure(s"$InvalidConnectorResponse The consent's JWT could not be read.")
+        Future.successful(Failure(s"$InvalidConnectorResponse The consent's JWT could not be read."))
     }
   }
 
@@ -1774,6 +1831,22 @@ object Consent extends MdcLoggable {
    */
   private def isAvailableAccountsConsent(consentJwt: ConsentJWT): Boolean =
     consentJwt.access.exists(_.availableAccounts.contains("allAccounts"))
+
+  /** Whether a Berlin Group consent asks for every PSD2 account information service on all of the PSU's accounts. */
+  private def isAllPsd2Consent(consentJwt: ConsentJWT): Boolean =
+    consentJwt.access.exists(_.allPsd2.contains("allAccounts"))
+
+  /**
+   * The views a consent over all of the PSU's accounts grants on each of them: all three account
+   * information views for allPsd2, the account list alone for availableAccounts, none for a consent
+   * that names its accounts.
+   */
+  private def allAccountsViewIds(consentJwt: ConsentJWT): List[String] =
+    if (isAllPsd2Consent(consentJwt))
+      List(Constant.SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID, Constant.SYSTEM_READ_BALANCES_BERLIN_GROUP_VIEW_ID,
+        Constant.SYSTEM_READ_TRANSACTIONS_BERLIN_GROUP_VIEW_ID)
+    else if (isAvailableAccountsConsent(consentJwt)) List(Constant.SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID)
+    else Nil
 
   def updateUserIdOfBerlinGroupConsentJWT(createdByUserId: String,
                                           consent: MappedConsent,
@@ -1865,17 +1938,17 @@ object Consent extends MdcLoggable {
    * token issued by the ASPSP using a client credentials grant." GET retrieves a consent "that they
    * have created"; DELETE is what the AISP does after the PSU has revoked consent with the AISP.
    * So for a standard caller there is no PSU in the session at all, and the Consumer the consent was
-   * lodged under is the whole of the authorisation: that AISP may read and revoke it whatever its
+   * created under is the whole of the authorisation: that AISP may read and revoke it whatever its
    * status, and no other Consumer may.
    *
    * The user check is kept for a caller that does present a PSU. OBP allows credentials the standard
    * does not describe here, and for those the stricter rule applies: a session acting as one PSU
-   * cannot reach another PSU's consent, and the lodging TPP cannot use a PSU session to do it
+   * cannot reach another PSU's consent, and the creating TPP cannot use a PSU session to do it
    * either. That path is a superset of the standard, never a way around it -- the PSU comparison
    * only ever narrows, and a caller with no PSU never reaches it.
    *
    * Blank ids are treated as absent: a consent that was never authorised stores no user id, and one
-   * lodged before consumer binding existed stores no consumer id.
+   * created before consumer binding existed stores no consumer id.
    *
    * Kept here rather than inline so the four endpoints that need it (v3.1 and v4.0.1, GET and
    * DELETE) share one definition, and so the rule can be tested without standing up a request --
@@ -1890,7 +1963,7 @@ object Consent extends MdcLoggable {
   ): Option[String] = {
     val stillUnclaimed = Option(consentUserId).map(_.trim).forall(_.isEmpty)
     // The ASPSP's own approval screen has to read the consent to show the PSU what they are being
-    // asked to grant, and it arrives under its own Consumer rather than the TPP's -- so the lodging
+    // asked to grant, and it arrives under its own Consumer rather than the TPP's -- so the creating
     // Consumer comparison refuses precisely the caller whose whole job is to inform the PSU, and the
     // screen renders with no permissions, no status and no expiry.
     //
@@ -1899,7 +1972,7 @@ object Consent extends MdcLoggable {
     // declared front end gets no further than anyone else. And it is inert unless an ASPSP has
     // declared a front end at all.
     if (callerIsScaFrontEnd && stillUnclaimed) None
-    else psuOrLodgingTppRefusal(consentUserId, consentConsumerId, callerUserId, callerConsumerId)
+    else psuOrCreatingTppRefusal(consentUserId, consentConsumerId, callerUserId, callerConsumerId)
   }
 
   /**
@@ -1912,7 +1985,7 @@ object Consent extends MdcLoggable {
    * methods submitted by a TPP, which are addressing dynamically created resources in this API, may
    * only apply to resources which have been created by the same TPP before." A consent and its
    * authorisation sub-resources are exactly such dynamically created resources, so the Consumer the
-   * consent was lodged under is what identifies a legitimate caller. Two endpoints in this family
+   * consent was created under is what identifies a legitimate caller. Two endpoints in this family
    * already enforce that inline -- deleteConsent and getConsentInformation -- and only the
    * authorisation pair was left without it.
    *
@@ -1936,19 +2009,19 @@ object Consent extends MdcLoggable {
    *
    * With one exception, and it is in the wording of the rule itself: it binds "methods submitted by
    * a TPP". Under the Redirect approach the PSU authenticates at the ASPSP, so these calls arrive
-   * from the ASPSP's own front end -- not a TPP, and never the Consumer that lodged the consent.
+   * from the ASPSP's own front end -- not a TPP, and never the Consumer that created the consent.
    * Applying the rule there refuses the only caller Redirect has, and the scaRedirect ceremony
    * cannot complete at all.
    *
    * Nothing in the request tells that front end apart from a second TPP holding a PSU session --
-   * both are an authenticated person arriving under a Consumer that did not lodge the consent -- so
+   * both are an authenticated person arriving under a Consumer that did not create the consent -- so
    * the ASPSP declares its own, and callerIsScaFrontEnd is that declaration reaching this rule. See
    * APIUtil.scaFrontEndConsumerIds. It is not a way past the PSU half: a consent already
    * bound to someone still only re-binds to them.
    *
    * What it is emphatically not is a substitute for checking that the claiming PSU has anything to
    * do with the accounts the consent names. A Consumer comparison could never have provided that --
-   * the TPP that lodged the consent passes it by definition, and is the party the access accrues to
+   * the TPP that created the consent passes it by definition, and is the party the access accrues to
    * -- so that check lives on its own in assertBerlinGroupConsentAccountsHeld, which the
    * authorisation pair applies before anything is written.
    */
@@ -1963,15 +2036,15 @@ object Consent extends MdcLoggable {
       case (Some(psu), Some(caller)) if psu != caller => Some(ErrorMessages.ConsentDoesNotMatchUser)
       // The PSU matches, which is necessary but not sufficient: the Consumer still has to, and that
       // comparison is below. The exception is the ASPSP's own front end, which under Redirect is by
-      // definition not the Consumer that lodged the consent -- that is the whole reason it has to be
+      // definition not the Consumer that created the consent -- that is the whole reason it has to be
       // declared. Without this case a declared front end could not complete an SCA it is allowed to
-      // start, because psuOrLodgingTppRefusal would refuse it on the Consumer.
+      // start, because psuOrCreatingTppRefusal would refuse it on the Consumer.
       case (Some(_), Some(_)) if callerIsScaFrontEnd => None
       // Only while the consent is still unclaimed. A caller with no PSU used to reach this too, so a
       // declared front end presenting client credentials could drive the authorisation of a consent
       // already bound to somebody else -- the opposite of what the paragraph above promises.
       case (None, _) if callerIsScaFrontEnd => None
-      case _ => psuOrLodgingTppRefusal(consentUserId, consentConsumerId, callerUserId, callerConsumerId)
+      case _ => psuOrCreatingTppRefusal(consentUserId, consentConsumerId, callerUserId, callerConsumerId)
     }
   }
 
@@ -2019,23 +2092,23 @@ object Consent extends MdcLoggable {
 
   /**
    * The rule shared by checkUKConsentAccess and checkBerlinGroupConsentAccess: a consent bound to a
-   * PSU belongs to that PSU, and otherwise belongs to the Consumer that lodged it.
+   * PSU belongs to that PSU, and otherwise belongs to the Consumer that created it.
    *
    * Blank ids are treated as absent: a consent that was never authorised stores no user id, and one
-   * lodged before consumer binding existed stores no consumer id.
+   * created before consumer binding existed stores no consumer id.
    *
    * Private on purpose. Each standard states its own case in its own scaladoc above; this is only
    * the mechanism they turned out to share, and it carries no argument of its own.
    */
-  private def psuOrLodgingTppRefusal(
+  private def psuOrCreatingTppRefusal(
     consentUserId: String,
     consentConsumerId: String,
     callerUserId: Option[String],
     callerConsumerId: Option[String]
   ): Option[String] = {
-    // The Consumer that lodged the consent is what identifies a legitimate caller, and a consent
+    // The Consumer that created the consent is what identifies a legitimate caller, and a consent
     // recording none belongs to nobody. This used to read `owner.forall(...)`, which is vacuously
-    // true when there is no owner -- so a consent with no lodging TPP was addressable by every
+    // true when there is no owner -- so a consent with no creating TPP was addressable by every
     // authenticated caller. "Absent" was being read as "matches everything" where it means "there is
     // nobody this belongs to", and neither standard supports the first reading: Berlin Group scopes
     // a resource to "the same TPP" that created it (IG 4.11), and UK scopes GET and DELETE to "an
@@ -2045,14 +2118,14 @@ object Consent extends MdcLoggable {
     // consents record no consumer on a long-lived instance -- so the prop is there for an operator
     // who needs a migration window and accepts what it means. Default false, and it says so every
     // time it is used.
-    def lodgingTppRefusal: Option[String] = present(consentConsumerId) match {
+    def creatingTppRefusal: Option[String] = present(consentConsumerId) match {
       case Some(owner) if callerConsumerId.flatMap(present).contains(owner) => None
       case Some(_) => Some(ErrorMessages.ConsentDoesNotMatchConsumer)
       case None if APIUtil.getPropsAsBoolValue("consent_allow_legacy_unrecorded_tpp", defaultValue = false) =>
         logger.warn(
-          "A consent recording no lodging TPP was addressed and allowed through because " +
+          "A consent recording no creating TPP was addressed and allowed through because " +
           "consent_allow_legacy_unrecorded_tpp is set. Any authenticated caller can read and revoke " +
-          "such a consent while that stays on. Re-lodge the affected consents and turn it off.")
+          "such a consent while that stays on. Create again the affected consents and turn it off.")
         None
       case None => Some(ErrorMessages.ConsentDoesNotMatchConsumer)
     }
@@ -2062,10 +2135,10 @@ object Consent extends MdcLoggable {
       case (Some(psu), Some(caller)) if psu != caller => Some(ErrorMessages.ConsentDoesNotMatchUser)
       // Matching the PSU is necessary, not sufficient. This used to return None here, so agreeing on
       // the person ended the enquiry and the Consumer was never looked at -- a second TPP holding a
-      // session for the same PSU could read and revoke the consent a first TPP lodged. One TPP's
+      // session for the same PSU could read and revoke the consent a first TPP created. One TPP's
       // mandate over a consent is not another's, and IG 4.11's same-TPP rule admits no PSU
       // exception. So a PSU match falls through to the Consumer comparison rather than skipping it.
-      case _ => lodgingTppRefusal
+      case _ => creatingTppRefusal
     }
   }
 
@@ -2084,7 +2157,7 @@ object Consent extends MdcLoggable {
    * A consent with no PSU yet stays readable, and that is deliberate rather than an oversight
    * inherited from the previous guard. This endpoint is where the PSU inspects a consent before
    * deciding to authorise it, in both the Berlin Group and UK journeys, and the app doing the
-   * inspecting is the PSU's own -- a different Consumer from the TPP that lodged the consent. Adding
+   * inspecting is the PSU's own -- a different Consumer from the TPP that created the consent. Adding
    * the Consumer fallback checkUKConsentAccess uses would therefore break the journey, not tighten
    * it; that is where OBP-native's rule genuinely parts company with the standards', and why this is
    * its own function rather than a second caller of theirs.
@@ -2145,12 +2218,33 @@ object Consent extends MdcLoggable {
    * mistake it for a PSU -- doing so would refuse a legitimate TPP poll by comparing the TPP's own
    * pseudo-identity against the consent's real owner.
    *
-   * Berlin Group consent lodging filters the same way inline (see createConsent); that site was left
-   * duplicated deliberately while ConsentUtil was being edited on another branch. This is that
-   * extraction, used by the checks added here.
+   * The pseudo-user is recognised two ways. Its idGivenByProvider can be the Consumer's key, which is
+   * the client id whenever the Consumer was registered under it. A Consumer that OBP-API created on
+   * first sight of a token (a Keycloak client, or a client registered at OBP-OIDC by dynamic client
+   * registration) has a generated key and records the client id in azp instead, and its pseudo-user
+   * carries one of the client-credentials providers -- see APIUtil.isApplicationsOwnUser. Missing
+   * that second form let such a TPP's own identity become the owner of every consent it created, so
+   * the real PSU could neither read nor authorise it. No person signs up under those providers, so
+   * the second test cannot catch a real PSU.
+   *
+   * Creating a consent (Berlin Group, UK v3.1 and v4.0.1) uses this to decide who a new consent
+   * belongs to, and the access checks use it to decide whether the caller is acting as a person.
    */
   def genuinePsu(callContext: CallContext): Option[User] =
-    callContext.user.toOption.filterNot(u => callContext.consumer.map(_.key.get).contains(u.idGivenByProvider))
+    callContext.user.toOption.filterNot(u => isConsumersOwnUser(u, callContext.consumer.toOption))
+
+  /** True when `user` is the client-credentials identity of `consumer` rather than a person. See genuinePsu. */
+  def isConsumersOwnUser(user: User, consumer: Option[code.model.Consumer]): Boolean =
+    consumer.exists(c => APIUtil.isApplicationsOwnUser(user, c) ||
+      (c.key.get == user.idGivenByProvider && !isLocalSignUp(user)))
+
+  /** A person who signed up at this instance. Their username is their idGivenByProvider, and anyone may pick
+   *  a username equal to some client id, so a key match alone does not make them that client's own user. */
+  private def isLocalSignUp(user: User): Boolean =
+    user.provider == Constant.localIdentityProvider &&
+      code.model.dataAccess.AuthUser.find(
+        By(code.model.dataAccess.AuthUser.username, user.idGivenByProvider),
+        By(code.model.dataAccess.AuthUser.provider, Constant.localIdentityProvider)).isDefined
 
   /**
    * Refuse a Berlin Group consent authorisation unless the PSU claiming it holds every account the
@@ -2168,8 +2262,8 @@ object Consent extends MdcLoggable {
    * actually grant: applyConsentRules materialises exactly these views for the consent's shadow
    * user. Checking anything else would leave the two able to disagree.
    *
-   * A consent whose JWT names no account yet is not refused here. That is the availableAccounts
-   * ("allAccounts") shape, which names no IBAN by definition: its views are materialised a few
+   * A consent whose JWT names no account yet is not refused here. That is the availableAccounts or
+   * allPsd2 ("allAccounts") shape, which names no IBAN by definition: its views are materialised a few
    * steps further on, by grantBerlinGroupAvailableAccountsAccess, and against this same PSU's own
    * holdings. So there is nothing for this check to compare and nothing it could wrongly let
    * through.
@@ -2214,7 +2308,7 @@ object Consent extends MdcLoggable {
         403, callContext)(notHeld.isEmpty)
     case unreadable =>
       logger.warn(
-        s"assertBerlinGroupConsentAccountsHeld: consent ${storedConsent.consentId} has no readable " +
+        s"assertBerlinGroupConsentAccountsHeld: consent with consent reference id ${storedConsent.consentReferenceId} has no readable " +
         s"JWT, so which accounts it covers cannot be established and the authorisation is refused: " +
         s"$unreadable")
       Helper.booleanToFuture(ErrorMessages.ConsentNotFound, 403, callContext)(false)
@@ -2306,7 +2400,7 @@ object Consent extends MdcLoggable {
    * A header that disagrees with 1 or 2 is refused rather than resolved by precedence. The standard
    * sanctions the check where it defines the header -- "the ASPSP might check whether PSU-ID and
    * token match, according to ASPSP documentation" (section 6.3.1, p.134) -- and what it closes is
-   * specific: without it the lodging TPP could name a third party on a consent already bound to
+   * specific: without it the creating TPP could name a third party on a consent already bound to
    * someone else, and have that person's OTP mailed to them.
    *
    * What this deliberately does not do is verify a first factor. psuData.password is still not
@@ -2577,7 +2671,7 @@ object Consent extends MdcLoggable {
   def assertConsentStandard(storedConsent: MappedConsent, expectedStandard: String): Option[Failure] = {
     val actualStandard = Option(storedConsent.apiStandard).map(_.trim).getOrElse("")
     if (actualStandard.isEmpty) {
-      logger.warn(s"assertConsentStandard: consent ${storedConsent.consentId} has no apiStandard; " +
+      logger.warn(s"assertConsentStandard: consent with consent reference id ${storedConsent.consentReferenceId} has no apiStandard; " +
         s"grandfathering it for '$expectedStandard' access. Consider backfilling mApiStandard.")
       None
     } else if (actualStandard == expectedStandard) {

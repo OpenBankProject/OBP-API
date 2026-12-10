@@ -77,7 +77,7 @@ object MappedPayeeLookupProvider extends PayeeLookupProvider {
 }
 
 class PayeeLookup extends PayeeLookupTrait with LongKeyedMapper[PayeeLookup] with IdPK {
-  def getSingleton = PayeeLookup
+  def getSingleton: PayeeLookup.type = PayeeLookup
 
   object LookupId extends MappedString(this, 64)
   object IdentifierType extends MappedString(this, 64)

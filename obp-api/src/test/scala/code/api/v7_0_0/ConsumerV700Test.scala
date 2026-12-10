@@ -39,6 +39,7 @@ import com.openbankproject.commons.util.ApiVersion
 import org.json4s.JsonAST.JObject
 import org.json4s.native.Serialization.write
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 /** v7.0.0 Get Consumer and the four Consumer field updates answer without consumer_key; v6.0.0 Get Consumer redacts it. */
 class ConsumerV700Test extends V600ServerSetup {
@@ -114,6 +115,20 @@ class ConsumerV700Test extends V600ServerSetup {
         fieldNames(response.body) should not contain("consumer_key")
         response.body.toString should not include(consumerKey)
       }
+    }
+
+    scenario("A disabled Consumer stays disabled after its redirect URL changes", UpdateConsumerRedirectURL, VersionOfApi) {
+      val (consumerId, _) = createConsumerAsUser1()
+      val consumer = code.consumer.Consumers.consumers.vend.getConsumerByConsumerId(consumerId).openOrThrowException("the test consumer is gone")
+      code.consumer.Consumers.consumers.vend.updateConsumer(consumer.id.get, isActive = Some(false))
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canUpdateConsumerRedirectUrl.toString)
+      setPropsValues("consumers_enabled_by_default" -> "true")
+
+      val response = makePutRequest((v7_0_0_Request / "management" / "consumers" / consumerId / "consumer" / "redirect_url").PUT <@ (user1),
+        write(SwaggerDefinitionsJSON.consumerRedirectUrlJSON))
+      response.code should equal(200)
+      code.consumer.Consumers.consumers.vend.getConsumerByConsumerId(consumerId)
+        .openOrThrowException("the test consumer is gone").isActive.get should equal(false)
     }
 
     scenario("The v5.1.0 updates keep the field but redact the key", UpdateConsumerName, VersionOfApi) {

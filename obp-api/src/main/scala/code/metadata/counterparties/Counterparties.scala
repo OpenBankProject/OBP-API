@@ -78,6 +78,28 @@ trait Counterparties {
     otherAccountSecondaryRoutingAddress: String
   ): Box[CounterpartyTrait]
 
+  /** A Counterparty with these routings that this bank, account and view already saved. */
+  def getCounterpartyByRoutingsAtAccount(
+    thisBankId: String,
+    thisAccountId: String,
+    thisViewId: String,
+    otherBankRoutingScheme: String,
+    otherBankRoutingAddress: String,
+    otherBranchRoutingScheme: String,
+    otherBranchRoutingAddress: String,
+    otherAccountRoutingScheme: String,
+    otherAccountRoutingAddress: String
+  ): Box[CounterpartyTrait]
+
+  /** A Counterparty with this secondary account routing that this bank, account and view already saved. */
+  def getCounterpartyBySecondaryRoutingAtAccount(
+    thisBankId: String,
+    thisAccountId: String,
+    thisViewId: String,
+    otherAccountSecondaryRoutingScheme: String,
+    otherAccountSecondaryRoutingAddress: String
+  ): Box[CounterpartyTrait]
+
   def getCounterparties(thisBankId: BankId, thisAccountId: AccountId, viewId: ViewId): Box[List[CounterpartyTrait]]
 
   def createCounterparty(

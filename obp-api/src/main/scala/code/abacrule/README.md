@@ -4,6 +4,17 @@
 
 The ABAC (Attribute-Based Access Control) Rules Engine allows you to create, compile, and execute dynamic access control rules using Scala functions. This provides flexible, fine-grained access control based on attributes of users, banks, accounts, transactions, and customers.
 
+## Rule languages: Scala and CEL
+
+A rule is written in Scala or in CEL (Common Expression Language). The `rule_language` field of the create, update and validate requests chooses: `"scala"` or `"cel"`. A create or validate request without it is for a Scala rule. An update without it keeps the rule's current language.
+
+- **Scala rules** are compiled into the running server, so they are allowed only when `allow_user_generated_scala_code=true`.
+- **CEL rules** cannot run loops, call out or change anything, so they are allowed on every instance. They see a documented view of the data (`AbacCel.variables` and `AbacCel.objectTypes`), which is checked when a rule is saved. Errors while a rule runs deny access.
+
+Both languages compile to the same function type (`AbacRuleEngine.AbacRuleFunction`), so caching, execution, maker/checker approval and the permissiveness checks treat them alike. The Glossary item `ABAC_CEL_Rules` explains how to write CEL rules, and `GET /obp/v6.0.0/management/abac-rules-schema` lists the CEL variables and fields in its `cel` section.
+
+The maker/checker approval hash covers the language as well as the code (`AbacRuleLanguage.codeHash`). A Scala rule keeps the hash of its code alone, so approvals made before rule languages existed stay valid.
+
 ## Architecture
 
 ### Components

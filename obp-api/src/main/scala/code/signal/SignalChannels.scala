@@ -35,6 +35,8 @@ import org.json4s.Extraction
 
 import java.util.UUID.randomUUID
 import scala.util.Try
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 /**
  * The signal-channel behaviour shared by the REST endpoints (Http4s600) and
@@ -45,7 +47,7 @@ import scala.util.Try
  */
 object SignalChannels {
 
-  private implicit val formats = CustomJsonFormats.formats
+  private implicit val formats: org.json4s.Formats = CustomJsonFormats.formats
 
   private def utcTimestampNow(): String = {
     val sdf = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'")
@@ -65,7 +67,7 @@ object SignalChannels {
       payload = post.payload)
     // The sequence is stamped inside Redis (atomically with the push); strip the placeholder.
     val msgStr = JsonAliases.compactRender(Extraction.decompose(envelope).removeField(_._1 == "sequence"))
-    val (sequence, count) = RedisMessaging.publishMessage(channelName, msgStr)
+    val (sequence, count) = RedisMessaging.publishMessage(channelName, msgStr, isBroadcast = post.to_user_id.isEmpty)
     SignalMessagePublishedJsonV600(messageId, channelName, timestamp, count, sequence)
   }
 
@@ -113,12 +115,9 @@ object SignalChannels {
 
   /** Channels holding at least one broadcast message. Private-only channels are not listed. */
   def listBroadcastChannels(): List[SignalChannelInfoJsonV600] =
-    RedisMessaging.listChannels().flatMap { name =>
-      RedisMessaging.channelInfo(name).flatMap { case (count, ttl) =>
-        val (messages, _) = RedisMessaging.fetchMessages(name, 0, count.toInt)
-        val hasBroadcast = messages.exists(s => parseMessage(s).exists(_.to_user_id.isEmpty))
-        if (hasBroadcast) Some(SignalChannelInfoJsonV600(name, count, ttl)) else None
-      }
+    // the flag set at publish time stands in for reading every message
+    RedisMessaging.listChannels().filter(RedisMessaging.hasBroadcast).flatMap { name =>
+      RedisMessaging.channelInfo(name).map { case (count, ttl) => SignalChannelInfoJsonV600(name, count, ttl) }
     }
 
   /** Every channel, private-only ones included. */

@@ -70,7 +70,7 @@ object MapperWhereTags extends WhereTags {
       .geoLongitude(longitude)
 
 
-    tryo{toUpdate.saveMe}.isDefined
+    tryo{toUpdate.saveMe()}.isDefined
   }
 
   override def deleteWhereTag(bankId: BankId, accountId: AccountId, transactionId: TransactionId)(viewId: ViewId): Boolean = {
@@ -105,7 +105,7 @@ object MapperWhereTags extends WhereTags {
 
 class MappedWhereTag extends GeoTag with LongKeyedMapper[MappedWhereTag] with IdPK with CreatedUpdated {
 
-  def getSingleton = MappedWhereTag
+  def getSingleton: MappedWhereTag.type = MappedWhereTag
 
   object bank extends UUIDString(this)
   object account extends AccountIdString(this)

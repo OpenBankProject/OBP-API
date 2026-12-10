@@ -76,7 +76,7 @@ object JsonSerializers {
       JsonAbleSerializer :: ListResultSerializer.asInstanceOf[Serializer[_]] :: // here must do class cast, or it cause compile error, looks like a bug of scala.
       MapperSerializer :: JavaMathBigDecimalSerializer :: Nil
 
-  implicit val commonFormats =  CustomFormats ++ serializers
+  implicit val commonFormats: org.json4s.Formats =  CustomFormats ++ serializers
 
   val nullTolerateFormats = commonFormats + JNothingSerializer
 

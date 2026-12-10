@@ -81,7 +81,7 @@ trait EntitlementProvider {
       entityName: String,
       bankId: Option[String]
   ): Box[Boolean]
-  def deleteEntitlements(entityNames: List[String]): Box[Boolean]
+  def deleteEntitlements(entityNames: List[String], bankId: String): Box[Boolean]
 }
 
 trait Entitlement {

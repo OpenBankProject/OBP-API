@@ -103,6 +103,202 @@ object LocalMappedConnectorInternal extends MdcLoggable {
     }
   }
 
+  // the saved beneficiary this payment goes to, when the view may pay only those
+  def beneficiaryPaid(
+    onlyBeneficiaries: Boolean,
+    viewId: ViewId,
+    fromAccount: BankAccount,
+    value: AmountOfMoneyJsonV121,
+    callContext: Option[CallContext]
+  )(isPayee: CounterpartyTrait => Future[Boolean]): Future[Option[CounterpartyTrait]] =
+    if (!onlyBeneficiaries) Future.successful(None)
+    else for {
+      (counterparties, callContext) <- NewStyle.function.getCounterparties(fromAccount.bankId, fromAccount.accountId, viewId, callContext)
+      matched <- Future.sequence(counterparties.filter(_.isBeneficiary).map(counterparty =>
+        isPayee(counterparty).recover { case _ => false }.map(counterparty -> _)))
+      payee <- Future(unboxFullOrFail(Box(matched.collectFirst { case (counterparty, true) => counterparty }), callContext,
+        s"$InsufficientAuthorisationToCreateTransactionRequest The payee must be a beneficiary saved on view ${viewId.value}.", 403))
+      _ <- checkCounterpartyLimit(fromAccount, viewId, payee.counterpartyId, value, callContext)
+    } yield Some(payee)
+
+  // a beneficiary whose bank account is the one being paid
+  def paysTo(toAccount: BankAccount, callContext: Option[CallContext])(counterparty: CounterpartyTrait): Future[Boolean] =
+    NewStyle.function.getBankAccountFromCounterparty(counterparty, true, callContext).map { case (account, _) =>
+      account.bankId == toAccount.bankId && account.accountId == toAccount.accountId
+    }
+
+  // a beneficiary saved with the routing the payer wrote, compared as a payee is looked up
+  def hasRouting(to: PostSimpleCounterpartyJson400)(counterparty: CounterpartyTrait): Future[Boolean] = Future.successful {
+    def scheme(value: String) = StringHelpers.snakify(value).toUpperCase
+    to.other_account_routing_address.trim.nonEmpty &&
+      counterparty.otherBankRoutingScheme == scheme(to.other_bank_routing_scheme) &&
+      counterparty.otherBankRoutingAddress == to.other_bank_routing_address &&
+      counterparty.otherBranchRoutingScheme == scheme(to.other_branch_routing_scheme) &&
+      counterparty.otherBranchRoutingAddress == to.other_branch_routing_address &&
+      counterparty.otherAccountRoutingScheme == scheme(to.other_account_routing_scheme) &&
+      counterparty.otherAccountRoutingAddress == to.other_account_routing_address
+  }
+
+  // a payment stays within the limit the view sets for this counterparty, if any
+  def checkCounterpartyLimit(
+    fromAccount: BankAccount,
+    viewId: ViewId,
+    toCounterpartyId: String,
+    value: AmountOfMoneyJsonV121,
+    callContext: Option[CallContext]
+  ): Future[Boolean] =
+    for {
+      (counterpartyLimitBox, callContext) <- Connector.connector.vend.getCounterpartyLimit(
+        fromAccount.bankId.value,
+        fromAccount.accountId.value,
+        viewId.value,
+        toCounterpartyId,
+        callContext
+      )
+      result <- if(counterpartyLimitBox.isDefined){
+              for{
+                counterpartyLimit <- Future.successful(counterpartyLimitBox.head)
+                maxSingleAmount = counterpartyLimit.maxSingleAmount
+                maxMonthlyAmount = counterpartyLimit.maxMonthlyAmount
+                maxNumberOfMonthlyTransactions = counterpartyLimit.maxNumberOfMonthlyTransactions
+                maxYearlyAmount = counterpartyLimit.maxYearlyAmount
+                maxNumberOfYearlyTransactions = counterpartyLimit.maxNumberOfYearlyTransactions
+                maxTotalAmount = counterpartyLimit.maxTotalAmount
+                maxNumberOfTransactions = counterpartyLimit.maxNumberOfTransactions
+
+                // Get the first day of the current month
+                firstDayOfMonth: LocalDate = LocalDate.now().withDayOfMonth(1)
+
+                // Get the last day of the current month
+                lastDayOfMonth: LocalDate = LocalDate.now().withDayOfMonth(
+                  LocalDate.now().lengthOfMonth()
+                )
+                // Get the first day of the current year
+                firstDayOfYear: LocalDate = LocalDate.now().withDayOfYear(1)
+
+                // Get the last day of the current year
+                lastDayOfYear: LocalDate = LocalDate.now().withDayOfYear(
+                  LocalDate.now().lengthOfYear()
+                )
+
+                // Convert LocalDate to Date
+                zoneId: ZoneId = ZoneId.systemDefault()
+                firstCurrentMonthDate: Date = Date.from(firstDayOfMonth.atStartOfDay(zoneId).toInstant)
+                // Adjust to include 23:59:59.999
+                lastCurrentMonthDate: Date = Date.from(
+                  lastDayOfMonth
+                    .atTime(23, 59, 59, 999000000)
+                    .atZone(zoneId)
+                    .toInstant
+                )
+
+                firstCurrentYearDate: Date = Date.from(firstDayOfYear.atStartOfDay(zoneId).toInstant)
+                // Adjust to include 23:59:59.999
+                lastCurrentYearDate: Date = Date.from(
+                  lastDayOfYear
+                    .atTime(23, 59, 59, 999000000)
+                    .atZone(zoneId)
+                    .toInstant
+                )
+
+                defaultFromDate: Date = theEpochTime
+                defaultToDate: Date = APIUtil.ToDateInFuture
+
+                (sumOfTransactionsFromAccountToCounterpartyMonthly, callContext) <- NewStyle.function.getSumOfTransactionsFromAccountToCounterparty(
+                  fromAccount.bankId: BankId,
+                  fromAccount.accountId: AccountId,
+                  CounterpartyId(toCounterpartyId): CounterpartyId,
+                  firstCurrentMonthDate: Date,
+                  lastCurrentMonthDate: Date,
+                  callContext: Option[CallContext]
+                )
+
+                (countOfTransactionsFromAccountToCounterpartyMonthly, callContext) <- NewStyle.function.getCountOfTransactionsFromAccountToCounterparty(
+                  fromAccount.bankId: BankId,
+                  fromAccount.accountId: AccountId,
+                  CounterpartyId(toCounterpartyId): CounterpartyId,
+                  firstCurrentMonthDate: Date,
+                  lastCurrentMonthDate: Date,
+                  callContext: Option[CallContext]
+                )
+
+                (sumOfTransactionsFromAccountToCounterpartyYearly, callContext) <- NewStyle.function.getSumOfTransactionsFromAccountToCounterparty(
+                  fromAccount.bankId: BankId,
+                  fromAccount.accountId: AccountId,
+                  CounterpartyId(toCounterpartyId): CounterpartyId,
+                  firstCurrentYearDate: Date,
+                  lastCurrentYearDate: Date,
+                  callContext: Option[CallContext]
+                )
+
+                (countOfTransactionsFromAccountToCounterpartyYearly, callContext) <- NewStyle.function.getCountOfTransactionsFromAccountToCounterparty(
+                  fromAccount.bankId: BankId,
+                  fromAccount.accountId: AccountId,
+                  CounterpartyId(toCounterpartyId): CounterpartyId,
+                  firstCurrentYearDate: Date,
+                  lastCurrentYearDate: Date,
+                  callContext: Option[CallContext]
+                )
+
+                (sumOfAllTransactionsFromAccountToCounterparty, callContext) <- NewStyle.function.getSumOfTransactionsFromAccountToCounterparty(
+                  fromAccount.bankId: BankId,
+                  fromAccount.accountId: AccountId,
+                  CounterpartyId(toCounterpartyId): CounterpartyId,
+                  defaultFromDate: Date,
+                  defaultToDate: Date,
+                  callContext: Option[CallContext]
+                )
+
+                (countOfAllTransactionsFromAccountToCounterparty, callContext) <- NewStyle.function.getCountOfTransactionsFromAccountToCounterparty(
+                  fromAccount.bankId: BankId,
+                  fromAccount.accountId: AccountId,
+                  CounterpartyId(toCounterpartyId): CounterpartyId,
+                  defaultFromDate: Date,
+                  defaultToDate: Date,
+                  callContext: Option[CallContext]
+                )
+
+
+                currentTransactionAmountWithFxApplied <- NewStyle.function.tryons(s"${InvalidJsonFormat}, it should be $COUNTERPARTY json format", 400, callContext) {
+                  val fromAccountCurrency = fromAccount.currency //eg: if from account currency is EUR
+                  val transferCurrency = value.currency //eg: if the payment json body currency is GBP.
+                  val transferAmount = BigDecimal(value.amount) //eg: if the payment json body amount is 1.
+                  val debitRate = fx.exchangeRate(transferCurrency, fromAccountCurrency, Some(fromAccount.bankId.value), callContext) //eg: the rate here is 1.16278.
+                  fx.convert(transferAmount, debitRate, fromAccountCurrency) // 1.16278 Euro
+                }
+
+                _ <- Helper.booleanToFuture(s"$CounterpartyLimitValidationError max_single_amount is $maxSingleAmount ${fromAccount.currency}, " +
+                  s"but current transaction body amount is ${value.amount} ${value.currency}, " +
+                  s"which is $currentTransactionAmountWithFxApplied ${fromAccount.currency}. ", cc = callContext) {
+                  maxSingleAmount >= currentTransactionAmountWithFxApplied
+                }
+                _ <- Helper.booleanToFuture(s"$CounterpartyLimitValidationError max_monthly_amount is $maxMonthlyAmount, but current monthly amount is ${BigDecimal(sumOfTransactionsFromAccountToCounterpartyMonthly.amount)+currentTransactionAmountWithFxApplied}", cc = callContext) {
+                  maxMonthlyAmount >= BigDecimal(sumOfTransactionsFromAccountToCounterpartyMonthly.amount)+currentTransactionAmountWithFxApplied
+                }
+                _ <- Helper.booleanToFuture(s"$CounterpartyLimitValidationError max_number_of_monthly_transactions is $maxNumberOfMonthlyTransactions, but current count of monthly transactions is  ${countOfTransactionsFromAccountToCounterpartyMonthly+1}", cc = callContext) {
+                  maxNumberOfMonthlyTransactions >= countOfTransactionsFromAccountToCounterpartyMonthly+1
+                }
+                _ <- Helper.booleanToFuture(s"$CounterpartyLimitValidationError max_yearly_amount is $maxYearlyAmount, but current yearly amount is ${BigDecimal(sumOfTransactionsFromAccountToCounterpartyYearly.amount)+currentTransactionAmountWithFxApplied}", cc = callContext) {
+                  maxYearlyAmount >= BigDecimal(sumOfTransactionsFromAccountToCounterpartyYearly.amount)+currentTransactionAmountWithFxApplied
+                }
+                result <- Helper.booleanToFuture(s"$CounterpartyLimitValidationError max_number_of_yearly_transactions is $maxNumberOfYearlyTransactions, but current count of yearly transaction is  ${countOfTransactionsFromAccountToCounterpartyYearly+1}", cc = callContext) {
+                  maxNumberOfYearlyTransactions >= countOfTransactionsFromAccountToCounterpartyYearly+1
+                }
+                _ <- Helper.booleanToFuture(s"$CounterpartyLimitValidationError max_total_amount is $maxTotalAmount, but current amount is ${BigDecimal(sumOfAllTransactionsFromAccountToCounterparty.amount)+currentTransactionAmountWithFxApplied}", cc = callContext) {
+                  maxTotalAmount >= BigDecimal(sumOfAllTransactionsFromAccountToCounterparty.amount)+currentTransactionAmountWithFxApplied
+                }
+                result <- Helper.booleanToFuture(s"$CounterpartyLimitValidationError max_number_of_transactions is $maxNumberOfTransactions, but current count of all transactions is  ${countOfAllTransactionsFromAccountToCounterparty+1}", cc = callContext) {
+                  maxNumberOfTransactions >= countOfAllTransactionsFromAccountToCounterparty+1
+                }
+              }yield{
+                result
+              }
+            }
+            else {
+              Future.successful(true)
+            }
+    } yield true
+
   def createTransactionRequestBGInternal(
     initiator: Option[User],
     paymentServiceType: PaymentServiceTypes,
@@ -130,6 +326,153 @@ object LocalMappedConnectorInternal extends MdcLoggable {
       }
       (toAccount, callContext) <- NewStyle.function.getToBankAccountByIban(toAccountIban, callContext)
 
+      // A TPP acting as itself (a client-credentials token, no PSU in the session) initiates the payment
+      // for a PSU who is not known yet: under Berlin Group's Redirect approach the PSU signs in at
+      // the ASPSP and authorises it there. Nothing in this call can stand in for that PSU, so the
+      // checks that depend on who pays (the payment initiation view, the payment limit, the charge)
+      // are made when the PSU authorises it, and the payment is only recorded as received. It is
+      // never executed here, and always needs the PSU's strong customer authentication.
+      waitingForPsu = Consent.isConsumersOwnUser(user, callContext.flatMap(_.consumer.toOption))
+      // Only a single payment is authorised this way: a standing order or a bulk payment needs the PSU at initiation.
+      _ <- Helper.booleanToFuture(PaymentServiceNeedsPsu, 400, callContext) {
+        !waitingForPsu || paymentServiceType == PaymentServiceTypes.payments
+      }
+      (transactionRequest, callContext) <-
+        if (waitingForPsu)
+          initiateBerlinGroupPaymentWaitingForPsu(fromAccount, toAccount, paymentServiceType, transactionRequestType,
+            transactionRequestBody, transDetailsSerialized, callContext)
+        else
+          createBerlinGroupPaymentForInitiator(user, fromAccount, toAccount, paymentServiceType, transactionRequestType,
+            transactionRequestBody, transDetailsSerialized, callContext)
+    } yield {
+      logger.debug(transactionRequest)
+      (Full(TransactionRequestBGV1(transactionRequest.id, transactionRequest.status)), callContext)
+    }
+  }
+
+  /**
+   * Records a Berlin Group payment initiated by a TPP acting as itself, for the PSU who will authorise
+   * it at the ASPSP. Its status is received (RCVD), and it carries no charge yet: who pays it, and so
+   * what is charged, is only known once a PSU authorises it.
+   */
+  private def initiateBerlinGroupPaymentWaitingForPsu(
+    fromAccount: BankAccount,
+    toAccount: BankAccount,
+    paymentServiceType: PaymentServiceTypes,
+    transactionRequestType: TransactionRequestTypes,
+    transactionRequestBody: BerlinGroupTransactionRequestCommonBodyJson,
+    transDetailsSerialized: String,
+    callContext: Option[CallContext]
+  ): OBPReturnType[TransactionRequest] = {
+    val currency = transactionRequestBody.instructedAmount.currency
+    for {
+      // No PSU has consented to anything yet, so the account's currency is not named to the TPP.
+      _ <- Helper.booleanToFuture(s"$InvalidTransactionRequestCurrency Requested instructedAmount.currency is: $currency", cc = callContext) {
+        code.asset.CurrencyCodes.same(currency, fromAccount.currency)
+      }
+      transactionRequest <- Future {
+        TransactionRequests.transactionRequestProvider.vend.createTransactionRequestImpl210(
+          TransactionRequestId(generateUUID()),
+          TransactionRequestType(transactionRequestType.toString),
+          fromAccount,
+          toAccount,
+          TransactionRequestCommonBodyJSONCommons(transactionRequestBody.instructedAmount, ""),
+          transDetailsSerialized,
+          mapTransactionStatus(TransactionRequestStatus.INITIATED.toString),
+          TransactionRequestCharge("Total charges for completed transaction", AmountOfMoney(currency, "0")),
+          "", // chargePolicy is not used in BG so far.
+          Some(paymentServiceType.toString),
+          Some(transactionRequestBody),
+          Some(ConstantsBG.berlinGroupVersion1.apiStandard),
+          Some(ConstantsBG.berlinGroupVersion1.apiShortVersion),
+          callContext
+        )
+      } map {
+        unboxFullOrFail(_, callContext, s"$InvalidConnectorResponseForCreateTransactionRequestImpl210")
+      }
+    } yield (transactionRequest, callContext)
+  }
+
+  /**
+   * Refuses a Berlin Group payment of `instructedAmount` from `fromAccount` that is over the payment
+   * limit `payer` has there through the payment initiation view. Checked when the PSU initiates a
+   * payment, and for a payment a TPP initiated without a PSU, when the PSU authorises it.
+   */
+  def checkBerlinGroupPaymentLimit(
+    payer: User,
+    fromAccount: BankAccount,
+    transactionRequestType: String,
+    instructedAmount: AmountOfMoneyJsonV121,
+    callContext: Option[CallContext]
+  ): Future[Unit] =
+    for {
+      (paymentLimit, callContext) <- Connector.connector.vend.getPaymentLimit(
+        fromAccount.bankId.value,
+        fromAccount.accountId.value,
+        SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_VIEW_ID,
+        transactionRequestType,
+        instructedAmount.currency,
+        payer.userId,
+        payer.name,
+        callContext
+      ) map { i =>
+        (unboxFullOrFail(i._1, callContext, s"$InvalidConnectorResponseForGetPaymentLimit ", 400), i._2)
+      }
+      paymentLimitAmount <- NewStyle.function.tryons(s"$InvalidConnectorResponseForGetPaymentLimit. payment limit amount ${paymentLimit.amount} not convertible to number", 400, callContext) {
+        BigDecimal(paymentLimit.amount)
+      }
+      _ <- Helper.booleanToFuture(s"$InvalidJsonValue the payment amount is over the payment limit($paymentLimit)", 400, callContext) {
+        BigDecimal(instructedAmount.amount) <= paymentLimitAmount
+      }
+    } yield ()
+
+  /** The charge `payer` pays for a Berlin Group payment of `instructedAmount` from `fromAccount` to `toAccount`. */
+  def berlinGroupPaymentCharge(
+    payer: User,
+    fromAccount: BankAccount,
+    toAccount: BankAccount,
+    transactionRequestType: String,
+    instructedAmount: AmountOfMoneyJsonV121,
+    callContext: Option[CallContext]
+  ): Future[TransactionRequestCharge] =
+    for {
+      (chargeLevel, callContext) <- Connector.connector.vend.getChargeLevelC2(
+        BankId(fromAccount.bankId.value),
+        AccountId(fromAccount.accountId.value),
+        ViewId(SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_VIEW_ID),
+        payer.userId,
+        payer.name,
+        transactionRequestType,
+        instructedAmount.currency,
+        instructedAmount.amount,
+        toAccount.accountRoutings,
+        Nil,
+        callContext
+      ) map { i =>
+        (unboxFullOrFail(i._1, callContext, s"$InvalidConnectorResponseForGetChargeLevel ", 400), i._2)
+      }
+      chargeLevelAmount <- NewStyle.function.tryons(s"$InvalidNumber chargeLevel.amount: ${chargeLevel.amount} can not be transferred to decimal !", 400, callContext) {
+        BigDecimal(chargeLevel.amount)
+      }
+      (chargeValue, _) <- NewStyle.function.getChargeValue(chargeLevelAmount, BigDecimal(instructedAmount.amount), callContext)
+    } yield TransactionRequestCharge("Total charges for completed transaction", AmountOfMoney(instructedAmount.currency, chargeValue))
+
+  /**
+   * Creates a Berlin Group payment initiated by the PSU who pays it, and executes it at once when it
+   * is under the challenge threshold.
+   */
+  private def createBerlinGroupPaymentForInitiator(
+    user: User,
+    fromAccount: BankAccount,
+    toAccount: BankAccount,
+    paymentServiceType: PaymentServiceTypes,
+    transactionRequestType: TransactionRequestTypes,
+    transactionRequestBody: BerlinGroupTransactionRequestCommonBodyJson,
+    transDetailsSerialized: String,
+    callContext: Option[CallContext]
+  ): OBPReturnType[TransactionRequest] = {
+    for {
+      _ <- Future.successful(())
       // Removed view SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_VIEW_ID
       viewId = ViewId(SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_VIEW_ID)
       fromBankIdAccountId = BankIdAccountId(fromAccount.bankId, fromAccount.accountId)
@@ -139,29 +482,11 @@ object LocalMappedConnectorInternal extends MdcLoggable {
         allowed_actions.exists(_ ==CAN_ADD_TRANSACTION_REQUEST_TO_ANY_ACCOUNT)
       }
 
-      (paymentLimit, callContext) <- Connector.connector.vend.getPaymentLimit(
-        fromAccount.bankId.value,
-        fromAccount.accountId.value,
-        viewId.value,
-        transactionRequestType.toString,
-        transactionRequestBody.instructedAmount.currency,
-        user.userId,
-        user.name,
-        callContext
-      ) map { i =>
-        (unboxFullOrFail(i._1, callContext, s"$InvalidConnectorResponseForGetPaymentLimit ", 400), i._2)
-      }
-
-      paymentLimitAmount <- NewStyle.function.tryons(s"$InvalidConnectorResponseForGetPaymentLimit. payment limit amount ${paymentLimit.amount} not convertible to number", 400, callContext) {
-        BigDecimal(paymentLimit.amount)
-      }
+      _ <- checkBerlinGroupPaymentLimit(user, fromAccount, transactionRequestType.toString,
+        transactionRequestBody.instructedAmount, callContext)
 
       //We already checked the value in API level.
       transactionAmount = BigDecimal(transactionRequestBody.instructedAmount.amount)
-
-      _ <- Helper.booleanToFuture(s"$InvalidJsonValue the payment amount is over the payment limit($paymentLimit)", 400, callContext) {
-        transactionAmount <= paymentLimitAmount
-      }
 
       // Prevent default value for transaction request type (at least).
       _ <- Helper.booleanToFuture(s"$InvalidTransactionRequestCurrency From Account Currency is ${fromAccount.currency}, but Requested instructedAmount.currency is: ${transactionRequestBody.instructedAmount.currency}", cc = callContext) {
@@ -190,29 +515,8 @@ object LocalMappedConnectorInternal extends MdcLoggable {
         TransactionRequestType(transactionRequestType.toString),
         callContext
       )
-      (chargeLevel, callContext) <- Connector.connector.vend.getChargeLevelC2(
-        BankId(fromAccount.bankId.value),
-        AccountId(fromAccount.accountId.value),
-        viewId,
-        user.userId,
-        user.name,
-        transactionRequestType.toString,
-        transactionRequestBody.instructedAmount.currency,
-        transactionRequestBody.instructedAmount.amount,
-        toAccount.accountRoutings,
-        Nil,
-        callContext
-      ) map { i =>
-        (unboxFullOrFail(i._1, callContext, s"$InvalidConnectorResponseForGetChargeLevel ", 400), i._2)
-      }
-
-      chargeLevelAmount <- NewStyle.function.tryons(s"$InvalidNumber chargeLevel.amount: ${chargeLevel.amount} can not be transferred to decimal !", 400, callContext) {
-        BigDecimal(chargeLevel.amount)
-      }
-
-      (chargeValue, callContext) <- NewStyle.function.getChargeValue(chargeLevelAmount, transactionAmount, callContext)
-      
-      charge = TransactionRequestCharge("Total charges for completed transaction", AmountOfMoney(transactionRequestBody.instructedAmount.currency, chargeValue))
+      charge <- berlinGroupPaymentCharge(user, fromAccount, toAccount, transactionRequestType.toString,
+        transactionRequestBody.instructedAmount, callContext)
 
       // Always create a new Transaction Request
       transactionRequest <- Future {
@@ -272,10 +576,7 @@ object LocalMappedConnectorInternal extends MdcLoggable {
           }
         case _ => Future(transactionRequest, callContext)
       }
-    } yield {
-      logger.debug(transactionRequest)
-      (Full(TransactionRequestBGV1(transactionRequest.id, transactionRequest.status)), callContext)
-    }
+    } yield (transactionRequest, callContext)
   }
 
 
@@ -406,47 +707,32 @@ object LocalMappedConnectorInternal extends MdcLoggable {
 
   }
 
-  //generates an unused account number and then creates the sandbox account using that number
-  @deprecated("This return Box, not a future, try to use @createBankAccount instead. ", "10-05-2019")
-  def createBankAccountLegacy(
-    bankId: BankId,
-    accountId: AccountId,
-    accountType: String,
-    accountLabel: String,
-    currency: String,
-    initialBalance: BigDecimal,
-    accountHolderName: String,
-    branchId: String,
-    accountRoutings: List[AccountRouting]
-  ): Box[BankAccount] = {
-    val uniqueAccountNumber = {
-      def exists(number: String) = LocalMappedConnectorInternal.accountExists(bankId, number).openOrThrowException(attemptedToOpenAnEmptyBox)
-
-      def appendUntilOkay(number: String): String = {
-        val newNumber = number + Random.nextInt(10)
-        if (!exists(newNumber)) newNumber
-        else appendUntilOkay(newNumber)
-      }
-
-      //generates a random 8 digit account number
-      val firstTry = (Random.nextDouble() * 10E8).toInt.toString
-      appendUntilOkay(firstTry)
-    }
-
-    LocalMappedConnectorInternal.createSandboxBankAccount(
-      bankId,
-      accountId,
-      uniqueAccountNumber,
-      accountType,
-      accountLabel,
-      currency,
-      initialBalance,
-      accountHolderName,
-      branchId: String, //added field in V220
-      accountRoutings
-    )
-
+  /**
+   * A new account number for an account at this bank, for the ACCOUNT_NUMBER scheme: ten random
+   * digits that no account at the bank has yet, either in an account number routing or in the
+   * deprecated account number field.
+   */
+  def newAccountNumber(bankId: BankId): String = {
+    def tenRandomDigits: String = (1 to 10).map(_ => Random.nextInt(10)).mkString
+    Iterator.continually(tenRandomDigits).find(number => !accountNumberIsTaken(bankId, number)).get
   }
+
+  /**
+   * A NUBAN that no account at the bank has yet, worked out from the bank's CBN bank code (3, 5 or 6
+   * digits) and a random nine digit serial number. See code.api.util.Nuban.
+   */
+  def newNuban(bankId: BankId, bankCode: String): String = {
+    val institutionCode = code.api.util.Nuban.institutionCodeOf(bankCode)
+      .getOrElse(throw new IllegalArgumentException(s"A CBN bank code has 3, 5 or 6 digits, not '$bankCode'."))
+    Iterator.continually(code.api.util.Nuban.randomNuban(institutionCode)).find(number => !accountNumberIsTaken(bankId, number)).get
+  }
+
+  // True when an account at the bank has this number, in the account number field, in an account
+  // number routing, or in an NG.NUBAN routing.
+  private def accountNumberIsTaken(bankId: BankId, number: String): Boolean =
+    accountExists(bankId, number).openOr(true) ||
+      BankAccountRouting.findAll(By(BankAccountRouting.BankId, bankId.value), By(BankAccountRouting.AccountRoutingAddress, number))
+        .exists(routing => code.api.util.RoutingRules.isAccountNumberScheme(routing.accountRouting.scheme) || code.api.util.Nuban.isNubanScheme(routing.accountRouting.scheme))
 
   //for sandbox use -> allows us to check if we can generate a new test account with the given number
   def accountExists(bankId : BankId, accountNumber : String) : Box[Boolean] = {
@@ -596,7 +882,7 @@ object LocalMappedConnectorInternal extends MdcLoggable {
         .CPOtherBankRoutingAddress(toAccount.bankRoutingAddress)
         .chargePolicy(chargePolicy)
         .status(com.openbankproject.commons.model.enums.TransactionRequestStatus.COMPLETED.toString)
-        .saveMe) ?~! s"$CreateTransactionsException, exception happened when create new mappedTransaction"
+        .saveMe()) ?~! s"$CreateTransactionsException, exception happened when create new mappedTransaction"
     } yield {
       mappedTransaction.theTransactionId
     }
@@ -669,6 +955,10 @@ object LocalMappedConnectorInternal extends MdcLoggable {
             }
             // the card was found just above
             cardFromCbs = cardBox.openOrThrowException(InvalidCardNumber)
+            // only a card that is enabled, not cancelled and not on the hot list can pay
+            _ <- Helper.booleanToFuture(CardNotUsable, 400, callContext) {
+              cardFromCbs.enabled && !cardFromCbs.cancelled && !cardFromCbs.onHotList
+            }
 
             // 1.2 check card name/expire month. year.
             calendar = Calendar.getInstance
@@ -720,6 +1010,12 @@ object LocalMappedConnectorInternal extends MdcLoggable {
       }
 
       _ <- NewStyle.function.checkAuthorisationToCreateTransactionRequest(viewId, BankIdAccountId(fromAccount.bankId, fromAccount.accountId), u, callContext)
+
+      onlyBeneficiaries = APIUtil.canOnlyPayBeneficiaries(viewId, BankIdAccountId(fromAccount.bankId, fromAccount.accountId), u, callContext)
+      // only types whose payee can be matched to a saved beneficiary
+      _ <- Helper.booleanToFuture(s"$InsufficientAuthorisationToCreateTransactionRequest View ${viewId.value} may pay only its beneficiaries, and a ${transactionRequestType.value} payment does not name one.", 403, callContext) {
+        !onlyBeneficiaries || List(ACCOUNT, SANDBOX_TAN, ACCOUNT_OTP, COUNTERPARTY, SIMPLE, SEPA, CARD).contains(transactionRequestTypeValue)
+      }
 
       _ <- Helper.booleanToFuture(s"${InvalidTransactionRequestType}: '${transactionRequestType.value}'. Current Sandbox does not support it. ", cc=callContext) {
         APIUtil.getPropsValue("transactionRequests_supported_types", "").split(",").contains(transactionRequestType.value)
@@ -959,6 +1255,7 @@ object LocalMappedConnectorInternal extends MdcLoggable {
             toBankId = BankId(transactionRequestBodySandboxTan.to.bank_id)
             toAccountId = AccountId(transactionRequestBodySandboxTan.to.account_id)
             (toAccount, callContext) <- NewStyle.function.checkBankAccountExists(toBankId, toAccountId, callContext)
+            payee <- beneficiaryPaid(onlyBeneficiaries, viewId, fromAccount, transactionRequestBodySandboxTan.value, callContext)(paysTo(toAccount, callContext))
 
             transDetailsSerialized <- NewStyle.function.tryons(UnknownError, 400, callContext) {
               write(transactionRequestBodySandboxTan)(Serialization.formats(NoTypeHints))
@@ -976,6 +1273,8 @@ object LocalMappedConnectorInternal extends MdcLoggable {
               getScaMethodAtInstance(transactionRequestType.value).toOption,
               None,
               callContext) //in ACCOUNT, ChargePolicy set default "SHARED"
+            // counted against the beneficiary's limit
+            _ <- payee.map(recordTransactionRequestCounterparty(createdTransactionRequest.id, _)).getOrElse(Future.unit)
           } yield (createdTransactionRequest, callContext)
         }
         case ACCOUNT_OTP => {
@@ -987,6 +1286,7 @@ object LocalMappedConnectorInternal extends MdcLoggable {
             toBankId = BankId(transactionRequestBodySandboxTan.to.bank_id)
             toAccountId = AccountId(transactionRequestBodySandboxTan.to.account_id)
             (toAccount, callContext) <- NewStyle.function.checkBankAccountExists(toBankId, toAccountId, callContext)
+            payee <- beneficiaryPaid(onlyBeneficiaries, viewId, fromAccount, transactionRequestBodySandboxTan.value, callContext)(paysTo(toAccount, callContext))
 
             transDetailsSerialized <- NewStyle.function.tryons(UnknownError, 400, callContext) {
               write(transactionRequestBodySandboxTan)(Serialization.formats(NoTypeHints))
@@ -1004,6 +1304,7 @@ object LocalMappedConnectorInternal extends MdcLoggable {
               getScaMethodAtInstance(transactionRequestType.value).toOption,
               None,
               callContext) //in ACCOUNT, ChargePolicy set default "SHARED"
+            _ <- payee.map(recordTransactionRequestCounterparty(createdTransactionRequest.id, _)).getOrElse(Future.unit)
           } yield (createdTransactionRequest, callContext)
         }
         case COUNTERPARTY => {
@@ -1036,155 +1337,11 @@ object LocalMappedConnectorInternal extends MdcLoggable {
               Future.successful(List.empty[TransactionRequestAttributeJsonV400])
             }
 
-            (counterpartyLimitBox, callContext) <- Connector.connector.vend.getCounterpartyLimit(
-              bankId.value,
-              accountId.value,
-              viewId.value,
-              toCounterpartyId,
-              callContext
-            )
-            _<- if(counterpartyLimitBox.isDefined){
-              for{
-                counterpartyLimit <- Future.successful(counterpartyLimitBox.head)
-                maxSingleAmount = counterpartyLimit.maxSingleAmount
-                maxMonthlyAmount = counterpartyLimit.maxMonthlyAmount
-                maxNumberOfMonthlyTransactions = counterpartyLimit.maxNumberOfMonthlyTransactions
-                maxYearlyAmount = counterpartyLimit.maxYearlyAmount
-                maxNumberOfYearlyTransactions = counterpartyLimit.maxNumberOfYearlyTransactions
-                maxTotalAmount = counterpartyLimit.maxTotalAmount
-                maxNumberOfTransactions = counterpartyLimit.maxNumberOfTransactions
-
-                // Get the first day of the current month
-                firstDayOfMonth: LocalDate = LocalDate.now().withDayOfMonth(1)
-
-                // Get the last day of the current month
-                lastDayOfMonth: LocalDate = LocalDate.now().withDayOfMonth(
-                  LocalDate.now().lengthOfMonth()
-                )
-                // Get the first day of the current year
-                firstDayOfYear: LocalDate = LocalDate.now().withDayOfYear(1)
-
-                // Get the last day of the current year
-                lastDayOfYear: LocalDate = LocalDate.now().withDayOfYear(
-                  LocalDate.now().lengthOfYear()
-                )
-
-                // Convert LocalDate to Date
-                zoneId: ZoneId = ZoneId.systemDefault()
-                firstCurrentMonthDate: Date = Date.from(firstDayOfMonth.atStartOfDay(zoneId).toInstant)
-                // Adjust to include 23:59:59.999
-                lastCurrentMonthDate: Date = Date.from(
-                  lastDayOfMonth
-                    .atTime(23, 59, 59, 999000000)
-                    .atZone(zoneId)
-                    .toInstant
-                )
-
-                firstCurrentYearDate: Date = Date.from(firstDayOfYear.atStartOfDay(zoneId).toInstant)
-                // Adjust to include 23:59:59.999
-                lastCurrentYearDate: Date = Date.from(
-                  lastDayOfYear
-                    .atTime(23, 59, 59, 999000000)
-                    .atZone(zoneId)
-                    .toInstant
-                )
-
-                defaultFromDate: Date = theEpochTime
-                defaultToDate: Date = APIUtil.ToDateInFuture
-
-                (sumOfTransactionsFromAccountToCounterpartyMonthly, callContext) <- NewStyle.function.getSumOfTransactionsFromAccountToCounterparty(
-                  fromAccount.bankId: BankId,
-                  fromAccount.accountId: AccountId,
-                  CounterpartyId(toCounterpartyId): CounterpartyId,
-                  firstCurrentMonthDate: Date,
-                  lastCurrentMonthDate: Date,
-                  callContext: Option[CallContext]
-                )
-
-                (countOfTransactionsFromAccountToCounterpartyMonthly, callContext) <- NewStyle.function.getCountOfTransactionsFromAccountToCounterparty(
-                  fromAccount.bankId: BankId,
-                  fromAccount.accountId: AccountId,
-                  CounterpartyId(toCounterpartyId): CounterpartyId,
-                  firstCurrentMonthDate: Date,
-                  lastCurrentMonthDate: Date,
-                  callContext: Option[CallContext]
-                )
-
-                (sumOfTransactionsFromAccountToCounterpartyYearly, callContext) <- NewStyle.function.getSumOfTransactionsFromAccountToCounterparty(
-                  fromAccount.bankId: BankId,
-                  fromAccount.accountId: AccountId,
-                  CounterpartyId(toCounterpartyId): CounterpartyId,
-                  firstCurrentYearDate: Date,
-                  lastCurrentYearDate: Date,
-                  callContext: Option[CallContext]
-                )
-
-                (countOfTransactionsFromAccountToCounterpartyYearly, callContext) <- NewStyle.function.getCountOfTransactionsFromAccountToCounterparty(
-                  fromAccount.bankId: BankId,
-                  fromAccount.accountId: AccountId,
-                  CounterpartyId(toCounterpartyId): CounterpartyId,
-                  firstCurrentYearDate: Date,
-                  lastCurrentYearDate: Date,
-                  callContext: Option[CallContext]
-                )
-
-                (sumOfAllTransactionsFromAccountToCounterparty, callContext) <- NewStyle.function.getSumOfTransactionsFromAccountToCounterparty(
-                  fromAccount.bankId: BankId,
-                  fromAccount.accountId: AccountId,
-                  CounterpartyId(toCounterpartyId): CounterpartyId,
-                  defaultFromDate: Date,
-                  defaultToDate: Date,
-                  callContext: Option[CallContext]
-                )
-
-                (countOfAllTransactionsFromAccountToCounterparty, callContext) <- NewStyle.function.getCountOfTransactionsFromAccountToCounterparty(
-                  fromAccount.bankId: BankId,
-                  fromAccount.accountId: AccountId,
-                  CounterpartyId(toCounterpartyId): CounterpartyId,
-                  defaultFromDate: Date,
-                  defaultToDate: Date,
-                  callContext: Option[CallContext]
-                )
-
-
-                currentTransactionAmountWithFxApplied <- NewStyle.function.tryons(s"${InvalidJsonFormat}, it should be $COUNTERPARTY json format", 400, callContext) {
-                  val fromAccountCurrency = fromAccount.currency //eg: if from account currency is EUR
-                  val transferCurrency = transactionRequestBodyCounterparty.value.currency //eg: if the payment json body currency is GBP.
-                  val transferAmount = BigDecimal(transactionRequestBodyCounterparty.value.amount) //eg: if the payment json body amount is 1.
-                  val debitRate = fx.exchangeRate(transferCurrency, fromAccountCurrency, Some(fromAccount.bankId.value), callContext) //eg: the rate here is 1.16278.
-                  fx.convert(transferAmount, debitRate) // 1.16278 Euro
-                }
-
-                _ <- Helper.booleanToFuture(s"$CounterpartyLimitValidationError max_single_amount is $maxSingleAmount ${fromAccount.currency}, " +
-                  s"but current transaction body amount is ${transactionRequestBodyCounterparty.value.amount} ${transactionRequestBodyCounterparty.value.currency}, " +
-                  s"which is $currentTransactionAmountWithFxApplied ${fromAccount.currency}. ", cc = callContext) {
-                  maxSingleAmount >= currentTransactionAmountWithFxApplied
-                }
-                _ <- Helper.booleanToFuture(s"$CounterpartyLimitValidationError max_monthly_amount is $maxMonthlyAmount, but current monthly amount is ${BigDecimal(sumOfTransactionsFromAccountToCounterpartyMonthly.amount)+currentTransactionAmountWithFxApplied}", cc = callContext) {
-                  maxMonthlyAmount >= BigDecimal(sumOfTransactionsFromAccountToCounterpartyMonthly.amount)+currentTransactionAmountWithFxApplied
-                }
-                _ <- Helper.booleanToFuture(s"$CounterpartyLimitValidationError max_number_of_monthly_transactions is $maxNumberOfMonthlyTransactions, but current count of monthly transactions is  ${countOfTransactionsFromAccountToCounterpartyMonthly+1}", cc = callContext) {
-                  maxNumberOfMonthlyTransactions >= countOfTransactionsFromAccountToCounterpartyMonthly+1
-                }
-                _ <- Helper.booleanToFuture(s"$CounterpartyLimitValidationError max_yearly_amount is $maxYearlyAmount, but current yearly amount is ${BigDecimal(sumOfTransactionsFromAccountToCounterpartyYearly.amount)+currentTransactionAmountWithFxApplied}", cc = callContext) {
-                  maxYearlyAmount >= BigDecimal(sumOfTransactionsFromAccountToCounterpartyYearly.amount)+currentTransactionAmountWithFxApplied
-                }
-                result <- Helper.booleanToFuture(s"$CounterpartyLimitValidationError max_number_of_yearly_transactions is $maxNumberOfYearlyTransactions, but current count of yearly transaction is  ${countOfTransactionsFromAccountToCounterpartyYearly+1}", cc = callContext) {
-                  maxNumberOfYearlyTransactions >= countOfTransactionsFromAccountToCounterpartyYearly+1
-                }
-                _ <- Helper.booleanToFuture(s"$CounterpartyLimitValidationError max_total_amount is $maxTotalAmount, but current amount is ${BigDecimal(sumOfAllTransactionsFromAccountToCounterparty.amount)+currentTransactionAmountWithFxApplied}", cc = callContext) {
-                  maxTotalAmount >= BigDecimal(sumOfAllTransactionsFromAccountToCounterparty.amount)+currentTransactionAmountWithFxApplied
-                }
-                result <- Helper.booleanToFuture(s"$CounterpartyLimitValidationError max_number_of_transactions is $maxNumberOfTransactions, but current count of all transactions is  ${countOfAllTransactionsFromAccountToCounterparty+1}", cc = callContext) {
-                  maxNumberOfTransactions >= countOfAllTransactionsFromAccountToCounterparty+1
-                }
-              }yield{
-                result
-              }
+            // a view that may pay only its beneficiaries pays only those saved on it
+            _ <- Helper.booleanToFuture(s"$InsufficientAuthorisationToCreateTransactionRequest The payee must be a beneficiary saved on view ${viewId.value}.", 403, callContext) {
+              !onlyBeneficiaries || toCounterparty.thisViewId == viewId.value
             }
-            else {
-              Future.successful(true)
-            }
+            _ <- checkCounterpartyLimit(fromAccount, viewId, toCounterpartyId, transactionRequestBodyCounterparty.value, callContext)
 
             (toAccount, callContext) <- NewStyle.function.getBankAccountFromCounterparty(toCounterparty, true, callContext)
             // Check we can send money to it.
@@ -1272,6 +1429,8 @@ object LocalMappedConnectorInternal extends MdcLoggable {
             _ <- Helper.booleanToFuture(s"$CounterpartyBeneficiaryPermit", cc=callContext) {
               toCounterparty.isBeneficiary
             }
+            payee <- beneficiaryPaid(onlyBeneficiaries, viewId, fromAccount, transactionRequestBodyCard.value, callContext)(
+              counterparty => Future.successful(counterparty.counterpartyId == toCounterparty.counterpartyId))
             chargePolicy = ChargePolicy.RECEIVER.toString
             transDetailsSerialized <- NewStyle.function.tryons(UnknownError, 400, callContext) {
               write(transactionRequestBodyCard)(Serialization.formats(NoTypeHints))
@@ -1288,6 +1447,7 @@ object LocalMappedConnectorInternal extends MdcLoggable {
               getScaMethodAtInstance(transactionRequestType.value).toOption,
               None,
               callContext)
+            _ <- payee.map(recordTransactionRequestCounterparty(createdTransactionRequest.id, _)).getOrElse(Future.unit)
           } yield (createdTransactionRequest, callContext)
 
         }
@@ -1297,7 +1457,9 @@ object LocalMappedConnectorInternal extends MdcLoggable {
             transactionRequestBodySimple <- NewStyle.function.tryons(s"${InvalidJsonFormat}, it should be $SIMPLE json format", 400, callContext) {
               json.extract[TransactionRequestBodySimpleJsonV400]
             }
-            (toCounterparty, callContext) <- NewStyle.function.getOrCreateCounterparty(
+            payee <- beneficiaryPaid(onlyBeneficiaries, viewId, fromAccount, transactionRequestBodySimple.value, callContext)(hasRouting(transactionRequestBodySimple.to))
+            // a view that may pay only its beneficiaries never saves a new payee
+            (toCounterparty, callContext) <- if (payee.isDefined) Future.successful((payee.get, callContext)) else NewStyle.function.getOrCreateCounterparty(
               name = transactionRequestBodySimple.to.name,
               description = transactionRequestBodySimple.to.description,
               currency = transactionRequestBodySimple.value.currency,
@@ -1355,6 +1517,8 @@ object LocalMappedConnectorInternal extends MdcLoggable {
             _ <- Helper.booleanToFuture(s"$CounterpartyBeneficiaryPermit", cc=callContext) {
               toCounterparty.isBeneficiary
             }
+            payee <- beneficiaryPaid(onlyBeneficiaries, viewId, fromAccount, transDetailsSEPAJson.value, callContext)(
+              counterparty => Future.successful(counterparty.counterpartyId == toCounterparty.counterpartyId))
             chargePolicy = transDetailsSEPAJson.charge_policy
             _ <- Helper.booleanToFuture(s"$InvalidChargePolicy", cc=callContext) {
               ChargePolicy.values.contains(ChargePolicy.withName(chargePolicy))
@@ -1374,6 +1538,7 @@ object LocalMappedConnectorInternal extends MdcLoggable {
               getScaMethodAtInstance(transactionRequestType.value).toOption,
               transDetailsSEPAJson.reasons.map(_.map(_.transform)),
               callContext)
+            _ <- payee.map(recordTransactionRequestCounterparty(createdTransactionRequest.id, _)).getOrElse(Future.unit)
           } yield (createdTransactionRequest, callContext)
         }
         case FREE_FORM => {

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.util.migration
 
+import code.accountholders.MapperAccountHolders
 import code.api.util.APIUtil.{getPropsAsBoolValue, getPropsValue}
 import code.api.util.{APIUtil, ApiPropsWithAlias}
 import code.api.Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
@@ -34,6 +35,7 @@ import code.api.v4_0_0.DatabaseInfoJson
 import code.consumer.Consumers
 import code.context.MappedUserAuthContextUpdate
 import code.customer.CustomerX
+import code.entitlement.MappedEntitlement
 import code.migration.MigrationScriptLogProvider
 import code.util.Helper.MdcLoggable
 import com.github.dwickern.macros.NameOf.nameOf
@@ -51,13 +53,13 @@ import scala.collection.mutable.HashMap
  *
  * Postgres refuses `ALTER COLUMN ... TYPE` on a column a view references:
  * `ERROR: cannot alter type of a column used by a view or rule`. This is the recurring "schema drift"
- * that aborts boot. It bites whenever a view (e.g. `v_account_access_with_views`, `v_consent`,
+ * that aborts boot. It bites whenever a view (e.g. `v_consent`,
  * `v_metric`) pins a column that a migration — or Lift Schemifier matching a changed model field width —
  * wants to alter.
  *
  * DO NOT fix this by dropping all views on boot/migrate: in a multi-node deployment another node may be
  * live and querying those views, so a global drop (even transient) errors the serving node.
- * `v_account_access_with_views` and `v_consent` are read by live code.
+ * `v_consent` is read by live code.
  *
  * DO: when you add a migration that alters a column a view references, make that single `runOnce`
  * migration do, as one unit (Postgres DDL is transactional, so other nodes never see the view missing):
@@ -138,6 +140,7 @@ object Migration extends MdcLoggable {
       populateAzpAndSubFieldsAtConsumerTable()
       populateTableBankAccountRouting()
       populateSettlementBankAccounts()
+      copyAccountNumberRoutingsIntoNumberField()
       alterColumnStatusAtTableMappedConsent()
       alterColumnDetailsAtTableTransactionRequest()
       deleteDuplicatedRowsInTheTableUserAuthContext(startedBeforeSchemifier)
@@ -188,13 +191,36 @@ object Migration extends MdcLoggable {
       migrateMetricAuthType(startedBeforeSchemifier)
       migrateMetricCertificateTrust(startedBeforeSchemifier)
       dropFastFirehoseAccountsViews(startedBeforeSchemifier)
+      dropAccountAccessWithViewsView(startedBeforeSchemifier)
       alterDynamicResourceDocBodyFieldsLength()
       alterDynamicResourceDocTextFieldsLength()
       alterDynamicDataIdLength()
       renameDynamicEntityRoles()
       renameDynamicEntityDefinitionRoles()
       upperCaseStoredCurrencyCodes()
+      renameOrganisationsToTenants(startedBeforeSchemifier)
+      markSelfServiceBanks(startedBeforeSchemifier)
       ensureConsentViewExists()
+    }
+
+    /**
+     * Every step Boot runs before schemifyAll(), in order.
+     *
+     * Each step reshapes existing data so that a unique index Schemifier is about to create can be
+     * built over it. They run ungated and on every boot, so each one guards itself and is a cheap
+     * no-op on a fresh or already clean database. See the call site in Boot for why none of them
+     * may move into executeScripts.
+     */
+    def prepareSchemaBeforeSchemifier(): Unit = {
+      deduplicateBeforeUniqueIndexSchemify()
+      // Same reasoning, for the Dynamic Entity tables: their unique indexes are becoming
+      // space-scoped, which needs the system level rows off SQL NULL and the superseded
+      // single-column indexes dropped, both before Schemifier issues the new index DDL.
+      prepareDynamicEntitySpaceScopedIndexes()
+      // A consent table from before consents had their own reference id: every row needs one
+      // before the unique index on consent_reference_id is created, which SQL Server refuses
+      // over more than one NULL.
+      MigrationOfConsentReferenceIdUuid.prepareBeforeSchemifier()
     }
 
     /**
@@ -346,7 +372,7 @@ object Migration extends MdcLoggable {
 
     /**
      * Remove natural-key duplicate rows so Schemifier's CREATE UNIQUE INDEX on
-     * `mapperaccountholder` (user_, bank, account) and `mappedentitlement` (bank, user, role)
+     * `mapperaccountholders` (user_c, bank, account) and `mappedentitlement` (bank, user, role)
      * cannot abort boot on an existing DB that still holds duplicates.
      *
      * Deliberately invoked directly from `Boot` BEFORE `schemifyAll()` and NOT routed through
@@ -357,15 +383,29 @@ object Migration extends MdcLoggable {
      * needs no `MigrationScriptLog` entry. See the call site in `Boot.scala` for the full rationale.
      */
     def deduplicateBeforeUniqueIndexSchemify(): Unit = {
+      // The table and column names come from the models, so they are the names Schemifier uses for
+      // the table and its index. A name written by hand can miss: the account holder table is
+      // mapperaccountholders, and its user column is user_c because user is a reserved word.
       deduplicateNaturalKeyDups(
-        tableName = "mapperaccountholder",
-        idCol     = "id",
-        groupCols = List("user_", "accountbankpermalink", "accountpermalink")
+        tableName = MapperAccountHolders._dbTableNameLC,
+        idCol     = MapperAccountHolders.id.dbColumnName,
+        groupCols = List(
+          MapperAccountHolders.user.dbColumnName,
+          MapperAccountHolders.accountBankPermalink.dbColumnName,
+          MapperAccountHolders.accountPermalink.dbColumnName)
       )
       deduplicateNaturalKeyDups(
-        tableName = "mappedentitlement",
-        idCol     = "id",
-        groupCols = List("mbankid", "muserid", "mrolename")
+        tableName = MappedEntitlement._dbTableNameLC,
+        idCol     = MappedEntitlement.id.dbColumnName,
+        groupCols = List(
+          MappedEntitlement.mBankId.dbColumnName,
+          MappedEntitlement.mUserId.dbColumnName,
+          MappedEntitlement.mRoleName.dbColumnName),
+        // A direct grant is kept before a Group's. Removing a user from a Group, or deleting the
+        // Group, deletes the entitlements recorded against it; a kept Group row would then take
+        // away a Role the user was also granted directly.
+        keepFirst = Some(s"CASE WHEN ${MappedEntitlement.mGroupId.dbColumnName} IS NULL OR " +
+          s"${MappedEntitlement.mGroupId.dbColumnName} = '' THEN 0 ELSE 1 END")
       )
     }
 
@@ -373,7 +413,8 @@ object Migration extends MdcLoggable {
      * Collapse natural-key duplicates in `tableName` down to one surviving row per key group.
      *
      * Survivor policy: KEEP the row with the lowest `idCol` (the oldest insert) per `groupCols`
-     * group, DELETE the rest. The discarded duplicates are NOT byte-identical to the survivor —
+     * group, DELETE the rest. When `keepFirst` is given, rows with a lower value of that SQL
+     * expression are kept first, and the lowest `idCol` decides among them. The discarded duplicates are NOT byte-identical to the survivor —
      * only the natural key matches — so this is lossy by design:
      *  - `mappedentitlement`: each duplicate carries its own `mentitlementid` UUID (the external
      *    handle returned by the API and used by `getEntitlementById`/`deleteEntitlement`), plus
@@ -381,7 +422,7 @@ object Migration extends MdcLoggable {
      *    Removing a duplicate invalidates any stale reference to *that* row's UUID. This is
      *    acceptable: the surviving row encodes the identical (bank, user, role) grant, so
      *    authorization is unaffected — only dead handles to the removed copies break.
-     *  - `mapperaccountholder`: duplicates may differ in `source` (provenance metadata). The
+     *  - `mapperaccountholders`: duplicates may differ in `source` (provenance metadata). The
      *    surviving row encodes the same (user, account) ownership link.
      *
      * Safe to run on every boot and under concurrent multi-node boot: the survivor set is a
@@ -392,9 +433,11 @@ object Migration extends MdcLoggable {
      * derived-table + ROW_NUMBER() form (see inline note) so it is portable across every driver OBP
      * ships, including MySQL/MariaDB, instead of the MySQL-incompatible `NOT IN (SELECT MIN ...)`.
      */
-    private def deduplicateNaturalKeyDups(tableName: String, idCol: String, groupCols: List[String]): Unit = {
+    private def deduplicateNaturalKeyDups(tableName: String, idCol: String, groupCols: List[String],
+                                          keepFirst: Option[String] = None): Unit = {
       if (DbFunction.tableExistsByName(tableName)) {
         val groupBy = groupCols.mkString(", ")
+        val keepOrder = (keepFirst.toList :+ s"$idCol ASC").mkString(", ")
         val hasDups = DB.use(net.liftweb.util.DefaultConnectionIdentifier) { conn =>
           val st = conn.createStatement()
           try {
@@ -403,7 +446,7 @@ object Migration extends MdcLoggable {
           } finally st.close()
         }
         if (hasDups) {
-          logger.warn(s"deduplicateBeforeUniqueIndexSchemify: duplicates found in $tableName – removing extras (keeping the lowest $idCol per [$groupBy])")
+          logger.warn(s"deduplicateBeforeUniqueIndexSchemify: duplicates found in $tableName – removing extras (keeping the first by [$keepOrder] per [$groupBy])")
           // Delete-set shape (target only the few extras), deliberately NOT survivor-set
           // (`... NOT IN (SELECT MIN(id) FROM sameTable ...)`): the survivor-set form has the
           // subquery's FROM name the very table being deleted, which throws MySQL/MariaDB
@@ -412,12 +455,12 @@ object Migration extends MdcLoggable {
           // Wrapping ROW_NUMBER() in a derived table (`(...) tmp`, no AS — Oracle-safe) is the one
           // form portable across every driver OBP ships: the derived table is materialised, which
           // sidesteps 1093, and window functions are supported by all of PostgreSQL, H2 2.x,
-          // MySQL 8+/MariaDB 10.2+, SQL Server and Oracle. `ORDER BY $idCol ASC` + `rn > 1` deletes
-          // all but the lowest id per group — the identical survivor the NOT IN/MIN form kept.
+          // MySQL 8+/MariaDB 10.2+, SQL Server and Oracle. `ORDER BY $keepOrder` + `rn > 1` deletes
+          // all but the first row per group; without `keepFirst` that is the lowest id.
           val deleteSql =
             s"""DELETE FROM $tableName WHERE $idCol IN (
                |  SELECT $idCol FROM (
-               |    SELECT $idCol, ROW_NUMBER() OVER (PARTITION BY $groupBy ORDER BY $idCol ASC) AS rn FROM $tableName
+               |    SELECT $idCol, ROW_NUMBER() OVER (PARTITION BY $groupBy ORDER BY $keepOrder) AS rn FROM $tableName
                |  ) tmp WHERE rn > 1
                |)""".stripMargin
           val deleted = DB.use(net.liftweb.util.DefaultConnectionIdentifier) { conn =>
@@ -432,7 +475,7 @@ object Migration extends MdcLoggable {
     }
 
     private def dummyScript(): Boolean = {
-      val name = nameOf(dummyScript)
+      val name = nameOf(dummyScript())
       runOnce(name) {
         val startDate = System.currentTimeMillis()
         val commitId: String = APIUtil.gitCommit
@@ -490,14 +533,14 @@ object Migration extends MdcLoggable {
     }
 
     private def populateTableRateLimiting(): Boolean = {
-      val name = nameOf(populateTableRateLimiting)
+      val name = nameOf(populateTableRateLimiting())
       runOnce(name) {
         TableRateLmiting.populate(name)
       }
     }
     
     private def updateTableViewDefinition(): Boolean = {
-      val name = nameOf(updateTableViewDefinition)
+      val name = nameOf(updateTableViewDefinition())
       runOnce(name) {
         UpdateTableViewDefinition.populate(name)
       }
@@ -515,38 +558,38 @@ object Migration extends MdcLoggable {
       }
     }
     private def alterTableMappedConsent(): Boolean = {
-      val name = nameOf(alterTableMappedConsent)
+      val name = nameOf(alterTableMappedConsent())
       runOnce(name) {
         MigrationOfMappedConsent.alterColumnJsonWebToken(name)
       }
     }
     private def alterColumnChallengeAtTableMappedConsent(): Boolean = {
-      val name = nameOf(alterColumnChallengeAtTableMappedConsent)
+      val name = nameOf(alterColumnChallengeAtTableMappedConsent())
       runOnce(name) {
         MigrationOfMappedConsent.alterColumnChallenge(name)
       }
     }
     private def alterTableOpenIDConnectToken(): Boolean = {
-      val name = nameOf(alterTableOpenIDConnectToken)
+      val name = nameOf(alterTableOpenIDConnectToken())
       runOnce(name) {
         MigrationOfOpnIDConnectToken.alterColumnAccessToken(name)
         MigrationOfOpnIDConnectToken.alterColumnRefreshToken(name)
       }
     }
     private def populateNameAndAppTypeFieldsAtConsumerTable(): Boolean = {
-      val name = nameOf(populateNameAndAppTypeFieldsAtConsumerTable)
+      val name = nameOf(populateNameAndAppTypeFieldsAtConsumerTable())
       runOnce(name) {
         MigrationOfConsumer.populateNamAndAppType(name)
       }
     }
     private def populateAzpAndSubFieldsAtConsumerTable(): Boolean = {
-      val name = nameOf(populateAzpAndSubFieldsAtConsumerTable)
+      val name = nameOf(populateAzpAndSubFieldsAtConsumerTable())
       runOnce(name) {
         MigrationOfConsumer.populateAzpAndSub(name)
       }
     }
     private def changeTypeOfAudFieldAtConsumerTable(): Boolean = {
-      val name = nameOf(changeTypeOfAudFieldAtConsumerTable)
+      val name = nameOf(changeTypeOfAudFieldAtConsumerTable())
       runOnce(name) {
         MigrationOfConsumer.alterTypeofAud(name)
       }
@@ -569,25 +612,31 @@ object Migration extends MdcLoggable {
       }
     }
     private def populateTableBankAccountRouting(): Boolean = {
-      val name = nameOf(populateTableBankAccountRouting)
+      val name = nameOf(populateTableBankAccountRouting())
       runOnce(name) {
         MigrationOfAccountRoutings.populate(name)
       }
     }
+    private def copyAccountNumberRoutingsIntoNumberField(): Boolean = {
+      val name = nameOf(copyAccountNumberRoutingsIntoNumberField())
+      runOnce(name) {
+        MigrationOfAccountNumbers.copyRoutingNumbersIntoNumberField(name)
+      }
+    }
     private def populateSettlementBankAccounts(): Boolean = {
-      val name = nameOf(populateSettlementBankAccounts)
+      val name = nameOf(populateSettlementBankAccounts())
       runOnce(name) {
         MigrationOfSettlementAccounts.populate(name)
       }
     }
     private def alterColumnStatusAtTableMappedConsent(): Boolean = {
-      val name = nameOf(alterColumnStatusAtTableMappedConsent)
+      val name = nameOf(alterColumnStatusAtTableMappedConsent())
       runOnce(name) {
         MigrationOfMappedConsent.alterColumnStatus(name)
       }
     }
     private def alterColumnDetailsAtTableTransactionRequest(): Boolean = {
-      val name = nameOf(alterColumnDetailsAtTableTransactionRequest)
+      val name = nameOf(alterColumnDetailsAtTableTransactionRequest())
       runOnce(name) {
         MigrationOfTransactionRequerst.alterColumnDetails(name)
       }
@@ -697,7 +746,7 @@ object Migration extends MdcLoggable {
     // migrations above, so a fresh DB creates-then-drops them and an existing DB just drops them. See
     // MigrationOfDropFastFireHoseViews.
     private def alterDynamicResourceDocBodyFieldsLength(): Boolean = {
-      val name = nameOf(alterDynamicResourceDocBodyFieldsLength)
+      val name = nameOf(alterDynamicResourceDocBodyFieldsLength())
       runOnce(name) {
         MigrationOfDynamicResourceDocBodyFieldsLength.alterColumnsType(name)
       }
@@ -705,7 +754,7 @@ object Migration extends MdcLoggable {
 
     // description / tags / roles of a Dynamic Resource Doc: varchar(255) -> text (see the migration object).
     private def alterDynamicResourceDocTextFieldsLength(): Boolean = {
-      val name = nameOf(alterDynamicResourceDocTextFieldsLength)
+      val name = nameOf(alterDynamicResourceDocTextFieldsLength())
       runOnce(name) {
         MigrationOfDynamicResourceDocTextFieldsLength.alterColumnsType(name)
       }
@@ -723,6 +772,18 @@ object Migration extends MdcLoggable {
       }
     }
     
+    private def dropAccountAccessWithViewsView(startedBeforeSchemifier: Boolean): Boolean = {
+      if(startedBeforeSchemifier == true) {
+        logger.warn(s"Migration.database.dropAccountAccessWithViewsView(true) cannot be run before Schemifier.")
+        true
+      } else {
+        val name = nameOf(dropAccountAccessWithViewsView(startedBeforeSchemifier))
+        runOnce(name) {
+          MigrationOfAccountAccessWithViewsView.dropAccountAccessWithViewsView(name)
+        }
+      }
+    }
+
     private def alterUserAuthContextColumnKeyAndValueLength(startedBeforeSchemifier: Boolean): Boolean = {
       if(startedBeforeSchemifier == true) {
         logger.warn(s"Migration.database.alterUserAuthContextColumnKeyAndValueLength(true) cannot be run before Schemifier.")
@@ -760,77 +821,77 @@ object Migration extends MdcLoggable {
     }
 
     private def dropIndexAtUserAuthContext(): Boolean = {
-      val name = nameOf(dropIndexAtUserAuthContext)
+      val name = nameOf(dropIndexAtUserAuthContext())
       runOnce(name) {
         MigrationOfMappedUserAuthContext.dropUniqueIndex(name)
       }
     }
     
     private def addAccountAccessConsumerId(): Boolean = {
-      val name = nameOf(addAccountAccessConsumerId)
+      val name = nameOf(addAccountAccessConsumerId())
       runOnce(name) {
         MigrationOfAccountAccessAddedConsumerId.addAccountAccessConsumerId(name)
       }
     }
 
     private def alterWebhookColumnUrlLength(): Boolean = {
-      val name = nameOf(alterWebhookColumnUrlLength)
+      val name = nameOf(alterWebhookColumnUrlLength())
       runOnce(name) {
         MigrationOfWebhookUrlFieldLength.alterColumnUrlLength(name)
       }
     }
 
     private def alterTransactionRequestAttributeValueType(): Boolean = {
-      val name = nameOf(alterTransactionRequestAttributeValueType)
+      val name = nameOf(alterTransactionRequestAttributeValueType())
       runOnce(name) {
         MigrationOfTransactionRequestAttributeValueType.alterColumnValueType(name)
       }
     }
 
     private def alterMappedCounterpartyDescriptionLength(): Boolean = {
-      val name = nameOf(alterMappedCounterpartyDescriptionLength)
+      val name = nameOf(alterMappedCounterpartyDescriptionLength())
       runOnce(name) {
         MigrationOfMappedCounterpartyDescriptionLength.alterColumnDescriptionLength(name)
       }
     }
 
     private def alterMetricColumnUrlLength(): Boolean = {
-      val name = nameOf(alterMetricColumnUrlLength)
+      val name = nameOf(alterMetricColumnUrlLength())
       runOnce(name) {
         MigrationOfMetricTable.alterColumnCorrelationidLength(name)
       }
     }
 
     private def alterMetricArchiveColumnCorrelationidLength(): Boolean = {
-      val name = nameOf(alterMetricArchiveColumnCorrelationidLength)
+      val name = nameOf(alterMetricArchiveColumnCorrelationidLength())
       runOnce(name) {
         MigrationOfMetricArchiveTable.alterColumnCorrelationidLength(name)
       }
     }
 
     private def dropConsentAuthContextDropIndex(): Boolean = {
-      val name = nameOf(dropConsentAuthContextDropIndex)
+      val name = nameOf(dropConsentAuthContextDropIndex())
       runOnce(name) {
         MigrationOfConsentAuthContextDropIndex.dropUniqueIndex(name)
       }
     }
   
     private def alterMappedExpectedChallengeAnswerChallengeTypeLength(): Boolean = {
-      val name = nameOf(alterMappedExpectedChallengeAnswerChallengeTypeLength)
+      val name = nameOf(alterMappedExpectedChallengeAnswerChallengeTypeLength())
       runOnce(name) {
         MigrationOfMappedExpectedChallengeAnswerFieldLength.alterColumnLength(name)
       }
     }
   
     private def alterTransactionRequestChallengeChallengeTypeLength(): Boolean = {
-      val name = nameOf(alterTransactionRequestChallengeChallengeTypeLength)
+      val name = nameOf(alterTransactionRequestChallengeChallengeTypeLength())
       runOnce(name) {
         MigrationOfTransactionRequestChallengeChallengeTypeLength.alterColumnChallengeChallengeTypeLength(name)
       }
     }  
   
     private def alterUserAttributeNameLength(): Boolean = {
-      val name = nameOf(alterUserAttributeNameLength)
+      val name = nameOf(alterUserAttributeNameLength())
       runOnce(name) {
         MigrationOfUserAttributeNameFieldLength.alterNameLength(name)
       }
@@ -848,70 +909,70 @@ object Migration extends MdcLoggable {
     }
 
     private def dropMappedBadLoginAttemptIndex(): Boolean = {
-      val name = nameOf(dropMappedBadLoginAttemptIndex)
+      val name = nameOf(dropMappedBadLoginAttemptIndex())
       runOnce(name) {
         MigrationOfMappedBadLoginAttemptDropIndex.dropUniqueIndex(name)
       }
     }
 
     private def alterCounterpartyLimitFieldType(): Boolean = {
-      val name = nameOf(alterCounterpartyLimitFieldType)
+      val name = nameOf(alterCounterpartyLimitFieldType())
       runOnce(name) {
         MigrationOfCounterpartyLimitFieldType.alterCounterpartyLimitFieldType(name)
       }
     }
 
     private def renameCustomerRoleNames(): Boolean = {
-      val name = nameOf(renameCustomerRoleNames)
+      val name = nameOf(renameCustomerRoleNames())
       runOnce(name) {
         MigrationOfCustomerRoleNames.renameCustomerRoles(name)
       }
     }
 
     private def addUniqueIndexOnResourceUserUserId(): Boolean = {
-      val name = nameOf(addUniqueIndexOnResourceUserUserId)
+      val name = nameOf(addUniqueIndexOnResourceUserUserId())
       runOnce(name) {
         MigrationOfUserIdIndexes.addUniqueIndexOnResourceUserUserId(name)
       }
     }
 
     private def addIndexOnMappedMetricUserId(): Boolean = {
-      val name = nameOf(addIndexOnMappedMetricUserId)
+      val name = nameOf(addIndexOnMappedMetricUserId())
       runOnce(name) {
         MigrationOfUserIdIndexes.addIndexOnMappedMetricUserId(name)
       }
     }
 
     private def addCompositeIndexOnMetricUserIdDate(): Boolean = {
-      val name = nameOf(addCompositeIndexOnMetricUserIdDate)
+      val name = nameOf(addCompositeIndexOnMetricUserIdDate())
       runOnce(name) {
         MigrationOfActivityDashboardIndexes.addCompositeIndexOnMetricUserIdDate(name)
       }
     }
 
     private def addIndexOnResourceUserCreatedByConsentId(): Boolean = {
-      val name = nameOf(addIndexOnResourceUserCreatedByConsentId)
+      val name = nameOf(addIndexOnResourceUserCreatedByConsentId())
       runOnce(name) {
         MigrationOfActivityDashboardIndexes.addIndexOnResourceUserCreatedByConsentId(name)
       }
     }
     
     private def alterRoleNameLength(): Boolean = {
-      val name = nameOf(alterRoleNameLength)
+      val name = nameOf(alterRoleNameLength())
       runOnce(name) {
         MigrationOfRoleNameFieldLength.alterRoleNameLength(name)
       }
     }
 
     private def alterConsentRequestColumnConsumerIdLength(): Boolean = {
-      val name = nameOf(alterConsentRequestColumnConsumerIdLength)
+      val name = nameOf(alterConsentRequestColumnConsumerIdLength())
       runOnce(name) {
         MigrationOfConsentRequestConsumerIdFieldLength.alterColumnConsumerIdLength(name)
       }
     }
 
     private def alterMappedConsentColumnConsumerIdLength(): Boolean = {
-      val name = nameOf(alterMappedConsentColumnConsumerIdLength)
+      val name = nameOf(alterMappedConsentColumnConsumerIdLength())
       runOnce(name) {
         MigrationOfMappedConsent.alterColumnConsumerIdLength(name)
       }
@@ -929,7 +990,7 @@ object Migration extends MdcLoggable {
      * what it deliberately leaves alone, is in [[MigrationOfDynamicEntityRoleNames]].
      */
     private def renameDynamicEntityRoles(): Boolean = {
-      val name = nameOf(renameDynamicEntityRoles)
+      val name = nameOf(renameDynamicEntityRoles())
       runOnce(name) {
         MigrationOfDynamicEntityRoleNames.renameEverywhere(name)
       }
@@ -946,7 +1007,7 @@ object Migration extends MdcLoggable {
      * [[MigrationOfDynamicEntityRoleNames.renameDefinitionRolesEverywhere]].
      */
     private def renameDynamicEntityDefinitionRoles(): Boolean = {
-      val name = nameOf(renameDynamicEntityDefinitionRoles)
+      val name = nameOf(renameDynamicEntityDefinitionRoles())
       runOnce(name) {
         MigrationOfDynamicEntityRoleNames.renameDefinitionRolesEverywhere(name)
       }
@@ -958,8 +1019,42 @@ object Migration extends MdcLoggable {
      * `eur`, would otherwise be missed by database queries that select by currency. The columns, and
      * what is deliberately left alone, are in [[MigrationOfCurrencyCodesUpperCase]].
      */
+    /**
+     * Copy stored Organisations and their members into the Tenant tables, and make their Roles the Tenant system
+     * Roles. It must run after Schemifier, which creates the Tenant tables. The details are in
+     * [[MigrationOfOrganisationToTenant]].
+     */
+    private def renameOrganisationsToTenants(startedBeforeSchemifier: Boolean): Boolean = {
+      if (startedBeforeSchemifier) {
+        logger.warn(s"Migration.database.renameOrganisationsToTenants(true) cannot be run before Schemifier.")
+        true
+      } else {
+        val name = nameOf(renameOrganisationsToTenants(startedBeforeSchemifier))
+        runOnce(name) {
+          MigrationOfOrganisationToTenant.migrate(name)
+        }
+      }
+    }
+
+    /**
+     * Mark the banks made with Create My Bank, and hold the unscanned files stored in them as pending. It must run
+     * after Schemifier, which creates SelfServiceBank and adds the ScanStatus column. The details are in
+     * [[MigrationOfSelfServiceBanks]].
+     */
+    private def markSelfServiceBanks(startedBeforeSchemifier: Boolean): Boolean = {
+      if (startedBeforeSchemifier) {
+        logger.warn(s"Migration.database.markSelfServiceBanks(true) cannot be run before Schemifier.")
+        true
+      } else {
+        val name = nameOf(markSelfServiceBanks(startedBeforeSchemifier))
+        runOnce(name) {
+          MigrationOfSelfServiceBanks.markAndHoldFiles(name)
+        }
+      }
+    }
+
     private def upperCaseStoredCurrencyCodes(): Boolean = {
-      val name = nameOf(upperCaseStoredCurrencyCodes)
+      val name = nameOf(upperCaseStoredCurrencyCodes())
       runOnce(name) {
         MigrationOfCurrencyCodesUpperCase.upperCaseEverywhere(name)
       }
@@ -971,21 +1066,21 @@ object Migration extends MdcLoggable {
      * instead of on every boot.
      */
     private def ensureConsentViewExists(): Boolean = {
-      val name = nameOf(ensureConsentViewExists)
+      val name = nameOf(ensureConsentViewExists())
       runOnce(name) {
         MigrationOfConsentView.addConsentView(name)
       }
     }
 
     private def alterDynamicDataIdLength(): Boolean = {
-      val name = nameOf(alterDynamicDataIdLength)
+      val name = nameOf(alterDynamicDataIdLength())
       runOnce(name) {
         MigrationOfDynamicDataIdFieldLength.alterColumnDynamicDataIdLength(name)
       }
     }
 
     private def alterMetricColumnConsumerIdLength(): Boolean = {
-      val name = nameOf(alterMetricColumnConsumerIdLength)
+      val name = nameOf(alterMetricColumnConsumerIdLength())
       runOnce(name) {
         MigrationOfMetricConsumerIdFieldLength.alterColumnConsumerIdLength(name)
       }
@@ -1114,14 +1209,14 @@ object Migration extends MdcLoggable {
     }
 
     private def migrateChatRoomIsOpenRoom(): Boolean = {
-      val name = nameOf(migrateChatRoomIsOpenRoom)
+      val name = nameOf(migrateChatRoomIsOpenRoom())
       runOnce(name) {
         MigrationOfChatRoomIsOpenRoom.migrateColumn(name)
       }
     }
 
     private def migrateChatRoomCreatedByAndLastMessageSender(): Boolean = {
-      val name = nameOf(migrateChatRoomCreatedByAndLastMessageSender)
+      val name = nameOf(migrateChatRoomCreatedByAndLastMessageSender())
       runOnce(name) {
         MigrationOfChatRoomCreatedByAndLastMessageSender.migrateColumns(name)
       }
@@ -1202,6 +1297,27 @@ object Migration extends MdcLoggable {
               case _ => check()
             }
           check()
+        }
+      }
+    }
+
+    /**
+      * Whether `tableName` has a column called `columnName`, ignoring case. Asks for the columns
+      * of that one table, under the name as given and in upper case, since H2 and Oracle store
+      * unquoted names in upper case.
+      */
+    def columnExistsByName(tableName: String, columnName: String): Boolean = {
+      DB.use(net.liftweb.util.DefaultConnectionIdentifier) { conn =>
+        val md = conn.getMetaData
+        val schema = getDefaultSchemaName(conn)
+        List(tableName, tableName.toUpperCase).distinct.exists { name =>
+          using(md.getColumns(null, schema, name, null)) { rs =>
+            def check(): Boolean =
+              if (!rs.next) false
+              else if (rs.getString(4).equalsIgnoreCase(columnName)) true
+              else check()
+            check()
+          }
         }
       }
     }

@@ -73,7 +73,7 @@ import java.util.Date
   */
 object SwaggerDefinitionsJSON {
 
-  implicit def convertStringToBoolean(value:String) = value.toBoolean
+  implicit def convertStringToBoolean(value:String): Boolean = value.toBoolean
 
   lazy val regulatedEntitiesJsonV510: RegulatedEntitiesJsonV510 = RegulatedEntitiesJsonV510(List(regulatedEntityJsonV510))
   lazy val regulatedEntityJsonV510: RegulatedEntityJsonV510 = RegulatedEntityJsonV510(
@@ -233,20 +233,24 @@ object SwaggerDefinitionsJSON {
       CAN_SEE_OTHER_ACCOUNT_ROUTING_SCHEME,
       CAN_SEE_OTHER_ACCOUNT_ROUTING_ADDRESS,
       //v310
-      CAN_QUERY_AVAILABLE_FUNDS,
       CAN_ADD_TRANSACTION_REQUEST_TO_OWN_ACCOUNT,
       CAN_ADD_TRANSACTION_REQUEST_TO_ANY_ACCOUNT,
-      CAN_SEE_BANK_ACCOUNT_CREDIT_LIMIT,
-      //v400
-      CAN_CREATE_DIRECT_DEBIT,
-      CAN_CREATE_STANDING_ORDER,
 
       //payments
       CAN_ADD_TRANSACTION_REQUEST_TO_ANY_ACCOUNT
     )
   )
+  // A custom view may only get actions its creator already has, so the example asks only for actions
+  // the system owner view has. A system view is created with a Role, so its example adds the rest.
+  private lazy val actionsTheOwnerViewDoesNotHave =
+    List(CAN_QUERY_AVAILABLE_FUNDS, CAN_SEE_BANK_ACCOUNT_CREDIT_LIMIT, CAN_CREATE_DIRECT_DEBIT, CAN_CREATE_STANDING_ORDER)
 
-  lazy val createSystemViewJsonV300 = createViewJsonV300.copy(name = "test", metadata_view = "test", is_public = false)
+  // Create Custom View (Management) is authorised by a Role, not by the caller's views, so its example shows every action.
+  lazy val createViewJsonV300WithAllActions = createViewJsonV300.copy(
+    allowed_actions = createViewJsonV300.allowed_actions ++ actionsTheOwnerViewDoesNotHave)
+
+  lazy val createSystemViewJsonV300 = createViewJsonV300.copy(name = "test", metadata_view = "test", is_public = false,
+    allowed_actions = createViewJsonV300.allowed_actions ++ actionsTheOwnerViewDoesNotHave)
 
   lazy val allowedActionsV500 = List(
     CAN_EDIT_OWNER_COMMENT,
@@ -2155,7 +2159,7 @@ object SwaggerDefinitionsJSON {
   lazy val createUserJson = CreateUserJson(
     email = emailExample.value,
     username = usernameExample.value,
-    password = "String",
+    password = "String", // NOSONAR — an example value in the API documentation, not a credential
     first_name = "Simon",
     last_name = "Redfern"
   )
@@ -2167,7 +2171,7 @@ object SwaggerDefinitionsJSON {
   lazy val createUserJsonV600 = CreateUserJsonV600(
     email = emailExample.value,
     username = usernameExample.value,
-    password = "String",
+    password = "String", // NOSONAR — an example value in the API documentation, not a credential
     first_name = "Simon",
     last_name = "Redfern"
   )
@@ -4750,6 +4754,11 @@ object SwaggerDefinitionsJSON {
   lazy val oAuth2ServerJWKURIJson = OAuth2ServerJWKURIJson("https://www.googleapis.com/oauth2/v3/certs")
   
   lazy val oAuth2ServerJwksUrisJson = OAuth2ServerJwksUrisJson(List(oAuth2ServerJWKURIJson))
+
+  lazy val wellKnownUrisJsonV510 = WellKnownUrisJsonV510(List(
+    WellKnownUriJsonV510("obp-oidc", "https://oidc.example.com/obp-oidc/.well-known/openid-configuration"),
+    WellKnownUriJsonV510("keycloak", "https://keycloak.example.com/realms/obp/.well-known/openid-configuration")
+  ))
   
   lazy val updateAccountRequestJsonV310 = UpdateAccountRequestJsonV310(
     label = "Label",
@@ -5587,7 +5596,8 @@ object SwaggerDefinitionsJSON {
       .replace("""]""","").split(",").toList
   )
 
-  lazy val atmNotesResponseJson = AtmNotesResponseJsonV400(
+  // the v4.0.0 update ATM notes endpoint returns the notes under "services"
+  lazy val atmNotesResponseJson = AtmServicesResponseJsonV400(
     atmIdExample.value,
     atmNotesExample.value.replaceAll(""""""","")
       .replace("""[""","")
@@ -6388,7 +6398,9 @@ object SwaggerDefinitionsJSON {
       ConfigPropJsonV600("public_obp_portal_url", "http://localhost:5174"),
       ConfigPropJsonV600("public_obp_api_explorer_url", "http://localhost:5173"),
       ConfigPropJsonV600("public_obp_api_manager_url", "http://localhost:3003"),
+      ConfigPropJsonV600("public_obp_cohort_url", "http://localhost:5183"),
       ConfigPropJsonV600("public_obp_sandbox_populator_url", "http://localhost:5178"),
+      ConfigPropJsonV600("public_obp_conformator_url", "http://localhost:5185"),
       ConfigPropJsonV600("public_obp_oidc_url", "http://localhost:9000"),
       ConfigPropJsonV600("public_keycloak_url", "http://localhost:7787"),
       ConfigPropJsonV600("public_obp_hola_url", "http://localhost:48123"),

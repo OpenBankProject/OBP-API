@@ -976,11 +976,6 @@ case class AtmNotesJsonV400(
   notes: List[String]
 )
 
-case class AtmNotesResponseJsonV400(
-  atm_id: String,
-  notes: List[String]
-)
-
 case class AtmLocationCategoriesJsonV400(
   location_categories: List[String]
 )
@@ -1217,6 +1212,12 @@ object JSONFactory400 {
 
   def createBanksJson(l: List[Bank]): BanksJson400 = {
     BanksJson400(l.map(i => createBankJSON400(i, Nil)))
+  }
+
+  // The same shape as createBanksJson, with each bank's routings as RoutingRules gives them: one OBP
+  // entry, at most one BIC, then the bank's other routings. Used from v5.0.0 on; v4.0.0 is unchanged.
+  def createBanksJsonWithRoutingRules(l: List[Bank]): BanksJson400 = {
+    BanksJson400(l.map(i => createBankJSON400(i, Nil).copy(bank_routings = code.api.util.RoutingRules.bankRoutingsOf(i))))
   }
 
   def createUserIdInfoJson(user : User) : UserIdJsonV400 = {

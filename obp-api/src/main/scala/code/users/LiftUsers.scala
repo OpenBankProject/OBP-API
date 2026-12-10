@@ -106,17 +106,17 @@ object LiftUsers extends Users with MdcLoggable{
               case Full(target) if target.isOriginalUser =>
                 Resolved(Full(consent.userId), Some(consentId), cacheable = true)
               case Full(_) =>
-                logger.warn(s"resolveOnBehalfOfUserId: consent user $userId's consent $consentId names ${consent.userId}, which is itself a consent user — invariant broken, refusing")
-                Resolved(Failure(s"${ErrorMessages.InvalidUserId} consent $consentId names a consent user as its on-behalf-of user"), Some(consentId), cacheable = false)
+                logger.warn(s"resolveOnBehalfOfUserId: consent user $userId's consent with consent reference id ${consent.consentReferenceId} names ${consent.userId}, which is itself a consent user — invariant broken, refusing")
+                Resolved(Failure(s"${ErrorMessages.InvalidUserId} consent with consent reference id ${consent.consentReferenceId} names a consent user as its on-behalf-of user"), Some(consentId), cacheable = false)
               case _ =>
-                logger.warn(s"resolveOnBehalfOfUserId: consent user $userId's consent $consentId names unknown user ${consent.userId}; keeping $userId (fails closed)")
+                logger.warn(s"resolveOnBehalfOfUserId: consent user $userId's consent with consent reference id ${consent.consentReferenceId} names unknown user ${consent.userId}; keeping $userId (fails closed)")
                 Resolved(Full(userId), Some(consentId), cacheable = false)
             }
-          case Full(_) =>
-            logger.warn(s"resolveOnBehalfOfUserId: consent user $userId's consent $consentId has no human yet (not authorised); keeping $userId (fails closed, not cached)")
+          case Full(consentWithoutUser) =>
+            logger.warn(s"resolveOnBehalfOfUserId: consent user $userId's consent with consent reference id ${consentWithoutUser.consentReferenceId} has no human yet (not authorised); keeping $userId (fails closed, not cached)")
             Resolved(Full(userId), Some(consentId), cacheable = false)
           case _ =>
-            logger.warn(s"resolveOnBehalfOfUserId: consent user $userId names consent $consentId, which does not exist; keeping $userId (fails closed)")
+            logger.warn(s"resolveOnBehalfOfUserId: consent user $userId names a consent that does not exist; keeping $userId (fails closed)")
             Resolved(Full(userId), Some(consentId), cacheable = false)
         }
       // An ordinary user: acts for itself. Cacheable because a user that is not consent-minted
@@ -214,7 +214,7 @@ object LiftUsers extends Users with MdcLoggable{
       resolved.onBehalfOfUserId.map { onBehalfOfUserId =>
         val attribution = Attribution(userId, onBehalfOfUserId, resolved.consentId, ref)
         if (attribution.isDelegated)
-          logger.warn(s"attribution ${ref.name}: user $userId is a consent user (consent ${resolved.consentId.getOrElse("?")}); writing on-behalf-of user $onBehalfOfUserId to ${ref.mapperClass}.${ref.fields.mkString("/")}")
+          logger.warn(s"attribution ${ref.name}: user $userId is a consent user; writing on-behalf-of user $onBehalfOfUserId to ${ref.mapperClass}.${ref.fields.mkString("/")}")
         attribution
       }
     // Things an agent must not do at all, whoever it acts for: minting a Consent (nested

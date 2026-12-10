@@ -105,7 +105,7 @@ following in mind:
 
 | ID | Result | Description | Hazard Shape | Source Location |
 |---|---|---|---|---|
-| **C** | 🟢 PASSED | 8 concurrent entitlement grants: exactly 1 row created (UniqueIndex + tryo + re-fetch) | check-then-insert | `MappedEntitlementsProvider.addEntitlement` |
+| **C** | 🟢 PASSED | 8 concurrent entitlement grants: exactly 1 row created (look first, then UniqueIndex + tryo; a losing request gets a logged Failure, because on PostgreSQL its aborted transaction can't re-fetch the row) | check-then-insert | `MappedEntitlementsProvider.addEntitlement` |
 | **D** | 🟢 PASSED | 8 concurrent `getOrCreateAccountHolder` calls: exactly 1 row created (UniqueIndex + tryo + re-fetch) | check-then-insert | `MapperAccountHolders.getOrCreateAccountHolder` |
 | **F** | 🟢 PASSED | 8 concurrent `getOrCreateMetadata` calls: no exceptions, exactly 1 row (tryo + re-fetch on constraint violation) | unique-constraint-unhandled | `MappedCounterpartyMetadata.getOrCreateMetadata` |
 | **I** | 🟢 PASSED | 2 concurrent first-time OAuth logins: both succeed (Try + re-fetch by provider/providerId) | unique-constraint-unhandled | `LiftUsers.getOrCreateUserByProviderId` |
@@ -202,7 +202,7 @@ The remaining entries (Q, T, V, X, Y) are intentionally untested.
 | Q | `revokeAccess` vs `grant` check-then-act | — | Same `AccountAccess` check-then-act family as **R**; the window is narrow → non-deterministic barrier test would be flaky (false-green). The class is proven by **R**. |
 | T | `createTransactionRequestBulk` per-leg balance | — | Verdict: unconfirmed intra-request self-race. `saveTransaction` mutates the passed object's `accountBalance` field — sequential legs may see the updated value, not a stale one. Writing a possibly-false test was rejected. |
 | V | Berlin Group `usesSoFarTodayCounter` lost-increment | — | Same counter lost-update class as H/K; requires fully-signed recurring BG consent + TPP headers — disproportionate setup for a class already proven. |
-| X | Consumer rate-limit `underConsumerLimits` TOCTOU | — | Real and high-impact (limit bypass), but active-limit lookup is cached ~1 hour → HTTP-layer timing unreliable → would be flaky. |
+| X | Consumer rate-limit `underConsumerLimits` TOCTOU | `ConcurrentConsumerQuotaScriptTest` Q6 | **Fixed.** The GET-then-INCR gate is gone: `RateLimitingUtil.underCallLimits` now checks every period and counts the call in one Lua script (`Redis.quotaCheckAndCount`), so the check and the count cannot interleave. Q6 drives the script directly (20 callers, limit 5, exactly 5 pass), sidestepping the cached active-limit lookup that made an HTTP-layer test flaky. |
 | Y | `AuthRateLimiter` cold-start SET-vs-INCR collision | — | Same rate-limit class as X; runs in shadow mode by default. Same flakiness concern. |
 | Z | `MappedAgentProvider.updateAgentStatus` | — | Re-audited as **not a hazard**: sets both fields and `saveMe()`s the whole row — normal last-writer-wins PUT semantics, not field tearing. |
 

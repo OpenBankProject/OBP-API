@@ -32,7 +32,7 @@ import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON.accountAttributeJson
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.CanCreateAccountAttributeAtOneBank
-import code.api.util.ErrorMessages.{UserHasMissingRoles, AuthenticatedUserIsRequired}
+import code.api.util.ErrorMessages.{AccountIdAlreadyExists, UserHasMissingRoles, AuthenticatedUserIsRequired}
 import code.api.util.{APIUtil, ApiRole, NewStyle}
 import code.api.v2_0_0.BasicAccountJSON
 import code.api.v3_1_0.{CreateAccountResponseJsonV310, PostPutProductJsonV310, ProductJsonV310}
@@ -126,6 +126,27 @@ class SettlementAccountTest extends V400ServerSetup {
       account2.user_id should be (createSettlementAccountOtherUser.user_id)
       account2.label should be (createSettlementAccountOtherUser.label)
       account2.account_routings should be (createSettlementAccountOtherUser.account_routings)
+    }
+
+    scenario("We try to create a settlement account that already exists", CreateSettlementAccountEndpoint, VersionOfApi) {
+      Given("A settlement account created by user1")
+      val paymentSystem = "DUP" + Random.alphanumeric.take(8).mkString.toUpperCase
+      val body = SwaggerDefinitionsJSON.settlementAccountRequestJson
+        .copy(user_id = "", payment_system = paymentSystem, balance = AmountOfMoneyJsonV121("GBP", "0"),
+          account_routings = Nil)
+      Entitlement.entitlement.vend.addEntitlement(testBankId.value, resourceUser1.userId, ApiRole.CanCreateSettlementAccountAtOneBank.toString)
+      Entitlement.entitlement.vend.addEntitlement(testBankId.value, resourceUser2.userId, ApiRole.CanCreateSettlementAccountAtOneBank.toString)
+      val request = (v4_0_0_Request / "banks" / testBankId.value / "settlement-accounts").POST
+      val firstResponse = makePostRequest(request <@(user1), write(body))
+      firstResponse.code should equal(201)
+
+      When("user2 sends the same request")
+      val secondResponse = makePostRequest(request <@(user2), write(body))
+
+      Then("We should get a 409")
+      secondResponse.code should equal(409)
+      And("error should be " + AccountIdAlreadyExists)
+      secondResponse.body.extract[ErrorMessage].message should equal(AccountIdAlreadyExists)
     }
   }
 

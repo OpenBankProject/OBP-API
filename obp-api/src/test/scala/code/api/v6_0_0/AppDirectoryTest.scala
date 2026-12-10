@@ -31,6 +31,8 @@ import code.api.v6_0_0.Http4s600.Implementations6_0_0
 import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.util.ApiVersion
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 
 class AppDirectoryTest extends V600ServerSetup {
@@ -198,7 +200,9 @@ class AppDirectoryTest extends V600ServerSetup {
       APIUtil.publicAppUrlPropNames should contain("public_obp_portal_url")
       APIUtil.publicAppUrlPropNames should contain("public_obp_api_explorer_url")
       APIUtil.publicAppUrlPropNames should contain("public_obp_api_manager_url")
+      APIUtil.publicAppUrlPropNames should contain("public_obp_cohort_url")
       APIUtil.publicAppUrlPropNames should contain("public_obp_sandbox_populator_url")
+      APIUtil.publicAppUrlPropNames should contain("public_obp_conformator_url")
       APIUtil.publicAppUrlPropNames should contain("public_obp_oidc_url")
       APIUtil.publicAppUrlPropNames should contain("public_keycloak_url")
       APIUtil.publicAppUrlPropNames should contain("public_obp_hola_url")

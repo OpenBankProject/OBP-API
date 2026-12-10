@@ -29,7 +29,9 @@ package code.api.v6_0_0
 
 import org.json4s._
 import code.api.util.APIUtil.OAuth._
+import code.api.util.APIUtil
 import code.api.util.ApiRole.CanVerifyOidcClient
+import code.consumer.Consumers
 import code.api.util.ErrorMessages
 import code.api.util.ErrorMessages.UserHasMissingRoles
 import code.api.v6_0_0.Http4s600.Implementations6_0_0
@@ -60,7 +62,7 @@ class VerifyOidcClientTest extends V600ServerSetup with DefaultUsers {
       Then("We should get a 401")
       response.code should equal(401)
       And("The error message should indicate authentication is required")
-      response.body.extract[ErrorMessage].message should equal(ErrorMessages.ApplicationNotIdentified)
+      response.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
 
     scenario("Authenticated user without role should fail with 403", ApiEndpoint, VersionOfApi) {
@@ -96,6 +98,42 @@ class VerifyOidcClientTest extends V600ServerSetup with DefaultUsers {
       Then("We should not get a 401 or 403 (role check passed)")
       response.code should not equal(401)
       response.code should not equal(403)
+    }
+
+    // a registered client, checked with its own secret and with a wrong one
+    def verifyRegisteredClient(secretToPost: String => String): JValue = {
+      val clientId = APIUtil.generateUUID()
+      val secret = APIUtil.generateUUID()
+      Consumers.consumers.vend.createConsumer(
+        key = Some(clientId), secret = Some(secret), isActive = Some(true),
+        name = Some(s"OIDC client ${APIUtil.generateUUID()}"), appType = None,
+        description = Some("verify test"), developerEmail = Some("operator@example.com"), redirectURL = None,
+        createdByUserId = None, clientCertificate = None, company = None, logoURL = None
+      ).openOrThrowException("test consumer must be created")
+      val addedEntitlement = Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanVerifyOidcClient.toString)
+      val postJson = Map("client_id" -> clientId, "client_secret" -> secretToPost(secret))
+      val request = (v6_0_0_Request / "oidc" / "clients" / "verify").POST <@ (user1)
+      val response = try {
+        makePostRequest(request, write(postJson))
+      } finally {
+        Entitlement.entitlement.vend.deleteEntitlement(addedEntitlement)
+      }
+      response.code should equal(200)
+      response.body
+    }
+
+    scenario("The client's own secret is accepted", ApiEndpoint, VersionOfApi) {
+      When("We verify a registered client with its own secret")
+      val body = verifyRegisteredClient(secret => secret)
+      Then("The client is valid")
+      (body \ "valid").extract[Boolean] should equal(true)
+    }
+
+    scenario("A wrong secret of the same length is refused", ApiEndpoint, VersionOfApi) {
+      When("We verify a registered client with a secret that differs only in its last character")
+      val body = verifyRegisteredClient(secret => secret.dropRight(1) + (if (secret.last == 'a') "b" else "a"))
+      Then("The client is not valid")
+      (body \ "valid").extract[Boolean] should equal(false)
     }
 
   }

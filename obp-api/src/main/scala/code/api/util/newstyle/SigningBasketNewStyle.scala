@@ -30,9 +30,9 @@ package code.api.util.newstyle
 import code.api.berlin.group.v1_3.Http4sBGv13PIS
 import code.api.util.APIUtil.unboxFullOrFail
 import code.api.util.CallContext
-import code.api.util.ErrorMessages.{SigningBasketMemberNotFound, SigningBasketMemberStatusInvalid, SigningBasketNotFound}
+import code.api.util.ErrorMessages.{PaymentNeedsPsuAuthorisation, SigningBasketMemberNotFound, SigningBasketMemberStatusInvalid, SigningBasketNotFound}
 import code.signingbaskets.SigningBasketX
-import code.util.Helper.booleanToFuture
+import code.util.Helper.{booleanToFuture, failIf, failUnless}
 import com.openbankproject.commons.model.SigningBasketContent
 import net.liftweb.common.{Box, Empty}
 
@@ -44,26 +44,33 @@ object SigningBasketNewStyle {
   import com.openbankproject.commons.ExecutionContext.Implicits.global
 
   /**
-   * The basket, if the caller may address it: only the consumer (TPP) that created it. A basket that does
-   * not exist, one another TPP created, and one created before ownership was recorded all answer the same
-   * way, so the endpoint is not a way to learn which basket ids exist.
+   * The basket, if the caller may address it: the consumer (TPP) that created it, acting for the PSU who
+   * created it. A basket stored before its PSU was recorded is checked on the consumer alone. A basket that
+   * does not exist, one another TPP or another PSU created, and one created before ownership was recorded
+   * all answer the same way, so the endpoint is not a way to learn which basket ids exist.
    */
   def getOwnBasket(basketId: String, callContext: Option[CallContext]): Future[SigningBasketContent] = {
     val callingConsumer = callContext.flatMap(_.consumer.toOption).map(_.consumerId.get)
+    val callingUser = callContext.flatMap(_.user.toOption).map(_.userId)
     Future(SigningBasketX.signingBasketProvider.vend.getSigningBasketByBasketId(basketId).toOption).flatMap { found =>
       booleanToFuture(SigningBasketNotFound, failCode = 403, cc = callContext) {
-        found.exists(content => content.basket.consumerId.isDefined && content.basket.consumerId == callingConsumer)
+        found.exists { content =>
+          content.basket.consumerId.isDefined && content.basket.consumerId == callingConsumer &&
+            content.basket.userId.forall(owner => callingUser.contains(owner))
+        }
       }.map(_ => found.get)
     }
   }
 
-  // A payment lodged for SCA is stored RCVD (BG initiation) or INITIATED; anything else has been booked,
+  // A payment initiated for SCA is stored RCVD (BG initiation) or INITIATED; anything else has been booked,
   // rejected or cancelled, or is being authorised some other way.
   val awaitingScaPaymentStatuses = Set("RCVD", "INITIATED")
 
   /**
-   * A payment may join a basket if the caller lodged it (the rule the payment routes use) and it is still
-   * waiting for SCA. One that does not exist and one that is somebody else's answer alike.
+   * A payment may join a basket if the caller initiated it (the rule the payment routes use) and it is still
+   * waiting for SCA. One that does not exist and one that is somebody else's answer alike. A payment a TPP
+   * created without a PSU is authorised only through its own authorisation, by the PSU at the ASPSP, where
+   * that PSU's right to pay and payment limit are checked; a basket's SCA checks neither.
    */
   def admitPayments(paymentIds: List[String], callContext: Option[CallContext]): Future[Unit] =
     paymentIds.foldLeft(Future.successful(())) { (previous, paymentId) =>
@@ -73,9 +80,10 @@ object SigningBasketNewStyle {
   private def admitPayment(paymentId: String, callContext: Option[CallContext]): Future[Unit] =
     Http4sBGv13PIS.getOwnPaymentImpl(paymentId, callContext).transformWith {
       case Success((payment, _)) =>
-        booleanToFuture(SigningBasketMemberStatusInvalid, failCode = 409, cc = callContext) {
-          awaitingScaPaymentStatuses.contains(payment.status)
-        }.map(_ => ())
+        for {
+          _ <- failIf(Http4sBGv13PIS.initiationOf(payment).waitingForPsu, PaymentNeedsPsuAuthorisation, 403, callContext)
+          _ <- failUnless(awaitingScaPaymentStatuses.contains(payment.status), SigningBasketMemberStatusInvalid, 409, callContext)
+        } yield ()
       case Failure(_) =>
         Future(unboxFullOrFail(Empty: Box[Unit], callContext, SigningBasketMemberNotFound, 400))
     }

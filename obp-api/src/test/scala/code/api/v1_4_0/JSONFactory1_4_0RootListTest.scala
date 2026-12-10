@@ -30,6 +30,8 @@ package code.api.v1_4_0
 import org.json4s.JsonAST.{JNothing, JString, JValue}
 import org.json4s.native.JsonMethods.parse
 import org.scalatest.{FlatSpec, Matchers}
+import org.json4s.jvalue2monadic
+import org.json4s.string2JsonInput
 
 /**
  * A response body that is a bare Scala collection must be described as an array of its element.

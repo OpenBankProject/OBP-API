@@ -8,6 +8,7 @@ import code.entitlement.Entitlement
 import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 /** This suite checks GET /obp/v7.0.0/management/system/diagnostics/deployment. */
 class DeploymentChecksEndpointTest extends V600ServerSetup {

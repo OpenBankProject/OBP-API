@@ -30,7 +30,7 @@ import code.DynamicData.DynamicDataProvider
 import code.api.Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
 import code.api.dynamic.endpoint.helper.DynamicEndpointHelper
 import code.api.util.APIUtil.OAuth._
-import code.api.util.ApiRole.{canCreateDynamicEndpoint, canCreateEndpointMapping}
+import code.api.util.ApiRole.{canCreateBankLevelDynamicEndpoint, canCreateBankLevelEndpointMapping, canCreateDynamicEndpoint, canCreateEndpointMapping}
 import code.dynamicEntity.{DynamicEntityCommons, DynamicEntityProvider}
 import code.dynamicentitywebhook.DynamicEntityWebhooks
 import code.entitlement.Entitlement
@@ -41,6 +41,8 @@ import org.json4s.JsonAST._
 import org.json4s.JsonDSL._
 import org.json4s.native.JsonMethods.{compact, render}
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 /**
  * This suite drives a Dynamic Endpoint whose host is `dynamic_entity` end to end: a swagger whose
@@ -56,14 +58,19 @@ class DynamicEndpointBackedByDynamicEntityTest extends V400ServerSetup {
 
   object VersionOfApi extends Tag(ApiVersion.v4_0_0.toString)
   object DynamicEndpointPut extends Tag("dynamicEndpoint PUT backed by a Dynamic Entity")
+  object DynamicEndpointPost extends Tag("dynamicEndpoint POST backed by a Dynamic Entity")
 
-  private val suffix = java.util.UUID.randomUUID().toString.replace("-", "").take(8)
+  private def newSuffix = java.util.UUID.randomUUID().toString.replace("-", "").take(8)
+  private val suffix = newSuffix
   private val entityName = s"gadget_$suffix"
   private val idField = s"${entityName}_id"
   private val collectionPath = s"gadgets-$suffix"
 
   /** A swagger served from the Dynamic Entity: create, read one, update one. */
-  private val swagger: String =
+  private val swagger: String = swaggerFor(suffix)
+
+  private def swaggerFor(suffix: String): String = {
+    val collectionPath = s"gadgets-$suffix"
     s"""{
        |  "swagger": "2.0",
        |  "info": {"title": "Gadgets $suffix", "version": "1.0.0"},
@@ -110,9 +117,13 @@ class DynamicEndpointBackedByDynamicEntityTest extends V400ServerSetup {
        |  "host": "dynamic_entity",
        |  "schemes": ["https"]
        |}""".stripMargin
+  }
 
   /** Each response field read from the entity, the record found by its id field. */
-  private val responseMapping: JValue = {
+  private val responseMapping: JValue = responseMappingFor(entityName)
+
+  private def responseMappingFor(entityName: String): JValue = {
+    val idField = s"${entityName}_id"
     def from(field: String): JValue = ("entity" -> entityName) ~ ("field" -> field) ~ ("query" -> idField)
     ("gadget_id" -> from(idField)) ~ ("name" -> from("name")) ~ ("status" -> from("status"))
   }
@@ -190,6 +201,49 @@ class DynamicEndpointBackedByDynamicEntityTest extends V400ServerSetup {
         .sortBy(_.id.get)
       queued.map(_.operationName) should equal(List("dynamic_entity.record.created", "dynamic_entity.record.updated"))
       queued.foreach(_.payloadJson should include(gadgetId))
+    }
+
+    scenario("a POST on a bank level endpoint creates the record at its bank, without write-restricted fields", DynamicEndpointPost, VersionOfApi) {
+      val suffix = newSuffix
+      val entityName = s"gadget_$suffix"
+      val collectionPath = s"gadgets-$suffix"
+      val bankId = testBankId1.value
+
+      Given("a Dynamic Entity at the bank whose status only a holder of its write role may set, and a system one of the same name")
+      DynamicEntityProvider.connectorMethodProvider.vend.createOrUpdate(DynamicEntityCommons(entityName,
+        s"""{"$entityName":{"required":[],"properties":{"name":{"type":"string","example":"lamp"},"status":{"type":"string","example":"OPEN","write_role_required":true}}}}""",
+        None, resourceUser1.userId, Some(bankId), hasPersonalEntity = false)).openOrThrowException("bank entity")
+      DynamicEntityProvider.connectorMethodProvider.vend.createOrUpdate(DynamicEntityCommons(entityName,
+        s"""{"$entityName":{"required":[],"properties":{"name":{"type":"string","example":"lamp"},"status":{"type":"string","example":"OPEN"}}}}""",
+        None, resourceUser1.userId, None, hasPersonalEntity = false)).openOrThrowException("system entity")
+
+      And("a Dynamic Endpoint at the bank served from it, with an Endpoint Mapping for its POST")
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, canCreateBankLevelDynamicEndpoint.toString)
+      val createdEndpoint = makePostRequest((v4_0_0_Request / "management" / "banks" / bankId / "dynamic-endpoints").POST <@ (user1), swaggerFor(suffix))
+      withClue(createdEndpoint.body) { createdEndpoint.code should equal(201) }
+
+      val postDoc = generatedDoc("POST", s"/$collectionPath")
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, canCreateBankLevelEndpointMapping.toString)
+      val mapping = compact(render(("operation_id" -> postDoc.operationId) ~
+        ("request_mapping" -> requestMapping) ~ ("response_mapping" -> responseMappingFor(entityName))))
+      val createdMapping = makePostRequest((v4_0_0_Request / "management" / "banks" / bankId / "endpoint-mappings").POST <@ (user1), mapping)
+      withClue(createdMapping.body) { createdMapping.code should equal(201) }
+      postDoc.roles.toList.flatten.foreach(role => Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, role.toString))
+
+      When("a gadget is created through the endpoint, with a status")
+      val created = makePostRequest(dynamicEndpoint("banks", bankId, collectionPath).POST <@ (user1),
+        compact(render(("name" -> "lamp") ~ ("status" -> "OPEN"))))
+      withClue(created.body) { List(200, 201) should contain(created.code) }
+
+      Then("the record is at the bank, without the status")
+      val atBank = DynamicDataProvider.connectorMethodProvider.vend.getAllCommunity(Some(bankId), entityName)
+      atBank.size should equal(1)
+      val stored = com.openbankproject.commons.util.JsonAliases.parse(atBank.head.dataJson)
+      (stored \ "name") should equal(JString("lamp"))
+      (stored \ "status") should equal(JNothing)
+
+      And("the system entity of the same name holds no record")
+      DynamicDataProvider.connectorMethodProvider.vend.getAllCommunity(None, entityName) shouldBe empty
     }
   }
 }

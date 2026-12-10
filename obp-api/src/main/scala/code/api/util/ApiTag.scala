@@ -120,6 +120,7 @@ object ApiTag {
   val apiTagBalance = ResourceDocTag("Balance")
   val apiTagChat = ResourceDocTag("Chat")
   val apiTagGroup = ResourceDocTag("Group")
+  val apiTagTenant = ResourceDocTag("Tenant")
   val apiTagOrganisation = ResourceDocTag("Organisation")
   val apiTagRoutingScheme = ResourceDocTag("Routing-Scheme")
   val apiTagPayee = ResourceDocTag("Payee")
@@ -201,6 +202,8 @@ object ApiTag {
   val apiTagSignalChannel = ResourceDocTag("Signal-Channel")
   val apiTagFinancialCrime = ResourceDocTag("Financial-Crime")
   val apiTagAsset = ResourceDocTag("Asset")
+  val apiTagFile = ResourceDocTag("File")
+  val apiTagDataRetention = ResourceDocTag("Data-Retention")
 
   private[this] val tagNameSymbolMapTag: MutableMap[String, ResourceDocTag] = MutableMap()
 

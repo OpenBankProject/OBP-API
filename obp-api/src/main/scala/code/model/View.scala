@@ -42,7 +42,17 @@ import java.util.Date
 
 case class ViewExtended(val view: View) extends MdcLoggable {
 
-  def getViewPermissions: List[String] =
+  /**
+   * The permissions of this view, looked up once per ViewExtended.
+   *
+   * Moderating a list of transactions moderates the account, the transaction and the counterparty of
+   * each one, and each of those reads these permissions. Without the lazy val, a page of 50
+   * transactions ran about 150 identical permission queries; now it runs one.
+   *
+   * A ViewExtended is made by the implicit toViewExtended for each moderation call, so the cached
+   * permissions last only for that call and do not go out of date.
+   */
+  lazy val getViewPermissions: List[String] =
     if (view.isSystem) {
       ViewPermission.findSystemViewPermissions(view.viewId).map(_.permission.get)
     } else {
@@ -91,8 +101,9 @@ case class ViewExtended(val view: View) extends MdcLoggable {
               Some(transaction.metadata.addTag)
             else
               None
+          // a view that can add tags also offers delete, so posters can remove theirs
           val deleteTagFunc =
-            if(viewPermissions.exists(_ == CAN_DELETE_TAG))
+            if(viewPermissions.exists(_ == CAN_DELETE_TAG) || viewPermissions.exists(_ == CAN_ADD_TAG))
               Some(transaction.metadata.deleteTag)
             else
               None
@@ -123,7 +134,7 @@ case class ViewExtended(val view: View) extends MdcLoggable {
               Empty
 
           val deleteWhereTagFunc : Option[(ViewId) => Boolean] =
-            if (viewPermissions.exists(_ == CAN_DELETE_WHERE_TAG))
+            if (viewPermissions.exists(_ == CAN_DELETE_WHERE_TAG) || viewPermissions.exists(_ == CAN_ADD_WHERE_TAG))
               Some(transaction.metadata.deleteWhereTag)
             else
               Empty

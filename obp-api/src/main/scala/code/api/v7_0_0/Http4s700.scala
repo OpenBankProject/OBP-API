@@ -35,10 +35,11 @@ import code.api.Constant._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON._
 import code.api.util.APIUtil.{Http4sRoute, EmptyBody, _}
 import code.api.util.{APIUtil, ApiRole, CallContext, CustomJsonFormats, Glossary, NewStyle}
-import code.api.util.ApiRole.{canAttachOpenCorridorPromise, canConfigureAmqpBankBroker, canGetMessageOutbox, canRetryMessageOutbox, canSettleOpenCorridor, canCreateAccount, canCreateEntitlementAtAnyBank, canCreateEntitlementAtOneBank, canCreateMetricsArchiveRun, canCreateGlossaryItem, canCreateOrganisation, canCreateRoutingScheme, canCreateTestEmail, canCreateUtilityVendResult, canDeleteAccountNotificationWebhookAtOneBank, canDeleteEntitlementAtAnyBank, canDeleteGlossaryItem, canDeleteOrganisation, canDeleteRoutingScheme, canDeleteSchedulerJobLock, canDeleteSystemAccountNotificationWebhook, canGetAccountAccessTrace, canGetAnyOrganisation, canGetAnyUser, canGetCacheConfig, canGetCacheInfo, canGetCacheNamespaces, canGetConfig, canGetConnectorHealth, canGetCustomersAtOneBank, canGetDatabasePoolInfo, canGetMetricsDiagnostics, canGetMigrations, canGetSchedulerJobLocks, canReadMetrics, canUpdateBankSupportedRoutingScheme, canUpdateGlossaryItem, canUpdateOrganisation, canUpdateRoutingScheme, canUpdateSystemView}
+import code.api.util.ApiRole.{canAttachOpenCorridorPromise, canConfigureAmqpBankBroker, canGetMessageOutbox, canRetryMessageOutbox, canSettleOpenCorridor, canCreateAccount, canCreateEntitlementAtAnyBank, canCreateEntitlementAtOneBank, canCreateMetricsArchiveRun, canCreateGlossaryItem, canCreateRoutingScheme, canCreateTestEmail, canCreateUtilityVendResult, canDeleteAccountNotificationWebhookAtOneBank, canDeleteEntitlementAtAnyBank, canDeleteGlossaryItem, canDeleteRoutingScheme, canDeleteSchedulerJobLock, canDeleteSystemAccountNotificationWebhook, canGetAccountAccessTrace, canGetAccountDirectoryAtOneBank, canGetAnyUser, canGetCacheConfig, canGetCacheInfo, canGetCacheNamespaces, canGetConfig, canGetConnectorHealth, canGetCustomersAtOneBank, canGetDatabasePoolInfo, canGetMetricsDiagnostics, canGetMigrations, canGetSchedulerJobLocks, canReadMetrics, canUpdateBankSupportedRoutingScheme, canUpdateGlossaryItem, canUpdateRoutingScheme, canUpdateSystemView}
 import code.api.util.CommonsEmailWrapper
-import code.model.dataAccess.{AuthUser, BankAccountCreation, MappedBank, ResourceUser}
+import code.model.dataAccess.{AuthUser, BankAccountCreation, MappedBank, ResourceUser, SelfServiceBank}
 import code.consent.Consents
+import code.accountcreation.AccountCreations
 import code.api.util.ApiTag._
 import code.api.util.ErrorMessages._
 import code.api.util.http4s.{ErrorResponseConverter, Http4sRequestAttributes, IdempotencyMiddleware, RequestScopeConnection, ResourceDocMiddleware, ResourceDocMatcher}
@@ -57,7 +58,6 @@ import code.bankconnectors.storedprocedure.StoredProcedureUtils
 import code.migration.MigrationScriptLogProvider
 import code.bankconnectors.{Connector => BankConnector}
 import code.entitlement.Entitlement
-import code.organisation.Organisations
 import code.glossaryitem.DynamicGlossaryItems
 import code.routingscheme.{RoutingSchemes, RoutingSchemeValidation}
 import code.payeelookup.PayeeLookups
@@ -123,13 +123,12 @@ object Http4s700 {
    *
    * Pattern: Add nameOf(Implementations{version}.endpointName) :: with a comment explaining why
    *
-   * NOTE: Currently empty - no v7-specific exclusions have been identified yet.
-   * As v7.0.0 introduces endpoints with different URL patterns than previous versions,
-   * add those old endpoint names here with explanatory comments.
+   * An excluded endpoint is also not served at v7.0.0: the bridge to v6.0.0 does not pass on a request that one
+   * of them would serve (see excludedRouteIndex), so it gets a 404.
    */
   lazy val excludeEndpoints: List[String] =
-    // Add exclusions here when v7.0.0 replaces old endpoints with different URLs
-    // Example: nameOf(Implementations3_0_0.getUserByUsername) :: // v7.0.0 uses /providers/:provider/users/:username
+    // v7.0.0 has POST /my/accounts/account-routing-regex-query instead: it searches only the caller's own accounts
+    nameOf(code.api.v4_0_0.Http4s400.Implementations4_0_0.getAccountsByAccountRoutingRegex) ::
     Nil
 
   /**
@@ -372,8 +371,9 @@ object Http4s700 {
               // Quota binds to the human: banks created by the human directly or by any
               // of their consent-agents count toward the same limit — otherwise every
               // new consent would arrive with a fresh quota.
+              // Counted in OBP's record of self-service banks; banks made with CanCreateBank do not count.
               val creatorUserIds = humanAndAgentUserIds(cc.onBehalfOfUserId)
-              MappedBank.count(ByList(MappedBank.CreatedByUserId, creatorUserIds))
+              SelfServiceBank.count(ByList(SelfServiceBank.CreatedByUserId, creatorUserIds))
             }
             _ <- Helper.booleanToFuture(SelfServiceBankLimitReached, failCode = 403, cc = Some(cc)) {
               banksCreatedByUser < selfServiceBankLimit
@@ -385,6 +385,12 @@ object Http4s700 {
                 Some(cc), UnknownError, 500
               )
             }
+            // A self-service bank gives a developer a space of their own without CanCreateBank. A User must
+            // never create a bank on a backend system, so it is refused unless banks are stored by OBP itself
+            // (the mapped connector, or a star connector routing this bank's creation to mapped).
+            _ <- Helper.booleanToFuture(SelfServiceBankNeedsMappedConnector, cc = Some(cc)) {
+              APIUtil.isDataFromOBPSide("createOrUpdateBank", Array(("bankId", generatedName.bankId)))
+            }
             (bank, _) <- NewStyle.function.createOrUpdateBank(
               generatedName.bankId,
               generatedName.fullName,
@@ -392,6 +398,9 @@ object Http4s700 {
               "", "", "", "", "", "",
               Some(cc)
             )
+            // Recorded so that what Roles normally vouch for (e.g. files stored with CanCreateFileAtOneBank
+            // starting clean) does not apply in a bank anyone could make and grant themselves Roles in.
+            _ <- Future(SelfServiceBank.record(bank.bankId.value, cc.onBehalfOfUserId))
             // Creator grant targets the HUMAN (see v6.0.0 createBank): under a Consent the
             // authenticated user is a per-consent shadow, and roles granted to it are stranded.
             _ <- Future(Entitlement.entitlement.vend.addEntitlement(
@@ -410,9 +419,14 @@ object Http4s700 {
       s"""Create a bank for the current User without requiring the role CanCreateBank.
       |
       |This is the self-service flavour of Create Bank, intended for
-      |sandbox instances.
+      |sandbox instances: it gives a developer a space of their own without the role CanCreateBank.
       |
       |$selfServiceBankCreationStatusText
+      |
+      |It is refused unless OBP stores banks itself (the mapped connector, or a star connector routing
+      |createOrUpdateBank to mapped): a User may never create a bank on a backend system. Anyone can grant
+      |themselves Roles in such a bank, so they vouch for nothing there; for example, files stored in it
+      |start pending until they are scanned.
       |
       |When the limit is reached, further banks require the role CanCreateBank
       |(see POST /banks). The limit binds to the human User: banks created by the User
@@ -440,6 +454,7 @@ object Http4s700 {
         $AuthenticatedUserIsRequired,
         SelfServiceBankCreationDisabled,
         SelfServiceBankLimitReached,
+        SelfServiceBankNeedsMappedConnector,
         InvalidJsonFormat,
         UnknownError
       ),
@@ -456,7 +471,12 @@ object Http4s700 {
               val creatorUserIds = humanAndAgentUserIds(cc.onBehalfOfUserId)
               MappedBank.findAll(ByList(MappedBank.CreatedByUserId, creatorUserIds))
             }
-          } yield JSONFactory600.createBanksJsonV600(banksCreatedByUser)
+            // Each bank's attributes, as Get Bank returns them (only active ones are shown).
+            banksWithAttributes <- Future.sequence(banksCreatedByUser.map(bank =>
+              NewStyle.function.getBankAttributesByBank(bank.bankId, Some(cc)).map(result => (bank, result._1))))
+            // Each bank's still-valid onward routes, as in Get Banks.
+            onwardRoutesByBankId <- Future(code.opencorridorroutes.OnwardRoutes.validForBanks(banksCreatedByUser.map(_.bankId.value)))
+          } yield JSONFactory600.createBanksJsonV600(banksWithAttributes, onwardRoutesByBankId)
         }
     }
 
@@ -466,13 +486,11 @@ object Http4s700 {
       "GET",
       "/my/banks",
       "Get My Banks",
-      s"""Returns the banks belonging to the current User — created directly by the User,
-      |or created by an agent acting for the User under a Consent.
+      s"""Returns the banks belonging to the current User. These are the banks the User created, and the banks an agent created while acting for the User under a Consent.
       |
-      |Delegation is resolved server-side from the Consent records: when the caller is a
-      |consent-based agent, the list shows the granting User's banks; when the caller is
-      |the User, the list includes banks created by any of their consent-based agents.
-      |Nothing is accepted from the caller to influence this resolution.
+      |Delegation is resolved on the server from the Consent records. When the caller is a consent-based agent, the list shows the granting User's banks. When the caller is the User, the list includes the banks created by any of their consent-based agents. Nothing is accepted from the caller to influence this resolution.
+      |
+      |Each bank is shown with its bank routings, its active bank attributes and its onward routes, as in Get Banks.
       |
       |${userAuthenticationMessage(true)}
       |""",
@@ -484,7 +502,7 @@ object Http4s700 {
         logo = "",
         website = "",
         bank_routings = Nil,
-        attributes = None
+        attributes = Some(List(code.api.v4_0_0.BankAttributeBankResponseJsonV400(name = "OPEN_CORRIDOR_PARTICIPANT", value = "true")))
       ))),
       List($AuthenticatedUserIsRequired, UnknownError),
       apiTagBank :: Nil,
@@ -516,6 +534,44 @@ object Http4s700 {
       apiTagEntitlement :: apiTagRole :: Nil,
       Some(List(canDeleteEntitlementAtAnyBank)),
       http4sPartialFunction = Some(deleteEntitlement)
+    )
+
+    // Route: DELETE /obp/v7.0.0/banks/BANK_ID/entitlements/ENTITLEMENT_ID (204)
+    // The one place CanDeleteEntitlementAtOneBank is checked: someone who manages Roles at one bank can take
+    // them away there, without the power to delete Entitlements at every bank.
+    val deleteEntitlementAtOneBank: Http4sRoute = Http4sRoute {
+      case req @ DELETE -> `prefixPath` / "banks" / _ / "entitlements" / entitlementId =>
+        EndpointHelpers.withUserAndBankDelete(req) { (_, bank, cc) =>
+          for {
+            entitlement <- Future(Entitlement.entitlement.vend.getEntitlementById(entitlementId)
+              .filter(_.bankId == bank.bankId.value))
+              .map(unboxFullOrFail(_, Some(cc), s"$EntitlementNotFound Current ENTITLEMENT_ID($entitlementId) at BANK_ID(${bank.bankId.value}).", 404))
+            _ <- Future(Entitlement.entitlement.vend.deleteEntitlement(Some(entitlement)))
+          } yield ()
+        }
+    }
+
+    resourceDocs += ResourceDoc(
+      implementedInApiVersion,
+      nameOf(deleteEntitlementAtOneBank),
+      "DELETE",
+      "/banks/BANK_ID/entitlements/ENTITLEMENT_ID",
+      "Delete Entitlement at One Bank",
+      s"""Delete an Entitlement held at the bank BANK_ID. The Entitlement must be at that bank: one at another
+        |bank, or a system Entitlement, answers 404 here.
+        |
+        |You need CanDeleteEntitlementAtOneBank at BANK_ID, or CanDeleteEntitlementAtAnyBank. So someone who
+        |manages the Roles at one bank can take them away there, without the power to delete Entitlements at
+        |every bank. To delete any Entitlement, use Delete Entitlement.
+        |
+        |${userAuthenticationMessage(true)}
+        |""".stripMargin,
+      EmptyBody,
+      EmptyBody,
+      List($AuthenticatedUserIsRequired, UserHasMissingRoles, BankNotFound, EntitlementNotFound, UnknownError),
+      apiTagEntitlement :: apiTagRole :: Nil,
+      Some(List(ApiRole.canDeleteEntitlementAtOneBank, canDeleteEntitlementAtAnyBank)),
+      http4sPartialFunction = Some(deleteEntitlementAtOneBank)
     )
 
     // Category: withUserAndBodyCreated (user auth, body parsing, 201 Created)
@@ -816,7 +872,6 @@ object Http4s700 {
       List(ApplicationNotIdentified, UnknownError),
       apiTagConsumer :: apiTagApi :: Nil,
       None,
-      authMode = UserOrApplication,
       http4sPartialFunction = Some(getCurrentConsumerIdentity)
     )
 
@@ -854,7 +909,6 @@ object Http4s700 {
       List($AuthenticatedUserIsRequired, UserHasMissingRoles, UnknownError),
       apiTagConsumer :: Nil,
       Some(List(ApiRole.canGetConsumers)),
-      authMode = UserOrApplication,
       http4sPartialFunction = Some(getConsumers)
     )
 
@@ -933,7 +987,8 @@ object Http4s700 {
             _ <- code.api.util.RedirectUrlValidation.checkRedirectUrls(postJson.redirect_url, Some(cc))
             updatedConsumer <- NewStyle.function.updateConsumer(
               id = consumer.id.get,
-              isActive = Some(APIUtil.getPropsAsBoolValue("consumers_enabled_by_default", defaultValue = false)),
+              // may disable the Consumer until checked, but never enables it
+              isActive = if (APIUtil.getPropsAsBoolValue("consumers_enabled_by_default", defaultValue = false)) None else Some(false),
               redirectURL = Some(postJson.redirect_url),
               callContext = Some(cc))
           } yield updatedConsumer
@@ -1085,7 +1140,6 @@ object Http4s700 {
       List(ApplicationNotIdentified, UnknownError),
       apiTagConsumer :: apiTagScope :: apiTagApi :: Nil,
       None,
-      authMode = UserOrApplication,
       http4sPartialFunction = Some(getCurrentConsumerScopes)
     )
 
@@ -2586,73 +2640,74 @@ object Http4s700 {
 //    )
 
     // Route: POST /obp/v7.0.0/banks/BANK_ID/accounts/ACCOUNT_ID/views/VIEW_ID/market/withdrawals
-    val requestWithdrawal: Http4sRoute = Http4sRoute {
-      case req @ POST -> `prefixPath` / "banks" / bankId / "accounts" / accountId / "views" / viewId / "market" / "withdrawals" =>
-        EndpointHelpers.withUserAndBodyCreated[JSONFactory700.RequestWithdrawalJson, JSONFactory700.WithdrawalJson](req) { (user, withdrawalJson, cc) =>
-          for {
-            // Validate bank and account
-            (_, callContext) <- NewStyle.function.getBankAccount(BankId(bankId), AccountId(accountId), Some(cc))
-
-            // Validate amount
-            _ <- Helper.booleanToFuture(
-              failMsg = InvalidTradingAmount,
-              failCode = 400,
-              cc = callContext
-            )(withdrawalJson.amount > 0)
-
-            // Invoke connector
-            (withdrawal, callContext2) <- NewStyle.function.requestWithdrawal(
-              BankId(bankId),
-              AccountId(accountId),
-              withdrawalJson.settlement_account_id,
-              withdrawalJson.amount,
-              withdrawalJson.address,
-              12,  // Ethereum mainnet standard: 12 confirmations required
-              callContext
-            )
-          } yield JSONFactory700.createWithdrawalJson(withdrawal)
-        }
-    }
-
-    resourceDocs += ResourceDoc(
-      implementedInApiVersion,
-      nameOf(requestWithdrawal),
-      "POST",
-      "/banks/BANK_ID/accounts/ACCOUNT_ID/views/VIEW_ID/market/withdrawals",
-      "Request Withdrawal",
-      """**WORK IN PROGRESS**
-        |
-        |Request a withdrawal to a blockchain address.
-        |
-        |The withdrawal_id is automatically generated as a UUID.
-        |Each request creates a new withdrawal with a unique withdrawal_id.
-        |
-        |Authentication is required.""",
-      JSONFactory700.RequestWithdrawalJson(
-        settlement_account_id = "account-123",
-        amount = BigDecimal("50.0"),
-        address = "0xdestination"
-      ),
-      JSONFactory700.WithdrawalJson(
-        withdrawal_id = "withdrawal-303",
-        account_id = "account-123",
-        amount = BigDecimal("50.0"),
-        address = "0xdestination",
-        status = "pending",
-        tx_hash = None,
-        confirmations = None,
-        required_confirmations = 12,
-        nonce = None,
-        gas_used = None,
-        error_message = None,
-        user_id = "user-abc-123",
-        consent_id = None,
-        created_at = "2026-04-16T00:55:00Z"
-      ),
-      List(InvalidJsonFormat, InvalidTradingAmount, WithdrawalFailed, $AuthenticatedUserIsRequired, $BankNotFound, $BankAccountNotFound, UnknownError),
-      apiTagTrading :: apiTagMarket :: Nil,
-      http4sPartialFunction = Some(requestWithdrawal)
-    )
+    // Off: moving funds out should go through transaction requests instead
+//    val requestWithdrawal: Http4sRoute = Http4sRoute {
+//      case req @ POST -> `prefixPath` / "banks" / bankId / "accounts" / accountId / "views" / viewId / "market" / "withdrawals" =>
+//        EndpointHelpers.withUserAndBodyCreated[JSONFactory700.RequestWithdrawalJson, JSONFactory700.WithdrawalJson](req) { (user, withdrawalJson, cc) =>
+//          for {
+//            // Validate bank and account
+//            (_, callContext) <- NewStyle.function.getBankAccount(BankId(bankId), AccountId(accountId), Some(cc))
+//
+//            // Validate amount
+//            _ <- Helper.booleanToFuture(
+//              failMsg = InvalidTradingAmount,
+//              failCode = 400,
+//              cc = callContext
+//            )(withdrawalJson.amount > 0)
+//
+//            // Invoke connector
+//            (withdrawal, callContext2) <- NewStyle.function.requestWithdrawal(
+//              BankId(bankId),
+//              AccountId(accountId),
+//              withdrawalJson.settlement_account_id,
+//              withdrawalJson.amount,
+//              withdrawalJson.address,
+//              12,  // Ethereum mainnet standard: 12 confirmations required
+//              callContext
+//            )
+//          } yield JSONFactory700.createWithdrawalJson(withdrawal)
+//        }
+//    }
+//
+//    resourceDocs += ResourceDoc(
+//      implementedInApiVersion,
+//      nameOf(requestWithdrawal),
+//      "POST",
+//      "/banks/BANK_ID/accounts/ACCOUNT_ID/views/VIEW_ID/market/withdrawals",
+//      "Request Withdrawal",
+//      """**WORK IN PROGRESS**
+//        |
+//        |Request a withdrawal to a blockchain address.
+//        |
+//        |The withdrawal_id is automatically generated as a UUID.
+//        |Each request creates a new withdrawal with a unique withdrawal_id.
+//        |
+//        |Authentication is required.""",
+//      JSONFactory700.RequestWithdrawalJson(
+//        settlement_account_id = "account-123",
+//        amount = BigDecimal("50.0"),
+//        address = "0xdestination"
+//      ),
+//      JSONFactory700.WithdrawalJson(
+//        withdrawal_id = "withdrawal-303",
+//        account_id = "account-123",
+//        amount = BigDecimal("50.0"),
+//        address = "0xdestination",
+//        status = "pending",
+//        tx_hash = None,
+//        confirmations = None,
+//        required_confirmations = 12,
+//        nonce = None,
+//        gas_used = None,
+//        error_message = None,
+//        user_id = "user-abc-123",
+//        consent_id = None,
+//        created_at = "2026-04-16T00:55:00Z"
+//      ),
+//      List(InvalidJsonFormat, InvalidTradingAmount, WithdrawalFailed, $AuthenticatedUserIsRequired, $BankNotFound, $BankAccountNotFound, UnknownError),
+//      apiTagTrading :: apiTagMarket :: Nil,
+//      http4sPartialFunction = Some(requestWithdrawal)
+//    )
 
 //    // ── TCC Payment Authorization Endpoints (Phase 3 - P3) ─────────────────
 //
@@ -3152,12 +3207,13 @@ object Http4s700 {
                   case Full(user) if user.email.get != null
                                   && user.email.get.toLowerCase == emailLower
                                   && !user.validated.get =>
-                    val portalUrlBox = APIUtil.getPropsValue("portal_external_url")
+                    // same portal URL as the signup email, so both links match
+                    val portalUrlBox = APIUtil.getPortalUrl
                     val senderAddress = AuthUser.emailFrom
-                    val portalMissing = portalUrlBox.isEmpty || portalUrlBox.exists(_.trim.isEmpty)
+                    val portalMissing = portalUrlBox.isEmpty
                     val senderIsDefault = senderAddress == "noreply@example.com"
                     if (portalMissing) {
-                      logger.warn("createValidationEmail says: skipped — portal_external_url not set; cannot build validation link")
+                      logger.warn("createValidationEmail says: skipped — public_obp_portal_url (or legacy portal_external_url) not set; cannot build validation link")
                     } else if (senderIsDefault) {
                       logger.warn("createValidationEmail says: skipped — mail.users.userinfo.sender.address is still the default 'noreply@example.com' (most SMTP servers will reject this From address)")
                     } else {
@@ -3233,7 +3289,8 @@ object Http4s700 {
         |`AuthUser.uniqueId`). Multiple resends produce the same link, not
         |competing tokens — clicking any of the delivered emails works.
         |
-        |Email configuration (portal_external_url, SMTP, sender address) must be
+        |Email configuration (public_obp_portal_url or legacy portal_external_url,
+        |SMTP, sender address) must be
         |set up correctly for delivery to succeed. See /status (Email section) and
         |POST /obp/v7.0.0/management/self-test-emails for diagnostics.
         |""".stripMargin,
@@ -3248,259 +3305,6 @@ object Http4s700 {
       http4sPartialFunction = Some(createValidationEmail)
     )
 
-    // ── Organisations ─────────────────────────────────────────────────────────
-    // CRUD for the Organisation resource. Migrated from v6.0.0 (Lift) to v7.0.0
-    // (http4s). Path uses ORGANISATION_ID; not resolved by middleware (only BANK_ID
-    // / ACCOUNT_ID / VIEW_ID / COUNTERPARTY_ID are), so endpoints fetch directly
-    // via Organisations.organisation.vend.
-
-    private val ValidOrganisationStatuses    = Set("active", "suspended", "archived")
-    private val ValidOrganisationVisibilities = Set("public", "unlisted", "private")
-    private val OrganisationIdRegex          = "^[a-zA-Z0-9._-]{2,64}$".r
-
-    val createOrganisation: Http4sRoute = Http4sRoute {
-      case req @ POST -> `prefixPath` / "organisations" =>
-        EndpointHelpers.withUserAndBodyCreated[JSONFactory700.PostOrganisationJsonV700, JSONFactory700.OrganisationJsonV700](req) { (user, body, cc) =>
-          for {
-            _ <- Helper.booleanToFuture(InvalidOrganisationIdFormat, 400, Some(cc)) {
-              OrganisationIdRegex.findFirstIn(body.organisation_id).isDefined
-            }
-            status     = body.status.getOrElse("active")
-            visibility = body.visibility.getOrElse("public")
-            _ <- Helper.booleanToFuture(InvalidOrganisationStatus, 400, Some(cc)) {
-              ValidOrganisationStatuses.contains(status)
-            }
-            _ <- Helper.booleanToFuture(InvalidOrganisationVisibility, 400, Some(cc)) {
-              ValidOrganisationVisibilities.contains(visibility)
-            }
-            existing <- Future(Organisations.organisation.vend.getOrganisation(body.organisation_id))
-            _ <- Helper.booleanToFuture(OrganisationAlreadyExists, 409, Some(cc))(existing.isEmpty)
-            created <- Future {
-              Organisations.organisation.vend.createOrganisation(
-                body.organisation_id, body.name, body.website, body.logo_url,
-                status, visibility, user.userId
-              )
-            }.map(unboxFullOrFail(_, Some(cc), CreateOrganisationError, 400))
-          } yield JSONFactory700.createOrganisationJsonV700(created)
-        }
-    }
-
-    resourceDocs += ResourceDoc(
-      implementedInApiVersion,
-      nameOf(createOrganisation),
-      "POST",
-      "/organisations",
-      "Create Organisation",
-      """Create an Organisation.
-        |
-        |The organisation_id must be a URL-safe string (a-z, A-Z, 0-9, '-', '.', '_'), between 2 and 64 characters in length, and is immutable.
-        |
-        |Optional fields:
-        |- status: one of active, suspended, archived (defaults to active)
-        |- visibility: one of public, unlisted, private (defaults to public)
-        |- website, logo_url
-        |
-        |Authentication is Required.""".stripMargin,
-      JSONFactory700.PostOrganisationJsonV700(
-        organisation_id = "tesobe",
-        name = "TESOBE GmbH",
-        website = Some("https://www.tesobe.com"),
-        logo_url = None,
-        status = Some("active"),
-        visibility = Some("public")
-      ),
-      JSONFactory700.OrganisationJsonV700(
-        organisation_id = "tesobe",
-        name = "TESOBE GmbH",
-        website = Some("https://www.tesobe.com"),
-        logo_url = None,
-        status = "active",
-        visibility = "public",
-        created_by_user_id = "9ca9a7e4-6d02-40e3-a129-0b2bf89de9b1",
-        created_at = new java.util.Date(),
-        updated_at = new java.util.Date()
-      ),
-      List($AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidJsonFormat,
-           InvalidOrganisationIdFormat, InvalidOrganisationStatus,
-           InvalidOrganisationVisibility, OrganisationAlreadyExists,
-           CreateOrganisationError, UnknownError),
-      apiTagOrganisation :: Nil,
-      Some(List(canCreateOrganisation)),
-      http4sPartialFunction = Some(createOrganisation)
-    )
-
-    val getOrganisations: Http4sRoute = Http4sRoute {
-      case req @ GET -> `prefixPath` / "organisations" =>
-        EndpointHelpers.withUser(req) { (user, cc) =>
-          for {
-            allOrgs <- Organisations.organisation.vend.getAllOrganisations()
-              .map(unboxFullOrFail(_, Some(cc), UnknownError, 500))
-            hasGetAny = APIUtil.hasEntitlement("", user.userId, canGetAnyOrganisation)
-            visible   = if (hasGetAny) allOrgs else allOrgs.filter(_.visibility == "public")
-          } yield JSONFactory700.createOrganisationsJsonV700(visible)
-        }
-    }
-
-    resourceDocs += ResourceDoc(
-      implementedInApiVersion,
-      nameOf(getOrganisations),
-      "GET",
-      "/organisations",
-      "Get Organisations",
-      """Returns Organisations.
-        |
-        |By default returns only Organisations whose visibility is `public`. Users granted CanGetAnyOrganisation see all Organisations including unlisted and private.
-        |
-        |Authentication is Required.""".stripMargin,
-      EmptyBody,
-      JSONFactory700.OrganisationsJsonV700(organisations = List(
-        JSONFactory700.OrganisationJsonV700(
-          organisation_id = "tesobe",
-          name = "TESOBE GmbH",
-          website = Some("https://www.tesobe.com"),
-          logo_url = None,
-          status = "active",
-          visibility = "public",
-          created_by_user_id = "9ca9a7e4-6d02-40e3-a129-0b2bf89de9b1",
-          created_at = new java.util.Date(),
-          updated_at = new java.util.Date()
-        )
-      )),
-      List($AuthenticatedUserIsRequired, UnknownError),
-      apiTagOrganisation :: Nil,
-      None,
-      http4sPartialFunction = Some(getOrganisations)
-    )
-
-    val getOrganisation: Http4sRoute = Http4sRoute {
-      case req @ GET -> `prefixPath` / "organisations" / organisationId =>
-        EndpointHelpers.withUser(req) { (user, cc) =>
-          for {
-            org <- Future(Organisations.organisation.vend.getOrganisation(organisationId))
-              .map(unboxFullOrFail(_, Some(cc), OrganisationNotFound, 404))
-            _ <- if (org.visibility == "private")
-                   NewStyle.function.hasEntitlement("", user.userId, canGetAnyOrganisation, Some(cc))
-                 else Future.successful(())
-          } yield JSONFactory700.createOrganisationJsonV700(org)
-        }
-    }
-
-    resourceDocs += ResourceDoc(
-      implementedInApiVersion,
-      nameOf(getOrganisation),
-      "GET",
-      "/organisations/ORGANISATION_ID",
-      "Get Organisation",
-      """Returns the Organisation specified by ORGANISATION_ID.
-        |
-        |Organisations with visibility `public` or `unlisted` are visible to any authenticated user. Organisations with visibility `private` require CanGetAnyOrganisation.
-        |
-        |Authentication is Required.""".stripMargin,
-      EmptyBody,
-      JSONFactory700.OrganisationJsonV700(
-        organisation_id = "tesobe",
-        name = "TESOBE GmbH",
-        website = Some("https://www.tesobe.com"),
-        logo_url = None,
-        status = "active",
-        visibility = "public",
-        created_by_user_id = "9ca9a7e4-6d02-40e3-a129-0b2bf89de9b1",
-        created_at = new java.util.Date(),
-        updated_at = new java.util.Date()
-      ),
-      List($AuthenticatedUserIsRequired, UserHasMissingRoles, OrganisationNotFound, UnknownError),
-      apiTagOrganisation :: Nil,
-      None,
-      http4sPartialFunction = Some(getOrganisation)
-    )
-
-    val updateOrganisation: Http4sRoute = Http4sRoute {
-      case req @ PUT -> `prefixPath` / "organisations" / organisationId =>
-        EndpointHelpers.withUserAndBody[JSONFactory700.PutOrganisationJsonV700, JSONFactory700.OrganisationJsonV700](req) { (_, body, cc) =>
-          for {
-            _ <- Future(Organisations.organisation.vend.getOrganisation(organisationId))
-              .map(unboxFullOrFail(_, Some(cc), OrganisationNotFound, 404))
-            _ <- Helper.booleanToFuture(InvalidOrganisationStatus, 400, Some(cc)) {
-              body.status.forall(ValidOrganisationStatuses.contains)
-            }
-            _ <- Helper.booleanToFuture(InvalidOrganisationVisibility, 400, Some(cc)) {
-              body.visibility.forall(ValidOrganisationVisibilities.contains)
-            }
-            updated <- Future {
-              Organisations.organisation.vend.updateOrganisation(
-                organisationId, body.name, body.website, body.logo_url, body.status, body.visibility
-              )
-            }.map(unboxFullOrFail(_, Some(cc), UpdateOrganisationError, 400))
-          } yield JSONFactory700.createOrganisationJsonV700(updated)
-        }
-    }
-
-    resourceDocs += ResourceDoc(
-      implementedInApiVersion,
-      nameOf(updateOrganisation),
-      "PUT",
-      "/organisations/ORGANISATION_ID",
-      "Update Organisation",
-      """Update an Organisation. All body fields are optional. The organisation_id is immutable and cannot be changed.
-        |
-        |Authentication is Required.""".stripMargin,
-      JSONFactory700.PutOrganisationJsonV700(
-        name = Some("TESOBE GmbH"),
-        website = Some("https://www.tesobe.com"),
-        logo_url = None,
-        status = Some("active"),
-        visibility = Some("public")
-      ),
-      JSONFactory700.OrganisationJsonV700(
-        organisation_id = "tesobe",
-        name = "TESOBE GmbH",
-        website = Some("https://www.tesobe.com"),
-        logo_url = None,
-        status = "active",
-        visibility = "public",
-        created_by_user_id = "9ca9a7e4-6d02-40e3-a129-0b2bf89de9b1",
-        created_at = new java.util.Date(),
-        updated_at = new java.util.Date()
-      ),
-      List($AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidJsonFormat,
-           OrganisationNotFound, InvalidOrganisationStatus,
-           InvalidOrganisationVisibility, UpdateOrganisationError, UnknownError),
-      apiTagOrganisation :: Nil,
-      Some(List(canUpdateOrganisation)),
-      http4sPartialFunction = Some(updateOrganisation)
-    )
-
-    val deleteOrganisation: Http4sRoute = Http4sRoute {
-      case req @ DELETE -> `prefixPath` / "organisations" / organisationId =>
-        EndpointHelpers.withUserDelete(req) { (_, cc) =>
-          for {
-            _ <- Future(Organisations.organisation.vend.getOrganisation(organisationId))
-              .map(unboxFullOrFail(_, Some(cc), OrganisationNotFound, 404))
-            _ <- Future(Organisations.organisation.vend.deleteOrganisation(organisationId))
-              .map(unboxFullOrFail(_, Some(cc), DeleteOrganisationError, 400))
-          } yield ()
-        }
-    }
-
-    resourceDocs += ResourceDoc(
-      implementedInApiVersion,
-      nameOf(deleteOrganisation),
-      "DELETE",
-      "/organisations/ORGANISATION_ID",
-      "Delete Organisation",
-      """Delete the Organisation specified by ORGANISATION_ID.
-        |
-        |Authentication is Required.""".stripMargin,
-      EmptyBody,
-      EmptyBody,
-      List($AuthenticatedUserIsRequired, UserHasMissingRoles, OrganisationNotFound,
-           DeleteOrganisationError, UnknownError),
-      apiTagOrganisation :: Nil,
-      Some(List(canDeleteOrganisation)),
-      http4sPartialFunction = Some(deleteOrganisation)
-    )
-
-    // ── End Organisations ─────────────────────────────────────────────────────
 
     // ── Routing Schemes ───────────────────────────────────────────────────────
     // A registry of country-qualified routing scheme names (e.g. TZ.MSISDN,
@@ -4132,7 +3936,7 @@ object Http4s700 {
         |* `source` — `all` (default), `static` or `dynamic`.
         |* `limit` and `offset` — page the result. Without `limit` the whole Glossary is returned, as it always has been. `total_count` counts what matched before paging.
         |
-        |This is the same Glossary that `GET /obp/v3.0.0/api/glossary` returns. That version is STABLE and its JSON cannot change, so it carries neither the fields above nor these parameters.
+        |This is the same Glossary that `GET /obp/v3.0.0/api/glossary` returns. That version is deprecated and its JSON does not change, so it carries neither the fields above nor these parameters.
         |
         |""",
       EmptyBody,
@@ -4237,6 +4041,8 @@ object Http4s700 {
           val title = Option(body.title).map(_.trim).getOrElse("")
           for {
             _ <- Helper.booleanToFuture(InvalidGlossaryItemTitle, 400, Some(cc))(isValidGlossaryItemTitle(title))
+            // the Glossary can only show an Item that has a description
+            _ <- Helper.booleanToFuture(s"$InvalidJsonFormat description is required.", 400, Some(cc))(body.description != null)
             existing <- Future(DynamicGlossaryItems.dynamicGlossaryItem.vend.getDynamicGlossaryItemByTitle(title))
             _ <- Helper.booleanToFuture(GlossaryItemAlreadyExists, 409, Some(cc))(existing.isEmpty)
             overridesStaticItem = body.overrides_static_item.getOrElse(false)
@@ -4308,6 +4114,7 @@ object Http4s700 {
           for {
             _ <- Future(DynamicGlossaryItems.dynamicGlossaryItem.vend.getDynamicGlossaryItemByTitle(titleSegment))
               .map(unboxFullOrFail(_, Some(cc), GlossaryItemNotFound, 404))
+            _ <- Helper.booleanToFuture(s"$InvalidJsonFormat description is required.", 400, Some(cc))(body.description != null)
             updated <- Future {
               DynamicGlossaryItems.dynamicGlossaryItem.vend.updateDynamicGlossaryItem(
                 titleSegment, body.description, body.overrides_static_item)
@@ -4562,6 +4369,11 @@ object Http4s700 {
             _ <- NewStyle.function.checkAuthorisationToCreateTransactionRequest(
               view.viewId, BankIdAccountId(fromAccount.bankId, fromAccount.accountId), user, callCtx
             )
+            // a view that may pay only its beneficiaries pays a wallet saved as one
+            payee <- code.bankconnectors.LocalMappedConnectorInternal.beneficiaryPaid(
+              APIUtil.canOnlyPayBeneficiaries(view.viewId, BankIdAccountId(fromAccount.bankId, fromAccount.accountId), user, callCtx),
+              view.viewId, fromAccount, body.value, callCtx
+            )(code.bankconnectors.LocalMappedConnectorInternal.paysTo(toAccount, callCtx))
             // 5. Serialise the body to JSON for the connector's audit blob.
             detailsPlain = prettyRender(Extraction.decompose(body))
             // 6. Create the transaction request via the standard pipeline.
@@ -4576,10 +4388,12 @@ object Http4s700 {
               detailsPlain,
               chargePolicy,
               Some(ChallengeType.OBP_TRANSACTION_REQUEST_CHALLENGE),
-              None,
+              // The SCA method configured for this type, as for every other transaction request type.
+              getScaMethodAtInstance(txnReqType.value).toOption,
               None,
               callCtx
             )
+            _ <- payee.map(code.bankconnectors.LocalMappedConnectorInternal.recordTransactionRequestCounterparty(tr.id, _)).getOrElse(Future.unit)
           } yield JSONFactory700.createTransactionRequestWithChargeMobileWalletJsonV700(tr, body, Nil, Nil)
         }
     }
@@ -4641,7 +4455,11 @@ object Http4s700 {
       List($AuthenticatedUserIsRequired, InvalidJsonFormat,
            PayeeLookupIdentifierTypeNotRegistered, MobileWalletInvalidMsisdn,
            PayeeLookupExpiredOrNotFound, PayeeLookupMismatch,
-           MobileWalletDestinationNotFound, MobileWalletPaymentError, UnknownError),
+           MobileWalletDestinationNotFound,
+           InsufficientAuthorisationToCreateTransactionRequest, CounterpartyLimitValidationError,
+           // NotPositiveAmount: the connector refuses an amount that is not above zero, so a payer cannot pull money from the wallet.
+           NotPositiveAmount,
+           MobileWalletPaymentError, UnknownError),
       apiTagTransactionRequest :: apiTagPayee :: Nil,
       None,
       http4sPartialFunction = Some(createTransactionRequestMobileWallet)
@@ -4666,7 +4484,12 @@ object Http4s700 {
         EndpointHelpers.withViewAndBodyCreated[JSONFactory700.TransactionRequestBodyUtilityJsonV700, JSONFactory700.TransactionRequestWithChargeUtilityJsonV700](req) { (user, fromAccount, view, body, cc) =>
           val callCtx = Some(cc)
           val chargePolicy = body.charge_policy.getOrElse("SHARED")
+          val callbackUrlProblem = body.callback_url.flatMap(UtilityCallbackDispatcher.urlProblem(_))
           for {
+            // only a callback_url OBP may send the result to
+            _ <- Helper.booleanToFuture(s"$InvalidUtilityCallbackUrl${callbackUrlProblem.getOrElse("")}", 400, callCtx) {
+              callbackUrlProblem.isEmpty
+            }
             // 1. identifier.scheme must be a registered routing scheme.
             scheme <- Future(RoutingSchemes.routingScheme.vend.getRoutingScheme(body.to.scheme))
               .map(unboxFullOrFail(_, callCtx, PayeeLookupIdentifierTypeNotRegistered, 400))
@@ -4701,6 +4524,11 @@ object Http4s700 {
             _ <- NewStyle.function.checkAuthorisationToCreateTransactionRequest(
               view.viewId, BankIdAccountId(fromAccount.bankId, fromAccount.accountId), user, callCtx
             )
+            // a view that may pay only its beneficiaries pays a biller saved as one
+            payee <- code.bankconnectors.LocalMappedConnectorInternal.beneficiaryPaid(
+              APIUtil.canOnlyPayBeneficiaries(view.viewId, BankIdAccountId(fromAccount.bankId, fromAccount.accountId), user, callCtx),
+              view.viewId, fromAccount, body.value, callCtx
+            )(code.bankconnectors.LocalMappedConnectorInternal.paysTo(toAccount, callCtx))
             // 7. serialise the body to JSON for the connector's audit blob.
             detailsPlain = prettyRender(Extraction.decompose(body))
             // 8. create the transaction request via the standard pipeline.
@@ -4715,10 +4543,12 @@ object Http4s700 {
               detailsPlain,
               chargePolicy,
               Some(ChallengeType.OBP_TRANSACTION_REQUEST_CHALLENGE),
-              None,
+              // The SCA method configured for this type, as for every other transaction request type.
+              getScaMethodAtInstance(txnReqType.value).toOption,
               None,
               callCtx
             )
+            _ <- payee.map(code.bankconnectors.LocalMappedConnectorInternal.recordTransactionRequestCounterparty(tr.id, _)).getOrElse(Future.unit)
             // 9. Register the one-shot result callback (step c), if asked. It is NOT fired
             //    here: the vend is asynchronous, so the token does not yet exist. The callback
             //    is fired by createUtilityVendResult once the rail delivers the vend result —
@@ -4782,6 +4612,8 @@ object Http4s700 {
         |
         |**Callback** (optional): supply `callback_url` to register a one-shot callback. The vend is asynchronous — the electricity token does not exist yet at creation, so the response returns `vend_result: null` and the registered callback's status is `REGISTERED`. Once the downstream rail delivers the vend result (via the system endpoint `POST /banks/BANK_ID/utility-payments/UTILITY_TRANSACTION_REQUEST_ID/vend-result`), OBP records the token/receipt on the transaction request and POSTs the enriched result to `callback_url`. A failed or unreachable callback never fails the payment.
         |
+        |The `callback_url` must use https and must not point at a loopback, private or link-local address, or at this OBP instance. When the instance sets `utility_payment.callback_allowed_hosts`, its host must also be one of those hosts. Otherwise the request is refused with 400.
+        |
         |**Provider passthrough**: `data_fields` carries arbitrary name/value pairs that adapters forward to the downstream rail without OBP interpretation.
         |
         |Authentication is Required.""".stripMargin,
@@ -4811,10 +4643,14 @@ object Http4s700 {
         vend_result = None,
         attributes = None
       ),
-      List($AuthenticatedUserIsRequired, InvalidJsonFormat,
+      List($AuthenticatedUserIsRequired, InvalidJsonFormat, InvalidUtilityCallbackUrl,
            PayeeLookupIdentifierTypeNotRegistered, UtilityIdentifierTypeWrongCategory,
            UtilityInvalidIdentifier, PayeeLookupExpiredOrNotFound, PayeeLookupMismatch,
-           UtilityDestinationNotFound, UtilityPaymentError, UnknownError),
+           UtilityDestinationNotFound,
+           InsufficientAuthorisationToCreateTransactionRequest, CounterpartyLimitValidationError,
+           // NotPositiveAmount: the connector refuses an amount that is not above zero, so a payer cannot pull money from the biller.
+           NotPositiveAmount,
+           UtilityPaymentError, UnknownError),
       apiTagTransactionRequest :: apiTagPayee :: Nil,
       None,
       http4sPartialFunction = Some(createTransactionRequestUtility)
@@ -4945,14 +4781,23 @@ object Http4s700 {
         EndpointHelpers.withViewAndBodyCreated[JSONFactory700.TransactionRequestBodyOpenCorridorJsonV700, JSONFactory700.TransactionRequestWithChargeOpenCorridorJsonV700](req) { (user, fromAccount, view, body, cc) =>
           val callCtx = Some(cc)
           for {
+            // The same switch as settling: a promise that could never be settled here is refused up front.
+            _ <- code.util.Helper.booleanToFuture(OpenCorridorDisabled, cc = callCtx) {
+              APIUtil.getPropsAsBoolValue("open_corridor_enabled", false)
+            }
             _ <- NewStyle.function.checkAuthorisationToCreateTransactionRequest(
               view.viewId, BankIdAccountId(fromAccount.bankId, fromAccount.accountId), user, callCtx
             )
-            (tr, _) <- code.bankconnectors.opencorridor.OpenCorridorProcessor.create(
+            // a view that may pay only its beneficiaries promises only to one saved on it
+            _ <- code.bankconnectors.LocalMappedConnectorInternal.beneficiaryPaid(
+              APIUtil.canOnlyPayBeneficiaries(view.viewId, BankIdAccountId(fromAccount.bankId, fromAccount.accountId), user, callCtx),
+              view.viewId, fromAccount, body.value, callCtx
+            )(code.bankconnectors.LocalMappedConnectorInternal.hasRouting(body.to))
+            (tr, routeJson, _) <- code.bankconnectors.opencorridor.OpenCorridorProcessor.create(
               user, fromAccount.bankId, fromAccount.accountId, view.viewId, fromAccount, body, callCtx
             )
             (originatorJson, _) <- JSONFactory700.buildTransactionRequestOriginatorJson(tr, callCtx)
-          } yield JSONFactory700.createTransactionRequestWithChargeOpenCorridorJsonV700(tr, body, originatorJson, Nil)
+          } yield JSONFactory700.createTransactionRequestWithChargeOpenCorridorJsonV700(tr, body, originatorJson, Nil, Some(routeJson))
         }
     }
 
@@ -4995,6 +4840,18 @@ object Http4s700 {
         |
         |An OPEN_CORRIDOR_PROMISE does not post a Transaction at create time: the request is held at status `PENDING` as a promise, accumulating for bilateral netting. The Open Corridor settle step later nets all pending promises between a bank pair and posts one net Transaction, at which point covered promises become `COMPLETED`.
         |
+        |Requires `open_corridor_enabled=true` on this instance. Whether it is on shows in GET /banks/BANK_ID/transaction-request-types, which lists OPEN_CORRIDOR_PROMISE exactly when it is.
+        |
+        |**Paying a bank on another OBP instance.** `to` always names the beneficiary's own bank. When that bank is a member of this OBP instance, it is paid directly. When it is not, OBP-API pays it through a hub: a member with a valid onward route to it, in the currency sent. OBP-API chooses the hub among those the sending bank's routing policy approves, in the policy's order of preference. It never uses a route to a country or OBP instance the policy excludes. The payment is then made to the hub, which carries it on to the beneficiary bank. Its credit notification names the beneficiary bank and what the beneficiary receives. See Get and Update Open Corridor Routing Policy, and Get Onward Routes.
+        |
+        |`beneficiary_currency` is optional. Set it when the beneficiary is to receive a different currency from `value.currency`. Only a hub that converts can carry such a payment. Before anything is sent, OBP-API works out the amount received from the hub's current rate on its onward route. The amount is rounded down to the currency's smallest unit.
+        |
+        |`open_corridor_route` in the response shows the route. `next_bank_id` is the member this payment is made to, and `via_hub` says whether it is a hub. `beneficiary_bank`, `beneficiary_value` and `rate` describe the onward leg.
+        |
+        |A payment is refused with OBP-40070 when no member reaches the bank in the currency sent. It is refused with OBP-40071 when hubs reach the bank but the routing policy allows none of them. It is refused with OBP-40072 when the approved hubs disagree about where the bank is. Each message gives the reason.
+        |
+        |The caller is either a User with account access to VIEW_ID, or an application acting as itself (OAuth2 client credentials) whose Consumer has been given access to VIEW_ID of this account (see Consumer Account Access). The view needs `can_add_transaction_request_to_any_account` or `can_add_transaction_request_to_beneficiary`. The Transaction Request records the Consumer that created it.
+        |
         |Authentication is Required.""".stripMargin,
       openCorridorBodyExample,
       JSONFactory700.TransactionRequestWithChargeOpenCorridorJsonV700(
@@ -5024,11 +4881,23 @@ object Http4s700 {
             address = "GB29 NWBK 6016 1331 9268 19"
           ),
           source = "explicit"
+        )),
+        open_corridor_route = Some(JSONFactory700.OpenCorridorRouteJsonV700(
+          via_hub = false,
+          next_bank_id = "deutde.bank",
+          beneficiary_bank = None,
+          beneficiary_value = com.openbankproject.commons.model.AmountOfMoneyJsonV121(currency = "EUR", amount = "100.00"),
+          rate = None
         ))
       ),
-      List($AuthenticatedUserIsRequired, InvalidJsonFormat, InvalidJsonValue,
+      List($AuthenticatedUserIsRequired, OpenCorridorDisabled, InvalidJsonFormat, InvalidJsonValue,
            CounterpartyBeneficiaryPermit, InvalidChargePolicy,
-           InsufficientAuthorisationToCreateTransactionRequest, UnknownError),
+           InsufficientAuthorisationToCreateTransactionRequest, CounterpartyLimitValidationError,
+           OpenCorridorNoOnwardRoute, OpenCorridorRouteNotAllowedByPolicy, OpenCorridorConflictingOnwardRoutes,
+           OpenCorridorDirectPaymentCannotConvert,
+           // NotPositiveAmount: the connector refuses an amount that is not above zero, so a negative promise is never netted.
+           NotPositiveAmount,
+           UnknownError),
       apiTagTransactionRequest :: Nil,
       None,
       http4sPartialFunction = Some(createTransactionRequestOpenCorridor)
@@ -5069,11 +4938,17 @@ object Http4s700 {
       "Attach Open Corridor Promise Evidence",
       """Attach on-chain promise evidence to a PENDING OPEN_CORRIDOR_PROMISE Transaction Request.
         |
-        |Called by the bank's own Bank Node (machine-to-machine) after it has written the Promise commitment to the blockchain. The body carries the transaction hash of the on-chain write plus the commit–reveal evidence: the `commitment` (the hash written on-chain), the `salt`, and the `preimage`. OBP-API stores these as Transaction Request attributes and immediately relays them to the beneficiary bank inside the `obp_credit_notification` message (enqueued to the transactional outbox on the first successful attach), enabling the beneficiary to verify `SHA-256(salt ‖ preimage)` against the on-chain commitment without the originating bank's cooperation — and to credit its customer ahead of settlement on the strength of that verified promise.
+        |Called by the bank's own Bank Node (machine-to-machine) after it has written the Promise commitment to the blockchain. The body carries the transaction hash of the on-chain write plus the commit–reveal evidence: the `commitment` (the hash written on-chain), the `salt`, and the `preimage`. OBP-API stores these as Transaction Request attributes. On the first successful attach, it relays them to the beneficiary bank in the `obp_credit_notification` message, through the transactional outbox. The beneficiary bank can then check `SHA-256(salt ‖ preimage)` against the on-chain commitment without the originating bank's help. On the strength of that checked promise, it can credit its customer before settlement.
         |
         |The evidence fields are opaque strings to OBP-API — they are stored and relayed verbatim, never parsed.
         |
+        |The bank must have published the wallet its Bank Node signs with: an account routing with the scheme CARDANO on its OBP-INCOMING-SETTLEMENT-ACCOUNT. The credit notification names that wallet. The beneficiary bank credits nothing until it has checked that this wallet signed the promise on the chain. A bank that has not published its wallet cannot report a promise (OBP-40078).
+        |
         |This call is idempotent: re-posting identical evidence returns the stored record. Posting different evidence for a Transaction Request that already has evidence attached is refused — evidence is append-once and cannot be overwritten.
+        |
+        |**Who may call it.** A person with the Role CanAttachOpenCorridorPromise at BANK_ID may call it. So may an application whose Consumer holds that Scope at BANK_ID and calls as itself. The bank's Bank Node does this with an OAuth2 client-credentials token.
+        |Such a token gives the application a User of its own (provider obp-oidc#client). So `reported_by_user_id` is the application's own User when it acted, and the person's when a person did.
+        |A person calling through a Consumer that holds the Scope still needs their own Entitlement.
         |
         |Authentication is Required.""".stripMargin,
       openCorridorPromiseBodyExample,
@@ -5091,7 +4966,7 @@ object Http4s700 {
       List($AuthenticatedUserIsRequired, UserHasMissingRoles, $BankNotFound, $BankAccountNotFound,
            InvalidJsonFormat, InvalidJsonValue, InvalidTransactionRequestId,
            OpenCorridorPromiseTypeMismatch, OpenCorridorPromiseNotPending,
-           OpenCorridorPromiseEvidenceConflict, TransactionRequestLockFailed, UnknownError),
+           OpenCorridorPromiseEvidenceConflict, OpenCorridorSignerWalletMissing, TransactionRequestLockFailed, UnknownError),
       apiTagTransactionRequest :: Nil,
       Some(List(canAttachOpenCorridorPromise)),
       http4sPartialFunction = Some(attachOpenCorridorPromise)
@@ -5268,7 +5143,12 @@ object Http4s700 {
         (accountAttributes, _) <- NewStyle.function.createAccountAttributes(
           bankId, accountId, ProductCode(body.product_code), productAttributes, None, Some(cc))
         _ <- BankAccountCreation.setAccountHolderAndRefreshUserAccountAccess(bankId, accountId, owner, Some(cc))
-      } yield JSONFactory700.createAccountJsonV700(ownerId, bankAccount, accountAttributes)
+        // Who made the call (user.userId, the agent under a Consent) and for whom: kept in OBP, because
+        // the account itself may live behind the Connector. AccountCreation_CreatedByUserId.
+        creation <- Future(AccountCreations.accountCreationProvider.vend.record(bankId.value, accountId.value, user.userId)) map {
+          x => unboxFullOrFail(x, Some(cc), s"$UnknownError The account ${accountId.value} was created, but who created it could not be recorded.", 500)
+        }
+      } yield JSONFactory700.createAccountJsonV700(ownerId, bankAccount, accountAttributes, creation)
     }
 
     val createAccountV700: Http4sRoute = Http4sRoute {
@@ -5305,7 +5185,12 @@ object Http4s700 {
         AccountRoutingJsonV121("OBP", "8ca8a7e4-6d02-40e3-a129-0b2bf89de9f0"),
         AccountRoutingJsonV121("IBAN", "DE91100000000123456789")
       ),
-      account_attributes = Nil
+      account_attributes = Nil,
+      metadata = JSONFactory700.AccountMetadataJsonV700(JSONFactory700.AccountCreatedJsonV700(
+        at = "2026-09-30T10:12:00Z",
+        user_id = "a9f2c7e1-3d4b-4a5c-8e6f-7a8b9c0d1e2f",
+        on_behalf_of_user_id = "9ca9a7e4-6d02-40e3-a129-0b2bf89de9b1",
+        consent_reference_id = Some("4c7e8f2a-1b3d-4e5f-9a6b-7c8d9e0f1a2b")))
     )
 
     val createAccountDescriptionV700 =
@@ -5320,6 +5205,8 @@ object Http4s700 {
         |`account_routings` carries external routings only (e.g. IBAN). The OBP-family schemes (`OBP`, `OBP_ACCOUNT_ID`) are refused: the canonical `{"scheme": "OBP", "address": "<account_id>"}` routing is implicit and included in every response, never stored. One routing per scheme; a routing address already registered at the bank is refused.
         |
         |The balance amount MUST be zero.
+        |
+        |The response `metadata.created` says who created the Account and for whom: `user_id` is the User who made the call and `on_behalf_of_user_id` the User it was made for. They differ when an application acting for a User, such as an AI agent, calls with a Consent; see [On Behalf Of](/glossary#On-Behalf-Of). `consent_reference_id` is then the Consent's reference id, the one Metrics record for the same call; it is omitted when the caller acted for themselves. OBP keeps this record itself, whichever Connector holds the Account.
         |
         |Authentication is Required.""".stripMargin
 
@@ -5360,6 +5247,63 @@ object Http4s700 {
       apiTagAccount :: apiTagOnboarding :: Nil,
       Some(List(canCreateAccount)),
       http4sPartialFunction = Some(createAccountWithIdV700)
+    )
+
+    // Route: GET /obp/v7.0.0/banks/BANK_ID/account-directory
+    // The v6.0.0 Account Directory plus, for each account created through v7.0.0 Create Account,
+    // who created it and for whom (metadata.created, read from AccountCreations).
+    val getAccountDirectory: Http4sRoute = Http4sRoute {
+      case req @ GET -> `prefixPath` / "banks" / _ / "account-directory" =>
+        EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
+          val allowedParams = List("limit", "offset", "sort_direction")
+          for {
+            httpParams <- NewStyle.function.extractHttpParamsFromUrl(req.uri.renderString)
+            (obpQueryParams, _) <- NewStyle.function.createObpParams(httpParams, allowedParams, Some(cc))
+            (accounts, _) <- NewStyle.function.getAccountDirectory(bank.bankId, obpQueryParams, Some(cc))
+            creations <- Future(AccountCreations.accountCreationProvider.vend.getForAccounts(bank.bankId.value, accounts.map(_.id)))
+          } yield {
+            val viewsPerAccount: Map[BankIdAccountId, List[String]] = accounts.map { account =>
+              val bankIdAccountId = BankIdAccountId(BankId(account.bankId), AccountId(account.id))
+              bankIdAccountId -> Views.views.vend.availableViewsForAccount(bankIdAccountId).map(_.viewId.value)
+            }.toMap
+            JSONFactory700.createAccountDirectoryJsonV700(accounts, viewsPerAccount, creations.map(c => c.accountId -> c).toMap)
+          }
+        }
+    }
+
+    resourceDocs += ResourceDoc(
+      implementedInApiVersion,
+      nameOf(getAccountDirectory),
+      "GET",
+      "/banks/BANK_ID/account-directory",
+      "Get Account Directory at Bank",
+      s"""Returns the accounts at the bank with their identifiers, for management UIs that need to list accounts without exposing sensitive data: balances and owners are not included.
+        |
+        |Each account has account_id, bank_id, label, account_number, account_type, branch_id, account_routings, account_attributes and view_ids, as in v6.0.0.
+        |
+        |An account created through v7.0.0 Create Account also has `metadata.created`, the same object Create Account returned: `at` is when it was created, `user_id` the User who made the call and `on_behalf_of_user_id` the User it was made for. They differ when an application acting for a User, such as an AI agent, called with a Consent; see [On Behalf Of](/glossary#On-Behalf-Of). `consent_reference_id` is then the Consent's reference id, and is omitted when the caller acted for themselves. `metadata` is omitted for an account OBP holds no creation record for, such as one created by an earlier API version, by the Connector, or the settlement accounts created with the bank.
+        |
+        |${urlParametersDocument(true, false)}
+        |
+        |Authentication is Required
+        |""".stripMargin,
+      EmptyBody,
+      JSONFactory700.AccountDirectoryJsonV700(List(JSONFactory700.AccountDirectoryItemJsonV700(
+        account_id = "8ca8a7e4-6d02-40e3-a129-0b2bf89de9f0",
+        bank_id = "gh.29.uk",
+        label = "My Account",
+        account_number = "123456789",
+        account_type = "CURRENT",
+        branch_id = "BRANCH_1",
+        account_routings = List(AccountRoutingJsonV121("OBP", "8ca8a7e4-6d02-40e3-a129-0b2bf89de9f0")),
+        account_attributes = List(com.openbankproject.commons.model.FastFirehoseAttributes(`type` = "STRING", code = "OVERDRAFT_LIMIT", value = "1000")),
+        view_ids = List("owner"),
+        metadata = Some(createAccountResponseExampleV700.metadata)
+      ))),
+      List($AuthenticatedUserIsRequired, $BankNotFound, UserHasMissingRoles, UnknownError),
+      apiTagAccount :: Nil,
+      Some(List(canGetAccountDirectoryAtOneBank)),
+      http4sPartialFunction = Some(getAccountDirectory)
     )
 
     // ── OPEN_CORRIDOR per-bank broker registry (admin) ────────────────────────
@@ -5417,7 +5361,7 @@ object Http4s700 {
       port = 5672,
       virtual_host = "/bank.gh.29.uk",
       username = "obp-api",
-      password = "***",
+      password = "***", // NOSONAR — a mask shown in place of the password, which is never returned
       use_ssl = false
     )
     val openCorridorBrokerResponseExample = JSONFactory700.AmqpBankBrokerJsonV700(
@@ -5534,9 +5478,15 @@ object Http4s700 {
         |
         |A trigger for a pair with no PENDING evidenced promises is a no-op. When the flows offset exactly (net zero) the promises are discharged with no Transaction posted and no settlement instruction sent — the settlement advices still go out.
         |
+        |When `open_corridor.min_settlement_amount.<CURRENCY>` is set and the net is above zero but below it, the call is refused with OBP-40068 and nothing is netted: the promises stay PENDING and are covered by a later trigger once the pair's net reaches the minimum. Set it at or above what the settlement rail can pay in one transfer (a Cardano output must carry at least 1 ADA).
+        |
         |`net_amount` is always the absolute value; direction is carried by `debtor_bank_id` → `creditor_bank_id` (assigned from the sign of the net). Either bank in the pair may trigger settlement — the role is checked at the URL's BANK_ID, and who ends up debtor is decided by the net, not by who called.
         |
         |Requires `open_corridor_enabled=true` on this instance and the `CanSettleOpenCorridor` role at BANK_ID.
+        |
+        |**Who may call it.** A person with the Role CanSettleOpenCorridor at BANK_ID, or an application whose Consumer holds it
+        |as a Scope at BANK_ID and calls as itself, such as the bank's Bank Node with an OAuth2 client-credentials token.
+        |A person calling through a Consumer that holds the Scope still needs their own Entitlement.
         |
         |Authentication is Required.""".stripMargin,
       JSONFactory700.PostOpenCorridorSettlementJsonV700(other_bank_id = "ke.01.kcs", currency = "KES"),
@@ -5553,7 +5503,7 @@ object Http4s700 {
         settlement_instructions_enqueued = 1
       ),
       List($AuthenticatedUserIsRequired, UserHasMissingRoles, OpenCorridorDisabled, InvalidJsonFormat, InvalidJsonValue,
-           OpenCorridorSameBankNotAllowed,
+           OpenCorridorSameBankNotAllowed, OpenCorridorNetBelowMinimum,
            $BankNotFound, AmqpBankBrokerNotConfigured, OpenCorridorSettlementAddressMissing, UnknownError),
       apiTagTransactionRequest :: Nil,
       Some(List(canSettleOpenCorridor)),
@@ -5594,6 +5544,10 @@ object Http4s700 {
         |The node executes it like any settlement: idempotent on the fee settlement id, converted at settle-time FX (persisted and displayed), promoted to FINAL at confirmation depth. The outbox row's redelivery doubles as the status poll. Swept accruals are stamped with the fee settlement id; a sweep with nothing owed is a no-op returning amount 0.
         |
         |Requires `open_corridor_enabled=true` and the `CanSettleOpenCorridor` role at BANK_ID (interim — a platform-operator role may replace this).
+        |
+        |**Who may call it.** A person with the Role CanSettleOpenCorridor at BANK_ID, or an application whose Consumer holds it
+        |as a Scope at BANK_ID and calls as itself, such as the bank's Bank Node with an OAuth2 client-credentials token.
+        |A person calling through a Consumer that holds the Scope still needs their own Entitlement.
         |
         |Authentication is Required.""".stripMargin,
       JSONFactory700.PostOpenCorridorFeeSettlementJsonV700(currency = "KES"),
@@ -5646,6 +5600,10 @@ object Http4s700 {
         |
         |Requires `open_corridor_enabled=true` on this instance and the `CanSettleOpenCorridor` role at BANK_ID.
         |
+        |**Who may call it.** A person with the Role CanSettleOpenCorridor at BANK_ID, or an application whose Consumer holds it
+        |as a Scope at BANK_ID and calls as itself, such as the bank's Bank Node with an OAuth2 client-credentials token.
+        |A person calling through a Consumer that holds the Scope still needs their own Entitlement.
+        |
         |Authentication is Required.""".stripMargin,
       EmptyBody,
       JSONFactory700.OpenCorridorSettlementStatusJsonV700(
@@ -5665,7 +5623,10 @@ object Http4s700 {
           delivery_status = "PENDING",
           attempts = 3,
           last_error = ""
-        ))
+        )),
+        settlement_tx_id = Some("91e92fceea0d3b373989ae869fa2e12d77488ace8edcf70325a0ed4ecd500c40"),
+        settlement_asset = Some("ADA"),
+        settlement_asset_amount = Some("61943319")
       ),
       List($AuthenticatedUserIsRequired, UserHasMissingRoles, OpenCorridorDisabled, $BankNotFound,
            OpenCorridorSettlementNotFound, UnknownError),
@@ -5697,6 +5658,10 @@ object Http4s700 {
             _ <- NewStyle.function.checkAuthorisationToCreateTransactionRequest(
               view.viewId, BankIdAccountId(fromAccount.bankId, fromAccount.accountId), user, callCtx
             )
+            // a batch names its payees by routing alone, so it needs more than beneficiaries
+            _ <- Helper.booleanToFuture(s"$InsufficientAuthorisationToCreateTransactionRequest View ${view.viewId.value} may pay only its beneficiaries, and a BULK payment does not name one.", 403, callCtx) {
+              !APIUtil.canOnlyPayBeneficiaries(view.viewId, BankIdAccountId(fromAccount.bankId, fromAccount.accountId), user, callCtx)
+            }
             trId = APIUtil.generateUUID()
             // 3. Claim the batch_reference for idempotency BEFORE creating the parent TR or
             //    fanning out any payment. The UniqueIndex(FromBankId, FromAccountId, BatchReference)
@@ -5857,7 +5822,11 @@ object Http4s700 {
       List($AuthenticatedUserIsRequired, InvalidJsonFormat,
            BulkPaymentsArrayEmpty, BulkPaymentsArrayTooLarge,
            BulkPaymentCurrencyMismatch, BulkDuplicateEndToEndId,
+           // NotPositiveAmount: an item amount that is not a number above zero refuses the batch.
+           // InvalidNumber: the declared total does not equal the sum of the items.
+           NotPositiveAmount, InvalidNumber,
            BulkBatchReferenceAlreadyUsed, BulkPaymentTransactionRequestError,
+           InsufficientAuthorisationToCreateTransactionRequest,
            UnknownError),
       apiTagTransactionRequest :: Nil,
       None,
@@ -6381,7 +6350,7 @@ object Http4s700 {
 
     // ─── API Product Subscriptions (see docs/API_PRODUCT_SUBSCRIPTION_PLAN.md) ──────────────────
     // Rule zero: a developer never needs a role for their own consumers; ownership
-    // (Consumer.createdByUserId == caller) is checked here. Roles are checked at the PRODUCT's
+    // (the Consumer's creator, or a member of its Organisation: ConsumerOwnership) is checked here. Roles are checked at the PRODUCT's
     // bank (…AtOneBank); a billing adapter serving several banks is granted the role at each.
     // Docs for the management endpoints declare their roles for the catalog but disable auto
     // validation, because the bank is the subscription's bank, not a BANK_ID in the path.
@@ -6390,8 +6359,9 @@ object Http4s700 {
     private def apiProductAttributeValue(attributes: List[code.apiproductattribute.ApiProductAttributeTrait], name: String): Option[String] =
       attributes.find(a => a.name.equalsIgnoreCase(name) && a.isActive.getOrElse(true)).map(_.value.trim.toLowerCase)
 
+    // The Consumer's creator, or a member of the Organisation it belongs to: see ConsumerOwnership.
     private def userOwnsConsumer(consumer: code.model.Consumer, userId: String): Boolean =
-      Option(consumer.createdByUserId.get).exists(_ == userId)
+      code.organisation.ConsumerOwnership.canActFor(consumer, userId)
 
     private def userOwnsSubscription(subscription: ApiProductSubscriptionTrait, userId: String): Future[Boolean] =
       code.consumer.Consumers.consumers.vend.getConsumerByConsumerIdFuture(subscription.consumerId)
@@ -6481,7 +6451,7 @@ object Http4s700 {
       case req @ GET -> `prefixPath` / "my" / "api-product-subscriptions" =>
         EndpointHelpers.withUser(req) { (user, cc) =>
           for {
-            consumers <- code.consumer.Consumers.consumers.vend.getConsumersByUserIdFuture(user.userId)
+            consumers <- code.organisation.ConsumerOwnership.consumersFor(user.userId)
             (subscriptions, _) <- NewStyle.function.getApiProductSubscriptionsByConsumerIds(consumers.map(_.consumerId.get), Some(cc))
             json <- subscriptionsWithAttributesJson(subscriptions, cc)
           } yield json
@@ -7826,14 +7796,23 @@ object Http4s700 {
     // Platform Apps: the Consumers this installation runs as part of its own deployment, and the Scopes they need.
     resourceDocs ++= Http4s700PlatformApps.resourceDocs
 
+    // Consumer grant types: how people and the application itself may call through a Consumer.
+    resourceDocs ++= Http4s700ConsumerGrantTypes.resourceDocs
+
     // Domain APIs: a space's Dynamic Entities and Dynamic Resource Docs published under a base path of its own.
     resourceDocs ++= Http4s700DomainApis.resourceDocs
 
     // Dynamic Entity webhooks: URLs OBP sends a request to when records of a Dynamic Entity change.
     resourceDocs ++= Http4s700DynamicEntityWebhooks.resourceDocs
 
+    // Dynamic Entity audit chains: tamper-evident records of every change to the records of a Dynamic Entity.
+    resourceDocs ++= Http4s700DynamicEntityAuditChains.resourceDocs
+
     // Groups: bring the members of a Group in line with its current Roles.
     resourceDocs ++= Http4s700Groups.resourceDocs
+
+    // Group Membership Requests: a user asks to join a Group, and someone who may add users to it answers.
+    resourceDocs ++= Http4s700GroupMembershipRequests.resourceDocs
 
     // Where traffic is coming from: the busiest Consumers, addresses, and callers and endpoints.
     resourceDocs ++= Http4s700TrafficSources.resourceDocs
@@ -7844,8 +7823,42 @@ object Http4s700 {
     // The asset registry: the currencies, metals, accounting units, crypto assets and bank-issued assets amounts are held in.
     resourceDocs ++= Http4s700Assets.resourceDocs
 
+    // Files: documents and photographs stored in a space and attached to records, and the public ones served without login.
+    resourceDocs ++= Http4s700Files.resourceDocs
+
+    // Send Email to Customer: a bank, or an application for it, tells one of its Customers about something.
+    resourceDocs ++= Http4s700CustomerEmails.resourceDocs
+
+    // Tenants: the customers of the operator of this instance.
+    resourceDocs ++= Http4s700Tenants.resourceDocs
+
+    // Organisations: a company or team that owns Consumers, and the /my/consumers endpoints its members and a
+    // Consumer's creator use.
+    resourceDocs ++= Http4s700Organisations.resourceDocs
+
     // What an OIDC provider reads from OBP-API to finish signing a User in for a Consumer.
     resourceDocs ++= Http4s700OpenIdConnect.resourceDocs
+
+    // Data retention: retention policies, runs and their approval, the disposal register, legal holds and the archive.
+    resourceDocs ++= Http4s700Retention.resourceDocs
+
+    // Consumer account access: a view of an account granted to a Consumer, for an application acting as itself.
+    resourceDocs ++= Http4s700ConsumerAccountAccess.resourceDocs
+
+    // Customers at a bank, each with its Customer Attributes, filtered by Customer Attributes.
+    resourceDocs ++= Http4s700Customers.resourceDocs
+
+    // The caller's own accounts whose account routing matches a pattern.
+    resourceDocs ++= Http4s700MyAccounts.resourceDocs
+
+    // The PSU choosing the accounts of a bank-offered Berlin Group consent before authorising it.
+    resourceDocs ++= Http4s700MyConsents.resourceDocs
+
+    // Onward routes: the banks on other OBP instances that can be reached through a member of this one.
+    resourceDocs ++= Http4s700OnwardRoutes.resourceDocs
+
+    // The routing policy of a sending bank: the hubs its payments may go through, and where they must not go.
+    resourceDocs ++= Http4s700RoutingPolicy.resourceDocs
 
     // The order in which the routes are tried. ResourceDocMiddleware selects the doc of the first
     // route that serves a request, so it is given this same list: the doc that validates a request
@@ -7880,10 +7893,25 @@ object Http4s700 {
   private lazy val v7RouteIndex: ResourceDocMatcher.RouteIndex =
     ResourceDocMatcher.buildRouteIndex(Implementations7_0_0.orderedResourceDocs)
 
+  // The older endpoints v7.0.0 does not serve (excludeEndpoints), each under its own version.
+  private lazy val excludedDocs: List[ResourceDoc] = {
+    val names = excludeEndpoints.toSet
+    code.api.util.http4s.Http4sResourceDocAggregation.v600.filter(doc => names.contains(doc.partialFunctionName)).toList
+  }
+  private lazy val excludedRouteIndex: ResourceDocMatcher.RouteIndex = ResourceDocMatcher.buildRouteIndex(excludedDocs)
+  private lazy val excludedVersions: List[String] = excludedDocs.map(_.implementedInApiVersion.apiShortVersion).distinct
+
+  // True when the request, sent to an excluded endpoint's own version, would be served by that endpoint
+  private def isExcluded(req: Request[IO], rawPath: String): Boolean =
+    excludedVersions.exists { version =>
+      val there = rawPath.replaceFirst("/obp/v7\\.0\\.0/", s"/obp/$version/")
+      ResourceDocMatcher.selectByRoute(req.withUri(req.uri.withPath(Uri.Path.unsafeFromString(there))), excludedRouteIndex).nonEmpty
+    }
+
   private val v700ToV600Bridge: HttpRoutes[IO] = Kleisli[HttpF, Request[IO], Response[IO]] { req =>
     val rawPath = req.uri.path.renderString
     if (rawPath.startsWith("/obp/v7.0.0/") &&
-        ResourceDocMatcher.selectByRoute(req, v7RouteIndex).isEmpty) {
+        ResourceDocMatcher.selectByRoute(req, v7RouteIndex).isEmpty && !isExcluded(req, rawPath)) {
       val rewritten = rawPath.replaceFirst("/obp/v7\\.0\\.0/", "/obp/v6.0.0/")
       val newUri = req.uri.withPath(Uri.Path.unsafeFromString(rewritten))
       code.api.v6_0_0.Http4s600.wrappedRoutesV600Services.run(req.withUri(newUri))

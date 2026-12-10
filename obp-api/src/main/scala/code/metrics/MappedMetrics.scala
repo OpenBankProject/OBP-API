@@ -593,7 +593,7 @@ object MappedMetrics extends APIMetrics with MdcLoggable{
 
 class MappedMetric extends APIMetric with LongKeyedMapper[MappedMetric] with IdPK {
 
-  override def getSingleton = MappedMetric
+  override def getSingleton: MappedMetric.type = MappedMetric
 
   object userId extends UUIDString(this)
   object url extends MappedString(this, 2000) // TODO Introduce / use class for Mapped URLs
@@ -635,26 +635,26 @@ class MappedMetric extends APIMetric with LongKeyedMapper[MappedMetric] with IdP
   // copy (MetricArchive.forwardedFor) MUST keep the same width.
   object forwardedFor extends MappedString(this, 512) {
     override def dbColumnName = "forwarded_for"
-    override def defaultValue = null
+    override def defaultValue: Null = null
   }
   // The path and query string a caller used under a Domain API, before the request was rewritten to
   // the OBP URL in `url`. Null for every other call. The same width as `url`, in both tables.
   object domainApiUrl extends MappedString(this, 2000) {
     override def dbColumnName = "domain_api_url"
-    override def defaultValue = null
+    override def defaultValue: Null = null
   }
   object apiInstanceId extends MappedString(this, 255)
   // Set when the request was authenticated via a consent. Null otherwise.
   object consentReferenceId extends MappedString(this, 36) {
     override def dbColumnName = "consent_reference_id"
-    override def defaultValue = null
+    override def defaultValue: Null = null
   }
   // How the caller's certificate was established (PeerTrust.Resolution.mode): "direct",
   // "forwarded" or "none". Null when the request carried no certificate material at all.
   // Not indexed: three values combined with the indexed date range is selective enough.
   object certificateTrust extends MappedString(this, 32) {
     override def dbColumnName = "certificate_trust"
-    override def defaultValue = null
+    override def defaultValue: Null = null
   }
   // The specifics behind certificateTrust (PeerTrust.Resolution.detail): the forwarding proxy's
   // canonical subject DN for "forwarded", the rejection reason for "none". Null for "direct".
@@ -663,11 +663,11 @@ class MappedMetric extends APIMetric with LongKeyedMapper[MappedMetric] with IdP
   // Null on rows written before the column existed.
   object authType extends MappedString(this, 32) {
     override def dbColumnName = "auth_type"
-    override def defaultValue = null
+    override def defaultValue: Null = null
   }
   object certificateTrustDetail extends MappedString(this, 255) {
     override def dbColumnName = "certificate_trust_detail"
-    override def defaultValue = null
+    override def defaultValue: Null = null
   }
 
   override def getMetricId(): Long = id.get
@@ -710,12 +710,12 @@ object MappedMetric extends MappedMetric with LongKeyedMetaMapper[MappedMetric] 
   // where enabled) still needs; that single-column index becomes redundant once this exists.
   // NOTE: on a large existing metric table the Schemifier builds this index at boot — expect
   // a one-off slow start on the first deploy that includes it.
-  override def dbIndexes = Index(date) :: Index(consumerId) :: Index(consentReferenceId) :: Index(userId, date) :: super.dbIndexes
+  override def dbIndexes = Index(date) :: Index(consumerId) :: Index(consentReferenceId) :: Index(correlationId) :: Index(userId, date) :: super.dbIndexes
 }
 
 
 class MetricArchive extends APIMetric with LongKeyedMapper[MetricArchive] with IdPK {
-  override def getSingleton = MetricArchive
+  override def getSingleton: MetricArchive.type = MetricArchive
 
   object metricId extends MappedLong(this)
   object userId extends UUIDString(this)
@@ -757,36 +757,36 @@ class MetricArchive extends APIMetric with LongKeyedMapper[MetricArchive] with I
   // copy (MetricArchive.forwardedFor) MUST keep the same width.
   object forwardedFor extends MappedString(this, 512) {
     override def dbColumnName = "forwarded_for"
-    override def defaultValue = null
+    override def defaultValue: Null = null
   }
   // The path and query string a caller used under a Domain API, before the request was rewritten to
   // the OBP URL in `url`. Null for every other call. The same width as `url`, in both tables.
   object domainApiUrl extends MappedString(this, 2000) {
     override def dbColumnName = "domain_api_url"
-    override def defaultValue = null
+    override def defaultValue: Null = null
   }
   object apiInstanceId extends MappedString(this, 255)
   // Set when the request was authenticated via a consent. Null otherwise.
   object consentReferenceId extends MappedString(this, 36) {
     override def dbColumnName = "consent_reference_id"
-    override def defaultValue = null
+    override def defaultValue: Null = null
   }
   // Mirror of Metric.certificateTrust / certificateTrustDetail — same widths, or the archiver
   // fails on copy (see the correlationId width lesson above).
   object certificateTrust extends MappedString(this, 32) {
     override def dbColumnName = "certificate_trust"
-    override def defaultValue = null
+    override def defaultValue: Null = null
   }
   // Authentication scheme of the call (scheme only, never credentials): "Consent",
   // "OAuth2", "OAuth1", "DirectLogin", "GatewayLogin", "DAuth", "Anonymous", "Other".
   // Null on rows written before the column existed.
   object authType extends MappedString(this, 32) {
     override def dbColumnName = "auth_type"
-    override def defaultValue = null
+    override def defaultValue: Null = null
   }
   object certificateTrustDetail extends MappedString(this, 255) {
     override def dbColumnName = "certificate_trust_detail"
-    override def defaultValue = null
+    override def defaultValue: Null = null
   }
 
 
@@ -816,7 +816,10 @@ class MetricArchive extends APIMetric with LongKeyedMapper[MetricArchive] with I
   override def getAuthType(): String = authType.get
 }
 object MetricArchive extends MetricArchive with LongKeyedMetaMapper[MetricArchive] {
+  // metricId: MetricsArchiveScheduler looks each archived row up by metricId twice (the dedup in
+  // saveMetricsArchive and the verify before deleting the source row). Without this index both
+  // lookups scan the whole archive, so the cost of archiving one row grows with the archive size.
   override def dbIndexes =
     Index(userId) :: Index(consumerId) :: Index(url) :: Index(date) :: Index(userName) ::
-      Index(appName) :: Index(developerEmail) :: Index(consentReferenceId) :: super.dbIndexes
+      Index(appName) :: Index(developerEmail) :: Index(consentReferenceId) :: Index(metricId) :: super.dbIndexes
 }

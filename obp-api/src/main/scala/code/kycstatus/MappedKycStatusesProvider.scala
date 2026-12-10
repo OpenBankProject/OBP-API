@@ -68,7 +68,7 @@ object MappedKycStatusesProvider extends KycStatusProvider {
 class MappedKycStatus extends KycStatus
 with LongKeyedMapper[MappedKycStatus] with IdPK with CreatedUpdated {
 
-  def getSingleton = MappedKycStatus
+  def getSingleton: MappedKycStatus.type = MappedKycStatus
 
   object user extends MappedLongForeignKey(this, ResourceUser)
   object mBankId extends UUIDString(this)

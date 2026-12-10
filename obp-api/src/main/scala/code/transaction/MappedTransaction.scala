@@ -45,7 +45,7 @@ import net.liftweb.mapper._
 
 class MappedTransaction extends LongKeyedMapper[MappedTransaction] with IdPK with CreatedUpdated with TransactionUUID with MdcLoggable {
 
-  def getSingleton = MappedTransaction
+  def getSingleton: MappedTransaction.type = MappedTransaction
 
   object bank extends MappedString(this, 255)
   object account extends AccountIdString(this)

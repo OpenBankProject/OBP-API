@@ -54,9 +54,17 @@ import code.api.util.APIUtil.ResourceDoc
 final case class ResourceDocFilters private (
   tags: Option[List[ResourceDocTag]],
   functions: Option[List[String]]
-)
+) {
+  // `copy` and the companion's `apply` are declared so they are as private as the constructor
+  // (Scala 3 does this by itself); otherwise a caller could build a value that skipped the builders.
+  private def copy(tags: Option[List[ResourceDocTag]], functions: Option[List[String]]): ResourceDocFilters =
+    new ResourceDocFilters(tags, functions)
+}
 
 object ResourceDocFilters {
+
+  private def apply(tags: Option[List[ResourceDocTag]], functions: Option[List[String]]): ResourceDocFilters =
+    new ResourceDocFilters(tags, functions)
 
   /**
    * Filters for a ResourceDoc listing (resource-docs, Swagger, OpenAPI, bank level): sorted,

@@ -33,7 +33,7 @@ import code.api.util._
 import net.liftweb.mapper._
 
 class ConnectorTrace extends LongKeyedMapper[ConnectorTrace] with IdPK {
-  override def getSingleton = ConnectorTrace
+  override def getSingleton: ConnectorTrace.type = ConnectorTrace
 
   object correlationId extends MappedString(this, 256)
   object connectorName extends MappedString(this, 64)

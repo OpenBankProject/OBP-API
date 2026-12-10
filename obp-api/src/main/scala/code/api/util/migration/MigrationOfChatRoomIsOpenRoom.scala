@@ -30,12 +30,13 @@ package code.api.util.migration
 import code.api.util.APIUtil
 import code.api.util.migration.Migration.{DbFunction, saveLog}
 import code.chat.ChatRoom
+import code.util.Helper.MdcLoggable
 import net.liftweb.common.Full
 import net.liftweb.db.DB
 import net.liftweb.mapper.Schemifier
 import net.liftweb.util.DefaultConnectionIdentifier
 
-object MigrationOfChatRoomIsOpenRoom {
+object MigrationOfChatRoomIsOpenRoom extends MdcLoggable {
 
   /**
    * Migrate the old `allusersareparticipants` column to the new `isopenroom` column.
@@ -76,6 +77,8 @@ object MigrationOfChatRoomIsOpenRoom {
           DbFunction.maybeWrite(true, Schemifier.infoF _) {
             APIUtil.getPropsValue("db.driver") match {
               case Full(dbDriver) if dbDriver.contains("com.microsoft.sqlserver.jdbc.SQLServerDriver") =>
+                // the SQL is the same today; this branch is kept for SQL Server changes
+                logger.info(s"$name: migrating the chatroom table on SQL Server.")
                 () =>
                   """
                     |UPDATE chatroom SET isopenroom = allusersareparticipants WHERE allusersareparticipants IS NOT NULL;

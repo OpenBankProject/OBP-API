@@ -363,7 +363,7 @@ object RequiredFieldValidation {
           .find(_.tree.tpe <:< typeOf[OBPRequired])
       }
 
-    annotation.map { it: Annotation =>
+    annotation.map { (it: Annotation) =>
       it.tree.children.tail match {
         case (include: Tree)::(exclude: Tree)::Nil => RequiredArgs(fieldName, getVersions(include), getVersions(exclude))
       }

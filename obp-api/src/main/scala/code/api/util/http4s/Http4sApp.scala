@@ -142,7 +142,7 @@ object Http4sApp extends MdcLoggable {
     }
   }
 
-  private def baseServices: HttpRoutes[IO] = Kleisli[HttpF, Request[IO], Response[IO]] { req: Request[IO] =>
+  private def baseServices: HttpRoutes[IO] = Kleisli[HttpF, Request[IO], Response[IO]] { (req: Request[IO]) =>
     OptionT.liftF(cacheBodyOnce(req)).flatMap { req =>
       corsHandler.run(req)
         .orElse(AppsPage.routes.run(req))
@@ -172,6 +172,8 @@ object Http4sApp extends MdcLoggable {
         .orElse(code.api.DirectLoginRoutes.routes.run(req))
         .orElse(code.api.SIWERoutes.routes.run(req))
         .orElse(code.api.AliveCheckRoutes.routes.run(req))
+        // POST /connector/METHOD_NAME, only while connector.name.export.as.endpoints is set.
+        .orElse(code.bankconnectors.ConnectorEndpoints.routes.run(req))
         // Domain APIs: a space's dynamic endpoints under a base path of its own. Last, so no OBP route can be
         // hidden by a base path.
         .orElse(code.api.dynamic.domainapi.Http4sDomainApi.routes.run(req))
@@ -189,7 +191,7 @@ object Http4sApp extends MdcLoggable {
 
   def httpApp: HttpApp[IO] = {
     val app = baseServices.orNotFound
-    Kleisli { rawReq: Request[IO] =>
+    Kleisli { (rawReq: Request[IO]) =>
       // Establish who is calling before anything reads PSD2-CERT: canonicalise the header into the
       // one form the rest of OBP compares, then decide whether the TLS peer is that caller or a
       // trusted forwarder naming it. Unconditional on purpose — the deployment where the answer is

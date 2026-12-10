@@ -230,6 +230,9 @@ object ChallengeType extends OBPEnumeration[ChallengeType] {
   object BERLIN_GROUP_PAYMENT_CHALLENGE extends Value
   object BERLIN_GROUP_CONSENT_CHALLENGE extends Value
   object BERLIN_GROUP_SIGNING_BASKETS_CHALLENGE extends Value
+  // Raised to authorise cancelling a payment. Kept apart from BERLIN_GROUP_PAYMENT_CHALLENGE, which
+  // authorises executing it, so that a code the PSU was sent for one cannot be used for the other.
+  object BERLIN_GROUP_PAYMENT_CANCELLATION_CHALLENGE extends Value
 }
 
 sealed trait PemCertificateRole extends EnumValue
@@ -255,7 +258,7 @@ sealed trait DynamicEntityFieldType extends EnumValue {
 }
 object DynamicEntityFieldType extends OBPEnumeration[DynamicEntityFieldType]{
   object number  extends Value{
-    val jValueType = classOf[JDouble]
+    val jValueType: Class[org.json4s.JDouble] = classOf[JDouble]
     override def isJValueValid(jValue: JValue): Boolean = {
       jValue match {
         case _: JDouble => true
@@ -265,9 +268,9 @@ object DynamicEntityFieldType extends OBPEnumeration[DynamicEntityFieldType]{
     }
     override def wrongTypeMsg: String = s"""the value's type should be number (decimal or integer)."""
   }
-  object integer extends Value{val jValueType = classOf[JInt]}
+  object integer extends Value{val jValueType: Class[org.json4s.JInt] = classOf[JInt]}
   object boolean extends Value {
-    val jValueType = classOf[JValue]
+    val jValueType: Class[org.json4s.JValue] = classOf[JValue]
     override def isJValueValid(jValue: JValue): Boolean = {
       jValue match {
         case JBool(_) => true
@@ -280,7 +283,7 @@ object DynamicEntityFieldType extends OBPEnumeration[DynamicEntityFieldType]{
     override def wrongTypeMsg: String = s"""the value's type should be boolean (true/false) or string ("true"/"false")."""
   }
   object string  extends Value{
-    val jValueType = classOf[JString]
+    val jValueType: Class[org.json4s.JsonAST.JString] = classOf[JString]
 
     def isLengthValid(jValue: JValue, minLength: JValue, maxLength: JValue) = {
       if(minLength == JNothing && maxLength == JNothing) {
@@ -298,7 +301,7 @@ object DynamicEntityFieldType extends OBPEnumeration[DynamicEntityFieldType]{
   }
 
  object DATE_WITH_DAY extends Value {
-   val jValueType = classOf[JString]
+   val jValueType: Class[org.json4s.JsonAST.JString] = classOf[JString]
    val dateFormat = "yyyy-MM-dd"
    override def isJValueValid(jValue: JValue): Boolean = {
      super.isJValueValid(jValue) && {
@@ -312,7 +315,7 @@ object DynamicEntityFieldType extends OBPEnumeration[DynamicEntityFieldType]{
    override def wrongTypeMsg: String = s"the value's type should be $this, format is $dateFormat."
  }
  object json extends Value {
-   val jValueType = classOf[JValue]
+   val jValueType: Class[org.json4s.JValue] = classOf[JValue]
    override def isJValueValid(jValue: JValue): Boolean = {
      jValue match {
        case _: JObject => true
@@ -328,7 +331,7 @@ object DynamicEntityFieldType extends OBPEnumeration[DynamicEntityFieldType]{
  // separately (DynamicEntityInfo.referenceFields). It is deliberately excluded from the declarable
  // field-type allow-list (DynamicEntityProvider.allowedFieldType) — callers still declare `reference:X`.
  object reference extends Value {
-   val jValueType = classOf[JString]
+   val jValueType: Class[org.json4s.JsonAST.JString] = classOf[JString]
  }
  //object array extends Value{val jValueType = classOf[JArray]}
  //object `object` extends Value{val jValueType = classOf[JObject]} //TODO in the future, we consider support nested type

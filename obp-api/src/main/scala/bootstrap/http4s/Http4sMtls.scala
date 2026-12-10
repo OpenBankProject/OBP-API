@@ -87,7 +87,7 @@ object Http4sMtls extends MdcLoggable {
   // root (which is what the build_and_run scripts do).
   private val DevKeystorePath = "obp-api/src/test/resources/cert/server.jks"
   private val DevTruststorePath = "obp-api/src/test/resources/cert/server.trust.jks"
-  private val DevStorePassword = "123456"
+  private val DevStorePassword = "123456" // NOSONAR — the password of the checked-in development keystore, not a real one
 
   /**
    * SHA-256 of EVERY store checked into `obp-api/src/test/resources/cert`, keyed by filename, so

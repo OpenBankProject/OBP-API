@@ -331,6 +331,28 @@ class DynamicQueryAccessTest extends V400ServerSetup {
       (reverse \ "sql").values.toString should include("IN (")
     }
 
+    scenario("a join that filters on a field the caller may not read is explained as refused, as a call would be") {
+      val r = registry(public = Set("activity", "operator", "country", "certificate"))
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.canCreateDynamicResourceDoc.toString)
+      val filtered = s"""{ "from": "${r.activity}", "join": [ { "entity": "${r.operator}", "on": "operator_id",
+                        |  "where": { "tax_number": "eq:DE-123" }, "fields": { "operator_name": "legal_name" } } ] }""".stripMargin
+
+      List(false, true).foreach { anonymous =>
+        val explained = explain(filtered, _ <@ (user1), anonymous = anonymous)
+        withClue(s"explain: ${explained.body}") { explained.code should equal(200) }
+        (explained.body \ "caller_may_run") shouldBe JBool(false)
+        (explained.body \ "refusal").values.toString should include(DynamicQueryInvalid)
+        (explained.body \ "refusal").values.toString should include("you may not read 'tax_number'")
+      }
+
+      When("I hold the field's read Role")
+      Entitlement.entitlement.vend.addEntitlement(DynamicEntitySpace.bankIdOrSystem(None), resourceUser1.userId,
+        s"CanGetDynamicEntityField_${r.operator}__tax_number")
+      val allowed = explain(filtered, _ <@ (user1)).body
+      (allowed \ "caller_may_run") shouldBe JBool(true)
+      (allowed \ "refusal") shouldBe JNothing
+    }
+
     scenario("explaining needs the Role for writing Dynamic Resource Docs, and an invalid declaration is refused as Check would") {
       val r = registry(public = Set("activity"))
       val withoutRole = explain(declaration(r), _ <@ (user3))
@@ -391,6 +413,23 @@ class DynamicQueryAccessTest extends V400ServerSetup {
       val byTax = makeGetRequest(dynamicEntityRequest / r.operator <@ (user2) <<? List("tax_number" -> "DE-123"))
       byTax.code should equal(400)
       messageOf(byTax) shouldBe s"$DynamicEntityFieldNotReadable${r.operator}.tax_number."
+    }
+  }
+
+  feature("obp_exists on a Dynamic Entity list: the caller must be able to read the entity it names") {
+
+    scenario("a caller who may read the activities but not the certificates cannot ask which activities have one") {
+      val r = registry(public = Set.empty)
+      grantRead(resourceUser2.userId, r.activity)
+      val byCertificate = dynamicEntityRequest / r.activity <@ (user2) <<? List(s"obp_exists[${r.certificate}]" -> "")
+
+      val refused = makeGetRequest(byCertificate)
+      refused.code should equal(403)
+      messageOf(refused) shouldBe s"$UserHasMissingRoles CanGetDynamicEntityRecord_${r.certificate}"
+
+      When("the caller may read the certificates too")
+      grantRead(resourceUser2.userId, r.certificate)
+      makeGetRequest(byCertificate).code should not equal(403)
     }
   }
 }

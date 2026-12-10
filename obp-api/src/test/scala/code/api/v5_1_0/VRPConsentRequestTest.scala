@@ -43,7 +43,8 @@ import scala.concurrent.Await
 import scala.concurrent.duration._
 import code.api.util.ErrorMessages._
 import code.api.util.ExampleValue.counterpartyNameExample
-import code.api.v2_1_0.{CounterpartyIdJson, TransactionRequestBodyCounterpartyJSON}
+import code.api.v1_4_0.JSONFactory1_4_0.TransactionRequestAccountJsonV140
+import code.api.v2_1_0.{CounterpartyIdJson, TransactionRequestBodyCounterpartyJSON, TransactionRequestBodySandBoxTanJSON}
 import code.api.v3_0_0.CoreAccountsJsonV300
 import code.api.v3_0_0.Http4s300.Implementations3_0_0
 import code.api.v3_1_0.PostConsentChallengeJsonV310
@@ -263,8 +264,8 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
     }
 
     scenario("A VRP consent with too long a time to live leaves no mandate behind", ApiEndpoint1, ApiEndpoint3, VersionOfApi) {
-      When("consents.max_time_to_live is lowered after a VRP consent request was lodged, and the PSU then converts it")
-      // Lodging the request checks the same limit, so only a limit lowered in between reaches this check.
+      When("consents.max_time_to_live is lowered after a VRP consent request was created, and the PSU then converts it")
+      // Creating the request checks the same limit, so only a limit lowered in between reaches this check.
       val createConsentResponse = makePostRequest(createVRPConsentRequestUrl, write(postVRPConsentRequestMonthlyGuardJson.copy(time_to_live = Some(1000L))))
       createConsentResponse.code should equal(201)
       val consentRequestId = createConsentResponse.body.extract[ConsentRequestResponseJson].consent_request_id
@@ -493,6 +494,50 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
       response4.body.extract[ErrorMessage].message contains(CounterpartyLimitValidationError) shouldBe (true)
       response4.body.extract[ErrorMessage].message contains("max_number_of_monthly_transactions") shouldBe(true)
 
+    }
+
+    scenario("A VRP consent pays only its beneficiary, within its limit, whatever the payment type", ApiEndpoint1, ApiEndpoint3, ApiEndpoint7, VersionOfApi) {
+      val createConsentResponse = makePostRequest(createVRPConsentRequestUrl, write(postVRPConsentRequestMonthlyGuardJson))
+      createConsentResponse.code should equal(201)
+      val consentRequestId = createConsentResponse.body.extract[ConsentRequestResponseJson].consent_request_id
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetAnyUser.toString)
+      val createConsentByRequestResponse = makePostRequest(createConsentByConsentRequestIdEmail(consentRequestId), write(""))
+      createConsentByRequestResponse.code should equal(201)
+      val consent = createConsentByRequestResponse.body.extract[ConsentJsonV500]
+      val answerConsentChallengeRequest = (v5_1_0_Request / "banks" / testBankId1.value / "consents" / consent.consent_id / "challenge").POST <@ (user1)
+      makePostRequest(answerConsentChallengeRequest, write(PostConsentChallengeJsonV310(answer = Consent.challengeAnswerAtTestEnvironment))).code should equal(201)
+      setPropsValues("consumer_validation_method_for_consent"->"CONSUMER_KEY_VALUE")
+      val headers = List((s"Consent-JWT", consent.jwt)) ::: validHeaderConsumerKey
+      val access = consent.account_access.get
+      def transactionRequestUrl(transactionRequestType: String) = (v4_0_0_Request / "banks" / access.bank_id / "accounts" / access.account_id /
+        access.view_id / "transaction-request-types" / transactionRequestType / "transaction-requests").POST
+      def accountBody(toAccountId: String, amount: String) = TransactionRequestBodySandBoxTanJSON(
+        to = TransactionRequestAccountJsonV140(testBankId1.value, toAccountId),
+        value = AmountOfMoneyJsonV121("EUR", amount),
+        description = "paying by account")
+
+      When("the consent pays an account that is not its beneficiary")
+      val toOtherAccount = makePostRequest(transactionRequestUrl("ACCOUNT"), write(accountBody(testAccountId0.value, "1")), headers)
+      Then("it is refused with 403")
+      toOtherAccount.code should equal(403)
+      toOtherAccount.body.extract[ErrorMessage].message should startWith(InsufficientAuthorisationToCreateTransactionRequest)
+
+      When("the consent pays its beneficiary's account more than the limit allows")
+      val overTheLimit = makePostRequest(transactionRequestUrl("ACCOUNT"), write(accountBody(testAccountId1.value, "11")), headers)
+      Then("the beneficiary's limit refuses it")
+      overTheLimit.code should equal(400)
+      overTheLimit.body.extract[ErrorMessage].message should include(CounterpartyLimitValidationError)
+      overTheLimit.body.extract[ErrorMessage].message should include("max_single_amount")
+
+      When("the consent pays its beneficiary's account within the limit")
+      Then("it is created")
+      makePostRequest(transactionRequestUrl("ACCOUNT"), write(accountBody(testAccountId1.value, "3")), headers).code should equal(201)
+
+      When("the consent uses a payment type that does not name a beneficiary")
+      val refund = makePostRequest(transactionRequestUrl("REFUND"), write(accountBody(testAccountId1.value, "1")), headers)
+      Then("it is refused with 403")
+      refund.code should equal(403)
+      refund.body.extract[ErrorMessage].message should startWith(InsufficientAuthorisationToCreateTransactionRequest)
     }
 
     scenario("We will create consent properly, and test the counterparty limit - yearly guard", ApiEndpoint1, ApiEndpoint3, ApiEndpoint7, VersionOfApi) {

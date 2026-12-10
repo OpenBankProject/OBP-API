@@ -36,9 +36,10 @@ import code.transactionChallenge.MappedExpectedChallengeAnswer
 import com.openbankproject.commons.model.enums.AccountRoutingScheme
 import net.liftweb.mapper.By
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 /**
- * A Berlin Group consent names its accounts when it is lodged, so once its PSU starts the
+ * A Berlin Group consent names its accounts when it is created, so once its PSU starts the
  * authorisation the consent is bound to an account and has a challenge nobody has answered yet.
  * Deleting that account with the cascading endpoint must take the challenge along; a challenge of a
  * consent bound to another account stays.
@@ -57,7 +58,7 @@ class DeleteAccountCascadeConsentChallengeTest extends BerlinGroupConsentFixture
   private def challengesOf(consentId: String): Int =
     MappedExpectedChallengeAnswer.findAll(By(MappedExpectedChallengeAnswer.ConsentId, consentId)).size
 
-  // The consent is lodged for one account and resourceUser1 starts its authorisation, which binds
+  // The consent is created for one account and resourceUser1 starts its authorisation, which binds
   // the PSU and mints the challenge; the challenge is left unanswered.
   private def consentAwaitingItsChallenge(bankId: String, accountId: String): String = {
     val consentId = createUnclaimedBerlinGroupConsent(Some(ibanOf(bankId, accountId))).consentId

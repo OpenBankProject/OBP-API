@@ -61,7 +61,7 @@ done
 . "$(dirname "${BASH_SOURCE[0]}")/scripts/java_env.sh"
 
 # Show offline mode status if not explicitly set
-if [ "$OFFLINE_FLAG" = "-o" ]; then
+if [[ "$OFFLINE_FLAG" = "-o" ]]; then
     echo ">>> Using offline mode (default) - use --online to check remote repos"
 fi
 
@@ -80,7 +80,7 @@ echo ""
 # FLUSH REDIS CACHE (OPTIONAL)
 ################################################################################
 
-if [ "$FLUSH_REDIS" = true ]; then
+if [[ "$FLUSH_REDIS" = true ]]; then
     echo "=========================================="
     echo "Flushing Redis cache..."
     echo "=========================================="
@@ -90,7 +90,7 @@ if [ "$FLUSH_REDIS" = true ]; then
 flushall
 exit
 EOF
-        if [ $? -eq 0 ]; then
+        if [[ $? -eq 0 ]]; then
             echo "✓ Redis cache flushed successfully"
         else
             echo "⚠ Warning: Failed to flush Redis cache. Continuing anyway..."
@@ -210,7 +210,7 @@ BUILD_DURATION_MS=$((BUILD_DURATION % 1000))
     echo "================================================================================"
     echo "Build ended at: $BUILD_END"
     echo "Build duration: ${BUILD_DURATION_SEC}.${BUILD_DURATION_MS}s"
-    echo "Build result: $([ $BUILD_EXIT_CODE -eq 0 ] && echo 'SUCCESS' || echo 'FAILED')"
+    echo "Build result: $([[ $BUILD_EXIT_CODE -eq 0 ]] && echo 'SUCCESS' || echo 'FAILED')"
     echo "================================================================================"
 } >> fast_build.log
 
@@ -219,7 +219,7 @@ BUILD_DURATION_MS=$((BUILD_DURATION % 1000))
 # fails the whole build - including a plugin newly added to pom.xml, which no
 # amount of cleaning or rebuilding can fix. Retrying once online is the only thing
 # that helps, and it leaves the local repository warm for subsequent offline runs.
-if [ $BUILD_EXIT_CODE -ne 0 ] && [ -n "$OFFLINE_FLAG" ] \
+if [[ $BUILD_EXIT_CODE -ne 0 ]] && [[ -n "$OFFLINE_FLAG" ]] \
    && grep -q "in offline mode" fast_build.log; then
     echo ""
     echo "⚠️  Offline build could not resolve an artifact. Retrying once with network access..."
@@ -239,11 +239,11 @@ if [ $BUILD_EXIT_CODE -ne 0 ] && [ -n "$OFFLINE_FLAG" ] \
         -Dpmd.skip=true >> fast_build.log 2>&1
     BUILD_EXIT_CODE=$?
     set -e
-    echo "   Online retry: $([ $BUILD_EXIT_CODE -eq 0 ] && echo 'SUCCESS' || echo 'FAILED')"
+    echo "   Online retry: $([[ $BUILD_EXIT_CODE -eq 0 ]] && echo 'SUCCESS' || echo 'FAILED')"
 fi
 
 # Auto-retry with clean build if incremental build fails
-if [ $BUILD_EXIT_CODE -ne 0 ] && [ -z "$DO_CLEAN" ]; then
+if [[ $BUILD_EXIT_CODE -ne 0 ]] && [[ -z "$DO_CLEAN" ]]; then
     echo ""
     echo "⚠️  Incremental build failed. Checking if this is a cache issue..."
     
@@ -312,11 +312,11 @@ if [ $BUILD_EXIT_CODE -ne 0 ] && [ -z "$DO_CLEAN" ]; then
             echo "================================================================================"
             echo "Clean build retry ended at: $RETRY_END"
             echo "Build duration: ${RETRY_DURATION_SEC}.${RETRY_DURATION_MS}s"
-            echo "Build result: $([ $BUILD_EXIT_CODE -eq 0 ] && echo 'SUCCESS' || echo 'FAILED')"
+            echo "Build result: $([[ $BUILD_EXIT_CODE -eq 0 ]] && echo 'SUCCESS' || echo 'FAILED')"
             echo "================================================================================"
         } >> fast_build.log
         
-        if [ $BUILD_EXIT_CODE -eq 0 ]; then
+        if [[ $BUILD_EXIT_CODE -eq 0 ]]; then
             echo ""
             echo "✓ Clean build succeeded! The issue was incremental compilation cache."
             echo "💡 Tip: This usually happens after switching branches or updating dependencies."
@@ -325,7 +325,7 @@ if [ $BUILD_EXIT_CODE -ne 0 ] && [ -z "$DO_CLEAN" ]; then
 fi
 
 # Final error check
-if [ $BUILD_EXIT_CODE -ne 0 ]; then
+if [[ $BUILD_EXIT_CODE -ne 0 ]]; then
     echo ""
     echo "Build failed! Please check fast_build.log for details."
     echo "Last 30 lines of build log:"
@@ -350,7 +350,7 @@ if [[ "$USE_MTLS" = true ]]; then
 fi
 
 echo "=========================================="
-if [ "$RUN_BACKGROUND" = true ]; then
+if [[ "$RUN_BACKGROUND" = true ]]; then
     echo "Starting HTTP4S server (background)..."
 else
     echo "Starting HTTP4S server (foreground)..."
@@ -369,7 +369,7 @@ JAVA_OPTS="--add-opens java.base/java.lang=ALL-UNNAMED \
 --add-opens java.base/java.util.concurrent=ALL-UNNAMED \
 --add-opens java.base/java.security=ALL-UNNAMED"
 
-if [ "$RUN_BACKGROUND" = true ]; then
+if [[ "$RUN_BACKGROUND" = true ]]; then
     # Run in background with output to log file
     nohup java $JAVA_OPTS -jar obp-api/target/obp-api.jar > http4s-server.log 2>&1 &
     SERVER_PID=$!

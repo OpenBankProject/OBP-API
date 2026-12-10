@@ -483,7 +483,7 @@ object MapperViews extends Views with MdcLoggable {
               createdView.createViewAndPermissions(view)
               createdView.isSystem_(true)
               createdView.isPublic_(false)
-              Full(createdView.saveMe)
+              Full(createdView.saveMe())
           }
       }
     }
@@ -524,7 +524,7 @@ object MapperViews extends Views with MdcLoggable {
 
       createdView.createViewAndPermissions(view)
       
-      Full(createdView.saveMe)
+      Full(createdView.saveMe())
     }
   }
 
@@ -535,7 +535,7 @@ object MapperViews extends Views with MdcLoggable {
       view <- ViewDefinition.findCustomView(bankAccountId.bankId.value, bankAccountId.accountId.value, viewId.value)
     } yield {
       view.createViewAndPermissions(viewUpdateJson)
-      view.saveMe
+      view.saveMe()
     }
   }
   /* Update the specification of the system view (what data/actions are allowed) */
@@ -544,7 +544,7 @@ object MapperViews extends Views with MdcLoggable {
       view <- ViewDefinition.findSystemView(viewId.value)
     } yield {
       view.createViewAndPermissions(viewUpdateJson)
-      view.saveMe
+      view.saveMe()
     }
   }
 
@@ -1007,7 +1007,7 @@ object MapperViews extends Views with MdcLoggable {
   
   def createAndSaveSystemView(viewId: String) : Box[View] = {
     logger.debug(s"-->createAndSaveSystemView.viewId.start${viewId} ")
-    val res = unsavedSystemView(viewId).saveMe
+    val res = unsavedSystemView(viewId).saveMe()
     logger.debug(s"-->createAndSaveSystemView.finish: ${res} ")
     Full(res)
   }
@@ -1037,7 +1037,7 @@ object MapperViews extends Views with MdcLoggable {
     if(!allowPublicViews) {
       return Failure(PublicViewsNotAllowedOnThisInstance)
     }
-    val res = unsavedDefaultPublicView(bankId, accountId, description).saveMe
+    val res = unsavedDefaultPublicView(bankId, accountId, description).saveMe()
     Full(res)
   }
 

@@ -151,6 +151,7 @@ object UserReference {
   case object Entitlement_GrantedByUserId                      extends UserReference(UseAuthenticatedUserId, "code.entitlement.MappedEntitlement", List("mGrantedByUserId"), "audit: who granted")
   case object UserLocks_UserId                                 extends UserReference(UseAuthenticatedUserId, "code.userlocks.UserLocks", List("UserId"), "lock the authenticated user")
   case object ExpectedChallengeAnswer_ExpectedUserId           extends UserReference(UseAuthenticatedUserId, "code.transactionChallenge.MappedExpectedChallengeAnswer", List("ExpectedUserId"), "consent and signing-basket authorisation: the caller IS the person authorising, so the challenge is theirs")
+  case object SigningBasket_UserId                            extends UserReference(UseAuthenticatedUserId, "code.signingbaskets.MappedSigningBasket", List("UserId"), "the caller who created the basket; later requests are matched against the same caller")
   case object ChatMessage_SenderUserId                         extends UserReference(UseAuthenticatedUserId, "code.chat.ChatMessage", List("SenderUserId"), "sender = the authenticated user is truthful")
   case object Metric_UserId                                    extends UserReference(UseAuthenticatedUserId, "code.metrics.MappedMetric", List("userId"), "record both: on-behalf-of via consent_reference_id at read time")
   case object MetricArchive_UserId                             extends UserReference(UseAuthenticatedUserId, "code.metrics.MetricArchive", List("userId"), "as Metric_UserId")
@@ -160,8 +161,18 @@ object UserReference {
   case object OpenIDConnectToken_AuthUserPrimaryKey            extends UserReference(UseAuthenticatedUserId, "code.token.OpenIDConnectToken", List("AuthUserPrimaryKey"), "token belongs to the login; not attribution")
   case object UserRefreshes_UserId                             extends UserReference(UseAuthenticatedUserId, "code.UserRefreshes.MappedUserRefreshes", List("mUserId"), "operational: refresh of the authenticated user's own account list")
   case object PlatformApp_MarkedByUserId                       extends UserReference(UseAuthenticatedUserId, "code.platformapp.PlatformApp", List("MarkedByUserId"), "audit: who marked the Consumer as a platform app")
+  case object ConsumerAccountAccess_GrantedByUserId            extends UserReference(UseAuthenticatedUserId, "code.consumeraccountaccess.ConsumerAccountAccess", List("GrantedByUserId"), "audit: who gave the Consumer access to the view, as Entitlement_GrantedByUserId")
   case object GroupMembership_CreatedByUserId                  extends UserReference(UseAuthenticatedUserId, "code.group.GroupMembership", List("CreatedByUserId"), "audit: who added the member, as Entitlement_GrantedByUserId")
+  case object OrganisationMember_CreatedByUserId             extends UserReference(UseAuthenticatedUserId, "code.organisation.OrganisationMember", List("CreatedByUserId"), "audit: who added the member, as GroupMembership_CreatedByUserId")
+  case object DynamicDataOrganisationAccess_GrantedBy          extends UserReference(UseAuthenticatedUserId, "code.DynamicData.DynamicDataOrganisationAccess", List("GrantedBy"), "audit: who shared the record with the Organisation, as DynamicDataAccess_GrantedBy")
   case object AssetStatusHistory_ChangedByUserId              extends UserReference(UseAuthenticatedUserId, "code.asset.AssetStatusHistory", List("ChangedByUserId"), "audit: who changed the asset's status, the question a regulator asks")
+  case object File_ScanStatusUpdatedByUserId                   extends UserReference(UseAuthenticatedUserId, "code.files.File", List("ScanStatusUpdatedByUserId"), "audit: who set the scan status, the scanner or the staff member who decided")
+  case object RetentionPolicy_CreatedByUserId                  extends UserReference(UseAuthenticatedUserId, "code.retention.RetentionPolicy", List("CreatedByUserId"), "audit: who created the retention policy")
+  case object RetentionHold_PlacedByUserId                     extends UserReference(UseAuthenticatedUserId, "code.retention.RetentionHold", List("PlacedByUserId", "ReleasedByUserId"), "audit: who placed, and who released, a legal hold")
+  case object RetentionRun_RequestedByUserId                   extends UserReference(UseAuthenticatedUserId, "code.retention.RetentionRun", List("RequestedByUserId", "ApprovedByUserId"), "audit: who requested a run and who approved it; the two must differ, which is only meaningful for the users who actually acted")
+  case object RetentionArchive_OwnerUserId                     extends UserReference(UseAuthenticatedUserId, "code.retention.RetentionArchive", List("OwnerUserId"), "copied from the archived resource as it was stored there; never written from the caller")
+  case object RetentionRunItem_OwnerUserId                     extends UserReference(UseAuthenticatedUserId, "code.retention.RetentionRunItem", List("OwnerUserId"), "disposal register: copied from the disposed resource as it was stored there; never written from the caller")
+  case object OpenCorridorRoutingPolicy_UpdatedByUserId        extends UserReference(UseAuthenticatedUserId, "code.opencorridorroutes.OpenCorridorRoutingPolicy", List("UpdatedByUserId"), "audit: who last replaced the bank's routing policy")
 
   // ---- UseOnBehalfOfUserId: the row belongs to the person, so it must outlive the Consent that
   // ---- created it. A handful of these tables keep both ids, and those name two fields.
@@ -175,6 +186,8 @@ object UserReference {
   case object AccountAccessRequest_RequestorUserId             extends UserReference(UseOnBehalfOfUserId   , "code.accountaccessrequest.AccountAccessRequest", List("RequestorUserId"), "who asked for access; the request outlives the session it was made in")
   case object AccountAccessRequest_TargetUserId                extends UserReference(UseOnBehalfOfUserId   , "code.accountaccessrequest.AccountAccessRequest", List("TargetUserId"), "explicit target: a consent user named here is rejected at the endpoint")
   case object AccountAccessRequest_CheckerUserId               extends UserReference(UseOnBehalfOfUserId   , "code.accountaccessrequest.AccountAccessRequest", List("CheckerUserId"), "who approved; maker/checker evidence has to name a human")
+  case object GroupMembershipRequest_UserId                    extends UserReference(UseOnBehalfOfUserId   , "code.group.GroupMembershipRequest", List("UserId"), "who asked to join the Group; the request outlives the session it was made in, as AccountAccessRequest_RequestorUserId")
+  case object GroupMembershipRequest_CheckerUserId             extends UserReference(UseOnBehalfOfUserId   , "code.group.GroupMembershipRequest", List("CheckerUserId"), "who answered; maker/checker evidence has to name a human, as AccountAccessRequest_CheckerUserId")
   case object DynamicChangeRequest_RequestorUserId             extends UserReference(UseOnBehalfOfUserId   , "code.dynamicchangerequest.DynamicChangeRequest", List("RequestorUserId"), "maker of a dynamic-code change")
   case object DynamicChangeRequest_CheckerUserId               extends UserReference(UseOnBehalfOfUserId   , "code.dynamicchangerequest.DynamicChangeRequest", List("CheckerUserId"), "checker; must differ from the requestor")
   case object EntitlementRequest_UserId                        extends UserReference(UseOnBehalfOfUserId   , "code.entitlementrequest.MappedEntitlementRequest", List("mUserId"), "who asked for the role; the grant that follows lands on a human")
@@ -201,8 +214,15 @@ object UserReference {
   case object DynamicGlossaryItem_CreatedByUserId              extends UserReference(UseOnBehalfOfUserId   , "code.glossaryitem.DynamicGlossaryItem", List("CreatedByUserId"), "outlives the Consent that created it")
   case object DomainApi_CreatedByUserId                        extends UserReference(UseOnBehalfOfUserId   , "code.domainapi.DomainApi", List("CreatedByUserId"), "the Domain API's creator; a published API outlives the Consent that created it")
   case object DynamicEntityWebhook_CreatedByUserId             extends UserReference(UseOnBehalfOfUserId   , "code.dynamicentitywebhook.DynamicEntityWebhook", List("CreatedByUserId", "CreatedByOnBehalfOfUserId"), "record both, like Counterparty: a webhook sends data out of OBP and outlives the Consent that made it, so the agent stays on CreatedByUserId (published as created_by_user_id) and the person it acted for goes to CreatedByOnBehalfOfUserId")
+  case object DynamicEntityAuditChain_StartedByUserId          extends UserReference(UseOnBehalfOfUserId   , "code.dynamicentityauditchain.DynamicEntityAuditChain", List("StartedByUserId", "StartedByOnBehalfOfUserId"), "record both: an audit trail must say which agent started the chain and for whom, and the chain outlives any Consent")
+  case object DynamicEntityAuditEntry_UserId                    extends UserReference(UseOnBehalfOfUserId   , "code.dynamicentityauditchain.DynamicEntityAuditEntry", List("UserId", "OnBehalfOfUserId"), "record both: as DynamicData_UpdatedByUserId, for the call that made the change the entry records")
+  case object DynamicEntityAuditEntry_OwnerUserId               extends UserReference(UseAuthenticatedUserId, "code.dynamicentityauditchain.DynamicEntityAuditEntry", List("OwnerUserId"), "stored as given and never resolved again: it is a copy of DynamicData.UserId as saved, which the record provider has already resolved (DynamicData_UserId), so the check can compare the two")
+  case object AccountCreation_CreatedByUserId                   extends UserReference(UseOnBehalfOfUserId   , "code.accountcreation.AccountCreation", List("CreatedByUserId", "CreatedByOnBehalfOfUserId"), "record both, like Counterparty: who made the call that created the account, agent included, and the person it was made for; published in the v7.0.0 Create Account metadata. The holder is AccountHolders_User")
   case object Bank_CreatedByUserId                             extends UserReference(UseOnBehalfOfUserId   , "code.model.dataAccess.MappedBank", List("CreatedByUserId"), "creator grant already resolved at the endpoint")
-  case object Organisation_CreatedByUserId                     extends UserReference(UseOnBehalfOfUserId   , "code.organisation.Organisation", List("CreatedByUserId"), "outlives the Consent that created it")
+  case object SelfServiceBank_CreatedByUserId                  extends UserReference(UseOnBehalfOfUserId   , "code.model.dataAccess.SelfServiceBank", List("CreatedByUserId"), "as Bank_CreatedByUserId; the Create My Bank quota counts these rows per creator")
+  case object Tenant_CreatedByUserId                     extends UserReference(UseOnBehalfOfUserId   , "code.tenant.Tenant", List("CreatedByUserId"), "outlives the Consent that created it")
+  case object Organisation_CreatedByUserId                     extends UserReference(UseOnBehalfOfUserId   , "code.organisation.Organisation", List("CreatedByUserId"), "outlives the Consent that created it, as Tenant_CreatedByUserId")
+  case object OrganisationMember_UserId                        extends UserReference(UseOnBehalfOfUserId   , "code.organisation.OrganisationMember", List("UserId"), "the member, who acts for the Organisation and its Consumers; as GroupMembership_UserId, a membership held by a consent user would die with its Consent")
   case object Asset_CreatedByUserId                            extends UserReference(UseOnBehalfOfUserId   , "code.asset.Asset", List("CreatedByUserId"), "outlives the Consent that created it, as RoutingScheme_CreatedByUserId; seeded rows hold system:asset-seed")
   case object File_UserId                                      extends UserReference(UseOnBehalfOfUserId   , "code.files.File", List("UserId", "OnBehalfOfUserId"), "record both: UserId = who uploaded (the agent), OnBehalfOfUserId = the human, who owns the file")
   case object FileAttachment_UserId                            extends UserReference(UseOnBehalfOfUserId   , "code.files.FileAttachment", List("UserId", "OnBehalfOfUserId"), "record both: UserId = who attached (the agent), OnBehalfOfUserId = the human")
@@ -252,6 +272,7 @@ object UserReference {
     UserLocks_UserId,
     ExpectedChallengeAnswer_ExpectedUserId,
     ExpectedChallengeAnswer_ExpectedUserId_TransactionRequest,
+    SigningBasket_UserId,
     ChatMessage_SenderUserId,
     Metric_UserId,
     MetricArchive_UserId,
@@ -261,8 +282,17 @@ object UserReference {
     OpenIDConnectToken_AuthUserPrimaryKey,
     UserRefreshes_UserId,
     PlatformApp_MarkedByUserId,
+    ConsumerAccountAccess_GrantedByUserId,
     GroupMembership_CreatedByUserId,
+    OrganisationMember_CreatedByUserId,
+    DynamicDataOrganisationAccess_GrantedBy,
     AssetStatusHistory_ChangedByUserId,
+    RetentionPolicy_CreatedByUserId,
+    RetentionHold_PlacedByUserId,
+    RetentionRun_RequestedByUserId,
+    RetentionArchive_OwnerUserId,
+    RetentionRunItem_OwnerUserId,
+    OpenCorridorRoutingPolicy_UpdatedByUserId,
     TransactionRequest_UserId,
     Entitlement_UserId,
     GroupMembership_UserId,
@@ -272,6 +302,8 @@ object UserReference {
     AccountAccessRequest_RequestorUserId,
     AccountAccessRequest_TargetUserId,
     AccountAccessRequest_CheckerUserId,
+    GroupMembershipRequest_UserId,
+    GroupMembershipRequest_CheckerUserId,
     DynamicChangeRequest_RequestorUserId,
     DynamicChangeRequest_CheckerUserId,
     EntitlementRequest_UserId,
@@ -298,10 +330,18 @@ object UserReference {
     DynamicGlossaryItem_CreatedByUserId,
     DomainApi_CreatedByUserId,
     DynamicEntityWebhook_CreatedByUserId,
+    DynamicEntityAuditChain_StartedByUserId,
+    DynamicEntityAuditEntry_UserId,
+    DynamicEntityAuditEntry_OwnerUserId,
+    AccountCreation_CreatedByUserId,
     Bank_CreatedByUserId,
+    SelfServiceBank_CreatedByUserId,
+    Tenant_CreatedByUserId,
     Organisation_CreatedByUserId,
+    OrganisationMember_UserId,
     Asset_CreatedByUserId,
     File_UserId,
+    File_ScanStatusUpdatedByUserId,
     FileAttachment_UserId,
     FileAccess_GrantedByUserId,
     FileAccess_GranteeUserId,
@@ -359,9 +399,6 @@ object UserReference {
     "deferred 2026-09-16, not mechanical: agreed as record-both (like Counterparty), but the webhook " +
     "code has two dead paths already and is not to be touched in a hurry. todo/webhook_attribution.md.")
 
-  private val filesNotYetServed = NotYetWired.NotReachedByConsentUser(
-    "the Files tables (code.files) exist but no endpoint writes them yet. The endpoints must store " +
-    "cc.onBehalfOfUserId as the owner (ideas/ogcr_file_storage.md) and reject a consent user as grantee.")
 
   private val rejectNotEnforced = NotYetWired.StoresCaller(
     "Reject, not yet enforced: attributionOf already returns Failure for it (AgentDelegationTest pins " +
@@ -382,6 +419,8 @@ object UserReference {
     AccountApplication_UserId              -> mechanicalBatch,
     AccountAccessRequest_RequestorUserId   -> mechanicalBatch,
     AccountAccessRequest_CheckerUserId     -> mechanicalBatch,
+    GroupMembershipRequest_UserId          -> mechanicalBatch,
+    GroupMembershipRequest_CheckerUserId   -> mechanicalBatch,
     DynamicChangeRequest_RequestorUserId   -> mechanicalBatch,
     DynamicChangeRequest_CheckerUserId     -> mechanicalBatch,
     EntitlementRequest_UserId              -> mechanicalBatch,
@@ -401,13 +440,10 @@ object UserReference {
     CounterpartyWhereTag_User              -> mechanicalBatch,
     ApiProductSubscription_CreatedByUserId -> mechanicalBatch,
     DynamicGlossaryItem_CreatedByUserId    -> mechanicalBatch,
+    Tenant_CreatedByUserId           -> mechanicalBatch,
     Organisation_CreatedByUserId           -> mechanicalBatch,
-    Asset_CreatedByUserId                  -> NotYetWired.NotReachedByConsentUser(
-      "no endpoint writes the asset registry yet; only the boot seed does. Wire it with the asset write endpoints."),
-    File_UserId                            -> filesNotYetServed,
-    FileAttachment_UserId                  -> filesNotYetServed,
-    FileAccess_GrantedByUserId             -> filesNotYetServed,
-    FileAccess_GranteeUserId               -> filesNotYetServed,
+    OrganisationMember_UserId              -> mechanicalBatch,
+    SelfServiceBank_CreatedByUserId        -> mechanicalBatch,
     PayeeLookup_CreatedByUserId            -> mechanicalBatch,
     RoutingScheme_CreatedByUserId          -> mechanicalBatch,
     UtilityPaymentCallback_CreatedByUserId -> mechanicalBatch,
@@ -438,7 +474,10 @@ object UserReference {
     AccountAccessRequest_TargetUserId      -> NotYetWired.NotReachedByConsentUser(
       "explicit target, so the endpoint refuses a consent user rather than redirecting -- covered " +
       "by ExplicitTargetConsentUserSweepTest. The provider redirect is unreachable from the API."),
-    GroupMembership_UserId                 -> NotYetWired.NotReachedByConsentUser(
+    FileAccess_GranteeUserId               -> NotYetWired.NotReachedByConsentUser(
+      "explicit target: Create File Access refuses a consent user as grantee rather than redirecting -- " +
+      "covered by ExplicitTargetConsentUserSweepTest. The provider redirect is unreachable from the API."),
+    GroupMembership_UserId                -> NotYetWired.NotReachedByConsentUser(
       "the member is never the caller: the Group member sync endpoint reads each member's user id " +
       "from the Group's existing Entitlements and membership rows, so there is nothing to redirect."),
     Consent_UserId                         -> NotYetWired.StoresCaller(

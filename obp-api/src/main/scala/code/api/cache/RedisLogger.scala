@@ -275,10 +275,10 @@ object RedisLogger {
     }
 
     val entriesToFlush = new java.util.ArrayList[LogEntry]()
-    var entry = logBuffer.poll()
-    while (entry != null && entriesToFlush.size() < batchSize) {
+    // take an entry off the queue only when the batch has room for it
+    var entry: LogEntry = null
+    while (entriesToFlush.size() < batchSize && { entry = logBuffer.poll(); entry != null }) {
       entriesToFlush.add(entry)
-      entry = logBuffer.poll()
     }
 
     if (!entriesToFlush.isEmpty) {
@@ -341,7 +341,7 @@ object RedisLogger {
     }
   }
 
-  private implicit val streamFormats = json.DefaultFormats
+  private implicit val streamFormats: org.json4s.DefaultFormats.type = json.DefaultFormats
 
   /**
    * Write a log entry to the REST-facing Redis lists (level queue + ALL queue)
@@ -363,7 +363,8 @@ object RedisLogger {
   case class LogTailEntry(level: String, message: String)
   case class LogTail(entries: List[LogTailEntry])
 
-  private val LogPattern = """\[(\w+)\]\s+(.*)""".r
+  // (?s) lets the message run over several lines, as entries with an exception do
+  private val LogPattern = """(?s)\[(\w+)\]\s+(.*)""".r
 
   /**
    * Read latest messages from Redis FIFO queue.

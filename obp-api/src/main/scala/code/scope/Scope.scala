@@ -56,4 +56,5 @@ trait ScopeProvider {
   def getScopes() : Box[List[Scope]]
   def getScopesFuture() : Future[Box[List[Scope]]]
   def addScope(bankId: String, consumerId: String, roleName: String) : Box[Scope]
+  def deleteDynamicEntityScopes(entityName: String, bankId: Option[String]): Box[Boolean]
 }

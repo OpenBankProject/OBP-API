@@ -144,6 +144,16 @@ object ViewNewStyle {
     }
   }
 
+  // One check for "any of my views on this account has the permission", 403 if none
+  def checkAccountPermission(user: User, bankIdAccountId: BankIdAccountId, permission: String, callContext: Option[CallContext]): Future[View] = {
+    Future {
+      Box(Views.views.vend.privateViewsUserCanAccessForAccount(user, bankIdAccountId)
+        .find(_.allowed_actions.exists(_ == permission)))
+    } map {
+      unboxFullOrFail(_, callContext, s"$ViewDoesNotPermitAccess You need the `$permission` permission on any of your views", 403)
+    }
+  }
+
   def checkViewAccessAndReturnView(viewId: ViewId, bankAccountId: BankIdAccountId, user: Option[User], callContext: Option[CallContext]): Future[View] = {
     Future {
       APIUtil.checkViewAccessAndReturnView(viewId, bankAccountId, user, callContext)

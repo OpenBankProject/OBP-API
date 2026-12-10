@@ -32,6 +32,7 @@ import org.json4s.native.JsonMethods
 import org.json4s.{JArray, JDecimal, JDouble, JInt, JLong, JObject, JString, JValue}
 
 import scala.util.Try
+import org.json4s.string2JsonInput
 
 /**
  * This object finds an amount in a request that has more decimal places than its currency allows,

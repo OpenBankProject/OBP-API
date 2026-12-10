@@ -63,7 +63,7 @@ object MappedTags extends Tags {
         .view(metadateViewId)
         .user(userId.value)
         .tag(tagText)
-        .date(datePosted).saveMe
+        .date(datePosted).saveMe()
     }
   }
   
@@ -78,7 +78,7 @@ object MappedTags extends Tags {
         .view(metadateViewId)
         .user(userId.value)
         .tag(tagText)
-        .date(datePosted).saveMe
+        .date(datePosted).saveMe()
     }
   }
 
@@ -109,7 +109,7 @@ object MappedTags extends Tags {
 }
 
 class MappedTag extends TransactionTag with LongKeyedMapper[MappedTag] with IdPK with CreatedUpdated {
-  def getSingleton = MappedTag
+  def getSingleton: MappedTag.type = MappedTag
 
   object bank extends UUIDString(this)
   object account extends AccountIdString(this)

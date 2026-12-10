@@ -57,7 +57,7 @@ class ConsentObpTest extends V510ServerSetup {
   object AnswerConsentChallenge extends Tag(nameOf(Implementations3_1_0.answerConsentChallenge))
 
   object VersionOfApi2 extends Tag(ApiVersion.v3_0_0.toString)
-  object GetUserByUserId extends Tag(nameOf(Http4s300.Implementations3_0_0.getUserByUserId))
+  object GetUserByUserId extends Tag("getUserByUserId")
 
   val validHeaderConsumerKey = List((RequestHeader.`Consumer-Key`, user1.map(_._1.key).getOrElse("SHOULD_NOT_HAPPEN")))
 
@@ -220,6 +220,36 @@ class ConsentObpTest extends V510ServerSetup {
       val metrics = makeGetRequest((v5_1_0_Request / "management" / "metrics" / "banks" / bankId).GET, header)
       metrics.code should equal(403)
       metrics.body.extract[ErrorMessage].message should include (UserHasMissingRoles)
+    }
+  }
+
+  feature(s"$CreateConsent version $VersionOfApi - a system role held at a bank never becomes a system role through a consent") {
+    scenario("A consent naming a system role at a bank gives the consent user no system role", CreateConsent, AnswerConsentChallenge, VersionOfApi) {
+      setPropsValues("consents.allowed" -> "true", "consumer_validation_method_for_consent" -> "CONSUMER_KEY_VALUE")
+      val systemRoleAtBank = List(PostConsentEntitlementJsonV310(bankId, CanGetAnyUser.toString()))
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetAnyUser.toString)
+
+      When("We create a consent that carries the system role CanGetAnyUser at a bank")
+      val request = (v5_1_0_Request / "my" / "consents" / "IMPLICIT").POST <@ (user1)
+      val created = makePostRequest(request, write(postConsentImplicitJsonV310.copy(entitlements = systemRoleAtBank)), validHeaderConsumerKey)
+      created.code should equal(201)
+      val consentId = created.body.extract[ConsentJsonV310].consent_id
+      val jwt = created.body.extract[ConsentJsonV310].jwt
+      val answerConsentChallengeRequest = (v5_1_0_Request / "banks" / bankId / "consents" / consentId / "challenge").POST <@ (user1)
+      makePostRequest(answerConsentChallengeRequest, write(PostConsentChallengeJsonV310(answer = Consent.challengeAnswerAtTestEnvironment))).code should equal(201)
+      val header = List((RequestHeader.`Consent-JWT`, jwt)) ::: validHeaderConsumerKey
+
+      Then("The consent user does not hold CanGetAnyUser at all")
+      val current = makeGetRequest((v5_1_0_Request / "users" / "current").GET, header)
+      current.code should equal(200)
+      val user = current.body.extract[UserJsonV300]
+      user.user_id should not equal (resourceUser1.userId)
+      user.entitlements.list.map(_.role_name) should not contain (CanGetAnyUser.toString)
+
+      And("An endpoint that needs CanGetAnyUser refuses the consent user with 403")
+      val getUser = makeGetRequest((v5_1_0_Request / "users" / "user_id" / resourceUser3.userId).GET, header)
+      getUser.code should equal(403)
+      getUser.body.extract[ErrorMessage].message should be (UserHasMissingRoles + CanGetAnyUser)
     }
   }
 }

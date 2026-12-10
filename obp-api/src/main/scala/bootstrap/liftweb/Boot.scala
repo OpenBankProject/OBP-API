@@ -90,7 +90,7 @@ import code.etag.MappedETag
 import code.featuredapicollection.FeaturedApiCollection
 import code.fx.{MappedCurrency, MappedFXRate}
 import code.group.Group
-import code.organisation.Organisation
+import code.tenant.Tenant
 import code.routingscheme.{RoutingScheme, BankSupportedRoutingScheme}
 import code.payeelookup.PayeeLookup
 import code.utilitypayment.UtilityPaymentCallback
@@ -255,7 +255,7 @@ class Boot extends MdcLoggable {
 
 
 
-  def boot {
+  def boot: Unit = {
     implicit val formats = CustomJsonFormats.formats
 
     logger.info("Boot says: Hello from the Open Bank Project API. This is Boot.scala. The gitCommit is : " + APIUtil.gitCommit)
@@ -276,7 +276,7 @@ class Boot extends MdcLoggable {
      */
     MapperRules.createForeignKeys_? = (_) => APIUtil.getPropsAsBoolValue("mapper_rules.create_foreign_keys", false)
 
-    // Pre-Schemifier dedup: drop natural-key duplicate rows in mapperaccountholder /
+    // Pre-Schemifier dedup: drop natural-key duplicate rows in mapperaccountholders /
     // mappedentitlement BEFORE schemifyAll() issues their CREATE UNIQUE INDEX (declared in
     // MapperAccountHolders / MappedEntitlement dbIndexes). On a long-lived DB that still holds
     // duplicates the index DDL would otherwise abort boot.
@@ -288,11 +288,10 @@ class Boot extends MdcLoggable {
     //    and therefore this dedup — must run ungated in every environment, incl. the H2 test DB.
     // The method self-guards (skips when the table is absent or has no duplicates), so running it
     // on every boot is a cheap no-op on fresh/clean/test databases.
-    Migration.database.deduplicateBeforeUniqueIndexSchemify()
-    // Same reasoning, for the Dynamic Entity tables: their unique indexes are becoming
-    // space-scoped, which needs the system level rows off SQL NULL and the superseded
-    // single-column indexes dropped, both before Schemifier issues the new index DDL.
-    Migration.database.prepareDynamicEntitySpaceScopedIndexes()
+    //
+    // The same applies to every other step that has to reshape existing data before Schemifier
+    // creates a unique index over it; Migration.database.prepareSchemaBeforeSchemifier lists them.
+    Migration.database.prepareSchemaBeforeSchemifier()
     schemifyAll()
 
     logger.info("Mapper database info: " + Migration.DbFunction.mapperDatabaseInfo)
@@ -334,6 +333,13 @@ class Boot extends MdcLoggable {
     // Report which static Glossary Items the database is currently displacing. A developer editing
     // Glossary.scala has no other way to find out that their text is being overridden.
     code.api.util.Glossary.logStaticOverrides()
+
+    // DUMMY's passcode is the fixed "123", which anyone can answer: name every prop that selects it.
+    val dummyScaProps = APIUtil.propsSelectingDummySca()
+    if (dummyScaProps.nonEmpty) {
+      logger.warn(s"DUMMY SCA issues the fixed passcode 123 for: ${dummyScaProps.mkString(", ")}; " +
+        "use only on test/sandbox instances.")
+    }
 
     if (APIUtil.getPropsAsBoolValue("create_system_views_at_boot", true)) {
       // Create system views
@@ -647,9 +653,13 @@ class Boot extends MdcLoggable {
       case false => // Do not start it
     }
 
+    // Data retention: runs the enabled retention policies (see RETENTION_PLAN.md). Off by default.
+    code.scheduler.RetentionScheduler.startIfEnabled()
 
-    // ConnectorEndpoints (connector.name.export.as.endpoints) registered via Lift statelessDispatch
-    // which is no longer reachable (Lift bridge removed in Phase B). Disabled until migrated to http4s.
+
+    // connector.name.export.as.endpoints: check the exported connector fits the `connector` prop.
+    // The routes themselves are served by ConnectorEndpoints.routes in Http4sApp.
+    ConnectorEndpoints.validateExportedConnectorName()
   }
 
   def schemifyAll() = {
@@ -743,7 +753,12 @@ class Boot extends MdcLoggable {
     if(isPropsNotSetProperly) {
       //Nothing happens, props is not set
     }else if(existingAuthUser.isDefined) {
-      logger.error(s"createBootstrapSuperUser- Errors:  Existing AuthUser with username ${superAdminUsername} detected in data import where no ResourceUser was found")
+      // made on an earlier start; only an error if its linked user is missing
+      val resourceUser = existingAuthUser.flatMap(u => Users.users.vend.getUserByProviderAndUsername(u.getProvider(), u.username.get))
+      if (resourceUser.isDefined)
+        logger.info(s"createBootstrapSuperUser- Super admin user ${superAdminUsername} already exists, not creating it")
+      else
+        logger.error(s"createBootstrapSuperUser- Errors: Existing AuthUser with username ${superAdminUsername} has no linked ResourceUser")
     } else {
       val authUser = AuthUser.create
         .email(superAdminEmail)
@@ -759,7 +774,7 @@ class Boot extends MdcLoggable {
       if(!validationErrors.isEmpty)
         logger.error(s"createBootstrapSuperUser- Errors: ${validationErrors.map(_.msg)}")
       else {
-        Full(authUser.save()) //this will create/update the resourceUser.
+        Full(authUser.save) //this will create/update the resourceUser.
 
         val userBox = Users.users.vend.getUserByProviderAndUsername(authUser.getProvider(), authUser.username.get)
 
@@ -886,7 +901,11 @@ class Boot extends MdcLoggable {
     if (isPropsNotSetProperly) {
       //Nothing happens, props is not set
     } else if (existingAuthUser.isDefined) {
-      logger.error(s"createBootstrapOidcOperatorUser- Errors: Existing AuthUser with username ${oidcOperatorUsername} detected in data import where no ResourceUser was found")
+      val resourceUser = existingAuthUser.flatMap(u => Users.users.vend.getUserByProviderAndUsername(u.getProvider(), u.username.get))
+      if (resourceUser.isDefined)
+        logger.info(s"createBootstrapOidcOperatorUser- OIDC operator user ${oidcOperatorUsername} already exists, not creating it")
+      else
+        logger.error(s"createBootstrapOidcOperatorUser- Errors: Existing AuthUser with username ${oidcOperatorUsername} has no linked ResourceUser")
     } else {
       val authUser = AuthUser.create
         .email(oidcOperatorEmail)
@@ -902,7 +921,7 @@ class Boot extends MdcLoggable {
       if (!validationErrors.isEmpty)
         logger.error(s"createBootstrapOidcOperatorUser- Errors: ${validationErrors.map(_.msg)}")
       else {
-        Full(authUser.save())
+        Full(authUser.save)
 
         val userBox = Users.users.vend.getUserByProviderAndUsername(authUser.getProvider(), authUser.username.get)
 
@@ -1015,6 +1034,7 @@ object ToSchemify extends MdcLoggable {
     code.mandate.MandateProvision,
     code.mandate.SignatoryPanel,
     MappedBank,
+    code.model.dataAccess.BankRouting,
     MappedBankAccount,
     BankAccountRouting,
     MappedTransaction,
@@ -1056,6 +1076,7 @@ object ToSchemify extends MdcLoggable {
     DynamicEntity,
     DynamicData,
     DynamicDataAccess,
+    code.DynamicData.DynamicDataOrganisationAccess,
     code.api.dynamic.entity.projection.DynamicEntityIndex,
     // Files: written in full because Boot imports java.io.File.
     code.files.File,
@@ -1137,6 +1158,8 @@ object ToSchemify extends MdcLoggable {
     MappedTransactionAttribute,
     MappedCardAttribute,
     BankAttribute,
+    code.opencorridorroutes.OnwardRoute,
+    code.opencorridorroutes.OpenCorridorRoutingPolicy,
     RateLimiting,
     MappedCustomerDependant,
     AttributeDefinition,
@@ -1147,7 +1170,11 @@ object ToSchemify extends MdcLoggable {
     BankAccountBalance,
     Group,
     code.group.GroupMembership,
-    Organisation,
+    code.group.GroupMembershipRequest,
+    Tenant,
+    code.organisation.Organisation,
+    code.organisation.OrganisationMember,
+    code.model.dataAccess.SelfServiceBank,
     RoutingScheme,
     BankSupportedRoutingScheme,
     code.asset.Asset,
@@ -1155,8 +1182,18 @@ object ToSchemify extends MdcLoggable {
     code.glossaryitem.DynamicGlossaryItem,
     code.platformapp.PlatformApp,
     code.platformapp.PlatformAppRequiredScope,
+    code.consumeraccountaccess.ConsumerAccountAccess,
     code.domainapi.DomainApi,
     code.dynamicentitywebhook.DynamicEntityWebhook,
+    code.dynamicentityauditchain.DynamicEntityAuditChain,
+    code.dynamicentityauditchain.DynamicEntityAuditEntry,
+    code.accountcreation.AccountCreation,
+    code.retention.RetentionPolicy,
+    code.retention.RetentionArchive,
+    code.retention.RetentionArchiveContent,
+    code.retention.RetentionHold,
+    code.retention.RetentionRun,
+    code.retention.RetentionRunItem,
     PayeeLookup,
     UtilityPaymentCallback,
     BulkPayment,

@@ -31,7 +31,7 @@ import code.util.MappedUUID
 import net.liftweb.mapper._
 
 class UserInitAction extends UserInitActionTrait with LongKeyedMapper[UserInitAction] with IdPK with CreatedUpdated {
-  def getSingleton = UserInitAction
+  def getSingleton: UserInitAction.type = UserInitAction
 
   object UserId extends MappedUUID(this)
   object ActionName extends MappedString(this, 100)

@@ -38,6 +38,8 @@ import com.openbankproject.commons.util.json
 import org.json4s.JArray
 import org.json4s.JString
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 // Boots its own JVM with read_authentication_type_validation_requires_role forced true, via
 // OBP_READ_AUTHENTICATION_TYPE_VALIDATION_REQUIRES_ROLE (see run_tests_parallel.sh and the CI job

@@ -127,7 +127,7 @@ final case class FetchRequest(
       }
     }
     def toProtoString: _root_.scala.Predef.String = _root_.scalapb.TextFormat.printToUnicodeString(this)
-    def companion = code.obp.grpc.signal.api.FetchRequest
+    def companion: code.obp.grpc.signal.api.FetchRequest.type = code.obp.grpc.signal.api.FetchRequest
 }
 
 object FetchRequest extends scalapb.GeneratedMessageCompanion[code.obp.grpc.signal.api.FetchRequest] {

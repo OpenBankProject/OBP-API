@@ -29,13 +29,28 @@ package code.api.util
 
 import code.api.APIFailureNewStyle
 import code.api.util.APIUtil.fullBoxOrException
+import code.api.util.ErrorMessages.AdapterUnknownError
+import code.util.Helper.MdcLoggable
 import com.openbankproject.commons.model.User
 import net.liftweb.common.{Box, Empty, Failure}
 import org.json4s._
 import com.openbankproject.commons.util.JsonAliases._
 
 
-object ErrorUtil {
+object ErrorUtil extends MdcLoggable {
+
+  /**
+   * The message for a call to an adapter or core banking system that failed with an exception. The
+   * exception's own message comes from the backend (database driver, broker, adapter), so it is added
+   * only when display_internal_errors=true. The exception is always logged.
+   */
+  def adapterUnknownError(e: Throwable): String = {
+    logger.error(s"$AdapterUnknownError ${e.getClass.getName}: ${e.getMessage}", e)
+    if (APIUtil.getPropsAsBoolValue("display_internal_errors", false))
+      s"$AdapterUnknownError Please Check Adapter Side! Details: ${e.getMessage}"
+    else
+      s"$AdapterUnknownError Please Check Adapter Side!"
+  }
   def apiFailure(errorMessage: String, httpCode: Int)(forwardResult: (Box[User], Option[CallContext])): (Box[User], Option[CallContext]) = {
     val (_, second) = forwardResult
     val apiFailure = APIFailureNewStyle(

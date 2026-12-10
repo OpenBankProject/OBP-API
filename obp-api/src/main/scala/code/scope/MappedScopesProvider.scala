@@ -27,6 +27,8 @@ TESOBE (http://www.tesobe.com/)
 
 package code.scope
 
+import code.api.Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
+import code.api.dynamic.entity.helper.{DynamicEntityInfo, DynamicEntitySpace}
 import code.util.{MappedUUID, UUIDString}
 import net.liftweb.common.Box
 import net.liftweb.mapper._
@@ -64,7 +66,7 @@ object MappedScopesProvider extends ScopeProvider {
     }
   }
 
-  override def getScopes: Box[List[Scope]] = {
+  override def getScopes(): Box[List[Scope]] = {
     // Return a Box so we can handle errors later.
     Some(MappedScope.findAll(OrderBy(MappedScope.updatedAt, Descending)))
   }
@@ -102,12 +104,27 @@ object MappedScopesProvider extends ScopeProvider {
       .saveMe()
     Some(addScope)
   }
+
+  override def deleteDynamicEntityScopes(entityName: String, bankId: Option[String]): Box[Boolean] = {
+    // only the Scopes of the deleted entity's space, as for its Entitlements
+    val roleNames = DynamicEntityInfo.roleNames(entityName, bankId)
+    val bankIds = DynamicEntitySpace.bankIdOrNoneForSystem(bankId.getOrElse("")) match {
+      case Some(bank) => List(bank)
+      case None => List(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, "")
+    }
+    Box.tryo {
+      MappedScope.bulkDelete_!!(
+        ByList(MappedScope.mRoleName, roleNames),
+        ByList(MappedScope.mBankId, bankIds)
+      )
+    }
+  }
 }
 
 class MappedScope extends Scope 
   with LongKeyedMapper[MappedScope] with IdPK with CreatedUpdated {
 
-  def getSingleton = MappedScope
+  def getSingleton: MappedScope.type = MappedScope
 
   object mScopeId extends MappedUUID(this)
   object mBankId extends UUIDString(this)

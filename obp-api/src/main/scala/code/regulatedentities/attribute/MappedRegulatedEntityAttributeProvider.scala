@@ -103,7 +103,7 @@ object RegulatedEntityAttributeProvider extends RegulatedEntityAttributeProvider
 
 class RegulatedEntityAttribute extends RegulatedEntityAttributeTrait with LongKeyedMapper[RegulatedEntityAttribute] with IdPK {
 
-  override def getSingleton = RegulatedEntityAttribute
+  override def getSingleton: RegulatedEntityAttribute.type = RegulatedEntityAttribute
 
   object RegulatedEntityId_ extends UUIDString(this) {
     override def dbColumnName = "RegulatedEntityId"

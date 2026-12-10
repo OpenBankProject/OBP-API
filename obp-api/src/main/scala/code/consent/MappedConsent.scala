@@ -291,6 +291,9 @@ object MappedConsentProvider extends ConsentProvider with code.util.Helper.MdcLo
     }
   }
 
+  override def compareAndSetBerlinGroupUsesSoFarToday(consentId: String, expected: Int, newValue: Int): Box[Boolean] =
+    tryo(DoobieConsentQueries.compareAndSetUsesSoFarToday(consentId, expected, newValue))
+
   override def saveUKConsent(
     user: Option[User],
     bankId: Option[String],//for UK Open Banking endpoints, there is no BankId there.
@@ -302,7 +305,7 @@ object MappedConsentProvider extends ConsentProvider with code.util.Helper.MdcLo
     transactionToDateTime: Option[Date],
     apiStandard: Option[String],
     apiVersion: Option[String]
-  ) ={
+  ): net.liftweb.common.Box[code.consent.MappedConsent] ={
     tryo {
       val consent = MappedConsent
         .create
@@ -344,7 +347,7 @@ object MappedConsentProvider extends ConsentProvider with code.util.Helper.MdcLo
             Some(parse(payload).extract[ConsentJWT])
           } catch {
             case e: Exception =>
-              logger.error(s"setJsonWebToken says: Failed to parse JWT payload for consent $consentId: ${e.getMessage}")
+              logger.error(s"setJsonWebToken says: Failed to parse JWT payload for consent with consent reference id ${consent.consentReferenceId}: ${e.getMessage}")
               None
           }
         } else None
@@ -368,7 +371,7 @@ object MappedConsentProvider extends ConsentProvider with code.util.Helper.MdcLo
             }
           } catch {
             case e: Exception =>
-              logger.error(s"setJsonWebToken says: Failed to populate consent_item for consent $consentId: ${e.getMessage}")
+              logger.error(s"setJsonWebToken says: Failed to populate consent_item for consent with consent reference id ${savedConsent.consentReferenceId}: ${e.getMessage}")
           }
         }
         result
@@ -502,7 +505,7 @@ object MappedConsentProvider extends ConsentProvider with code.util.Helper.MdcLo
 
 class MappedConsent extends ConsentTrait with LongKeyedMapper[MappedConsent] with IdPK with CreatedUpdated {
 
-  def getSingleton = MappedConsent
+  def getSingleton: MappedConsent.type = MappedConsent
 
   //the following are the obp consent.
   object mConsentId extends MappedUUID(this)
@@ -517,10 +520,10 @@ class MappedConsent extends ConsentTrait with LongKeyedMapper[MappedConsent] wit
   }
   object mJsonWebToken extends MappedText(this)
   object mConsumerId extends MappedString(this, 250) {
-    override def defaultValue = null
+    override def defaultValue: Null = null
   }
   object mConsentRequestId extends MappedUUID(this) {
-    override def defaultValue = null
+    override def defaultValue: Null = null
   }
   
   object mApiStandard extends MappedString(this, 50)

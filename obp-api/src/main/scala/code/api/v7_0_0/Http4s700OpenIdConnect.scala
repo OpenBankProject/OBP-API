@@ -28,7 +28,7 @@ package code.api.v7_0_0
 
 import cats.effect.IO
 import code.api.Constant.ApiPathZero
-import code.api.util.APIUtil.{Http4sRoute, EmptyBody, ResourceDoc, UserOrApplication, unboxFullOrFail, userAuthenticationMessage}
+import code.api.util.APIUtil.{Http4sRoute, EmptyBody, ResourceDoc, unboxFullOrFail, userAuthenticationMessage}
 import code.api.util.ApiRole._
 import code.api.util.ApiTag._
 import code.api.util.ErrorMessages._
@@ -72,6 +72,9 @@ object Http4s700OpenIdConnect {
             .map(unboxFullOrFail(_, Some(cc), s"$ConsentNotFound ($consentId)", 404))
           (user, _) <- NewStyle.function.getUserByUserId(consent.userId, Some(cc))
           consumerBox <- Future(Consumers.consumers.vend.getConsumerByConsumerId(consent.consumerId))
+          // A Consumer has an iss only if OBP-API created it from a token, and only then is its azp a client id:
+          // otherwise azp holds a generated value that keeps its unique index happy.
+          oidcClientConsumer = consumerBox.toOption.filter(c => Option(c.iss.get).exists(_.nonEmpty))
         } yield OpenIdConnectConsentJsonV700(
           consent_id = consent.consentId,
           status = consent.status,
@@ -80,7 +83,9 @@ object Http4s700OpenIdConnect {
           client_id = consumerBox.toOption.map(_.key.get),
           user_id = user.userId,
           username = user.name,
-          provider = user.provider
+          provider = user.provider,
+          consumer_azp = oidcClientConsumer.flatMap(c => Option(c.azp.get)).filter(_.nonEmpty),
+          consumer_iss = oidcClientConsumer.map(_.iss.get)
         )
       }
   }
@@ -96,10 +101,16 @@ object Http4s700OpenIdConnect {
        |After a User accepts a Consent on the consent page, the OIDC provider issues an authorization code for that User.
        |It must take the User, the Consent's status and its Consumer from this record, never from parameters on the browser's
        |callback URL, because anyone can edit those. The provider then checks that `status` is an accepted one, that
-       |`consent_request_id` is the Consent Request it started the flow for, and that `client_id` is the client it is about
-       |to issue the code to.
+       |`consent_request_id` is the Consent Request it started the flow for, and that the Consent belongs to the client it
+       |is about to issue the code to.
        |
        |`client_id` is the Consumer Key of the Consumer the Consent belongs to; it is absent if that Consumer no longer exists.
+       |`consumer_azp` and `consumer_iss` are the client id and issuer OBP-API matched that Consumer to when it first saw a
+       |token from the client (the token's `azp` and `iss`). A Consumer created that way has a Consumer Key of its own, so
+       |`client_id` is not the OIDC client id. An OIDC provider accepts the Consent for its client X if `client_id` is X,
+       |or if `consumer_azp` is X and `consumer_iss` is the provider's own issuer. Both are absent if the Consumer no longer
+       |exists or was not created from a token (it then has no issuer).
+       |
        |`user_id`, `username` and `provider` identify the User who gave the Consent.
        |
        |${userAuthenticationMessage(true)}
@@ -113,12 +124,13 @@ object Http4s700OpenIdConnect {
       client_id = Some("abc123def456"),
       user_id = "9ca9a7e4-6d02-40e3-a129-0b2bf89de9b1",
       username = "felixsmith",
-      provider = "https://my-obp-oidc.example.com"
+      provider = "https://my-obp-oidc.example.com",
+      consumer_azp = Some("dcr-3f2a9c1e-5b7d-4e8a-9c0f-1d2e3f4a5b6c"),
+      consumer_iss = Some("https://my-obp-oidc.example.com/obp-oidc")
     ),
     List($AuthenticatedUserIsRequired, UserHasMissingRoles, ConsentNotFound, UserNotFoundByUserId, UnknownError),
     apiTagOIDC :: apiTagConsent :: apiTagOAuth :: Nil,
     Some(canGetOidcConsent :: Nil),
-    authMode = UserOrApplication,
     http4sPartialFunction = Some(getOidcConsent)
   )
 }

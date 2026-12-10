@@ -172,7 +172,7 @@ object DomainApiDbProvider extends DomainApiProvider {
 }
 
 class DomainApi extends DomainApiTrait with LongKeyedMapper[DomainApi] with IdPK {
-  def getSingleton = DomainApi
+  def getSingleton: DomainApi.type = DomainApi
 
   object DomainApiId extends MappedString(this, 36) {
     override def dbColumnName = "domain_api_id"

@@ -101,74 +101,76 @@ object Http4s500 {
   implicit def convertAnyToJsonString(any: Any): String = prettyRender(Extraction.decompose(any))
 
   val implementedInApiVersion: ScannedApiVersion = ApiVersion.v5_0_0
-  val versionStatus: String = ApiVersionStatus.STABLE.toString
+  val versionStatus: String = ApiVersionStatus.DEPRECATED.toString
   val resourceDocs: ArrayBuffer[ResourceDoc] = ArrayBuffer[ResourceDoc]()
 
   object Implementations5_0_0 extends code.util.Helper.MdcLoggable {
 
     val prefixPath = Root / ApiPathZero.toString / implementedInApiVersion.toString
 
-    resourceDocs += ResourceDoc(
-      implementedInApiVersion,
-      nameOf(root),
-      "GET",
-      "/root",
-      "Get API Info (root)",
-      """Returns information about:
-      |
-      |* API version
-      |* Hosted by information
-      |* Hosted at information
-      |* Energy source information
-      |* Git Commit""",
-      EmptyBody,
-      apiInfoJson400,
-      List(
-        UnknownError,
-        MandatoryPropertyIsNotSet
-      ),
-      apiTagApi :: Nil,
-      http4sPartialFunction = Some(root)
-    )
+    // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
+    // Commented out: only OBP versions below v5.1.0 can reach this endpoint. See docs/OLD_VERSION_ONLY_CODE.md.
+    // resourceDocs += ResourceDoc(
+      // implementedInApiVersion,
+      // nameOf(root),
+      // "GET",
+      // "/root",
+      // "Get API Info (root)",
+      // """Returns information about:
+      // |
+      // |* API version
+      // |* Hosted by information
+      // |* Hosted at information
+      // |* Energy source information
+      // |* Git Commit""",
+      // EmptyBody,
+      // apiInfoJson400,
+      // List(
+        // UnknownError,
+        // MandatoryPropertyIsNotSet
+      // ),
+      // apiTagApi :: Nil,
+      // http4sPartialFunction = Some(root)
+    // )
 
-    lazy val root: Http4sRoute = Http4sRoute {
-      case req @ GET -> `prefixPath` / "root" =>
-        val responseJson = convertAnyToJsonString(
-          JSONFactory400.getApiInfoJSON(ApiVersion.v5_0_0, versionStatus)
-        )
-        Ok(responseJson)
-    }
+    // lazy val root: Http4sRoute = Http4sRoute {
+      // case req @ GET -> `prefixPath` / "root" =>
+        // val responseJson = convertAnyToJsonString(
+          // JSONFactory400.getApiInfoJSON(ApiVersion.v5_0_0, versionStatus)
+        // )
+        // Ok(responseJson)
+    // }
 
-    resourceDocs += ResourceDoc(
-      implementedInApiVersion,
-      nameOf(getBanks),
-      "GET",
-      "/banks",
-      "Get Banks",
-      """Get banks on this API instance
-        |Returns a list of banks supported on this server:
-        |
-        |* ID used as parameter in URLs
-        |* Short and full name of bank
-        |* Logo URL
-        |* Website""",
-      EmptyBody,
-      banksJSON,
-      List(
-        UnknownError
-      ),
-      apiTagBank :: Nil,
-      http4sPartialFunction = Some(getBanks)
-    )
+    // resourceDocs += ResourceDoc(
+      // implementedInApiVersion,
+      // nameOf(getBanks),
+      // "GET",
+      // "/banks",
+      // "Get Banks",
+      // """Get banks on this API instance
+        // |Returns a list of banks supported on this server:
+        // |
+        // |* ID used as parameter in URLs
+        // |* Short and full name of bank
+        // |* Logo URL
+        // |* Website""",
+      // EmptyBody,
+      // banksJSON,
+      // List(
+        // UnknownError
+      // ),
+      // apiTagBank :: Nil,
+      // http4sPartialFunction = Some(getBanks)
+    // )
 
-    lazy val getBanks: Http4sRoute = Http4sRoute {
-      case req @ GET -> `prefixPath` / "banks" =>
-        EndpointHelpers.executeAndRespond(req) { implicit cc =>
-          for {
-            (banks, callContext) <- NewStyle.function.getBanks(Some(cc))
-          } yield JSONFactory400.createBanksJson(banks)
-        }
-    }
+    // lazy val getBanks: Http4sRoute = Http4sRoute {
+      // case req @ GET -> `prefixPath` / "banks" =>
+        // EndpointHelpers.executeAndRespond(req) { implicit cc =>
+          // for {
+            // (banks, callContext) <- NewStyle.function.getBanks(Some(cc))
+          // } yield JSONFactory400.createBanksJsonWithRoutingRules(banks)
+        // }
+    // }
 
     resourceDocs += ResourceDoc(
       implementedInApiVersion,
@@ -479,33 +481,38 @@ object Http4s500 {
             _ <- Helper.booleanToFuture(bankIdAlreadyExists, cc = Some(cc)) {
               !banks.exists(b => Some(b.bankId.value) == postJson.id)
             }
+            bankIdToCreate = postJson.id.getOrElse(APIUtil.generateUUID())
+            bankRoutings <- NewStyle.function.bankRoutingsToStore(bankIdToCreate, postJson.bank_routings.getOrElse(Nil), Some(cc))
             (success, _) <- NewStyle.function.createOrUpdateBank(
-              postJson.id.getOrElse(APIUtil.generateUUID()),
+              bankIdToCreate,
               postJson.full_name.getOrElse(""),
               postJson.bank_code,
               postJson.logo.getOrElse(""),
               postJson.website.getOrElse(""),
-              postJson.bank_routings.getOrElse(Nil).find(_.scheme == "BIC").map(_.address).getOrElse(""),
               "",
-              postJson.bank_routings.getOrElse(Nil).filterNot(_.scheme == "BIC").headOption.map(_.scheme).getOrElse(""),
-              postJson.bank_routings.getOrElse(Nil).filterNot(_.scheme == "BIC").headOption.map(_.address).getOrElse(""),
-              Some(cc)
+              "",
+              "",
+              "",
+              Some(cc),
+              Some(bankRoutings)
             )
             // Creator grants target the HUMAN (see v6.0.0 createBank): under a Consent the
             // authenticated user is a per-consent shadow, and roles granted to it are stranded.
             humanUserId = cc.onBehalfOfUserId
             entitlements <- NewStyle.function.getEntitlementsByUserId(humanUserId, Some(cc))
-            entitlementsByBank = entitlements.filter(_.bankId == postJson.id.getOrElse(""))
+            // grant the creator's Roles at the id the bank was created with
+            createdBankId = success.bankId.value
+            entitlementsByBank = entitlements.filter(_.bankId == createdBankId)
             _ <- entitlementsByBank.exists(_.roleName == CanCreateEntitlementAtOneBank.toString()) match {
               case true  => Future.successful(())
               case false => Future(Entitlement.entitlement.vend.addEntitlement(
-                postJson.id.getOrElse(""), humanUserId, CanCreateEntitlementAtOneBank.toString(),
+                createdBankId, humanUserId, CanCreateEntitlementAtOneBank.toString(),
                 grantedByUserId = Some(cc.userId)))
             }
             _ <- entitlementsByBank.exists(_.roleName == CanReadDynamicResourceDocsAtOneBank.toString()) match {
               case true  => Future.successful(())
               case false => Future(Entitlement.entitlement.vend.addEntitlement(
-                postJson.id.getOrElse(""), humanUserId, CanReadDynamicResourceDocsAtOneBank.toString(),
+                createdBankId, humanUserId, CanReadDynamicResourceDocsAtOneBank.toString(),
                 grantedByUserId = Some(cc.userId)))
             }
           } yield JSONFactory500.createBankJSON500(success)
@@ -563,17 +570,19 @@ object Http4s500 {
               bank.id.get
             }
             (_, _) <- NewStyle.function.getBank(BankId(bankId), Some(cc))
+            bankRoutings <- NewStyle.function.bankRoutingsToStore(bankId, bank.bank_routings.getOrElse(Nil), Some(cc))
             (success, _) <- NewStyle.function.createOrUpdateBank(
               bankId,
               bank.full_name.getOrElse(""),
               bank.bank_code,
               bank.logo.getOrElse(""),
               bank.website.getOrElse(""),
-              bank.bank_routings.getOrElse(Nil).find(_.scheme == "BIC").map(_.address).getOrElse(""),
               "",
-              bank.bank_routings.getOrElse(Nil).filterNot(_.scheme == "BIC").headOption.map(_.scheme).getOrElse(""),
-              bank.bank_routings.getOrElse(Nil).filterNot(_.scheme == "BIC").headOption.map(_.address).getOrElse(""),
-              Some(cc)
+              "",
+              "",
+              "",
+              Some(cc),
+              Some(bankRoutings)
             )
           } yield JSONFactory500.createBankJSON500(success)
         }
@@ -619,7 +628,7 @@ object Http4s500 {
             // per-consent shadow, and an account held by it strands when the consent dies.
             userIdAccountOwner = createAccountJson.user_id.getOrElse(cc.onBehalfOfUserId)
             _ <- Helper.booleanToFuture(InvalidAccountIdFormat, cc = Some(cc)) { isValidID(accountId.value) }
-            _ <- Helper.booleanToFuture(InvalidBankIdFormat, cc = Some(cc)) { isValidID(accountId.value) }
+            _ <- Helper.booleanToFuture(InvalidBankIdFormat, cc = Some(cc)) { isValidID(bankId.value) }
             (postedOrLoggedInUser, _) <- NewStyle.function.findByUserId(userIdAccountOwner, Some(cc))
             // Explicit target: fail loud rather than redirect (see the entitlement endpoints).
             _ <- Helper.booleanToFuture(
@@ -874,6 +883,7 @@ object Http4s500 {
           implicit val cc: code.api.util.CallContext = req.callContext
           val rawBody = cc.httpBody.getOrElse("")
           for {
+            _ <- code.api.util.Consent.checkConsentsAllowed(Some(cc))
             (_, callContextOpt) <- APIUtil.applicationAccess(cc)
             _ <- APIUtil.passesPsd2Aisp(callContextOpt)
             failMsg = s"$InvalidJsonFormat The Json body should be the $PostConsentBodyCommonJson "
@@ -1092,6 +1102,7 @@ object Http4s500 {
           implicit val cc: code.api.util.CallContext = req.callContext
           val callContextOpt = Some(cc)
           for {
+            _ <- code.api.util.Consent.checkConsentsAllowed(callContextOpt)
             user <- Future.successful(cc.user.openOrThrowException(AuthenticatedUserIsRequired))
             createdConsentRequest <- Future(ConsentRequests.consentRequestProvider.vend.getConsentRequestById(consentRequestId))
               .map(i => unboxFullOrFail(i, callContextOpt, ConsentRequestNotFound))
@@ -1119,7 +1130,7 @@ object Http4s500 {
                 }.map(p => (p, false))
               }
             // Every Consent names the Consumer it is for: the body's consumer_id, else the Consumer that
-            // lodged the consent request, else the caller. NewStyle.function.resolveConsentConsumer says
+            // created the consent request, else the caller. NewStyle.function.resolveConsentConsumer says
             // why a Consent may not be created without one. One resolution feeds both the JWT's aud and
             // the stored row, so the two can no longer disagree about who the Consent is for.
             consentConsumer <- NewStyle.function.resolveConsentConsumer(
@@ -1428,7 +1439,7 @@ object Http4s500 {
       |
       |An SCA challenge code is sent to the phone number that was supplied in the Create Consent Request body. The User then completes SCA via Answer Consent Challenge, which moves the Consent from INITIATED to ACCEPTED.
       |
-      |The challenge is sent before this call answers. If it cannot be sent (no SMS provider configured, or the provider refuses), the call fails and the Consent it created is REJECTED; the Consent Request is then used up, and the TPP has to lodge a new one.
+      |The challenge is sent before this call answers. If it cannot be sent (no SMS provider configured, or the provider refuses), the call fails and the Consent it created is REJECTED; the Consent Request is then used up, and the TPP has to create a new one.
       |
       |Pinning: the resulting Consent is pinned to a single consumer at creation. The pinned consumer is taken from the `consumer_id` field of the original Create Consent Request body if present, otherwise from the consumer that created the Request, otherwise from the consumer making this call. If none of those names a consumer the Consent is not created and this endpoint returns ConsentConsumerIsRequired — a Consent that names no consumer could be presented by nobody. After creation, only the pinned consumer can present the resulting Consent JWT — any other consumer presenting it gets ConsentNotFound (consumer mismatch).
       |
@@ -2019,7 +2030,9 @@ object Http4s500 {
           for {
             httpParams <- NewStyle.function.extractHttpParamsFromUrl(req.uri.renderString)
             (obpQueryParams, _) <- createQueriesByHttpParamsFuture(httpParams, Some(cc))
-            metrics <- Future(APIMetrics.apiMetrics.vend.getAllMetrics(obpQueryParams ::: List(OBPBankId(bankIdStr))))
+            // only the bank in the path, whatever bank_id the query asks for
+            bankParams = obpQueryParams.filterNot(_.isInstanceOf[OBPBankId]) :+ OBPBankId(bankIdStr)
+            metrics <- Future(APIMetrics.apiMetrics.vend.getAllMetrics(bankParams))
           } yield JSONFactory210.createMetricsJson(metrics)
         }
     }
@@ -2362,8 +2375,8 @@ object Http4s500 {
     // The routes in the order they are tried. ResourceDocMiddleware selects the doc of the first
     // route that serves a request, so it is given the docs in this same order.
     lazy val routesInOrder: List[Http4sHandler] = List(
-      root,
-      getBanks,
+      // root,
+      // getBanks,
       getBank,
       createBank,
       updateBank,
@@ -2437,7 +2450,7 @@ object Http4s500 {
   val wrappedRoutesV500ServicesWithJsonNotFound: HttpRoutes[IO] = {
     import code.api.util.APIUtil
     import code.api.util.ErrorMessages
-    Kleisli[HttpF, Request[IO], Response[IO]] { req: Request[IO] =>
+    Kleisli[HttpF, Request[IO], Response[IO]] { (req: Request[IO]) =>
       wrappedRoutesV500Services(req).orElse {
         OptionT.liftF(IO.pure {
           val contentType = req.headers.get(CIString("Content-Type")).map(_.head.value).getOrElse("")

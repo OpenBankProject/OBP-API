@@ -182,6 +182,38 @@ class DynamicEntityAccessFlagsTest extends V600ServerSetup {
         deleteSystemEntity(dynamicEntityId)
       }
     }
+
+    scenario("1.3: /my/ PUT and PATCH docs list no role, as the endpoints need none", VersionOfApi) {
+      val (code, body) = createSystemEntity(entityDefault)
+      code should equal(201)
+      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+
+      try {
+        import _root_.code.api.dynamic.entity.helper.DynamicEntityHelper
+        import com.openbankproject.commons.model.enums.DynamicEntityOperation.{PATCH, UPDATE}
+        When("We read the resource docs of /my/test_default")
+        val resourceDocs = DynamicEntityHelper.operationToResourceDoc
+        val myUpdate = resourceDocs.get((UPDATE, "Mytest_default"))
+        val myPatch = resourceDocs.get((PATCH, "Mytest_default"))
+        Then("PUT and PATCH should list no role")
+        myUpdate should not be empty
+        myPatch should not be empty
+        myUpdate.get.roles should equal(None)
+        myPatch.get.roles should equal(None)
+
+        When("We PUT to /my/test_default as user1, who has no role")
+        val createRequest = (dynamicEntity_Request / "my" / "test_default").POST <@(user1)
+        val createResponse = makePostRequest(createRequest, write(testDataRecord))
+        createResponse.code should equal(201)
+        val recordId = (createResponse.body \ "test_default" \ "test_default_id").extract[String]
+        val putRequest = (dynamicEntity_Request / "my" / "test_default" / recordId).PUT <@(user1)
+        val putResponse = makePutRequest(putRequest, write(testDataRecordUpdated))
+        Then("We should get a 200")
+        putResponse.code should equal(200)
+      } finally {
+        deleteSystemEntity(dynamicEntityId)
+      }
+    }
   }
 
   // ==================== Feature 2: personal_requires_role=true ====================

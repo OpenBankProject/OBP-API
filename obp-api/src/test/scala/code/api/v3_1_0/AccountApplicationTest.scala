@@ -99,4 +99,24 @@ class AccountApplicationTest extends V310ServerSetup {
     }
   }
 
+  object ApiEndpoint2 extends Tag(nameOf(Implementations3_1_0.getAccountApplications))
+
+  feature("Get Account Applications v3.1.0") {
+    scenario("Each application is returned with its customer", ApiEndpoint2, VersionOfApi) {
+      val bankId = testBankId1.value
+      val customerId = createCustomerAt(bankId)
+      val applicationId = createApplication(resourceUser1.userId, customerId)
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetAccountApplications.toString)
+
+      When("A User with CanGetAccountApplications lists the applications")
+      val response = makeGetRequest((v3_1_0_Request / "banks" / bankId / "account-applications").GET <@(user1))
+      Then("We should get a 200, and the application carries its customer")
+      response.code should equal(200)
+      val application = (response.body \ "account_applications").children
+        .find(it => (it \ "account_application_id").extract[String] == applicationId)
+      application.isDefined should equal(true)
+      (application.get \ "customer" \ "customer_id").extract[String] should equal(customerId)
+    }
+  }
+
 }

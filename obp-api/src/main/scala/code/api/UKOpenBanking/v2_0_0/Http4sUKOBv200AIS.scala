@@ -42,6 +42,8 @@ import code.api.util.newstyle.ViewNewStyle
 import code.model.BankAccountExtended
 import code.util.Helper.MdcLoggable
 import code.views.Views
+import code.views.system.ViewPermission
+import code.api.Constant.CAN_SEE_BANK_ACCOUNT_BALANCE
 import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.ExecutionContext.Implicits.global
 import com.openbankproject.commons.model.{AccountId, BankIdAccountId}
@@ -129,7 +131,15 @@ object Http4sUKOBv200AIS extends MdcLoggable {
       EndpointHelpers.withUser(req) { (u, cc) =>
         val callContext = Some(cc)
         for {
-          availablePrivateAccounts <- Views.views.vend.getPrivateBankAccountsFuture(u)
+          // only accounts where one of the user's views may see the balance
+          availablePrivateAccounts <- Future {
+            val (views, _) = Views.views.vend.privateViewsUserCanAccess(u)
+            val permissionsByView = ViewPermission.findPermissionsForViews(views)
+            views
+              .filter(view => permissionsByView.getOrElse(ViewPermission.viewKey(view), Set.empty[String]).contains(CAN_SEE_BANK_ACCOUNT_BALANCE))
+              .map(view => BankIdAccountId(view.bankId, view.accountId))
+              .distinct
+          }
           (accounts, _) <- NewStyle.function.getBankAccounts(availablePrivateAccounts, callContext)
         } yield JSONFactory_UKOpenBanking_200.createBalancesJSON(accounts)
       }

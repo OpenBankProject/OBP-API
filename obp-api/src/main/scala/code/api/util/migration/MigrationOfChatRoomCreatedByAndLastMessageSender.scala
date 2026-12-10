@@ -30,12 +30,13 @@ package code.api.util.migration
 import code.api.util.APIUtil
 import code.api.util.migration.Migration.{DbFunction, saveLog}
 import code.chat.ChatRoom
+import code.util.Helper.MdcLoggable
 import net.liftweb.common.Full
 import net.liftweb.db.DB
 import net.liftweb.mapper.Schemifier
 import net.liftweb.util.DefaultConnectionIdentifier
 
-object MigrationOfChatRoomCreatedByAndLastMessageSender {
+object MigrationOfChatRoomCreatedByAndLastMessageSender extends MdcLoggable {
 
   /**
    * Migrate the old ambiguously-named columns to their renamed, explicit counterparts:
@@ -69,9 +70,12 @@ object MigrationOfChatRoomCreatedByAndLastMessageSender {
           DbFunction.maybeWrite(true, Schemifier.infoF _) {
             APIUtil.getPropsValue("db.driver") match {
               case Full(dbDriver) if dbDriver.contains("com.microsoft.sqlserver.jdbc.SQLServerDriver") =>
+                // kept apart so MSSQL can get its own SQL if it ever needs it
+                logger.info(s"$name: this is MSSQL, so the SQL Server branch builds the SQL (the same as for other databases for now)")
                 () => buildSql(oldCreatedByExists, oldLastMessageSenderExists)
               case _ =>
                 // PostgreSQL and MySQL
+                logger.info(s"$name: this is not MSSQL, so the default branch builds the SQL")
                 () => buildSql(oldCreatedByExists, oldLastMessageSenderExists)
             }
           }

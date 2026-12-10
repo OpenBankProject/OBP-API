@@ -58,7 +58,7 @@ object MappedAccountIdMappingProvider extends AccountIdMappingProvider with MdcL
           AccountIdMapping
             .create
             .mAccountPlainTextReference(accountPlainTextReference)
-            .saveMe
+            .saveMe()
         } match {
           case Full(m) =>
             logger.debug(s"getOrCreateAccountId--> create mappedAccountIdMapping : $m")

@@ -88,7 +88,7 @@ final case class SubscribeRequest(
       }
     }
     def toProtoString: _root_.scala.Predef.String = _root_.scalapb.TextFormat.printToUnicodeString(this)
-    def companion = code.obp.grpc.signal.api.SubscribeRequest
+    def companion: code.obp.grpc.signal.api.SubscribeRequest.type = code.obp.grpc.signal.api.SubscribeRequest
 }
 
 object SubscribeRequest extends scalapb.GeneratedMessageCompanion[code.obp.grpc.signal.api.SubscribeRequest] {

@@ -34,11 +34,11 @@ import cats.effect.IO
 import code.api.APIFailureNewStyle
 import code.api.Constant
 import code.api.UKOpenBanking.v3_1_0.JSONFactory_UKOpenBanking_310.ConsentPostBodyUKV310
-import code.api.util.APIUtil.{Http4sHandler, Http4sRoute, EmptyBody, ResourceDoc, HTTPParam, UserOrApplication, connectorEmptyResponse, createQueriesByHttpParams, defaultBankId, fullBoxOrException, passesPsd2Aisp, unboxFull, unboxFullOrFail, parseIso8601OrDayDate}
+import code.api.util.APIUtil.{Http4sHandler, Http4sRoute, EmptyBody, ResourceDoc, HTTPParam, connectorEmptyResponse, createQueriesByHttpParams, defaultBankId, fullBoxOrException, passesPsd2Aisp, unboxFull, unboxFullOrFail, parseIso8601OrDayDate}
 import code.api.util.ApiTag
 import code.api.util.CallContext
 import code.api.util.CustomJsonFormats
-import code.api.util.ErrorMessages.{AuthenticatedUserIsRequired, BankNotFound, ConsentNotFound, ConsentViewNotFund, InvalidJsonFormat, InvalidUKConsentPermissions, UnknownError}
+import code.api.util.ErrorMessages.{ApplicationNotIdentified, AuthenticatedUserIsRequired, BankNotFound, ConsentNotFound, ConsentViewNotFund, InvalidJsonFormat, InvalidUKConsentPermissions, UnknownError}
 import code.api.util.http4s.Http4sRequestAttributes.{EndpointHelpers, RequestOps}
 import code.api.util.newstyle.ViewNewStyle
 import code.api.util.{APIUtil, Consent, ConsentJWT, JwtUtil, NewStyle}
@@ -59,6 +59,7 @@ import com.openbankproject.commons.ExecutionContext.Implicits.global
 
 import scala.collection.mutable.ArrayBuffer
 import scala.concurrent.Future
+import org.json4s.jvalue2extractable
 
 // AUTO-GENERATED from UK Open Banking read-write-api-specs v4.0.1 (AccountInfo).
 // Spec-faithful scaffold: routes return synthesized example JSON from the
@@ -124,7 +125,8 @@ object Http4sUKOBv401AccountInfo extends MdcLoggable {
       EndpointHelpers.executeFutureCreated(req) {
         implicit val cc: CallContext = req.callContext
         for {
-          // Spec Step 2: the TPP lodges the consent via a client-credentials grant -- authenticated
+          _ <- code.api.util.Consent.checkConsentsAllowed(Some(cc))
+          // Spec Step 2: the TPP creates the consent via a client-credentials grant -- authenticated
           // as an app (consumer) but with no PSU yet. Require some authentication (a consumer or a
           // user) but not a PSU specifically; reject only a fully anonymous request. The PSU is
           // bound later at authorise time (mUserId stays null until then), mirroring the Berlin
@@ -134,12 +136,11 @@ object Http4sUKOBv401AccountInfo extends MdcLoggable {
                  Future.failed(new RuntimeException(AuthenticatedUserIsRequired))
                else Future.successful(())
           // A pure client-credentials token still resolves cc.user to an auto-vivified
-          // pseudo-user (idGivenByProvider == the calling consumer's own client key) rather than
+          // pseudo-user (named after its client id, see Consent.genuinePsu) rather than
           // leaving it Empty -- that pseudo-user is not a PSU, so it must not become the
           // consent's owner (it would permanently block the real PSU's authorise-time
           // ConsentDoesNotMatchUser check). Only carry a genuine PSU session through.
-          createdByUser = cc.user.toOption
-            .filterNot(u => cc.consumer.map(_.key.get).contains(u.idGivenByProvider))
+          createdByUser = Consent.genuinePsu(cc)
           consentJson <- Future.fromTry(scala.util.Try(
             JsonAliases.parse(cc.httpBody.getOrElse("{}")).extract[ConsentPostBodyUKV310]
           ))
@@ -202,15 +203,11 @@ object Http4sUKOBv401AccountInfo extends MdcLoggable {
     """Enables an AISP to ask an ASPSP to create a new account-access-consent resource, by sending a copy of the consent to the ASPSP.""",
     parseBody(EXREQ_createAccountAccessConsents),
     parseBody(EX_createAccountAccessConsents),
-    List(AuthenticatedUserIsRequired, UnknownError),
+    List(ApplicationNotIdentified, UnknownError),
     ApiTag("Account Access Consents") :: Nil,
-    // Consent lodging is a client-credentials call: the TPP is authenticated as an app, and there
-    // is no PSU yet. The handler above already says so; this makes the ResourceDoc say it too.
-    // Without it the doc defaults to UserOnly, which sends the middleware down anonymousAccess and
-    // 401s any request that carries no user -- so the endpoint only works today because OAuth2
-    // token parsing auto-vivifies a user for a client-credentials token. Matches the Berlin Group
-    // twin (Http4sBGv13AIS.createConsent), which has always been UserOrApplication.
-    authMode = UserOrApplication,
+    // Creating a consent is a client-credentials call: the TPP is authenticated as an app, and there
+    // is no PSU yet. The error list says so: ApplicationNotIdentified without AuthenticatedUserIsRequired
+    // means an identified application is required and a user is optional (requiresApplicationButNotUser).
     http4sPartialFunction = Some(createAccountAccessConsents)
   )
 
@@ -286,11 +283,10 @@ object Http4sUKOBv401AccountInfo extends MdcLoggable {
     """Enables an AISP to retrieve the status of an AIS consent.""",
     EmptyBody,
     parseBody(EX_getAccountAccessConsentsConsentId),
-    List(AuthenticatedUserIsRequired, UnknownError),
+    List(ApplicationNotIdentified, UnknownError),
     ApiTag("Account Access Consents") :: Nil,
-    // Same reasoning as the POST that lodges the consent: the AISP polls it with a
+    // Same reasoning as the POST that creates the consent: the AISP polls it with a
     // client-credentials token, so a PSU cannot be required. See Consent.checkUKConsentAccess.
-    authMode = UserOrApplication,
     http4sPartialFunction = Some(getAccountAccessConsentsConsentId)
   )
 
@@ -320,10 +316,9 @@ object Http4sUKOBv401AccountInfo extends MdcLoggable {
     """Enables an AISP to inform the ASPSP that the PSU has revoked their consent.""",
     EmptyBody,
     parseBody(EX_deleteAccountAccessConsentsConsentId),
-    List(AuthenticatedUserIsRequired, UnknownError),
+    List(ApplicationNotIdentified, UnknownError),
     ApiTag("Account Access Consents") :: Nil,
     // As above: revoking is a client-credentials call in the standard's AISP flow.
-    authMode = UserOrApplication,
     http4sPartialFunction = Some(deleteAccountAccessConsentsConsentId)
   )
 
@@ -3561,9 +3556,11 @@ object Http4sUKOBv401AccountInfo extends MdcLoggable {
                 // filter so the restriction still holds when the connector ignores the param.
                 grantsCredits = UKAmounts.grantsView(Constant.SYSTEM_READ_TRANSACTIONS_CREDITS_VIEW_ID, bankAccount.bankId, bankAccount.accountId, u, cc)
                 grantsDebits = UKAmounts.grantsView(Constant.SYSTEM_READ_TRANSACTIONS_DEBITS_VIEW_ID, bankAccount.bankId, bankAccount.accountId, u, cc)
-                directedParams = params ++ UKAmounts.directionQueryParam(grantsCredits, grantsDebits)
+                // only the transaction dates the consent allows
+                dateWindow = UKAmounts.consentDateWindow(cc)
+                directedParams = UKAmounts.dateWindowQueryParams(params, dateWindow) ++ UKAmounts.directionQueryParam(grantsCredits, grantsDebits)
                 (transactions, _) <- BankAccountExtended(bankAccount).getModeratedTransactions(accountBank, Full(u), view, BankIdAccountId(bankAccount.bankId, bankAccount.accountId), Some(cc), directedParams)
-                directed = UKAmounts.filterByGrantedDirections(transactions, grantsCredits, grantsDebits)
+                directed = UKAmounts.filterByConsentDates(UKAmounts.filterByGrantedDirections(transactions, grantsCredits, grantsDebits), dateWindow)
                 _ = UKTransactionsQuery.warnIfPageWasTrimmed(transactions, directed, directedParams, cc)
               } yield directed).getOrElse(Nil)
             }

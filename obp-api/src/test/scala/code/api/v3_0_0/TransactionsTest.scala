@@ -35,6 +35,7 @@ import code.api.util.{APIUtil, ErrorMessages}
 import code.api.v3_0_0.Http4s300.Implementations3_0_0
 import com.github.dwickern.macros.NameOf.nameOf
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 class TransactionsTest extends V300ServerSetup {
 

@@ -42,7 +42,7 @@ import net.liftweb.mapper._
  * into `None`.
  */
 class Asset extends AssetTrait with LongKeyedMapper[Asset] with IdPK {
-  def getSingleton = Asset
+  def getSingleton: Asset.type = Asset
 
   object AssetId extends MappedUUID(this)
   /** Always stored upper case, so a lookup that upper-cases its input ignores case. */
@@ -85,7 +85,7 @@ class Asset extends AssetTrait with LongKeyedMapper[Asset] with IdPK {
 /**
  * The unique indexes on (chain_scheme, chain_asset_id) and on dti that the design describes are not
  * declared here: they must ignore rows where the value is not set, and Mapper cannot declare such a
- * partial index. Nothing writes those columns yet; the write endpoints will enforce the uniqueness.
+ * partial index. The Create Asset endpoint checks both before it writes, and answers 409 when one is taken.
  */
 object Asset extends Asset with LongKeyedMetaMapper[Asset] {
   override def dbTableName = "Asset"
@@ -99,7 +99,7 @@ object Asset extends Asset with LongKeyedMetaMapper[Asset] {
  * ACTIVE, which is not a change, and there is no endpoint that changes a status.
  */
 class AssetStatusHistory extends LongKeyedMapper[AssetStatusHistory] with IdPK {
-  def getSingleton = AssetStatusHistory
+  def getSingleton: AssetStatusHistory.type = AssetStatusHistory
 
   object AssetId extends MappedString(this, 36)
   object FromStatus extends MappedString(this, 16)

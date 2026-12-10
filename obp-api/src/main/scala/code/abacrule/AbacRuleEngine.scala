@@ -43,13 +43,14 @@ import scala.collection.concurrent
 import scala.concurrent.Future
 
 /**
- * ABAC Rule Engine for compiling and executing Attribute-Based Access Control rules
+ * ABAC Rule Engine for compiling and executing Attribute-Based Access Control rules.
+ * A rule is written in Scala or in CEL (see AbacRuleLanguage and AbacCel).
  */
 object AbacRuleEngine {
 
-  // Cache for compiled ABAC rule functions
-  private val compiledRulesCache: concurrent.Map[String, Box[AbacRuleFunction]] =
-    new ConcurrentHashMap[String, Box[AbacRuleFunction]]().asScala
+  // Compiled rules by rule id and code hash, so changed code compiles afresh
+  private val compiledRulesCache: concurrent.Map[(String, String), Box[AbacRuleFunction]] =
+    new ConcurrentHashMap[(String, String), Box[AbacRuleFunction]]().asScala
 
   val StatisticalSampleSize: Int = 20
   val PermissivenessThreshold: Double = 0.50
@@ -64,33 +65,40 @@ object AbacRuleEngine {
   type AbacRuleFunction = (User, List[UserAttributeTrait], List[UserAuthContext], List[Entitlement], Option[User], List[UserAttributeTrait], List[UserAuthContext], List[Entitlement], Option[User], List[UserAttributeTrait], Option[Bank], List[BankAttributeTrait], Option[BankAccount], List[AccountAttribute], Option[Transaction], List[TransactionAttribute], Option[TransactionRequest], List[TransactionRequestAttributeTrait], Option[Customer], List[CustomerAttribute], Option[CallContext]) => Boolean
 
   /**
-   * Compile an ABAC rule from Scala code
+   * Compile an ABAC rule. Rules in every language compile to the same function type (see AbacCel for CEL rules).
    *
    * @param ruleId Unique identifier for the rule
-   * @param ruleCode Scala code that defines the rule function
+   * @param ruleCode The rule's code
+   * @param ruleLanguage The language the code is written in (see AbacRuleLanguage)
    * @return Box containing the compiled function or error
    */
-  def compileRule(ruleId: String, ruleCode: String): Box[AbacRuleFunction] = {
+  def compileRule(ruleId: String, ruleCode: String, ruleLanguage: String): Box[AbacRuleFunction] = {
     // Maker/checker execution guard: on a managed instance a rule whose current code hash differs
     // from the checker-approved hash is never compiled or run (see MakerChecker.isApprovedAbacRule).
-    if (!code.dynamicchangerequest.MakerChecker.isApprovedAbacRule(ruleId))
+    val codeHash = AbacRuleLanguage.codeHash(ruleLanguage, ruleCode)
+    if (!code.dynamicchangerequest.MakerChecker.isApprovedAbacRule(ruleId, codeHash))
       return Failure(ErrorMessages.DynamicArtefactNotApproved)
-    compiledRulesCache.get(ruleId) match {
+    compiledRulesCache.get((ruleId, codeHash)) match {
       case Some(cachedFunction) => cachedFunction
       case None =>
-        val compiledFunction = compileRuleInternal(ruleCode)
-        compiledRulesCache.put(ruleId, compiledFunction)
+        val compiledFunction = compileRuleInternal(ruleCode, ruleLanguage)
+        // drop this rule's older versions so they do not pile up
+        compiledRulesCache.keys.filter(k => k._1 == ruleId && k._2 != codeHash).foreach(compiledRulesCache.remove)
+        compiledRulesCache.put((ruleId, codeHash), compiledFunction)
         compiledFunction
     }
   }
 
   /**
-   * Internal method to compile ABAC rule code
+   * Internal method to compile ABAC rule code. Scala rules compile only when allow_user_generated_scala_code=true
+   * (DynamicUtil.compileScalaCode checks it). CEL rules compile on every instance.
    */
-  private def compileRuleInternal(ruleCode: String): Box[AbacRuleFunction] = {
-    val fullCode = buildFullRuleCode(ruleCode)
-
-    DynamicUtil.compileScalaCode[AbacRuleFunction](fullCode) match {
+  private def compileRuleInternal(ruleCode: String, ruleLanguage: String): Box[AbacRuleFunction] = {
+    val compiled: Box[AbacRuleFunction] = AbacRuleLanguage.normalise(ruleLanguage) match {
+      case AbacRuleLanguage.Cel => AbacCel.compile(ruleCode)
+      case _ => DynamicUtil.compileScalaCode[AbacRuleFunction](buildFullRuleCode(ruleCode))
+    }
+    compiled match {
       case Full(func) => Full(func)
       case Failure(msg, exception, _) =>
         Failure(s"Failed to compile ABAC rule: $msg", exception, Empty)
@@ -126,10 +134,20 @@ object AbacRuleEngine {
    *
    * Note: "&& true" is NOT flagged — it's redundant but doesn't increase permissiveness.
    *
+   * A CEL rule is checked on its parsed form instead: its constant parts are worked out, and the rule is too
+   * permissive when nothing but `true` is left (see AbacCel.isAlwaysTrue).
+   *
    * @param ruleCode The rule code to check
+   * @param ruleLanguage The language the code is written in
    * @return true if the rule code is too permissive
    */
-  private def isTooPermissive(ruleCode: String): Boolean = {
+  private def isTooPermissive(ruleCode: String, ruleLanguage: String): Boolean =
+    AbacRuleLanguage.normalise(ruleLanguage) match {
+      case AbacRuleLanguage.Cel => AbacCel.check(ruleCode).exists(AbacCel.isAlwaysTrue)
+      case _ => isScalaRuleTooPermissive(ruleCode)
+    }
+
+  private def isScalaRuleTooPermissive(ruleCode: String): Boolean = {
     val stripped = ruleCode.trim
 
     // Whole-body tautology patterns (entire rule is trivially true)
@@ -163,10 +181,11 @@ object AbacRuleEngine {
    * of real system users (with no resource context), and reject it if over 50% of users pass.
    *
    * @param ruleCode The rule code to check
+   * @param ruleLanguage The language the code is written in
    * @return Future[Boolean] - true if the rule is statistically too permissive
    */
-  private def isStatisticallyTooPermissive(ruleCode: String): Future[Boolean] = {
-    val compiledBox = compileRuleInternal(ruleCode)
+  private def isStatisticallyTooPermissive(ruleCode: String, ruleLanguage: String): Future[Boolean] = {
+    val compiledBox = compileRuleInternal(ruleCode, ruleLanguage)
     compiledBox match {
       case Failure(_, _, _) | Empty =>
         // Compilation error caught elsewhere
@@ -395,7 +414,7 @@ object AbacRuleEngine {
                 tOpt <- transactionOptBox
                 trOpt <- transactionRequestOptBox
                 cOpt <- customerOptBox
-                compiledFunc <- compileRule(ruleId, rule.ruleCode)
+                compiledFunc <- compileRule(ruleId, rule.ruleCode, rule.ruleLanguage)
                 result <- tryo {
                   compiledFunc(
                     authenticatedUser, authenticatedUserAttributes, authenticatedUserAuthContext, authenticatedUserEntitlements,
@@ -545,14 +564,23 @@ object AbacRuleEngine {
   /**
    * Validate ABAC rule code by attempting to compile it
    *
-   * @param ruleCode The Scala code to validate
+   * @param ruleCode The code to validate
+   * @param ruleLanguage The language the code is written in
    * @return Box[String] - Full("OK") if valid, Failure with error message if invalid
    */
-  def validateRuleCode(ruleCode: String): Box[String] = {
-    if (isTooPermissive(ruleCode)) {
+  def validateRuleCode(ruleCode: String, ruleLanguage: String): Box[String] = {
+    if (isTooPermissive(ruleCode, ruleLanguage)) {
       Failure("ABAC rule is too permissive: the rule code contains a tautological expression that would always grant access. Please write a rule that checks specific attributes.")
+    } else if (AbacRuleLanguage.normalise(ruleLanguage) != AbacRuleLanguage.Cel &&
+      code.dynamicchangerequest.MakerChecker.isManaged(com.openbankproject.commons.model.enums.DynamicChangeRequestTargetType.ABAC_RULE)) {
+      // a checker must approve the code first, so only type-check it, never run it
+      if (!DynamicUtil.dynamicCodeExecutionEnabled) Failure(s"Invalid ABAC rule code: Failed to compile ABAC rule: ${ErrorMessages.DynamicCodeExecutionDisabled}")
+      else DynamicUtil.checkScalaCode(buildFullRuleCode(ruleCode)) match {
+        case Nil => Full("ABAC rule code is valid")
+        case problems => Failure(s"Invalid ABAC rule code: Failed to compile ABAC rule: ${problems.map(_.message).mkString("; ")}")
+      }
     } else {
-      compileRuleInternal(ruleCode) match {
+      compileRuleInternal(ruleCode, ruleLanguage) match {
         case Full(_) => Full("ABAC rule code is valid")
         case Failure(msg, _, _) => Failure(s"Invalid ABAC rule code: $msg")
         case Empty => Failure("Failed to validate ABAC rule code")
@@ -564,16 +592,20 @@ object AbacRuleEngine {
    * Async validation that includes both sync checks (regex + compilation) and
    * the statistical permissiveness check against real system users.
    *
-   * @param ruleCode The Scala code to validate
+   * @param ruleCode The code to validate
+   * @param ruleLanguage The language the code is written in
    * @return Future[Box[String]] - Full("ABAC rule code is valid") if valid, Failure with error message if invalid
    */
-  def validateRuleCodeAsync(ruleCode: String): Future[Box[String]] = {
-    val syncResult = validateRuleCode(ruleCode)
+  def validateRuleCodeAsync(ruleCode: String, ruleLanguage: String): Future[Box[String]] = {
+    val syncResult = validateRuleCode(ruleCode, ruleLanguage)
     syncResult match {
       case f @ Failure(_, _, _) =>
         Future.successful(f)
+      // when a checker must approve rules, unapproved code is only compiled, never run
+      case ok @ Full(_) if code.dynamicchangerequest.MakerChecker.isManaged(com.openbankproject.commons.model.enums.DynamicChangeRequestTargetType.ABAC_RULE) =>
+        Future.successful(ok)
       case Full(_) =>
-        isStatisticallyTooPermissive(ruleCode).map { tooPermissive =>
+        isStatisticallyTooPermissive(ruleCode, ruleLanguage).map { tooPermissive =>
           if (tooPermissive)
             Failure(ErrorMessages.AbacRuleStatisticallyTooPermissive)
           else
@@ -597,7 +629,7 @@ object AbacRuleEngine {
    * Clear a specific rule from the cache
    */
   def clearRuleFromCache(ruleId: String): Unit = {
-    compiledRulesCache.remove(ruleId)
+    compiledRulesCache.keys.filter(_._1 == ruleId).foreach(compiledRulesCache.remove)
   }
 
   /**
@@ -606,7 +638,7 @@ object AbacRuleEngine {
   def getCacheStats(): Map[String, Any] = {
     Map(
       "cached_rules" -> compiledRulesCache.size,
-      "rule_ids" -> compiledRulesCache.keys.toList
+      "rule_ids" -> compiledRulesCache.keys.map(_._1).toList.distinct
     )
   }
 }

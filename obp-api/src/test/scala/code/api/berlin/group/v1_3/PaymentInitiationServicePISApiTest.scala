@@ -57,6 +57,14 @@ import org.scalatest.Tag
 
 class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with DefaultUsers {
 
+  // OBP implements the Redirect and Decoupled approaches, answered with scaAuthenticationData. The
+  // Embedded approach's steps are refused rather than answered with an example of a successful step.
+  private val ExpectEmbeddedRefused = "We should get a 400, the Embedded approach is not implemented"
+  private def expectEmbeddedRefused(response: APIResponse): Unit = {
+    response.code should equal(400)
+    response.body.toString should include("OBP-35068")
+  }
+
   object PIS extends Tag("Payment Initiation Service (PIS)")
   object initiatePayment extends Tag(nameOf(Http4sBGv13PIS.initiatePayments))
   object getPaymentInformation extends Tag(nameOf(Http4sBGv13PIS.getPaymentInformation))
@@ -168,6 +176,8 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       payment.transactionStatus should be (TransactionStatus.ACCP.code)
       payment.paymentId should not be null
       payment._links.scaStatus should not be null
+      And("The Location header names the initiated payment")
+      response.headers.map(_.get("Location")) should equal(Some(s"/berlin-group/v1.3/payments/${TransactionRequestTypes.SEPA_CREDIT_TRANSFERS}/${payment.paymentId}"))
 
 
       val afterPaymentFromAccountBalance = MappedBankAccount.find(
@@ -338,9 +348,8 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
      
       val requestPost = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / "PAYMENT_ID" / "authorisations").POST <@ (user1)
       val response: APIResponse = makePostRequest(requestPost, """{"scaAuthenticationData":"123"}""".stripMargin)
-      Then("We should get a 400 ")
-      response.code should equal(400)
-      response.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith (InvalidTransactionRequestId)
+      Then(Expect404ResourceUnknown)
+      expectUnknownPayment(response, "PAYMENT_ID")
     }
     scenario(s"Successful Case ", BerlinGroupV1_3, PIS, startPaymentAuthorisationTransactionAuthorisation) {
       val accountsRoutingIban = BankAccountRouting.findAll(By(BankAccountRouting.AccountRoutingScheme, AccountRoutingScheme.IBAN.toString)).filterNot(_.bankId.value == "DEFAULT_BANK_ID_NOT_SET")
@@ -447,8 +456,8 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
 
       val requestPost = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / "PAYMENT_ID" / "authorisations" / "AUTHORISATION_ID").PUT <@ (user1)
       val response: APIResponse = makePutRequest(requestPost, """{"psuData": {"password": "start12"}}""".stripMargin)
-      Then("We should get a 200 ")
-      response.code should equal(200)
+      Then(ExpectEmbeddedRefused)
+      expectEmbeddedRefused(response)
     }
   }
 
@@ -456,8 +465,8 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
     scenario(s"${startPaymentAuthorisationTransactionAuthorisation.name}" , BerlinGroupV1_3, PIS, updatePaymentPsuDataSelectPsuAuthenticationMethod) {
       val requestPut = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / "PAYMENT_ID" / "authorisations" / "AUTHORISATION_ID").PUT <@ (user1)
       val response: APIResponse = makePutRequest(requestPut, """{"authenticationMethodId":""}""".stripMargin)
-      Then("We should get a 200 ")
-      response.code should equal(200)
+      Then(ExpectEmbeddedRefused)
+      expectEmbeddedRefused(response)
     }
   }
 
@@ -466,8 +475,8 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
 
       val requestPost = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / "PAYMENT_ID" / "authorisations"/"AUTHORISATION_ID").PUT <@ (user1)
       val response: APIResponse = makePutRequest(requestPost, """{"confirmationCode":"confirmationCode"}""".stripMargin)
-      Then("We should get a 200 ")
-      response.code should equal(200)
+      Then(ExpectEmbeddedRefused)
+      expectEmbeddedRefused(response)
     }
   }
 
@@ -477,8 +486,8 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
 
       val requestPost = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / "PAYMENT_ID" / "authorisations").POST <@ (user1)
       val response: APIResponse = makePostRequest(requestPost, """{  "psuData":{"password":"start12"  }}""".stripMargin)
-      Then("We should get a 201")
-      response.code should equal(201)
+      Then(ExpectEmbeddedRefused)
+      expectEmbeddedRefused(response)
     }
   }
   feature(s"test the BG v1.3 ${startPaymentAuthorisationSelectPsuAuthenticationMethod.name}") {
@@ -486,8 +495,8 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
 
       val requestPost = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / "PAYMENT_ID" / "authorisations").POST <@ (user1)
       val response: APIResponse = makePostRequest(requestPost, """{"authenticationMethodId":""}""".stripMargin)
-      Then("We should get a 201")
-      response.code should equal(201)
+      Then(ExpectEmbeddedRefused)
+      expectEmbeddedRefused(response)
     }
   }
 
@@ -498,12 +507,8 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       val requestDelete = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / "INVALID_PAYMENT_ID").DELETE <@ (user1)
       val responseDelete: APIResponse = makeDeleteRequest(requestDelete)
       
-      Then("We should get a 400 Bad Request")
-      responseDelete.code should equal(400)
-      
-      And("Error message should indicate invalid transaction request ID")
-      val errorMessages = responseDelete.body.extract[ErrorMessagesBG]
-      errorMessages.tppMessages.head.text should startWith (InvalidTransactionRequestId)
+      Then(Expect404ResourceUnknown)
+      expectUnknownPayment(responseDelete, "INVALID_PAYMENT_ID")
     }
     
     scenario(s"${cancelPayment.name} Failed Case - Payment Not Found", BerlinGroupV1_3, PIS, cancelPayment) {
@@ -513,12 +518,8 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       val requestDelete = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / nonExistentPaymentId).DELETE <@ (user1)
       val responseDelete: APIResponse = makeDeleteRequest(requestDelete)
       
-      Then("We should get a 400 or 404")
-      responseDelete.code should (equal(400) or equal(404))
-      
-      And("Error message should indicate payment not found")
-      val errorMessages = responseDelete.body.extract[ErrorMessagesBG]
-      errorMessages.tppMessages.head.text should (include("not found") or include("not exist") or startWith(InvalidTransactionRequestId))
+      Then(Expect404ResourceUnknown)
+      expectUnknownPayment(responseDelete, nonExistentPaymentId)
     }
     
     scenario(s"${cancelPayment.name} Failed Case - Cannot Cancel Completed Payment", BerlinGroupV1_3, PIS, cancelPayment) {
@@ -710,8 +711,8 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
 
       val requestPost = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / "PAYMENT_ID" / "cancellation-authorisations" /"authorisationId").PUT <@ (user1)
       val response: APIResponse = makePutRequest(requestPost, """{"psuData":{"password":"start12"}}""")
-      Then("We should get a 200 ")
-      response.code should equal(200)
+      Then(ExpectEmbeddedRefused)
+      expectEmbeddedRefused(response)
     }
   }
 
@@ -719,8 +720,8 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
     scenario(s"${updatePaymentCancellationPsuDataSelectPsuAuthenticationMethod.name}", BerlinGroupV1_3, PIS, updatePaymentCancellationPsuDataSelectPsuAuthenticationMethod) {
       val requestPost = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / "PAYMENT_ID" / "cancellation-authorisations"/"authorisationId").PUT <@ (user1)
       val response: APIResponse = makePutRequest(requestPost, """{"authenticationMethodId":""}""")
-      Then("We should get a 200 ")
-      response.code should equal(200)
+      Then(ExpectEmbeddedRefused)
+      expectEmbeddedRefused(response)
     }
   }
 
@@ -728,8 +729,8 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
     scenario(s"${updatePaymentCancellationPsuDataAuthorisationConfirmation.name}", BerlinGroupV1_3, PIS, updatePaymentCancellationPsuDataAuthorisationConfirmation) {
       val requestPost = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / "PAYMENT_ID" / "cancellation-authorisations"/"authorisationId").PUT <@ (user1)
       val response: APIResponse = makePutRequest(requestPost, """{"confirmationCode":"confirmationCode"}""")
-      Then("We should get a 200 ")
-      response.code should equal(200)
+      Then(ExpectEmbeddedRefused)
+      expectEmbeddedRefused(response)
     }
   }
 
@@ -737,8 +738,8 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
     scenario(s"${startPaymentInitiationCancellationAuthorisationUpdatePsuAuthentication.name}", BerlinGroupV1_3, PIS, startPaymentInitiationCancellationAuthorisationUpdatePsuAuthentication) {
       val requestPost = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / "PAYMENT_ID" / "cancellation-authorisations").POST <@ (user1)
       val response: APIResponse = makePostRequest(requestPost, """{"psuData":{"password":"start12"}}""")
-      Then("We should get a 201 ")
-      response.code should equal(201)
+      Then(ExpectEmbeddedRefused)
+      expectEmbeddedRefused(response)
     }
   }
 
@@ -746,8 +747,8 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
     scenario(s"${startPaymentInitiationCancellationAuthorisationSelectPsuAuthenticationMethod.name}", BerlinGroupV1_3, PIS, startPaymentInitiationCancellationAuthorisationSelectPsuAuthenticationMethod) {
       val requestPost = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / "PAYMENT_ID" / "cancellation-authorisations").POST <@ (user1)
       val response: APIResponse = makePostRequest(requestPost, """{"authenticationMethodId":""}""")
-      Then("We should get a 201 ")
-      response.code should equal(201)
+      Then(ExpectEmbeddedRefused)
+      expectEmbeddedRefused(response)
     }
   }
 
@@ -762,11 +763,8 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
         "cancellation-authorisations" /
         cancellationId).POST <@ (user1)
       val response: APIResponse = makeGetRequest(requestGet)
-      Then("We should get a 400 ")
-      response.code should equal(400)
-      val error = s"$InvalidTransactionRequestId Current TransactionRequestId(PAYMENT_ID) "
-      And("error should be " + error)
-      response.body.extract[ErrorMessagesBG].tppMessages.head.text should equal (error)
+      Then(Expect404ResourceUnknown)
+      expectUnknownPayment(response, "PAYMENT_ID")
     }
   }
   feature("test the BG v1.3 getPaymentInitiationAuthorisation") {
@@ -778,11 +776,8 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
         "NON_EXISTING_PAYMENT_ID" /
         "authorisations").POST <@ (user1)
       val response: APIResponse = makeGetRequest(requestGet)
-      Then("We should get a 400 ")
-      response.code should equal(400)
-      val error = s"$InvalidTransactionRequestId Current TransactionRequestId(NON_EXISTING_PAYMENT_ID) "
-      And("error should be " + error)
-      response.body.extract[ErrorMessagesBG].tppMessages.head.text should equal (error)
+      Then(Expect404ResourceUnknown)
+      expectUnknownPayment(response, "NON_EXISTING_PAYMENT_ID")
     }
   }
   feature("test the BG v1.3 getPaymentInitiationCancellationAuthorisationInformation") {
@@ -794,20 +789,19 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
         "NON_EXISTING_PAYMENT_ID" /
         "cancellation-authorisations").POST <@ (user1)
       val response: APIResponse = makeGetRequest(requestGet)
-      Then("We should get a 400 - the payment has to exist before its cancellation authorisations can be listed")
-      response.code should equal(400)
-      response.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith (InvalidTransactionRequestId)
+      Then("We should get a 404 RESOURCE_UNKNOWN - the payment has to exist before its cancellation authorisations can be listed")
+      expectUnknownPayment(response, "NON_EXISTING_PAYMENT_ID")
     }
   }
 
   // Berlin Group addresses a payment by its id alone. Nothing in the route ties the payment to the
   // caller, so without an explicit check a paymentId is a bearer token: whoever holds it can read
-  // the payment, list and start authorisations on it, and cancel it. The payment records who lodged
+  // the payment, list and start authorisations on it, and cancel it. The payment records who initiated
   // it; these scenarios hold every payment-scoped route to that record.
-  // Every scenario in the feature below needs the same starting point: one payment lodged by user1
+  // Every scenario in the feature below needs the same starting point: one payment initiated by user1
   // over the challenge threshold, so it sits awaiting SCA — the state in which a hijacked
   // authorisation would actually move money. Shared rather than repeated because what each scenario
-  // is about is what happens *after* this, and three copies of the lodging made that hard to see.
+  // is about is what happens *after* this, and three copies of initiating it made that hard to see.
   private def ibanAccounts = BankAccountRouting
     .findAll(By(BankAccountRouting.AccountRoutingScheme, AccountRoutingScheme.IBAN.toString))
     .filterNot(_.bankId.value == "DEFAULT_BANK_ID_NOT_SET")
@@ -819,7 +813,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
 
   feature("test the BG v1.3 - the passcode of a payment authorisation sent by EMAIL") {
     def startAuthorisationAsUser1(): APIResponse = {
-      val (paymentId, _, _) = lodgePaymentAsUser1()
+      val (paymentId, _, _) = initiatePaymentAsUser1()
       makePostRequest(
         (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / paymentId / "authorisations").POST <@ (user1),
         """{"scaAuthenticationData":""}""")
@@ -948,11 +942,24 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
     }
   }
 
+  /**
+   * The one answer for a payment the caller may not address: it does not exist, or it is somebody else's.
+   * Both read alike, so the endpoints do not tell a caller which payment ids exist.
+   */
+  private def expectUnknownPayment(response: APIResponse, paymentId: String): Unit = {
+    response.code should equal(404)
+    val message = response.body.extract[ErrorMessagesBG].tppMessages.head
+    message.code should equal("RESOURCE_UNKNOWN")
+    message.text should equal(s"$InvalidTransactionRequestId Payment id: $paymentId.")
+  }
+
+  private val Expect404ResourceUnknown = "We should get a 404 RESOURCE_UNKNOWN"
+
   private def paymentUrl(paymentId: String) =
     V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / paymentId
 
-  /** Lodges a payment as user1 and returns its id alongside the two accounts it moves between. */
-  private def lodgePaymentAsUser1(): (String, BankAccountRouting, BankAccountRouting) = {
+  /** Initiates a payment as user1 and returns its id alongside the two accounts it moves between. */
+  private def initiatePaymentAsUser1(): (String, BankAccountRouting, BankAccountRouting) = {
     val ibanFrom = ibanAccounts.head
     val ibanTo = ibanAccounts.last
     grantAccountAccess(ibanFrom)
@@ -973,7 +980,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
   feature("test the BG v1.3 - a payment is only addressable by the party that initiated it") {
     scenario("a second TPP can neither read, authorise, nor cancel a payment it did not initiate", BerlinGroupV1_3, PIS, initiatePayment) {
       When("user1 initiates a payment")
-      val (paymentId, ibanFrom, ibanTo) = lodgePaymentAsUser1()
+      val (paymentId, ibanFrom, ibanTo) = initiatePaymentAsUser1()
 
       val fromBalanceBefore = balanceOf(ibanFrom)
       val toBalanceBefore = balanceOf(ibanTo)
@@ -990,9 +997,8 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
         "cancel it" -> makeDeleteRequest((payment).DELETE <@ (user2))
       )
       refusals.foreach { case (what, response) =>
-        withClue(s"user2 was allowed to $what: ") {
-          response.code should equal(403)
-          response.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith (PaymentNotInitiatedByCaller)
+        withClue(s"user2 tried to $what, and was not answered as for an unknown payment: ") {
+          expectUnknownPayment(response, paymentId)
         }
       }
 
@@ -1005,35 +1011,54 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       ownerResponse.code should equal(200)
     }
     scenario("a second TPP acting for the same PSU is refused too", BerlinGroupV1_3, PIS, initiatePayment) {
-      When("the PSU lodges a payment through one TPP")
-      val (paymentId, _, _) = lodgePaymentAsUser1()
+      When("the PSU initiates a payment through one TPP")
+      val (paymentId, _, _) = initiatePaymentAsUser1()
       val payment = paymentUrl(paymentId)
 
       Then("the same PSU acting through a second TPP still cannot address it")
       // The person matches and only the TPP differs -- the case a person-only check waves through,
-      // and the reason the payment has to record which consumer lodged it.
+      // and the reason the payment has to record which consumer initiated it.
       val response = makeGetRequest((payment / "status").GET <@ (samePsuUnderSecondConsumer))
-      response.code should equal(403)
-      response.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith (PaymentNotInitiatedByCaller)
+      expectUnknownPayment(response, paymentId)
 
-      And("the TPP that lodged it still can")
+      And("the TPP that created it still can")
       makeGetRequest((payment / "status").GET <@ (user1)).code should equal(200)
     }
-    scenario("a payment lodged before the consumer was recorded is still readable", BerlinGroupV1_3, PIS, initiatePayment) {
-      When("a payment is lodged")
-      val (paymentId, _, _) = lodgePaymentAsUser1()
+    scenario("an unknown payment id is 404 RESOURCE_UNKNOWN on every payment-scoped read, and someone else's payment reads the same", BerlinGroupV1_3, PIS, initiatePayment) {
+      val (paymentId, _, _) = initiatePaymentAsUser1()
+      val unknownId = "00000000-0000-0000-0000-000000000000"
+      def reads(id: String, as: Option[(Consumer, Token)]) = {
+        val payment = paymentUrl(id)
+        List(
+          "status" -> makeGetRequest((payment / "status").GET <@ (as)),
+          "payment information" -> makeGetRequest(payment.GET <@ (as)),
+          "authorisations" -> makeGetRequest((payment / "authorisations").GET <@ (as)),
+          "one authorisation" -> makeGetRequest((payment / "authorisations" / "AUTHORISATION_ID").GET <@ (as)),
+          "cancellation authorisations" -> makeGetRequest((payment / "cancellation-authorisations").GET <@ (as))
+        )
+      }
+      reads(unknownId, user1).foreach { case (what, response) =>
+        withClue(s"$what of an unknown payment: ") { expectUnknownPayment(response, unknownId) }
+      }
+      reads(paymentId, user2).foreach { case (what, response) =>
+        withClue(s"$what of another TPP's payment: ") { expectUnknownPayment(response, paymentId) }
+      }
+    }
+    scenario("a payment initiated before the consumer was recorded is still readable", BerlinGroupV1_3, PIS, initiatePayment) {
+      When("a payment is initiated")
+      val (paymentId, _, _) = initiatePaymentAsUser1()
       val payment = paymentUrl(paymentId)
 
-      And("the recorded consumer is cleared, as it is on every payment lodged before the field existed")
+      And("the recorded consumer is cleared, as it is on every payment initiated before the field existed")
       // Not "": MappedTransactionRequestProvider writes the absent consumer as a literal null, so
       // the column is SQL NULL and MappedString reads a null back out. The overwhelming majority of
       // rows on any long-lived instance are in this state, so whatever the guard does with them it
       // must not be to throw.
       MappedTransactionRequest.find(By(MappedTransactionRequest.mTransactionRequestId, paymentId))
         .map(_.mConsumerId(null).saveMe())
-        .openOrThrowException("the payment just lodged must be findable")
+        .openOrThrowException("the payment just initiated must be findable")
 
-      Then("the party that lodged it can still read it, its status and its authorisations")
+      Then("the party that created it can still read it, its status and its authorisations")
       List("read the payment" -> payment, "read its status" -> (payment / "status"),
         "list its authorisations" -> (payment / "authorisations")).foreach { case (what, url) =>
         withClue(s"the initiator could not $what: ") {

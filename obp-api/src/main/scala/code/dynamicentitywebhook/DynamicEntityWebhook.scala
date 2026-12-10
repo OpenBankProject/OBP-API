@@ -254,7 +254,7 @@ object DynamicEntityWebhookDbProvider extends DynamicEntityWebhookProvider {
 }
 
 class DynamicEntityWebhook extends DynamicEntityWebhookTrait with LongKeyedMapper[DynamicEntityWebhook] with IdPK {
-  def getSingleton = DynamicEntityWebhook
+  def getSingleton: DynamicEntityWebhook.type = DynamicEntityWebhook
 
   object WebhookId extends MappedString(this, 36) {
     override def dbColumnName = "webhook_id"

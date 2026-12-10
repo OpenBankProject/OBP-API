@@ -79,7 +79,7 @@ case class OutboxEmailPayload(
  *               GET /management/message-outbox, re-queued via its /retry.
  */
 class MessageOutbox extends LongKeyedMapper[MessageOutbox] with IdPK {
-  def getSingleton = MessageOutbox
+  def getSingleton: MessageOutbox.type = MessageOutbox
 
   /** Message family; decides how the relay publishes the row. */
   object OutboxType extends MappedString(this, 32) {
@@ -203,11 +203,12 @@ object MessageOutbox extends MessageOutbox with LongKeyedMetaMapper[MessageOutbo
       .saveMe()
 
   /** Queue an email; the relay sends it (attachments are not supported). */
-  def enqueueEmail(subjectId: String, subjectIdType: String, operationName: String, email: EmailContent): MessageOutbox = {
+  def enqueueEmail(subjectId: String, subjectIdType: String, operationName: String, email: EmailContent,
+                   metadataJson: String = ""): MessageOutbox = {
     val payload = OutboxEmailPayload(email.from, email.to, email.cc, email.bcc, email.subject,
       email.textContent, email.htmlContent)
     enqueue(TYPE_EMAIL, subjectId, subjectIdType, operationName,
-      email.to.mkString(",").take(255), Serialization.write(payload)(emailFormats))
+      email.to.mkString(",").take(255), Serialization.write(payload)(emailFormats), metadataJson)
   }
 
   def emailPayload(row: MessageOutbox): OutboxEmailPayload =

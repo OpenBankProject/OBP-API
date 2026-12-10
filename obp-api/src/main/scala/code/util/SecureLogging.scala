@@ -109,6 +109,10 @@ object SecureLogging {
       conditionalPattern("securelogging_mask_token") {
         (Pattern.compile("(?i)(token\\s*->\\s*)([^,\\s&\\)]+)"), staticReplacement("$1***"))
       },
+      // anything shaped like a JWT, whatever text comes before it
+      conditionalPattern("securelogging_mask_jwt") {
+        (Pattern.compile("(eyJ[A-Za-z0-9_-]+\\.)(eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*)"), staticReplacement("$1***"))
+      },
 
       // Passwords
       conditionalPattern("securelogging_mask_password") {
@@ -244,7 +248,7 @@ object SecureLogging {
       "OBP-50014: Can not refresh User. secret=V6knYTLivzqHeTjBKf0X1DTCa8q4rzyJOq3AiLHsCDM",
       """{"client_secret": "mySecretKey123", "access_token": "tokenABC"}""",
       "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9",
-      "password=supersecret123&username=testuser",
+      "password=supersecret123&username=testuser", // NOSONAR — made-up text that shows the log masking works
       "api_key=sk_test_1234567890abcdef",
       "Error connecting to jdbc:mysql://localhost:3306/obp?user=admin:secretpassword@dbhost",
       "Credit card: 4532-1234-5678-9012 was processed",

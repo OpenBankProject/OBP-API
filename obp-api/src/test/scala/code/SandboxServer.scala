@@ -73,7 +73,7 @@ object SandboxServer {
 
   val sandboxPort     = 8080
   val sandboxUsername = "sandbox_user"
-  val sandboxPassword = "sandbox_pass123"
+  val sandboxPassword = "sandbox_pass123" // NOSONAR — a made-up password for the test
   val sandboxEmail    = "sandbox@example.com"
 
   private val sandboxProps: Map[String, String] = Map(
@@ -187,7 +187,7 @@ object SandboxServer {
         .password(sandboxPassword)
         .validated(true)
         .passwordShouldBeChanged(false)
-      authUser.save()
+      authUser.save
     }
 
     // 2. Get or create the ResourceUser created by AuthUser.save()

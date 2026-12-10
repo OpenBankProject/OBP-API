@@ -33,7 +33,8 @@ import code.api.util.APIUtil.{HTTPParam, ResourceDoc}
 import code.api.util.ErrorMessages.{AuthenticatedUserIsRequired, InvalidJsonFormat}
 import code.api.util.{AuthHeaderParser, CallContext, RemoteIpUtil, WriteMetricUtil}
 import code.util.Helper.MdcLoggable
-import com.openbankproject.commons.model.{Bank, BankAccount, CounterpartyTrait, User, View}
+import code.api.util.newstyle.ViewNewStyle
+import com.openbankproject.commons.model.{Bank, BankAccount, BankIdAccountId, CounterpartyTrait, User, View}
 import net.liftweb.common.{Box, Empty, Full}
 import org.http4s._
 import org.http4s.dsl.io._
@@ -104,6 +105,13 @@ object Http4sRequestAttributes {
    */
   val cachedBodyKey: Key[Option[String]] =
     Key.newKey[IO, Option[String]].unsafeRunSync()(cats.effect.unsafe.IORuntime.global)
+
+  /**
+   * Set on a response whose body is a file's bytes (EndpointHelpers.executeAndRespondBytes), so that
+   * ResourceDocMiddleware keeps its Content-Type instead of making it application/json.
+   */
+  val fileContentResponseKey: Key[Unit] =
+    Key.newKey[IO, Unit].unsafeRunSync()(cats.effect.unsafe.IORuntime.global)
 
   /**
    * Vault key for how the caller's certificate was established — the full PeerTrust.Resolution,
@@ -237,6 +245,48 @@ object Http4sRequestAttributes {
         case Left(err) => ErrorResponseConverter.toHttp4sResponse(err, cc).flatTap(recordMetric(err.getMessage, _))
       }
     }
+
+    /** A file's bytes and what to send with them; see [[executeAndRespondBytes]]. */
+    case class BytesResponse(bytes: Array[Byte], mediaType: MediaType, fileName: String, inline: Boolean,
+                             etag: String, cacheControl: String, metricSummary: Map[String, Any])
+
+    /**
+     * Execute Future-based business logic that returns a file's bytes rather than JSON: 200 with the
+     * file's own Content-Type. Errors are JSON, converted via ErrorResponseConverter, as everywhere else.
+     *
+     * The bytes may come from anyone, so the response stops a browser treating them as anything other
+     * than the declared type: X-Content-Type-Options nosniff, and a sandbox Content-Security-Policy so a
+     * document opened from this origin cannot run scripts. The metric records metricSummary, never the bytes.
+     */
+    def executeAndRespondBytes(req: Request[IO])(f: CallContext => Future[BytesResponse]): IO[Response[IO]] = {
+      implicit val cc: CallContext = req.callContext
+      RequestScopeConnection.fromFuture(f(cc)).attempt.flatMap {
+        case Right(file) =>
+          val disposition = (if (file.inline) "inline" else "attachment") +
+            "; filename=\"" + file.fileName.replaceAll("[\"\\\\\r\n]", "_") + "\""
+          val response = Response[IO](Status.Ok)
+            .withEntity(file.bytes)
+            .withContentType(`Content-Type`(file.mediaType))
+            .putHeaders(
+              Header.Raw(CIString("Content-Disposition"), disposition),
+              Header.Raw(CIString("X-Content-Type-Options"), "nosniff"),
+              Header.Raw(CIString("Content-Security-Policy"), "sandbox; default-src 'none'"),
+              Header.Raw(CIString("ETag"), "\"" + file.etag + "\""),
+              Header.Raw(CIString("Cache-Control"), file.cacheControl))
+          IO.pure(withCallContextHeaders(response).withAttribute(Http4sRequestAttributes.fileContentResponseKey, ()))
+            .flatTap(recordMetric(file.metricSummary, _))
+        case Left(err) => ErrorResponseConverter.toHttp4sResponse(err, cc).flatTap(recordMetric(err.getMessage, _))
+      }
+    }
+
+    /** [[executeAndRespondBytes]] for a validated User. */
+    def withUserBytes(req: Request[IO])(f: (User, CallContext) => Future[BytesResponse]): IO[Response[IO]] =
+      executeAndRespondBytes(req) { cc =>
+        cc.user.toOption match {
+          case Some(user) => f(user, cc)
+          case None => Future.failed(new RuntimeException(AuthenticatedUserIsRequired))
+        }
+      }
 
     /**
      * Execute business logic requiring validated User.
@@ -455,6 +505,18 @@ object Http4sRequestAttributes {
     }
 
     /**
+     * Like withBankAccount, but first requires one of the user's views on the account
+     * (including views a consent grants) to have the given permission, else 403.
+     */
+    def withAccountPermission[A](req: Request[IO], permission: String)(f: (User, BankAccount, View, CallContext) => Future[A])(implicit formats: Formats): IO[Response[IO]] = {
+      import com.openbankproject.commons.ExecutionContext.Implicits.global
+      withBankAccount(req) { (user, account, cc) =>
+        ViewNewStyle.checkAccountPermission(user, BankIdAccountId(account.bankId, account.accountId), permission, Some(cc))
+          .flatMap(view => f(user, account, view, cc))
+      }
+    }
+
+    /**
      * Execute POST business logic requiring validated User, BankAccount, and View (URL must contain VIEW_ID).
      * Returns 201 Created on success, converts errors via ErrorResponseConverter.
      */
@@ -558,6 +620,24 @@ object Http4sRequestAttributes {
         case Right(result) =>
           val jsonString = renderJson(result)
           Created(jsonString, jsonContentType).map(withCallContextHeaders).flatTap(recordMetric(result, _))
+        case Left(err) => ErrorResponseConverter.toHttp4sResponse(err, cc).flatTap(recordMetric(err.getMessage, _))
+      }
+    }
+
+    /**
+     * Like [[executeFutureCreated]], and the 201 also carries a Location header naming the created resource,
+     * as `location` finds it in the result; no header when it finds none. Berlin Group's creating calls
+     * need it (NextGenPSD2 IG 1.3.12 gives Location as mandatory on payment initiation, consent creation and
+     * signing basket creation).
+     */
+    def executeFutureCreatedAt[A](req: Request[IO])(f: => Future[A])(location: A => Option[String])(implicit formats: Formats): IO[Response[IO]] = {
+      implicit val cc: CallContext = req.callContext
+      RequestScopeConnection.fromFuture(f).attempt.flatMap {
+        case Right(result) =>
+          val jsonString = renderJson(result)
+          Created(jsonString, jsonContentType)
+            .map(response => location(result).fold(response)(path => response.putHeaders(Header.Raw(CIString("Location"), path))))
+            .map(withCallContextHeaders).flatTap(recordMetric(result, _))
         case Left(err) => ErrorResponseConverter.toHttp4sResponse(err, cc).flatTap(recordMetric(err.getMessage, _))
       }
     }

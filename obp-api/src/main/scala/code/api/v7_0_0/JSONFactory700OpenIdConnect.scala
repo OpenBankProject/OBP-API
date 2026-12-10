@@ -34,8 +34,9 @@ package code.api.v7_0_0
 
 /**
  * This class is what an OIDC provider reads to finish a consent flow: the Consent's status, the Consent Request
- * it came from, the Consumer it belongs to (as both consumer_id and client_id, the Consumer Key), and the User who
- * gave it. The provider takes these from OBP-API's record instead of from the browser's callback URL.
+ * it came from, the Consumer it belongs to (as consumer_id, client_id, the Consumer Key, and consumer_azp and
+ * consumer_iss, the client id and issuer OBP-API matched the Consumer to), and the User who gave it. The provider
+ * takes these from OBP-API's record instead of from the browser's callback URL.
  */
 case class OpenIdConnectConsentJsonV700(
   consent_id: String,
@@ -45,5 +46,7 @@ case class OpenIdConnectConsentJsonV700(
   client_id: Option[String],
   user_id: String,
   username: String,
-  provider: String
+  provider: String,
+  consumer_azp: Option[String] = None,
+  consumer_iss: Option[String] = None
 )

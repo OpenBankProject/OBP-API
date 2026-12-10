@@ -199,7 +199,7 @@ final case class SignalMessage(
       }
     }
     def toProtoString: _root_.scala.Predef.String = _root_.scalapb.TextFormat.printToUnicodeString(this)
-    def companion = code.obp.grpc.signal.api.SignalMessage
+    def companion: code.obp.grpc.signal.api.SignalMessage.type = code.obp.grpc.signal.api.SignalMessage
 }
 
 object SignalMessage extends scalapb.GeneratedMessageCompanion[code.obp.grpc.signal.api.SignalMessage] {

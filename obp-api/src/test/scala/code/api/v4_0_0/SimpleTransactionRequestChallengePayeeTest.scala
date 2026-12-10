@@ -38,6 +38,7 @@ import com.openbankproject.commons.model.{AccountId, AmountOfMoneyJsonV121, Bank
 import net.liftweb.mapper.By
 import org.json4s.native.Serialization.write
 import org.scalatest.Tag
+import org.json4s.jvalue2monadic
 
 /**
  * This test checks that answering the challenge of a SIMPLE transaction request pays the

@@ -37,6 +37,7 @@ import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.util.ApiVersion
 import org.json4s.JsonAST.{JArray, JObject}
 import org.scalatest.Tag
+import org.json4s.jvalue2monadic
 
 /** GET /obp/v7.0.0/management/rate-limiter-config: the three limiters, in check order, each with its 429 code. */
 class RateLimitersTest extends ServerSetupWithTestData {

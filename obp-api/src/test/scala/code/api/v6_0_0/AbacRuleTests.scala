@@ -69,7 +69,8 @@ class AbacRuleTests extends V600ServerSetup with DefaultUsers {
     ruleCode: String,
     policy: String = "account-access",
     isActive: Boolean = true,
-    description: String = "Test rule"
+    description: String = "Test rule",
+    ruleLanguage: Option[String] = None
   ): String = {
     Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canCreateAbacRule.toString)
     val createJson = CreateAbacRuleJsonV600(
@@ -77,7 +78,8 @@ class AbacRuleTests extends V600ServerSetup with DefaultUsers {
       rule_code = ruleCode,
       description = description,
       policy = policy,
-      is_active = isActive
+      is_active = isActive,
+      rule_language = ruleLanguage
     )
     val request = (v6_0_0_Request / "management" / "abac-rules").POST <@ (user1)
     val response = makePostRequest(request, write(createJson))
@@ -187,6 +189,23 @@ class AbacRuleTests extends V600ServerSetup with DefaultUsers {
       response.code should equal(200)
       val result = response.body.extract[AbacRuleResultJsonV600]
       result.result should equal(false)
+    }
+
+    scenario("A rule changed in the database by another node runs its new code here", ApiEndpoint1, VersionOfApi) {
+      val ruleId = createAbacRuleViaApi("changed-elsewhere-test", s"""authenticatedUser.emailAddress == "${resourceUser1.emailAddress}"""")
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canExecuteAbacRule.toString)
+      val request = (v6_0_0_Request / "management" / "abac-rules" / ruleId / "execute").POST <@ (user1)
+      val execJson = ExecuteAbacRuleJsonV600(None, None, None, None, None, None, None, None, None)
+      makePostRequest(request, write(execJson)).body.extract[AbacRuleResultJsonV600].result should equal(true)
+
+      When("The rule's code is changed in the database without clearing this node's cache")
+      code.abacrule.AbacRule.find(net.liftweb.mapper.By(code.abacrule.AbacRule.AbacRuleId, ruleId))
+        .map(_.RuleCode("false").saveMe())
+      val response = makePostRequest(request, write(execJson))
+
+      Then("The new code is the one that runs")
+      response.code should equal(200)
+      response.body.extract[AbacRuleResultJsonV600].result should equal(false)
     }
   }
 
@@ -345,6 +364,19 @@ class AbacRuleTests extends V600ServerSetup with DefaultUsers {
       (response.body \ "valid").extract[Boolean] should equal(false)
       (response.body \ "details" \ "error_type").extract[String] should equal("PermissivenessError")
     }
+
+    scenario("Validating a rule while a checker must approve rules never runs its code", ApiEndpoint3, VersionOfApi) {
+      setPropsValues("allow_user_generated_scala_code" -> "true", "dynamic_code_requires_approval" -> "true")
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canCreateAbacRule.toString)
+      System.clearProperty("abac.ran")
+      val validateJson = ValidateAbacRuleJsonV600(rule_code = """false }; System.setProperty("abac.ran", "yes"); { false""")
+      val request = (v6_0_0_Request / "management" / "abac-rules" / "validate").POST <@ (user1)
+      val response = makePostRequest(request, write(validateJson))
+      Then("The code is only type-checked: it is valid, and the statement in it did not run")
+      response.code should equal(200)
+      withClue(write(response.body)) { (response.body \ "valid").extract[Boolean] should equal(true) }
+      System.getProperty("abac.ran") should equal(null)
+    }
   }
 
   // ==================== Statistical Permissiveness Detection Tests ====================
@@ -441,6 +473,100 @@ class AbacRuleTests extends V600ServerSetup with DefaultUsers {
         response.code should equal(400)
         response.body.extract[ErrorMessage].message should startWith(expectedCode)
       }
+    }
+  }
+
+  // ==================== Rules Written in CEL ====================
+
+  feature(s"ABAC rules can be written in CEL - $VersionOfApi") {
+
+    def obpCode(message: String): String = "OBP-\\d+".r.findFirstIn(message).getOrElse(message)
+
+    scenario("A CEL rule is created, reported as CEL and executed", ApiEndpoint3, VersionOfApi) {
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canCreateAbacRule.toString)
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canExecuteAbacRule.toString)
+      val createJson = CreateAbacRuleJsonV600(
+        rule_name = "cel-allow-user1",
+        rule_code = s"""authenticatedUser.emailAddress == "${resourceUser1.emailAddress}" && account == null""",
+        description = "Allow user1 only", policy = "account-access", is_active = true, rule_language = Some("cel"))
+      val createResponse = makePostRequest((v6_0_0_Request / "management" / "abac-rules").POST <@ (user1), write(createJson))
+      Then("We should get a 201 with rule_language cel")
+      createResponse.code should equal(201)
+      (createResponse.body \ "rule_language").extract[String] should equal("cel")
+      val ruleId = (createResponse.body \ "abac_rule_id").extract[String]
+
+      When("We execute it as user1")
+      val execJson = ExecuteAbacRuleJsonV600(None, None, None, None, None, None, None, None, None)
+      val executeResponse = makePostRequest((v6_0_0_Request / "management" / "abac-rules" / ruleId / "execute").POST <@ (user1), write(execJson))
+      Then("It should allow access")
+      executeResponse.code should equal(200)
+      executeResponse.body.extract[AbacRuleResultJsonV600].result should equal(true)
+
+      When("We execute it for user2")
+      val asUser2 = execJson.copy(authenticated_user_id = Some(resourceUser2.userId))
+      val user2Response = makePostRequest((v6_0_0_Request / "management" / "abac-rules" / ruleId / "execute").POST <@ (user1), write(asUser2))
+      Then("It should deny access")
+      user2Response.body.extract[AbacRuleResultJsonV600].result should equal(false)
+    }
+
+    scenario("A rule saved without rule_language is reported as Scala", ApiEndpoint3, VersionOfApi) {
+      val ruleId = createAbacRuleViaApi("scala-by-default", "false")
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, code.api.util.ApiRole.canGetAbacRule.toString)
+      val response = makeGetRequest((v6_0_0_Request / "management" / "abac-rules" / ruleId).GET <@ (user1))
+      response.code should equal(200)
+      (response.body \ "rule_language").extract[String] should equal("scala")
+    }
+
+    scenario("Updating a CEL rule without rule_language keeps it a CEL rule", ApiEndpoint4, VersionOfApi) {
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canUpdateAbacRule.toString)
+      val ruleId = createAbacRuleViaApi("cel-to-update", "account != null && account.balance < 0", ruleLanguage = Some("cel"))
+      val response = makePutRequest((v6_0_0_Request / "management" / "abac-rules" / ruleId).PUT <@ (user1),
+        write(UpdateAbacRuleJsonV600("cel-to-update", "account != null && account.balance < -100", "Updated", "account-access", is_active = true)))
+      Then("We should get a 200 and the rule should still be CEL")
+      response.code should equal(200)
+      (response.body \ "rule_language").extract[String] should equal("cel")
+    }
+
+    scenario("An unknown rule language is refused", ApiEndpoint3, VersionOfApi) {
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canCreateAbacRule.toString)
+      val createJson = CreateAbacRuleJsonV600("unknown-language", "false", "Should be rejected", "account-access", is_active = true, rule_language = Some("javascript"))
+      val response = makePostRequest((v6_0_0_Request / "management" / "abac-rules").POST <@ (user1), write(createJson))
+      Then("We should get a 400 with the invalid language error")
+      response.code should equal(400)
+      response.body.extract[ErrorMessage].message should equal(ErrorMessages.InvalidAbacRuleLanguage)
+    }
+
+    // Each kind of invalid CEL rule code, with the error the validate endpoint must classify it as
+    val invalidCelRuleCodes = List(
+      ("field reference", "authenticatedUser.noSuchField == \"x\"", ErrorMessages.AbacRuleFieldReferenceError),
+      ("syntax", "authenticatedUser.emailAddress ==", ErrorMessages.AbacRuleSyntaxError),
+      ("type", "authenticatedUser.emailAddress", ErrorMessages.AbacRuleTypeMismatch),
+      ("tautology", "account.balance < 0 || 1 == 1", ErrorMessages.AbacRuleTooPermissive)
+    )
+
+    invalidCelRuleCodes.foreach { case (kind, ruleCode, expectedError) =>
+      scenario(s"Validating and creating a CEL rule with a $kind error", ApiEndpoint3, VersionOfApi) {
+        Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canCreateAbacRule.toString)
+        val validateResponse = makePostRequest((v6_0_0_Request / "management" / "abac-rules" / "validate").POST <@ (user1),
+          write(ValidateAbacRuleJsonV600(rule_code = ruleCode, rule_language = Some("cel"))))
+        validateResponse.code should equal(200)
+        (validateResponse.body \ "valid").extract[Boolean] should equal(false)
+        obpCode((validateResponse.body \ "message").extract[String]) should equal(obpCode(expectedError))
+
+        val createResponse = makePostRequest((v6_0_0_Request / "management" / "abac-rules").POST <@ (user1),
+          write(CreateAbacRuleJsonV600(s"invalid-cel-$kind", ruleCode, "Should be rejected", "account-access", is_active = true, rule_language = Some("cel"))))
+        Then(s"We should get a 400 with ${obpCode(expectedError)}")
+        createResponse.code should equal(400)
+        createResponse.body.extract[ErrorMessage].message should startWith(obpCode(expectedError))
+      }
+    }
+
+    scenario("A valid CEL rule validates", ApiEndpoint3, VersionOfApi) {
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canCreateAbacRule.toString)
+      val response = makePostRequest((v6_0_0_Request / "management" / "abac-rules" / "validate").POST <@ (user1),
+        write(ValidateAbacRuleJsonV600(rule_code = "account != null && account.balance < 0", rule_language = Some("cel"))))
+      response.code should equal(200)
+      (response.body \ "valid").extract[Boolean] should equal(true)
     }
   }
 }

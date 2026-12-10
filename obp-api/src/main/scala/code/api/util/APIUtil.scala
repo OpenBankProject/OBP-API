@@ -64,14 +64,13 @@ import code.usercustomerlinks.UserCustomerLink
 import code.users.Users
 import code.util.Helper.{MdcLoggable, ObpS, SILENCE_IS_GOLDEN}
 import code.util.{Helper, JsonSchemaUtil}
-import code.views.system.AccountAccess
 import code.views.{MapperViews, Views}
 import code.webuiprops.MappedWebUiPropsProvider.getWebUiPropsValue
 import com.github.dwickern.macros.NameOf.{nameOf, nameOfType}
 import com.openbankproject.commons.ExecutionContext.Implicits.global
 import com.openbankproject.commons.model._
 import com.openbankproject.commons.model.enums.StrongCustomerAuthentication.SCA
-import com.openbankproject.commons.model.enums.{ContentParam, PemCertificateRole, StrongCustomerAuthentication}
+import com.openbankproject.commons.model.enums.{ContentParam, PemCertificateRole, StrongCustomerAuthentication, TransactionRequestTypes}
 import com.openbankproject.commons.util.Functions.Implicits._
 import com.openbankproject.commons.util._
 import javassist.expr.{ExprEditor, MethodCall}
@@ -1541,7 +1540,7 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
   }
 
   case object EmptyBody extends PrimaryDataBody[Any] {
-    val value = null
+    val value: Null = null
 
     /**
      * @return "EmptyBody"
@@ -1584,12 +1583,6 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
       .filter(isPathVariable(_))
   }
   
-  sealed trait EndpointAuthMode
-  case object UserOnly extends EndpointAuthMode
-  case object ApplicationOnly extends EndpointAuthMode
-  case object UserOrApplication extends EndpointAuthMode
-  case object UserAndApplication extends EndpointAuthMode
-
   // Used to document the API calls
   case class ResourceDoc(
                           implementedInApiVersion: ScannedApiVersion, // TODO: Use ApiVersion enumeration instead of string
@@ -1622,7 +1615,6 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
                           specialInstructions: Option[String] = None,
                           var specifiedUrl: Option[String] = None, // A derived value: Contains the called version (added at run time). See the resource doc for resource doc!
                           createdByBankId: Option[String] = None, //we need to filter the resource Doc by BankId
-                          authMode: EndpointAuthMode = UserOnly, // Per-endpoint auth mode: UserOnly, ApplicationOnly, UserOrApplication, UserAndApplication
                           http4sPartialFunction: Http4sEndpoint = None, // http4s endpoint handler
                           // Native http4s handler for runtime-compiled dynamic endpoints (Piece C). Defaulted to None so
                           // no existing construction site changes. Set by DynamicResourceDocsEndpointGroup / practise group
@@ -1660,26 +1652,15 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
              |$authenticationIsOptional
              |"""
       }
-
-      // Auth-mode-aware error message adjustments
-      authMode match {
-        case ApplicationOnly | UserOrApplication =>
-          errorResponseBodies ?+= ApplicationNotIdentified
-          if (authMode == ApplicationOnly) {
-            errorResponseBodies ?-= AuthenticatedUserIsRequired
-          }
-          if (authMode == UserOrApplication) {
-            description +=
-              s"""
-                 |
-                 |This endpoint supports **User OR Application** authentication. You can authenticate either as a logged-in User (with Entitlements) or as an Application using a Consumer Key (with Scopes).
-                 |See ${Glossary.getGlossaryItemLink("API.Endpoint Auth Modes")} for more information.
-                 |"""
-          }
-        case UserAndApplication =>
-          errorResponseBodies ?+= AuthenticatedUserIsRequired
-          errorResponseBodies ?+= ApplicationNotIdentified
-        case UserOnly => // existing logic already handles this
+      // A user is optional but the application must be identified: say so (see requiresApplicationButNotUser)
+      val applicationIsRequired = applicationAccessMessage(true)
+      if (errorResponseBodies.contains(ApplicationNotIdentified) && !errorResponseBodies.contains(AuthenticatedUserIsRequired)
+          && !description.contains(applicationIsRequired)) {
+        description +=
+          s"""
+             |
+             |$applicationIsRequired
+             |"""
       }
     }
 
@@ -1787,6 +1768,13 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
     private val requestUrlPartPath: Array[String] = StringUtils.split(requestUrl, '/')
 
     private val AuthCheckIsRequired = errorResponseBodies.contains($AuthenticatedUserIsRequired)
+
+    /** The error list says who may call. "User not logged in" or Roles: a user is required.
+     *  "The application cannot be identified" without those: an identified application is required, and a user is
+     *  optional, as for a payment provider creating a consent. Neither: anyone may call. */
+    def requiresApplicationButNotUser: Boolean =
+      errorResponseBodies.contains(ApplicationNotIdentified) &&
+        !errorResponseBodies.contains($AuthenticatedUserIsRequired) && roles.forall(_.isEmpty)
     private val isNeedCheckRoles = _autoValidateRoles && rolesForCheck.nonEmpty
     private val isNeedCheckBank = errorResponseBodies.contains($BankNotFound) && requestUrlPartPath.contains("BANK_ID")
     private val isNeedCheckAccount = errorResponseBodies.contains($BankAccountNotFound) &&
@@ -1838,10 +1826,10 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
       val viewId = pathParams.get("VIEW_ID").map(ViewId(_))
       val counterpartyId = pathParams.get("COUNTERPARTY_ID").map(CounterpartyId(_))
 
-      def checkAuth(cc: CallContext): Future[(Box[User], Option[CallContext])] = authMode match {
-        case UserOnly | UserAndApplication => if (AuthCheckIsRequired) authenticatedAccessFun(cc) else anonymousAccessFun(cc)
-        case ApplicationOnly | UserOrApplication => applicationAccessFun(cc)
-      }
+      def checkAuth(cc: CallContext): Future[(Box[User], Option[CallContext])] =
+        if (requiresApplicationButNotUser) applicationAccessFun(cc)
+        else if (AuthCheckIsRequired) authenticatedAccessFun(cc)
+        else anonymousAccessFun(cc)
       def checkObpIds(pairs: List[(String, String)], callContext: Option[CallContext]): Future[Option[CallContext]] = Future {
         val invalid = pairs.filter(p => !checkObpId(p._2).equals(SILENCE_IS_GOLDEN))
         if (invalid.nonEmpty) throw new RuntimeException(s"$InvalidJsonFormat Here are all invalid values: $invalid") else callContext
@@ -1855,7 +1843,7 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
           val consumerId = APIUtil.getConsumerPrimaryKey(callContext)
           val errorMessage = if (rolesForCheck.filter(_.requiresBankId).isEmpty) UserHasMissingRoles + rolesForCheck.mkString(" or ")
                              else UserHasMissingRoles + rolesForCheck.mkString(" or ") + s" for BankId($bankIdStr)."
-          Helper.booleanToFuture(errorMessage, cc = callContext) { APIUtil.handleAccessControlWithAuthMode(bankIdStr, userIdStr, consumerId, rolesForCheck, authMode) }
+          Helper.booleanToFuture(errorMessage, cc = callContext) { APIUtil.handleAccessControlRegardingEntitlementsAndScopes(bankIdStr, userIdStr, consumerId, rolesForCheck) }
         } else Future.successful(Full(()))
       def checkAccount(bankId: Option[BankId], accountId: Option[AccountId], callContext: Option[CallContext]): Future[(BankAccount, Option[CallContext])] =
         if (isNeedCheckAccount && bankId.isDefined && accountId.isDefined) checkAccountFun(bankId.get)(accountId.get, callContext) else Future.successful(null.asInstanceOf[BankAccount] -> callContext)
@@ -2153,14 +2141,38 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
     user_ids.filter(_ == user_id).length > 0
   }
 
-  // Virtual roles granted by super_admin_user_ids prop
-  val superAdminVirtualRoles: List[String] = List("CanCreateEntitlementAtOneBank", "CanCreateEntitlementAtAnyBank", "CanGetAnyUser")
+  // Virtual roles granted by super_admin_user_ids prop. The entitlement request Roles let a super admin see
+  // and accept requests (accepting deletes the request) on a fresh instance, where nobody holds them yet;
+  // they add no power, since a super admin can grant themselves any Role.
+  val superAdminVirtualRoles: List[String] = List("CanCreateEntitlementAtOneBank", "CanCreateEntitlementAtAnyBank", "CanGetAnyUser",
+    "CanGetEntitlementRequestsAtAnyBank", "CanDeleteEntitlementRequestsAtAnyBank")
   // Virtual roles granted by oidc_operator_user_ids prop
   val oidcOperatorVirtualRoles: List[String] = List("CanGetAnyUser", "CanVerifyUserCredentials", "CanVerifyOidcClient", "CanGetOidcClient", "CanGetOidcConsent", "CanGetConsumers", "CanCreateConsumer")
 
   def hasScope(bankId: String, consumerId: String, role: ApiRole): Boolean = {
     !Scope.scope.vend.getScope(bankId, consumerId, role.toString).isEmpty
   }
+  /** True when the application is acting as itself, so its Consumer's Scopes count instead of a person's
+   *  Entitlements. Its Consumer must be a Platform App, and the call must come with no user or as the application's
+   *  own user. consumerId is the Consumer's primary key, as from getConsumerPrimaryKey. */
+  def isApplicationActingAsItself(userId: String, consumerId: String): Boolean =
+    (for {
+      primaryKey <- tryo(consumerId.toLong)
+      consumer <- Consumers.consumers.vend.getConsumerByPrimaryId(primaryKey)
+      if isPlatformApp(consumer)
+    } yield userId.isEmpty || Users.users.vend.getUserByUserId(userId).exists(isApplicationsOwnUser(_, consumer))).openOr(false)
+
+  /** Only a Platform App may use its Consumer's Scopes by itself. Marking grants no Scopes: an administrator
+   *  grants them, after the application has declared what it needs. See the Glossary item "Platform Apps". */
+  def isPlatformApp(consumer: code.model.Consumer): Boolean =
+    code.platformapp.PlatformApps.platformAppProvider.vend.getPlatformApp(consumer.consumerId.get).isDefined
+
+  /** The application's own user: the one its client-credentials token resolves to, at OBP-OIDC
+   *  (provider obp-oidc#client) or at Keycloak (provider keycloak#client), named after its client id. */
+  def isApplicationsOwnUser(user: User, consumer: code.model.Consumer): Boolean =
+    Set(code.api.OAuth2Login.OBPOIDC.clientCredentialsProvider, code.api.OAuth2Login.Keycloak.clientCredentialsProvider).contains(user.provider) &&
+      Set(Option(consumer.key.get), Option(consumer.azp.get)).flatten.filter(_.nonEmpty).contains(user.idGivenByProvider)
+
   def getConsumerPrimaryKey(callContext: Option[CallContext]): String = {
     callContext match {
       case Some(cc) =>
@@ -2202,6 +2214,8 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
 
   def hasEntitlement(bankId: String, userId: String, apiRole: ApiRole): Boolean = apiRole match {
     case RoleCombination(roles) => roles.forall(hasEntitlement(bankId, userId, _))
+    // a bank Role only counts when it is held at a real bank id
+    case role if role.requiresBankId && bankId.isEmpty => false
     case role =>
       Entitlement.entitlement.vend.getEntitlement(if (role.requiresBankId) bankId else "", userId, role.toString).isDefined
   }
@@ -2246,7 +2260,17 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
   // when roles is empty, that means no access control, treat as pass auth check
   @deprecated("Use handleAccessControlRegardingEntitlementsAndScopes instead. It checks virtual roles (super_admin, oidc_operator), Scopes, and just-in-time entitlements in addition to Entitlements.", "OBP v6.0.0")
   def hasAtLeastOneEntitlement(bankId: String, userId: String, roles: List[ApiRole]): Boolean =
-    roles.isEmpty || roles.exists(hasEntitlement(bankId, userId, _))
+    roles.isEmpty || roles.exists(role => holdsVirtualRole(userId, role) || hasEntitlement(bankId, userId, role))
+
+  /** True when the User holds `role` virtually, through super_admin_user_ids or oidc_operator_user_ids. The
+   *  inline checks (hasAtLeastOneEntitlement, hasAllEntitlements) honour these as the middleware's check does,
+   *  so an endpoint that checks its Roles again in its handler doesn't refuse what its ResourceDoc allowed. */
+  def holdsVirtualRole(userId: String, role: ApiRole): Boolean = {
+    val virtualRoles = if (isSuperAdmin(userId)) superAdminVirtualRoles
+                       else if (isOidcOperator(userId)) oidcOperatorVirtualRoles
+                       else List.empty
+    virtualRoles.contains(role.toString)
+  }
   
   /**
    * Grant a caller the Roles they are missing, at the moment they first need them.
@@ -2342,87 +2366,35 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
     }
   }
 
-  // Function checks does a user specified by a parameter userId has at least one role provided by a parameter roles at a bank specified by a parameter bankId
-  // i.e. does user has assigned at least one role from the list
-  // when roles is empty, that means no access control, treat as pass auth check
-  @deprecated("Use handleAccessControlWithAuthMode instead. It uses per-endpoint EndpointAuthMode rather than global config flags.", "OBP v6.0.0")
-  def handleAccessControlRegardingEntitlementsAndScopes(bankId: String, userId: String, consumerId: String, roles: List[ApiRole]): Boolean = {
-    if (roles.isEmpty) { // No access control, treat as pass auth check
-      true
-    } else {
-      // Check virtual roles granted by config (super_admin_user_ids, oidc_operator_user_ids)
-      val virtualRoles = if (isSuperAdmin(userId)) superAdminVirtualRoles
-                         else if (isOidcOperator(userId)) oidcOperatorVirtualRoles
-                         else List.empty
-      if (roles.exists(role => virtualRoles.contains(role.toString))) {
-        true
-      } else {
-      val requireScopesForListedRoles = getPropsValue("require_scopes_for_listed_roles", "").split(",").toSet
-      val requireScopesForRoles = roles.map(_.toString).toSet.intersect(requireScopesForListedRoles)
-
-      def userHasTheRoles: Boolean = {
-        val userHasTheRole: Boolean = roles.exists(hasEntitlement(bankId, userId, _))
-        userHasTheRole || grantJustInTimeEntitlements(bankId, userId, roles)
-      }
-
-      // Consumer AND User has the Role
-      if (ApiPropsWithAlias.requireScopesForAllRoles || requireScopesForRoles.nonEmpty) {
-        userHasTheRoles && roles.exists(hasScope(bankId, consumerId, _))
-      }
-      // User has the Role
-      else {
-        userHasTheRoles
-      }
-      } // end of virtual roles else
-    }
-  }
-
-
-
   /**
-   * Per-endpoint auth mode access control. Checks virtual roles first, then matches on authMode:
-   * - UserOnly: user entitlements only (includes just-in-time entitlements)
-   * - ApplicationOnly: consumer scopes only
-   * - UserOrApplication: scopes OR entitlements
-   * - UserAndApplication: scopes AND entitlements
-   * Global overrides (require_scopes_for_all_roles, require_scopes_for_listed_roles) force UserAndApplication behavior.
+   * Whether the caller holds at least one of the Roles. An empty list means no Role is needed.
+   *
+   * Who is acting decides where the Role comes from:
+   * - Virtual Roles from config (super_admin_user_ids, oidc_operator_user_ids) always count.
+   * - An application acting as itself (see isApplicationActingAsItself) needs the Role as a Scope on its Consumer.
+   * - Anyone else is a person, who needs the Role as an Entitlement (just-in-time Entitlements count). If
+   *   require_scopes_for_all_roles is set, or require_scopes_for_listed_roles lists the Role, the Consumer they
+   *   call through must also hold it as a Scope.
    */
-  def handleAccessControlWithAuthMode(bankId: String, userId: String, consumerId: String, roles: List[ApiRole], authMode: EndpointAuthMode): Boolean = {
+  def handleAccessControlRegardingEntitlementsAndScopes(bankId: String, userId: String, consumerId: String, roles: List[ApiRole]): Boolean = {
     if (roles.isEmpty) {
       true
     } else {
-      // Check virtual roles granted by config (super_admin_user_ids, oidc_operator_user_ids)
       val virtualRoles = if (isSuperAdmin(userId)) superAdminVirtualRoles
                          else if (isOidcOperator(userId)) oidcOperatorVirtualRoles
                          else List.empty
-      if (roles.exists(role => virtualRoles.contains(role.toString))) {
-        true
-      } else {
-        // Global overrides that force UserAndApplication (scopes AND entitlements)
-        val requireScopesForListedRoles = getPropsValue("require_scopes_for_listed_roles", "").split(",").toSet
-        val requireScopesForRoles = roles.map(_.toString).toSet.intersect(requireScopesForListedRoles)
-        val globalOverrideToUserAndApp = ApiPropsWithAlias.requireScopesForAllRoles || requireScopesForRoles.nonEmpty
-
-        def userHasTheRoles: Boolean = {
-          val userHasTheRole: Boolean = roles.exists(hasEntitlement(bankId, userId, _))
-          userHasTheRole || grantJustInTimeEntitlements(bankId, userId, roles)
-        }
-
-        def consumerHasTheScopes: Boolean =
-          roles.exists(role => hasScope(if (role.requiresBankId) bankId else "", consumerId, role))
-
-        if (globalOverrideToUserAndApp) {
-          // Global config forces both scopes AND entitlements
-          userHasTheRoles && roles.exists(hasScope(bankId, consumerId, _))
-        } else {
-          authMode match {
-            case UserOnly => userHasTheRoles
-            case ApplicationOnly => consumerHasTheScopes
-            case UserOrApplication => consumerHasTheScopes || userHasTheRoles
-            case UserAndApplication => userHasTheRoles && consumerHasTheScopes
-          }
-        }
+      def consumerHasTheScopes: Boolean =
+        roles.exists(role => hasScope(if (role.requiresBankId) bankId else "", consumerId, role))
+      def userHasTheRoles: Boolean =
+        roles.exists(hasEntitlement(bankId, userId, _)) || grantJustInTimeEntitlements(bankId, userId, roles)
+      def scopesAreRequiredForPeople: Boolean = {
+        val listed = getPropsValue("require_scopes_for_listed_roles", "").split(",").map(_.trim).filter(_.nonEmpty).toSet
+        ApiPropsWithAlias.requireScopesForAllRoles || roles.exists(role => listed.contains(role.toString))
       }
+      if (roles.exists(role => virtualRoles.contains(role.toString))) true
+      else if (isApplicationActingAsItself(userId, consumerId)) consumerHasTheScopes
+      else if (scopesAreRequiredForPeople) userHasTheRoles && consumerHasTheScopes
+      else userHasTheRoles
     }
   }
 
@@ -2432,7 +2404,7 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
   // TODO Should we accept Option[BankId] for bankId  instead of String ?
   @deprecated("Use handleAccessControlRegardingEntitlementsAndScopes instead. It checks virtual roles (super_admin, oidc_operator), Scopes, and just-in-time entitlements in addition to Entitlements.", "OBP v6.0.0")
   def hasAllEntitlements(bankId: String, userId: String, roles: List[ApiRole]): Boolean =
-    roles.forall(hasEntitlement(bankId, userId, _))
+    roles.forall(role => holdsVirtualRole(userId, role) || hasEntitlement(bankId, userId, role))
 
   def getCustomers(ids: List[String]): List[Customer] = {
     val customers = {
@@ -2873,6 +2845,49 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
     }
     //logger.debug(s"getUserAndSessionContextFuture says consumerByConsumerKey is: $consumerByConsumerKey")
 
+    // The consent in the Consent-Id or Consent-JWT header, checked for the Consumer already in ccWithConsumer.
+    def applyObpOrUkConsentRules(ccWithConsumer: CallContext): Future[(Box[User], Option[CallContext])] = {
+      val consentValue = APIUtil.getConsentJWT(reqHeaders)
+      Consent.getConsentByHeaderValue(consentValue.getOrElse("")) match {
+        // A UK consent normally travels as a consent_id claim inside an OAuth2 access token. It may
+        // also be presented on its own here -- the same shape Berlin Group and OBP-native clients use.
+        // applyUKRules applies every gate checkUKConsent does.
+        case Some(consent) if consent.apiStandard == Consent.ConsentStandardUK =>
+          Consent.applyUKRules(consent, consentValue.getOrElse(""), ccWithConsumer)
+        case Some(consent) => // JWT value obtained via "Consent-Id" request header
+          Consent.applyRules(Some(consent.jsonWebToken), ccWithConsumer)
+        case _ =>
+          JwtUtil.checkIfStringIsJWTValue(consentValue.getOrElse("")).isDefined match {
+            case true => // It's JWT obtained via "Consent-JWT" request header
+              Consent.applyRules(APIUtil.getConsentJWT(reqHeaders), ccWithConsumer)
+            case false => // Unrecognised consent value
+              Future { (Failure(ErrorMessages.ConsentHeaderValueInvalid), None) }
+          }
+      }
+    }
+
+    // A consent presented without a TPP token of a known identity provider: the Consumer comes from the
+    // certificate or the Consumer-Key header, as configured.
+    def berlinGroupConsentWithoutToken = {
+      // Choose consumer based on validation method configuration
+      val consumerForConsent = if (method == "CONSUMER_KEY_VALUE" && consumerByConsumerKey.isDefined) {
+        consumerByConsumerKey
+      } else {
+        consumerByCertificate
+      }
+      Consent.applyBerlinGroupRules(APIUtil.`getConsent-ID`(reqHeaders), cc.copy(consumer = consumerForConsent))
+    }
+    // Note: At this point we are getting the Consumer from the Consumer in the Consent.
+    // This may later be cross checked via the value in consumer_validation_method_for_consent.
+    // Get the source of truth for Consumer (e.g. CONSUMER_CERTIFICATE) as early as possible.
+    def obpOrUkConsentWithoutToken =
+      applyObpOrUkConsentRules(cc.copy(consumer = consumerByCertificate.orElse(consumerByConsumerKey)))
+    // A token that proves no TPP: one of an identity provider this instance does not know, one sent while
+    // OAuth2 is off, or one issued to a person. It is ignored, and the consent is read as without a token.
+    def tokenProvesNoTpp(message: String): Boolean =
+      message == ErrorMessages.Oauth2IsNotRecognized || message == ErrorMessages.Oauth2IsNotAllowed ||
+        message == ErrorMessages.ConsentReadTokenIsNotAClients
+
     val res =
       if (authHeadersWithEmptyValues.nonEmpty) { // Check Authorization Headers Empty Values
         val message = ErrorMessages.EmptyRequestHeaders + s"Header names: ${authHeadersWithEmptyValues.mkString(", ")}"
@@ -2885,36 +2900,37 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
       } else if (BerlinGroupCheck.hasUnwantedConsentIdHeaderForBGEndpoint(url, reqHeaders)) {
         val message = ErrorMessages.InvalidConsentIdUsage
         Future { (fullBoxOrException(Empty ~> APIFailureNewStyle(message, 400, Some(cc.toLight))), Some(cc)) }
+      } else if (url.contains(ConstantsBG.berlinGroupVersion1.urlPrefix) && APIUtil.`hasConsent-ID`(reqHeaders) &&
+        hasAnOAuth2Header(cc.authReqHeaderField)) { // Berlin Group's Consent, read by a TPP that proves itself with its own token
+        // The TPP is the Consumer of its client-credentials token, found by the token's azp and iss, never one
+        // named in a header. The token's own user takes no part: under a consent, the consent says who the PSU
+        // is. A token issued to a person names no TPP, so it is ignored like one of an unknown issuer.
+        OAuth2Login.consumerOfClientCredentialsToken(cc) match {
+          case Full(consumer) =>
+            Consent.applyBerlinGroupRules(APIUtil.`getConsent-ID`(reqHeaders),
+              cc.copy(consumer = Full(consumer), consumerAuthenticatedByToken = true))
+          // Not a client token of an identity provider this instance knows, or OAuth2 is off here: it
+          // proves nothing about the TPP, and the consent is read as it is without a token.
+          case Failure(msg, _, _) if tokenProvesNoTpp(msg) => berlinGroupConsentWithoutToken
+          case failure: Failure => Future((fullBoxOrException(failure ~> APIFailureNewStyle(failure.msg, 401, Some(cc.toLight))), Some(cc)))
+          case _ => Future((fullBoxOrException(Empty ~> APIFailureNewStyle(ErrorMessages.Oauth2IJwtCannotBeVerified, 401, Some(cc.toLight))), Some(cc)))
+        }
       } else if (url.contains(ConstantsBG.berlinGroupVersion1.urlPrefix) && APIUtil.`hasConsent-ID`(reqHeaders)) { // Berlin Group's Consent
-        // Choose consumer based on validation method configuration
-        val consumerForConsent = if (method == "CONSUMER_KEY_VALUE" && consumerByConsumerKey.isDefined) {
-          consumerByConsumerKey
-        } else {
-          consumerByCertificate
+        berlinGroupConsentWithoutToken
+      } else if (APIUtil.hasConsentJWT(reqHeaders) && hasAnOAuth2Header(cc.authReqHeaderField)) { // Open Bank Project's or UK Open Banking's Consent, read by a TPP that proves itself with its own token
+        // As for Berlin Group above: the TPP is the Consumer of its client-credentials token, found by the
+        // token's azp and iss, so a client whose Consumer key is not its client id can still present its
+        // consent. The consent says who the PSU is; a token issued to a person is ignored.
+        OAuth2Login.consumerOfClientCredentialsToken(cc) match {
+          case Full(consumer) =>
+            applyObpOrUkConsentRules(cc.copy(consumer = Full(consumer), consumerAuthenticatedByToken = true))
+          // As for Berlin Group above.
+          case Failure(msg, _, _) if tokenProvesNoTpp(msg) => obpOrUkConsentWithoutToken
+          case failure: Failure => Future((fullBoxOrException(failure ~> APIFailureNewStyle(failure.msg, 401, Some(cc.toLight))), Some(cc)))
+          case _ => Future((fullBoxOrException(Empty ~> APIFailureNewStyle(ErrorMessages.Oauth2IJwtCannotBeVerified, 401, Some(cc.toLight))), Some(cc)))
         }
-        Consent.applyBerlinGroupRules(APIUtil.`getConsent-ID`(reqHeaders), cc.copy(consumer = consumerForConsent))
       } else if (APIUtil.hasConsentJWT(reqHeaders)) { // Open Bank Project's or UK Open Banking's Consent
-        val consentValue = APIUtil.getConsentJWT(reqHeaders)
-        // Note: At this point we are getting the Consumer from the Consumer in the Consent.
-        // This may later be cross checked via the value in consumer_validation_method_for_consent.
-        // Get the source of truth for Consumer (e.g. CONSUMER_CERTIFICATE) as early as possible.
-        val ccWithConsumer = cc.copy(consumer = consumerByCertificate.orElse(consumerByConsumerKey))
-        Consent.getConsentByHeaderValue(consentValue.getOrElse("")) match {
-          // A UK consent normally travels as a consent_id claim inside an OAuth2 access token. It may
-          // also be presented on its own here, with no Authorization header -- the same shape Berlin
-          // Group and OBP-native clients use. applyUKRules applies every gate checkUKConsent does.
-          case Some(consent) if consent.apiStandard == Consent.ConsentStandardUK =>
-            Consent.applyUKRules(consent, consentValue.getOrElse(""), ccWithConsumer)
-          case Some(consent) => // JWT value obtained via "Consent-Id" request header
-            Consent.applyRules(Some(consent.jsonWebToken), ccWithConsumer)
-          case _ =>
-            JwtUtil.checkIfStringIsJWTValue(consentValue.getOrElse("")).isDefined match {
-              case true => // It's JWT obtained via "Consent-JWT" request header
-                Consent.applyRules(APIUtil.getConsentJWT(reqHeaders), ccWithConsumer)
-              case false => // Unrecognised consent value
-                Future { (Failure(ErrorMessages.ConsentHeaderValueInvalid), None) }
-            }
-        }
+        obpOrUkConsentWithoutToken
       } else if (hasAnOAuth2Header(cc.authReqHeaderField)) { // OAuth 2
         for {
           (user, callContext) <- OAuth2Login.getUserFuture(cc.copy(consumer = consumerByCertificate))
@@ -3032,8 +3048,10 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
 
     // Check is it Consumer disabled
     val consumerIsDisabled: Future[(Box[User], Option[CallContext])] = AfterApiAuth.checkConsumerIsDisabled(res)
+    // Check the Consumer allows this way of calling (its grant types, when it sets them)
+    val consumerGrantTypes: Future[(Box[User], Option[CallContext])] = AfterApiAuth.checkConsumerGrantTypes(consumerIsDisabled)
     // Check is it a user deleted or locked
-    val userIsLockedOrDeleted: Future[(Box[User], Option[CallContext])] = AfterApiAuth.checkUserIsDeletedOrLocked(consumerIsDisabled)
+    val userIsLockedOrDeleted: Future[(Box[User], Option[CallContext])] = AfterApiAuth.checkUserIsDeletedOrLocked(consumerGrantTypes)
     // Check Rate Limiting
     val resultWithRateLimiting: Future[(Box[User], Option[CallContext])] = AfterApiAuth.checkRateLimiting(userIsLockedOrDeleted)
     // User init actions
@@ -3495,6 +3513,18 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
     registerDefault(nameOfProperty, defaultValue.toString)
     getPropsValue(nameOfProperty) map(toBoolean) openOr(defaultValue)
   }
+  /**
+   * The Transaction Request types this instance advertises: `transactionRequests_supported_types`, with
+   * OPEN_CORRIDOR_PROMISE present exactly when `open_corridor_enabled` is true. Open Corridor has its own
+   * switch rather than a place in the list, and this keeps what is advertised in line with what is served.
+   */
+  def advertisedTransactionRequestTypes: List[String] = {
+    val openCorridor = com.openbankproject.commons.model.enums.TransactionRequestTypes.OPEN_CORRIDOR_PROMISE.toString
+    val listed = getPropsValue("transactionRequests_supported_types", "")
+      .split(",").map(_.trim).filter(_.nonEmpty).toList.filterNot(_ == openCorridor)
+    if (getPropsAsBoolValue("open_corridor_enabled", false)) listed :+ openCorridor else listed
+  }
+
   def getPropsAsIntValue(nameOfProperty: String): Box[Int] = {
     getPropsValue(nameOfProperty) map(toInt)
   }
@@ -3602,6 +3632,7 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
         case Some(u) if hasAccountFirehoseAccessAtBank(view,u, bankIdAccountId.bankId)  => Full(true) //Login User and Firehose access
         case Some(u) if hasAccountFirehoseAccess(view,u)  => Full(true)//Login User and Firehose access
         case Some(u) if u.hasAccountAccess(view, bankIdAccountId, callContext)=> Full(true)     // Login User and check view access
+        case Some(u) if hasConsumerAccountAccess(view, bankIdAccountId, u, callContext) => Full(true) // An application acting as itself, on its own grant
         case Some(u) =>
           // Normal checks failed — try ABAC as fallback
           checkAbacAccountAccess(u, view, bankIdAccountId, callContext)
@@ -3609,6 +3640,26 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
           Full(false)
       }
   }
+
+  /**
+   * Account access granted to a Consumer (code.consumeraccountaccess): true when the caller is an application
+   * acting as itself and its Consumer holds a grant for this view of this account.
+   *
+   * - Acting as itself means the caller is the Consumer's own client-credentials User (provider obp-oidc#client,
+   *   named after the Consumer's key). A person calling through the same Consumer never picks up its grants,
+   *   and neither does a caller identified by a Consumer Key alone: the token proves the client secret.
+   * - The Consumer must be a Platform App. The grant then works like a person's access to the view, on every
+   *   endpoint that uses the view.
+   */
+  def hasConsumerAccountAccess(view: View, bankIdAccountId: BankIdAccountId, user: User, callContext: Option[CallContext]): Boolean =
+    (for {
+      cc <- callContext
+      consumer <- cc.consumer.toOption
+      if isPlatformApp(consumer) && isApplicationsOwnUser(user, consumer)
+    } yield code.consumeraccountaccess.ConsumerAccountAccesses.consumerAccountAccessProvider.vend
+      .find(consumer.consumerId.get, bankIdAccountId.bankId, bankIdAccountId.accountId, view.viewId)
+      .isDefined
+    ).getOrElse(false)
 
   private def checkAbacAccountAccess(
     user: User,
@@ -3719,6 +3770,16 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
     }
   }
 
+  // true when the caller may pay only the beneficiaries saved on this view
+  final def canOnlyPayBeneficiaries(viewId: ViewId, bankAccountId: BankIdAccountId, user: User, callContext: Option[CallContext]): Boolean = {
+    val view = APIUtil.checkViewAccessAndReturnView(viewId, bankAccountId, Some(user), callContext)
+    val actions = view.map(_.allowed_actions).getOrElse(Nil)
+    actions.contains(CAN_ADD_TRANSACTION_REQUEST_TO_BENEFICIARY) &&
+      !actions.contains(CAN_ADD_TRANSACTION_REQUEST_TO_ANY_ACCOUNT) &&
+      !APIUtil.handleAccessControlRegardingEntitlementsAndScopes(
+        bankAccountId.bankId.value, user.userId, APIUtil.getConsumerPrimaryKey(callContext), List(canCreateAnyTransactionRequest))
+  }
+
   // TODO Use this in code as a single point of entry whenever we need to check owner view
   def isOwnerView(viewId: ViewId): Boolean = {
     viewId.value == SYSTEM_OWNER_VIEW_ID ||
@@ -3781,7 +3842,7 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
     val bufferedSource: BufferedSource = scala.io.Source.fromInputStream(stream, "utf-8")
     try {
       val proPairs: List[(String, String)] = for{
-        line <- bufferedSource.getLines.toList if(line.startsWith("webui_") || line.startsWith("#webui_"))
+        line <- bufferedSource.getLines().toList if(line.startsWith("webui_") || line.startsWith("#webui_"))
         webuiProps = line.toString.split("=", 2)
       } yield {
         val webuiPropsKey = webuiProps(0).trim.replaceAll("#","") //Remove the whitespace
@@ -3860,7 +3921,9 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
     "public_obp_portal_url" -> getPropsValue("public_obp_portal_url").openOr(getPropsValue("portal_external_url").openOr("http://localhost:5174")),
     "public_obp_api_explorer_url" -> getPropsValue("public_obp_api_explorer_url").openOr("http://localhost:5173"),
     "public_obp_api_manager_url" -> getPropsValue("public_obp_api_manager_url").openOr("http://localhost:3003"),
+    "public_obp_cohort_url" -> getPropsValue("public_obp_cohort_url").openOr("http://localhost:5183"),
     "public_obp_sandbox_populator_url" -> getPropsValue("public_obp_sandbox_populator_url").openOr("http://localhost:5178"),
+    "public_obp_conformator_url" -> getPropsValue("public_obp_conformator_url").openOr("http://localhost:5185"),
     "public_obp_oidc_url" -> getPropsValue("public_obp_oidc_url").openOr("http://localhost:9000"),
     "public_keycloak_url" -> getPropsValue("public_keycloak_url").openOr("http://localhost:7787"),
     "public_obp_hola_url" -> getPropsValue("public_obp_hola_url").openOr("http://localhost:48123"),
@@ -4178,19 +4241,15 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
   }
 
   /**
-   * This endpoint returns BIC on an bank according to next rules:
-   * 1st try - Inspect bank routing
-   * 2nd ry - get deprecated field "swiftBic"
+   * The BIC of the bank, as RoutingRules.bicOf finds it: from its bank routings, or else from the
+   * deprecated swift_bic field. Empty when the bank is not found, has no BIC, or holds two
+   * different BICs.
    * @param bankId The BANK_ID specified at an endpoint's path
    * @return BIC of the Bank
    */
   def getBicFromBankId(bankId: String)= {
     Connector.connector.vend.getBankLegacy(BankId(bankId), None) match {
-      case Full((bank, _)) =>
-        bank.bankRoutingScheme match {
-          case "BIC" => bank.bankRoutingAddress
-          case _ => bank.swiftBic
-        }
+      case Full((bank, _)) => RoutingRules.bicOf(bank).toOption.flatten.getOrElse("")
       case _ => ""
     }
   }
@@ -4268,6 +4327,20 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
     }
   }
   
+  /**
+   * The SCA props that resolve to DUMMY, whose passcode is the fixed "123": suggested_default_sca_method
+   * and the <TYPE>_OTP_INSTRUCTION_TRANSPORT prop of each known transaction request type.
+   */
+  def propsSelectingDummySca(): List[String] = {
+    val defaultMethod =
+      if (getSuggestedDefaultScaMethod() == Full(StrongCustomerAuthentication.DUMMY)) List("suggested_default_sca_method")
+      else Nil
+    val transports = TransactionRequestTypes.values.map(_.toString)
+      .filter(requestType => getScaMethodAtInstance(requestType) == Full(StrongCustomerAuthentication.DUMMY))
+      .map(requestType => s"${requestType}_OTP_INSTRUCTION_TRANSPORT")
+    defaultMethod ++ transports
+  }
+
   def getSuggestedDefaultScaMethod(): Full[SCA] = {
     val propsName = "suggested_default_sca_method"
     APIUtil.getPropsValue(propsName).map(_.toUpperCase()) match {
@@ -4788,7 +4861,7 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
           val maybeResponse = fun(callContext, operationId)
           if(maybeResponse.isDefined) {
             jsonResponse = maybeResponse
-            break
+            break()
           }
         }
       })
@@ -4909,8 +4982,9 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
    * working without being edited.
    *
    * Empty by default, which is what makes every use of it a no-op unless an ASPSP opts in.
+   * Read on each use, like the other props, so a change to them is seen without a restart.
    */
-  val scaFrontEndConsumerIds: List[String] = {
+  def scaFrontEndConsumerIds: List[String] = {
     def read(key: String) = APIUtil.getPropsValue(key)
       .map(_.split(",").toList.map(_.trim).filter(_.nonEmpty))
       .getOrElse(Nil)
@@ -5202,13 +5276,5 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
       UserLacksPermissionCanGrantAccessToCustomViewForTargetAccount + s"Current source viewId(${sourceViewId.value}) and target viewId (${targetViewId.value})"
 
 
-  def intersectAccountAccessAndView(accountAccesses: List[AccountAccess], views: List[View]): List[BankIdAccountId] = {
-    val intersectedViewIds = accountAccesses.map(item => item.view_id.get)
-      .intersect(views.map(item => item.viewId.value)).distinct // Join view definition and account access via view_id
-    accountAccesses
-      .filter(i => intersectedViewIds.contains(i.view_id.get))
-      .map(item => BankIdAccountId(BankId(item.bank_id.get), AccountId(item.account_id.get)))
-      .distinct // List pairs (bank_id, account_id)
-  }
   
 }

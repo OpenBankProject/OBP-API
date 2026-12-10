@@ -6,6 +6,7 @@ import code.api.util.ErrorMessages.DynamicResourceDocMethodDependency
 import code.entitlement.Entitlement
 import com.openbankproject.commons.model.ErrorMessage
 import org.json4s.native.Serialization.write
+import org.json4s.jvalue2extractable
 
 /**
  * With dynamic_code_obp_calls_are_restricted=true, a Java method_body that calls an OBP method NOT

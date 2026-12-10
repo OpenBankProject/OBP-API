@@ -73,8 +73,8 @@ class JsonBoxSerializer extends Serializer[Box[_]] {
 
   private val typeHoldingFailure = new ParameterizedType {
     def getActualTypeArguments = Array(classOf[Failure])
-    def getOwnerType = classOf[Box[Failure]]
-    def getRawType = classOf[Box[Failure]]
+    def getOwnerType: Class[net.liftweb.common.Box[net.liftweb.common.Failure]] = classOf[Box[Failure]]
+    def getRawType: Class[net.liftweb.common.Box[net.liftweb.common.Failure]] = classOf[Box[Failure]]
   }
 
   private def serializeException(exception: Box[Throwable]) = exception match {

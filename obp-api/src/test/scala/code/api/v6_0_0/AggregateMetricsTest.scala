@@ -30,13 +30,14 @@ package code.api.v6_0_0
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.CanReadAggregateMetrics
 import code.api.util.APIUtil
-import code.api.util.ErrorMessages.{AggregateMetricsDateRangeTooLong, ApplicationNotIdentified, UserHasMissingRoles}
+import code.api.util.ErrorMessages.{AggregateMetricsDateRangeTooLong, AuthenticatedUserIsRequired, UserHasMissingRoles}
 import code.entitlement.Entitlement
 import code.metrics.{MetricBatchWriter, MetricsProps}
 import code.scope.Scope
 import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 /**
  * Tests GET /obp/v6.0.0/management/aggregate-metrics, in particular the fields added in v6.0.0:
@@ -60,7 +61,7 @@ class AggregateMetricsTest extends V600ServerSetup {
       val response = makeGetRequest(request)
       Then("We should get a 401")
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(ApplicationNotIdentified)
+      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
 
@@ -128,16 +129,18 @@ class AggregateMetricsTest extends V600ServerSetup {
   }
 
   feature(s"test $ApiEndpoint1 version $VersionOfApi - Application access with a Scope") {
-    scenario("A Consumer holding the Role as a Scope may read aggregate metrics without an Entitlement", ApiEndpoint1, VersionOfApi) {
-      val request = (v6_0_0_Request / "management" / "aggregate-metrics").GET <@ (user2)
-      Given("user2 holds no CanReadAggregateMetrics Entitlement and testConsumer2 no Scope")
-      makeGetRequest(request).code should equal(403)
+    scenario("A Consumer holding the Role as a Scope reads aggregate metrics as itself, but a person calling through it does not", ApiEndpoint1, VersionOfApi) {
+      val aggregateMetrics = v6_0_0_Request / "management" / "aggregate-metrics"
+      Given("testConsumer2 holds no CanReadAggregateMetrics Scope")
+      makeGetRequest(aggregateMetrics.GET <@ (application2)).code should equal(403)
 
-      When("testConsumer2, which user2 signs with, is granted CanReadAggregateMetrics as a Scope")
+      When("testConsumer2 is granted CanReadAggregateMetrics as a Scope")
       val granted = Scope.scope.vend.addScope("", testConsumer2.id.get.toString, CanReadAggregateMetrics.toString)
       try {
-        Then("aggregate metrics are returned")
-        makeGetRequest(request).code should equal(200)
+        Then("the application acting as itself gets aggregate metrics")
+        makeGetRequest(aggregateMetrics.GET <@ (application2)).code should equal(200)
+        And("user2, a person signing with testConsumer2, still needs an Entitlement of their own")
+        makeGetRequest(aggregateMetrics.GET <@ (user2)).code should equal(403)
       } finally Scope.scope.vend.deleteScope(granted)
     }
   }

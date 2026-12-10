@@ -58,7 +58,7 @@ object DynamicEndpointMatch {
 
 object DynamicEndpoints {
   //TODO, better put all other dynamic endpoints into this list. eg: dynamicEntityEndpoints, dynamicSwaggerDocsEndpoints ....
-  val disabledEndpointOperationIds = getDisabledEndpointOperationIds
+  val disabledEndpointOperationIds = getDisabledEndpointOperationIds()
 
   private val endpointGroups: List[EndpointGroup] =
     if(disabledEndpointOperationIds.contains("OBPv4.0.0-test-dynamic-resource-doc")) {
@@ -228,6 +228,10 @@ object CompiledObjects {
       case _ => scalaCompileProblems(exampleRequestBody, successResponseBody, decodedMethodBody)
     }
   }
+
+  /** Compiler problems as one line of text, each with its line in the method body when known. */
+  def describeProblems(problems: List[DynamicUtil.CompileProblem]): String =
+    problems.map(p => if (p.line > 0) s"line ${p.line}: ${p.message}" else p.message).mkString("; ")
 
   /** What is wrong with a Dynamic Query body, in full (error code included), or None when it is valid in `bankId`'s space. */
   def queryProblem(decodedMethodBody: String, bankId: Option[String]): Option[String] =

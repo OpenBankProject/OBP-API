@@ -32,6 +32,7 @@ import code.api.util.APIUtil.OAuth._
 import com.openbankproject.commons.util.ApiVersion
 import org.json4s.JString
 import org.scalatest.Tag
+import org.json4s.jvalue2monadic
 
 // Boots its own JVM with allow_cascade_delete false, via OBP_ALLOW_CASCADE_DELETE=false (see
 // run_tests_parallel.sh and CI's shard 10). Whether the cascade-delete endpoints exist is decided

@@ -130,6 +130,13 @@ trait APIMethodsDynamicEndpoint {
           _ <- Helper.booleanToFuture(failMsg = jsonResponse.map(_.message).orNull, failCode = jsonResponse.map(_.code).openOr(400), cc = callContext) {
             jsonResponse.isEmpty
           }
+          // checked on each call, as a host name can later point somewhere else
+          _ <- Helper.booleanToFuture(InvalidBankLevelDynamicEndpointHost, 400, callContext) {
+            !bankId.exists(_.nonEmpty) || mockResponse.isDefined ||
+              DynamicEndpointHelper.isAllowedBankLevelServerUrl(url) ||
+              code.bankconnectors.getConnectorNameAndMethodRouting("dynamicEndpointProcess",
+                Array[(String, AnyRef)]("url" -> url, "jValue" -> json, "method" -> method))._1.isDefined
+          }
           (box, callContext) <- if (DynamicEndpointHelper.isDynamicEntityResponse(url)) {
             for {
               (endpointMapping, callContext) <- if (DynamicEndpointHelper.isDynamicEntityResponse(url)) {
@@ -176,8 +183,14 @@ trait APIMethodsDynamicEndpoint {
                     DynamicEndpointHelper.getEntityNameKeyAndValue(responseMappingString, pathParams)
                   }
                   //build the entity body according to the request json and mapping
-                  entityBody = JsonUtils.buildJson(json, requestMappingJvalue)
-                  (box, _) <- NewStyle.function.invokeDynamicConnector(CREATE, entityName, Some(entityBody.asInstanceOf[JObject]), None, None, None, None, false, Some(cc))
+                  // without the fields only a holder of their write role may set
+                  writeRestricted = DynamicEntityHelper.definitionOf(bankId, entityName).map(_.writeRestrictedFields).getOrElse(Nil)
+                  entityBody = JsonUtils.buildJson(json, requestMappingJvalue) match {
+                    case body: JObject => JObject(body.obj.filterNot(f => writeRestricted.contains(f.name)))
+                    case other => other
+                  }
+                  // the record goes to the endpoint's bank
+                  (box, _) <- NewStyle.function.invokeDynamicConnector(CREATE, entityName, Some(entityBody.asInstanceOf[JObject]), None, bankId, None, None, false, Some(cc))
                   singleObject: JValue = unboxResult(box.asInstanceOf[Box[JValue]], entityName)
                   responseBodyScheme = DynamicEndpointHelper.prepareMappingFields(responseMappingJvalue)
                   responseBody = JsonUtils.buildJson(singleObject, responseBodyScheme)

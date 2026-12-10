@@ -86,8 +86,8 @@ class SandboxDataLoadingTest extends FlatSpec with SendServerRequests with Match
   val server = TestServer
   def baseRequest = host(server.host, server.port)
 
-  val user1Import = SandboxUserImport(email = "user1@example.com", password = "TESOBE520berlin123!", user_name = "user.name_1")
-  val user2Import = SandboxUserImport(email = "user2@example.com", password = "TESOBE520berlin123!", user_name = "user.name_2")
+  val user1Import = SandboxUserImport(email = "user1@example.com", password = "TESOBE520berlin123!", user_name = "user.name_1") // NOSONAR — a made-up password for the example sandbox users
+  val user2Import = SandboxUserImport(email = "user2@example.com", password = "TESOBE520berlin123!", user_name = "user.name_2") // NOSONAR — a made-up password for the example sandbox users
   val differentUsername = "user_one"
   val secondUserName = "user_two"
 
@@ -363,7 +363,7 @@ class SandboxDataLoadingTest extends FlatSpec with SendServerRequests with Match
   }
 
   def addField(json : JValue, fieldName : String, fieldValue : String) = {
-    json.transform{
+    org.json4s.jvalue2monadic(json).transform{
       case JObject(fields) => JObject(JField(fieldName, fieldValue) :: fields)
     }
   }
@@ -1013,7 +1013,7 @@ class SandboxDataLoadingTest extends FlatSpec with SendServerRequests with Match
     Connector.connector.vend.getBankAccountLegacy(BankId(accountWithInvalidOwner.bank), AccountId(accountWithInvalidOwner.id), None).isDefined should equal(false)
 
     //a mix of valid an invalid owners should also not work
-    val accountWithSomeValidSomeInvalidOwners = accountWithInvalidOwner.copy(owners = List(accountWithInvalidOwner.owners + user1Import.user_name))
+    val accountWithSomeValidSomeInvalidOwners = accountWithInvalidOwner.copy(owners = accountWithInvalidOwner.owners :+ user1Import.user_name)
     getResponse(List(Extraction.decompose(accountWithSomeValidSomeInvalidOwners))).code should equal(FAILED)
 
     //it should not have been created

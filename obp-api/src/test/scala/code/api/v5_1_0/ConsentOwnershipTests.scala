@@ -79,7 +79,7 @@ class ConsentOwnershipTests extends V510ServerSetup with PropsReset {
 
     // Deliberate, and load-bearing: this endpoint is where a PSU inspects a consent before deciding
     // to authorise it, and the app doing the inspecting belongs to the PSU, not to the TPP that
-    // lodged the consent. See the Berlin Group SCA regression in AccountInformationServiceAISApiTest.
+    // created the consent. See the Berlin Group SCA regression in AccountInformationServiceAISApiTest.
     scenario("a consent with no PSU yet is readable", ConsentOwnership) {
       Consent.checkObpConsentUserAccess("", Some(psu)) should equal(None)
       Consent.checkObpConsentUserAccess(null, None) should equal(None)
@@ -99,7 +99,7 @@ class ConsentOwnershipTests extends V510ServerSetup with PropsReset {
     .copy(consumer_id = Some(testConsumer.consumerId.get))
     .copy(views = views)
 
-  // Lodge an OBP-native consent for resourceUser1 and take it through SCA, so it ends up ACCEPTED
+  // Create an OBP-native consent for resourceUser1 and take it through SCA, so it ends up ACCEPTED
   // and usable as a credential. Returns (consentId, consentJWT).
   private def acceptedConsentOfUser1(): (String, String) = {
     Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetAnyUser.toString)

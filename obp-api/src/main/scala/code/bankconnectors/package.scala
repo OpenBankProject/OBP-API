@@ -515,7 +515,11 @@ package object bankconnectors extends MdcLoggable {
    * Serialize method arguments to a JSON string for connector trace.
    * Filters out CallContext to avoid capturing session data.
    */
-  private def serializeOutboundArgs(method: Method, args: Array[AnyRef]): String = {
+  private[bankconnectors] def serializeOutboundArgs(method: Method, args: Array[AnyRef]): String = {
+    // these calls carry passwords or one-time passcodes, so keep them out of traces
+    val methodName = method.getName
+    if (Set("checkExternalUserCredentials", "sendCustomerNotification", "checkAnswer").contains(methodName) ||
+        methodName.startsWith("validateChallengeAnswer")) return "(not recorded)"
     try {
       val paramNames = method.getParameters.map(_.getName)
       val filtered = paramNames.zip(args).filterNot {

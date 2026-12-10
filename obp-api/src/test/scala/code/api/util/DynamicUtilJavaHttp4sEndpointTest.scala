@@ -5,6 +5,8 @@ import cats.effect.unsafe.implicits.global
 import org.http4s.{Method, Request, Uri}
 import org.json4s.native.JsonMethods.parse
 import org.scalatest.{FeatureSpec, GivenWhenThen, Matchers}
+import org.json4s.jvalue2monadic
+import org.json4s.string2JsonInput
 
 /**
  * Focused unit test for DynamicUtil.createJavaHttp4sEndpoint, isolated from the full

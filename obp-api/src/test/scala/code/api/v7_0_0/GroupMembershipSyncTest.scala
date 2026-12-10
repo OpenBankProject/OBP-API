@@ -39,6 +39,8 @@ import com.openbankproject.commons.util.ApiVersion
 import org.json4s.JsonDSL._
 import org.json4s.native.JsonMethods.{compact, render}
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 /**
  * Group memberships are recorded apart from the Entitlements a Group grants, so a Group whose Roles a
@@ -120,9 +122,9 @@ class GroupMembershipSyncTest extends V600ServerSetup {
     }
 
     scenario("overlapping Groups: membership, sync, and removal", SyncGroupMembers, VersionOfApi) {
-      grant(canAddUserToGroupAtAllBanks)
-      grant(canRemoveUserFromGroupAtAllBanks)
-      grant(canGetUserGroupMembershipsAtAllBanks)
+      grant(canAddUserToGroupAtOneBank, bankId)
+      grant(canRemoveUserFromGroupAtOneBank, bankId)
+      grant(canGetUserGroupMembershipsAtOneBank, bankId)
       val a = GroupTrait.group.vend.createGroup(Some(bankId), "sync-A", "", List(r1, r2), isEnabled = true).openOrThrowException("A")
       val b = GroupTrait.group.vend.createGroup(Some(bankId), "sync-B", "", List(r2), isEnabled = true).openOrThrowException("B")
       val addUser2 = (v6_0_0_Request / "users" / resourceUser2.userId / "group-entitlements").POST <@ (user1)
@@ -180,8 +182,8 @@ class GroupMembershipSyncTest extends V600ServerSetup {
   // Deleting a Group takes back the Roles it granted, so its former members cannot keep them.
   feature("Delete Group") {
     scenario("a Role only the deleted Group granted is revoked, a Role another Group grants is kept", DeleteGroup, VersionOfApi) {
-      grant(canAddUserToGroupAtAllBanks)
-      grant(canDeleteGroupAtAllBanks)
+      grant(canAddUserToGroupAtOneBank, bankId)
+      grant(canDeleteGroupAtOneBank, bankId)
       val d1 = "CanTestDeleteGroupRole1"
       val d2 = "CanTestDeleteGroupRole2"
       val f = GroupTrait.group.vend.createGroup(Some(bankId), "delete-F", "", List(d1, d2), isEnabled = true).openOrThrowException("F")
@@ -204,8 +206,8 @@ class GroupMembershipSyncTest extends V600ServerSetup {
 
   feature("Sync Group Member") {
     scenario("one member of a changed Group, and a user who is not a member", SyncGroupMember, VersionOfApi) {
-      grant(canAddUserToGroupAtAllBanks)
-      grant(canRemoveUserFromGroupAtAllBanks)
+      grant(canAddUserToGroupAtOneBank, bankId)
+      grant(canRemoveUserFromGroupAtOneBank, bankId)
       val s1 = "CanTestSyncOneRole1"
       val s2 = "CanTestSyncOneRole2"
       val g = GroupTrait.group.vend.createGroup(Some(bankId), "sync-one", "", List(s1), isEnabled = true).openOrThrowException("g")
@@ -238,8 +240,8 @@ class GroupMembershipSyncTest extends V600ServerSetup {
 
   feature("Sync User Groups") {
     scenario("every Group of a user, including one that was deleted", SyncUserGroups, VersionOfApi) {
-      grant(canAddUserToGroupAtAllBanks)
-      grant(canRemoveUserFromGroupAtAllBanks)
+      grant(canAddUserToGroupAtOneBank, bankId)
+      grant(canRemoveUserFromGroupAtOneBank, bankId)
       val u5 = "CanTestSyncUserRole5"
       val u6 = "CanTestSyncUserRole6"
       val u7 = "CanTestSyncUserRole7"

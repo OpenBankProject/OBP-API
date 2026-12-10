@@ -26,7 +26,9 @@ TESOBE (http://www.tesobe.com/)
 package code.api.v5_0_0
 
 import org.json4s._
+import code.accountattribute.AccountAttributeX
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
+import code.api.util.APIUtil
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole._
 import code.api.util.ErrorMessages._
@@ -36,11 +38,14 @@ import code.customer.CustomerX
 import code.entitlement.Entitlement
 import code.usercustomerlinks.UserCustomerLink
 import com.github.dwickern.macros.NameOf.nameOf
-import com.openbankproject.commons.model.ErrorMessage
+import com.openbankproject.commons.model.enums.AccountAttributeType
+import com.openbankproject.commons.model.{AccountId, BankAccount, ErrorMessage, ProductCode}
 import com.openbankproject.commons.util.ApiVersion
 import org.json4s.native.Serialization.write
 import org.scalatest.Tag
 
+import scala.concurrent.Await
+import scala.concurrent.duration._
 import scala.language.postfixOps
 
 class CustomerOverviewTest extends V500ServerSetup {
@@ -68,7 +73,18 @@ class CustomerOverviewTest extends V500ServerSetup {
 
   lazy val bankId = testBankId1.value
   val getCustomerJson = SwaggerDefinitionsJSON.postCustomerOverviewJsonV500
-  
+
+  // a new account that the overview finds by its customer_number attribute
+  private def createAccountOfCustomer(customerNumber: String): BankAccount = {
+    val account = createAccount(testBankId1, AccountId(APIUtil.generateUUID()), "EUR")
+    Await.result(
+      AccountAttributeX.accountAttributeProvider.vend.createOrUpdateAccountAttribute(
+        testBankId1, account.accountId, ProductCode("1234"), None,
+        "customer_number", AccountAttributeType.STRING, customerNumber, None),
+      10.seconds)
+    account
+  }
+
   feature(s"$ApiEndpoint1 $VersionOfApi - Unauthorized access") {
     scenario("We will call the endpoint without user credentials", ApiEndpoint1, VersionOfApi) {
       When(s"We make a request $VersionOfApi")
@@ -116,6 +132,20 @@ class CustomerOverviewTest extends V500ServerSetup {
       val infoPost = response.body.extract[CustomerOverviewJsonV500]
       infoPost.legal_name should equal(legalName)
       infoPost.mobile_phone_number should equal(mobileNumber)
+    }
+    scenario(s"We will call the endpoint $ApiEndpoint1 and check the balance of the customer's account", ApiEndpoint1, VersionOfApi) {
+      val customer: CustomerJsonV310 = createCustomerEndpointV500(bankId, "Evelin Doe", "+44 123 456")
+      val account = createAccountOfCustomer(customer.customer_number)
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetCustomerOverview.toString)
+      When(s"We make a request $VersionOfApi")
+      val request = (v5_0_0_Request / "banks" / bankId / "customers" / "customer-number-query" / "overview").POST <@(user1)
+      val response = makePostRequest(request, write(PostCustomerOverviewJsonV500(customer.customer_number)))
+      Then("We should get a 200 with the account's currency and amount in their own fields")
+      response.code should equal(200)
+      val accounts = response.body.extract[CustomerOverviewJsonV500].accounts
+      accounts.map(_.account_id) should equal(List(account.accountId.value))
+      accounts.head.balance.currency should equal("EUR")
+      accounts.head.balance.amount should equal(account.balance.toString())
     }
   }
 
@@ -169,6 +199,20 @@ class CustomerOverviewTest extends V500ServerSetup {
       val infoPost = response.body.extract[CustomerOverviewFlatJsonV500]
       infoPost.legal_name should equal(legalName)
       infoPost.mobile_phone_number should equal(mobileNumber)
+    }
+    scenario(s"We will call the endpoint $ApiEndpoint2 and check the balance of the customer's account", ApiEndpoint2, VersionOfApi) {
+      val customer: CustomerJsonV310 = createCustomerEndpointV500(bankId, "Evelin Doe", "+44 123 456")
+      val account = createAccountOfCustomer(customer.customer_number)
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetCustomerOverviewFlat.toString)
+      When(s"We make a request $VersionOfApi")
+      val request = (v5_0_0_Request / "banks" / bankId / "customers" / "customer-number-query" / "overview-flat").POST <@(user1)
+      val response = makePostRequest(request, write(PostCustomerOverviewJsonV500(customer.customer_number)))
+      Then("We should get a 200 with the account's currency and amount in their own fields")
+      response.code should equal(200)
+      val accounts = response.body.extract[CustomerOverviewFlatJsonV500].accounts
+      accounts.map(_.account_id) should equal(List(account.accountId.value))
+      accounts.head.balance.currency should equal("EUR")
+      accounts.head.balance.amount should equal(account.balance.toString())
     }
   }
   

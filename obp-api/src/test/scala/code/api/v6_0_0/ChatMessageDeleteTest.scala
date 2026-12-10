@@ -33,6 +33,7 @@ import code.chat.{ChatMessageTrait, ChatPermissions, ChatRoomTrait, ParticipantT
 import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 /**
  * A message can only be deleted through the room (and, for bank rooms, the bank) it belongs to.

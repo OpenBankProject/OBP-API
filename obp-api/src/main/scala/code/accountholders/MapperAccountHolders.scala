@@ -44,7 +44,7 @@ import net.liftweb.util.Helpers.tryo
   */
 class MapperAccountHolders extends LongKeyedMapper[MapperAccountHolders] with IdPK {
 
-  def getSingleton = MapperAccountHolders
+  def getSingleton: MapperAccountHolders.type = MapperAccountHolders
 
   object user extends MappedLongForeignKey(this, ResourceUser)
 
@@ -59,7 +59,7 @@ object MapperAccountHolders extends MapperAccountHolders with AccountHolders wit
 
   // NOTE: !!! Uses a DIFFERENT TABLE NAME PREFIX TO ALL OTHERS i.e. MAPPER not MAPPED !!!!!
 
-  override def dbIndexes = UniqueIndex(user, accountBankPermalink, accountPermalink) :: Nil
+  override def dbIndexes: List[net.liftweb.mapper.UniqueIndex[code.accountholders.MapperAccountHolders]] = UniqueIndex(user, accountBankPermalink, accountPermalink) :: Nil
 
   //Note, this method, will not check the existing of bankAccount, any value of BankIdAccountId
   //Can create the MapperAccountHolders.
@@ -104,7 +104,7 @@ object MapperAccountHolders extends MapperAccountHolders with AccountHolders wit
             .accountPermalink(bankIdAccountId.accountId.value)
             .user(user.userPrimaryKey.value)
             .source(source.getOrElse(null))
-            .saveMe
+            .saveMe()
         } match {
           case Full(holder) =>
             logger.debug(s"getOrCreateAccountHolder--> create account holder: $holder")

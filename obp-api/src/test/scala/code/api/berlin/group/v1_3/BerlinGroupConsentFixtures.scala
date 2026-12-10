@@ -51,9 +51,10 @@ import java.time.format.DateTimeFormatter
 import java.util.Date
 import scala.concurrent.Await
 import scala.concurrent.duration._
+import org.json4s.jvalue2extractable
 
 /**
- * Fixtures shared by the Berlin Group consent suites: a consent body, a consent lodged without a
+ * Fixtures shared by the Berlin Group consent suites: a consent body, a consent created without a
  * PSU, and a session shaped like a client_credentials caller's.
  *
  * Extracted here because more than one suite needs them and two copies would have to be kept in
@@ -129,11 +130,11 @@ trait BerlinGroupConsentFixtures extends BerlinGroupServerSetupV1_3 with Default
       .map(held => (held.bankId.value, held.accountId.value))
 
   /**
-   * An unclaimed (PSU-less) consent lodged under testConsumer, built straight through the provider
+   * An unclaimed (PSU-less) consent created under testConsumer, built straight through the provider
    * -- the shape POST /consents leaves behind for a client_credentials caller.
    */
-  def createUnclaimedBerlinGroupConsent(iban: Option[String] = None): ConsentTrait = {
-    val postJsonBody = bgConsentPostBody(iban)
+  def createUnclaimedBerlinGroupConsent(iban: Option[String] = None, body: Option[PostConsentJson] = None): ConsentTrait = {
+    val postJsonBody = body.getOrElse(bgConsentPostBody(iban))
     val validUntilDate = BgSpecValidation.getDate(postJsonBody.validUntil)
 
     val createdConsent = Consents.consentProvider.vend.createBerlinGroupConsent(
@@ -200,4 +201,52 @@ trait BerlinGroupConsentFixtures extends BerlinGroupServerSetupV1_3 with Default
 
   // Same consumer as user1, different token: cc.consumer is testConsumer, cc.user is the pseudo-user.
   lazy val clientCredentialsSession = Some(consumer, Token(pseudoUserToken.key.get, pseudoUserToken.secret.get))
+
+  // The other shape a client-credentials caller comes in. A Consumer that OBP-API created on first
+  // sight of a token -- a Keycloak client, or one registered at OBP-OIDC by dynamic client
+  // registration -- has a generated key and records the client id in azp, with the issuer in iss.
+  // Its token resolves to a user of the client-credentials provider named after that client id, so
+  // idGivenByProvider matches azp and not the key.
+  lazy val azpOnlyClientId: String = "client-" + randomString(20).toLowerCase
+  lazy val azpOnlyConsumer: code.model.Consumer = {
+    val created = code.consumer.Consumers.consumers.vend.createConsumer(
+      key = Some(randomString(40).toLowerCase),
+      secret = Some(randomString(40).toLowerCase),
+      isActive = Some(true),
+      name = Some("azp-only client"),
+      appType = None,
+      description = Some("consumer whose key is not its client id"),
+      developerEmail = Some("eveline@example.com"),
+      redirectURL = None,
+      createdByUserId = Some(resourceUser1.userId),
+      None,
+      None,
+      None
+    ).openOrThrowException("test azp-only consumer creation failed")
+    created.azp(azpOnlyClientId).iss("https://idp.example.com/realms/obp").saveMe()
+  }
+  lazy val pseudoUserOfAzpOnlyConsumer: ResourceUser =
+    UserX.createResourceUser(
+      provider = code.api.OAuth2Login.Keycloak.clientCredentialsProvider,
+      providerId = Some(azpOnlyClientId),
+      createdByConsentId = None,
+      name = Some(azpOnlyClientId),
+      email = None,
+      userId = None,
+      company = None
+    ).openOrThrowException("test azp-only pseudo user creation failed")
+  lazy val azpOnlyClientCredentialsSession = {
+    val token = Tokens.tokens.vend.createToken(
+      Access,
+      Some(azpOnlyConsumer.id.get),
+      Some(pseudoUserOfAzpOnlyConsumer.id.get),
+      Some(randomString(40).toLowerCase),
+      Some(randomString(40).toLowerCase),
+      Some(tokenDuration),
+      Some(TimeSpan(tokenDuration + System.currentTimeMillis())),
+      Some(new Date(System.currentTimeMillis())),
+      None
+    ).openOrThrowException("test azp-only token creation failed")
+    Some(Consumer(azpOnlyConsumer.key.get, azpOnlyConsumer.secret.get), Token(token.key.get, token.secret.get))
+  }
 }

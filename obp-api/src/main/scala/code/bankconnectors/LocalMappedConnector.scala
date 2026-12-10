@@ -129,6 +129,17 @@ object LocalMappedConnector extends Connector with MdcLoggable {
   
   val getTransactionsTTL = APIUtil.getPropsValue("connector.cache.ttl.seconds.getTransactions", "0").toInt * 1000 // Miliseconds
 
+  // The highest number getOrCreateCounterparty adds to a payee name that is already taken.
+  val maxCounterpartyNameNumber = 100
+
+  // A payee name with a number, such as "John Smith (2)". The name is shortened when needed, so the
+  // number still fits in the Counterparty name column.
+  def numberedCounterpartyName(name: String, number: Int): String = {
+    val suffix = s" ($number)"
+    val maxNameLength = code.metadata.counterparties.MappedCounterparty.mName.maxLen
+    name.trim.take(maxNameLength - suffix.length) + suffix
+  }
+
   // Trading offer storage
   private val tradingOffers = new java.util.concurrent.ConcurrentHashMap[String, TradingOffer]()
 
@@ -143,7 +154,7 @@ object LocalMappedConnector extends Connector with MdcLoggable {
 
   //This is the implicit parameter for saveConnectorMetric function.
   //eg:  override def getBank(bankId: BankId, callContext: Option[CallContext]) = saveConnectorMetric
-  implicit override val nameOfConnector = LocalMappedConnector.getClass.getSimpleName
+  implicit override val nameOfConnector: String = LocalMappedConnector.getClass.getSimpleName
 
   //
   override def getAdapterInfo(callContext: Option[CallContext]): Future[Box[(InboundAdapterInfoInternal, Option[CallContext])]] = Future {
@@ -222,7 +233,7 @@ object LocalMappedConnector extends Connector with MdcLoggable {
       case true =>
         fx.exchangeRate(thresholdCurrency, currency, Some(bankId), callContext) match {
           case rate@Some(_) =>
-            val convertedThreshold = fx.convert(threshold, rate)
+            val convertedThreshold = fx.convert(threshold, rate, currency)
             logger.debug(s"getChallengeThreshold for currency $currency is $convertedThreshold")
             (Full(AmountOfMoney(currency, convertedThreshold.toString())), callContext)
           case _ =>
@@ -456,6 +467,8 @@ object LocalMappedConnector extends Connector with MdcLoggable {
     scaMethod match {
       case Some(StrongCustomerAuthentication.UNDEFINED) =>
         (Failure(ScaMethodNotDefined), callContext)
+      // DUMMY's passcode is fixed and public, so it is for test and sandbox instances only; choosing it
+      // in the props is the instance's explicit decision, and Boot warns about every prop that does.
       case Some(StrongCustomerAuthentication.DUMMY) =>
         createHashedPassword("123")
       case Some(StrongCustomerAuthentication.EMAIL) =>
@@ -487,7 +500,6 @@ object LocalMappedConnector extends Connector with MdcLoggable {
           (Failure(ChallengeRecipientNotFound), callContext)
         } else {
           val challengeAnswer = SecureRandomUtil.csprng.nextInt(99999999).toString()
-          logger.debug(s"${scaMethod.toString} challengeAnswer is $challengeAnswer")
           // The caller may not be the owner of the phone number, so the number stays in the log.
           val sendFailed = s"${SmsServerNotResponding.stripSuffix(":")}. Please use EMAIL instead."
           val sendingResult: Seq[Box[Boolean]] = phoneNumbers map {
@@ -508,7 +520,8 @@ object LocalMappedConnector extends Connector with MdcLoggable {
                     Failure(sendFailed)
                 }
                 
-                _ = logger.debug(s"createChallengeInternal.send message to $phoneNumber, detail is $message")
+                // the message text holds the passcode, so only its id and status
+                _ = logger.debug(s"createChallengeInternal.send message to $phoneNumber, sid is ${message.getSid}, status is ${message.getStatus}")
                 
                 _ = if (message.getErrorMessage != null)
                   logger.warn(s"createChallengeInternal could not send the passcode to $phoneNumber: ${message.getErrorMessage}")
@@ -519,8 +532,10 @@ object LocalMappedConnector extends Connector with MdcLoggable {
           // As with EMAIL, the challenge is saved once its passcode has been sent.
           if (errorMessages.isEmpty) createHashedPassword(challengeAnswer) else (Failure(errorMessages.toSet.mkString(" <- ")), callContext)
         }
-      case _ => // All versions which precede v4.0.0 i.e. to keep backward compatibility 
-        createHashedPassword("123")
+      // CHIP_OTP, PHOTO_OTP, PUSH_OTP or no method at all: this instance has no way to deliver a passcode
+      // for them, and a fixed one would let anyone answer the challenge.
+      case _ =>
+        (Failure(ScaMethodNotDefined), callContext)
     }
   }
 
@@ -903,7 +918,7 @@ object LocalMappedConnector extends Connector with MdcLoggable {
           transferCurrency = transactionRequest.mBody_Value_Currency.get //eg: if the payment json body currency is GBP.
           transferAmount= BigDecimal(transactionRequest.mBody_Value_Amount.get) //eg: if the payment json body amount is 1.
           debitRate = fx.exchangeRate(transferCurrency, fromAccountCurrency, Some(fromBankId.value), callContext) //eg: the rate here is 1.16278.
-          transactionAmount = fx.convert(transferAmount, debitRate) // 1.16278 Euro
+          transactionAmount = fx.convert(transferAmount, debitRate, fromAccountCurrency) // 1.16278 Euro
         }yield{
           transactionAmount // 1.16278 Euro
         }
@@ -955,6 +970,8 @@ object LocalMappedConnector extends Connector with MdcLoggable {
   override def getBankAccountByRoutingLegacy(bankId: Option[BankId], scheme: String, address: String, callContext: Option[CallContext]): Box[(BankAccount, Option[CallContext])] = {
 
     def byRoutingTable: Box[(MappedBankAccount, Option[CallContext])] = {
+      // NUBAN routings are stored as NG.NUBAN, so NUBAN (in any letter case) finds them too.
+      val storedScheme = if (code.api.util.Nuban.isNubanScheme(scheme)) code.api.util.Nuban.NubanScheme else scheme
       def handleRouting(routing: List[BankAccountRouting]): Box[(MappedBankAccount, Option[CallContext])] = {
         if (routing.size > 1) { // Handle more than 1 occurrence
           // Routing MUST be unique
@@ -968,12 +985,39 @@ object LocalMappedConnector extends Connector with MdcLoggable {
       bankId match {
         case Some(bankId) => // Bank specific routing
           val routing = BankAccountRouting
-            .findAll(By(BankAccountRouting.BankId, bankId.value), By(BankAccountRouting.AccountRoutingScheme, scheme), By(BankAccountRouting.AccountRoutingAddress, address))
+            .findAll(By(BankAccountRouting.BankId, bankId.value), By(BankAccountRouting.AccountRoutingScheme, storedScheme), By(BankAccountRouting.AccountRoutingAddress, address))
           handleRouting(routing)
         case None => // World wide specific routing (IBAN etc.)
           val routing = BankAccountRouting
-            .findAll(By(BankAccountRouting.AccountRoutingScheme, scheme), By(BankAccountRouting.AccountRoutingAddress, address))
+            .findAll(By(BankAccountRouting.AccountRoutingScheme, storedScheme), By(BankAccountRouting.AccountRoutingAddress, address))
           handleRouting(routing)
+      }
+    }
+
+    // An account number can be in an account routing (scheme ACCOUNT_NUMBER, or another spelling of
+    // it such as AccountNumber) or in the deprecated account number field. Both are searched. An
+    // account that holds two different numbers is an error, whichever of them is looked up, and so
+    // is a number that more than one account holds.
+    def byAccountNumber: Box[(MappedBankAccount, Option[CallContext])] = {
+      val number = address.trim
+      val numberRoutings = (bankId match {
+        case Some(bankId) => BankAccountRouting.findAll(By(BankAccountRouting.BankId, bankId.value), By(BankAccountRouting.AccountRoutingAddress, number))
+        case None => BankAccountRouting.findAll(By(BankAccountRouting.AccountRoutingAddress, number))
+      }).filter(routing => code.api.util.RoutingRules.isAccountNumberScheme(routing.accountRouting.scheme))
+      val fromRoutings = numberRoutings.flatMap(routing => getBankAccountCommon(routing.bankId, routing.accountId, callContext).map(_._1).toList)
+      val fromNumberField = bankId match {
+        case Some(bankId) => MappedBankAccount.findAll(By(MappedBankAccount.bank, bankId.value), By(MappedBankAccount.accountNumber, number))
+        case None => MappedBankAccount.findAll(By(MappedBankAccount.accountNumber, number))
+      }
+      val accounts = (fromRoutings ++ fromNumberField)
+        .groupBy(account => (account.bankId.value, account.accountId.value)).values.map(_.head).toList
+      accounts.map(code.api.util.RoutingRules.accountNumberOf).collectFirst { case failure: Failure => failure } match {
+        case Some(failure) => failure
+        case None => accounts match {
+          case account :: Nil => Full((account, callContext))
+          case Nil => Empty
+          case _ => Failure(s"$AccountRoutingNotUnique (scheme: $scheme, address: $address)")
+        }
       }
     }
 
@@ -1010,6 +1054,8 @@ object LocalMappedConnector extends Connector with MdcLoggable {
         // several accounts" into a bare "not found". Keep what the implicit reading concluded.
         case decided => decided
       }
+    } else if (code.api.util.RoutingRules.isAccountNumberScheme(scheme)) {
+      byAccountNumber
     } else {
       byRoutingTable
     }
@@ -1121,7 +1167,7 @@ object LocalMappedConnector extends Connector with MdcLoggable {
         requestAccountAmount = BigDecimal(accountBalance.balance.amount)
         //From change from requestAccount Currency to mostCommon Currency
         rate <- fx.exchangeRate(requestAccountCurrency, mostCommonCurrency, None, callContext)
-        requestChangedCurrencyAmount = fx.convert(requestAccountAmount, Some(rate))
+        requestChangedCurrencyAmount = fx.convert(requestAccountAmount, Some(rate), mostCommonCurrency)
       } yield {
         requestChangedCurrencyAmount
       }
@@ -1253,6 +1299,18 @@ object LocalMappedConnector extends Connector with MdcLoggable {
     }
   }
 
+  // The OBP bank id of the bank named by a bank routing. None when no bank is named (an empty
+  // address). Fails when no bank, or more than one bank, has the routing.
+  private def bankIdOfBankRouting(scheme: String, address: String, callContext: Option[CallContext]): Option[BankId] = {
+    if (address == null || address.trim.isEmpty) None
+    else if (Constant.isImplicitOBPBankScheme(scheme)) Some(BankId(address.trim))
+    else {
+      val banks = getBanksLegacy(callContext).map(_._1).openOr(Nil)
+      val bank = code.api.util.RoutingRules.findBank(banks, scheme, address)
+      Some(unboxFullOrFail(bank, callContext, s"$BankNotFound bank_routing: $scheme $address", 404).bankId)
+    }
+  }
+
   override def getBankAccountByRoutings(
     bankAccountRoutings: BankAccountRoutings,
     callContext: Option[CallContext]
@@ -1277,11 +1335,16 @@ object LocalMappedConnector extends Connector with MdcLoggable {
         } yield {
           (account, callContext)
         }
-      } else if (bankAccountRoutings.account.scheme.equalsIgnoreCase("ACCOUNT_NUMBER")|| bankAccountRoutings.account.scheme.equalsIgnoreCase("ACCOUNT_NO")){
+      } else if (code.api.util.RoutingRules.isAccountNumberScheme(bankAccountRoutings.account.scheme)){
+        // The bank can be named by any of its bank routings (its BIC, a national bank code or its
+        // OBP bank id), and the account number is looked up at that bank only.
         for{
-          bankIdOption <- Future.successful(if (bankAccountRoutings.bank.address.isEmpty) None else Some(bankAccountRoutings.bank.address))
-          (account, callContext) <- NewStyle.function.getBankAccountByNumber(
-            bankIdOption.map(BankId(_)),
+          bankIdOption <- Future {
+            bankIdOfBankRouting(bankAccountRoutings.bank.scheme, bankAccountRoutings.bank.address, callContext)
+          }
+          (account, callContext) <- NewStyle.function.getBankAccountByRouting(
+            bankIdOption,
+            bankAccountRoutings.account.scheme,
             bankAccountRoutings.account.address,
             callContext)
         } yield {
@@ -1440,6 +1503,8 @@ object LocalMappedConnector extends Connector with MdcLoggable {
            from mappedaccountattribute
            where
                 mappedaccountattribute.maccountid = mappedbankaccount.theaccountid
+                 -- only attributes of this bank's account with that id
+                 and mappedaccountattribute.mbankidid = mappedbankaccount.bank
             )
        from mappedbankaccount
                 LEFT JOIN mapperaccountholders
@@ -1564,6 +1629,7 @@ object LocalMappedConnector extends Connector with MdcLoggable {
            from mappedaccountattribute
            where
                 mappedaccountattribute.maccountid = mappedbankaccount.theaccountid
+                 and mappedaccountattribute.mbankidid = mappedbankaccount.bank
             )
        from mappedbankaccount
        WHERE mappedbankaccount.bank = ${bankId.value}
@@ -1752,54 +1818,65 @@ object LocalMappedConnector extends Connector with MdcLoggable {
     otherAccountSecondaryRoutingAddress: String,
     callContext: Option[CallContext]
   ): OBPReturnType[Box[CounterpartyTrait]] = Future {
-    
-    // Empty routing values must never be used as a lookup key: matching on ("", "")
-    // returns an arbitrary counterparty that happens to have the field empty — the
-    // caller would silently get a beneficiary pointing at the wrong bank/account.
+
+    // A payee is looked for only among the Counterparties this bank, account and view saved.
+    // Looking across all accounts could hand this payment another account's payee.
+    // Empty routing values must never be used as a lookup key: matching on ("", "") returns an
+    // arbitrary counterparty that happens to have the field empty, pointing at the wrong bank or account.
     lazy val counterpartyFromRoutings =
       if (otherAccountRoutingScheme.trim.nonEmpty && otherAccountRoutingAddress.trim.nonEmpty)
-        Counterparties.counterparties.vend.getCounterpartyByRoutings(
-          otherBankRoutingScheme: String,
-          otherBankRoutingAddress: String,
-          otherBranchRoutingScheme: String,
-          otherBranchRoutingAddress: String,
-          otherAccountRoutingScheme: String,
-          otherAccountRoutingAddress: String
+        Counterparties.counterparties.vend.getCounterpartyByRoutingsAtAccount(
+          thisBankId = thisBankId,
+          thisAccountId = thisAccountId,
+          thisViewId = thisViewId,
+          otherBankRoutingScheme = otherBankRoutingScheme,
+          otherBankRoutingAddress = otherBankRoutingAddress,
+          otherBranchRoutingScheme = otherBranchRoutingScheme,
+          otherBranchRoutingAddress = otherBranchRoutingAddress,
+          otherAccountRoutingScheme = otherAccountRoutingScheme,
+          otherAccountRoutingAddress = otherAccountRoutingAddress
         )
       else Empty
 
     lazy val counterpartyFromSecondaryRouting =
       if (otherAccountSecondaryRoutingScheme.trim.nonEmpty && otherAccountSecondaryRoutingAddress.trim.nonEmpty)
-        Counterparties.counterparties.vend.getCounterpartyBySecondaryRouting(
-          otherAccountSecondaryRoutingScheme: String,
-          otherAccountSecondaryRoutingAddress: String
+        Counterparties.counterparties.vend.getCounterpartyBySecondaryRoutingAtAccount(
+          thisBankId = thisBankId,
+          thisAccountId = thisAccountId,
+          thisViewId = thisViewId,
+          otherAccountSecondaryRoutingScheme = otherAccountSecondaryRoutingScheme,
+          otherAccountSecondaryRoutingAddress = otherAccountSecondaryRoutingAddress
         )
       else Empty
-
 
     if(counterpartyFromRoutings.isDefined) {
       (counterpartyFromRoutings, callContext)
     } else if(counterpartyFromSecondaryRouting.isDefined) {
       (counterpartyFromSecondaryRouting, callContext)
     } else{
+      // A name is used only once per bank, account and view. The name is what the payer typed, so a
+      // new payee whose name is taken (two people called John Smith, or new bank details) gets a
+      // number instead of failing the payment: "John Smith (2)", "John Smith (3)", and so on.
+      val nameIsFree = (candidateName: String) =>
+        Counterparties.counterparties.vend.checkCounterpartyExists(
+          candidateName, thisBankId, thisAccountId, thisViewId
+        ).isEmpty
+      val freeName: Box[String] =
+        if (nameIsFree(name)) Full(name)
+        else Box((2 to LocalMappedConnector.maxCounterpartyNameNumber).iterator
+          .map(number => LocalMappedConnector.numberedCounterpartyName(name, number))
+          .find(nameIsFree)) ?~! CounterpartyAlreadyExists.replace(
+            "value for BANK_ID or ACCOUNT_ID or VIEW_ID or NAME.",
+            s"COUNTERPARTY_NAME(${name}) for the BANK_ID(${thisBankId}) and ACCOUNT_ID(${thisAccountId}) and VIEW_ID($thisViewId)"
+          )
       val newCounterparty = for{
-        _ <- Helper.booleanToBox(
-          Counterparties.counterparties.vend.checkCounterpartyExists(
-            name: String,
-            thisBankId: String,
-            thisAccountId: String,
-            thisViewId: String
-          ).isEmpty, 
-          CounterpartyAlreadyExists.replace("value for BANK_ID or ACCOUNT_ID or VIEW_ID or NAME.",
-          s"COUNTERPARTY_NAME(${name}) for the BANK_ID(${thisBankId}) and ACCOUNT_ID(${thisAccountId}) and VIEW_ID($thisViewId)")
-        )
-        
+        counterpartyName <- freeName
         counterparty <- Counterparties.counterparties.vend.createCounterparty(
           createdByUserId = createdByUserId,
           thisBankId = thisBankId,
           thisAccountId = thisAccountId,
           thisViewId = thisViewId,
-          name = name,
+          name = counterpartyName,
           otherAccountRoutingScheme = otherAccountRoutingScheme,
           otherAccountRoutingAddress = otherAccountRoutingAddress,
           otherBankRoutingScheme = otherBankRoutingScheme,
@@ -2366,8 +2443,8 @@ object LocalMappedConnector extends Connector with MdcLoggable {
       creditRate <- Future (fx.exchangeRate(currency, toAccount.currency, Some(bankIdExchangeRate.bankId.value), callContext))
       _ <- Helper.booleanToFuture(s"$InvalidCurrency The requested currency conversion ($currency to ${toAccount.currency}) is not supported.", cc=callContext){creditRate.isDefined}
 
-      fromTransAmt = -fx.convert(amount, debitRate) //from fromAccount balance should decrease
-      toTransAmt = fx.convert(amount, creditRate)
+      fromTransAmt = -fx.convert(amount, debitRate, fromAccount.currency) //from fromAccount balance should decrease
+      toTransAmt = fx.convert(amount, creditRate, toAccount.currency)
 
       debitTransactionBox <- Future(
         saveHistoricalTransaction(fromAccount, toAccount, posted, completed, fromTransAmt, description, transactionRequestType, chargePolicy, callContext)
@@ -2387,7 +2464,7 @@ object LocalMappedConnector extends Connector with MdcLoggable {
               // In the case we selected the default settlement account INCOMING_ACCOUNT_ID account and that the counterparty currency is different from EUR, we need to calculate the amount in EUR
                 if (settlementAccount._1.accountId.value == INCOMING_SETTLEMENT_ACCOUNT_ID && !code.asset.CurrencyCodes.same(settlementAccount._1.currency, fromAccount.currency)) {
                   val rate = fx.exchangeRate(currency, settlementAccount._1.currency, Some(bankIdExchangeRate.bankId.value), callContext)
-                  Try(-fx.convert(amount, rate)).getOrElse(throw new Exception(s"$InvalidCurrency The requested currency conversion ($currency to ${settlementAccount._1.currency}) is not supported."))
+                  Try(-fx.convert(amount, rate, settlementAccount._1.currency)).getOrElse(throw new Exception(s"$InvalidCurrency The requested currency conversion ($currency to ${settlementAccount._1.currency}) is not supported."))
                 } else fromTransAmt
               }
               saveHistoricalTransaction(settlementAccount._1, toAccount, posted, completed, fromTransAmtSettlementAccount, description, transactionRequestType, chargePolicy, callContext)
@@ -2412,7 +2489,7 @@ object LocalMappedConnector extends Connector with MdcLoggable {
                 // In the case we selected the default settlement account OUTGOING_ACCOUNT_ID account and that the counterparty currency is different from EUR, we need to calculate the amount in EUR
                 if (settlementAccount._1.accountId.value == OUTGOING_SETTLEMENT_ACCOUNT_ID && !code.asset.CurrencyCodes.same(settlementAccount._1.currency, toAccount.currency)) {
                   val rate = fx.exchangeRate(currency, settlementAccount._1.currency, Some(bankIdExchangeRate.bankId.value), callContext)
-                  Try(fx.convert(amount, rate)).getOrElse(throw new Exception(s"$InvalidCurrency The requested currency conversion ($currency to ${settlementAccount._1.currency}) is not supported."))
+                  Try(fx.convert(amount, rate, settlementAccount._1.currency)).getOrElse(throw new Exception(s"$InvalidCurrency The requested currency conversion ($currency to ${settlementAccount._1.currency}) is not supported."))
                 } else toTransAmt
               }
               saveHistoricalTransaction(settlementAccount._1, fromAccount, posted, completed, toTransAmtSettlementAccount, description, transactionRequestType, chargePolicy, callContext)
@@ -2493,7 +2570,7 @@ object LocalMappedConnector extends Connector with MdcLoggable {
           .CPOtherBankRoutingScheme(toAccount.bankRoutingScheme)
           .CPOtherBankRoutingAddress(toAccount.bankRoutingAddress)
           .chargePolicy(chargePolicy)
-          .saveMe) ?~! s"$CreateTransactionsException, exception happened when create new mappedTransaction"
+          .saveMe()) ?~! s"$CreateTransactionsException, exception happened when create new mappedTransaction"
       } yield {
         mappedTransaction.theTransactionId
       }
@@ -2524,8 +2601,8 @@ object LocalMappedConnector extends Connector with MdcLoggable {
       creditRate <- Future (fx.exchangeRate(transactionCurrency, toAccount.currency, Some(bankIdExchangeRate.bankId.value), callContext))
       _ <- Helper.booleanToFuture(s"$InvalidCurrency The requested currency conversion ($transactionCurrency to ${toAccount.currency}) is not supported.", cc=callContext){creditRate.isDefined}
 
-      fromTransAmt = -fx.convert(amount, debitRate) //from fromAccount balance should decrease
-      toTransAmt = fx.convert(amount, creditRate)
+      fromTransAmt = -fx.convert(amount, debitRate, fromAccount.currency) //from fromAccount balance should decrease
+      toTransAmt = fx.convert(amount, creditRate, toAccount.currency)
 
       debitTransactionBox <- Future {
         LocalMappedConnectorInternal.saveTransaction(fromAccount, toAccount, transactionRequestCommonBody, fromTransAmt, description, transactionRequestType, chargePolicy)
@@ -2534,7 +2611,7 @@ object LocalMappedConnector extends Connector with MdcLoggable {
             // If we don't find any corresponding obp account, we debit a bank settlement account
             val settlementAccount =
               // We first look for a specific settlement account regarding the payment system (SEPA, ...) used and the currency
-              BankAccountX(toAccount.bankId, AccountId(transactionRequestType + "_SETTLEMENT_ACCOUNT_" + fromAccount.currency), callContext)
+              BankAccountX(toAccount.bankId, AccountId(transactionRequestType.toString + "_SETTLEMENT_ACCOUNT_" + fromAccount.currency), callContext)
                 // If it doesn't exist, we look for a default settlement account regarding the currency
                 .or(BankAccountX(toAccount.bankId, AccountId("DEFAULT_SETTLEMENT_ACCOUNT_" + fromAccount.currency), callContext))
                 // If no specific settlement account exist for this currency, we use the default incoming account (EUR)
@@ -2544,7 +2621,7 @@ object LocalMappedConnector extends Connector with MdcLoggable {
                 // In the case we selected the default settlement account INCOMING_ACCOUNT_ID account and that the counterparty currency is different from EUR, we need to calculate the amount in EUR
                 if (settlementAccount._1.accountId.value == INCOMING_SETTLEMENT_ACCOUNT_ID && !code.asset.CurrencyCodes.same(settlementAccount._1.currency, fromAccount.currency)) {
                   val rate = fx.exchangeRate(transactionCurrency, settlementAccount._1.currency, Some(bankIdExchangeRate.bankId.value), callContext)
-                  Try(-fx.convert(amount, rate)).getOrElse(throw new Exception(s"$InvalidCurrency The requested currency conversion ($transactionCurrency to ${settlementAccount._1.currency}) is not supported."))
+                  Try(-fx.convert(amount, rate, settlementAccount._1.currency)).getOrElse(throw new Exception(s"$InvalidCurrency The requested currency conversion ($transactionCurrency to ${settlementAccount._1.currency}) is not supported."))
                 } else fromTransAmt
               }
               LocalMappedConnectorInternal.saveTransaction(settlementAccount._1, toAccount, transactionRequestCommonBody, fromTransAmtSettlementAccount, description, transactionRequestType, chargePolicy)
@@ -2559,7 +2636,7 @@ object LocalMappedConnector extends Connector with MdcLoggable {
             // If we don't find any corresponding obp account, we credit a bank settlement account
             val settlementAccount =
             // We first look for a specific settlement account regarding the payment system (SEPA, ...) used and the currency
-              BankAccountX(fromAccount.bankId, AccountId(transactionRequestType + "_SETTLEMENT_ACCOUNT_" + toAccount.currency), callContext)
+              BankAccountX(fromAccount.bankId, AccountId(transactionRequestType.toString + "_SETTLEMENT_ACCOUNT_" + toAccount.currency), callContext)
                 // If it doesn't exist, we look for a default settlement account regarding the currency
                 .or(BankAccountX(fromAccount.bankId, AccountId("DEFAULT_SETTLEMENT_ACCOUNT_" + toAccount.currency), callContext))
                 // If no specific settlement account exist for this currency, we use the default outgoing account (EUR)
@@ -2569,7 +2646,7 @@ object LocalMappedConnector extends Connector with MdcLoggable {
                 // In the case we selected the default settlement account OUTGOING_ACCOUNT_ID account and that the counterparty currency is different from EUR, we need to calculate the amount in EUR
                 if (settlementAccount._1.accountId.value == OUTGOING_SETTLEMENT_ACCOUNT_ID && !code.asset.CurrencyCodes.same(settlementAccount._1.currency, toAccount.currency)) {
                   val rate = fx.exchangeRate(transactionCurrency, settlementAccount._1.currency, Some(bankIdExchangeRate.bankId.value), callContext)
-                  Try(fx.convert(amount, rate)).getOrElse(throw new Exception(s"$InvalidCurrency The requested currency conversion ($transactionCurrency to ${settlementAccount._1.currency}) is not supported."))
+                  Try(fx.convert(amount, rate, settlementAccount._1.currency)).getOrElse(throw new Exception(s"$InvalidCurrency The requested currency conversion ($transactionCurrency to ${settlementAccount._1.currency}) is not supported."))
                 } else toTransAmt
               }
               LocalMappedConnectorInternal.saveTransaction(settlementAccount._1, fromAccount, transactionRequestCommonBody, toTransAmtSettlementAccount, description, transactionRequestType, chargePolicy)
@@ -2673,7 +2750,7 @@ object LocalMappedConnector extends Connector with MdcLoggable {
         .kind(accountType)
         .accountLabel(accountLabel)
         .mBranchId(branchId)
-        .saveMe
+        .saveMe()
     }, callContext)
   }
   
@@ -2689,15 +2766,47 @@ object LocalMappedConnector extends Connector with MdcLoggable {
                                   accountRoutings: List[AccountRouting],
                                   callContext: Option[CallContext]
                                 ): OBPReturnType[Box[BankAccount]] = Future {
-    (LocalMappedConnectorInternal.createBankAccountLegacy(bankId: BankId,
-      accountId: AccountId,
-      accountType: String,
-      accountLabel: String,
-      currency: String,
-      initialBalance: BigDecimal,
-      accountHolderName: String,
-      branchId: String,
-      accountRoutings: List[AccountRouting]), callContext)
+    // With this connector OBP is the bank, so it assigns the account number. An account number
+    // routing with an empty address (or none at all) asks for one. A given number was checked by
+    // NewStyle.function.createBankAccount, and is stored as the caller gave it, as a routing and in
+    // the deprecated account number field. An assigned number is stored in that field only, so
+    // versions before v6.0.0 show the same routings as before. From v6.0.0, responses show the
+    // number as an ACCOUNT_NUMBER routing either way (RoutingRules.accountRoutingsOf).
+    //
+    // An NG.NUBAN routing asks for a NUBAN (Nigeria Uniform Bank Account Number). A NUBAN is the
+    // account's number, so it is stored in the account number field and as an NG.NUBAN routing. With
+    // an empty address, the NUBAN is worked out from the bank's NG.BANK_CODE routing. A given NUBAN
+    // was checked by NewStyle.function.createBankAccount.
+    val (numberRoutings, notNumberRoutings) = accountRoutings.partition(r => code.api.util.RoutingRules.isAccountNumberScheme(r.scheme))
+    val (nubanRoutings, otherRoutings) = notNumberRoutings.partition(r => code.api.util.Nuban.isNubanScheme(r.scheme))
+    val givenNumberRouting = numberRoutings.find(r => Option(r.address).exists(_.trim.nonEmpty))
+    val givenNuban = nubanRoutings.map(r => Option(r.address).map(_.trim).getOrElse("")).find(_.nonEmpty)
+    val accountNumber: Box[String] =
+      givenNumberRouting.map(_.address.trim).orElse(givenNuban) match {
+        case Some(number) => Full(number)
+        case None if nubanRoutings.nonEmpty =>
+          MappedBank.find(By(MappedBank.permalink, bankId.value)) match {
+            case Full(bank) => code.api.util.Nuban.bankCodeOf(bank) match {
+              case Right(bankCode) => Full(LocalMappedConnectorInternal.newNuban(bankId, bankCode))
+              case Left(reason) => Failure(s"$NubanBankCodeNotUsable $reason")
+            }
+            case _ => Failure(s"$BankNotFound Current BANK_ID = ${bankId.value}")
+          }
+        case None => Full(LocalMappedConnectorInternal.newAccountNumber(bankId))
+      }
+    val nubanRouting = if (nubanRoutings.nonEmpty) accountNumber.toList.map(number => AccountRouting(code.api.util.Nuban.NubanScheme, number)) else Nil
+    (accountNumber.flatMap { accountNumber => LocalMappedConnectorInternal.createSandboxBankAccount(
+      bankId,
+      accountId,
+      accountNumber,
+      accountType,
+      accountLabel,
+      currency,
+      initialBalance,
+      accountHolderName,
+      branchId,
+      otherRoutings ++ givenNumberRouting.map(r => AccountRouting(r.scheme, accountNumber)).toList ++ nubanRouting
+    ) }, callContext)
   }
 
 
@@ -3525,10 +3634,23 @@ object LocalMappedConnector extends Connector with MdcLoggable {
                                    national_identifier: String,
                                    bankRoutingScheme: String,
                                    bankRoutingAddress: String,
-                                   callContext: Option[CallContext]
+                                   callContext: Option[CallContext],
+                                   bankRoutings: Option[List[BankRoutingJson]] = None
                                  ): Box[Bank] = {
+    // The bank's routings are stored in the bank routing table, all of them. When the caller gives
+    // only the older single routing pair and a BIC, those become the list.
+    val requestedRoutings: List[code.api.v1_2_1.BankRoutingJsonV121] = bankRoutings
+      .map(_.map(r => code.api.v1_2_1.BankRoutingJsonV121(r.scheme, r.address)))
+      .getOrElse(List(code.api.v1_2_1.BankRoutingJsonV121("BIC", swiftBIC), code.api.v1_2_1.BankRoutingJsonV121(bankRoutingScheme, bankRoutingAddress)))
+    val routingsBox = code.api.util.RoutingRules.bankRoutingsToStore(requestedRoutings)
+    val routings = routingsBox.openOr(Nil)
+    // The older columns are kept in step with the list, for code that still reads them: the routing
+    // pair holds the BIC if there is one, otherwise the first routing, and swift_bic holds the BIC.
+    val bic = routings.find(_.scheme == code.api.util.RoutingRules.BicScheme).map(_.address).getOrElse("")
+    val pair = routings.find(_.scheme == code.api.util.RoutingRules.BicScheme).orElse(routings.headOption)
+      .getOrElse(BankRoutingJson("", ""))
   //check the bank existence and update or insert data
-    val bank = getBankLegacy(BankId(bankId), None).map(_._1.asInstanceOf[MappedBank]) match {
+    val bank: Box[MappedBank] = routingsBox.flatMap(_ => getBankLegacy(BankId(bankId), None).map(_._1.asInstanceOf[MappedBank]) match {
       case Full(mappedBank) =>
         tryo {
           mappedBank
@@ -3537,12 +3659,12 @@ object LocalMappedConnector extends Connector with MdcLoggable {
             .shortBankName(shortBankName)
             .logoURL(logoURL)
             .websiteURL(websiteURL)
-            .swiftBIC(swiftBIC)
+            .swiftBIC(bic)
             .national_identifier(national_identifier)
-            .mBankRoutingScheme(bankRoutingScheme)
-            .mBankRoutingAddress(bankRoutingAddress)
+            .mBankRoutingScheme(pair.scheme)
+            .mBankRoutingAddress(pair.address)
             .saveMe()
-        } ?~! ErrorMessages.CreateBankError
+        } ?~! ErrorMessages.UpdateBankError
       case _ =>
         tryo {
           MappedBank.create
@@ -3551,14 +3673,17 @@ object LocalMappedConnector extends Connector with MdcLoggable {
             .shortBankName(shortBankName)
             .logoURL(logoURL)
             .websiteURL(websiteURL)
-            .swiftBIC(swiftBIC)
+            .swiftBIC(bic)
             .national_identifier(national_identifier)
-            .mBankRoutingScheme(bankRoutingScheme)
-            .mBankRoutingAddress(bankRoutingAddress)
+            .mBankRoutingScheme(pair.scheme)
+            .mBankRoutingAddress(pair.address)
             .CreatedByUserId(bankCreatorUserId(callContext))
             .saveMe()
-        } ?~! ErrorMessages.UpdateBankError
-    }
+        } ?~! ErrorMessages.CreateBankError
+    })
+    // A routing another bank already has is refused by the table's unique index.
+    val saved = bank.flatMap(savedBank =>
+      tryo(BankRouting.replaceRoutingsOf(bankId, routings)).map(_ => savedBank) ?~! ErrorMessages.BankRoutingAlreadyExists)
 
     // Insert the default settlement accounts if they doesn't exist
     MappedBankAccount.find(By(MappedBankAccount.bank, bankId), By(MappedBankAccount.theAccountId, INCOMING_SETTLEMENT_ACCOUNT_ID)) match {
@@ -3593,7 +3718,7 @@ object LocalMappedConnector extends Connector with MdcLoggable {
         logger.debug(s"creating BankAccount(${bankId}, $OUTGOING_SETTLEMENT_ACCOUNT_ID).")
     }
 
-    bank
+    saved
   }
 
   override def createCounterparty(
@@ -5122,7 +5247,14 @@ object LocalMappedConnector extends Connector with MdcLoggable {
       transactionRequestCommonBodyAmount <- NewStyle.function.tryons(s"$InvalidNumber Request Json value.amount ${transactionRequestCommonBody.value.amount} not convertible to number", 400, callContext) {
         BigDecimal(transactionRequestCommonBody.value.amount)
       }
-      
+
+      // The amount must be above zero for every caller (MOBILE_WALLET, UTILITY, OPEN_CORRIDOR_PROMISE, the v4 pipeline, ...).
+      // A negative amount would pass the payment limit and challenge threshold checks and then move money from the destination to the caller.
+      isPositiveAmount = transactionRequestCommonBodyAmount > BigDecimal("0")
+      _ <- Helper.booleanToFuture(s"${NotPositiveAmount} Current input is: '${transactionRequestCommonBodyAmount}'", 400, callContext) {
+        isPositiveAmount
+      }
+
       (paymentLimit, callContext) <- Connector.connector.vend.getPaymentLimit(fromAccount.bankId.value, fromAccount.accountId.value, viewId.value, transactionRequestType.value, transactionRequestCommonBody.value.currency, initiator.userId, initiator.name, callContext) map { i =>
         (unboxFullOrFail(i._1, callContext, s"$InvalidConnectorResponseForGetPaymentLimit ", 400), i._2)
       }
@@ -5403,7 +5535,7 @@ object LocalMappedConnector extends Connector with MdcLoggable {
     TransactionRequests.transactionRequestProvider.vend.getTransactionRequest(transactionRequestId).map(transactionRequest => (transactionRequest, callContext))
 
   override def getTransactionRequestTypes(initiator: User, fromAccount: BankAccount, callContext: Option[CallContext]):Box[(List[TransactionRequestType], Option[CallContext])] = {
-    Full((APIUtil.getPropsValue("transactionRequests_supported_types", "").split(",").map(x => TransactionRequestType(x)).toList, callContext))
+    Full((APIUtil.advertisedTransactionRequestTypes.map(x => TransactionRequestType(x)), callContext))
   }
   
   /**

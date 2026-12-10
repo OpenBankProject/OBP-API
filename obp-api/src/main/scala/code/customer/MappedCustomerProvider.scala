@@ -377,7 +377,7 @@ object MappedCustomerProvider extends CustomerProvider with MdcLoggable {
   }
 
   override def populateMissingUUIDs(): Boolean = {
-    logger.warn("Executed script: " + NameOf.nameOf(populateMissingUUIDs))
+    logger.warn("Executed script: " + NameOf.nameOf(populateMissingUUIDs()))
     //Back up MappedCustomer table.
     DbFunction.makeBackUpOfTable(MappedCustomer)
     
@@ -393,7 +393,7 @@ object MappedCustomerProvider extends CustomerProvider with MdcLoggable {
 //in OBP, customer and agent share the same customer model. the CustomerAccountLink and AgentAccountLink also share the same model
 class MappedCustomer extends Customer with Agent with LongKeyedMapper[MappedCustomer] with IdPK with CreatedUpdated {
 
-  def getSingleton = MappedCustomer
+  def getSingleton: MappedCustomer.type = MappedCustomer
 
   // Unique
   object mCustomerId extends MappedUUID(this)

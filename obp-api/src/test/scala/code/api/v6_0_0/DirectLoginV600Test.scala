@@ -72,9 +72,9 @@ class DirectLoginV600Test extends V600ServerSetup with BeforeAndAfter {
 
   val accessControlOriginHeader = ("Access-Control-Allow-Origin", "*")
 
-  val invalidUsernamePasswordHeader = ("DirectLogin", "username=invaliduser, password=invalid, consumer_key=" + KEY)
-  val invalidUsernamePasswordCharaterHeader = ("DirectLogin", "username=ABC-DEF#, password=ksksk, consumer_key=" + KEY)
-  val validUsernameInvalidPasswordHeader = ("DirectLogin", "username=%s, password=invalid, consumer_key=%s".format(USERNAME, KEY))
+  val invalidUsernamePasswordHeader = ("DirectLogin", "username=invaliduser, password=invalid, consumer_key=" + KEY) // NOSONAR — a made-up password for the test
+  val invalidUsernamePasswordCharaterHeader = ("DirectLogin", "username=ABC-DEF#, password=ksksk, consumer_key=" + KEY) // NOSONAR — a made-up password for the test
+  val validUsernameInvalidPasswordHeader = ("DirectLogin", "username=%s, password=invalid, consumer_key=%s".format(USERNAME, KEY)) // NOSONAR — a made-up password for the test
   val invalidConsumerKeyHeader = ("DirectLogin", "username=%s, password=%s, consumer_key=invalidkey".format(USERNAME, VALID_PW))
   val validDeprecatedHeader = ("Authorization", "DirectLogin username=%s, password=%s, consumer_key=%s".format(USERNAME, VALID_PW, KEY))
   val validHeader = ("DirectLogin", "username=%s, password=%s, consumer_key=%s".format(USERNAME, VALID_PW, KEY))
@@ -97,7 +97,7 @@ class DirectLoginV600Test extends V600ServerSetup with BeforeAndAfter {
     // an earlier JVM carries a password this run does not know: reset it instead of skipping.
     AuthUser.find(By(AuthUser.username, USERNAME)) match {
       case net.liftweb.common.Full(existing) =>
-        existing.password(VALID_PW).validated(true).save()
+        existing.password(VALID_PW).validated(true).save
       case _ =>
         AuthUser.create.
           email(EMAIL).
@@ -289,15 +289,17 @@ class DirectLoginV600Test extends V600ServerSetup with BeforeAndAfter {
       val currentUserNewStyle = responseCurrentUserNewStyle.body.extract[UserJsonV300]
       currentUserNewStyle.username shouldBe USERNAME
       
-      When("when we use the token to get current user and it should work - Old Style")
-      val requestCurrentUserOldStyle = baseRequest / "obp" / "v2.0.0" / "users" / "current"
-      val responseCurrentUserOldStyle = makeGetRequest(requestCurrentUserOldStyle, validHeadersWithToken)
-      And("We should get a 200")
-      responseCurrentUserOldStyle.code should equal(200)
-      val currentUserOldStyle = responseCurrentUserOldStyle.body.extract[UserJsonV300]
-      currentUserOldStyle.username shouldBe USERNAME
+      // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
+      // v2.0.0 getCurrentUser is commented out (see docs/OLD_VERSION_ONLY_CODE.md), so the Old Style check is too.
+      // When("when we use the token to get current user and it should work - Old Style")
+      // val requestCurrentUserOldStyle = baseRequest / "obp" / "v2.0.0" / "users" / "current"
+      // val responseCurrentUserOldStyle = makeGetRequest(requestCurrentUserOldStyle, validHeadersWithToken)
+      // And("We should get a 200")
+      // responseCurrentUserOldStyle.code should equal(200)
+      // val currentUserOldStyle = responseCurrentUserOldStyle.body.extract[UserJsonV300]
+      // currentUserOldStyle.username shouldBe USERNAME
 
-      currentUserNewStyle.username shouldBe currentUserOldStyle.username
+      // currentUserNewStyle.username shouldBe currentUserOldStyle.username
     }
     
     scenario("Login with correct everything!", ApiEndpoint1, VersionOfApi) {
@@ -344,15 +346,17 @@ class DirectLoginV600Test extends V600ServerSetup with BeforeAndAfter {
       val currentUserNewStyle = responseCurrentUserNewStyle.body.extract[UserJsonV300]
       currentUserNewStyle.username shouldBe USERNAME
       
-      When("when we use the token to get current user and it should work - Old Style")
-      val requestCurrentUserOldStyle = baseRequest / "obp" / "v2.0.0" / "users" / "current"
-      val responseCurrentUserOldStyle = makeGetRequest(requestCurrentUserOldStyle, validHeadersWithToken)
-      And("We should get a 200")
-      responseCurrentUserOldStyle.code should equal(200)
-      val currentUserOldStyle = responseCurrentUserOldStyle.body.extract[UserJsonV300]
-      currentUserOldStyle.username shouldBe USERNAME
+      // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
+      // v2.0.0 getCurrentUser is commented out (see docs/OLD_VERSION_ONLY_CODE.md), so the Old Style check is too.
+      // When("when we use the token to get current user and it should work - Old Style")
+      // val requestCurrentUserOldStyle = baseRequest / "obp" / "v2.0.0" / "users" / "current"
+      // val responseCurrentUserOldStyle = makeGetRequest(requestCurrentUserOldStyle, validHeadersWithToken)
+      // And("We should get a 200")
+      // responseCurrentUserOldStyle.code should equal(200)
+      // val currentUserOldStyle = responseCurrentUserOldStyle.body.extract[UserJsonV300]
+      // currentUserOldStyle.username shouldBe USERNAME
 
-      currentUserNewStyle.username shouldBe currentUserOldStyle.username
+      // currentUserNewStyle.username shouldBe currentUserOldStyle.username
     } 
     
     scenario("Login with correct everything and use props local_identity_provider", ApiEndpoint1, VersionOfApi) {
@@ -399,15 +403,17 @@ class DirectLoginV600Test extends V600ServerSetup with BeforeAndAfter {
       val currentUserNewStyle = responseCurrentUserNewStyle.body.extract[UserJsonV300]
       currentUserNewStyle.username shouldBe USERNAME
       
-      When("when we use the token to get current user and it should work - Old Style")
-      val requestCurrentUserOldStyle = baseRequest / "obp" / "v2.0.0" / "users" / "current"
-      val responseCurrentUserOldStyle = makeGetRequest(requestCurrentUserOldStyle, validHeadersWithToken)
-      And("We should get a 200")
-      responseCurrentUserOldStyle.code should equal(200)
-      val currentUserOldStyle = responseCurrentUserOldStyle.body.extract[UserJsonV300]
-      currentUserOldStyle.username shouldBe USERNAME
+      // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
+      // v2.0.0 getCurrentUser is commented out (see docs/OLD_VERSION_ONLY_CODE.md), so the Old Style check is too.
+      // When("when we use the token to get current user and it should work - Old Style")
+      // val requestCurrentUserOldStyle = baseRequest / "obp" / "v2.0.0" / "users" / "current"
+      // val responseCurrentUserOldStyle = makeGetRequest(requestCurrentUserOldStyle, validHeadersWithToken)
+      // And("We should get a 200")
+      // responseCurrentUserOldStyle.code should equal(200)
+      // val currentUserOldStyle = responseCurrentUserOldStyle.body.extract[UserJsonV300]
+      // currentUserOldStyle.username shouldBe USERNAME
 
-      currentUserNewStyle.username shouldBe currentUserOldStyle.username
+      // currentUserNewStyle.username shouldBe currentUserOldStyle.username
     }
 
     scenario("Login with correct everything but the user is locked", ApiEndpoint1, VersionOfApi) {
@@ -416,7 +422,7 @@ class DirectLoginV600Test extends V600ServerSetup with BeforeAndAfter {
         format(username, VALID_PW, KEY))
       
       // Delete the user
-      AuthUser.findAll(By(AuthUser.username, username)).map(_.delete_!())
+      AuthUser.findAll(By(AuthUser.username, username)).map(_.delete_!)
       // Create the user
       AuthUser.create.
         email(EMAIL).

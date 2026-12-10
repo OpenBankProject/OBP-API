@@ -86,6 +86,12 @@ trait ServerSetup extends FeatureSpec with SendServerRequests
     setPropsValues("connector" -> "star")
     setPropsValues("berlin_group_mandatory_headers" -> "")
     setPropsValues("berlin_group_mandatory_header_consent" -> "")
+    // The suites read accounts with a PSU's own token and no consent; the tests of the Consent-ID
+    // rule turn it on themselves.
+    setPropsValues("berlin_group_require_consent_id_for_ais" -> "false")
+    // Likewise most suites create consents and payments without PSU-IP-Address; the tests of that rule
+    // turn it on themselves.
+    setPropsValues("berlin_group_require_psu_ip_address" -> "false")
   }
 
   // Trait-body push: needed before `val server = TestServer` triggers Lift Boot.
@@ -105,7 +111,9 @@ trait ServerSetup extends FeatureSpec with SendServerRequests
     // entries; afterEach trims them back to that snapshot.
     setPropsValues(
       "berlin_group_mandatory_headers" -> "",
-      "berlin_group_mandatory_header_consent" -> ""
+      "berlin_group_mandatory_header_consent" -> "",
+      "berlin_group_require_consent_id_for_ais" -> "false",
+      "berlin_group_require_psu_ip_address" -> "false"
     )
   }
 
@@ -154,6 +162,8 @@ trait ServerSetup extends FeatureSpec with SendServerRequests
 
   val server = TestServer
   def baseRequest = host(server.host, server.port)
+  /** The v5.1.0 prefix; tests that read or create their data through a kept version use it. */
+  def v510Request: OBPReq = baseRequest / "obp" / "v5.1.0"
   val secured = APIUtil.getPropsAsBoolValue("external.https", false)
   def externalBaseRequest = (server.externalHost, server.externalPort) match {
     case (Full(h), Full(p)) if secured  => host(h, p).secure

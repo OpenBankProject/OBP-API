@@ -32,7 +32,7 @@ import net.liftweb.mapper._
 
 class ConnectorMethod extends LongKeyedMapper[ConnectorMethod] with IdPK with CreatedUpdated {
 
-  override def getSingleton = ConnectorMethod
+  override def getSingleton: ConnectorMethod.type = ConnectorMethod
 
   object ConnectorMethodId extends UUIDString(this)
   object MethodName extends MappedString(this, 255)

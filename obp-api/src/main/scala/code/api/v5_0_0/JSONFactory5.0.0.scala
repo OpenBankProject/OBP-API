@@ -605,13 +605,8 @@ object JSONFactory500 {
   }
 
   def createBankJSON500(bank: Bank, attributes: List[BankAttributeTrait] = Nil): BankJson500 = {
-    val obp = BankRoutingJsonV121("OBP", bank.bankId.value)
-    val bic = BankRoutingJsonV121("BIC", bank.swiftBic)
-    val routings = bank.bankRoutingScheme match {
-      case "OBP" => bic :: BankRoutingJsonV121(bank.bankRoutingScheme, bank.bankRoutingAddress) :: Nil
-      case "BIC" => obp :: BankRoutingJsonV121(bank.bankRoutingScheme, bank.bankRoutingAddress) :: Nil
-      case _ => obp :: bic :: BankRoutingJsonV121(bank.bankRoutingScheme, bank.bankRoutingAddress) :: Nil
-    }
+    // One OBP entry, at most one BIC, then the bank's other routings: see RoutingRules.
+    val routings = code.api.util.RoutingRules.bankRoutingsOf(bank)
     new BankJson500(
       stringOrNull(bank.bankId.value),
       stringOrNull(bank.shortName),
@@ -711,7 +706,8 @@ object JSONFactory500 {
         account_id = account._1.accountId.value,
         label = account._1.label,
         product_code = account._1.accountType,
-        balance = AmountOfMoneyJsonV121(account._1.balance.toString(), account._1.currency),
+        // named, so the currency and the amount cannot change places
+        balance = AmountOfMoneyJsonV121(currency = account._1.currency, amount = account._1.balance.toString()),
         branch_id = account._1.branchId,
         contracts = createContracts(account._2),
         account_routings = account._1.accountRoutings.map(i => AccountRoutingJsonV121(scheme = i.scheme, address = i.address)),

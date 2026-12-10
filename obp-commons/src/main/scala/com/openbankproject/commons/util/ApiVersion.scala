@@ -161,9 +161,7 @@ object ApiVersion {
       v5_0_0 :: 
       v5_1_0 :: 
       v6_0_0 :: 
-      v7_0_0 :: 
-      `dynamic-endpoint` :: 
-      `dynamic-entity`::
+      v7_0_0 :: `dynamic-endpoint` :: `dynamic-entity` ::
       Nil
       
   //This is other standard versions

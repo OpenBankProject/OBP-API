@@ -38,6 +38,7 @@ import com.openbankproject.commons.model.{AccountId, AmountOfMoneyJsonV121, Bank
 import com.openbankproject.commons.util.ApiVersion
 import org.json4s.native.Serialization.write
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 /**
  * This suite covers the checks on a REFUND transaction request. A refund either pays back money the

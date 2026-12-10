@@ -227,7 +227,7 @@ class APIUtilTest extends FeatureSpec with Matchers with GivenWhenThen with Prop
     }
   }
 
-  implicit val fromDateOrdering = new Ordering[OBPFromDate] {
+  implicit val fromDateOrdering: Ordering[code.api.util.OBPFromDate] = new Ordering[OBPFromDate] {
     override def compare(x: OBPFromDate, y: OBPFromDate): Int = if (x.value.after(y.value)) {
       1
     } else if(y.value.after(x.value)) {
@@ -279,7 +279,7 @@ class APIUtilTest extends FeatureSpec with Matchers with GivenWhenThen with Prop
     }
   }
 
-  implicit val toDateOrdering = new Ordering[OBPToDate] {
+  implicit val toDateOrdering: Ordering[code.api.util.OBPToDate] = new Ordering[OBPToDate] {
     override def compare(x: OBPToDate, y: OBPToDate): Int = if (x.value.after(y.value)) {
       1
     } else if(y.value.after(x.value)) {
@@ -863,10 +863,10 @@ class APIUtilTest extends FeatureSpec with Matchers with GivenWhenThen with Prop
 
   feature(s"test ${nameOf(APIUtil.basicPasswordValidation _)} and ${nameOf(APIUtil.fullPasswordValidation _)}") {
     // shortest password satisfying every composition rule — shared across scenarios
-    val validCompositionPassword = "Abcdefgh!1"
+    val validCompositionPassword = "Abcdefgh!1" // NOSONAR — a made-up password for the test
     
     scenario(s"Test the ${nameOf(APIUtil.basicPasswordValidation _)} method") {
-      val firefoxStrongPasswordProposal = "9YF]gZnXzAENM+]"
+      val firefoxStrongPasswordProposal = "9YF]gZnXzAENM+]" // NOSONAR — a made-up password for the test
 
       basicPasswordValidation(firefoxStrongPasswordProposal) shouldBe (SILENCE_IS_GOLDEN) //  SILENCE_IS_GOLDEN
       basicPasswordValidation("Abc!123 xyz") shouldBe (SILENCE_IS_GOLDEN) //  SILENCE_IS_GOLDEN
@@ -880,7 +880,7 @@ class APIUtilTest extends FeatureSpec with Matchers with GivenWhenThen with Prop
     }
 
     scenario(s"Test the ${nameOf(APIUtil.fullPasswordValidation _)}  method") {
-      val firefoxStrongPasswordProposal = "9YF]gZnXzAENM+]"
+      val firefoxStrongPasswordProposal = "9YF]gZnXzAENM+]" // NOSONAR — a made-up password for the test
 
       fullPasswordValidation(firefoxStrongPasswordProposal) shouldBe true//  true
       fullPasswordValidation("Abcd!123xyz") shouldBe true //  true

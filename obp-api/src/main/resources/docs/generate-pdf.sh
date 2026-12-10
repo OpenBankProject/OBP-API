@@ -106,7 +106,7 @@ generate_pdf() {
       --metadata date="Generated: $(date '+%Y-%m-%d %H:%M:%S %Z')" \
       2>&1 | grep -v "^$" || true
 
-    if [ -f "$OUTPUT_FILE" ]; then
+    if [[ -f "$OUTPUT_FILE" ]]; then
         echo "  ✓ Success ($(du -h "$OUTPUT_FILE" | cut -f1))"
         return 0
     else
@@ -116,7 +116,7 @@ generate_pdf() {
 }
 
 # Main script logic
-if [ $# -eq 0 ]; then
+if [[ $# -eq 0 ]]; then
     # No arguments - process all .md files in current directory
     echo "=========================================="
     echo "OBP Documentation PDF Generator"
@@ -127,7 +127,7 @@ if [ $# -eq 0 ]; then
 
     MD_FILES=(*.md)
 
-    if [ ${#MD_FILES[@]} -eq 0 ] || [ ! -f "${MD_FILES[0]}" ]; then
+    if [[ ${#MD_FILES[@]} -eq 0 ]] || [[ ! -f "${MD_FILES[0]}" ]]; then
         echo "No markdown files found in current directory"
         exit 1
     fi
@@ -137,7 +137,7 @@ if [ $# -eq 0 ]; then
     TOTAL_COUNT=${#MD_FILES[@]}
 
     for MD_FILE in "${MD_FILES[@]}"; do
-        if [ -f "$MD_FILE" ]; then
+        if [[ -f "$MD_FILE" ]]; then
             # Generate output filename
             OUTPUT_FILE="${MD_FILE%.md}.pdf"
 
@@ -165,7 +165,7 @@ if [ $# -eq 0 ]; then
     echo "  Failed: $FAIL_COUNT"
     echo ""
 
-    if [ $SUCCESS_COUNT -gt 0 ]; then
+    if [[ $SUCCESS_COUNT -gt 0 ]]; then
         echo "Generated PDFs:"
         ls -lh *.pdf 2>/dev/null | awk '{print "  " $9 " (" $5 ")"}'
         echo ""
@@ -182,16 +182,16 @@ if [ $# -eq 0 ]; then
     echo "  - Headers/footers: OBP branded"
     echo ""
 
-    if [ $FAIL_COUNT -gt 0 ]; then
+    if [[ $FAIL_COUNT -gt 0 ]]; then
         exit 1
     fi
 
-elif [ $# -eq 1 ]; then
+elif [[ $# -eq 1 ]]; then
     # One argument - process specific file
     INPUT="$1"
     OUTPUT="${INPUT%.md}.pdf"
 
-    if [ ! -f "$INPUT" ]; then
+    if [[ ! -f "$INPUT" ]]; then
         echo "Error: Input file '$INPUT' not found"
         exit 1
     fi
@@ -220,12 +220,12 @@ elif [ $# -eq 1 ]; then
         exit 1
     fi
 
-elif [ $# -eq 2 ]; then
+elif [[ $# -eq 2 ]]; then
     # Two arguments - custom input and output
     INPUT="$1"
     OUTPUT="$2"
 
-    if [ ! -f "$INPUT" ]; then
+    if [[ ! -f "$INPUT" ]]; then
         echo "Error: Input file '$INPUT' not found"
         exit 1
     fi

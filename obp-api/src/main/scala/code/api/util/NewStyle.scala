@@ -138,6 +138,18 @@ object NewStyle extends MdcLoggable{
     }
   }
 
+  // text that stops a regular expression match once the time is up
+  private class DeadlineCharSequence(text: CharSequence, deadlineNanos: Long) extends CharSequence {
+    override def charAt(index: Int): Char = {
+      if (System.nanoTime() > deadlineNanos)
+        throw new IllegalArgumentException("the pattern took too long to match")
+      text.charAt(index)
+    }
+    override def length(): Int = text.length()
+    override def subSequence(start: Int, end: Int): CharSequence =
+      new DeadlineCharSequence(text.subSequence(start, end), deadlineNanos)
+    override def toString: String = text.toString
+  }
 
   object function {
 
@@ -353,7 +365,8 @@ object NewStyle extends MdcLoggable{
                            national_identifier: String,
                            bankRoutingScheme: String,
                            bankRoutingAddress: String,
-                           callContext: Option[CallContext]): OBPReturnType[Bank] = {
+                           callContext: Option[CallContext],
+                           bankRoutings: Option[List[BankRoutingJson]] = None): OBPReturnType[Bank] = {
       validateBankId(bankId, callContext)
       Future {
         Connector.connector.vend.createOrUpdateBank(
@@ -366,20 +379,49 @@ object NewStyle extends MdcLoggable{
           national_identifier,
           bankRoutingScheme,
           bankRoutingAddress,
-          callContext
+          callContext,
+          bankRoutings
         ) map {
           i =>  (i, callContext)
         }
       } map { unboxFull(_) }
+    }
+
+    /**
+     * The bank routings of a create or update bank request, ready to store (see
+     * RoutingRules.bankRoutingsToStore). Fails with 400 when they hold two different BICs, and with
+     * 409 when another bank already has one of them.
+     */
+    def bankRoutingsToStore(bankId: String, requested: List[code.api.v1_2_1.BankRoutingJsonV121], callContext: Option[CallContext]): Future[List[BankRoutingJson]] = {
+      for {
+        routings <- Future(unboxFullOrFail(RoutingRules.bankRoutingsToStore(requested), callContext, InvalidJsonValue, 400))
+        (banks, _) <- getBanks(callContext)
+        otherBanks = banks.filterNot(_.bankId.value == bankId)
+        taken = routings.filter(r => RoutingRules.findBank(otherBanks, r.scheme, r.address) match {
+          case Empty => false
+          case _ => true // Found, or found more than once: either way another bank has it.
+        })
+        _ <- Helper.booleanToFuture(
+          s"$BankRoutingAlreadyExists ${taken.map(r => s"${r.scheme} ${r.address}").mkString("; ")}", 409, callContext) {
+          taken.isEmpty
+        }
+      } yield routings
     }
     def getBankAccount(bankId : BankId, accountId : AccountId, callContext: Option[CallContext]): OBPReturnType[BankAccount] = {
       Connector.connector.vend.checkBankAccountExists(bankId, accountId, callContext) map { i =>
         (unboxFullOrFail(i._1, callContext,s"$BankAccountNotFound Current BankId is $bankId and Current AccountId is $accountId", 404 ), i._2)
       }
     }
+    /**
+     * The accounts behind `bankIdAccountIds`, and only those. A connector may answer with more accounts
+     * than it was asked for (a core banking system that returns every account of the customer); callers
+     * pass the accounts the user may see, so anything else the connector adds is dropped here.
+     */
     def getBankAccounts(bankIdAccountIds: List[BankIdAccountId], callContext: Option[CallContext]): OBPReturnType[List[BankAccount]] = {
+      val requested = bankIdAccountIds.toSet
       Connector.connector.vend.getBankAccounts(bankIdAccountIds: List[BankIdAccountId], callContext: Option[CallContext]) map { i =>
-        (unboxFullOrFail(i._1, callContext,s"$InvalidConnectorResponseForGetBankAccounts", 400 ), i._2)
+        val accounts = unboxFullOrFail(i._1, callContext,s"$InvalidConnectorResponseForGetBankAccounts", 400 )
+        (accounts.filter(account => requested.contains(BankIdAccountId(account.bankId, account.accountId))), i._2)
       }
     }
     
@@ -397,15 +439,14 @@ object NewStyle extends MdcLoggable{
       }
     }
 
+    /**
+     * The accounts the user reaches through the ReadAccountsBerlinGroup view. None is an empty list, not an
+     * error: NextGenPSD2 IG 1.3.12, 6.5.1, answers an account list with no accessible account with 200 and an
+     * empty array.
+     */
     def getAccountListOfBerlinGroup(user : User, callContext: Option[CallContext]): OBPReturnType[List[BankIdAccountId]] = {
       val viewIds = List(ViewId(SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID))
-      Views.views.vend.getPrivateBankAccountsFuture(user, viewIds) map { i =>
-        if(i.isEmpty) {
-          (unboxFullOrFail(Empty, callContext, s"$NoViewReadAccountsBerlinGroup {$SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID}" , 403), callContext)
-        } else {
-          (i, callContext )
-        }
-      }
+      Views.views.vend.getPrivateBankAccountsFuture(user, viewIds) map { i => (i, callContext) }
     }
 
     def getBankAccountsWithAttributes(bankId: BankId, queryParams: List[OBPQueryParam], callContext: Option[CallContext]): OBPReturnType[List[FastFirehoseAccount]] = {
@@ -453,6 +494,30 @@ object NewStyle extends MdcLoggable{
     def getAccountRoutingsByScheme(bankId: Option[BankId], scheme: String, callContext: Option[CallContext]) : OBPReturnType[List[BankAccountRouting]] = {
       Connector.connector.vend.getAccountRoutingsByScheme(bankId: Option[BankId], scheme: String, callContext: Option[CallContext]) map { i =>
         (unboxFullOrFail(i._1, callContext,s"$AccountRoutingNotFound Current scheme is $scheme, current bankId is $bankId", 404 ), i._2)
+      }
+    }
+
+    // a caller's pattern must be short, so it stays quick to compile and match
+    def compileAccountRoutingAddressRegex(
+      addressRegex: String,
+      callContext: Option[CallContext]
+    ): Future[java.util.regex.Pattern] = {
+      tryons(InvalidAccountRoutingAddressRegex, 400, callContext) {
+        require(addressRegex.length <= 100, "the pattern is longer than 100 characters")
+        java.util.regex.Pattern.compile(addressRegex)
+      }
+    }
+
+    // all matching for one request gets 100 milliseconds, so it cannot hold a thread
+    def filterAccountRoutingsByAddressRegex(
+      accountRoutings: List[BankAccountRouting],
+      pattern: java.util.regex.Pattern,
+      callContext: Option[CallContext]
+    ): Future[List[BankAccountRouting]] = {
+      tryons(InvalidAccountRoutingAddressRegex, 400, callContext) {
+        val deadline = System.nanoTime() + 100L * 1000 * 1000
+        accountRoutings.filter(routing =>
+          pattern.matcher(new DeadlineCharSequence(routing.accountRouting.address, deadline)).find())
       }
     }
 
@@ -683,7 +748,7 @@ object NewStyle extends MdcLoggable{
      * application (Opey, OBP-MCP) to use: the caller is the grantor, consumer_id is the grantee, and
      * skip_consent_sca_for_consumer_id_pairs keys off that pair. Omitting it therefore means "for
      * myself", which is also what the consent-request flow has always done with the Consumer that
-     * lodged the request.
+     * created the request.
      *
      * ==Why the "Any application" consent is gone==
      *
@@ -1052,7 +1117,7 @@ object NewStyle extends MdcLoggable{
         else errorMsg
 
       Helper.booleanToFuture(errorInfo, cc=callContext) {
-        APIUtil.hasEntitlement(bankId, userId, role)
+        APIUtil.holdsVirtualRole(userId, role) || APIUtil.hasEntitlement(bankId, userId, role)
       } map validateRequestPayload(callContext)
     }
     // scala not allow overload method both have default parameter, so this method name is just in order avoid the same name with hasEntitlement
@@ -1483,6 +1548,10 @@ object NewStyle extends MdcLoggable{
        (unboxFullOrFail(i._1, callContext, s"$InvalidConnectorResponse() "), i._2)
       }
 
+    // The challenge types raised on a Berlin Group payment: one to execute it, one to cancel it.
+    private val berlinGroupPaymentChallengeTypes: Set[ChallengeType.Value] =
+      Set(ChallengeType.BERLIN_GROUP_PAYMENT_CHALLENGE, ChallengeType.BERLIN_GROUP_PAYMENT_CANCELLATION_CHALLENGE)
+
     //At moment this method is used for Berlin Group Payments and Consents
     def validateChallengeAnswerC4(
       challengeType: ChallengeType.Value,
@@ -1493,7 +1562,7 @@ object NewStyle extends MdcLoggable{
       suppliedAnswerType: SuppliedAnswerType.Value,
       callContext: Option[CallContext]
     ): OBPReturnType[ChallengeTrait] = {
-      if(challengeType == ChallengeType.BERLIN_GROUP_PAYMENT_CHALLENGE && transactionRequestId.isEmpty ){
+      if(berlinGroupPaymentChallengeTypes.contains(challengeType) && transactionRequestId.isEmpty ){
         Future{ throw new Exception(s"$UnknownError The following parameters can not be empty for BERLINGROUP_PAYMENT_CHALLENGE challengeType: paymentId($transactionRequestId) ")}
       }else if(challengeType == ChallengeType.BERLIN_GROUP_CONSENT_CHALLENGE && consentId.isEmpty ){
         Future{ throw new Exception(s"$UnknownError The following parameters can not be empty for BERLINGROUP_CONSENT_CHALLENGE challengeType: consentId($consentId) ")}
@@ -1526,7 +1595,7 @@ object NewStyle extends MdcLoggable{
       suppliedAnswerType: SuppliedAnswerType.Value,
       callContext: Option[CallContext]
     ): OBPReturnType[Box[ChallengeTrait]] = {
-      if(challengeType == ChallengeType.BERLIN_GROUP_PAYMENT_CHALLENGE && transactionRequestId.isEmpty ){
+      if(berlinGroupPaymentChallengeTypes.contains(challengeType) && transactionRequestId.isEmpty ){
         Future{ throw new Exception(s"$UnknownError The following parameters can not be empty for BERLINGROUP_PAYMENT_CHALLENGE challengeType: paymentId($transactionRequestId) ")}
       } else if(challengeType == ChallengeType.BERLIN_GROUP_CONSENT_CHALLENGE && consentId.isEmpty ){
         Future{ throw new Exception(s"$UnknownError The following parameters can not be empty for BERLINGROUP_CONSENT_CHALLENGE challengeType: consentId($consentId) ")}
@@ -1567,7 +1636,7 @@ object NewStyle extends MdcLoggable{
       authenticationMethodId: Option[String],
       callContext: Option[CallContext]
     ) : OBPReturnType[List[ChallengeTrait]] = {
-      if(challengeType == ChallengeType.BERLIN_GROUP_PAYMENT_CHALLENGE && (transactionRequestId.isEmpty || scaStatus.isEmpty || scaMethod.isEmpty)){
+      if(berlinGroupPaymentChallengeTypes.contains(challengeType) && (transactionRequestId.isEmpty || scaStatus.isEmpty || scaMethod.isEmpty)){
         Future{ throw new Exception(s"$UnknownError The following parameters can not be empty for BERLINGROUP_PAYMENT challengeType: paymentId($transactionRequestId), scaStatus($scaStatus), scaMethod($scaMethod) ")}
       }else if(challengeType == ChallengeType.BERLIN_GROUP_CONSENT_CHALLENGE && (consentId.isEmpty || scaStatus.isEmpty || scaMethod.isEmpty)){
         Future{ throw new Exception(s"$UnknownError The following parameters can not be empty for BERLINGROUP_CONSENT challengeType: consentId($consentId), scaStatus($scaStatus), scaMethod($scaMethod) ")}
@@ -1611,7 +1680,7 @@ object NewStyle extends MdcLoggable{
       authenticationMethodId: Option[String],
       callContext: Option[CallContext]
     ) : OBPReturnType[List[ChallengeTrait]] = {
-      if(challengeType == ChallengeType.BERLIN_GROUP_PAYMENT_CHALLENGE && (transactionRequestId.isEmpty || scaStatus.isEmpty || scaMethod.isEmpty)){
+      if(berlinGroupPaymentChallengeTypes.contains(challengeType) && (transactionRequestId.isEmpty || scaStatus.isEmpty || scaMethod.isEmpty)){
         Future{ throw new Exception(s"$UnknownError The following parameters can not be empty for BERLINGROUP_PAYMENT challengeType: paymentId($transactionRequestId), scaStatus($scaStatus), scaMethod($scaMethod) ")}
       } else if(challengeType == ChallengeType.BERLIN_GROUP_CONSENT_CHALLENGE && (consentId.isEmpty || scaStatus.isEmpty || scaMethod.isEmpty)){
         Future{ throw new Exception(s"$UnknownError The following parameters can not be empty for BERLINGROUP_CONSENT challengeType: consentId($consentId), scaStatus($scaStatus), scaMethod($scaMethod) ")}
@@ -2368,22 +2437,87 @@ object NewStyle extends MdcLoggable{
       branchId: String,
       accountRoutings: List[AccountRouting],
       callContext: Option[CallContext]
-    ): OBPReturnType[BankAccount] = 
-      Connector.connector.vend.createBankAccount(
-        bankId: BankId,
-        accountId: AccountId,
-        accountType: String,
-        accountLabel: String,
-        currency: String,
-        initialBalance: BigDecimal,
-        accountHolderName: String,
-        branchId: String,
-        accountRoutings: List[AccountRouting],
-        callContext
-      ) map {
-        i => (unboxFullOrFail(i._1, callContext, UnknownError, 400), i._2)
-      }
-    
+    ): OBPReturnType[BankAccount] = {
+      // The bank assigns account numbers. The request names the scheme; an ACCOUNT_NUMBER routing
+      // with an empty address (or no account number routing at all) asks for one. An NG.NUBAN
+      // routing with an empty address asks for a NUBAN, worked out from the bank's NG.BANK_CODE
+      // routing. A number may be given only on a sandbox or with CanCreateAccountWithAccountNumber,
+      // and is checked first. A NUBAN is the account's number, so a request has at most one number,
+      // whether it is given as an account number, as a NUBAN, or as both with the same value.
+      val routings = Option(accountRoutings).getOrElse(Nil).filter(_ != null)
+        .map(r => AccountRouting(Option(r.scheme).getOrElse("").trim, Option(r.address).getOrElse("").trim))
+        .filter(r => r.scheme.nonEmpty || r.address.nonEmpty)
+      val (numberRoutings, notNumberRoutings) = routings.partition(r => RoutingRules.isAccountNumberScheme(r.scheme))
+      val (nubanRoutings, otherRoutings) = notNumberRoutings.partition(r => Nuban.isNubanScheme(r.scheme))
+      val wantsNuban = nubanRoutings.nonEmpty
+      val suppliedNumbers = (numberRoutings ++ nubanRoutings).map(_.address).filter(_.nonEmpty).distinct
+      val suppliedNumber = suppliedNumbers.headOption
+      def mayGiveNumber: Boolean =
+        APIUtil.getPropsAsBoolValue("allow_sandbox_account_creation", false) ||
+          callContext.flatMap(_.user.toOption).exists(user =>
+            APIUtil.hasEntitlement(bankId.value, user.userId, ApiRole.canCreateAccountWithAccountNumber))
+      // Routings others pay to, such as an IBAN, are given only by the bank's staff.
+      def mayGiveRoutings: Boolean =
+        mayGiveNumber || callContext.flatMap(_.user.toOption).exists(user =>
+          APIUtil.hasEntitlement(bankId.value, user.userId, ApiRole.canCreateAccount) ||
+            APIUtil.hasEntitlement(bankId.value, user.userId, ApiRole.canCreateSettlementAccountAtOneBank))
+      def numberIsTaken(number: String): Future[Boolean] =
+        Connector.connector.vend.getBankAccountByRouting(Some(bankId), RoutingRules.AccountNumberScheme, number, callContext)
+          .map(_._1 match {
+            case Empty => false
+            case _ => true // Found, or held more than once: either way it is taken.
+          })
+      def matchesScheme(number: String): Boolean =
+        code.routingscheme.RoutingSchemes.routingScheme.vend.getRoutingScheme(RoutingRules.AccountNumberScheme)
+          .map(_.addressPattern).filter(p => p != null && p.trim.nonEmpty)
+          .map(pattern => scala.util.Try(number.matches(pattern)).getOrElse(true))
+          .openOr(true)
+      // The bank's CBN code, needed only when a NUBAN is asked for or given.
+      def nubanBankCode: Future[Either[String, String]] =
+        if (!wantsNuban) Future.successful(Right(""))
+        else getBank(bankId, callContext).map { case (bank, _) => Nuban.bankCodeOf(bank) }
+      for {
+        _ <- Helper.booleanToFuture(TooManyAccountNumbers, 400, callContext) { suppliedNumbers.size <= 1 }
+        _ <- Helper.booleanToFuture(
+          s"$AccountRoutingAddressNotAssigned Schemes without an address: ${otherRoutings.filter(_.address.isEmpty).map(_.scheme).mkString(", ")}", 400, callContext) {
+          otherRoutings.forall(_.address.nonEmpty)
+        }
+        _ <- Helper.booleanToFuture(AccountNumberAssignedByBank, 400, callContext) { suppliedNumber.isEmpty || mayGiveNumber }
+        _ <- Helper.booleanToFuture(AccountRoutingGivenByBank, 403, callContext) { otherRoutings.isEmpty || mayGiveRoutings }
+        bankCode <- nubanBankCode
+        _ <- Helper.booleanToFuture(s"$NubanBankCodeNotUsable ${bankCode.left.getOrElse("")}", 400, callContext) { bankCode.isRight }
+        _ <- Helper.booleanToFuture(NubanCheckDigitInvalid, 400, callContext) {
+          !wantsNuban || suppliedNumber.forall(number => Nuban.isValid(bankCode.getOrElse(""), number))
+        }
+        _ <- Helper.booleanToFuture(AccountNumberDoesNotMatchScheme, 400, callContext) { suppliedNumber.forall(matchesScheme) }
+        taken <- suppliedNumber.map(numberIsTaken).getOrElse(Future.successful(false))
+        _ <- Helper.booleanToFuture(s"$AccountNumberAlreadyExists (${suppliedNumber.getOrElse("")})", 409, callContext) { !taken }
+        // Exactly one account number routing goes to the connector. A given number keeps the
+        // caller's spelling of the scheme, so versions before v6.0.0 show it as they always did.
+        // Otherwise an ACCOUNT_NUMBER routing with an empty address asks the connector to assign one.
+        // When a NUBAN is asked for, one NG.NUBAN routing goes too: with the given number, or with an
+        // empty address to ask the connector to work one out.
+        givenNumberRouting = numberRoutings.find(_.address.nonEmpty)
+        routingsForConnector =
+          if (wantsNuban) otherRoutings ++ givenNumberRouting.toList :+ AccountRouting(Nuban.NubanScheme, suppliedNumber.getOrElse(""))
+          else otherRoutings :+ givenNumberRouting.getOrElse(AccountRouting(RoutingRules.AccountNumberScheme, ""))
+        result <- Connector.connector.vend.createBankAccount(
+          bankId: BankId,
+          accountId: AccountId,
+          accountType: String,
+          accountLabel: String,
+          currency: String,
+          initialBalance: BigDecimal,
+          accountHolderName: String,
+          branchId: String,
+          routingsForConnector,
+          callContext
+        ) map {
+          i => (unboxFullOrFail(i._1, callContext, UnknownError, 400), i._2)
+        }
+      } yield result
+    }
+
     def updateBankAccount(
                            bankId: BankId,
                            accountId: AccountId,
@@ -2406,11 +2540,12 @@ object NewStyle extends MdcLoggable{
       }
     
     def findCustomers(customerIds: List[String], callContext: Option[CallContext]): OBPReturnType[List[Customer]] = {
+      // look each id up as a customer; ids with no customer are left out
       val customerList = customerIds.filterNot(StringUtils.isBlank).distinct
-        .map(Consumers.consumers.vend.getConsumerByConsumerIdFuture)
+        .map(Connector.connector.vend.getCustomerByCustomerId(_, callContext).map(_.map(_._1)))
       Future.foldLeft(customerList)(List.empty[Customer]) { (prev, next) =>
          next match {
-           case Full(customer:Customer) => customer :: prev
+           case Full(customer) => customer :: prev
            case _ => prev
         }
       } map {
@@ -3658,7 +3793,12 @@ object NewStyle extends MdcLoggable{
      */
     def deleteDynamicEntity(bankId: Option[String], dynamicEntityId: String): Future[Box[Boolean]] = {
       validateBankId(bankId, None)
-      Future(deleteDynamicEntityNow(bankId, dynamicEntityId))
+      Future {
+        // Refused here as well as in the provider, because some callers do not look at the Box this returns.
+        if (code.dynamicentityauditchain.DynamicEntityAuditChains.hasChain(dynamicEntityId))
+          unboxFullOrFail(Empty, None, DynamicEntityHasAuditChain, 400)
+        deleteDynamicEntityNow(bankId, dynamicEntityId)
+      }
     }
 
     /**
@@ -3670,7 +3810,9 @@ object NewStyle extends MdcLoggable{
         entity <- DynamicEntityProvider.connectorMethodProvider.vend.getById(bankId, dynamicEntityId)
         deleteEntityResult <- DynamicEntityProvider.connectorMethodProvider.vend.delete(entity)
         deleteEntitleMentResult <- if (deleteEntityResult) {
-          Entitlement.entitlement.vend.deleteDynamicEntityEntitlement(entity.entityName, entity.bankId)
+          // Consumers' Scopes go too, so they do not carry over to a new entity of this name
+          code.scope.Scope.scope.vend.deleteDynamicEntityScopes(entity.entityName, entity.bankId)
+            .flatMap(_ => Entitlement.entitlement.vend.deleteDynamicEntityEntitlement(entity.entityName, entity.bankId))
         } else {
           Box !! false
         }
@@ -4037,8 +4179,11 @@ object NewStyle extends MdcLoggable{
           (entity, _) <- dynamicEndpoint
           deleteEndpointResult: Box[Boolean] = {
             val roles = DynamicEndpointHelper.getRoles(bankId, dynamicEndpointId).map(_.toString())
-            roles.foreach(ApiRole.removeDynamicApiRole(_))
-            val rolesDeleteResult: Box[Boolean] = Entitlement.entitlement.vend.deleteEntitlements(roles)
+            // keep a Role another Dynamic Endpoint still uses
+            val stillUsed = DynamicEndpointHelper.roleNamesOfOtherDynamicEndpoints(dynamicEndpointId)
+            roles.filterNot(stillUsed.contains).foreach(ApiRole.removeDynamicApiRole(_))
+            val rolesDeleteResult: Box[Boolean] =
+              Entitlement.entitlement.vend.deleteEntitlements(roles, entity.bankId.getOrElse(""))
               Box !! (rolesDeleteResult == Full(true))
             } 
           deleteSuccess = if(deleteEndpointResult.isDefined && deleteEndpointResult.head) {

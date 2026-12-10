@@ -29,7 +29,7 @@ package code.api.v7_0_0
 
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.{CanGetAllScopes, CanGetReachableRoles, CanGetTelemetry}
-import code.api.util.ErrorMessages.{ApplicationNotIdentified, UserHasMissingRoles}
+import code.api.util.ErrorMessages.{AuthenticatedUserIsRequired, UserHasMissingRoles}
 import code.api.v6_0_0.V600ServerSetup
 import code.api.v7_0_0.JSONFactory700.{ReachableRolesJsonV700, ScopeJsonV700, ScopesJsonV700}
 import code.entitlement.Entitlement
@@ -37,6 +37,7 @@ import code.scope.Scope
 import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 /**
  * This suite checks GET /obp/v7.0.0/scopes and GET /obp/v7.0.0/reachable-roles: the Roles they need,
@@ -68,7 +69,7 @@ class GrantsEndpointTest extends V600ServerSetup {
     scenario("Anonymous access fails with 401", GetAllScopes, VersionOfApi) {
       val response = makeGetRequest(scopesRequest.GET)
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(ApplicationNotIdentified)
+      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
 
     scenario("A logged-in user without CanGetAllScopes gets 403", GetAllScopes, VersionOfApi) {
@@ -92,7 +93,7 @@ class GrantsEndpointTest extends V600ServerSetup {
     scenario("Anonymous access fails with 401", GetReachableRoles, VersionOfApi) {
       val response = makeGetRequest(reachableRequest.GET)
       response.code should equal(401)
-      response.body.extract[ErrorMessage].message should equal(ApplicationNotIdentified)
+      response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
 
     scenario("A logged-in user without CanGetReachableRoles gets 403", GetReachableRoles, VersionOfApi) {
@@ -105,7 +106,7 @@ class GrantsEndpointTest extends V600ServerSetup {
       Given("user1 holds CanGetTelemetry as an Entitlement, and testConsumer2 holds it and CanGetReachableRoles as Scopes")
       val response = withEntitlement(CanGetTelemetry.toString) {
         withScope(CanGetTelemetry.toString) {
-          withScope(CanGetReachableRoles.toString) { makeGetRequest(reachableRequest.GET <@ (user2)) }
+          withScope(CanGetReachableRoles.toString) { makeGetRequest(reachableRequest.GET <@ (application2)) }
         }
       }
 

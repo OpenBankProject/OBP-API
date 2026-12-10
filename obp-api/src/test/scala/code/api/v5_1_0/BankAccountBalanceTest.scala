@@ -28,6 +28,7 @@ TESOBE (http://www.tesobe.com/)
 package code.api.v5_1_0
 
 import org.json4s._
+import code.api.Constant._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON._
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole._
@@ -36,10 +37,13 @@ import code.api.v5_1_0.Http4s510.Implementations5_1_0
 import code.entitlement.Entitlement
 import code.setup.DefaultUsers
 import com.github.dwickern.macros.NameOf.nameOf
-import com.openbankproject.commons.model.ErrorMessage
+import code.views.Views
+import com.openbankproject.commons.model.{BankIdAccountId, BankIdAccountIdViewId, CreateViewJson, ErrorMessage}
 import com.openbankproject.commons.util.ApiVersion
 import org.json4s.native.Serialization.write
 import org.scalatest.Tag
+
+import scala.util.Random
 
 class BankAccountBalanceTest extends V510ServerSetup with DefaultUsers {
 
@@ -53,7 +57,9 @@ class BankAccountBalanceTest extends V510ServerSetup with DefaultUsers {
   lazy val bankId = testBankId1.value
   lazy val accountId = testAccountId1.value
   lazy val balanceId = createMockBalance(bankId, accountId)
-  
+  // Another account at the same bank, which user1 also owns
+  lazy val otherAccountId = testAccountId0.value
+
   def createMockBalance(bankId: String, accountId: String): String = {
     val entitlement = Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanCreateBankAccountBalance.toString)
     val json = bankAccountBalanceRequestJsonV510
@@ -193,6 +199,72 @@ class BankAccountBalanceTest extends V510ServerSetup with DefaultUsers {
       val request = (v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "balances" / balanceId).GET <@ user1
       val response = makeGetRequest(request)
       response.code should equal(200)
+    }
+
+    // user2 has no view on user1's account, so it must not read a balance of it
+    scenario("403 Forbidden (no view on the account)", GetOne, VersionOfApi) {
+      val request = (v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "balances" / balanceId).GET <@ user2
+      val response = makeGetRequest(request)
+      response.code should equal(403)
+      response.body.extract[ErrorMessage].message should startWith(ErrorMessages.ViewDoesNotPermitAccess)
+    }
+
+    // user3's only view on the account cannot see balances
+    scenario("403 Forbidden (view without can_see_bank_account_balance)", GetOne, VersionOfApi) {
+      val viewName = s"_nobalance${Random.alphanumeric.take(8).mkString.toLowerCase}"
+      val view = Views.views.vend.createCustomView(BankIdAccountId(testBankId1, testAccountId1), CreateViewJson(
+        name = viewName, description = "Used by BankAccountBalanceTest", metadata_view = viewName,
+        is_public = false, which_alias_to_use = "", hide_metadata_if_alias_used = false,
+        allowed_actions = List(CAN_SEE_TRANSACTION_THIS_BANK_ACCOUNT, CAN_SEE_BANK_ACCOUNT_LABEL)
+      )).openOrThrowException("Could not create the custom view")
+      Views.views.vend.grantAccessToCustomView(BankIdAccountIdViewId(testBankId1, testAccountId1, view.viewId), resourceUser3)
+        .openOrThrowException("Could not grant the custom view")
+      val request = (v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "balances" / balanceId).GET <@ user3
+      val response = makeGetRequest(request)
+      response.code should equal(403)
+      response.body.extract[ErrorMessage].message should include(CAN_SEE_BANK_ACCOUNT_BALANCE)
+    }
+
+    scenario("404 Not Found (balance of another account)", GetOne, VersionOfApi) {
+      val ownBalanceId = createMockBalance(bankId, accountId)
+      val own = makeGetRequest((v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "balances" / ownBalanceId).GET <@ user1)
+      own.code should equal(200)
+      val request = (v5_1_0_Request / "banks" / bankId / "accounts" / otherAccountId / "balances" / ownBalanceId).GET <@ user1
+      val response = makeGetRequest(request)
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should startWith(ErrorMessages.BankAccountBalanceNotFoundById)
+    }
+  }
+
+  feature("A balance is only changed through its own account") {
+
+    // Reads a balance through its own account, to show it was left as it was
+    def getOwnBalance(balanceId: String) =
+      makeGetRequest((v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "balances" / balanceId).GET <@ user1)
+
+    scenario("404 Not Found on update (balance of another account)", Update, VersionOfApi) {
+      val ownBalanceId = createMockBalance(bankId, accountId)
+      val entitlement = Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanUpdateBankAccountBalance.toString)
+      val request = (v5_1_0_Request / "banks" / bankId / "accounts" / otherAccountId / "balances" / ownBalanceId).PUT <@ user1
+      val response = makePutRequest(request, write(bankAccountBalanceRequestJsonV510))
+      Entitlement.entitlement.vend.deleteEntitlement(entitlement)
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should startWith(ErrorMessages.BankAccountBalanceNotFoundById)
+      val own = getOwnBalance(ownBalanceId)
+      withClue(own.body) { own.code should equal(200) }
+      (own.body \ "account_id").extract[String] should equal(accountId)
+    }
+
+    scenario("404 Not Found on delete (balance of another account)", Delete, VersionOfApi) {
+      val ownBalanceId = createMockBalance(bankId, accountId)
+      val entitlement = Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanDeleteBankAccountBalance.toString)
+      val request = (v5_1_0_Request / "banks" / bankId / "accounts" / otherAccountId / "balances" / ownBalanceId).DELETE <@ user1
+      val response = makeDeleteRequest(request)
+      Entitlement.entitlement.vend.deleteEntitlement(entitlement)
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should startWith(ErrorMessages.BankAccountBalanceNotFoundById)
+      val own = getOwnBalance(ownBalanceId)
+      withClue(own.body) { own.code should equal(200) }
     }
   }
 }

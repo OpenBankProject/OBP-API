@@ -27,7 +27,10 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.UKOpenBanking
 
-import code.api.util.{APIUtil, CallContext, OBPQueryParam, OBPTransactionDirection}
+import java.util.Date
+
+import code.api.util.{APIUtil, CallContext, JwtUtil, OBPFromDate, OBPQueryParam, OBPToDate, OBPTransactionDirection}
+import code.consent.Consents
 import code.model.ModeratedTransaction
 import com.openbankproject.commons.model.{AccountId, BankId, BankIdAccountId, User, ViewId}
 
@@ -140,4 +143,41 @@ object UKAmounts {
   ): List[ModeratedTransaction] =
     if (grantsCredits == grantsDebits) transactions
     else transactions.filter(t => admitsDirection(t.amount, grantsCredits, grantsDebits))
+
+  /** The transaction dates the request's consent allows; None means no limit. */
+  def consentDateWindow(cc: CallContext): (Option[Date], Option[Date]) = {
+    val consentId = cc.ukConsentId.orElse(
+      cc.authReqHeaderField.map(_.replaceFirst("Bearer\\s+", ""))
+        .flatMap(JwtUtil.getOptionalClaim("consent_id", _)))
+    consentId.flatMap(Consents.consentProvider.vend.getConsentByConsentId(_).toOption) match {
+      case Some(c) => (Option(c.transactionFromDateTime), Option(c.transactionToDateTime))
+      case None => (None, None)
+    }
+  }
+
+  /** The request's date params, narrowed to the consent's dates. */
+  def dateWindowQueryParams(
+    params: List[OBPQueryParam],
+    window: (Option[Date], Option[Date])
+  ): List[OBPQueryParam] = {
+    val (from, to) = window
+    val requestedFrom = params.collectFirst { case OBPFromDate(d) => d }
+    val requestedTo = params.collectFirst { case OBPToDate(d) => d }
+    val narrowedFrom = (requestedFrom.toList ++ from).sortBy(_.getTime).lastOption
+    val narrowedTo = (requestedTo.toList ++ to).sortBy(_.getTime).headOption
+    params.filter {
+      case _: OBPFromDate | _: OBPToDate => false
+      case _ => true
+    } ++ narrowedFrom.map(OBPFromDate.apply) ++ narrowedTo.map(OBPToDate.apply)
+  }
+
+  // keeps only rows inside the consent's dates, whatever the connector returned
+  def filterByConsentDates(
+    transactions: List[ModeratedTransaction],
+    window: (Option[Date], Option[Date])
+  ): List[ModeratedTransaction] = window match {
+    case (None, None) => transactions
+    case (from, to) => transactions.filter(t => t.finishDate.exists(d =>
+      from.forall(!d.before(_)) && to.forall(!d.after(_))))
+  }
 }

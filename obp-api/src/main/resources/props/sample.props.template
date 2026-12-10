@@ -172,6 +172,11 @@ long_endpoint_timeout = 55000
 ## reply writes a record that fires the same webhook again.
 #webhook.circuit_breaker_per_minute=60
 
+## Hosts that UTILITY payment callbacks (callback_url) may be sent to, comma separated, e.g.
+## callbacks.biller.example.com. When it is not set, any host that passes the webhook url rules
+## above may be used (https, and not a loopback, private or link-local address).
+#utility_payment.callback_allowed_hosts=
+
 
 ## Enable user authentication via the connector
 #connector.user.authentication=true
@@ -270,6 +275,13 @@ jwt.use.ssl=false
 ## If this props is not set corresponding job is not started
 ## Unit is a second
 # obp_expired_consents_interval_in_seconds =
+
+## Reject OBP consents still "INITIATED" (their challenge was never answered) after a defined time.
+## They never granted access; rejecting them stops an app that reuses a pending consent from being stuck on one.
+## Both have defaults: the task runs every 593 seconds, and rejects consents unchanged for 21600 seconds (6 hours).
+## Set the interval to 0 to stop the task.
+# obp_unfinished_consents_time_in_seconds = 21600
+# obp_unfinished_consents_interval_in_seconds = 593
 
 ## Expire UK Open Banking consents with status "Authorised"
 ## Unlike the three keys above this one HAS a default (601 seconds, a prime near 10 minutes, so the
@@ -422,7 +434,9 @@ public_obp_api_url=http://localhost:8080
 public_obp_portal_url=http://localhost:5174
 public_obp_api_explorer_url=http://localhost:5173
 public_obp_api_manager_url=http://localhost:3003
+public_obp_cohort_url=http://localhost:5183
 public_obp_sandbox_populator_url=http://localhost:5178
+public_obp_conformator_url=http://localhost:5185
 public_obp_oidc_url=http://localhost:9000
 public_keycloak_url=http://localhost:7787
 # OBP-Hola: port differs between run modes.
@@ -931,6 +945,8 @@ defaultBank.bank_id=OBP
 ## CanCreateEntitlementAtAnyBank
 ## CanCreateEntitlementAtOneBank
 ## CanGetAnyUser
+## CanGetEntitlementRequestsAtAnyBank
+## CanDeleteEntitlementRequestsAtAnyBank
 ## After they have granted these roles, they can grant further roles and remove their
 # user_id from the super_admin_user_ids list because its redundant.
 ## Once you have the roles above you can grant any other system or bank related roles to yourself.
@@ -969,7 +985,7 @@ super_admin_user_ids=USER_ID1,USER_ID2,
 # Black List of Versions
 # Since December 2025 we are removing older versions of OBP standards by default. Note any endpoints defined in these versions are still
 # available via calling v5.1.0 or v6.0.0. We're doing this so API Explorer (II) loads faster etc.
-#api_disabled_versions=["OBPv1.2.1,OBPv1.3.0,OBPv1.4.0,OBPv2.0.0,OBPv2.1.0,OBPv2.2.0,OBPv3.0.0,OBPv3.1.0,OBPv4.0.0,OBPv5.0.0"]
+#api_disabled_versions=[OBPv1.2.1,OBPv1.3.0,OBPv1.4.0,OBPv2.0.0,OBPv2.1.0,OBPv2.2.0,OBPv3.0.0,OBPv3.1.0,OBPv4.0.0,OBPv5.0.0]
 
 # 2) Present here OR this entry must be empty:
 # Note the default is empty, not the example here.
@@ -1422,16 +1438,33 @@ featured_apis=elasticSearchWarehouseV300
 # between attempts doubles up to 10 minutes, so the default gives up after roughly a day.
 # open_corridor.outbox_max_attempts=144
 
+# The smallest net that is settled in a currency, in its major units. A settle whose net is below it
+# nets nothing: the promises stay PENDING and are settled together once the pair's net reaches it
+# (OBP-40068). Set it at or above what the rail can pay in one transfer; a Cardano output must carry
+# at least 1 ADA, so a KES corridor needs a minimum above 1 ADA in KES, with room for the rate to
+# move. Unset means no minimum.
+# open_corridor.min_settlement_amount.KES=50
+
+# How long a bank's onward route stays valid after its Bank Node last confirmed it, in seconds. An onward route
+# says that a bank on another OBP instance can be reached through this member. The node confirms its routes well
+# within this time, so a member whose node stops confirming drops out of routing by itself.
+# open_corridor.onward_route_validity_seconds=3600
+
+# How long an exchange rate on an onward route stays valid after the node last confirmed it, in seconds. Rates
+# move faster than reach, so this is shorter than the route's validity.
+# open_corridor.onward_route_rate_validity_seconds=300
+
 
 # -- Scopes -----------------------------------------------------
-# Scopes can be used to limit the APIs a Consumer can call.
+# A Scope is a Role held by a Consumer (an application).
+# An application acting as itself needs the Role as a Scope. It acts as itself only if its Consumer is a
+# Platform App and it calls with no User or as its own client-credentials User.
+# A person needs the Role as an Entitlement. With the props below, the Consumer they call through must
+# also hold it as a Scope, so Scopes limit which Roles people can use through each application.
 
-# In case isn't defined default value is "false"
+# Default false.
 # require_scopes_for_all_roles=false
 # require_scopes_for_listed_roles=CanCreateUserAuthContext,CanGetCustomer
-# Scopes can also be used as an alternative to User Entitlements on a per-endpoint basis.
-# Set authMode = UserOrApplication on individual ResourceDoc instances to allow
-# consumer scopes OR user entitlements for that endpoint.
 # ---------------------------------------------------------------
 
 # -- Just in Time Entitlements -------------------------------
@@ -1454,7 +1487,8 @@ database_messages_scheduler_interval=3600
 # ---------------------------------------------------
 
 # -- Consents ---------------------------------------------
-# In case isn't defined default value is "false"
+# In case isn't defined default value is "false". While false, no consent is accepted as a login (OBP-35007)
+# and none is created either: every endpoint that creates a consent or a consent request answers OBP-35007.
 # consents.allowed=true
 #
 # In order to pin a consent to a consumer we can use the property consumer_validation_method_for_consent
@@ -1481,6 +1515,9 @@ database_messages_scheduler_interval=3600
 # -----------------------------------------------
 
 # -- SCA (Strong Customer Authentication) method for OTP challenge-------
+# The DUMMY method issues the fixed passcode 123, which anyone can answer: use it on test and sandbox
+# instances only. OBP-API logs a warning at boot naming every prop below that selects it. CHIP_OTP,
+# PHOTO_OTP and PUSH_OTP have no sender here and are refused with OBP-10030.
 # ACCOUNT_OTP_INSTRUCTION_TRANSPORT=DUMMY
 # SIMPLE_OTP_INSTRUCTION_TRANSPORT=DUMMY
 # HOLD_OTP_INSTRUCTION_TRANSPORT=DUMMY
@@ -1647,6 +1684,9 @@ outboundAdapterCallContext.generalContext
 # --- export one Connector as endpoint,the connector name should be fulfil these rule ------
 ## (1) if: connector=star, the connector should match props value of 'starConnector_supported_types'
 ## (2) else: connector name should be the same as props value of connector, e.g: connector=rest_vMar2019, then the connector should must also be rest_vMar2019
+## For development and testing only. It serves POST /connector/{methodName} for every method of the connector,
+## including the ones that write data or move money, to anyone holding CanGetConnectorEndpoint.
+## Do not set it on a production instance.
 ## example:
 #connector.name.export.as.endpoints=stored_procedure_vDec2019
 # ------------------------------------------------------------------------------------------
@@ -1728,9 +1768,26 @@ default_auth_context_update_request_key=CUSTOMER_NUMBER
 #berlin_group_mandatory_headers = Content-Type,Date,Digest,PSU-Device-ID,PSU-Device-Name,PSU-IP-Address,Signature,TPP-Signature-Certificate,X-Request-ID
 #berlin_group_mandatory_header_consent = TPP-Redirect-URI
 
-# Require the TPP signature to cover TPP-Redirect-URI and TPP-Nok-Redirect-URI whenever they are sent.
-# When true, the Signature header's headers list must include each of them that the request carries.
-#berlin_group_require_signed_tpp_redirect_uri = false
+# Require the Consent-ID header on the AIS reads that the standard gives it as mandatory (account and
+# card-account lists, details, balances and transactions). Without it they answer 400 FORMAT_ERROR.
+# Turn it off only for clients that read accounts with a PSU's own token and no consent.
+#berlin_group_require_consent_id_for_ais = true
+
+# Require the PSU-IP-Address header on payment initiation, consent creation and signing basket creation,
+# where the standard gives it as mandatory. Without it they answer 400 FORMAT_ERROR.
+# Turn it off only for clients that do not send it yet.
+#berlin_group_require_psu_ip_address = true
+
+# A signed Berlin Group request must sign digest and x-request-id, and psu-id, psu-corporate-id and
+# tpp-redirect-uri exactly when it sends them; no other entries are accepted in the Signature header's
+# headers list (NextGenPSD2 IG 1.3.12, 12.2), and a list that breaks this is 401 SIGNATURE_INVALID.
+# Set this to false to accept a signature that leaves out a conditional header the request sends.
+#berlin_group_signature_require_conditional_headers = true
+
+# How far the Date header of a Berlin Group request may be from the server's clock, in seconds. Requests
+# outside the window are refused with a 400 (OBP-20264). 0, the default, turns the check off; a window
+# such as 3600 is recommended once the TPPs' clocks are known to be in sync.
+#berlin_group_date_header_max_skew_seconds = 3600
 
 ## Berlin Group Create Consent Frequency per Day Upper Limit
 #berlin_group_frequency_per_day_upper_limit = 4
@@ -2021,6 +2078,31 @@ user_account_is_validated = false
 # aggregate_metrics_max_days = 31
 
 
+# Data retention: how long the resources of a space (a bank, or SYS) stay live, and what happens to
+# them then, is set per space with the retention policy endpoints
+# (/obp/v7.0.0/management/banks/BANK_ID/retention-policies). Periods are set there, not here, except
+# for the minimum below; the other props only switch the destructive steps on. Defaults live in
+# code.retention.RetentionProps; the values shown here MUST match. See RETENTION_PLAN.md.
+# The shortest retention period allowed, in days: no resource is archived, deleted or anonymised sooner
+# than this after its trigger date. A policy with a shorter retain_days is refused, and an existing one
+# runs as though its retain_days were this. 1825 days is five years.
+# retention.minimum_retain_days = 1825
+# Allow runs that move resources out of the live tables into the retention archive. While false,
+# such a run is refused with an error. A preview always works.
+# retention.archive.enabled = false
+# Allow runs that delete or anonymise resources, and the deletion of archived resources whose archive
+# period has ended. While false, such a run is refused with an error. A preview always works.
+# retention.delete.enabled = false
+# Run the enabled retention policies on a timer. A policy that requires approval gets a pending run
+# for a second user to approve; the others are executed, as far as the two props above allow.
+# retention.scheduler.enabled = false
+# Seconds between two scheduler runs. 3593, a prime just under an hour, so the runs drift across the
+# clock rather than lining up with other schedulers.
+# retention.scheduler.interval_in_seconds = 3593
+# The most resources one run disposes of; what is left is disposed of by the next run.
+# retention.run.max_items = 1000
+
+
 # Defines endpoints we want to store responses at Metric table
 metrics_store_response_body_for_operation_ids=
 
@@ -2224,14 +2306,14 @@ securelogging_mask_email=true
 #     expiry they are being asked to approve. Only while the consent is still unclaimed; once a PSU
 #     is bound to it, a declared front end gets no further than any other caller.
 #
-# Leave empty unless you run your own SCA screen: empty keeps the lodging-TPP rule applying to
+# Leave empty unless you run your own SCA screen: empty keeps the creating-TPP rule applying to
 # everyone. The older berlin_group_sca_front_end_consumer_ids below is still read, so an instance
 # already configured for Berlin Group Redirect SCA needs no edit.
 # sca_front_end_consumer_ids=
 
-# Let a consent that records no lodging TPP be addressed by any authenticated caller.
+# Let a consent that records no creating TPP be addressed by any authenticated caller.
 #
-# A consent belongs to the Consumer that lodged it -- Berlin Group states it for the whole API
+# A consent belongs to the Consumer that created it -- Berlin Group states it for the whole API
 # ("all methods submitted by a TPP ... may only apply to resources which have been created by the
 # same TPP before", Implementation Guidelines 4.11) and UK scopes GET and DELETE of an
 # account-access-consent to one "that they have created". A row recording no Consumer therefore
@@ -2240,13 +2322,13 @@ securelogging_mask_email=true
 # Rows like that exist: they predate the Consumer being recorded on a consent at all. Turning this
 # on restores the old behaviour for them -- and the old behaviour is that ANY authenticated caller
 # can read and revoke them, which is why it is off by default and warns on every use. It is a
-# migration window, not a setting: re-lodge the affected consents and turn it back off.
+# migration window, not a setting: create again the affected consents and turn it back off.
 # consent_allow_legacy_unrecorded_tpp=false
 
 # Berlin Group: the Consumers that are this ASPSP's own Strong Customer Authentication front end,
 # comma separated consumer ids. Under the Redirect approach the PSU authenticates at the ASPSP, so
 # the authorisation calls on /berlin-group/v1.3/consents/{id}/authorisations arrive from that front
-# end rather than from the TPP that lodged the consent -- and the standard's same-TPP rule
+# end rather than from the TPP that created the consent -- and the standard's same-TPP rule
 # (Implementation Guidelines 4.11) would otherwise refuse them. Nothing in the request tells the
 # ASPSP's own front end apart from a second TPP holding a PSU session, so it has to be declared.
 # Leave empty unless you use Redirect SCA: empty keeps the same-TPP rule applying to every caller.

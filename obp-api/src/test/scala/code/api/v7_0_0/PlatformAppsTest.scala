@@ -40,6 +40,8 @@ import net.liftweb.common.Full
 import org.json4s.JsonDSL._
 import org.json4s.native.JsonMethods.{compact, render}
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 /** Platform Apps: an administrator marks a Consumer, the app declares the Scopes it needs as itself. */
 class PlatformAppsTest extends V600ServerSetup {
@@ -132,6 +134,8 @@ class PlatformAppsTest extends V600ServerSetup {
       } finally {
         scope.foreach(s => Scope.scope.vend.deleteScope(Full(s)))
         PlatformApps.platformAppProvider.vend.deletePlatformApp(consumerId)
+        // Other suites use testConsumer2 as a Platform App acting as itself: leave it marked, as it was.
+        ensurePlatformApp(testConsumer2)
       }
     }
 

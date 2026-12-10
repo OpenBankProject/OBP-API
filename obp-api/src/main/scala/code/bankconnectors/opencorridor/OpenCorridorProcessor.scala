@@ -32,16 +32,19 @@ import code.api.ChargePolicy
 import code.api.util.APIUtil.getScaMethodAtInstance
 import code.api.util.ErrorMessages._
 import code.api.util.{APIUtil, CallContext, NewStyle}
-import code.api.v7_0_0.JSONFactory700.{OpenCorridorPromiseJsonV700, PostOpenCorridorPromiseJsonV700, TransactionRequestBodyOpenCorridorJsonV700}
+import code.api.v1_2_1.BankRoutingJsonV121
+import code.api.v7_0_0.Http4s700RoutingPolicy
+import code.api.v7_0_0.JSONFactory700.{OpenCorridorBeneficiaryBankJsonV700, OpenCorridorPromiseJsonV700, OpenCorridorRouteJsonV700, PostOpenCorridorPromiseJsonV700, TransactionRequestBodyOpenCorridorJsonV700}
+import code.opencorridorroutes.{HubChoice, HubChoiceOutcome, OnwardRoutes, RoutingPolicies}
 import code.util.Helper
 import com.openbankproject.commons.ExecutionContext.Implicits.global
-import com.openbankproject.commons.dto.{OpenCorridorAccountRouting, OpenCorridorBeneficiary, OpenCorridorMoneyValue, OpenCorridorOriginator, OutBoundOpenCorridorCreditNotification}
+import com.openbankproject.commons.dto.{OpenCorridorAccountRouting, OpenCorridorBankRouting, OpenCorridorBeneficiary, OpenCorridorMoneyValue, OpenCorridorOnward, OpenCorridorOriginator, OutBoundOpenCorridorCreditNotification}
 import com.openbankproject.commons.model._
 import com.openbankproject.commons.model.enums.ChallengeType.OBP_TRANSACTION_REQUEST_CHALLENGE
 import com.openbankproject.commons.model.enums.{TransactionRequestAttributeType, TransactionRequestStatus, TransactionRequestTypes}
 import code.messageoutbox.MessageOutbox
 import code.transactionrequests.MappedTransactionRequest
-import net.liftweb.common.Box
+import net.liftweb.common.{Box, Empty, Failure, Full}
 import net.liftweb.mapper.By
 
 import java.util.Date
@@ -61,9 +64,13 @@ import scala.concurrent.Future
 // `LocalMappedConnector`.
 object OpenCorridorProcessor {
 
+  /** The Transaction Request attribute that holds the onward leg of a payment through a hub, as OpenCorridorOnward JSON. */
+  val OnwardAttributeName = "open_corridor_onward"
+
   // Create an OPEN_CORRIDOR_PROMISE Transaction Request: validate the originator block,
   // resolve the destination counterparty (via the same getOrCreateCounterparty
-  // path SIMPLE uses), persist the TR with the originator side-car, and return it.
+  // path SIMPLE uses), persist the TR with the originator side-car, and return it
+  // with the route the payment takes.
   def create(
     user: User,
     bankId: BankId,
@@ -72,7 +79,7 @@ object OpenCorridorProcessor {
     fromAccount: BankAccount,
     body: TransactionRequestBodyOpenCorridorJsonV700,
     callContext: Option[CallContext]
-  ): Future[(TransactionRequest, Option[CallContext])] = {
+  ): Future[(TransactionRequest, OpenCorridorRouteJsonV700, Option[CallContext])] = {
 
     val transactionRequestType = TransactionRequestType("OPEN_CORRIDOR_PROMISE")
 
@@ -115,9 +122,19 @@ object OpenCorridorProcessor {
       // bank's CBS and is validated by the beneficiary Bank Node at credit
       // time — requiring it to exist in OBP-API would demand an integration to
       // the far bank's account list.
-      (toBank, callContext) <- resolveFarBank(
+      //
+      // When the bank `to` names is not a member, the payment goes through a
+      // hub: a member with an onward route to it, which the sending bank's
+      // routing policy allows. The hub is then the bank this payment is made
+      // to, and the beneficiary bank is recorded separately (onward).
+      _ <- Helper.booleanToFuture(s"$InvalidJsonValue beneficiary_currency: ${body.beneficiary_currency.getOrElse("")} is not a known currency code", cc = callContext) {
+        body.beneficiary_currency.forall(currency => APIUtil.isValidCurrencyISOCode(currency.trim.toUpperCase))
+      }
+      (toBank, onward, callContext) <- resolveRoute(
+        bankId,
         StringHelpers.snakify(body.to.other_bank_routing_scheme).toUpperCase,
         body.to.other_bank_routing_address,
+        body,
         callContext
       )
       // A corridor is inter-bank by definition: a same-bank "promise" needs no
@@ -178,26 +195,130 @@ object OpenCorridorProcessor {
         callContext
       )
       _ <- code.bankconnectors.LocalMappedConnectorInternal.recordTransactionRequestCounterparty(createdTransactionRequest.id, toCounterparty)
-    } yield (createdTransactionRequest, callContext)
+      // The onward leg is kept with the Transaction Request, so the hub's credit notification can carry it later.
+      callContext <- onward match {
+        case Some(onwardLeg) =>
+          NewStyle.function.createTransactionRequestAttributes(
+            bankId, createdTransactionRequest.id,
+            List(TransactionRequestAttributeJsonV400(OnwardAttributeName, TransactionRequestAttributeType.STRING.toString,
+              Serialization.write(onwardLeg))),
+            isPersonal = false, callContext
+          ).map(_._2)
+        case None => Future.successful(callContext)
+      }
+    } yield (createdTransactionRequest, routeJson(toBank, onward, body), callContext)
   }
 
-  // The far bank must exist in the corridor registry. OBP-scheme routing names
-  // the bank id directly; any other scheme (BIC, ...) is matched against the
-  // registered banks' bank routing.
-  private def resolveFarBank(
+  /** The route a payment takes, as the v7.0.0 response shows it. */
+  private def routeJson(toBank: Bank, onward: Option[OpenCorridorOnward], body: TransactionRequestBodyOpenCorridorJsonV700): OpenCorridorRouteJsonV700 =
+    onward match {
+      case Some(onwardLeg) =>
+        OpenCorridorRouteJsonV700(
+          via_hub = true,
+          next_bank_id = toBank.bankId.value,
+          beneficiary_bank = Some(OpenCorridorBeneficiaryBankJsonV700(
+            full_name = onwardLeg.beneficiary_bank_full_name,
+            bank_routings = onwardLeg.beneficiary_bank_routings.map(routing => BankRoutingJsonV121(routing.scheme, routing.address)),
+            obp_host = onwardLeg.obp_host,
+            country = onwardLeg.country
+          )),
+          beneficiary_value = AmountOfMoneyJsonV121(onwardLeg.beneficiary_value.currency, onwardLeg.beneficiary_value.amount),
+          rate = onwardLeg.rate
+        )
+      case None =>
+        OpenCorridorRouteJsonV700(
+          via_hub = false,
+          next_bank_id = toBank.bankId.value,
+          beneficiary_bank = None,
+          beneficiary_value = body.value,
+          rate = None
+        )
+    }
+
+  // The bank a payment is made to, and its onward leg when that bank is a hub.
+  //
+  // A member that `to` names is paid directly. OBP-scheme routing names a
+  // bank_id, which only means something on this OBP instance, so it can only
+  // name a member. Any other scheme, such as BIC, is looked up among the
+  // banks' bank routings by RoutingRules, which also reports a bank that
+  // holds two different BICs and a routing that more than one bank has. A
+  // routing no member has is looked up among the onward routes (HubChoice).
+  private def resolveRoute(
+    sendingBankId: BankId,
     scheme: String,
     address: String,
+    body: TransactionRequestBodyOpenCorridorJsonV700,
     callContext: Option[CallContext]
-  ): Future[(Bank, Option[CallContext])] = {
-    if (scheme == "OBP" || scheme == "OBP_BANK_ID")
-      NewStyle.function.getBank(BankId(address), callContext)
+  ): Future[(Bank, Option[OpenCorridorOnward], Option[CallContext])] = {
+    val beneficiaryCurrency = body.beneficiary_currency.map(_.trim.toUpperCase).filter(_.nonEmpty)
+    val convertsCurrency = beneficiaryCurrency.exists(_ != body.value.currency.trim.toUpperCase)
+    // A member is paid directly, in the currency sent: only a hub converts.
+    def direct(member: Bank, cc: Option[CallContext]): Future[(Bank, Option[OpenCorridorOnward], Option[CallContext])] =
+      Helper.booleanToFuture(s"$OpenCorridorDirectPaymentCannotConvert", cc = cc)(!convertsCurrency)
+        .map(_ => (member, None, cc))
+    if (code.api.Constant.isImplicitOBPBankScheme(scheme))
+      NewStyle.function.getBank(BankId(address), callContext).flatMap { case (member, cc) => direct(member, cc) }
     else
-      NewStyle.function.getBanks(callContext).map { case (banks, cc) =>
-        val bank = banks.find(b =>
-          b.bankRoutingScheme.equalsIgnoreCase(scheme) && b.bankRoutingAddress == address)
-        (APIUtil.unboxFullOrFail(Box(bank), cc, s"$BankNotFound bank_routing: $scheme $address", 404), cc)
+      NewStyle.function.getBanks(callContext).flatMap { case (banks, cc) =>
+        code.api.util.RoutingRules.findBank(banks, scheme, address) match {
+          case Full(member) => direct(member, cc)
+          case failure: Failure =>
+            Future((APIUtil.unboxFullOrFail[Bank](failure, cc, s"$BankNotFound bank_routing: $scheme $address", 404), Option.empty[OpenCorridorOnward], cc))
+          case Empty => throughHub(sendingBankId, scheme, address, body, beneficiaryCurrency, banks, cc)
+        }
       }
   }
+
+  // The hub for a payment to a bank that is not a member, chosen from the
+  // valid onward routes within the sending bank's routing policy.
+  private def throughHub(
+    sendingBankId: BankId,
+    scheme: String,
+    address: String,
+    body: TransactionRequestBodyOpenCorridorJsonV700,
+    beneficiaryCurrency: Option[String],
+    banks: List[Bank],
+    callContext: Option[CallContext]
+  ): Future[(Bank, Option[OpenCorridorOnward], Option[CallContext])] =
+    for {
+      amount <- NewStyle.function.tryons(s"$InvalidJsonValue value.amount must be a decimal number", 400, callContext) {
+        BigDecimal(body.value.amount.trim)
+      }
+      policy = RoutingPolicies.forBank(sendingBankId.value)
+      outcome = HubChoice.choose(
+        sendingBankId = sendingBankId.value,
+        scheme = scheme,
+        address = address,
+        currency = body.value.currency,
+        amount = amount,
+        beneficiaryCurrency = beneficiaryCurrency,
+        validRoutes = OnwardRoutes.allValid(),
+        policy = policy,
+        approvedHubBankIds = Http4s700RoutingPolicy.approvedHubBankIds(policy, banks),
+        decimalPlaces = currency => code.util.Helper.currencyDecimalPlaces(currency)
+      )
+      chosen <- outcome match {
+        case HubChoiceOutcome.Chosen(chosenHub) => Future.successful(chosenHub)
+        case HubChoiceOutcome.NoRoute(reason) =>
+          Future(APIUtil.unboxFullOrFail[code.opencorridorroutes.ChosenHub](Empty, callContext, s"$OpenCorridorNoOnwardRoute Reason: $reason.", 404))
+        case HubChoiceOutcome.ConflictingRoutes(reason) =>
+          Future(APIUtil.unboxFullOrFail[code.opencorridorroutes.ChosenHub](Empty, callContext, s"$OpenCorridorConflictingOnwardRoutes Reason: $reason.", 400))
+        case HubChoiceOutcome.NotAllowedByPolicy(reason) =>
+          Future(APIUtil.unboxFullOrFail[code.opencorridorroutes.ChosenHub](Empty, callContext, s"$OpenCorridorRouteNotAllowedByPolicy Reason: $reason.", 400))
+      }
+      hub = banks.find(_.bankId.value == chosen.hubBankId)
+      hubBank <- Future(APIUtil.unboxFullOrFail[Bank](Box(hub), callContext, s"$BankNotFound bank_id: ${chosen.hubBankId}", 404))
+    } yield {
+      val onwardLeg = OpenCorridorOnward(
+        beneficiary_bank_full_name = chosen.route.fullName,
+        beneficiary_bank_routings = chosen.route.bankRoutings.map(routing => OpenCorridorBankRouting(routing.scheme, routing.address)),
+        obp_host = chosen.route.obpHost,
+        country = chosen.route.country,
+        beneficiary_value = OpenCorridorMoneyValue(chosen.beneficiaryCurrency, chosen.beneficiaryAmount.bigDecimal.toPlainString),
+        rate = chosen.rate.map(_.bigDecimal.toPlainString)
+      )
+      (hubBank, Some(onwardLeg), callContext)
+    }
 
   // ─── Promise report-back (salt relay intake) ────────────────────────────────
   //
@@ -262,6 +383,11 @@ object OpenCorridorProcessor {
       _ <- Helper.booleanToFuture(s"$OpenCorridorPromiseNotPending Current status: ${tr.status}.", cc = callContext) {
         tr.status == TransactionRequestStatus.PENDING.toString
       }
+      // The receiving bank checks who signed the promise against the wallet this bank published, so a bank with none cannot report a promise.
+      signerAddress = publishedWalletOf(bankId.value).getOrElse("")
+      _ <- Helper.booleanToFuture(s"$OpenCorridorSignerWalletMissing BANK_ID: ${bankId.value}", cc = callContext) {
+        signerAddress.nonEmpty
+      }
       (existingAttributes, callContext) <- NewStyle.function.getTransactionRequestAttributes(bankId, transactionRequestId, callContext)
       existingEvidence = existingAttributes
         .filter(attribute => promiseEvidenceAttributeNames.contains(attribute.name))
@@ -285,7 +411,7 @@ object OpenCorridorProcessor {
             // promise now exists on-chain, so the beneficiary bank gets its
             // evidence-bearing credit notification immediately — the promise is
             // what gives it the confidence to pay out ahead of settlement.
-            enqueueCreditNotification(transactionRequestId, submittedEvidence)
+            enqueueCreditNotification(transactionRequestId, submittedEvidence, onwardOf(existingAttributes), bankId.value, signerAddress)
             (buildPromiseJson(tr, submittedEvidence, user.userId, reportedAt), callContext)
           }
         } else {
@@ -304,7 +430,10 @@ object OpenCorridorProcessor {
     * (settlement-scoped messages use the settlement id there instead). */
   private def enqueueCreditNotification(
     transactionRequestId: TransactionRequestId,
-    evidence: Map[String, String]
+    evidence: Map[String, String],
+    onward: Option[OpenCorridorOnward],
+    signerBankId: String,
+    signerAddress: String
   ): Unit =
     MappedTransactionRequest
       .find(By(MappedTransactionRequest.mTransactionRequestId, transactionRequestId.value))
@@ -345,7 +474,11 @@ object OpenCorridorProcessor {
           promise_blockchain = evidence.get(PromiseAttributeBlockchain),
           promise_commitment = evidence.get(PromiseAttributeCommitment),
           promise_salt = evidence.get(PromiseAttributeSalt),
-          promise_preimage = evidence.get(PromiseAttributePreimage)
+          promise_preimage = evidence.get(PromiseAttributePreimage),
+          // The bank that wrote the promise, and the wallet it published, so the receiving node can check who signed the promise on the chain.
+          promise_signer_bank_id = signerBankId,
+          promise_signer_address = signerAddress,
+          onward = onward
         )
         MessageOutbox.enqueue(
           MessageOutbox.TYPE_OPEN_CORRIDOR, transactionRequestId.value,
@@ -353,6 +486,18 @@ object OpenCorridorProcessor {
           "obp_credit_notification", row.mTo_BankId.get,
           Serialization.write(wireBody))
       }
+
+  /** A bank's published wallet address: the CARDANO routing on its incoming settlement account. None when it has not published one. */
+  private def publishedWalletOf(bankId: String): Option[String] =
+    code.model.dataAccess.BankAccountRouting.findAll(
+      By(code.model.dataAccess.BankAccountRouting.BankId, bankId),
+      By(code.model.dataAccess.BankAccountRouting.AccountId, code.api.Constant.INCOMING_SETTLEMENT_ACCOUNT_ID)
+    ).find(_.AccountRoutingScheme.get.equalsIgnoreCase("CARDANO")).map(_.AccountRoutingAddress.get).filter(_.trim.nonEmpty)
+
+  /** The onward leg stored on a payment through a hub. None for a direct payment. */
+  private def onwardOf(attributes: List[TransactionRequestAttributeTrait]): Option[OpenCorridorOnward] =
+    attributes.find(_.name == OnwardAttributeName)
+      .flatMap(attribute => scala.util.Try(Serialization.read[OpenCorridorOnward](attribute.value)).toOption)
 
   private def buildPromiseJson(
     tr: TransactionRequest,

@@ -28,9 +28,14 @@ TESOBE (http://www.tesobe.com/)
 package code.utilitypayment
 
 import java.io.IOException
+import java.net.URI
 
+import code.api.util.APIUtil
+import code.messageoutbox.WebhookUrlCheck
 import code.util.Helper.MdcLoggable
 import okhttp3._
+
+import scala.util.Try
 
 /**
  * Fire-and-forget delivery of UTILITY payment callbacks.
@@ -43,15 +48,44 @@ import okhttp3._
  */
 object UtilityCallbackDispatcher extends MdcLoggable {
 
-  private val client = new OkHttpClient
+  // connects only to addresses the url check allows, and never follows redirects
+  private lazy val client: OkHttpClient = new OkHttpClient.Builder()
+    .dns(WebhookUrlCheck.deliveryDns)
+    .followRedirects(false)
+    .followSslRedirects(false)
+    .build()
   private val jsonType = MediaType.parse("application/json; charset=utf-8")
+
+  /** Hosts callbacks may go to; when empty, any host the url check allows. */
+  def allowedHosts: List[String] =
+    APIUtil.getPropsValue("utility_payment.callback_allowed_hosts", "")
+      .split(",").map(_.trim.toLowerCase).filter(_.nonEmpty).toList
+
+  /** Why OBP must not send a callback to `url`, or None when it may. */
+  def urlProblem(url: String, requireResolvable: Boolean = false): Option[String] =
+    WebhookUrlCheck.problem(url, requireResolvable = requireResolvable).orElse {
+      val host = Try(Option(new URI(url.trim).getHost)).toOption.flatten
+        .map(_.stripPrefix("[").stripSuffix("]").toLowerCase)
+      if (allowedHosts.isEmpty || host.exists(allowedHosts.contains)) None
+      else Some("The url's host is not one this OBP instance sends utility payment callbacks to.")
+    }
 
   /**
    * @param callbackId the persisted UtilityPaymentCallback.CallbackId
    * @param callbackUrl absolute URL to POST the result to
    * @param payload     JSON body (already rendered)
    */
-  def deliver(callbackId: String, callbackUrl: String, payload: String): Unit = {
+  def deliver(callbackId: String, callbackUrl: String, payload: String): Unit =
+    // checked again here, since what a host resolves to can change after the request
+    urlProblem(callbackUrl, requireResolvable = true) match {
+      case Some(problem) =>
+        logger.warn(s"[UtilityCallbackDispatcher] refused callbackId=$callbackId url=$callbackUrl: $problem")
+        UtilityPaymentCallbacks.utilityPaymentCallback.vend
+          .recordAttempt(callbackId, UtilityCallbackStatus.Failed, None)
+      case None => post(callbackId, callbackUrl, payload)
+    }
+
+  private def post(callbackId: String, callbackUrl: String, payload: String): Unit = {
     val body = RequestBody.create(jsonType, payload)
     val request = new Request.Builder().url(callbackUrl).post(body).build()
     try {

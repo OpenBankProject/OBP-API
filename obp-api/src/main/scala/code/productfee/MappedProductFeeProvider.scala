@@ -90,7 +90,7 @@ object MappedProductFeeProvider extends ProductFeeProvider {
         tryo {
           ProductFee
             .create
-            .ProductFeeId(APIUtil.generateUUID)
+            .ProductFeeId(APIUtil.generateUUID())
             .BankId(bankId.value)
             .ProductCode(productCode.value)
             .Name(name)
@@ -115,7 +115,7 @@ object MappedProductFeeProvider extends ProductFeeProvider {
 
 class ProductFee extends ProductFeeTrait with LongKeyedMapper[ProductFee] with IdPK {
 
-  override def getSingleton = ProductFee
+  override def getSingleton: ProductFee.type = ProductFee
 
   object BankId extends UUIDString(this) 
 

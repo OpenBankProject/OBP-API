@@ -95,7 +95,10 @@ object UKTransactionsQuery extends MdcLoggable {
       // of the data.
       grantsCredits = UKAmounts.grantsView(Constant.SYSTEM_READ_TRANSACTIONS_CREDITS_VIEW_ID, account.bankId, accountId, u, cc)
       grantsDebits = UKAmounts.grantsView(Constant.SYSTEM_READ_TRANSACTIONS_DEBITS_VIEW_ID, account.bankId, accountId, u, cc)
-      directedParams = params ++ UKAmounts.directionQueryParam(grantsCredits, grantsDebits)
+      // only the transaction dates the consent allows
+      dateWindow = UKAmounts.consentDateWindow(cc)
+      directedParams = UKAmounts.dateWindowQueryParams(params, dateWindow) ++
+        UKAmounts.directionQueryParam(grantsCredits, grantsDebits)
       (transactions, _) <- BankAccountExtended(account)
         .getModeratedTransactionsFuture(bank, Full(u), view, Some(cc), directedParams) map { x =>
         unboxFull(fullBoxOrException(x ~> APIFailureNewStyle(UnknownError, 400, Some(cc.toLight))))
@@ -104,7 +107,8 @@ object UKTransactionsQuery extends MdcLoggable {
       // not which fields, so they are applied here rather than through the view's can_* set. Kept
       // alongside the query restriction on purpose: it is what holds the consent's scope when the
       // connector ignored the param.
-      directedTransactions = UKAmounts.filterByGrantedDirections(transactions, grantsCredits, grantsDebits)
+      directedTransactions = UKAmounts.filterByConsentDates(
+        UKAmounts.filterByGrantedDirections(transactions, grantsCredits, grantsDebits), dateWindow)
       _ = warnIfPageWasTrimmed(transactions, directedTransactions, directedParams, cc)
       (moderatedAttributes: List[TransactionAttribute], _) <- NewStyle.function.getModeratedAttributesByTransactions(
         account.bankId,

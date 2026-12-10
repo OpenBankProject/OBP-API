@@ -54,6 +54,8 @@ import org.json4s.native.JsonMethods.{compact, render}
 import org.scalatest.Tag
 
 import scala.io.Source
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 /**
  * This suite checks that a request naming a consent user explicitly, by putting its id in the body
@@ -67,9 +69,9 @@ import scala.io.Source
  * would be wrong: the caller asked for a specific target, and if that target is an agent identity
  * the request is a mistake the caller needs told about. So the endpoint answers 400 OBP-30107.
  *
- * Why a sweep and not a scenario per version file: the guard is twenty near-identical three-line
+ * Why a sweep and not a scenario per version file: the guard is twenty-one near-identical three-line
  * blocks spread over ten Http4s objects, and the failure mode that matters is not one of them
- * being wrong -- it is a twenty-first being added, or an existing one being dropped, with nobody
+ * being wrong -- it is a twenty-second being added, or an existing one being dropped, with nobody
  * noticing. So this suite pairs each probe with a source scan (the last scenario) that counts the
  * guards in main and fails if the count and this table disagree.
  *
@@ -202,17 +204,21 @@ class ExplicitTargetConsentUserSweepTest extends ServerSetupWithTestData with De
         dependants = 0, dob_of_dependants = Nil, highest_education_attained = "Bachelor",
         employment_status = "employed", kyc_status = true, last_ok_date = new Date())
       sweep(List(
-        Probe("OBPv1.4.0-addCustomer", "POST", s"/obp/v1.4.0/banks/$bankId/customer", v200Body),
-        Probe("OBPv2.0.0-createCustomer", "POST", s"/obp/v2.0.0/banks/$bankId/customers", v200Body),
-        Probe("OBPv2.1.0-createCustomer", "POST", s"/obp/v2.1.0/banks/$bankId/customers",
-          PostCustomerJsonV210(
-            user_id = agentId, customer_number = freshCustomerNumber,
-            legal_name = "Explicit Target Sweep", mobile_phone_number = "+49 123 456",
-            email = "explicit-target-sweep@example.com", face_image = faceImage,
-            date_of_birth = new Date(), relationship_status = "single", dependants = 0,
-            dob_of_dependants = Nil, credit_rating = CustomerCreditRatingJSON("OBP", "OBP"),
-            credit_limit = money, highest_education_attained = "Bachelor",
-            employment_status = "employed", kyc_status = true, last_ok_date = new Date()))
+        Probe("OBPv1.4.0-addCustomer", "POST", s"/obp/v1.4.0/banks/$bankId/customer", v200Body)
+        // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
+        // Commented out: only OBP versions below v5.1.0 could reach this endpoint. See docs/OLD_VERSION_ONLY_CODE.md.
+        // Probe("OBPv2.0.0-createCustomer", "POST", s"/obp/v2.0.0/banks/$bankId/customers", v200Body),
+        // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
+        // Commented out: only OBP versions below v5.1.0 could reach this endpoint. See docs/OLD_VERSION_ONLY_CODE.md.
+        // Probe("OBPv2.1.0-createCustomer", "POST", s"/obp/v2.1.0/banks/$bankId/customers",
+        //   PostCustomerJsonV210(
+        //     user_id = agentId, customer_number = freshCustomerNumber,
+        //     legal_name = "Explicit Target Sweep", mobile_phone_number = "+49 123 456",
+        //     email = "explicit-target-sweep@example.com", face_image = faceImage,
+        //     date_of_birth = new Date(), relationship_status = "single", dependants = 0,
+        //     dob_of_dependants = Nil, credit_rating = CustomerCreditRatingJSON("OBP", "OBP"),
+        //     credit_limit = money, highest_education_attained = "Bachelor",
+        //     employment_status = "employed", kyc_status = true, last_ok_date = new Date()))
       ))
     }
 
@@ -222,8 +228,23 @@ class ExplicitTargetConsentUserSweepTest extends ServerSetupWithTestData with De
       // which is what makes a link to an agent identity impossible to create even by accident.
       val body = CreateUserCustomerLinkJson(user_id = agentId, customer_id = generateUUID())
       sweep(List(
-        Probe("OBPv2.0.0-createUserCustomerLinks", "POST", s"/obp/v2.0.0/banks/$bankId/user_customer_links", body),
+        // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
+        // Commented out: only OBP versions below v5.1.0 could reach this endpoint. See docs/OLD_VERSION_ONLY_CODE.md.
+        // Probe("OBPv2.0.0-createUserCustomerLinks", "POST", s"/obp/v2.0.0/banks/$bankId/user_customer_links", body),
         Probe("OBPv4.0.0-createUserCustomerLinks", "POST", s"/obp/v4.0.0/banks/$bankId/user_customer_links", body)
+      ))
+    }
+
+    scenario("file access", ExplicitTargetGuard) {
+      val agentId = newConsentUser().userId
+      // Only a file's owner gives access to it, so the file is stored for the caller (resourceUser1).
+      val fileId = code.files.Files.provider.vend.createFile(
+        bankId, "0" * 64, "image/png", "explicit-target-sweep.png", isPublic = false,
+        resourceUser1.userId, Array[Byte](1, 2, 3)
+      ).openOrThrowException("expected the file to be stored").fileId
+      sweep(List(
+        Probe("OBPv7.0.0-createFileAccess", "POST", s"/obp/v7.0.0/banks/$bankId/files/$fileId/access",
+          code.api.v7_0_0.PostFileAccessJsonV700(user_id = agentId))
       ))
     }
 
@@ -233,13 +254,19 @@ class ExplicitTargetConsentUserSweepTest extends ServerSetupWithTestData with De
         user_id = agentId, label = "explicit target sweep", product_code = "1234BW",
         balance = money, branch_id = "", account_routings = Nil)
       sweep(List(
-        Probe("OBPv2.0.0-createAccount", "PUT", s"/obp/v2.0.0/banks/$bankId/accounts/${generateUUID()}",
-          CreateAccountJSON(user_id = agentId, label = "explicit target sweep", `type` = "CURRENT", balance = money)),
-        Probe("OBPv2.2.0-createAccount", "PUT", s"/obp/v2.2.0/banks/$bankId/accounts/${generateUUID()}",
-          CreateAccountJSONV220(
-            user_id = agentId, label = "explicit target sweep", `type` = "CURRENT", balance = money,
-            branch_id = "", account_routing = AccountRoutingJsonV121(scheme = "OBP", address = generateUUID()))),
-        Probe("OBPv3.1.0-createAccount", "PUT", s"/obp/v3.1.0/banks/$bankId/accounts/${generateUUID()}", v310Body),
+        // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
+        // Commented out: only OBP versions below v5.1.0 could reach this endpoint. See docs/OLD_VERSION_ONLY_CODE.md.
+        // Probe("OBPv2.0.0-createAccount", "PUT", s"/obp/v2.0.0/banks/$bankId/accounts/${generateUUID()}",
+        //   CreateAccountJSON(user_id = agentId, label = "explicit target sweep", `type` = "CURRENT", balance = money)),
+        // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
+        // Commented out: only OBP versions below v5.1.0 could reach this endpoint. See docs/OLD_VERSION_ONLY_CODE.md.
+        // Probe("OBPv2.2.0-createAccount", "PUT", s"/obp/v2.2.0/banks/$bankId/accounts/${generateUUID()}",
+        //   CreateAccountJSONV220(
+        //     user_id = agentId, label = "explicit target sweep", `type` = "CURRENT", balance = money,
+        //     branch_id = "", account_routing = AccountRoutingJsonV121(scheme = "OBP", address = generateUUID()))),
+        // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
+        // Commented out: only OBP versions below v5.1.0 could reach this endpoint. See docs/OLD_VERSION_ONLY_CODE.md.
+        // Probe("OBPv3.1.0-createAccount", "PUT", s"/obp/v3.1.0/banks/$bankId/accounts/${generateUUID()}", v310Body),
         Probe("OBPv4.0.0-addAccount", "POST", s"/obp/v4.0.0/banks/$bankId/accounts", v310Body),
         Probe("OBPv4.0.0-createSettlementAccount", "POST", s"/obp/v4.0.0/banks/$bankId/settlement-accounts",
           SettlementAccountRequestJson(
@@ -344,11 +371,11 @@ class ExplicitTargetConsentUserSweepTest extends ServerSetupWithTestData with De
         finally source.close()
       }
 
-      // Twenty-one probes cover twenty guards: v7.0.0 registers createAccountV700 (POST) and
+      // Twenty-two probes cover twenty-one guards: v7.0.0 registers createAccountV700 (POST) and
       // createAccountWithIdV700 (PUT) over one shared createAccountCommon, so the two probes
       // reach the same guard by two different routes -- the PUT arm validates the account id
       // first, which is the part worth probing separately.
-      val guardsInMain = 20
+      val guardsInMain = 21
 
       withClue(s"found ${guardLines.size} explicit-target guards in main, but this suite is " +
                s"written against $guardsInMain. A guard added without a probe is untested; a " +

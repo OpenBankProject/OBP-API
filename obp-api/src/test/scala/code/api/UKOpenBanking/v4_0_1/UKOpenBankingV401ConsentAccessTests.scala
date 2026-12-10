@@ -27,7 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.UKOpenBanking.v4_0_1
 
-import code.api.util.APIUtil.{ResourceDoc, UserOrApplication, buildOperationId}
+import code.api.util.APIUtil.{ResourceDoc, buildOperationId}
 import code.api.util.{CallContext, Consent}
 import code.api.util.ErrorMessages.{ConsentDoesNotMatchConsumer, ConsentDoesNotMatchUser}
 import code.model.UserX
@@ -41,7 +41,7 @@ import org.scalatest.Tag
 //
 // The standard names one caller and it is not the PSU: GET and DELETE on account-access-consents
 // carry Grant Type "Client Credentials" in both v3.1 and v4.0.1, so a standard caller has no PSU in
-// the session and the Consumer the consent was lodged under decides everything. The rule used to be
+// the session and the Consumer the consent was created under decides everything. The rule used to be
 // four copies of the same inline pair of checks across v3.1/v4.0.1 GET/DELETE, keyed on the caller's
 // user id -- which silently assumed a user is always present.
 //
@@ -62,7 +62,7 @@ class UKOpenBankingV401ConsentAccessTests extends UKOpenBankingV401ServerSetup {
 
   private val psu = "psu-user-id"
   private val otherPsu = "someone-else-user-id"
-  private val tpp = "lodging-consumer-id"
+  private val tpp = "creating-consumer-id"
   private val otherTpp = "second-consumer-id"
 
   // A client_credentials token carries the caller's own client id in `sub`, and OAuth2's
@@ -96,7 +96,7 @@ class UKOpenBankingV401ConsentAccessTests extends UKOpenBankingV401ServerSetup {
   feature("Consent.checkUKConsentAccess") {
 
     // The ASPSP's own approval screen arrives under its own Consumer, never the TPP's, so the
-    // lodging-Consumer comparison refuses exactly the caller whose job is to show the PSU what they
+    // creating-Consumer comparison refuses exactly the caller whose job is to show the PSU what they
     // are being asked to grant -- and the screen renders with no permissions, status or expiry.
     scenario("a declared SCA front end may read a consent nobody has claimed yet", UKOpenBankingV401ConsentAccess) {
       Consent.checkUKConsentAccess("", tpp, Some(psu), Some(otherTpp), callerIsScaFrontEnd = true) should equal(None)
@@ -127,12 +127,12 @@ class UKOpenBankingV401ConsentAccessTests extends UKOpenBankingV401ServerSetup {
     }
 
     scenario("the PSU check wins over the Consumer once a consent is bound", UKOpenBankingV401ConsentAccess) {
-      // Even the Consumer that lodged it cannot act as another PSU.
+      // Even the Consumer that created it cannot act as another PSU.
       Consent.checkUKConsentAccess(psu, tpp, Some(otherPsu), Some(tpp), callerIsScaFrontEnd = false) should
         equal(Some(ConsentDoesNotMatchUser))
     }
 
-    scenario("an unbound consent may be used by the Consumer that lodged it", UKOpenBankingV401ConsentAccess) {
+    scenario("an unbound consent may be used by the Consumer that created it", UKOpenBankingV401ConsentAccess) {
       Consent.checkUKConsentAccess("", tpp, Some(psu), Some(tpp), callerIsScaFrontEnd = false) should equal(None)
     }
 
@@ -142,11 +142,11 @@ class UKOpenBankingV401ConsentAccessTests extends UKOpenBankingV401ServerSetup {
     }
 
     // The client-credentials cases: no PSU in the session at all.
-    scenario("a PSU-less call may use an unbound consent it lodged", UKOpenBankingV401ConsentAccess) {
+    scenario("a PSU-less call may use an unbound consent it created", UKOpenBankingV401ConsentAccess) {
       Consent.checkUKConsentAccess("", tpp, None, Some(tpp), callerIsScaFrontEnd = false) should equal(None)
     }
 
-    scenario("a PSU-less call may use a bound consent it lodged", UKOpenBankingV401ConsentAccess) {
+    scenario("a PSU-less call may use a bound consent it created", UKOpenBankingV401ConsentAccess) {
       // The one combination whose outcome changes, and the reason: this is how the standard has the
       // AISP poll and revoke its own consent after the PSU has authorised it. It used to be refused.
       Consent.checkUKConsentAccess(psu, tpp, None, Some(tpp), callerIsScaFrontEnd = false) should equal(None)
@@ -172,13 +172,13 @@ class UKOpenBankingV401ConsentAccessTests extends UKOpenBankingV401ServerSetup {
     // The two assertions that used to sit in the scenario above have inverted. They read
     //   checkUKConsentAccess("", "", None, Some(tpp), false) should equal(None)
     //   checkUKConsentAccess(null, null, None, None, false)  should equal(None)
-    // on the reasoning that a consent lodged before consumer binding existed "cannot be refused on
+    // on the reasoning that a consent created before consumer binding existed "cannot be refused on
     // that basis" because nothing identifies a wrong caller. The other half of that is that nothing
     // identifies a RIGHT one either, and the profile scopes these endpoints to "an
     // account-access-consent resource that they have created" -- a row naming no creator matches no
     // caller rather than every caller. 4 of 753 UK consents on a long-lived instance record no
     // consumer, and until now any authenticated caller could read and revoke them.
-    scenario("a consent that records no lodging TPP belongs to nobody", UKOpenBankingV401ConsentAccess) {
+    scenario("a consent that records no creating TPP belongs to nobody", UKOpenBankingV401ConsentAccess) {
       Consent.checkUKConsentAccess("", "", None, Some(tpp), callerIsScaFrontEnd = false) should
         equal(Some(ConsentDoesNotMatchConsumer))
       Consent.checkUKConsentAccess(null, null, None, None, callerIsScaFrontEnd = false) should
@@ -241,26 +241,26 @@ class UKOpenBankingV401ConsentAccessTests extends UKOpenBankingV401ServerSetup {
     }
 
     scenario("the composition the endpoints perform lets both standard callers through", UKOpenBankingV401ConsentAccess) {
-      // A consent bound to resourceUser1 and lodged by testConsumer, reached the two ways a TPP can
+      // A consent bound to resourceUser1 and created by testConsumer, reached the two ways a TPP can
       // reach it. Both used to be refused with ConsentDoesNotMatchUser.
       val bound = resourceUser1.userId
-      val lodger = testConsumer.consumerId.get
+      val creator = testConsumer.consumerId.get
 
       val viaClientCredentials =
         CallContext(user = Full(pseudoUserOfConsumer), consumer = Full(testConsumer))
       Consent.checkUKConsentAccess(
-        bound, lodger, Consent.actingPsu(viaClientCredentials).map(_.userId), Some(lodger), callerIsScaFrontEnd = false) should equal(None)
+        bound, creator, Consent.actingPsu(viaClientCredentials).map(_.userId), Some(creator), callerIsScaFrontEnd = false) should equal(None)
 
       val viaConsentHeader = CallContext(
         user = Full(shadowUserOfConsent), consenter = Full(resourceUser1), consumer = Full(testConsumer))
       Consent.checkUKConsentAccess(
-        bound, lodger, Consent.actingPsu(viaConsentHeader).map(_.userId), Some(lodger), callerIsScaFrontEnd = false) should equal(None)
+        bound, creator, Consent.actingPsu(viaConsentHeader).map(_.userId), Some(creator), callerIsScaFrontEnd = false) should equal(None)
 
       // And it still narrows: a session acting as a different PSU cannot reach the consent, which is
       // the whole reason the user half is kept.
       val viaOtherPsu = CallContext(user = Full(resourceUser2), consumer = Full(testConsumer))
       Consent.checkUKConsentAccess(
-        bound, lodger, Consent.actingPsu(viaOtherPsu).map(_.userId), Some(lodger), callerIsScaFrontEnd = false) should
+        bound, creator, Consent.actingPsu(viaOtherPsu).map(_.userId), Some(creator), callerIsScaFrontEnd = false) should
         equal(Some(ConsentDoesNotMatchUser))
     }
   }
@@ -289,20 +289,20 @@ class UKOpenBankingV401ConsentAccessTests extends UKOpenBankingV401ServerSetup {
   }
 
   feature("consent-by-id ResourceDocs accept a client-credentials caller") {
-    // Without this the docs default to UserOnly, which sends ResourceDocMiddleware down
+    // Without ApplicationNotIdentified in place of AuthenticatedUserIsRequired, the middleware goes down
     // anonymousAccess and 401s any request carrying no user -- so the rule above would never be
     // reached. Pinned because nothing else would notice a revert: these endpoints keep working for
     // as long as OAuth2 token parsing auto-vivifies a user for a client-credentials token.
     for (name <- List("getAccountAccessConsentsConsentId", "deleteAccountAccessConsentsConsentId")) {
-      scenario(s"v4.0.1 $name declares UserOrApplication", UKOpenBankingV401ConsentAccess) {
+      scenario(s"v4.0.1 $name needs only an identified application", UKOpenBankingV401ConsentAccess) {
         val docs = ResourceDoc.getResourceDocs(List(buildOperationId(ApiVersion.ukOpenBankingV401, name)))
         docs should not be empty
-        docs.foreach(_.authMode should equal(UserOrApplication))
+        docs.foreach(_.requiresApplicationButNotUser shouldBe true)
       }
-      scenario(s"v3.1 $name declares UserOrApplication", UKOpenBankingV401ConsentAccess) {
+      scenario(s"v3.1 $name needs only an identified application", UKOpenBankingV401ConsentAccess) {
         val docs = ResourceDoc.getResourceDocs(List(buildOperationId(ApiVersion.ukOpenBankingV31, name)))
         docs should not be empty
-        docs.foreach(_.authMode should equal(UserOrApplication))
+        docs.foreach(_.requiresApplicationButNotUser shouldBe true)
       }
     }
   }

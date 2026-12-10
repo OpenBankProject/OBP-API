@@ -49,6 +49,8 @@ import org.json4s.NoTypeHints
 import org.json4s.native.Serialization
 
 import scala.concurrent.Future
+import org.json4s.jvalue2monadic
+import org.json4s.string2JsonInput
 
 /**
  * The Open Corridor settle-pair step (OPEN_CORRIDOR_SIMPLE_NETTING.md §4/§6.4,
@@ -83,7 +85,7 @@ object OpenCorridorSettlement extends MdcLoggable {
   val AttrSettledByTransactionIds = "settled_by_transaction_ids"
   val AttrSettledByTransactionRequestId = "settled_by_transaction_request_id"
 
-  private implicit val wireFormats = Serialization.formats(NoTypeHints)
+  private implicit val wireFormats: org.json4s.Formats = Serialization.formats(NoTypeHints)
 
   def settlePair(
     user: User,
@@ -173,6 +175,17 @@ object OpenCorridorSettlement extends MdcLoggable {
     val netAbs = net.abs
 
     for {
+      // A net the rail cannot pay in one transfer (Cardano refuses an output under
+      // its min-UTxO) is not netted at all: the promises stay PENDING and are
+      // covered by a later settle once the pair's net has grown. A net of zero
+      // moves nothing on the rail, so it always discharges.
+      _ <- minimumSettlementAmount(currency) match {
+        case Some(minimum) if netAbs > 0 && netAbs < minimum =>
+          Helper.booleanToFuture(
+            s"$OpenCorridorNetBelowMinimum Net: ${netAbs.bigDecimal.toPlainString} $currency, minimum: ${minimum.bigDecimal.toPlainString} $currency.",
+            cc = callContext)(false)
+        case _ => Future.successful(Full(()))
+      }
       // Fail fast BEFORE mutating anything: both banks need a broker registration
       // (credit notifications go to each beneficiary's vhost), and a non-zero net
       // needs the creditor's settlement address for the instruction.
@@ -347,6 +360,13 @@ object OpenCorridorSettlement extends MdcLoggable {
 
   /** True once the promise's on-chain evidence was attached (report-back done) —
     * the precondition for the beneficiary having been notified and paid out. */
+  /** The smallest net worth settling in this currency, from
+    * `open_corridor.min_settlement_amount.<CURRENCY>`; None when unset or not a number. */
+  def minimumSettlementAmount(currency: String): Option[BigDecimal] =
+    code.api.util.APIUtil.getPropsValue(s"open_corridor.min_settlement_amount.${currency.trim.toUpperCase}")
+      .flatMap(v => scala.util.Try(BigDecimal(v.trim)).toOption)
+      .filter(_ > 0)
+
   private def hasPromiseEvidence(trId: String): Boolean =
     TransactionRequestAttribute.find(
       By(TransactionRequestAttribute.Name, OpenCorridorProcessor.PromiseAttributeCommitment),
@@ -414,7 +434,10 @@ object OpenCorridorSettlement extends MdcLoggable {
         delivery_status = row.status,
         attempts = row.attempts,
         last_error = row.LastError.get
-      ))
+      )),
+      settlement_tx_id = instructionRow.flatMap(nodeReportedField(_, "tx_id")).filter(_.nonEmpty),
+      settlement_asset = instructionRow.flatMap(nodeReportedField(_, "asset")).filter(_.nonEmpty),
+      settlement_asset_amount = instructionRow.flatMap(nodeReportedField(_, "asset_amount")).filter(_.nonEmpty)
     ), callContext)
   }
 

@@ -790,55 +790,6 @@ object JSONFactory700 extends MdcLoggable with code.api.util.CustomJsonFormats {
     abac_trace: AbacEvaluationTraceJsonV700
   )
 
-  // Organisation JSON case classes
-  case class PostOrganisationJsonV700(
-      organisation_id: String,
-      name: String,
-      website: Option[String],
-      logo_url: Option[String],
-      status: Option[String],
-      visibility: Option[String]
-  )
-
-  case class PutOrganisationJsonV700(
-      name: Option[String],
-      website: Option[String],
-      logo_url: Option[String],
-      status: Option[String],
-      visibility: Option[String]
-  )
-
-  case class OrganisationJsonV700(
-      organisation_id: String,
-      name: String,
-      website: Option[String],
-      logo_url: Option[String],
-      status: String,
-      visibility: String,
-      created_by_user_id: String,
-      created_at: java.util.Date,
-      updated_at: java.util.Date
-  )
-
-  case class OrganisationsJsonV700(organisations: List[OrganisationJsonV700])
-
-  def createOrganisationJsonV700(o: code.organisation.OrganisationTrait): OrganisationJsonV700 = {
-    OrganisationJsonV700(
-      organisation_id = o.organisationId,
-      name = o.name,
-      website = o.website,
-      logo_url = o.logoUrl,
-      status = o.status,
-      visibility = o.visibility,
-      created_by_user_id = o.createdByUserId,
-      created_at = o.createdAt,
-      updated_at = o.updatedAt
-    )
-  }
-
-  def createOrganisationsJsonV700(orgs: List[code.organisation.OrganisationTrait]): OrganisationsJsonV700 = {
-    OrganisationsJsonV700(orgs.map(createOrganisationJsonV700))
-  }
 
   // ── Routing Scheme JSON case classes ─────────────────────────────────────────
 
@@ -1431,7 +1382,10 @@ object JSONFactory700 extends MdcLoggable with code.api.util.CustomJsonFormats {
     /// the beneficiary bank's CBS refused: the original transaction_request_id.
     /// Carried opaque onto the credit notification so the receiving bank knows
     /// it is being repaid (and never returns a return — one hop only).
-    return_of: Option[String] = None
+    return_of: Option[String] = None,
+    /// The currency the beneficiary is to receive, when it differs from value.currency. Only a payment through a hub
+    /// that converts currencies can use it: OBP-API works out the amount received from the hub's current rate.
+    beneficiary_currency: Option[String] = None
   ) extends TransactionRequestCommonBodyJSON
 
   // Outbound originator block emitted on v7 TR responses. `source` discriminates:
@@ -1463,14 +1417,38 @@ object JSONFactory700 extends MdcLoggable with code.api.util.CustomJsonFormats {
     end_date: java.util.Date,
     challenges: List[code.api.v4_0_0.ChallengeJsonV400],
     charge: code.api.v2_0_0.TransactionRequestChargeJsonV200,
-    originator: Option[TransactionRequestOriginatorJsonV700]
+    originator: Option[TransactionRequestOriginatorJsonV700],
+    open_corridor_route: Option[OpenCorridorRouteJsonV700] = None
+  )
+
+  /** The beneficiary bank of a payment through a hub, as the hub's onward route describes it. */
+  case class OpenCorridorBeneficiaryBankJsonV700(
+    full_name: String,
+    bank_routings: List[code.api.v1_2_1.BankRoutingJsonV121],
+    obp_host: String,
+    country: String
+  )
+
+  /**
+   * The route an Open Corridor payment takes. `next_bank_id` is the member this payment is made to. For a direct
+   * payment it is the beneficiary bank, and `via_hub` is false. For a payment through a hub it is the hub, and
+   * `beneficiary_bank` names the bank on the other OBP instance that the hub carries the payment on to.
+   * `beneficiary_value` is what the beneficiary receives, and `rate` the hub's rate when it converts.
+   */
+  case class OpenCorridorRouteJsonV700(
+    via_hub: Boolean,
+    next_bank_id: String,
+    beneficiary_bank: Option[OpenCorridorBeneficiaryBankJsonV700],
+    beneficiary_value: AmountOfMoneyJsonV121,
+    rate: Option[String]
   )
 
   def createTransactionRequestWithChargeOpenCorridorJsonV700(
     tr: com.openbankproject.commons.model.TransactionRequest,
     requestBody: TransactionRequestBodyOpenCorridorJsonV700,
     originator: Option[TransactionRequestOriginatorJsonV700],
-    challenges: List[com.openbankproject.commons.model.ChallengeTrait]
+    challenges: List[com.openbankproject.commons.model.ChallengeTrait],
+    route: Option[OpenCorridorRouteJsonV700] = None
   ): TransactionRequestWithChargeOpenCorridorJsonV700 = {
     val v4 = code.api.v4_0_0.JSONFactory400.createTransactionRequestWithChargeJSON(tr, challenges, Nil)
     TransactionRequestWithChargeOpenCorridorJsonV700(
@@ -1486,7 +1464,8 @@ object JSONFactory700 extends MdcLoggable with code.api.util.CustomJsonFormats {
       end_date = v4.end_date,
       challenges = v4.challenges,
       charge = v4.charge,
-      originator = originator
+      originator = originator,
+      open_corridor_route = route
     )
   }
 
@@ -1545,13 +1524,27 @@ object JSONFactory700 extends MdcLoggable with code.api.util.CustomJsonFormats {
     balance: AmountOfMoneyJsonV121,
     branch_id: String,
     account_routings: List[AccountRoutingJsonV121],
-    account_attributes: List[AccountAttributeResponseJson]
+    account_attributes: List[AccountAttributeResponseJson],
+    metadata: AccountMetadataJsonV700
   )
+
+  /** Who created the account and for whom, as in a Dynamic Entity record's metadata: `user_id` made
+    * the call (an agent's own id under a Consent), `on_behalf_of_user_id` is the person it was for. */
+  case class AccountCreatedJsonV700(at: String, user_id: String, on_behalf_of_user_id: String, consent_reference_id: Option[String])
+  case class AccountMetadataJsonV700(created: AccountCreatedJsonV700)
+
+  def accountMetadataJsonV700(creation: code.accountcreation.AccountCreationTrait): AccountMetadataJsonV700 =
+    AccountMetadataJsonV700(AccountCreatedJsonV700(
+      at = java.time.format.DateTimeFormatter.ISO_INSTANT.format(creation.createdAt.toInstant.truncatedTo(java.time.temporal.ChronoUnit.SECONDS)),
+      user_id = creation.createdByUserId,
+      on_behalf_of_user_id = creation.createdByOnBehalfOfUserId,
+      consent_reference_id = creation.consentReferenceId))
 
   def createAccountJsonV700(
     userId: String,
     account: BankAccount,
-    accountAttributes: List[AccountAttribute]
+    accountAttributes: List[AccountAttribute],
+    creation: code.accountcreation.AccountCreationTrait
   ): CreateAccountResponseJsonV700 =
     CreateAccountResponseJsonV700(
       account_id = account.accountId.value,
@@ -1561,12 +1554,55 @@ object JSONFactory700 extends MdcLoggable with code.api.util.CustomJsonFormats {
       product_code = account.accountType,
       balance = AmountOfMoneyJsonV121(account.currency, account.balance.toString()),
       branch_id = account.branchId,
-      account_routings = Constant.accountRoutingsWithImplicitOBP(
+      account_routings = code.api.util.RoutingRules.accountRoutingsOf(
         account.accountId.value,
-        account.accountRoutings.map(r => AccountRoutingJsonV121(r.scheme, r.address))
+        account.accountRoutings.map(r => AccountRoutingJsonV121(r.scheme, r.address)),
+        account.number
       ),
-      account_attributes = accountAttributes.map(JSONFactory310.createAccountAttributeJson)
+      account_attributes = accountAttributes.map(JSONFactory310.createAccountAttributeJson),
+      metadata = accountMetadataJsonV700(creation)
     )
+
+  /** One account in the v7.0.0 Account Directory: the v6.0.0 fields plus `metadata.created`, which
+    * is present only for an account created through v7.0.0 Create Account (see AccountCreations). */
+  case class AccountDirectoryItemJsonV700(
+    account_id: String,
+    bank_id: String,
+    label: String,
+    account_number: String,
+    account_type: String,
+    branch_id: String,
+    account_routings: List[AccountRoutingJsonV121],
+    account_attributes: List[com.openbankproject.commons.model.FastFirehoseAttributes],
+    view_ids: List[String],
+    metadata: Option[AccountMetadataJsonV700]
+  )
+
+  case class AccountDirectoryJsonV700(accounts: List[AccountDirectoryItemJsonV700])
+
+  def createAccountDirectoryJsonV700(
+    accounts: List[com.openbankproject.commons.model.AccountDirectoryItem],
+    viewsPerAccount: Map[BankIdAccountId, List[String]],
+    creationPerAccountId: Map[String, code.accountcreation.AccountCreationTrait]
+  ): AccountDirectoryJsonV700 =
+    AccountDirectoryJsonV700(accounts.map { account =>
+      AccountDirectoryItemJsonV700(
+        account_id = account.id,
+        bank_id = account.bankId,
+        label = account.label,
+        account_number = account.number,
+        account_type = account.productCode,
+        branch_id = account.branchId,
+        account_routings = code.api.util.RoutingRules.accountRoutingsOf(
+          account.id,
+          account.accountRoutings.map(r => AccountRoutingJsonV121(r.scheme, r.address)),
+          account.number
+        ),
+        account_attributes = account.accountAttributes,
+        view_ids = viewsPerAccount.getOrElse(BankIdAccountId(BankId(account.bankId), AccountId(account.id)), Nil),
+        metadata = creationPerAccountId.get(account.id).map(accountMetadataJsonV700)
+      )
+    })
 
   // ─── OPEN_CORRIDOR per-bank broker registry (admin) ────────────────────────
 
@@ -1703,7 +1739,13 @@ object JSONFactory700 extends MdcLoggable with code.api.util.CustomJsonFormats {
     settlement_status: String,
     settlement_depth: Option[Int],
     covered_transaction_request_ids: List[String],
-    messages: List[OpenCorridorSettlementMessageJsonV700]
+    messages: List[OpenCorridorSettlementMessageJsonV700],
+    // What the debtor bank's node reported paying on the settlement rail, from its last reply to the
+    // settlement instruction: the rail transaction id, the asset and the amount in the asset's smallest
+    // unit (lovelace for ADA). The creditor bank checks its incoming payment against these. None until reported.
+    settlement_tx_id: Option[String] = None,
+    settlement_asset: Option[String] = None,
+    settlement_asset_amount: Option[String] = None
   )
 
   // Build the originator block for a TR response. Returns None when there's no
@@ -2197,7 +2239,7 @@ object JSONFactory700 extends MdcLoggable with code.api.util.CustomJsonFormats {
   lazy val createUserJsonV700Example = CreateUserJsonV700(
     email = ExampleValue.emailExample.value,
     username = ExampleValue.usernameExample.value,
-    password = "String",
+    password = "String", // NOSONAR — an example value in the API documentation, not a credential
     first_name = "Simon",
     last_name = "Redfern",
     mobile_phone_number = Some(ExampleValue.mobileNumberExample.value)

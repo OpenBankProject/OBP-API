@@ -3,6 +3,59 @@
 ### Most recent changes at top of file
 ```
 Date          Commit        Action
+10/11/2026    TBD           REMOVED: endpoint auth modes (authMode: UserOnly, ApplicationOnly, UserXORApplication,
+                            UserAndApplication). Who is acting on each request now decides where a Role comes from,
+                            the same way on every endpoint. A person needs the Role as an Entitlement. An
+                            application acting as itself needs it as a Scope on its Consumer.
+                            An application acts as itself only if its Consumer is a Platform App and it calls with
+                            no User or as its own client-credentials User (obp-oidc#client, or keycloak#client for a
+                            Keycloak service account). OPERATORS: mark the applications that act as themselves as
+                            Platform Apps, for example Bank-Node, Sentinel, and the Portal, API Manager and Cohort
+                            for their own tokens. Without the mark their Scopes only work as a limit on people.
+                            An application acting as itself is now let in on its Scope on every endpoint that needs
+                            a Role, not only on the 73 that were UserXORApplication. Inline Role checks in handlers
+                            follow the same rule. Consumer Account Access works on every endpoint of the granted
+                            view.
+                            Who may call an endpoint is now read from its error list only. OBP-20001 or a Role: a
+                            User is required. OBP-20200 without OBP-20001: an identified application is required and
+                            a User is optional. The 22 Berlin Group v1.3 and UK Open Banking v3.1 and v4.0.1 consent
+                            and payment endpoints now list OBP-20200 in place of OBP-20001. Endpoints with a Role
+                            called with no credentials answer 401 OBP-20001 again, not OBP-20200.
+                            require_scopes_for_all_roles and require_scopes_for_listed_roles still make a person
+                            also need the Scope on the Consumer they call through.
+                            Dynamic Entities: auth_mode is removed from the v6.0.0 and v7.0.0 definition endpoints
+                            and is no longer stored. A client that still sends it (or authMode, in the v4.0.0
+                            format) is not refused: the field is ignored. The data endpoints work like static
+                            endpoints with a Role, so a User is required. The old auth_mode column stays in existing
+                            databases, unused.
+                            v7.0.0 Get My Role: allowed_for_auth_modes is replaced by allowed (boolean). Glossary:
+                            API.Endpoint Auth Modes is replaced by API.Entitlements and Scopes.
+06/11/2026    TBD           FIXED: the consumer quota. A per-second limit held for only about half of each second:
+                            Redis rounds TTL to the nearest second, so a 1-second counter read TTL 0 for its last
+                            ~500 ms while still holding its count, and was treated as expired, letting every call
+                            through. The quota script now decides on PTTL, and reports the X-Rate-Limit-Reset
+                            rounded up, so a live counter never reads 0 (the headers were also missing in that
+                            half-second). And a Consumer blocked with a limit of 0 is refused again while Redis is
+                            unreachable, as before the single-script quota; other limits still fail open, now with
+                            a warning per request instead of an error with a stack trace.
+06/11/2026    TBD           ADDED: Consumer Account Access. A view of an account can be granted to a Consumer, as it
+                            can to a User, so an application acting as itself (OAuth2 client credentials, its own
+                            obp-oidc#client User) can use that view. v7.0.0 POST, GET and DELETE
+                            /banks/BANK_ID/accounts/ACCOUNT_ID/views/VIEW_ID/consumer-account-access[/CONSUMER_ACCOUNT_
+                            ACCESS_ID] grant, list and revoke it, with the same view permissions as granting a view to
+                            a User (can_grant_access_to_views / can_grant_access_to_custom_views, and the revoke ones;
+                            listing needs can_see_views_with_permissions_for_all_users); the grant records who gave
+                            it. The owner view and public views can't be granted to a Consumer (400 OBP-30629); a
+                            second grant is 409 OBP-30627; an unknown grant is 404 OBP-30628. The access counts only
+                            for the Consumer's own client-credentials User, never for a person logging in through the
+                            Consumer or a caller identified by Consumer Key alone, and only on endpoints whose auth
+                            mode admits an application (ApplicationOnly, UserXORApplication). New table
+                            consumer_account_access. Glossary: Consumer Account Access.
+06/11/2026    TBD           CHANGED: v7.0.0 Create Transaction Request (OPEN_CORRIDOR_PROMISE) is UserXORApplication:
+                            an application acting as itself may create the promise through a view its Consumer has
+                            been given (Consumer Account Access). The Transaction Request records the Consumer, as
+                            before. Called with no credentials at all it now answers 401 OBP-20200 (application not
+                            identified) instead of 401 OBP-20001.
 03/11/2026    TBD           CHANGED: the cascade-delete endpoints under /management/cascading are off by
                             default, behind the new prop allow_cascade_delete (default false). While it is
                             false they are not routed and not listed in the Resource Docs of any version,
@@ -11,6 +64,140 @@ Date          Commit        Action
                             .../products/PRODUCT_CODE and .../customers/CUSTOMER_ID. Set
                             allow_cascade_delete=true to keep using them. The prop is read at startup. The
                             Dynamic Entity cascade deletes are not affected.
+01/11/2026    TBD           CHANGED: with consents.allowed false (the default) consents are now refused when they are
+                            created, not only when they are used: every endpoint that creates a consent or a consent
+                            request (OBP v3.1.0, v5.0.0, v5.1.0 and v6.0.0, Berlin Group v1.3, UK Open Banking v3.1 and
+                            v4.0.1) answers 401 OBP-35007 first, before a challenge is sent or anything is stored.
+                            Before, such consents were created (and could even be accepted) but could never be used.
+01/11/2026    TBD           ADDED: OBP consents left INITIATED (their challenge never answered) are now rejected by
+                            a new ConsentScheduler task, unfinishedObpConsents, once unchanged for
+                            obp_unfinished_consents_time_in_seconds (default 21600, 6 hours). It runs every
+                            obp_unfinished_consents_interval_in_seconds (default 593; 0 stops it) and notes the reason
+                            on the consent. Before, an INITIATED OBP consent stayed INITIATED forever, so an app that
+                            reuses a pending consent (as the Portal and other OBP-Frontend apps do for Opey) could be
+                            stuck on one. Berlin Group consents already had the equivalent task.
+01/11/2026    TBD           CHANGED: v7.0.0 Organisation is now Tenant: a customer of the operator of this OBP
+                            instance, which belongs to no bank (banks will later name their Tenant). The endpoints
+                            move from /banks/BANK_ID/organisations[/ORGANISATION_ID] to /tenants[/TENANT_ID]. JSON
+                            field organisation_id becomes tenant_id; bank_id and organisation_type are gone. The
+                            Roles become system Roles: CanCreateTenant, CanGetTenant, CanUpdateTenant,
+                            CanDeleteTenant. REMOVED: Organisation members (/banks/BANK_ID/organisations/
+                            ORGANISATION_ID/members[/USER_ID], GET /my/organisations), their four Roles and the
+                            OrganisationMember table's use. Error codes OBP-30506..30513 keep their numbers with
+                            Tenant wording; OBP-30553..30559 and OBP-30597 are gone. New table Tenant; the
+                            migration renameOrganisationsToTenants copies the rows of Organisation (left in place,
+                            unread) and moves the old Roles held at SYS or the empty bank id to the new system
+                            Roles. This replaces moveOrganisationsIntoSpaces.
+01/11/2026    TBD           CHANGED: Create Customer (v6.0.0 POST /banks/BANK_ID/customers) and Create User Customer
+                            Link (v4.0.0 POST /banks/BANK_ID/user_customer_links) are UserXORApplication: an
+                            application acting as itself may call them with CanCreateCustomer and
+                            CanCreateUserCustomerLink as Scopes. Called with no credentials at all, Create User
+                            Customer Link now answers 401 OBP-20200 (application not identified) instead of 401
+                            OBP-20001.
+01/11/2026    TBD           ADDED: v7.0.0 Send Email to Customer. POST /banks/BANK_ID/customers/CUSTOMER_ID/emails
+                            queues a plain-text email (subject, text, optional reference) to one of the bank's
+                            Customers, at the address on the Customer record, through the message outbox; the
+                            address is never returned. Needs the new Role CanSendEmailToCustomerAtOneBank (or the
+                            Scope, for an application acting as itself). Only a Customer of BANK_ID is emailed, and
+                            not in a self-service bank (made with Create My Bank); at most
+                            customer_emails.max_per_customer_per_day (default 20) per Customer in 24 hours. From:
+                            customer_emails.sender_address, else mail.api.consumer.registered.sender.address.
+                            MessageOutbox.enqueueEmail takes optional metadata.
+31/10/2026    TBD           ADDED: v7.0.0 personal files and scan status. POST /banks/BANK_ID/my/files stores a
+                            file in the caller's own name without a Role, attached to one of their own personal
+                            Dynamic Entity records. Off unless the space is in files.personal.enabled_bank_ids;
+                            needs the owner's email address validated (a User of another identity provider
+                            needs only to have one); limited by
+                            files.personal.allowed_media_types, files.personal.max_size_in_bytes,
+                            files.personal.max_files_per_user and files.personal.max_total_bytes_per_user; never
+                            public. Every file now has scan_status (pending, clean, rejected): personal files start
+                            pending, files stored with CanCreateFileAtOneBank and existing files count as clean,
+                            except in self-service banks (made with Create My Bank), where every file starts
+                            pending. CHANGED: Create My Bank (POST /my/banks), still enabled by
+                            self_service_bank_creation.limit > 0, is refused with OBP-30232 unless OBP stores banks
+                            itself (the mapped connector, or star routing createOrUpdateBank to mapped), so a User
+                            never creates a bank on a backend system. It records each bank in the new table
+                            SelfServiceBank; its quota counts those rows, so banks made with CanCreateBank no longer
+                            count. The migration markSelfServiceBanks records existing banks whose id has the
+                            generated shape, and sets unscanned files in those banks to pending.
+                            Until clean, content is served only to the owner and holders of the new Role
+                            CanUpdateFileScanStatusAtOneBank, which PUT /banks/BANK_ID/files/FILE_ID/scan-status
+                            needs; rejected content is not served. Get Files of a Space takes scan_status=pending.
+                            File responses gain is_personal, scan_status, scan_status_reason and
+                            scan_status_updated_at. New File columns: IsPersonal, ScanStatus, ScanStatusReason,
+                            ScanStatusUpdatedAt, ScanStatusUpdatedByUserId.
+30/10/2026    TBD           ADDED: v7.0.0 Organisation members. POST/GET /banks/BANK_ID/organisations/
+                            ORGANISATION_ID/members and GET/PUT/DELETE .../members/USER_ID link Users to an
+                            Organisation with a member_role (owner, admin, member), an optional title, a status
+                            (invited, active, suspended, left) and is_primary. New Roles, granted at the space:
+                            CanCreateOrganisationMember, CanGetOrganisationMembers, CanUpdateOrganisationMember,
+                            CanDeleteOrganisationMember. An active owner or admin member manages members without a
+                            Role, any active member reads the list, and a member may accept, leave and change their
+                            own title. GET /my/organisations lists the current User's memberships. Each write
+                            records both the caller and the person it acted for. New table: OrganisationMember.
+30/10/2026    TBD           CHANGED: v7.0.0 Organisations live in a space. The endpoints moved from
+                            /obp/v7.0.0/organisations[/ORGANISATION_ID] to
+                            /obp/v7.0.0/banks/BANK_ID/organisations[/ORGANISATION_ID], where BANK_ID is a bank or
+                            SYS for the system space; responses carry bank_id, and an optional organisation_type
+                            can be set. The four Roles now name a space (requiresBankId = true), and
+                            CanGetAnyOrganisation is renamed CanGetOrganisation. The migration
+                            moveOrganisationsIntoSpaces puts every existing Organisation in SYS and moves the
+                            Roles' Entitlements, Entitlement Requests, Consumer Scopes and Groups from the empty
+                            bank id to SYS, so existing grants keep exactly the access they had. A Group that also
+                            holds non-Organisation Roles stays at the empty bank id and is named in the
+                            migration log: grant its Organisation Roles at SYS another way.
+29/10/2026    TBD           CHANGED: Super admins (super_admin_user_ids) also hold the virtual Roles
+                            CanGetEntitlementRequestsAtAnyBank and CanDeleteEntitlementRequestsAtAnyBank,
+                            so on a fresh instance they can see and accept entitlement requests (accepting
+                            deletes the request) without first granting themselves those Roles. No new
+                            power: a super admin could already grant themselves any Role.
+29/10/2026    TBD           FIXED: Endpoints that check their Roles again in the handler
+                            (hasAtLeastOneEntitlement, hasAllEntitlements, NewStyle hasEntitlement; e.g. Get
+                            Entitlement Requests, v3.0.0 Get User by id / email / username, v3.1.0 Get Consumers)
+                            now honour the virtual Roles of super_admin_user_ids and oidc_operator_user_ids,
+                            as the ResourceDoc Role check already did, instead of answering 403.
+29/10/2026    TBD           ADDED: Files in v7.0.0: documents and photographs stored in a space (a bank, or
+                            SYS) and attached to records. POST /banks/BANK_ID/files stores one, base64 in
+                            JSON (Role CanCreateFileAtOneBank; is_public true also needs
+                            CanCreatePublicFileAtOneBank). GET .../files/FILE_ID, .../content (the bytes,
+                            with the file's Content-Type, ETag and Content-Disposition), .../attachments,
+                            GET .../files?record_type=&record_id= and GET .../my/files, for the owner, a
+                            User given access, or CanGetFileAtOneBank. GET /management/banks/BANK_ID/files
+                            lists every file of a space, paginated (CanGetFileAtOneBank). PUT .../files/FILE_ID/is-public
+                            (CanCreatePublicFileAtOneBank). POST/DELETE .../attachments and .../access.
+                            Public files are served without login by GET .../public-files,
+                            .../public-files/FILE_ID and .../public-files/FILE_ID/content, which serve
+                            public files only. No AtAnyBank Roles; a Role at SYS covers the system space.
+                            Media types are at most image/jpeg, image/png, image/webp, application/pdf
+                            (files.allowed_media_types can narrow them); size limit files.max_size_in_bytes
+                            (default 10 MB). New column File.IsPublic, new Roles, new tag File, new errors
+                            OBP-30586 to OBP-30596, new Glossary item Files.
+29/10/2026    TBD           CHANGED: the endpoint auth mode UserOrApplication is replaced by UserXORApplication.
+                            A request is either a person acting or an application acting as itself,
+                            never a mix. The application acts as itself when there is no User, or the User
+                            is its own, the one an OBP-OIDC client-credentials token resolves to (provider
+                            obp-oidc#client, named after the client id): then only its Consumer's Scopes
+                            count. Otherwise only the User's Entitlements count; a person calling through a
+                            Consumer that holds a Scope no longer gets it (DirectLogin needs only the
+                            consumer key, so anyone with an account and the key could). Who is let in is
+                            now who is recorded as acting. Applies to every endpoint that was
+                            UserOrApplication (log cache, telemetry, Platform Apps, Grants, OIDC / Consumer
+                            bootstrap, Dynamic Entity definitions, Get My Role, verify credentials, ...).
+                            require_scopes_for_all_roles / require_scopes_for_listed_roles no longer make
+                            an application acting as itself on an ApplicationOnly or UserXORApplication
+                            endpoint also need Entitlements. Dynamic Entity auth_mode accepts the former
+                            value UserOrApplication and stores and returns it as UserXORApplication; rows
+                            already stored with it read as UserXORApplication. Get My Role's
+                            allowed_for_auth_modes names UserXORApplication, and application_only is true
+                            only for a User of provider obp-oidc#client.
+29/10/2026    TBD           CHANGED: v7.0.0 Attach Open Corridor Promise Evidence, Create Open Corridor
+                            Settlement, Create Open Corridor Fee Settlement and Get Open Corridor
+                            Settlement are UserXORApplication: a person with the Role at BANK_ID as an
+                            Entitlement, or an application acting as itself whose Consumer holds it as a
+                            Scope at BANK_ID, such as a bank's Bank Node with a client-credentials token.
+                            reported_by_user_id is the application's own User when it acted. A call with no
+                            credentials still gets 401, now with ApplicationNotIdentified instead of
+                            AuthenticatedUserIsRequired. Response bodies are unchanged.
 13/10/2026    TBD           ADDED: Domain APIs have is_publicly_discoverable (new column
                             domain_api.is_publicly_discoverable, false by default). The new public
                             GET /obp/v7.0.0/banks/BANK_ID/domain-apis lists, without authentication, the
@@ -474,18 +661,18 @@ Date          Commit        Action
                             not need no action.
 
 13/08/2026    7bfefcb9f     BEHAVIOUR CHANGE: a consent is now resolved against the Consumer that
-                            lodged it, which makes sca_front_end_consumer_ids REQUIRED for anyone
+                            created it, which makes sca_front_end_consumer_ids REQUIRED for anyone
                             running Redirect SCA or their own approval screen.
                             Berlin Group scopes a dynamically created resource to "the same TPP"
                             that created it (Implementation Guidelines 4.11) and UK scopes GET and
                             DELETE of an account-access-consent to one "that they have created".
                             Previously a PSU match ended the enquiry before the Consumer was ever
                             compared, so a second TPP holding a session for the same PSU could read
-                            and revoke a consent the first TPP had lodged. That short circuit is
+                            and revoke a consent the first TPP had created. That short circuit is
                             gone.
 
                             Who is affected: any instance whose Strong Customer Authentication
-                            screen is served by a different Consumer than the TPP that lodges the
+                            screen is served by a different Consumer than the TPP that creates the
                             consent — which is every Berlin Group Redirect deployment, because under
                             Redirect the PSU authenticates at the ASPSP and the authorisation calls
                             therefore arrive from the ASPSP's own front end. Nothing in the request
@@ -506,7 +693,7 @@ Date          Commit        Action
                             Comma separate several. The older
                             berlin_group_sca_front_end_consumer_ids is still read, so an instance
                             already configured for Berlin Group Redirect SCA needs no edit. Empty
-                            stays the default, and empty keeps the lodging-TPP rule applying to
+                            stays the default, and empty keeps the creating-TPP rule applying to
                             every caller.
 
                             Note APIUtil.scaFrontEndConsumerIds is a val read at class
@@ -514,12 +701,12 @@ Date          Commit        Action
                             needs a rebuild before restarting — a plain restart keeps the old value.
 
                             Also added props consent_allow_legacy_unrecorded_tpp (default false).
-                            A consent recording no lodging Consumer now matches no caller and is
+                            A consent recording no creating Consumer now matches no caller and is
                             refused; rows like that predate the Consumer being recorded at all.
                             Turning this on restores the old behaviour for them, and the old
                             behaviour is that ANY authenticated caller can read and revoke them,
                             which is why it warns on every use. It is a migration window, not a
-                            setting: re-lodge the affected consents and turn it back off.
+                            setting: create again the affected consents and turn it back off.
 
 12/08/2026    5f1f90694     Added props uk_open_banking_expired_consents_interval_in_seconds
                             (default 601) and system_views.reconcile_permissions_at_boot.

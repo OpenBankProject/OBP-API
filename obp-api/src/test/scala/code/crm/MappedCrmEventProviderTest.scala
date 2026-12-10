@@ -120,7 +120,7 @@ class MappedCrmEventProviderTest extends ServerSetup with DefaultUsers {
       MappedCrmEvent.find(By(MappedCrmEvent.mBankId, testBankId1.value)).isDefined should equal(false)
 
       When("We create on another bank")
-      val createdThing = createCrmEvent2
+      val createdThing = createCrmEvent2()
 
       When("We try to get it by bank")
       val foundOpt = MappedCrmEventProvider.getCrmEvents(testBankId1)

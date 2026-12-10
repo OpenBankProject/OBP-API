@@ -2,6 +2,7 @@ package code.api.util
 
 import code.api.util.APIUtil.MessageDoc
 import org.scalatest.{FlatSpec, Matchers}
+import org.json4s.jvalue2monadic
 
 /**
  * Guards the in-process cache added to JsonSchemaGenerator.messageDocsToJsonSchema.

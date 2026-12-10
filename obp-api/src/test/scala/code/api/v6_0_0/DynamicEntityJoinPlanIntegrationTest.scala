@@ -36,6 +36,7 @@ import code.entitlement.Entitlement
 import cats.effect.unsafe.implicits.global
 import net.liftweb.util.StringHelpers
 import org.json4s.JsonAST._
+import org.json4s.jvalue2monadic
 
 /**
  * This suite checks the join machinery of Dynamic Queries against the real record store: joins planned

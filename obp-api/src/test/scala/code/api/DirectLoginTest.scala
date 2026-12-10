@@ -60,7 +60,7 @@ class DirectLoginTest extends ServerSetup with BeforeAndAfter {
     */
   object VersionOfApi200 extends Tag(ApiVersion.v2_0_0.toString)
   object VersionOfApi300 extends Tag(ApiVersion.v3_0_0.toString)
-  object ApiEndpoint1 extends Tag(nameOf(Implementations2_0_0.getCurrentUser))
+  object ApiEndpoint1 extends Tag("getCurrentUser")
   object ApiEndpoint2 extends Tag(nameOf(Implementations3_0_0.getCurrentUser))
 
   val KEY = randomString(40).toLowerCase
@@ -82,7 +82,7 @@ class DirectLoginTest extends ServerSetup with BeforeAndAfter {
     // an earlier JVM carries a password this run does not know: reset it instead of skipping.
     AuthUser.find(By(AuthUser.username, USERNAME)) match {
       case net.liftweb.common.Full(existing) =>
-        existing.password(VALID_PW).validated(true).save()
+        existing.password(VALID_PW).validated(true).save
       case _ =>
         AuthUser.create.
           email(EMAIL).
@@ -91,7 +91,7 @@ class DirectLoginTest extends ServerSetup with BeforeAndAfter {
           validated(true).
           firstName(randomString(10)).
           lastName(randomString(10)).
-          saveMe
+          saveMe()
     }
 
     if (Consumers.consumers.vend.getConsumerByConsumerKey(KEY).isEmpty)
@@ -107,7 +107,7 @@ class DirectLoginTest extends ServerSetup with BeforeAndAfter {
         validated(true).
         firstName(randomString(10)).
         lastName(randomString(10)).
-        saveMe
+        saveMe()
 
     if (Consumers.consumers.vend.getConsumerByConsumerKey(KEY_DISABLED).isEmpty)
       Consumers.consumers.vend.createConsumer(Some(KEY_DISABLED), Some(SECRET_DISABLED), Some(false), Some("test application disabled"), None, Some("description"), Some("eveline@example.com"), None, 
@@ -318,15 +318,14 @@ class DirectLoginTest extends ServerSetup with BeforeAndAfter {
       When("when we use the token it should work")
       val headerWithToken = ("Authorization", "DirectLogin token=%s".format(token))
       val validHeadersWithToken = List(accessControlOriginHeader, headerWithToken)
-      val request2 = baseRequest / "obp" / "v2.0.0" / "my" / "accounts"
+      // v2.0.0 corePrivateAccountsAllBanks is commented out; v5.1.0 serves the path with the v3.0.0 handler.
+      val request2 = v510Request / "my" / "accounts"
       val response2 = makeGetRequest(request2, validHeadersWithToken)
 
       Then("We should get a 200 - OK and an empty list of accounts")
       response2.code should equal(200)
-      response2.body match {
-        case JArray(List()) =>
-        case _ => fail("Expected empty list of accounts")
-      }
+      // v5.1.0 answers {"accounts": [...]}, where v2.0.0 answered a bare list.
+      (response2.body \ "accounts").children shouldBe empty
 
       When("when we use the token to get current user and it should work - New Style")
       val requestCurrentUserNewStyle = baseRequest / "obp" / "v3.0.0" / "users" / "current"
@@ -336,15 +335,17 @@ class DirectLoginTest extends ServerSetup with BeforeAndAfter {
       val currentUserNewStyle = responseCurrentUserNewStyle.body.extract[UserJsonV300]
       currentUserNewStyle.username shouldBe USERNAME
       
-      When("when we use the token to get current user and it should work - Old Style")
-      val requestCurrentUserOldStyle = baseRequest / "obp" / "v2.0.0" / "users" / "current"
-      val responseCurrentUserOldStyle = makeGetRequest(requestCurrentUserOldStyle, validHeadersWithToken)
-      And("We should get a 200")
-      responseCurrentUserOldStyle.code should equal(200)
-      val currentUserOldStyle = responseCurrentUserOldStyle.body.extract[UserJsonV300]
-      currentUserOldStyle.username shouldBe USERNAME
+      // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
+      // v2.0.0 getCurrentUser is commented out (see docs/OLD_VERSION_ONLY_CODE.md), so the Old Style check is too.
+      // When("when we use the token to get current user and it should work - Old Style")
+      // val requestCurrentUserOldStyle = baseRequest / "obp" / "v2.0.0" / "users" / "current"
+      // val responseCurrentUserOldStyle = makeGetRequest(requestCurrentUserOldStyle, validHeadersWithToken)
+      // And("We should get a 200")
+      // responseCurrentUserOldStyle.code should equal(200)
+      // val currentUserOldStyle = responseCurrentUserOldStyle.body.extract[UserJsonV300]
+      // currentUserOldStyle.username shouldBe USERNAME
 
-      currentUserNewStyle.username shouldBe currentUserOldStyle.username
+      // currentUserNewStyle.username shouldBe currentUserOldStyle.username
     }
     
     scenario("Login with correct everything!", ApiEndpoint1, ApiEndpoint2) {
@@ -373,15 +374,14 @@ class DirectLoginTest extends ServerSetup with BeforeAndAfter {
       When("when we use the token it should work")
       val headerWithToken = ("Authorization", "DirectLogin token=%s".format(token))
       val validHeadersWithToken = List(accessControlOriginHeader, headerWithToken)
-      val request2 = baseRequest / "obp" / "v2.0.0" / "my" / "accounts"
+      // v2.0.0 corePrivateAccountsAllBanks is commented out; v5.1.0 serves the path with the v3.0.0 handler.
+      val request2 = v510Request / "my" / "accounts"
       val response2 = makeGetRequest(request2, validHeadersWithToken)
 
       Then("We should get a 200 - OK and an empty list of accounts")
       response2.code should equal(200)
-      response2.body match {
-        case JArray(List()) =>
-        case _ => fail("Expected empty list of accounts")
-      }
+      // v5.1.0 answers {"accounts": [...]}, where v2.0.0 answered a bare list.
+      (response2.body \ "accounts").children shouldBe empty
 
       When("when we use the token to get current user and it should work - New Style")
       val requestCurrentUserNewStyle = baseRequest / "obp" / "v3.0.0" / "users" / "current"
@@ -391,15 +391,17 @@ class DirectLoginTest extends ServerSetup with BeforeAndAfter {
       val currentUserNewStyle = responseCurrentUserNewStyle.body.extract[UserJsonV300]
       currentUserNewStyle.username shouldBe USERNAME
       
-      When("when we use the token to get current user and it should work - Old Style")
-      val requestCurrentUserOldStyle = baseRequest / "obp" / "v2.0.0" / "users" / "current"
-      val responseCurrentUserOldStyle = makeGetRequest(requestCurrentUserOldStyle, validHeadersWithToken)
-      And("We should get a 200")
-      responseCurrentUserOldStyle.code should equal(200)
-      val currentUserOldStyle = responseCurrentUserOldStyle.body.extract[UserJsonV300]
-      currentUserOldStyle.username shouldBe USERNAME
+      // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
+      // v2.0.0 getCurrentUser is commented out (see docs/OLD_VERSION_ONLY_CODE.md), so the Old Style check is too.
+      // When("when we use the token to get current user and it should work - Old Style")
+      // val requestCurrentUserOldStyle = baseRequest / "obp" / "v2.0.0" / "users" / "current"
+      // val responseCurrentUserOldStyle = makeGetRequest(requestCurrentUserOldStyle, validHeadersWithToken)
+      // And("We should get a 200")
+      // responseCurrentUserOldStyle.code should equal(200)
+      // val currentUserOldStyle = responseCurrentUserOldStyle.body.extract[UserJsonV300]
+      // currentUserOldStyle.username shouldBe USERNAME
 
-      currentUserNewStyle.username shouldBe currentUserOldStyle.username
+      // currentUserNewStyle.username shouldBe currentUserOldStyle.username
     } 
     
     scenario("Login with correct everything and use props local_identity_provider", ApiEndpoint1, ApiEndpoint2) {
@@ -428,15 +430,14 @@ class DirectLoginTest extends ServerSetup with BeforeAndAfter {
       When("when we use the token it should work")
       val headerWithToken = ("Authorization", "DirectLogin token=%s".format(token))
       val validHeadersWithToken = List(accessControlOriginHeader, headerWithToken)
-      val request2 = baseRequest / "obp" / "v2.0.0" / "my" / "accounts"
+      // v2.0.0 corePrivateAccountsAllBanks is commented out; v5.1.0 serves the path with the v3.0.0 handler.
+      val request2 = v510Request / "my" / "accounts"
       val response2 = makeGetRequest(request2, validHeadersWithToken)
 
       Then("We should get a 200 - OK and an empty list of accounts")
       response2.code should equal(200)
-      response2.body match {
-        case JArray(List()) =>
-        case _ => fail("Expected empty list of accounts")
-      }
+      // v5.1.0 answers {"accounts": [...]}, where v2.0.0 answered a bare list.
+      (response2.body \ "accounts").children shouldBe empty
 
       When("when we use the token to get current user and it should work - New Style")
       val requestCurrentUserNewStyle = baseRequest / "obp" / "v3.0.0" / "users" / "current"
@@ -446,15 +447,17 @@ class DirectLoginTest extends ServerSetup with BeforeAndAfter {
       val currentUserNewStyle = responseCurrentUserNewStyle.body.extract[UserJsonV300]
       currentUserNewStyle.username shouldBe USERNAME
       
-      When("when we use the token to get current user and it should work - Old Style")
-      val requestCurrentUserOldStyle = baseRequest / "obp" / "v2.0.0" / "users" / "current"
-      val responseCurrentUserOldStyle = makeGetRequest(requestCurrentUserOldStyle, validHeadersWithToken)
-      And("We should get a 200")
-      responseCurrentUserOldStyle.code should equal(200)
-      val currentUserOldStyle = responseCurrentUserOldStyle.body.extract[UserJsonV300]
-      currentUserOldStyle.username shouldBe USERNAME
+      // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
+      // v2.0.0 getCurrentUser is commented out (see docs/OLD_VERSION_ONLY_CODE.md), so the Old Style check is too.
+      // When("when we use the token to get current user and it should work - Old Style")
+      // val requestCurrentUserOldStyle = baseRequest / "obp" / "v2.0.0" / "users" / "current"
+      // val responseCurrentUserOldStyle = makeGetRequest(requestCurrentUserOldStyle, validHeadersWithToken)
+      // And("We should get a 200")
+      // responseCurrentUserOldStyle.code should equal(200)
+      // val currentUserOldStyle = responseCurrentUserOldStyle.body.extract[UserJsonV300]
+      // currentUserOldStyle.username shouldBe USERNAME
 
-      currentUserNewStyle.username shouldBe currentUserOldStyle.username
+      // currentUserNewStyle.username shouldBe currentUserOldStyle.username
     }
 
     scenario("Login with correct everything but the user is locked", ApiEndpoint1, ApiEndpoint2) {
@@ -463,7 +466,7 @@ class DirectLoginTest extends ServerSetup with BeforeAndAfter {
         format(username, VALID_PW, KEY))
       
       // Delete the user
-      AuthUser.findAll(By(AuthUser.username, username)).map(_.delete_!())
+      AuthUser.findAll(By(AuthUser.username, username)).map(_.delete_!)
       // Create the user
       AuthUser.create.
         email(EMAIL).
@@ -472,7 +475,7 @@ class DirectLoginTest extends ServerSetup with BeforeAndAfter {
         validated(true).
         firstName(randomString(10)).
         lastName(randomString(10)).
-        saveMe
+        saveMe()
 
       When("the header and credentials are good")
       lazy val response = makePostRequestAdditionalHeader(directLoginRequest, "", List(accessControlOriginHeader, header))
@@ -517,7 +520,7 @@ class DirectLoginTest extends ServerSetup with BeforeAndAfter {
       
       Given("A user exists but email is not validated")
       // Delete the user if exists
-      AuthUser.findAll(By(AuthUser.username, username)).map(_.delete_!())
+      AuthUser.findAll(By(AuthUser.username, username)).map(_.delete_!)
       // Create the user with validated = false
       AuthUser.create.
         email(email).
@@ -526,7 +529,7 @@ class DirectLoginTest extends ServerSetup with BeforeAndAfter {
         validated(false).
         firstName(randomString(10)).
         lastName(randomString(10)).
-        saveMe
+        saveMe()
 
       When("we try to login with correct credentials but unvalidated email")
       lazy val request = directLoginRequest
@@ -537,7 +540,7 @@ class DirectLoginTest extends ServerSetup with BeforeAndAfter {
       assertResponse(response, ErrorMessages.UserEmailNotValidated)
       
       // Clean up: delete the test user
-      AuthUser.findAll(By(AuthUser.username, username)).map(_.delete_!())
+      AuthUser.findAll(By(AuthUser.username, username)).map(_.delete_!)
     }
 
 

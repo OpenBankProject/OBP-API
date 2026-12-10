@@ -28,9 +28,18 @@ TESOBE (http://www.tesobe.com/)
 package code.api.UKOpenBanking.v2_0_0
 
 import code.api.UKOpenBanking.v2_0_0.JSONFactory_UKOpenBanking_200.{AccountBalancesUKV200, Accounts, TransactionsJsonUKV200}
+import code.api.Constant.{CAN_SEE_BANK_ACCOUNT_BALANCE, CAN_SEE_BANK_ACCOUNT_LABEL, CAN_SEE_TRANSACTION_THIS_BANK_ACCOUNT}
 import code.api.util.APIUtil.OAuth._
 import code.setup.{APIResponse, DefaultUsers}
+import code.views.Views
+import com.openbankproject.commons.model.{AccountId, BankAccount, BankIdAccountId, BankIdAccountIdViewId, CreateViewJson}
+import org.json4s.JString
+import net.liftweb.util.Helpers.randomString
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
+
+import scala.util.Random
+import org.json4s.jvalue2monadic
 
 class UKOpenBankingV200Tests extends UKOpenBankingV200ServerSetup with DefaultUsers {
 
@@ -128,6 +137,38 @@ class UKOpenBankingV200Tests extends UKOpenBankingV200ServerSetup with DefaultUs
       Then("We should get a 401 ")
       response.code should equal(401)
     }
+
+    // An account seen only through a view without the balance permission is left out
+    scenario("Only accounts whose view may see the balance are listed", UKOpenBankingV200)
+    {
+      Given("user3 can see the balance of one account and only the label of another")
+      val viewName = s"_balance${Random.alphanumeric.take(8).mkString.toLowerCase}"
+      grantCustomViewToUser3(testAccountId0, viewName, List(CAN_SEE_TRANSACTION_THIS_BANK_ACCOUNT, CAN_SEE_BANK_ACCOUNT_BALANCE))
+      grantCustomViewToUser3(testAccountId1, viewName, List(CAN_SEE_TRANSACTION_THIS_BANK_ACCOUNT, CAN_SEE_BANK_ACCOUNT_LABEL))
+
+      val response = makeGetRequest((UKOpenBankingV200Request / "balances").GET <@ (user3))
+
+      Then("We should get a 200 with only the first account")
+      response.code should equal(200)
+      response.body.extract[AccountBalancesUKV200].Data.Balance.map(_.AccountId) should equal(List(testAccountId0.value))
+    }
+  }
+
+  // Creates a custom view on an account with the given permissions and gives user3 access to it
+  private def grantCustomViewToUser3(accountId: AccountId, viewName: String, allowedActions: List[String]): Unit = {
+    val createViewJson = CreateViewJson(
+      name = viewName,
+      description = "Used by UKOpenBankingV200Tests",
+      metadata_view = viewName,
+      is_public = false,
+      which_alias_to_use = "",
+      hide_metadata_if_alias_used = false,
+      allowed_actions = allowedActions
+    )
+    val view = Views.views.vend.createCustomView(BankIdAccountId(testBankId1, accountId), createViewJson).openOrThrowException("Could not create the custom view")
+    Views.views.vend.grantAccessToCustomView(
+      BankIdAccountIdViewId(testBankId1, accountId, view.viewId), resourceUser3
+    ).openOrThrowException("Could not grant the custom view")
   }
 
   feature("test the UKOpenBankingV200 GET Account Transactions")
@@ -165,6 +206,46 @@ class UKOpenBankingV200Tests extends UKOpenBankingV200ServerSetup with DefaultUs
 
       Then("We should get a 401 ")
       response.code should equal(401)
+    }
+  }
+
+  /** Runs `body` with a connector whose getBankAccounts also returns `extra`, as a core banking system that answers with every account of the customer would. */
+  private def withConnectorAlsoReturning[A](extra: BankAccount)(body: => A): A = {
+    import scala.concurrent.ExecutionContext.Implicits.global
+    type Answer = scala.concurrent.Future[(net.liftweb.common.Box[List[BankAccount]], Option[code.api.util.CallContext])]
+    val original = code.bankconnectors.Connector.connector.vend
+    val handler = new java.lang.reflect.InvocationHandler {
+      override def invoke(proxy: AnyRef, method: java.lang.reflect.Method, args: Array[AnyRef]): AnyRef = {
+        val result = try method.invoke(original, Option(args).getOrElse(Array.empty[AnyRef]): _*)
+          catch { case e: java.lang.reflect.InvocationTargetException => throw e.getCause }
+        if (method.getName == "getBankAccounts")
+          result.asInstanceOf[Answer].map { case (accounts, cc) => (accounts.map(_ :+ extra), cc) }
+        else result
+      }
+    }
+    val replacement = java.lang.reflect.Proxy
+      .newProxyInstance(classOf[code.bankconnectors.Connector].getClassLoader, Array(classOf[code.bankconnectors.Connector]), handler)
+      .asInstanceOf[code.bankconnectors.Connector]
+    code.bankconnectors.Connector.connector.default.set(replacement)
+    try body finally code.bankconnectors.Connector.connector.default.set(original)
+  }
+
+  feature("the UKOpenBankingV200 account lists hold only the accounts the user may see")
+  {
+    scenario("an account the connector adds to its answer is not listed", UKOpenBankingV200)
+    {
+      val unreadable = createAccountRelevantResource(None, testBankId1, AccountId("uk-unreadable-" + randomString(8)), "EUR")
+      withConnectorAlsoReturning(unreadable) {
+        List("accounts", "balances").foreach { path =>
+          val response = makeGetRequest((UKOpenBankingV200Request / path).GET <@(user1))
+          withClue(s"GET /$path: ") {
+            response.code should equal(200)
+            val listed = response.body.filterField { case (name, _) => name == "AccountId" }.collect { case (_, JString(id)) => id }
+            listed should not be empty
+            listed should not contain unreadable.accountId.value
+          }
+        }
+      }
     }
   }
 

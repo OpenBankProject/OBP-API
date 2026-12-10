@@ -264,7 +264,12 @@ object Http4s600 {
         EndpointHelpers.executeAndRespond(req) { implicit cc =>
           for {
             (banks, _) <- NewStyle.function.getBanks(Some(cc))
-          } yield JSONFactory600.createBanksJsonV600(banks)
+            // Each bank's attributes, as Get Bank returns them (only active ones are shown).
+            banksWithAttributes <- Future.sequence(banks.map(bank =>
+              NewStyle.function.getBankAttributesByBank(bank.bankId, Some(cc)).map(result => (bank, result._1))))
+            // Each bank's still-valid onward routes, read for all the banks at once.
+            onwardRoutesByBankId <- Future(code.opencorridorroutes.OnwardRoutes.validForBanks(banks.map(_.bankId.value)))
+          } yield JSONFactory600.createBanksJsonV600(banksWithAttributes, onwardRoutesByBankId)
         }
     }
 
@@ -275,7 +280,8 @@ object Http4s600 {
         EndpointHelpers.withBank(req) { (bank, cc) =>
           for {
             (attributes, _) <- NewStyle.function.getBankAttributesByBank(bank.bankId, Some(cc))
-          } yield JSONFactory600.createBankJsonV600(bank, attributes)
+            onwardRoutes <- Future(code.opencorridorroutes.OnwardRoutes.validForBank(bank.bankId.value))
+          } yield JSONFactory600.createBankJsonV600(bank, attributes, onwardRoutes)
         }
     }
 
@@ -580,7 +586,7 @@ object Http4s600 {
               com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[CreateDynamicEntityRequestJsonV600]
             }
             _ <- validateEntityNameV600(request.entity_name, cc)
-            _ <- DynamicEntitySpace.requireRoleAtSystemSpace(canCreateDynamicEntityDefinition, cc, code.api.util.APIUtil.UserOrApplication)
+            _ <- DynamicEntitySpace.requireRoleAtSystemSpace(canCreateDynamicEntityDefinition, cc)
             dynamicEntity <- NewStyle.function.tryons(InvalidJsonFormat, 400, Some(cc)) {
               DynamicEntityCommons(JSONFactory600.convertV600RequestToInternal(request), None, cc.userId, None)
             }
@@ -847,7 +853,8 @@ object Http4s600 {
             }
             (transactions: List[ModeratedTransaction], _) = transactionsResult
             moderatedTransactionsWithAttributes <- Future.sequence(transactions.map(transaction =>
-              NewStyle.function.getTransactionAttributes(bankAccount.bankId, transaction.id, Some(cc))
+              // only the attributes whose Attribute Definition lists this view, so a limited view does not see attributes meant for other views
+              NewStyle.function.getModeratedTransactionAttributes(bankAccount.bankId, transaction.id, view.viewId, Some(cc))
                 .map(attrs => code.api.v3_0_0.ModeratedTransactionWithAttributes(transaction, attrs._1))))
           } yield JSONFactory600.createTransactionsJsonV600(moderatedTransactionsWithAttributes)
         }
@@ -872,7 +879,7 @@ object Http4s600 {
     // Route: GET /obp/v6.0.0/users
     lazy val getUsers: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "users" =>
-        EndpointHelpers.withUser(req) { (_, cc) =>
+        EndpointHelpers.executeAndRespond(req) { cc =>
           for {
             httpParams <- NewStyle.function.extractHttpParamsFromUrl(req.uri.renderString)
             (obpQueryParams, callContext) <- createQueriesByHttpParamsFuture(httpParams, cc.callContext)
@@ -920,17 +927,19 @@ object Http4s600 {
             _ <- Helper.booleanToFuture(bankIdAlreadyExists, failCode = 409, cc = Some(cc)) {
               !banks.exists(_.bankId.value == postJson.bank_id)
             }
+            bankRoutings <- NewStyle.function.bankRoutingsToStore(postJson.bank_id, postJson.bank_routings.getOrElse(Nil), Some(cc))
             (success, _) <- NewStyle.function.createOrUpdateBank(
               postJson.bank_id,
               postJson.full_name.getOrElse(""),
               postJson.bank_code,
               postJson.logo.getOrElse(""),
               postJson.website.getOrElse(""),
-              postJson.bank_routings.getOrElse(Nil).find(_.scheme == "BIC").map(_.address).getOrElse(""),
               "",
-              postJson.bank_routings.getOrElse(Nil).filterNot(_.scheme == "BIC").headOption.map(_.scheme).getOrElse(""),
-              postJson.bank_routings.getOrElse(Nil).filterNot(_.scheme == "BIC").headOption.map(_.address).getOrElse(""),
-              Some(cc)
+              "",
+              "",
+              "",
+              Some(cc),
+              Some(bankRoutings)
             )
             // Creator grant goes to the HUMAN, not the authenticated principal: under a
             // Consent the principal is a per-consent shadow user, and a role granted to it
@@ -1328,6 +1337,7 @@ object Http4s600 {
           implicit val cc: code.api.util.CallContext = req.callContext
           val callContextOpt = Some(cc)
           for {
+            _ <- code.api.util.Consent.checkConsentsAllowed(callContextOpt)
             user <- Future.successful(cc.user.openOrThrowException(AuthenticatedUserIsRequired))
             _ <- Helper.booleanToFuture(ConsentAllowedScaMethods, cc = callContextOpt) {
               List(StrongCustomerAuthentication.SMS.toString(),
@@ -2122,7 +2132,8 @@ object Http4s600 {
             GetOidcClientResponseJsonV600(
               client_id = clientId, client_name = consumer.name.get,
               consumer_id = consumer.consumerId.get,
-              redirect_uris = redirectUris, enabled = consumer.isActive.get)
+              redirect_uris = redirectUris, enabled = consumer.isActive.get,
+              grant_types = code.consumer.ConsumerGrantTypes.oauth2GrantTypes(consumer))
           }
         }
     }
@@ -2138,15 +2149,23 @@ object Http4s600 {
             }
             consumerBox <- Future(code.consumer.Consumers.consumers.vend.getConsumerByConsumerKey(postedData.client_id))
           } yield {
+            // compare the secrets in constant time, so timing reveals nothing
+            def secretMatches(stored: String): Boolean = java.security.MessageDigest.isEqual(
+              Option(stored).getOrElse("").getBytes("UTF-8"),
+              Option(postedData.client_secret).getOrElse("").getBytes("UTF-8"))
             consumerBox match {
-              case Full(consumer) if consumer.isActive.get && consumer.secret.get == postedData.client_secret =>
+              case Full(consumer) if consumer.isActive.get && secretMatches(consumer.secret.get) =>
                 val redirectUris = Some(code.api.util.RedirectUrlValidation.validEntries(consumer.redirectURL.get)).filter(_.nonEmpty)
                 VerifyOidcClientResponseJsonV600(
                   valid = true,
                   client_id = Some(postedData.client_id),
                   consumer_id = Some(consumer.consumerId.get),
-                  redirect_uris = redirectUris)
-              case _ => VerifyOidcClientResponseJsonV600(valid = false)
+                  redirect_uris = redirectUris,
+                  grant_types = Some(code.consumer.ConsumerGrantTypes.oauth2GrantTypes(consumer)))
+              case _ =>
+                // record failed checks so that repeated guessing can be noticed
+                logger.warn(s"verifyOidcClient says: verification failed for client_id '${postedData.client_id}'")
+                VerifyOidcClientResponseJsonV600(valid = false)
             }
           }
         }
@@ -2209,10 +2228,10 @@ object Http4s600 {
         }
     }
 
-    // DELETE /obp/v6.0.0/users/USER_ID/attributes/USER_ATTRIBUTE_ID
+    // DELETE /obp/v6.0.0/users/USER_ID/attributes/USER_ATTRIBUTE_ID (204)
     lazy val deleteUserAttribute: Http4sRoute = Http4sRoute {
       case req @ DELETE -> `prefixPath` / "users" / userIdStr / "attributes" / userAttributeId =>
-        EndpointHelpers.executeAndRespond(req) { implicit cc =>
+        EndpointHelpers.executeDelete(req) { implicit cc =>
           for {
             (user, callContext) <- NewStyle.function.getUserByUserId(userIdStr, Some(cc))
             (attributes, _) <- NewStyle.function.getNonPersonalUserAttributes(user.userId, callContext)
@@ -2244,30 +2263,13 @@ object Http4s600 {
               400, Some(cc))(!targetUser.isConsentUser)
             group <- Future(code.group.GroupTrait.group.vend.getGroup(postJson.group_id))
               .map(unboxFullOrFail(_, Some(cc), s"$UnknownError Group not found", 404))
-            _ <- groupRoleCheck(group.bankId, user.userId, canAddUserToGroupAtOneBank, canAddUserToGroupAtAllBanks, cc)
+            _ <- Helper.booleanToFuture(code.group.GroupMemberships.missingAddRole(group.bankId), 403, Some(cc))(
+              code.group.GroupMemberships.mayAddUsers(group.bankId, user.userId))
             _ <- Helper.booleanToFuture(s"$UnknownError Group is not enabled", 400, Some(cc))(group.isEnabled)
-            // Recorded even when every Role is skipped below: the Entitlements alone would not show it.
-            _ <- Future(code.group.GroupMemberships.addMembership(group.groupId, userIdStr, Some(user.userId)))
+            // The membership is recorded even when every Role is skipped: the Entitlements alone would not show it.
+            added <- Future(code.group.GroupMemberships.addUser(group, userIdStr, user.userId))
               .map(unboxFullOrFail(_, Some(cc), s"$UnknownError Cannot record the group membership", 400))
-            existingEntitlements <- Future(Entitlement.entitlement.vend.getEntitlementsByUserId(userIdStr))
-            entitlementResults <- Future.sequence(group.listOfRoles.map { roleName =>
-              Future {
-                val alreadyHas = existingEntitlements.toOption.exists(_.exists { ent =>
-                  ent.roleName == roleName && ent.bankId == group.bankId.getOrElse("")
-                })
-                if (!alreadyHas) {
-                  // createdByProcess carries the provenance (was left at "manual", making
-                  // group-born rows read as hand-granted before the duplicate `process`
-                  // column was retired).
-                  Entitlement.entitlement.vend.addEntitlement(
-                    group.bankId.getOrElse(""), userIdStr, roleName, Constant.group_membership,
-                    Some(user.userId), Some(postJson.group_id))
-                  (roleName, true)
-                } else (roleName, false)
-              }
-            })
-            entitlementsAdded = entitlementResults.filter(_._2).map(_._1)
-            entitlementsAlreadyPresent = entitlementResults.filterNot(_._2).map(_._1)
+            (entitlementsAdded, entitlementsAlreadyPresent) = added
           } yield JSONFactory600.AddUserToGroupResponseJsonV600(
             group_id = group.groupId, user_id = userIdStr, bank_id = group.bankId,
             group_name = group.groupName, target_entitlements = group.listOfRoles,
@@ -2276,16 +2278,16 @@ object Http4s600 {
         }
     }
 
-    // DELETE /obp/v6.0.0/users/USER_ID/group-entitlements/GROUP_ID
+    // DELETE /obp/v6.0.0/users/USER_ID/group-entitlements/GROUP_ID (204)
     lazy val removeUserFromGroup: Http4sRoute = Http4sRoute {
       case req @ DELETE -> `prefixPath` / "users" / userIdStr / "group-entitlements" / groupId =>
-        EndpointHelpers.executeAndRespond(req) { implicit cc =>
+        EndpointHelpers.executeDelete(req) { implicit cc =>
           val user = cc.user.openOrThrowException(AuthenticatedUserIsRequired)
           for {
             _ <- NewStyle.function.findByUserId(userIdStr, Some(cc))
             group <- Future(code.group.GroupTrait.group.vend.getGroup(groupId))
               .map(unboxFullOrFail(_, Some(cc), s"$UnknownError Group not found", 404))
-            _ <- groupRoleCheck(group.bankId, user.userId, canRemoveUserFromGroupAtOneBank, canRemoveUserFromGroupAtAllBanks, cc)
+            _ <- groupRoleCheck(group.bankId, user.userId, canRemoveUserFromGroupAtOneBank, cc)
             _ <- Future(code.group.GroupMemberships.removeMembership(groupId, userIdStr))
               .map(unboxFullOrFail(_, Some(cc), s"$UnknownError Cannot remove the group membership", 400))
             entitlements <- Future(Entitlement.entitlement.vend.getEntitlementsByUserId(userIdStr))
@@ -2306,10 +2308,10 @@ object Http4s600 {
 
     // ─── Phase 2: 4 more single-endpoint buckets ──────────────────────────
 
-    // DELETE /obp/v6.0.0/entitlements/ENTITLEMENT_ID
+    // DELETE /obp/v6.0.0/entitlements/ENTITLEMENT_ID (204)
     lazy val deleteEntitlement: Http4sRoute = Http4sRoute {
       case req @ DELETE -> `prefixPath` / "entitlements" / entitlementId =>
-        EndpointHelpers.executeAndRespond(req) { implicit cc =>
+        EndpointHelpers.executeDelete(req) { implicit cc =>
           for {
             entitlementBox <- Future(Entitlement.entitlement.vend.getEntitlementById(entitlementId))
             _ <- entitlementBox match {
@@ -2385,7 +2387,8 @@ object Http4s600 {
             room <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend.getChatRoomByJoiningKey(joiningKey))
               .map(unboxFullOrFail(_, Some(cc), InvalidJoiningKey, 404))
             _ <- Helper.booleanToFuture(ChatRoomIsArchived, cc = Some(cc))(!room.isArchived)
-            existing <- Future(code.chat.ChatPermissions.isParticipant(room.chatRoomId, user.userId))
+            // a stored row, so users of an open room can join it too
+            existing <- Future(code.chat.ParticipantTrait.participantProvider.vend.getParticipant(room.chatRoomId, user.userId))
             _ <- Helper.booleanToFuture(ChatRoomParticipantAlreadyExists, failCode = 409, cc = Some(cc))(existing.isEmpty)
             participant <- Future(code.chat.ParticipantTrait.participantProvider.vend
               .addParticipant(room.chatRoomId, user.userId, "", List.empty, ""))
@@ -2537,7 +2540,7 @@ object Http4s600 {
         }
     }
 
-    // ─── Phase 2: 3 anonymous/UserOrApplication endpoints ─────────────────
+    // ─── Phase 2: 3 anonymous or application endpoints ─────────────────
 
     // GET /obp/v6.0.0/webui-props/WEBUI_PROP_NAME
     lazy val getWebUiProp: Http4sRoute = Http4sRoute {
@@ -2841,6 +2844,13 @@ object Http4s600 {
         }
     }
 
+    // true when both ids act for different people; false if either is unknown
+    private def actForDifferentPeople(userIdA: String, userIdB: String): Boolean =
+      (Users.users.vend.resolveOnBehalfOfUserId(userIdA), Users.users.vend.resolveOnBehalfOfUserId(userIdB)) match {
+        case (Full(a), Full(b)) => a != b
+        case _ => false
+      }
+
     // POST /obp/v6.0.0/banks/BANK_ID/accounts/ACCOUNT_ID/account-access-requests/.../approval (201)
     lazy val approveAccountAccessRequest: Http4sRoute = Http4sRoute {
       case req @ POST -> `prefixPath` / "banks" / bankIdStr / "accounts" / accountIdStr / "account-access-requests" / requestIdStr / "approval" =>
@@ -2865,10 +2875,11 @@ object Http4s600 {
             _ <- Helper.booleanToFuture(AccountAccessRequestStatusNotInitiated, cc = Some(cc)) {
               request.status == com.openbankproject.commons.model.enums.AccountAccessRequestStatus.INITIATED.toString
             }
+            // the person behind the checker must not be the person behind the maker
             _ <- Helper.booleanToFuture(MakerCheckerSameUser, cc = Some(cc)) {
-              u.userId != request.requestorUserId
+              actForDifferentPeople(u.userId, request.requestorUserId)
             }
-            (targetUser, _) <- NewStyle.function.findByUserId(request.targetUserId, Some(cc))
+            (targetUser, _) <-NewStyle.function.findByUserId(request.targetUserId, Some(cc))
             // Belt and braces with the creation-side guard: a request stored before that guard
             // existed (or written another way) must still not be granted to a consent user.
             _ <- Helper.booleanToFuture(
@@ -2926,9 +2937,9 @@ object Http4s600 {
               request.status == com.openbankproject.commons.model.enums.AccountAccessRequestStatus.INITIATED.toString
             }
             _ <- Helper.booleanToFuture(MakerCheckerSameUser, cc = Some(cc)) {
-              u.userId != request.requestorUserId
+              actForDifferentPeople(u.userId, request.requestorUserId)
             }
-            updatedBox <- Future {
+            updatedBox <-Future {
               code.accountaccessrequest.AccountAccessRequestTrait.accountAccessRequest.vend.updateStatus(
                 requestIdStr,
                 com.openbankproject.commons.model.enums.AccountAccessRequestStatus.REJECTED.toString,
@@ -3282,11 +3293,13 @@ object Http4s600 {
 
     // PUT /obp/v6.0.0/banks/BANK_ID/chat-rooms/CHAT_ROOM_ID/archive-status
     lazy val archiveBankChatRoom: Http4sRoute = Http4sRoute {
-      case req @ PUT -> `prefixPath` / "banks" / _ / "chat-rooms" / chatRoomId / "archive-status" =>
+      case req @ PUT -> `prefixPath` / "banks" / bankIdStr / "chat-rooms" / chatRoomId / "archive-status" =>
         EndpointHelpers.withUserAndBank(req) { (_, _, cc) =>
           for {
             roomBox <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend.getChatRoom(chatRoomId))
-            _ <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
+            room <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
+            // only archive a room of the bank in the path
+            _ <- Helper.booleanToFuture(ChatRoomNotFound, 404, cc = Some(cc)) { room.bankId == bankIdStr }
             archivedBox <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend.archiveChatRoom(chatRoomId))
             archived <- Future(unboxFullOrFail(archivedBox, Some(cc),
               s"$UnknownError Cannot archive chat room", 400))
@@ -3323,7 +3336,7 @@ object Http4s600 {
             roomBox <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend.getChatRoomByJoiningKey(joiningKey))
             room <- Future(unboxFullOrFail(roomBox, Some(cc), InvalidJoiningKey, 404))
             _ <- Helper.booleanToFuture(ChatRoomIsArchived, cc = Some(cc)) { !room.isArchived }
-            existing <- Future(code.chat.ChatPermissions.isParticipant(room.chatRoomId, u.userId))
+            existing <- Future(code.chat.ParticipantTrait.participantProvider.vend.getParticipant(room.chatRoomId, u.userId))
             _ <- Helper.booleanToFuture(ChatRoomParticipantAlreadyExists, 409, Some(cc)) {
               existing.isEmpty
             }
@@ -3481,11 +3494,13 @@ object Http4s600 {
 
     // DELETE /obp/v6.0.0/banks/BANK_ID/chat-rooms/CHAT_ROOM_ID (204)
     lazy val deleteBankChatRoom: Http4sRoute = Http4sRoute {
-      case req @ DELETE -> `prefixPath` / "banks" / _ / "chat-rooms" / chatRoomId =>
+      case req @ DELETE -> `prefixPath` / "banks" / bankIdStr / "chat-rooms" / chatRoomId =>
         EndpointHelpers.executeDelete(req) { cc =>
           for {
             roomBox <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend.getChatRoom(chatRoomId))
-            _ <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
+            room <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
+            // only a room of the bank in the path can be deleted here
+            _ <- Helper.booleanToFuture(ChatRoomNotFound, 404, cc = Some(cc)) { room.bankId == bankIdStr }
             delBox <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend.deleteChatRoom(chatRoomId))
             _ <- Future(unboxFullOrFail(delBox, Some(cc),
               s"$UnknownError Cannot delete chat room", 400))
@@ -3571,8 +3586,9 @@ object Http4s600 {
             _ <- Helper.booleanToFuture(MustSpecifyUserIdOrConsumerId, cc = Some(cc)) {
               (userId.nonEmpty || consumerId.nonEmpty) && !(userId.nonEmpty && consumerId.nonEmpty)
             }
+            // a stored participant row, so users of an open room can be added
             existing <- Future {
-              if (userId.nonEmpty) code.chat.ChatPermissions.isParticipant(chatRoomId, userId)
+              if (userId.nonEmpty) code.chat.ParticipantTrait.participantProvider.vend.getParticipant(chatRoomId, userId)
               else code.chat.ChatPermissions.isParticipantByConsumerId(chatRoomId, consumerId)
             }
             _ <- Helper.booleanToFuture(ChatRoomParticipantAlreadyExists, 409, Some(cc)) {
@@ -3610,7 +3626,7 @@ object Http4s600 {
               (userId.nonEmpty || consumerId.nonEmpty) && !(userId.nonEmpty && consumerId.nonEmpty)
             }
             existing <- Future {
-              if (userId.nonEmpty) code.chat.ChatPermissions.isParticipant(chatRoomId, userId)
+              if (userId.nonEmpty) code.chat.ParticipantTrait.participantProvider.vend.getParticipant(chatRoomId, userId)
               else code.chat.ChatPermissions.isParticipantByConsumerId(chatRoomId, consumerId)
             }
             _ <- Helper.booleanToFuture(ChatRoomParticipantAlreadyExists, 409, Some(cc)) {
@@ -3633,11 +3649,11 @@ object Http4s600 {
             roomBox <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend.getChatRoom(chatRoomId))
             _ <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
             partBox <- Future(code.chat.ChatPermissions.isParticipant(chatRoomId, user.userId))
-            _ <- Future(unboxFullOrFail(partBox, Some(cc), NotChatRoomParticipant, 403))
+            caller <- Future(unboxFullOrFail(partBox, Some(cc), NotChatRoomParticipant, 403))
             listBox <- Future(code.chat.ParticipantTrait.participantProvider.vend.getParticipants(chatRoomId))
             participants <- Future(unboxFullOrFail(listBox, Some(cc),
               s"$UnknownError Cannot get participants", 400))
-          } yield JSONFactory600.createParticipantsJson(participants)
+          } yield JSONFactory600.createParticipantsJson(participants, caller)
         }
     }
 
@@ -3648,11 +3664,11 @@ object Http4s600 {
             roomBox <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend.getChatRoom(chatRoomId))
             _ <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
             partBox <- Future(code.chat.ChatPermissions.isParticipant(chatRoomId, user.userId))
-            _ <- Future(unboxFullOrFail(partBox, Some(cc), NotChatRoomParticipant, 403))
+            caller <- Future(unboxFullOrFail(partBox, Some(cc), NotChatRoomParticipant, 403))
             listBox <- Future(code.chat.ParticipantTrait.participantProvider.vend.getParticipants(chatRoomId))
             participants <- Future(unboxFullOrFail(listBox, Some(cc),
               s"$UnknownError Cannot get participants", 400))
-          } yield JSONFactory600.createParticipantsJson(participants)
+          } yield JSONFactory600.createParticipantsJson(participants, caller)
         }
     }
 
@@ -3670,7 +3686,8 @@ object Http4s600 {
             permBox <- Future(code.chat.ChatPermissions.checkParticipantPermission(
               chatRoomId, user.userId, code.chat.ChatPermissions.CAN_MANAGE_PERMISSIONS))
             _ <- Future(unboxFullOrFail(permBox, Some(cc), InsufficientChatPermission, 403))
-            tgtBox <- Future(code.chat.ChatPermissions.isParticipant(chatRoomId, targetUserId))
+            // only a user with a stored participant row can be given permissions
+            tgtBox <- Future(code.chat.ParticipantTrait.participantProvider.vend.getParticipant(chatRoomId, targetUserId))
             _ <- Future(unboxFullOrFail(tgtBox, Some(cc), ChatRoomParticipantNotFound, 404))
             updBox <- Future(code.chat.ParticipantTrait.participantProvider.vend
               .updateParticipantPermissions(chatRoomId, targetUserId, putJson.permissions))
@@ -3694,7 +3711,7 @@ object Http4s600 {
             permBox <- Future(code.chat.ChatPermissions.checkParticipantPermission(
               chatRoomId, user.userId, code.chat.ChatPermissions.CAN_MANAGE_PERMISSIONS))
             _ <- Future(unboxFullOrFail(permBox, Some(cc), InsufficientChatPermission, 403))
-            tgtBox <- Future(code.chat.ChatPermissions.isParticipant(chatRoomId, targetUserId))
+            tgtBox <- Future(code.chat.ParticipantTrait.participantProvider.vend.getParticipant(chatRoomId, targetUserId))
             _ <- Future(unboxFullOrFail(tgtBox, Some(cc), ChatRoomParticipantNotFound, 404))
             updBox <- Future(code.chat.ParticipantTrait.participantProvider.vend
               .updateParticipantPermissions(chatRoomId, targetUserId, putJson.permissions))
@@ -3852,6 +3869,9 @@ object Http4s600 {
         }
     }
 
+    // the most chat messages one page may hold
+    private val MaxChatMessagesLimit = 500
+
     lazy val getBankChatMessages: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "banks" / _ / "chat-rooms" / chatRoomId / "messages" =>
         EndpointHelpers.withUserAndBank(req) { (user, _, cc) =>
@@ -3861,6 +3881,10 @@ object Http4s600 {
           val fromDate = qp.get("from_date").flatMap(APIUtil.parseObpStandardDate(_).toOption).getOrElse(APIUtil.theEpochTime)
           val toDate = qp.get("to_date").flatMap(APIUtil.parseObpStandardDate(_).toOption).getOrElse(APIUtil.DefaultToDate)
           for {
+            // page size from 1 to the maximum, and no negative offset
+            _ <- Helper.booleanToFuture(s"$FilterLimitError Maximum: $MaxChatMessagesLimit.", 400, Some(cc)) {
+              limit >= 1 && limit <= MaxChatMessagesLimit }
+            _ <- Helper.booleanToFuture(FilterOffersetError, 400, Some(cc)) { offset >= 0 }
             roomBox <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend.getChatRoom(chatRoomId))
             _ <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
             partBox <- Future(code.chat.ChatPermissions.isParticipant(chatRoomId, user.userId))
@@ -3880,6 +3904,9 @@ object Http4s600 {
           val fromDate = qp.get("from_date").flatMap(APIUtil.parseObpStandardDate(_).toOption).getOrElse(APIUtil.theEpochTime)
           val toDate = qp.get("to_date").flatMap(APIUtil.parseObpStandardDate(_).toOption).getOrElse(APIUtil.DefaultToDate)
           for {
+            _ <- Helper.booleanToFuture(s"$FilterLimitError Maximum: $MaxChatMessagesLimit.", 400, Some(cc)) {
+              limit >= 1 && limit <= MaxChatMessagesLimit }
+            _ <- Helper.booleanToFuture(FilterOffersetError, 400, Some(cc)) { offset >= 0 }
             roomBox <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend.getChatRoom(chatRoomId))
             _ <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
             partBox <- Future(code.chat.ChatPermissions.isParticipant(chatRoomId, user.userId))
@@ -3921,7 +3948,8 @@ object Http4s600 {
     }
 
     lazy val editBankChatMessage: Http4sRoute = Http4sRoute {
-      case req @ PUT -> `prefixPath` / "banks" / _ / "chat-rooms" / chatRoomId / "messages" / chatMessageId =>
+      // bankIdStr is read so the room can be checked against the bank in the path
+      case req @ PUT -> `prefixPath` / "banks" / bankIdStr / "chat-rooms" / chatRoomId / "messages" / chatMessageId =>
         EndpointHelpers.withUserAndBank(req) { (user, _, cc) =>
           val rawBody = cc.httpBody.getOrElse("")
           for {
@@ -3938,10 +3966,13 @@ object Http4s600 {
               s"$ChatMessageLinkHostNotAllowed Disallowed host(s): ${badLinkHosts.mkString(", ")}",
               cc = Some(cc)) { badLinkHosts.isEmpty }
             roomBox <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend.getChatRoom(chatRoomId))
-            _ <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
+            room <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
+            // the room must belong to the bank in the path, else it is treated as not found
+            _ <- Helper.booleanToFuture(ChatRoomNotFound, 404, cc = Some(cc)) { room.bankId == bankIdStr }
             partBox <- Future(code.chat.ChatPermissions.isParticipant(chatRoomId, user.userId))
             _ <- Future(unboxFullOrFail(partBox, Some(cc), NotChatRoomParticipant, 403))
-            msgBox <- Future(code.chat.ChatMessageTrait.chatMessageProvider.vend.getMessage(chatMessageId))
+            // the message must be in the room in the path, else being a participant of one room lets a user edit their messages in any room
+            msgBox <- Future(code.chat.ChatMessageTrait.chatMessageProvider.vend.getMessage(chatMessageId).filter(_.chatRoomId == chatRoomId))
             msg <- Future(unboxFullOrFail(msgBox, Some(cc), ChatMessageNotFound, 404))
             _ <- Helper.booleanToFuture(CannotEditOthersMessage, cc = Some(cc)) {
               msg.senderUserId == user.userId
@@ -3977,7 +4008,8 @@ object Http4s600 {
             _ <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
             partBox <- Future(code.chat.ChatPermissions.isParticipant(chatRoomId, user.userId))
             _ <- Future(unboxFullOrFail(partBox, Some(cc), NotChatRoomParticipant, 403))
-            msgBox <- Future(code.chat.ChatMessageTrait.chatMessageProvider.vend.getMessage(chatMessageId))
+            // the message must be in the room in the path, else being a participant of one room lets a user edit their messages in any room
+            msgBox <- Future(code.chat.ChatMessageTrait.chatMessageProvider.vend.getMessage(chatMessageId).filter(_.chatRoomId == chatRoomId))
             msg <- Future(unboxFullOrFail(msgBox, Some(cc), ChatMessageNotFound, 404))
             _ <- Helper.booleanToFuture(CannotEditOthersMessage, cc = Some(cc)) {
               msg.senderUserId == user.userId
@@ -4059,7 +4091,8 @@ object Http4s600 {
             _ <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
             partBox <- Future(code.chat.ChatPermissions.isParticipant(chatRoomId, user.userId))
             _ <- Future(unboxFullOrFail(partBox, Some(cc), NotChatRoomParticipant, 403))
-            msgBox <- Future(code.chat.ChatMessageTrait.chatMessageProvider.vend.getMessage(chatMessageId))
+            // the message must be in the room in the path, else a participant of one room reads threads of any room
+            msgBox <- Future(code.chat.ChatMessageTrait.chatMessageProvider.vend.getMessage(chatMessageId).filter(_.chatRoomId == chatRoomId))
             _ <- Future(unboxFullOrFail(msgBox, Some(cc), ChatMessageNotFound, 404))
             repliesBox <- Future(code.chat.ChatMessageTrait.chatMessageProvider.vend.getThreadReplies(chatMessageId))
             replies <- Future(unboxFullOrFail(repliesBox, Some(cc),
@@ -4082,7 +4115,8 @@ object Http4s600 {
             _ <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
             partBox <- Future(code.chat.ChatPermissions.isParticipant(chatRoomId, user.userId))
             _ <- Future(unboxFullOrFail(partBox, Some(cc), NotChatRoomParticipant, 403))
-            msgBox <- Future(code.chat.ChatMessageTrait.chatMessageProvider.vend.getMessage(chatMessageId))
+            // the message must be in the room in the path, else a participant of one room reads threads of any room
+            msgBox <- Future(code.chat.ChatMessageTrait.chatMessageProvider.vend.getMessage(chatMessageId).filter(_.chatRoomId == chatRoomId))
             _ <- Future(unboxFullOrFail(msgBox, Some(cc), ChatMessageNotFound, 404))
             repliesBox <- Future(code.chat.ChatMessageTrait.chatMessageProvider.vend.getThreadReplies(chatMessageId))
             replies <- Future(unboxFullOrFail(repliesBox, Some(cc),
@@ -4317,9 +4351,10 @@ object Http4s600 {
             _ <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
             partBox <- Future(code.chat.ChatPermissions.isParticipant(chatRoomId, user.userId))
             _ <- Future(unboxFullOrFail(partBox, Some(cc), NotChatRoomParticipant, 403))
-            msgBox <- Future(code.chat.ChatMessageTrait.chatMessageProvider.vend.getMessage(chatMessageId))
+            // the message must be in the room in the path, else a participant of one room reads reactions of any room
+            msgBox <- Future(code.chat.ChatMessageTrait.chatMessageProvider.vend.getMessage(chatMessageId).filter(_.chatRoomId == chatRoomId))
             _ <- Future(unboxFullOrFail(msgBox, Some(cc), ChatMessageNotFound, 404))
-            reactionsBox <- Future(code.chat.ReactionTrait.reactionProvider.vend.getReactions(chatMessageId))
+            reactionsBox <-Future(code.chat.ReactionTrait.reactionProvider.vend.getReactions(chatMessageId))
             reactions <- Future(unboxFullOrFail(reactionsBox, Some(cc),
               s"$UnknownError Cannot get reactions", 400))
           } yield JSONFactory600.createReactionsJson(reactions)
@@ -4334,9 +4369,10 @@ object Http4s600 {
             _ <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
             partBox <- Future(code.chat.ChatPermissions.isParticipant(chatRoomId, user.userId))
             _ <- Future(unboxFullOrFail(partBox, Some(cc), NotChatRoomParticipant, 403))
-            msgBox <- Future(code.chat.ChatMessageTrait.chatMessageProvider.vend.getMessage(chatMessageId))
+            // the message must be in the room in the path, else a participant of one room reads reactions of any room
+            msgBox <- Future(code.chat.ChatMessageTrait.chatMessageProvider.vend.getMessage(chatMessageId).filter(_.chatRoomId == chatRoomId))
             _ <- Future(unboxFullOrFail(msgBox, Some(cc), ChatMessageNotFound, 404))
-            reactionsBox <- Future(code.chat.ReactionTrait.reactionProvider.vend.getReactions(chatMessageId))
+            reactionsBox <-Future(code.chat.ReactionTrait.reactionProvider.vend.getReactions(chatMessageId))
             reactions <- Future(unboxFullOrFail(reactionsBox, Some(cc),
               s"$UnknownError Cannot get reactions", 400))
           } yield JSONFactory600.createReactionsJson(reactions)
@@ -4710,13 +4746,22 @@ object Http4s600 {
             }
           } yield {
             val isQuery = code.api.dynamic.endpoint.helper.CompiledObjects.isQuery(body.programmingLang)
+            // while changes wait for approval, only compile: approval runs the full check
+            val compileOnly = !isQuery && DynamicUtil.dynamicCodeExecutionEnabled &&
+              MakerChecker.isManaged(com.openbankproject.commons.model.enums.DynamicChangeRequestTargetType.DYNAMIC_RESOURCE_DOC)
             try {
-              code.api.dynamic.endpoint.helper.CompiledObjects(
-                body.exampleRequestBody, body.successResponseBody, body.methodBody, body.programmingLang, body.bankId).validateDependency()
+              if (compileOnly) {
+                val problems = code.api.dynamic.endpoint.helper.CompiledObjects.compileProblems(
+                  body.exampleRequestBody, body.successResponseBody, body.methodBody, body.programmingLang, body.bankId)
+                if (problems.nonEmpty) throw new RuntimeException(code.api.dynamic.endpoint.helper.CompiledObjects.describeProblems(problems))
+              } else
+                code.api.dynamic.endpoint.helper.CompiledObjects(
+                  body.exampleRequestBody, body.successResponseBody, body.methodBody, body.programmingLang, body.bankId).validateDependency()
               ValidateDynamicResourceDocSuccessJsonV600(
                 valid = true,
                 message =
                   if (isQuery) "Dynamic Query declaration is valid."
+                  else if (compileOnly) s"Dynamic Resource Doc method body is valid ${body.programmingLang}. Its dependencies are checked when the change is approved."
                   else s"Dynamic Resource Doc method body is valid ${body.programmingLang} and uses allowed dependencies.")
             } catch {
               // A Dynamic Query is checked against the entity definitions, not a dependency allowlist.
@@ -4804,6 +4849,8 @@ object Http4s600 {
       case req @ GET -> `prefixPath` / "users" / userId / "group-entitlements" =>
         EndpointHelpers.withUser(req) { (u, cc) =>
           for {
+            _ <- Helper.booleanToFuture(s"$UserHasMissingRoles$canGetUserGroupMembershipsAtOneBank", 403, Some(cc))(
+              code.group.GroupMemberships.holdsAtSomeSpace(u.userId, canGetUserGroupMembershipsAtOneBank))
             (_, _) <- NewStyle.function.findByUserId(userId, Some(cc))
             entitlements <- Future(code.entitlement.Entitlement.entitlement.vend.getEntitlementsByUserId(userId))
             // group_id alone identifies group-born rows (see removeUserFromGroup).
@@ -4813,13 +4860,9 @@ object Http4s600 {
             _ <- Future.sequence {
               groupIds.flatMap { gid =>
                 code.group.GroupTrait.group.vend.getGroup(gid).toOption.map { g =>
-                  g.bankId match {
-                    case Some(bid) =>
-                      NewStyle.function.hasAtLeastOneEntitlement(bid, u.userId,
-                        canGetUserGroupMembershipsAtOneBank :: canGetUserGroupMembershipsAtAllBanks :: Nil, Some(cc))
-                    case None =>
-                      NewStyle.function.hasEntitlement("", u.userId, canGetUserGroupMembershipsAtAllBanks, Some(cc))
-                  }
+                  Helper.booleanToFuture(
+                    code.group.GroupMemberships.missingRoleAtSpace(g.bankId, canGetUserGroupMembershipsAtOneBank), 403, Some(cc))(
+                    code.group.GroupMemberships.holdsAtSpace(g.bankId, u.userId, canGetUserGroupMembershipsAtOneBank))
                 }
               }
             }
@@ -4997,7 +5040,7 @@ object Http4s600 {
 
     lazy val getUserByUserId: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "users" / "user-id" / userId =>
-        EndpointHelpers.withUser(req) { (_, cc) =>
+        EndpointHelpers.executeAndRespond(req) { cc =>
           for {
             userBox <- code.users.Users.users.vend.getUserByUserIdFuture(userId)
             user <- Future(unboxFullOrFail(userBox, Some(cc),
@@ -5042,14 +5085,14 @@ object Http4s600 {
         EndpointHelpers.executeAndRespond(req) { implicit cc =>
           val rawBody = cc.httpBody.getOrElse("")
           for {
-            _ <- code.util.Helper.booleanToFuture(DynamicCodeExecutionDisabled, cc = Some(cc)) { DynamicUtil.dynamicCodeExecutionEnabled }
             validateJson <- NewStyle.function.tryons(InvalidJsonFormat, 400, Some(cc)) {
               com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[ValidateAbacRuleJsonV600]
             }
+            ruleLanguage <- abacRuleLanguageOf(validateJson.rule_language, cc)
             _ <- NewStyle.function.tryons(AbacRuleCodeEmpty, 400, Some(cc)) {
               validateJson.rule_code.trim.nonEmpty
             }
-            box <- code.abacrule.AbacRuleEngine.validateRuleCodeAsync(validateJson.rule_code)
+            box <- code.abacrule.AbacRuleEngine.validateRuleCodeAsync(validateJson.rule_code, ruleLanguage)
           } yield box match {
             case Full(msg) => ValidateAbacRuleSuccessJsonV600(valid = true, message = msg): Any
             case failed =>
@@ -5085,6 +5128,20 @@ object Http4s600 {
         (obpMsg, errorType, cleanError)
       case _ => (AbacRuleValidationFailed, "UnknownError", "Unknown validation error")
     }
+
+    /**
+     * The language of an ABAC rule in a request, Scala when the request leaves it out. Fails with 400 for a language
+     * that does not exist, and for a Scala rule when allow_user_generated_scala_code is not true. CEL rules are allowed
+     * on every instance, because they cannot run loops, call out or change anything.
+     */
+    private def abacRuleLanguageOf(ruleLanguage: Option[String], cc: CallContext): Future[String] =
+      for {
+        language <- Future(code.abacrule.AbacRuleLanguage.fromRequest(ruleLanguage))
+          .map(unboxFullOrFail(_, Some(cc), InvalidAbacRuleLanguage, 400))
+        _ <- Helper.booleanToFuture(DynamicCodeExecutionDisabled, cc = Some(cc)) {
+          language != code.abacrule.AbacRuleLanguage.Scala || DynamicUtil.dynamicCodeExecutionEnabled
+        }
+      } yield language
 
     /** Fails with the same OBP error the validate endpoint reports, followed by the engine's message. */
     private def failOnInvalidAbacRuleCode(validation: Box[String], cc: CallContext): Future[Box[Unit]] = {
@@ -5344,8 +5401,36 @@ object Http4s600 {
         "RETURN TYPE: Rule must return Boolean - true = access granted, false = access denied",
         "AUTO-FETCHING: Objects are automatically fetched based on IDs passed to execute endpoint",
         "COMMON MISTAKE: Writing 'user.user_id' instead of 'userOpt.get.userId' or 'authenticatedUser.userId'"
-      )
+      ),
+      cel = Some(buildAbacCelSchemaJson())
     )
+
+    /** The CEL part of the ABAC schema, built from the same definitions the CEL checker uses (code.abacrule.AbacCel). */
+    private def buildAbacCelSchemaJson(): AbacCelSchemaJsonV600 = {
+      import code.abacrule.AbacCel
+      AbacCelSchemaJsonV600(
+        variables = AbacCel.variables.map(variable =>
+          AbacParameterJsonV600(variable.name, variable.typeName, variable.description, required = variable.alwaysPresent, variable.category)),
+        object_types = AbacCel.objectTypes.map(objectType =>
+          AbacObjectTypeJsonV600(objectType.name, objectType.description,
+            objectType.fields.map(field => AbacObjectPropertyJsonV600(field.name, field.typeName, field.description)))),
+        examples = AbacCel.examples.map { case (ruleName, policy, ruleCode, description) =>
+          AbacRuleExampleJsonV600(rule_name = ruleName, rule_code = ruleCode, description = description,
+            policy = policy, is_active = true, rule_language = code.abacrule.AbacRuleLanguage.Cel)
+        },
+        notes = List(
+          "LANGUAGE: Send \"rule_language\": \"cel\" when creating, updating or validating a CEL rule. A rule without rule_language is a Scala rule.",
+          "ALLOWED EVERYWHERE: CEL rules work even when allow_user_generated_scala_code is false, because CEL cannot run loops, call out or change anything.",
+          "NULL OBJECTS: An object the request does not include (such as account) is null. Check it first: account != null && account.balance < 0",
+          "MISSING FIELDS: A field with no value is left out. Check it first: has(transaction.status) && transaction.status == \"COMPLETED\"",
+          "LISTS: Attributes, auth context and entitlements are lists, empty when there are none. Use exists, all, filter or map: authenticatedUserEntitlements.exists(e, e.roleName == \"CanReadAccountsAtOneBank\")",
+          "AMOUNTS: Amounts and balances are numbers. Compare them with any number, such as transaction.amount > 10000. Avoid adding them up, because that can round.",
+          "DATES: Dates are timestamps. Compare them with timestamp(\"2026-01-01T00:00:00Z\").",
+          "CHECKED WHEN SAVED: A misspelt field, a comparison of text with a number, or a rule that does not give true or false is refused with its line and column.",
+          "ERRORS DENY: An error while the rule runs, such as reading a field of a null object, denies access."
+        )
+      )
+    }
 
     lazy val getAbacRuleSchema: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "management" / "abac-rules-schema" =>
@@ -5358,7 +5443,8 @@ object Http4s600 {
     private def backupDynamicEntityIo(
         entity: code.dynamicEntity.DynamicEntityT,
         backupName: String,
-        dataRecords: org.json4s.JsonAST.JArray
+        dataRecords: org.json4s.JsonAST.JArray,
+        callerUserId: Option[String] = None
     ): Unit = {
       code.dynamicEntity.DynamicEntityProvider.connectorMethodProvider.vend
         .getByEntityName(entity.bankId, backupName).foreach { existingBackup =>
@@ -5366,9 +5452,12 @@ object Http4s600 {
             .getAll(entity.bankId, backupName, None, false)
             .foreach { record =>
               code.DynamicData.DynamicDataProvider.connectorMethodProvider.vend.delete(
-                entity.bankId, backupName, record.dynamicDataId.getOrElse(""), None, false)
+                entity.bankId, backupName, record.dynamicDataId.getOrElse(""), callerUserId, false)
             }
-          code.dynamicEntity.DynamicEntityProvider.connectorMethodProvider.vend.delete(existingBackup)
+          // Stop here unless the old backup is gone, so its name is never used twice.
+          // Its Role grants and Scopes go with it, so they never apply to the new copy.
+          NewStyle.function.deleteDynamicEntityNow(entity.bankId, existingBackup.dynamicEntityId.getOrElse(""))
+            .filter(_ == true).openOrThrowException(s"$UnknownError Could not replace the backup $backupName.")
         }
       val originalMetadata = com.openbankproject.commons.util.JsonAliases.parse(entity.metadataJson).asInstanceOf[org.json4s.JObject]
       val backupMetadata = org.json4s.JObject(originalMetadata.obj.map {
@@ -5477,6 +5566,15 @@ object Http4s600 {
         _ <- Helper.booleanToFuture(CannotDeleteCascadePersonalEntity, cc = Some(cc)) {
           !entity.hasPersonalEntity
         }
+        // Refused before any record is deleted: an entity with an audit chain is never deleted.
+        _ <- Helper.booleanToFuture(DynamicEntityHasAuditChain, cc = Some(cc)) {
+          !code.dynamicentityauditchain.DynamicEntityAuditChains.hasChain(dynamicEntityId)
+        }
+        // The backup below replaces ZZ_BAK_<name>, so that one must not be audited either.
+        _ <- Helper.booleanToFuture(DynamicEntityHasAuditChain, cc = Some(cc)) {
+          entity.entityName.startsWith("ZZ_BAK_") ||
+            code.dynamicentityauditchain.DynamicEntityAuditChains.chainOf(entity.bankId, s"ZZ_BAK_${entity.entityName}").isEmpty
+        }
         // The records are read from the table so that each one comes with the id of its row. The stored JSON
         // of a record written by an earlier version may lack `<entity>_id`; its row id is put back, because
         // the backup and the delete below both go by that id.
@@ -5496,7 +5594,7 @@ object Http4s600 {
         }
         _ <- Future {
           if (!entity.entityName.startsWith("ZZ_BAK_"))
-            backupDynamicEntityIo(entity, s"ZZ_BAK_${entity.entityName}", resultList)
+            backupDynamicEntityIo(entity, s"ZZ_BAK_${entity.entityName}", resultList, Some(cc.userId))
         }
         _ <- Future.sequence {
           resultList.arr.map { record =>
@@ -5623,10 +5721,10 @@ object Http4s600 {
     }
 
 
-    // Route: DELETE /obp/v6.0.0/banks/BANK_ID/customer-links/CUSTOMER_LINK_ID
+    // Route: DELETE /obp/v6.0.0/banks/BANK_ID/customer-links/CUSTOMER_LINK_ID (204)
     lazy val deleteCustomerLink: Http4sRoute = Http4sRoute {
       case req @ DELETE -> `prefixPath` / "banks" / _ / "customer-links" / customerLinkId =>
-        EndpointHelpers.executeAndRespond(req) { implicit cc =>
+        EndpointHelpers.executeDelete(req) { implicit cc =>
           for {
             _ <- NewStyle.function.deleteCustomerLinkById(customerLinkId, Some(cc))
           } yield ""
@@ -5786,7 +5884,14 @@ object Http4s600 {
           for {
             httpParams <- NewStyle.function.extractHttpParamsFromUrl(req.uri.renderString)
             (qp, _) <- createQueriesByHttpParamsFuture(httpParams, Some(cc))
-            withLimit = qp ++ List(code.api.util.OBPLimit(50))
+            // This endpoint is public, so keep only the date range. Filters such as user_id,
+            // consumer_id, app_name, correlation_id and url would show what one user or app calls,
+            // and a caller's limit would replace the cap of 50.
+            dateRange = qp.collect {
+              case fromDate: code.api.util.OBPFromDate => fromDate
+              case toDate: code.api.util.OBPToDate => toDate
+            }
+            withLimit = code.api.util.OBPLimit(50) :: dateRange
             topApis <- APIMetrics.apiMetrics.vend.getTopApisFuture(withLimit)
               .map(unboxFullOrFail(_, Some(cc), UnknownError))
           } yield {
@@ -5822,19 +5927,14 @@ object Http4s600 {
 
 
     // ─── Phase 2: management/groups bucket (6 endpoints) ──────────────────
-    // Doc roles are kept None and the bank-scoped vs system-scoped role check
-    // is done inline (it depends on whether bank_id is supplied in the body or
-    // on the existing group).
+    // Doc roles are kept None and the role check is done inline, because the space the Role is needed at comes from
+    // the body or from the existing Group.
 
-    private def groupRoleCheck(bankId: Option[String], userId: String,
-                                bankRole: code.api.util.ApiRole,
-                                allBanksRole: code.api.util.ApiRole,
-                                cc: CallContext): Future[Any] = bankId match {
-      case Some(b) if b.nonEmpty =>
-        NewStyle.function.hasAtLeastOneEntitlement(b, userId, bankRole :: allBanksRole :: Nil, Some(cc))
-      case _ =>
-        NewStyle.function.hasEntitlement("", userId, allBanksRole, Some(cc))
-    }
+    /** Fails with 403 unless the user holds the Role at the Group's space: its bank, or SYS for a system level Group. */
+    private def groupRoleCheck(bankId: Option[String], userId: String, role: code.api.util.ApiRole,
+                               cc: CallContext): Future[Any] =
+      Helper.booleanToFuture(code.group.GroupMemberships.missingRoleAtSpace(bankId, role), 403, Some(cc))(
+        code.group.GroupMemberships.holdsAtSpace(bankId, userId, role))
 
     private def groupToJsonV600(group: GroupT): GroupJsonV600 =
       GroupJsonV600(
@@ -5856,7 +5956,7 @@ object Http4s600 {
             _ <- Helper.booleanToFuture(s"$InvalidJsonFormat group_name cannot be empty", cc = Some(cc)) {
               postJson.group_name.nonEmpty
             }
-            _ <- groupRoleCheck(postJson.bank_id, user.userId, canCreateGroupAtOneBank, canCreateGroupAtAllBanks, cc)
+            _ <- groupRoleCheck(postJson.bank_id, user.userId, canCreateGroupAtOneBank, cc)
             group <- Future(code.group.GroupTrait.group.vend.createGroup(
               postJson.bank_id.filter(_.nonEmpty), postJson.group_name,
               postJson.group_description, postJson.list_of_roles, postJson.is_enabled
@@ -5873,7 +5973,7 @@ object Http4s600 {
           for {
             group <- Future(code.group.GroupTrait.group.vend.getGroup(groupId))
               .map(x => unboxFullOrFail(x, Some(cc), s"$UnknownError Group not found", 404))
-            _ <- groupRoleCheck(group.bankId, user.userId, canGetGroupsAtOneBank, canGetGroupsAtAllBanks, cc)
+            _ <- groupRoleCheck(group.bankId, user.userId, canGetGroupsAtOneBank, cc)
           } yield groupToJsonV600(group)
         }
     }
@@ -5889,14 +5989,22 @@ object Http4s600 {
             case Some(id) => Some(id)
             case None => None
           }
+          // With no bank_id, the caller sees the Groups of each space where they hold CanGetGroupsAtOneBank.
+          val everySpace = bankIdParam.isEmpty
           for {
-            _ <- groupRoleCheck(bankIdFilter, user.userId, canGetGroupsAtOneBank, canGetGroupsAtAllBanks, cc)
+            _ <- if (everySpace)
+                   Helper.booleanToFuture(s"$UserHasMissingRoles$canGetGroupsAtOneBank", 403, Some(cc))(
+                     code.group.GroupMemberships.holdsAtSomeSpace(user.userId, canGetGroupsAtOneBank))
+                 else groupRoleCheck(bankIdFilter, user.userId, canGetGroupsAtOneBank, cc)
             groups <- (bankIdFilter match {
               case Some(b) => code.group.GroupTrait.group.vend.getGroupsByBankId(Some(b))
-              case None if bankIdParam.isDefined => code.group.GroupTrait.group.vend.getGroupsByBankId(None)
+              case None if !everySpace => code.group.GroupTrait.group.vend.getGroupsByBankId(None)
               case None => code.group.GroupTrait.group.vend.getAllGroups()
             }).map(x => unboxFullOrFail(x, Some(cc), s"$UnknownError Cannot get groups", 400))
-          } yield GroupsJsonV600(groups.map(groupToJsonV600))
+            visible = if (everySpace)
+                        groups.filter(g => code.group.GroupMemberships.holdsAtSpace(g.bankId, user.userId, canGetGroupsAtOneBank))
+                      else groups
+          } yield GroupsJsonV600(visible.map(groupToJsonV600))
         }
     }
 
@@ -5913,7 +6021,7 @@ object Http4s600 {
             }
             existing <- Future(code.group.GroupTrait.group.vend.getGroup(groupId))
               .map(x => unboxFullOrFail(x, Some(cc), s"$UnknownError Group not found", 404))
-            _ <- groupRoleCheck(existing.bankId, user.userId, canUpdateGroupAtOneBank, canUpdateGroupAtAllBanks, cc)
+            _ <- groupRoleCheck(existing.bankId, user.userId, canUpdateGroupAtOneBank, cc)
             updated <- Future(code.group.GroupTrait.group.vend.updateGroup(
               groupId, putJson.group_name, putJson.group_description,
               putJson.list_of_roles, putJson.is_enabled
@@ -5923,15 +6031,15 @@ object Http4s600 {
     }
 
 
-    // Route: DELETE /obp/v6.0.0/management/groups/GROUP_ID
+    // Route: DELETE /obp/v6.0.0/management/groups/GROUP_ID (204)
     lazy val deleteGroup: Http4sRoute = Http4sRoute {
       case req @ DELETE -> `prefixPath` / "management" / "groups" / groupId =>
-        EndpointHelpers.executeAndRespond(req) { implicit cc =>
+        EndpointHelpers.executeDelete(req) { implicit cc =>
           val user = cc.user.openOrThrowException(AuthenticatedUserIsRequired)
           for {
             existing <- Future(code.group.GroupTrait.group.vend.getGroup(groupId))
               .map(x => unboxFullOrFail(x, Some(cc), s"$UnknownError Group not found", 404))
-            _ <- groupRoleCheck(existing.bankId, user.userId, canDeleteGroupAtOneBank, canDeleteGroupAtAllBanks, cc)
+            _ <- groupRoleCheck(existing.bankId, user.userId, canDeleteGroupAtOneBank, cc)
             // The Entitlements this Group granted, loaded while the Group still exists, so its members do not keep its Roles after the delete.
             groupEntitlements <- Entitlement.entitlement.vend.getEntitlementsByGroupId(groupId)
               .map(x => unboxFullOrFail(x, Some(cc), s"$UnknownError Cannot get entitlements", 400))
@@ -5946,6 +6054,8 @@ object Http4s600 {
               .map(x => unboxFullOrFail(x, Some(cc), s"$UnknownError Cannot delete group", 400))
             _ <- Future(code.group.GroupMemberships.removeMembershipsOfGroup(groupId))
               .map(x => unboxFullOrFail(x, Some(cc), s"$UnknownError Cannot delete the group's memberships", 400))
+            _ <- Future(code.group.GroupMembershipRequests.deleteOfGroup(groupId))
+              .map(x => unboxFullOrFail(x, Some(cc), s"$UnknownError Cannot delete the group's membership requests", 400))
           } yield ""
         }
     }
@@ -5986,13 +6096,13 @@ object Http4s600 {
           val rawBody = cc.httpBody.getOrElse("")
           val user = cc.user.openOrThrowException(AuthenticatedUserIsRequired)
           for {
-            _ <- Helper.booleanToFuture(DynamicCodeExecutionDisabled, cc = Some(cc)) { DynamicUtil.dynamicCodeExecutionEnabled }
             createJson <- NewStyle.function.tryons(InvalidJsonFormat, 400, Some(cc)) {
               com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[CreateAbacRuleJsonV600]
             }
+            ruleLanguage <- abacRuleLanguageOf(createJson.rule_language, cc)
             _ <- Helper.booleanToFuture("Rule name must not be empty", cc = Some(cc)) { createJson.rule_name.nonEmpty }
             _ <- Helper.booleanToFuture("Rule code must not be empty", cc = Some(cc)) { createJson.rule_code.nonEmpty }
-            validation <- AbacRuleEngine.validateRuleCodeAsync(createJson.rule_code)
+            validation <- AbacRuleEngine.validateRuleCodeAsync(createJson.rule_code, ruleLanguage)
             _ <- failOnInvalidAbacRuleCode(validation, cc)
             // Maker/checker: a managed instance queues the rule for a second user's approval (202)
             intercepted <- Future(MakerChecker.intercept(
@@ -6002,7 +6112,7 @@ object Http4s600 {
             result <- intercepted match {
               case Some(changeRequest) => Future.successful((createDynamicChangeRequestJsonV700(changeRequest), 202))
               case None => Future(MappedAbacRuleProvider.createAbacRule(
-                ruleName = createJson.rule_name, ruleCode = createJson.rule_code,
+                ruleName = createJson.rule_name, ruleCode = createJson.rule_code, ruleLanguage = ruleLanguage,
                 description = createJson.description, policy = createJson.policy,
                 isActive = createJson.is_active, createdBy = user.userId
               )).map(unboxFullOrFail(_, Some(cc), "Could not create ABAC rule", 400)).map(rule => (createAbacRuleJsonV600(rule), 201))
@@ -6050,11 +6160,13 @@ object Http4s600 {
           val rawBody = cc.httpBody.getOrElse("")
           val user = cc.user.openOrThrowException(AuthenticatedUserIsRequired)
           for {
-            _ <- Helper.booleanToFuture(DynamicCodeExecutionDisabled, cc = Some(cc)) { DynamicUtil.dynamicCodeExecutionEnabled }
             updateJson <- NewStyle.function.tryons(InvalidJsonFormat, 400, Some(cc)) {
               com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[UpdateAbacRuleJsonV600]
             }
-            validation <- AbacRuleEngine.validateRuleCodeAsync(updateJson.rule_code)
+            // Without rule_language the rule keeps its current language (Scala when the rule does not exist; that answers 404 below)
+            currentLanguage <- Future(MappedAbacRuleProvider.getAbacRuleById(ruleId).map(_.ruleLanguage).toOption)
+            ruleLanguage <- abacRuleLanguageOf(updateJson.rule_language.orElse(currentLanguage), cc)
+            validation <- AbacRuleEngine.validateRuleCodeAsync(updateJson.rule_code, ruleLanguage)
             _ <- failOnInvalidAbacRuleCode(validation, cc)
             _ <- Future(MappedAbacRuleProvider.getAbacRuleById(ruleId))
               .map(unboxFullOrFail(_, Some(cc), s"ABAC Rule not found with ID: $ruleId", 404))
@@ -6067,7 +6179,7 @@ object Http4s600 {
               case None => for {
                 rule <- Future(MappedAbacRuleProvider.updateAbacRule(
                   ruleId = ruleId, ruleName = updateJson.rule_name,
-                  ruleCode = updateJson.rule_code, description = updateJson.description,
+                  ruleCode = updateJson.rule_code, ruleLanguage = ruleLanguage, description = updateJson.description,
                   policy = updateJson.policy, isActive = updateJson.is_active,
                   updatedBy = user.userId
                 )).map(unboxFullOrFail(_, Some(cc), s"Could not update ABAC rule with ID: $ruleId", 400))
@@ -6179,10 +6291,10 @@ object Http4s600 {
     }
 
 
-    // Route: DELETE /obp/v6.0.0/my/personal-data-fields/USER_ATTRIBUTE_ID
+    // Route: DELETE /obp/v6.0.0/my/personal-data-fields/USER_ATTRIBUTE_ID (204)
     lazy val deletePersonalDataField: Http4sRoute = Http4sRoute {
       case req @ DELETE -> `prefixPath` / "my" / "personal-data-fields" / userAttributeId =>
-        EndpointHelpers.executeAndRespond(req) { implicit cc =>
+        EndpointHelpers.executeDelete(req) { implicit cc =>
           val user = cc.user.openOrThrowException(AuthenticatedUserIsRequired)
           for {
             (attributes, _) <- NewStyle.function.getPersonalUserAttributes(user.userId, Some(cc))
@@ -6360,10 +6472,10 @@ object Http4s600 {
     }
 
 
-    // Route: DELETE /obp/v6.0.0/management/api-collections/featured/API_COLLECTION_ID
+    // Route: DELETE /obp/v6.0.0/management/api-collections/featured/API_COLLECTION_ID (204)
     lazy val deleteFeaturedApiCollection: Http4sRoute = Http4sRoute {
       case req @ DELETE -> `prefixPath` / "management" / "api-collections" / "featured" / apiCollectionId =>
-        EndpointHelpers.executeAndRespond(req) { implicit cc =>
+        EndpointHelpers.executeDelete(req) { implicit cc =>
           for {
             _ <- NewStyle.function.deleteFeaturedApiCollectionByApiCollectionId(apiCollectionId, Some(cc))
           } yield ""
@@ -6520,9 +6632,14 @@ object Http4s600 {
 
     // Route: DELETE /obp/v6.0.0/banks/BANK_ID/api-products/API_PRODUCT_CODE/attributes/API_PRODUCT_ATTRIBUTE_ID
     lazy val deleteApiProductAttribute: Http4sRoute = Http4sRoute {
-      case req @ DELETE -> `prefixPath` / "banks" / _ / "api-products" / _ / "attributes" / apiProductAttributeId =>
-        EndpointHelpers.withUserAndBank(req) { (_, _, cc) =>
+      case req @ DELETE -> `prefixPath` / "banks" / _ / "api-products" / apiProductCode / "attributes" / apiProductAttributeId =>
+        EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
           for {
+            attribute <- Future(code.apiproductattribute.MappedApiProductAttributesProvider.getApiProductAttributeById(apiProductAttributeId))
+            // only an attribute of the bank and API product in the path
+            _ <- Helper.booleanToFuture(s"$ApiProductAttributeNotFound Current API_PRODUCT_ATTRIBUTE_ID($apiProductAttributeId)", 404, cc = Some(cc)) {
+              attribute.exists(a => a.bankId == bank.bankId.value && a.apiProductCode == apiProductCode)
+            }
             _ <- NewStyle.function.deleteApiProductAttribute(apiProductAttributeId, Some(cc))
           } yield ""
         }
@@ -6616,7 +6733,7 @@ object Http4s600 {
     // Route: DELETE /obp/v6.0.0/banks/BANK_ID/accounts/ACCOUNT_ID/mandates/MANDATE_ID (204)
     lazy val deleteMandate: Http4sRoute = Http4sRoute {
       case req @ DELETE -> `prefixPath` / "banks" / _ / "accounts" / _ / "mandates" / mandateId =>
-        EndpointHelpers.executeAndRespond(req) { implicit cc =>
+        EndpointHelpers.executeDelete(req) { implicit cc =>
           for {
             _ <- BankConnector.connector.vend.deleteMandate(mandateId, Some(cc))
               .map(i => (unboxFullOrFail(i._1, Some(cc), s"Could not delete mandate. Mandate ID: $mandateId"), i._2))
@@ -6706,7 +6823,7 @@ object Http4s600 {
     // Route: DELETE /obp/v6.0.0/banks/BANK_ID/mandates/MANDATE_ID/provisions/PROVISION_ID (204)
     lazy val deleteMandateProvision: Http4sRoute = Http4sRoute {
       case req @ DELETE -> `prefixPath` / "banks" / _ / "mandates" / _ / "provisions" / provisionId =>
-        EndpointHelpers.executeAndRespond(req) { implicit cc =>
+        EndpointHelpers.executeDelete(req) { implicit cc =>
           for {
             _ <- BankConnector.connector.vend.deleteMandateProvision(provisionId, Some(cc))
               .map(i => (unboxFullOrFail(i._1, Some(cc), s"Could not delete provision. Provision ID: $provisionId"), i._2))
@@ -6869,13 +6986,20 @@ object Http4s600 {
         "GET",
         "/banks",
         "Get Banks",
-        """Get banks on this API instance
+        s"""Get banks on this API instance
         |Returns a list of banks supported on this server:
         |
         |- bank_id used as parameter in URLs
         |- Short and full name of bank
         |- Logo URL
         |- Website
+        |- Bank routings
+        |- Active bank attributes
+        |- Onward routes: the banks on other OBP instances that can be reached through this bank
+        |
+        |A caller can use the attributes to pick banks from the list. For example, an Open Corridor bank carries the attribute OPEN_CORRIDOR_PARTICIPANT with the value true.
+        |
+        |Only banks that are members of this OBP instance are listed. A bank on another OBP instance is never listed here. It appears only inside the onward routes of a member that can reach it, and only while that member's Bank Node keeps confirming the route. A bank that does not carry payments on has an empty list. See ${Glossary.getGlossaryItemLink("Onward Routes")}.
         |
         |User Authentication is Optional. The User need not be logged in.
         |""",
@@ -6887,7 +7011,8 @@ object Http4s600 {
           logo = "logo",
           website = "www.openbankproject.com",
           bank_routings = List(BankRoutingJsonV121("OBP", "gh.29.uk")),
-          attributes = Some(List(BankAttributeBankResponseJsonV400("OVERDRAFT_LIMIT", "1000")))
+          attributes = Some(List(BankAttributeBankResponseJsonV400("OVERDRAFT_LIMIT", "1000"))),
+          onward_routes = List(JSONFactory600.onwardRouteJsonV600Example)
         ))),
         List(UnknownError),
         apiTagBank :: apiTagPSD2AIS :: apiTagPsd2 :: Nil,
@@ -6900,13 +7025,16 @@ object Http4s600 {
         "GET",
         "/banks/BANK_ID",
         "Get Bank",
-        """Get the bank specified by BANK_ID
+        s"""Get the bank specified by BANK_ID
         |Returns information about a single bank specified by BANK_ID including:
         |
         |- bank_id: The unique identifier of this bank
         |- Short and full name of bank
         |- Logo URL
         |- Website
+        |- Bank routings
+        |- Active bank attributes
+        |- Onward routes: the banks on other OBP instances that can be reached through this bank (see ${Glossary.getGlossaryItemLink("Onward Routes")})
         |""",
         EmptyBody,
         BankJsonV600(
@@ -6916,7 +7044,8 @@ object Http4s600 {
           logo = "logo",
           website = "www.openbankproject.com",
           bank_routings = List(BankRoutingJsonV121("OBP", "gh.29.uk")),
-          attributes = Some(List(BankAttributeBankResponseJsonV400("OVERDRAFT_LIMIT", "1000")))
+          attributes = Some(List(BankAttributeBankResponseJsonV400("OVERDRAFT_LIMIT", "1000"))),
+          onward_routes = List(JSONFactory600.onwardRouteJsonV600Example)
         ),
         List(UnknownError, BankNotFound),
         apiTagBank :: apiTagPSD2AIS :: apiTagPsd2 :: Nil,
@@ -7374,10 +7503,10 @@ object Http4s600 {
         |* Each property can optionally be marked queryable with `"indexed": true` — only indexed fields may be used in the list endpoint's filter/sort query parameters (and a `reference:<Entity>` field must be indexed to form a join edge). Add `"index": "spatial"` for a GeoJSON geometry index (only valid on a `json` field); the default when omitted is `"index": "scalar"` (B-tree).
         |* Each property can optionally declare **field-level access control**: `write_role_required`/`read_role_required` (booleans — auto-generate a per-field role) or `write_role`/`read_role` (name an explicit, shareable role). Write-restricted fields are not set via POST/PUT (their existing value is preserved) and are written only via the role-gated PATCH path; read-restricted fields are omitted from GET for callers lacking the read role. `hide_field_from_public_access` (boolean) hides a field of a public entity from callers whose access comes only from its public access, while callers holding the entity's read role still see it.
         |* Set `has_public_access` to `true` to generate read-only public endpoints (GET only, no authentication required) under `/public/`.
-        |* Set `auth_mode` to say who may hold the roles that guard the entity's data endpoints: `UserOnly` (default, the User's Entitlements), `ApplicationOnly` (the Consumer's Scopes), `UserOrApplication` (either) or `UserAndApplication` (both). Personal (`/my/`) endpoints always require a User. An entity with `has_personal_entity` cannot be `ApplicationOnly`.
+        |* Who may use the entity's data endpoints is set by its Roles: a person needs a Role as an Entitlement. An application acting as itself needs it as a Scope, and its Consumer must be a Platform App.
         |* Set `has_community_access` to `true` to generate read-only community endpoints (GET only, authentication required + CanGet role) under `/community/`. Community endpoints return ALL records (personal + non-personal from all users).
         |* Set `personal_requires_role` to `true` to require the corresponding role (e.g. CanCreateDynamicEntity_, CanGetDynamicEntity_) for `/my/` personal entity endpoints. Default is `false` (any authenticated user can use `/my/` endpoints).
-        |* Set `use_row_level_access` to `true` to decide read, update, delete and grant **per record** with an access list, in place of the entity's Get, Update and Delete roles. The User who creates a record holds all four permissions on it and shares it with `GET/PUT /obp/dynamic-entity/ENTITY_NAME/RECORD_ID/access` (a body of `user_id`, `can_read`, `can_update`, `can_delete`, `can_grant`) and `DELETE /obp/dynamic-entity/ENTITY_NAME/RECORD_ID/access/USER_ID`; revoking cascades to the grants that user passed on. Records the caller may not read are omitted from list responses and return 404 individually. Creating a record still needs the entity's Create role, `CanGrantDynamicEntityRowAccess_<Entity>` administers the access list of any record, and field-level read and write roles still apply on top. It cannot be combined with `has_public_access` or `has_community_access`, and is only supported for locally-backed entities.
+        |* Set `use_row_level_access` to `true` to decide read, update, delete and grant **per record** with an access list, in place of the entity's Get, Update and Delete roles. The User who creates a record holds all four permissions on it. They share it with `GET/PUT /obp/dynamic-entity/ENTITY_NAME/RECORD_ID/access`, with a body naming a `user_id` or an `organisation_id` and the four permissions. They take access away with `DELETE /obp/dynamic-entity/ENTITY_NAME/RECORD_ID/access/USER_ID` or `.../access/organisations/ORGANISATION_ID`. Revoking a User also removes the grants that User passed on. A grant to an Organisation applies to its members while it is active, so access follows membership. Records the caller may not read are omitted from list responses and return 404 individually. Creating a record still needs the entity's Create role, `CanGrantDynamicEntityRowAccess_<Entity>` administers the access list of any record, and field-level read and write roles still apply on top. It cannot be combined with `has_public_access`. It can be combined with `has_community_access`: a holder of the entity's Get role then reads every record through the community URL, while everyone else reads only the records shared with them. It is only supported for locally-backed entities.
         |
         |For more information see ${Glossary.getGlossaryItemLink("Dynamic-Entities")} and ${Glossary.getGlossaryItemLink("Dynamic-Entity-Access-Model")}""",
         CreateDynamicEntityRequestJsonV600(
@@ -7403,7 +7532,6 @@ object Http4s600 {
         List($AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidJsonFormat, DynamicPathAmbiguous, UnknownError),
         apiTagManageDynamicEntity :: apiTagApi :: Nil,
         Some(canCreateDynamicEntityDefinition :: Nil),
-        authMode = code.api.util.APIUtil.UserOrApplication,
         http4sPartialFunction = Some(createSystemDynamicEntity)
       ).disableAutoValidateRoles() // checked in the handler at SYS: this URL names no bank
       resourceDocs += ResourceDoc(
@@ -7447,10 +7575,10 @@ object Http4s600 {
         |* Each property can optionally be marked queryable with `"indexed": true` — only indexed fields may be used in the list endpoint's filter/sort query parameters (and a `reference:<Entity>` field must be indexed to form a join edge). Add `"index": "spatial"` for a GeoJSON geometry index (only valid on a `json` field); the default when omitted is `"index": "scalar"` (B-tree).
         |* Each property can optionally declare **field-level access control**: `write_role_required`/`read_role_required` (booleans — auto-generate a per-field role) or `write_role`/`read_role` (name an explicit, shareable role). Write-restricted fields are not set via POST/PUT (their existing value is preserved) and are written only via the role-gated PATCH path; read-restricted fields are omitted from GET for callers lacking the read role. `hide_field_from_public_access` (boolean) hides a field of a public entity from callers whose access comes only from its public access, while callers holding the entity's read role still see it.
         |* Set `has_public_access` to `true` to generate read-only public endpoints (GET only, no authentication required) under `/public/`.
-        |* Set `auth_mode` to say who may hold the roles that guard the entity's data endpoints: `UserOnly` (default, the User's Entitlements), `ApplicationOnly` (the Consumer's Scopes), `UserOrApplication` (either) or `UserAndApplication` (both). Personal (`/my/`) endpoints always require a User. An entity with `has_personal_entity` cannot be `ApplicationOnly`.
+        |* Who may use the entity's data endpoints is set by its Roles: a person needs a Role as an Entitlement. An application acting as itself needs it as a Scope, and its Consumer must be a Platform App.
         |* Set `has_community_access` to `true` to generate read-only community endpoints (GET only, authentication required + CanGet role) under `/community/`. Community endpoints return ALL records (personal + non-personal from all users).
         |* Set `personal_requires_role` to `true` to require the corresponding role (e.g. CanCreateDynamicEntity_, CanGetDynamicEntity_) for `/my/` personal entity endpoints. Default is `false` (any authenticated user can use `/my/` endpoints).
-        |* Set `use_row_level_access` to `true` to decide read, update, delete and grant **per record** with an access list, in place of the entity's Get, Update and Delete roles. The User who creates a record holds all four permissions on it and shares it with `GET/PUT /obp/dynamic-entity/ENTITY_NAME/RECORD_ID/access` (a body of `user_id`, `can_read`, `can_update`, `can_delete`, `can_grant`) and `DELETE /obp/dynamic-entity/ENTITY_NAME/RECORD_ID/access/USER_ID`; revoking cascades to the grants that user passed on. Records the caller may not read are omitted from list responses and return 404 individually. Creating a record still needs the entity's Create role, `CanGrantDynamicEntityRowAccess_<Entity>` administers the access list of any record, and field-level read and write roles still apply on top. It cannot be combined with `has_public_access` or `has_community_access`, and is only supported for locally-backed entities.
+        |* Set `use_row_level_access` to `true` to decide read, update, delete and grant **per record** with an access list, in place of the entity's Get, Update and Delete roles. The User who creates a record holds all four permissions on it. They share it with `GET/PUT /obp/dynamic-entity/ENTITY_NAME/RECORD_ID/access`, with a body naming a `user_id` or an `organisation_id` and the four permissions. They take access away with `DELETE /obp/dynamic-entity/ENTITY_NAME/RECORD_ID/access/USER_ID` or `.../access/organisations/ORGANISATION_ID`. Revoking a User also removes the grants that User passed on. A grant to an Organisation applies to its members while it is active, so access follows membership. Records the caller may not read are omitted from list responses and return 404 individually. Creating a record still needs the entity's Create role, `CanGrantDynamicEntityRowAccess_<Entity>` administers the access list of any record, and field-level read and write roles still apply on top. It cannot be combined with `has_public_access`. It can be combined with `has_community_access`: a holder of the entity's Get role then reads every record through the community URL, while everyone else reads only the records shared with them. It is only supported for locally-backed entities.
         |
         |For more information see ${Glossary.getGlossaryItemLink("Dynamic-Entities")} and ${Glossary.getGlossaryItemLink("Dynamic-Entity-Access-Model")}""",
         CreateDynamicEntityRequestJsonV600(
@@ -7483,7 +7611,6 @@ object Http4s600 {
         ),
         apiTagManageDynamicEntity :: apiTagApi :: Nil,
         Some(canCreateDynamicEntityDefinition :: Nil),
-        authMode = code.api.util.APIUtil.UserOrApplication,
         http4sPartialFunction = Some(createBankLevelDynamicEntity)
       )
       resourceDocs += ResourceDoc(
@@ -7523,10 +7650,10 @@ object Http4s600 {
         |* Each property can optionally be marked queryable with `"indexed": true` — only indexed fields may be used in the list endpoint's filter/sort query parameters (and a `reference:<Entity>` field must be indexed to form a join edge). Add `"index": "spatial"` for a GeoJSON geometry index (only valid on a `json` field); the default when omitted is `"index": "scalar"` (B-tree).
         |* Each property can optionally declare **field-level access control**: `write_role_required`/`read_role_required` (booleans — auto-generate a per-field role) or `write_role`/`read_role` (name an explicit, shareable role). Write-restricted fields are not set via POST/PUT (their existing value is preserved) and are written only via the role-gated PATCH path; read-restricted fields are omitted from GET for callers lacking the read role. `hide_field_from_public_access` (boolean) hides a field of a public entity from callers whose access comes only from its public access, while callers holding the entity's read role still see it.
         |* Set `has_public_access` to `true` to generate read-only public endpoints (GET only, no authentication required) under `/public/`.
-        |* Set `auth_mode` to say who may hold the roles that guard the entity's data endpoints: `UserOnly` (default, the User's Entitlements), `ApplicationOnly` (the Consumer's Scopes), `UserOrApplication` (either) or `UserAndApplication` (both). Personal (`/my/`) endpoints always require a User. An entity with `has_personal_entity` cannot be `ApplicationOnly`.
+        |* Who may use the entity's data endpoints is set by its Roles: a person needs a Role as an Entitlement. An application acting as itself needs it as a Scope, and its Consumer must be a Platform App.
         |* Set `has_community_access` to `true` to generate read-only community endpoints (GET only, authentication required + CanGet role) under `/community/`. Community endpoints return ALL records (personal + non-personal from all users).
         |* Set `personal_requires_role` to `true` to require the corresponding role (e.g. CanCreateDynamicEntity_, CanGetDynamicEntity_) for `/my/` personal entity endpoints. Default is `false` (any authenticated user can use `/my/` endpoints).
-        |* Set `use_row_level_access` to `true` to decide read, update, delete and grant **per record** with an access list, in place of the entity's Get, Update and Delete roles. The User who creates a record holds all four permissions on it and shares it with `GET/PUT /obp/dynamic-entity/ENTITY_NAME/RECORD_ID/access` (a body of `user_id`, `can_read`, `can_update`, `can_delete`, `can_grant`) and `DELETE /obp/dynamic-entity/ENTITY_NAME/RECORD_ID/access/USER_ID`; revoking cascades to the grants that user passed on. Records the caller may not read are omitted from list responses and return 404 individually. Creating a record still needs the entity's Create role, `CanGrantDynamicEntityRowAccess_<Entity>` administers the access list of any record, and field-level read and write roles still apply on top. It cannot be combined with `has_public_access` or `has_community_access`, and is only supported for locally-backed entities.
+        |* Set `use_row_level_access` to `true` to decide read, update, delete and grant **per record** with an access list, in place of the entity's Get, Update and Delete roles. The User who creates a record holds all four permissions on it. They share it with `GET/PUT /obp/dynamic-entity/ENTITY_NAME/RECORD_ID/access`, with a body naming a `user_id` or an `organisation_id` and the four permissions. They take access away with `DELETE /obp/dynamic-entity/ENTITY_NAME/RECORD_ID/access/USER_ID` or `.../access/organisations/ORGANISATION_ID`. Revoking a User also removes the grants that User passed on. A grant to an Organisation applies to its members while it is active, so access follows membership. Records the caller may not read are omitted from list responses and return 404 individually. Creating a record still needs the entity's Create role, `CanGrantDynamicEntityRowAccess_<Entity>` administers the access list of any record, and field-level read and write roles still apply on top. It cannot be combined with `has_public_access`. It can be combined with `has_community_access`: a holder of the entity's Get role then reads every record through the community URL, while everyone else reads only the records shared with them. It is only supported for locally-backed entities.
         |
         |For more information see ${Glossary.getGlossaryItemLink("Dynamic-Entities")} and ${Glossary.getGlossaryItemLink("Dynamic-Entity-Access-Model")}""",
         UpdateDynamicEntityRequestJsonV600(
@@ -7587,10 +7714,10 @@ object Http4s600 {
         |* Each property can optionally be marked queryable with `"indexed": true` — only indexed fields may be used in the list endpoint's filter/sort query parameters (and a `reference:<Entity>` field must be indexed to form a join edge). Add `"index": "spatial"` for a GeoJSON geometry index (only valid on a `json` field); the default when omitted is `"index": "scalar"` (B-tree).
         |* Each property can optionally declare **field-level access control**: `write_role_required`/`read_role_required` (booleans — auto-generate a per-field role) or `write_role`/`read_role` (name an explicit, shareable role). Write-restricted fields are not set via POST/PUT (their existing value is preserved) and are written only via the role-gated PATCH path; read-restricted fields are omitted from GET for callers lacking the read role. `hide_field_from_public_access` (boolean) hides a field of a public entity from callers whose access comes only from its public access, while callers holding the entity's read role still see it.
         |* Set `has_public_access` to `true` to generate read-only public endpoints (GET only, no authentication required) under `/public/`.
-        |* Set `auth_mode` to say who may hold the roles that guard the entity's data endpoints: `UserOnly` (default, the User's Entitlements), `ApplicationOnly` (the Consumer's Scopes), `UserOrApplication` (either) or `UserAndApplication` (both). Personal (`/my/`) endpoints always require a User. An entity with `has_personal_entity` cannot be `ApplicationOnly`.
+        |* Who may use the entity's data endpoints is set by its Roles: a person needs a Role as an Entitlement. An application acting as itself needs it as a Scope, and its Consumer must be a Platform App.
         |* Set `has_community_access` to `true` to generate read-only community endpoints (GET only, authentication required + CanGet role) under `/community/`. Community endpoints return ALL records (personal + non-personal from all users).
         |* Set `personal_requires_role` to `true` to require the corresponding role (e.g. CanCreateDynamicEntity_, CanGetDynamicEntity_) for `/my/` personal entity endpoints. Default is `false` (any authenticated user can use `/my/` endpoints).
-        |* Set `use_row_level_access` to `true` to decide read, update, delete and grant **per record** with an access list, in place of the entity's Get, Update and Delete roles. The User who creates a record holds all four permissions on it and shares it with `GET/PUT /obp/dynamic-entity/ENTITY_NAME/RECORD_ID/access` (a body of `user_id`, `can_read`, `can_update`, `can_delete`, `can_grant`) and `DELETE /obp/dynamic-entity/ENTITY_NAME/RECORD_ID/access/USER_ID`; revoking cascades to the grants that user passed on. Records the caller may not read are omitted from list responses and return 404 individually. Creating a record still needs the entity's Create role, `CanGrantDynamicEntityRowAccess_<Entity>` administers the access list of any record, and field-level read and write roles still apply on top. It cannot be combined with `has_public_access` or `has_community_access`, and is only supported for locally-backed entities.
+        |* Set `use_row_level_access` to `true` to decide read, update, delete and grant **per record** with an access list, in place of the entity's Get, Update and Delete roles. The User who creates a record holds all four permissions on it. They share it with `GET/PUT /obp/dynamic-entity/ENTITY_NAME/RECORD_ID/access`, with a body naming a `user_id` or an `organisation_id` and the four permissions. They take access away with `DELETE /obp/dynamic-entity/ENTITY_NAME/RECORD_ID/access/USER_ID` or `.../access/organisations/ORGANISATION_ID`. Revoking a User also removes the grants that User passed on. A grant to an Organisation applies to its members while it is active, so access follows membership. Records the caller may not read are omitted from list responses and return 404 individually. Creating a record still needs the entity's Create role, `CanGrantDynamicEntityRowAccess_<Entity>` administers the access list of any record, and field-level read and write roles still apply on top. It cannot be combined with `has_public_access`. It can be combined with `has_community_access`: a holder of the entity's Get role then reads every record through the community URL, while everyone else reads only the records shared with them. It is only supported for locally-backed entities.
         |
         |For more information see ${Glossary.getGlossaryItemLink("Dynamic-Entities")} and ${Glossary.getGlossaryItemLink("Dynamic-Entity-Access-Model")}""",
         UpdateDynamicEntityRequestJsonV600(
@@ -7658,10 +7785,10 @@ object Http4s600 {
         |* Each property can optionally be marked queryable with `"indexed": true` — only indexed fields may be used in the list endpoint's filter/sort query parameters (and a `reference:<Entity>` field must be indexed to form a join edge). Add `"index": "spatial"` for a GeoJSON geometry index (only valid on a `json` field); the default when omitted is `"index": "scalar"` (B-tree).
         |* Each property can optionally declare **field-level access control**: `write_role_required`/`read_role_required` (booleans — auto-generate a per-field role) or `write_role`/`read_role` (name an explicit, shareable role). Write-restricted fields are not set via POST/PUT (their existing value is preserved) and are written only via the role-gated PATCH path; read-restricted fields are omitted from GET for callers lacking the read role. `hide_field_from_public_access` (boolean) hides a field of a public entity from callers whose access comes only from its public access, while callers holding the entity's read role still see it.
         |* Set `has_public_access` to `true` to generate read-only public endpoints (GET only, no authentication required) under `/public/`.
-        |* Set `auth_mode` to say who may hold the roles that guard the entity's data endpoints: `UserOnly` (default, the User's Entitlements), `ApplicationOnly` (the Consumer's Scopes), `UserOrApplication` (either) or `UserAndApplication` (both). Personal (`/my/`) endpoints always require a User. An entity with `has_personal_entity` cannot be `ApplicationOnly`.
+        |* Who may use the entity's data endpoints is set by its Roles: a person needs a Role as an Entitlement. An application acting as itself needs it as a Scope, and its Consumer must be a Platform App.
         |* Set `has_community_access` to `true` to generate read-only community endpoints (GET only, authentication required + CanGet role) under `/community/`. Community endpoints return ALL records (personal + non-personal from all users).
         |* Set `personal_requires_role` to `true` to require the corresponding role (e.g. CanCreateDynamicEntity_, CanGetDynamicEntity_) for `/my/` personal entity endpoints. Default is `false` (any authenticated user can use `/my/` endpoints).
-        |* Set `use_row_level_access` to `true` to decide read, update, delete and grant **per record** with an access list, in place of the entity's Get, Update and Delete roles. The User who creates a record holds all four permissions on it and shares it with `GET/PUT /obp/dynamic-entity/ENTITY_NAME/RECORD_ID/access` (a body of `user_id`, `can_read`, `can_update`, `can_delete`, `can_grant`) and `DELETE /obp/dynamic-entity/ENTITY_NAME/RECORD_ID/access/USER_ID`; revoking cascades to the grants that user passed on. Records the caller may not read are omitted from list responses and return 404 individually. Creating a record still needs the entity's Create role, `CanGrantDynamicEntityRowAccess_<Entity>` administers the access list of any record, and field-level read and write roles still apply on top. It cannot be combined with `has_public_access` or `has_community_access`, and is only supported for locally-backed entities.
+        |* Set `use_row_level_access` to `true` to decide read, update, delete and grant **per record** with an access list, in place of the entity's Get, Update and Delete roles. The User who creates a record holds all four permissions on it. They share it with `GET/PUT /obp/dynamic-entity/ENTITY_NAME/RECORD_ID/access`, with a body naming a `user_id` or an `organisation_id` and the four permissions. They take access away with `DELETE /obp/dynamic-entity/ENTITY_NAME/RECORD_ID/access/USER_ID` or `.../access/organisations/ORGANISATION_ID`. Revoking a User also removes the grants that User passed on. A grant to an Organisation applies to its members while it is active, so access follows membership. Records the caller may not read are omitted from list responses and return 404 individually. Creating a record still needs the entity's Create role, `CanGrantDynamicEntityRowAccess_<Entity>` administers the access list of any record, and field-level read and write roles still apply on top. It cannot be combined with `has_public_access`. It can be combined with `has_community_access`: a holder of the entity's Get role then reads every record through the community URL, while everyone else reads only the records shared with them. It is only supported for locally-backed entities.
         |
         |For more information see ${Glossary.getGlossaryItemLink("My-Dynamic-Entities")} and ${Glossary.getGlossaryItemLink("Dynamic-Entity-Access-Model")}""",
         UpdateDynamicEntityRequestJsonV600(
@@ -7981,7 +8108,6 @@ object Http4s600 {
         ),
         List(apiTagMetric, apiTagAggregateMetrics),
         Some(canReadAggregateMetrics :: Nil),
-        authMode = code.api.util.APIUtil.UserOrApplication,
         http4sPartialFunction = Some(getAggregateMetrics)
       )
       resourceDocs += ResourceDoc(
@@ -8221,10 +8347,9 @@ object Http4s600 {
         |${userAuthenticationMessage(!getProductsIsPublic)}""".stripMargin,
         EmptyBody,
         productsJsonV600,
-        List(
-          BankNotFound,
-          UnknownError
-        ),
+        // with apiOptions.getProductsIsPublic=false the middleware requires a login, as Lift did, so the prop can hide the catalogue
+        if (getProductsIsPublic) List(BankNotFound, UnknownError)
+        else List(AuthenticatedUserIsRequired, BankNotFound, UnknownError),
         apiTagProduct :: Nil,
         None,
         http4sPartialFunction = Some(getProductsV600)
@@ -8354,6 +8479,9 @@ object Http4s600 {
         |- Each date in dob_of_dependants must be in valid YYYY-MM-DD format
         |
         |Note: If you need to set a specific customer number, use the Update Customer Number endpoint after this call.
+        |
+        |**Who may call it.** A User with the Role CanCreateCustomer at BANK_ID, or an application acting as itself whose
+        |Consumer holds it as a Scope (for example a website that onboards its applicants as Customers).
         |
         |${userAuthenticationMessage(true)}
         |""",
@@ -9520,7 +9648,7 @@ object Http4s600 {
         | You MUST use a leading _ (underscore) in the view name because other view names are reserved for OBP [system views](/index#group-View-System).
         |
         |""".stripMargin,
-        createViewJsonV300,
+        createViewJsonV300WithAllActions,
         viewJsonV300,
         List(
           AuthenticatedUserIsRequired,
@@ -9585,12 +9713,17 @@ object Http4s600 {
         "Get OIDC Client",
         s"""Gets an OIDC/OAuth2 client's metadata by client_id.
         |
-        |Returns client information including name, consumer_id, redirect_uris, and enabled status.
+        |Returns client information including name, consumer_id, redirect_uris, enabled status and grant_types.
+        |
+        |grant_types lists the OAuth2 grant types the client can be issued tokens for. These are the grant types an
+        |administrator set on the Consumer (PUT /obp/v7.0.0/management/consumers/CONSUMER_ID/grant-types). If none are
+        |set, they are authorization_code, refresh_token and client_credentials.
         |This endpoint does not verify the client secret - use POST /oidc/clients/verify for authentication.
         |
-        |redirect_uris lists only the Consumer's redirect URLs that meet the redirect URL rules (https; http only for localhost,
-        |127.0.0.1 or [::1]; or an app scheme in reverse-domain form; no wildcard, user information or fragment). A stored entry
-        |that fails them is left out, so an OIDC provider never redirects to it. See ${Glossary.getGlossaryItemLink("Redirect URL")}
+        |redirect_uris lists only the Consumer's redirect URLs that meet the redirect URL rules. A URL must use https,
+        |or http for localhost, 127.0.0.1 or [::1] only, or an app scheme in reverse-domain form. It must not contain a
+        |wildcard, user information or a fragment. A stored URL that breaks these rules is left out, so an OIDC provider
+        |never redirects to it. See ${Glossary.getGlossaryItemLink("Redirect URL")}
 
         |${userAuthenticationMessage(true)}
         |""",
@@ -9605,7 +9738,6 @@ object Http4s600 {
         List($AuthenticatedUserIsRequired, UserHasMissingRoles, UnknownError),
         apiTagOIDC :: apiTagConsumer :: apiTagOAuth :: Nil,
         Some(canGetOidcClient :: Nil),
-        authMode = code.api.util.APIUtil.UserOrApplication,
         http4sPartialFunction = Some(getOidcClient)
       )
       resourceDocs += ResourceDoc(
@@ -9617,11 +9749,12 @@ object Http4s600 {
         s"""Verifies an OIDC/OAuth2 client's credentials.
         |
         |Returns `valid: true` if the client_id and client_secret match an active consumer.
-        |Also returns the consumer_id and redirect_uris for use by the OIDC provider.
+        |Also returns the consumer_id, redirect_uris and grant_types for use by the OIDC provider.
         |
-        |redirect_uris lists only the Consumer's redirect URLs that meet the redirect URL rules (https; http only for localhost,
-        |127.0.0.1 or [::1]; or an app scheme in reverse-domain form; no wildcard, user information or fragment). A stored entry
-        |that fails them is left out, so an OIDC provider never redirects to it. See ${Glossary.getGlossaryItemLink("Redirect URL")}
+        |redirect_uris lists only the Consumer's redirect URLs that meet the redirect URL rules. A URL must use https,
+        |or http for localhost, 127.0.0.1 or [::1] only, or an app scheme in reverse-domain form. It must not contain a
+        |wildcard, user information or a fragment. A stored URL that breaks these rules is left out, so an OIDC provider
+        |never redirects to it. See ${Glossary.getGlossaryItemLink("Redirect URL")}
 
         |${userAuthenticationMessage(true)}
         |""",
@@ -9638,7 +9771,6 @@ object Http4s600 {
         List($AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidJsonFormat, UnknownError),
         apiTagOIDC :: apiTagConsumer :: apiTagOAuth :: Nil,
         Some(canVerifyOidcClient :: Nil),
-        authMode = code.api.util.APIUtil.UserOrApplication,
         http4sPartialFunction = Some(verifyOidcClient)
       )
       resourceDocs += ResourceDoc(
@@ -9774,9 +9906,9 @@ object Http4s600 {
         |
         |Note: target_entitlements = entitlements_created + entitlements_skipped
         |
-        |Requires either:
-        |- CanAddUserToGroupAtAllBanks (for any group)
-        |- CanAddUserToGroupAtOneBank (for groups at specific bank)
+        |Requires CanAddUserToGroupAtOneBank at the Group's bank. For a system level Group, hold it at SYS, the
+        |system space. A Group in SYS grants its system Roles, such as CanGetAnyUser, at the empty bank id, where
+        |system Roles are read.
         |
         |${userAuthenticationMessage(true)}
         |
@@ -9814,12 +9946,9 @@ object Http4s600 {
         |Only removes entitlements with:
         |- group_id matching GROUP_ID
         |
-        |An entitlement for a Role that another Group the user is in (at the same bank) also grants is kept,
-        |and recorded against that Group instead.
+        |If another of the user's Groups at the same bank also grants a Role, the user keeps that entitlement. It is then recorded against the other Group.
         |
-        |Requires either:
-        |- CanRemoveUserFromGroupAtAllBanks (for any group)
-        |- CanRemoveUserFromGroupAtOneBank (for groups at specific bank)
+        |Requires CanRemoveUserFromGroupAtOneBank at the Group's bank. For a system level Group, that is SYS, the system space.
         |
         |${userAuthenticationMessage(true)}
         |
@@ -10299,7 +10428,6 @@ object Http4s600 {
         List(UserHasMissingRoles, InvalidJsonFormat, InvalidLoginCredentials, UsernameHasBeenLocked, UnknownError),
         apiTagUser :: Nil,
         Some(canVerifyUserCredentials :: Nil),
-        authMode = code.api.util.APIUtil.UserOrApplication,
         http4sPartialFunction = Some(verifyUserCredentials)
       )
       resourceDocs += ResourceDoc(
@@ -11949,6 +12077,8 @@ object Http4s600 {
           ))),
           List(
             $AuthenticatedUserIsRequired,
+            FilterLimitError,
+            FilterOffersetError,
             ChatRoomNotFound,
             NotChatRoomParticipant,
             UnknownError
@@ -11991,7 +12121,7 @@ object Http4s600 {
             updated_at = new java.util.Date(),
             reactions = List(ReactionSummaryJsonV600(emoji = "thumbsup", count = 2, user_ids = List("user-1", "user-2")))
           ))),
-          List($AuthenticatedUserIsRequired,
+          List($AuthenticatedUserIsRequired, FilterLimitError, FilterOffersetError,
           ChatRoomNotFound, NotChatRoomParticipant, UnknownError),
           apiTagChat :: Nil,
           None,
@@ -13033,9 +13163,7 @@ object Http4s600 {
           |The response includes:
           |- list_of_entitlements: entitlements the user currently has from this group membership
           |
-          |Requires either:
-          |- CanGetUserGroupMembershipsAtAllBanks (for any user)
-          |- CanGetUserGroupMembershipsAtOneBank (for users at specific bank)
+          |Requires CanGetUserGroupMembershipsAtOneBank at the bank of each of the user's Groups. For a system level Group, that is SYS, the system space.
           |
           |${userAuthenticationMessage(true)}
           |
@@ -13058,7 +13186,7 @@ object Http4s600 {
             UnknownError
           ),
           apiTagGroup :: apiTagUser :: apiTagEntitlement :: Nil,
-          Some(canGetUserGroupMembershipsAtAllBanks :: canGetUserGroupMembershipsAtOneBank :: Nil),
+          None,
           http4sPartialFunction = Some(getUserGroupMemberships)
         )
         resourceDocs += ResourceDoc(
@@ -13258,8 +13386,10 @@ object Http4s600 {
           "Validate ABAC Rule",
           s"""Validate ABAC rule code syntax and structure without creating or executing the rule.
           |
+          |A rule is written in Scala or in CEL (Common Expression Language). Send `"rule_language": "cel"` to validate a CEL rule. A request without rule_language validates a Scala rule. Scala rules can be validated only when allow_user_generated_scala_code is true. CEL rules can be validated on every instance. See ${Glossary.getGlossaryItemLink("ABAC_CEL_Rules")} for writing rules in CEL.
+          |
           |This endpoint performs the following validations:
-          |- Parse the rule_code as a Scala expression
+          |- Parse the rule_code as a Scala or CEL expression
           |- Validate syntax - check for parsing errors
           |- Validate field references - check if referenced objects/fields exist
           |- Check type consistency - verify the expression returns a Boolean
@@ -13282,7 +13412,8 @@ object Http4s600 {
           |
           |""".stripMargin,
           ValidateAbacRuleJsonV600(
-            rule_code = """AuthenticatedUser.user_id == Account.owner_id"""
+            rule_code = """account != null && authenticatedUserEntitlements.exists(e, e.roleName == "CanReadAccountsAtOneBank") && account.balance < 0""",
+            rule_language = Some("cel")
           ),
           ValidateAbacRuleSuccessJsonV600(
             valid = true,
@@ -13292,6 +13423,9 @@ object Http4s600 {
             AuthenticatedUserIsRequired,
             UserHasMissingRoles,
             InvalidJsonFormat,
+            InvalidAbacRuleLanguage,
+            DynamicCodeExecutionDisabled,
+            AbacRuleCodeEmpty,
             UnknownError
           ),
           apiTagABAC :: Nil,
@@ -13404,6 +13538,8 @@ object Http4s600 {
           |- Object types (User, Bank, Account, etc.) and their properties
           |- Available operators and syntax
           |- Example rules
+          |
+          |The parameters, object types, operators, examples and notes describe Scala rules. The `cel` section describes CEL (Common Expression Language) rules in the same way. It lists the variables a CEL rule can use, the fields of their objects, examples and notes. See ${Glossary.getGlossaryItemLink("ABAC_CEL_Rules")}.
           |
           |This schema information is useful for:
           |- Building rule editors with auto-completion
@@ -13571,6 +13707,7 @@ object Http4s600 {
           List(
             $AuthenticatedUserIsRequired,
             UserHasMissingRoles,
+            DynamicEntityHasAuditChain,
             UnknownError
           ),
           apiTagManageDynamicEntity :: apiTagApi :: Nil,
@@ -13893,7 +14030,7 @@ object Http4s600 {
         "Get App Directory",
         s"""Get connectivity information for apps in the OBP ecosystem.
         |
-        |Returns config (configuration) properties that apps (Portal, API Explorer, API Manager,
+        |Returns config (configuration) properties that apps (Portal, API Explorer, API Manager, Cohort,
         |Sandbox Populator, OIDC, Keycloak, Hola, MCP, Opey) and agents can use to discover
         |endpoints in the OBP ecosystem.
         |
@@ -14072,6 +14209,8 @@ object Http4s600 {
         |
         |This endpoint is public and does not require authentication.
         |
+        |You can narrow the period with the from_date and to_date query parameters. All other metrics filters, such as user_id, consumer_id, app_name, correlation_id, url and limit, are ignored. Use Get Metrics or Get Top APIs, which need a Role, to filter by user or app.
+        |
         |The response contains a simple list of operation_id strings, ordered by popularity (most called first).
         |
         |This includes endpoints from all API standards: OBP, Berlin Group, UK Open Banking, STET, Polish API, etc.
@@ -14144,9 +14283,9 @@ object Http4s600 {
         "Create Group",
         s"""Create a new group of roles.
         |
-        |Groups can be either:
-        |- System-level (bank_id = null) - requires CanCreateGroupAtAllBanks role
-        |- Bank-level (bank_id provided) - requires CanCreateGroupAtOneBank role
+        |A Group belongs to one space. Give a bank id for a Group at a bank, or SYS for a system level Group. A Group with no bank id is also a system level Group.
+        |
+        |Requires CanCreateGroupAtOneBank at the Group's bank, or at SYS for a system level Group.
         |
         |A group contains a list of role names that can be assigned together.
         |
@@ -14186,9 +14325,7 @@ object Http4s600 {
         "Get Group",
         s"""Get a group by its ID.
         |
-        |Requires either:
-        |- CanGetGroupsAtAllBanks (for any group)
-        |- CanGetGroupsAtOneBank (for groups at specific bank)
+        |Requires CanGetGroupsAtOneBank at the Group's bank. For a system level Group, that is SYS, the system space.
         |
         |${userAuthenticationMessage(true)}
         |
@@ -14220,11 +14357,11 @@ object Http4s600 {
         s"""Get all groups. Optionally filter by bank_id.
         |
         |Query parameters:
-        |- bank_id (optional): Filter groups by bank. Use "null" or omit for system-level groups.
+        |- bank_id (optional): the Groups at this bank. Use SYS for the Groups in the system space, and "null" or an empty value for the Groups with no bank id.
         |
-        |Requires either:
-        |- CanGetGroupsAtAllBanks (for any/all groups)
-        |- CanGetGroupsAtOneBank (for groups at specific bank with bank_id parameter)
+        |With bank_id, this requires CanGetGroupsAtOneBank at that bank. For SYS, "null" or an empty value, it requires it at SYS.
+        |
+        |Without bank_id, you get the Groups of each bank where you hold CanGetGroupsAtOneBank. The Groups with no bank id are included when you hold it at SYS.
         |
         |${userAuthenticationMessage(true)}
         |
@@ -14259,9 +14396,7 @@ object Http4s600 {
         "Update Group",
         s"""Update a group. All fields are optional.
         |
-        |Requires either:
-        |- CanUpdateGroupAtAllBanks (for any group)
-        |- CanUpdateGroupAtOneBank (for groups at specific bank)
+        |Requires CanUpdateGroupAtOneBank at the Group's bank. For a system level Group, that is SYS, the system space.
         |
         |${userAuthenticationMessage(true)}
         |
@@ -14298,9 +14433,7 @@ object Http4s600 {
         "Delete Group",
         s"""Delete a Group.
         |
-        |Requires either:
-        |- CanDeleteGroupAtAllBanks (for any group)
-        |- CanDeleteGroupAtOneBank (for groups at specific bank)
+        |Requires CanDeleteGroupAtOneBank at the Group's bank. For a system level Group, that is SYS, the system space.
         |
         |${userAuthenticationMessage(true)}
         |
@@ -14365,6 +14498,8 @@ object Http4s600 {
         |
         |ABAC rules are Scala functions that return a Boolean value indicating whether access should be granted.
         |
+        |A rule can also be written in CEL (Common Expression Language). Send `"rule_language": "cel"` to create a CEL rule. A request without rule_language creates a Scala rule. Scala rules can be created only when allow_user_generated_scala_code is true. CEL rules can be created on every instance, because CEL cannot run loops, call out or change anything. See ${Glossary.getGlossaryItemLink("ABAC_CEL_Rules")} for writing rules in CEL.
+        |
         |**Documentation:**
         |- ${Glossary.getGlossaryItemLink("ABAC_Simple_Guide")} - Getting started with ABAC rules
         |- ${Glossary.getGlossaryItemLink("ABAC_Parameters_Summary")} - Complete list of all 18 parameters
@@ -14384,30 +14519,39 @@ object Http4s600 {
         |accountOpt.exists(_.balance.toDouble > 1000.0)
         |```
         |
+        |The same rule in CEL:
+        |```
+        |account != null && account.balance > 1000
+        |```
+        |
         |${userAuthenticationMessage(true)}
         |
         |""".stripMargin,
         CreateAbacRuleJsonV600(
           rule_name = "admin_only",
-          rule_code = """user.emailAddress.contains("admin")""",
+          rule_code = """authenticatedUser.emailAddress.contains("admin")""",
           description = "Only allow access to users with admin email",
           policy = "user-access,admin",
-          is_active = true
+          is_active = true,
+          rule_language = Some("cel")
         ),
         AbacRuleJsonV600(
           abac_rule_id = "abc123",
           rule_name = "admin_only",
-          rule_code = """user.emailAddress.contains("admin")""",
+          rule_code = """authenticatedUser.emailAddress.contains("admin")""",
           is_active = true,
           description = "Only allow access to users with admin email",
           policy = "user-access,admin",
           created_by_user_id = "user123",
-          updated_by_user_id = "user123"
+          updated_by_user_id = "user123",
+          rule_language = "cel"
         ),
         List(
           AuthenticatedUserIsRequired,
           UserHasMissingRoles,
           InvalidJsonFormat,
+          InvalidAbacRuleLanguage,
+          DynamicCodeExecutionDisabled,
           UnknownError
         ),
         apiTagABAC :: Nil,
@@ -14551,6 +14695,8 @@ object Http4s600 {
         "Update ABAC Rule",
         s"""Update an existing ABAC rule.
         |
+        |Send `"rule_language": "cel"` or `"rule_language": "scala"` to set the language of the rule's code. A request without rule_language keeps the rule's current language. Scala rules can be updated only when allow_user_generated_scala_code is true. CEL (Common Expression Language) rules can be updated on every instance. See ${Glossary.getGlossaryItemLink("ABAC_CEL_Rules")} for writing rules in CEL.
+        |
         |**Documentation:**
         |- ${Glossary.getGlossaryItemLink("ABAC_Simple_Guide")} - Getting started with ABAC rules
         |- ${Glossary.getGlossaryItemLink("ABAC_Parameters_Summary")} - Complete list of all 18 parameters
@@ -14561,25 +14707,29 @@ object Http4s600 {
         |""".stripMargin,
         UpdateAbacRuleJsonV600(
           rule_name = "admin_only_updated",
-          rule_code = """user.emailAddress.contains("admin") && user.provider == "obp"""",
+          rule_code = """authenticatedUser.emailAddress.contains("admin") && authenticatedUser.provider == "obp"""",
           description = "Only allow access to OBP admin users",
           policy = "user-access,admin,obp",
-          is_active = true
+          is_active = true,
+          rule_language = Some("cel")
         ),
         AbacRuleJsonV600(
           abac_rule_id = "abc123",
           rule_name = "admin_only_updated",
-          rule_code = """user.emailAddress.contains("admin") && user.provider == "obp"""",
+          rule_code = """authenticatedUser.emailAddress.contains("admin") && authenticatedUser.provider == "obp"""",
           is_active = true,
           description = "Only allow access to OBP admin users",
           policy = "user-access,admin,obp",
           created_by_user_id = "user123",
-          updated_by_user_id = "user456"
+          updated_by_user_id = "user456",
+          rule_language = "cel"
         ),
         List(
           AuthenticatedUserIsRequired,
           UserHasMissingRoles,
           InvalidJsonFormat,
+          InvalidAbacRuleLanguage,
+          DynamicCodeExecutionDisabled,
           UnknownError
         ),
         apiTagABAC :: Nil,

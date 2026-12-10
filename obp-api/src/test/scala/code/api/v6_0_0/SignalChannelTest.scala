@@ -36,6 +36,8 @@ import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
 import org.json4s.JsonAST.JValue
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 /**
  * Validation / error-path tests for the /signal-channels endpoints.
@@ -51,6 +53,7 @@ class SignalChannelTest extends V600ServerSetup {
   object ApiEndpointPublish extends Tag("publishSignalMessage")
   object ApiEndpointDelete extends Tag("deleteSignalChannel")
   object ApiEndpointGetMessages extends Tag("getSignalMessages")
+  object ApiEndpointGetChannels extends Tag("getSignalChannels")
 
   private def redisReachable: Boolean = scala.util.Try {
     val jedis = code.api.cache.Redis.jedisPool.getResource
@@ -150,6 +153,34 @@ class SignalChannelTest extends V600ServerSetup {
       (nothingNew.body \ "next_after_sequence").extract[Long] should equal(nextAfter)
 
       code.api.cache.RedisMessaging.deleteChannel(channelName)
+    }
+  }
+
+  feature(s"Get Signal Channels - GET /obp/v6.0.0/signal-channels - $VersionOfApi") {
+
+    scenario("lists a channel with a broadcast and leaves out a private-only one", ApiEndpointGetChannels, VersionOfApi) {
+      if (!redisReachable) cancel("Redis is not reachable from this test JVM")
+      val suffix = java.util.UUID.randomUUID().toString.take(8)
+      val broadcastChannel = s"rest-list-bcast-$suffix"
+      val privateChannel = s"rest-list-private-$suffix"
+      val publishTo = (name: String) => (v6_0_0_Request / "signal-channels" / name / "messages").POST <@ (user1)
+      makePostRequest(publishTo(privateChannel), """{"payload":{"n":1},"to_user_id":"someone-else"}""").code should equal(201)
+      makePostRequest(publishTo(broadcastChannel), """{"payload":{"n":1},"to_user_id":"someone-else"}""").code should equal(201)
+      makePostRequest(publishTo(broadcastChannel), """{"payload":{"n":2}}""").code should equal(201)
+      // a later private message keeps the channel listed
+      makePostRequest(publishTo(broadcastChannel), """{"payload":{"n":3},"to_user_id":"someone-else"}""").code should equal(201)
+
+      val response = makeGetRequest((v6_0_0_Request / "signal-channels").GET <@ (user1))
+      response.code should equal(200)
+      val namesIn = (body: JValue) => (body \ "channels").extract[List[JValue]].map(c => (c \ "channel_name").extract[String])
+      val names = namesIn(response.body)
+      names should contain(broadcastChannel)
+      names should not contain(privateChannel)
+
+      code.api.cache.RedisMessaging.deleteChannel(broadcastChannel)
+      code.api.cache.RedisMessaging.deleteChannel(privateChannel)
+      val afterDelete = makeGetRequest((v6_0_0_Request / "signal-channels").GET <@ (user1))
+      namesIn(afterDelete.body) should not contain(broadcastChannel)
     }
   }
 

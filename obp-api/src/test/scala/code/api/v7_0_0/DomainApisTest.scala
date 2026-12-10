@@ -47,6 +47,8 @@ import org.json4s.native.Serialization.write
 import org.scalatest.Tag
 
 import java.net.URLEncoder
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 /**
  * This suite checks Domain APIs: a space's Dynamic Entities and Dynamic Resource Docs published under a

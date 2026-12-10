@@ -224,6 +224,12 @@ object ApiRole extends MdcLoggable{
   case class CanCreateAccount(requiresBankId: Boolean = true) extends ApiRole
   lazy val canCreateAccount = CanCreateAccount()
 
+  // Lets the caller give an account number when creating an account, for loading accounts that
+  // already have numbers. Without it the bank assigns the number, except on a sandbox instance
+  // (allow_sandbox_account_creation=true).
+  case class CanCreateAccountWithAccountNumber(requiresBankId: Boolean = true) extends ApiRole
+  lazy val canCreateAccountWithAccountNumber = CanCreateAccountWithAccountNumber()
+
   case class CanUpdateAccount(requiresBankId: Boolean = true) extends ApiRole
   lazy val canUpdateAccount = CanUpdateAccount()
 
@@ -260,6 +266,19 @@ object ApiRole extends MdcLoggable{
   // PENDING promises, posts the net Transaction and enqueues the Interface C messages.
   case class CanSettleOpenCorridor(requiresBankId: Boolean = true) extends ApiRole
   lazy val canSettleOpenCorridor = CanSettleOpenCorridor()
+
+  // Open Corridor: replace a bank's onward routes, the banks on other OBP instances that can be reached through it.
+  // Normally held as a Scope by the bank's own Bank Node, which confirms its routes from time to time. The operator
+  // grants it to the members that may carry payments between OBP instances.
+  case class CanUpdateOnwardRoutes(requiresBankId: Boolean = true) extends ApiRole
+  lazy val canUpdateOnwardRoutes = CanUpdateOnwardRoutes()
+
+  // Open Corridor: read and replace a sending bank's routing policy, the hubs its payments may go through and the
+  // countries and OBP instances they must not go to. Held by a person at the bank, who sets it in API Manager.
+  case class CanGetOpenCorridorRoutingPolicy(requiresBankId: Boolean = true) extends ApiRole
+  lazy val canGetOpenCorridorRoutingPolicy = CanGetOpenCorridorRoutingPolicy()
+  case class CanUpdateOpenCorridorRoutingPolicy(requiresBankId: Boolean = true) extends ApiRole
+  lazy val canUpdateOpenCorridorRoutingPolicy = CanUpdateOpenCorridorRoutingPolicy()
 
   // Operator role for reading the generic message outbox (delivery states,
   // sticky failures) across all outbox types.
@@ -340,6 +359,8 @@ object ApiRole extends MdcLoggable{
   lazy val canUpdateConsumerCertificate = CanUpdateConsumerCertificate()
   case class CanUpdateConsumerName(requiresBankId: Boolean = false) extends ApiRole
   lazy val canUpdateConsumerName = CanUpdateConsumerName()
+  case class CanUpdateConsumerGrantTypes(requiresBankId: Boolean = false) extends ApiRole
+  lazy val canUpdateConsumerGrantTypes = CanUpdateConsumerGrantTypes()
 
   case class CanCreateConsumer (requiresBankId: Boolean = false) extends ApiRole
   lazy val canCreateConsumer = CanCreateConsumer()
@@ -484,6 +505,29 @@ object ApiRole extends MdcLoggable{
 
   case class CanUpdateProductTagsAtAnyBank(requiresBankId: Boolean = false) extends ApiRole
   lazy val canUpdateProductTagsAtAnyBank = CanUpdateProductTagsAtAnyBank()
+
+  case class CanCreateAsset(requiresBankId: Boolean = true) extends ApiRole
+  lazy val canCreateAsset = CanCreateAsset()
+
+  // Files: held at a bank or at SYS (the system space). There are deliberately no AtAnyBank versions.
+  case class CanCreateFileAtOneBank(requiresBankId: Boolean = true) extends ApiRole
+  lazy val canCreateFileAtOneBank = CanCreateFileAtOneBank()
+
+  case class CanCreatePublicFileAtOneBank(requiresBankId: Boolean = true) extends ApiRole
+  lazy val canCreatePublicFileAtOneBank = CanCreatePublicFileAtOneBank()
+
+  case class CanGetFileAtOneBank(requiresBankId: Boolean = true) extends ApiRole
+  lazy val canGetFileAtOneBank = CanGetFileAtOneBank()
+  // Sets a file's scan status (pending, clean, rejected), and reads the files of the space that are not clean,
+  // so a scanner can fetch what it has to scan. Held by a scanner app as a Scope, or by staff who approve files.
+  case class CanUpdateFileScanStatusAtOneBank(requiresBankId: Boolean = true) extends ApiRole
+  lazy val canUpdateFileScanStatusAtOneBank = CanUpdateFileScanStatusAtOneBank()
+
+  // Queues a plain-text email to one of the bank's Customers through the message outbox (Send Email to Customer).
+  // Held by an application, such as a programme website, as a Scope, to confirm what a Customer did or tell them
+  // about a decision.
+  case class CanSendEmailToCustomerAtOneBank(requiresBankId: Boolean = true) extends ApiRole
+  lazy val canSendEmailToCustomerAtOneBank = CanSendEmailToCustomerAtOneBank()
 
   case class CanCreateFxRate(requiresBankId: Boolean = true) extends ApiRole
   lazy val canCreateFxRate = CanCreateFxRate()
@@ -636,6 +680,44 @@ object ApiRole extends MdcLoggable{
 
   case class CanDeleteDynamicEntityWebhook(requiresBankId: Boolean = true) extends ApiRole
   lazy val canDeleteDynamicEntityWebhook = CanDeleteDynamicEntityWebhook()
+
+  // Dynamic Entity audit chains: tamper-evident records of every change to the records of a Dynamic Entity. Held at a bank id, or at SYS for the system space. There is no Role to stop or delete a chain, because nobody can.
+  case class CanCreateDynamicEntityAuditChain(requiresBankId: Boolean = true) extends ApiRole
+  lazy val canCreateDynamicEntityAuditChain = CanCreateDynamicEntityAuditChain()
+
+  case class CanGetDynamicEntityAuditChain(requiresBankId: Boolean = true) extends ApiRole
+  lazy val canGetDynamicEntityAuditChain = CanGetDynamicEntityAuditChain()
+
+  // The root audit chain covers the chains of every space, so its Roles are held at no bank.
+  case class CanGetDynamicEntityAuditRootChain(requiresBankId: Boolean = false) extends ApiRole
+  lazy val canGetDynamicEntityAuditRootChain = CanGetDynamicEntityAuditRootChain()
+
+  case class CanSealDynamicEntityAuditRootChain(requiresBankId: Boolean = false) extends ApiRole
+  lazy val canSealDynamicEntityAuditRootChain = CanSealDynamicEntityAuditRootChain()
+
+  // Data retention: how long a space's resources stay live, legal holds, runs and approvals, and the
+  // retention archive. Each Role targets one space: held at a bank id, or at SYS for the system space.
+  // See RETENTION_PLAN.md.
+  case class CanManageRetentionPolicy(requiresBankId: Boolean = true) extends ApiRole
+  lazy val canManageRetentionPolicy = CanManageRetentionPolicy()
+
+  case class CanGetRetentionPolicies(requiresBankId: Boolean = true) extends ApiRole
+  lazy val canGetRetentionPolicies = CanGetRetentionPolicies()
+
+  case class CanRunRetentionPolicy(requiresBankId: Boolean = true) extends ApiRole
+  lazy val canRunRetentionPolicy = CanRunRetentionPolicy()
+
+  case class CanApproveRetentionRun(requiresBankId: Boolean = true) extends ApiRole
+  lazy val canApproveRetentionRun = CanApproveRetentionRun()
+
+  case class CanGetRetentionRuns(requiresBankId: Boolean = true) extends ApiRole
+  lazy val canGetRetentionRuns = CanGetRetentionRuns()
+
+  case class CanManageRetentionHold(requiresBankId: Boolean = true) extends ApiRole
+  lazy val canManageRetentionHold = CanManageRetentionHold()
+
+  case class CanGetRetentionArchive(requiresBankId: Boolean = true) extends ApiRole
+  lazy val canGetRetentionArchive = CanGetRetentionArchive()
 
   // Shows which Consumers and client IP addresses are sending the most traffic to the instance
   // (TrafficSources). About the instance, so held at the empty bank id. It names Consumers and IP
@@ -1511,35 +1593,38 @@ object ApiRole extends MdcLoggable{
   lazy val canGetProviders = CanGetProviders()
 
   // Group management roles
-  case class CanCreateGroupAtAllBanks(requiresBankId: Boolean = false) extends ApiRole
-  lazy val canCreateGroupAtAllBanks = CanCreateGroupAtAllBanks()
+  // Each is authorised at the Group's space only: its bank, or SYS for a system level Group. There are deliberately
+  // no AllBanks versions (ANY_BANK_ROLE_REMOVAL_PLAN.md).
   case class CanCreateGroupAtOneBank(requiresBankId: Boolean = true) extends ApiRole
   lazy val canCreateGroupAtOneBank = CanCreateGroupAtOneBank()
   
-  case class CanUpdateGroupAtAllBanks(requiresBankId: Boolean = false) extends ApiRole
-  lazy val canUpdateGroupAtAllBanks = CanUpdateGroupAtAllBanks()
   case class CanUpdateGroupAtOneBank(requiresBankId: Boolean = true) extends ApiRole
   lazy val canUpdateGroupAtOneBank = CanUpdateGroupAtOneBank()
   
-  case class CanDeleteGroupAtAllBanks(requiresBankId: Boolean = false) extends ApiRole
-  lazy val canDeleteGroupAtAllBanks = CanDeleteGroupAtAllBanks()
   case class CanDeleteGroupAtOneBank(requiresBankId: Boolean = true) extends ApiRole
   lazy val canDeleteGroupAtOneBank = CanDeleteGroupAtOneBank()
   
-  case class CanGetGroupsAtAllBanks(requiresBankId: Boolean = false) extends ApiRole
-  lazy val canGetGroupsAtAllBanks = CanGetGroupsAtAllBanks()
   case class CanGetGroupsAtOneBank(requiresBankId: Boolean = true) extends ApiRole
   lazy val canGetGroupsAtOneBank = CanGetGroupsAtOneBank()
 
-  // Organisation management roles
-  case class CanCreateOrganisation(requiresBankId: Boolean = false) extends ApiRole
-  lazy val canCreateOrganisation = CanCreateOrganisation()
-  case class CanGetAnyOrganisation(requiresBankId: Boolean = false) extends ApiRole
-  lazy val canGetAnyOrganisation = CanGetAnyOrganisation()
-  case class CanUpdateOrganisation(requiresBankId: Boolean = false) extends ApiRole
-  lazy val canUpdateOrganisation = CanUpdateOrganisation()
-  case class CanDeleteOrganisation(requiresBankId: Boolean = false) extends ApiRole
-  lazy val canDeleteOrganisation = CanDeleteOrganisation()
+  // Organisation roles for staff, held at the Organisation's bank_id: the bank that administers it, or SYS.
+  // Not CanCreateOrganisation, CanGetOrganisation or CanUpdateOrganisation: the Tenant migration renames those.
+  case class CanCreateOrganisationAtOneBank(requiresBankId: Boolean = true) extends ApiRole
+  lazy val canCreateOrganisationAtOneBank = CanCreateOrganisationAtOneBank()
+  case class CanGetOrganisationAtOneBank(requiresBankId: Boolean = true) extends ApiRole
+  lazy val canGetOrganisationAtOneBank = CanGetOrganisationAtOneBank()
+  case class CanUpdateOrganisationStatusAtOneBank(requiresBankId: Boolean = true) extends ApiRole
+  lazy val canUpdateOrganisationStatusAtOneBank = CanUpdateOrganisationStatusAtOneBank()
+
+  // Tenant management roles. A Tenant belongs to no bank, so these are system Roles.
+  case class CanCreateTenant(requiresBankId: Boolean = false) extends ApiRole
+  lazy val canCreateTenant = CanCreateTenant()
+  case class CanGetTenant(requiresBankId: Boolean = false) extends ApiRole
+  lazy val canGetTenant = CanGetTenant()
+  case class CanUpdateTenant(requiresBankId: Boolean = false) extends ApiRole
+  lazy val canUpdateTenant = CanUpdateTenant()
+  case class CanDeleteTenant(requiresBankId: Boolean = false) extends ApiRole
+  lazy val canDeleteTenant = CanDeleteTenant()
 
   // Routing Scheme registry roles (system-scoped: schemes are global infrastructure)
   case class CanCreateRoutingScheme(requiresBankId: Boolean = false) extends ApiRole
@@ -1552,19 +1637,13 @@ object ApiRole extends MdcLoggable{
   case class CanUpdateBankSupportedRoutingScheme(requiresBankId: Boolean = true) extends ApiRole
   lazy val canUpdateBankSupportedRoutingScheme = CanUpdateBankSupportedRoutingScheme()
 
-  // Group membership management roles
-  case class CanAddUserToGroupAtAllBanks(requiresBankId: Boolean = false) extends ApiRole
-  lazy val canAddUserToGroupAtAllBanks = CanAddUserToGroupAtAllBanks()
+  // Group membership management roles, authorised at the Group's space like the Group management roles above
   case class CanAddUserToGroupAtOneBank(requiresBankId: Boolean = true) extends ApiRole
   lazy val canAddUserToGroupAtOneBank = CanAddUserToGroupAtOneBank()
   
-  case class CanRemoveUserFromGroupAtAllBanks(requiresBankId: Boolean = false) extends ApiRole
-  lazy val canRemoveUserFromGroupAtAllBanks = CanRemoveUserFromGroupAtAllBanks()
   case class CanRemoveUserFromGroupAtOneBank(requiresBankId: Boolean = true) extends ApiRole
   lazy val canRemoveUserFromGroupAtOneBank = CanRemoveUserFromGroupAtOneBank()
   
-  case class CanGetUserGroupMembershipsAtAllBanks(requiresBankId: Boolean = false) extends ApiRole
-  lazy val canGetUserGroupMembershipsAtAllBanks = CanGetUserGroupMembershipsAtAllBanks()
   case class CanGetUserGroupMembershipsAtOneBank(requiresBankId: Boolean = true) extends ApiRole
   lazy val canGetUserGroupMembershipsAtOneBank = CanGetUserGroupMembershipsAtOneBank()
 

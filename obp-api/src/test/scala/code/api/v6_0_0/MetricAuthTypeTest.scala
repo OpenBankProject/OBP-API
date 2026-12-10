@@ -33,6 +33,8 @@ import code.entitlement.Entitlement
 import code.metrics.MetricBatchWriter
 import com.openbankproject.commons.util.ApiVersion
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 /**
  * Tests the auth_type field on metric rows (v6.0.0): the authentication SCHEME of each

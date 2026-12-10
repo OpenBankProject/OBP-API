@@ -36,7 +36,7 @@ import scala.util.Random
 
 class MappedUserAuthContextUpdate extends UserAuthContextUpdate with LongKeyedMapper[MappedUserAuthContextUpdate] with IdPK with CreatedUpdated {
 
-  def getSingleton = MappedUserAuthContextUpdate
+  def getSingleton: MappedUserAuthContextUpdate.type = MappedUserAuthContextUpdate
 
   object mUserAuthContextUpdateId extends MappedUUID(this)
   object mUserId extends UUIDString(this)

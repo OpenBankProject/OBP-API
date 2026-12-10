@@ -61,8 +61,8 @@ class CreateUserTest extends V600ServerSetup {
   val randomLastName = randomString(16).toLowerCase
   val randomUsername = randomString(10).toLowerCase + "@example.com"
   val randomEmail = randomString(10).toLowerCase + "@example.com"
-  val strongPassword = "StrongP@ssw0rd123!" // Meets all requirements
-  val weakPassword = "weak" // Does not meet requirements
+  val strongPassword = "StrongP@ssw0rd123!" // NOSONAR — a made-up password that meets all the requirements
+  val weakPassword = "weak" // NOSONAR — a made-up password that does not meet the requirements
   val longPassword = randomString(100) // Valid - longer than 16 chars
 
   override def beforeAll(): Unit = {

@@ -34,6 +34,7 @@ import code.api.v7_0_0.JSONFactory700.CurrentConsumerIdentityJsonV700
 import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 /** GET /obp/v7.0.0/consumers/current/identity: the caller's own Consumer, no Role, nothing sensitive. */
 class CurrentConsumerIdentityTest extends V600ServerSetup {

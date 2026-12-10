@@ -38,7 +38,7 @@ import com.openbankproject.commons.ExecutionContext.Implicits.global
 import scala.concurrent.Future
 
 object MappedProductCollectionItemProvider extends ProductCollectionItemProvider {
-  override def getProductCollectionItems(collectionCode: String) = Future {
+  override def getProductCollectionItems(collectionCode: String): scala.concurrent.Future[net.liftweb.common.Box[List[code.productcollectionitem.MappedProductCollectionItem]]] = Future {
     tryo(MappedProductCollectionItem.findAll(By(MappedProductCollectionItem.mCollectionCode, collectionCode)))
   }
 
@@ -77,7 +77,7 @@ object MappedProductCollectionItemProvider extends ProductCollectionItemProvider
               .create
               .mMemberProductCode(productCode)
               .mCollectionCode(collectionCode)
-              .saveMe
+              .saveMe()
           }
         case false =>
           Nil
@@ -88,7 +88,7 @@ object MappedProductCollectionItemProvider extends ProductCollectionItemProvider
 
 class MappedProductCollectionItem extends ProductCollectionItem with LongKeyedMapper[MappedProductCollectionItem] with IdPK with CreatedUpdated {
   
-  def getSingleton = MappedProductCollectionItem
+  def getSingleton: MappedProductCollectionItem.type = MappedProductCollectionItem
 
   object mCollectionCode extends MappedString(this, 50)
   object mMemberProductCode extends MappedString(this, 50)

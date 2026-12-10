@@ -58,7 +58,7 @@ object MappedCustomerIdMappingProvider extends CustomerIdMappingProvider with Md
           MappedCustomerIdMapping
             .create
             .mCustomerPlainTextReference(customerPlainTextReference)
-            .saveMe
+            .saveMe()
         } match {
           case Full(m) =>
             logger.debug(s"getOrCreateCustomerId--> create mappedCustomerIdMapping : $m")

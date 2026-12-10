@@ -43,6 +43,7 @@ import code.entitlement.MappedEntitlement
 import code.metadata.counterparties.{MappedCounterparty, MappedCounterpartyBespoke, MappedCounterpartyMetadata, MappedCounterpartyWhereTag}
 import code.model.dataAccess.{BankAccountRouting, DoubleEntryBookTransaction, MappedBankAccount, MappedBankAccountData}
 import code.transactionChallenge.MappedExpectedChallengeAnswer
+import code.transactionRequestAttribute.TransactionRequestAttribute
 import code.transactionrequests.MappedTransactionRequest
 import code.views.system.{AccountAccess, ViewDefinition}
 import code.webhook.MappedAccountWebhook
@@ -55,15 +56,17 @@ import net.liftweb.util.Helpers.tryo
 import org.json4s.Formats
 
 import scala.collection.immutable.List
+import org.json4s.jvalue2extractable
 
 object DeleteAccountCascade {
 
   def delete(bankId: BankId, accountId: AccountId): Boolean = {
-    // The tasks run in list order: the challenges are found through the account's transaction
-    // requests, so they must go before deleteTransactionRequests and deleteTransactions remove them.
+    // The tasks run in list order: the challenges and attributes are found through the account's
+    // transaction requests, so they must go before deleteTransactionRequests and deleteTransactions remove them.
     val doneTasks =
       deleteConsentChallenges(bankId, accountId) ::
         deleteTransactionRequestChallenges(bankId, accountId) ::
+        deleteTransactionRequestAttributes(bankId, accountId) ::
         deleteTransactionRequests(bankId, accountId) ::
         deleteDoubleEntryBookTransactions(bankId, accountId) ::
         deleteTransactions(bankId, accountId) ::
@@ -255,6 +258,16 @@ object DeleteAccountCascade {
     ).map(_.mTransactionRequestId.get)
     MappedExpectedChallengeAnswer.bulkDelete_!!(
       ByList(MappedExpectedChallengeAnswer.TransactionRequestId, transactionRequestIds)
+    )
+  }
+  private def deleteTransactionRequestAttributes(bankId: BankId, accountId: AccountId): Boolean = {
+    val transactionRequestIds = MappedTransactionRequest.findAll(
+      By(MappedTransactionRequest.mFrom_BankId, bankId.value),
+      By(MappedTransactionRequest.mFrom_AccountId, accountId.value)
+    ).map(_.mTransactionRequestId.get)
+    TransactionRequestAttribute.bulkDelete_!!(
+      By(TransactionRequestAttribute.BankId, bankId.value),
+      ByList(TransactionRequestAttribute.TransactionRequestId, transactionRequestIds)
     )
   }
   private def deleteTransactionRequests(bankId: BankId, accountId: AccountId): Boolean = {

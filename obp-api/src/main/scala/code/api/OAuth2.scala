@@ -121,6 +121,21 @@ object OAuth2Login extends MdcLoggable {
   }
 
   /**
+    * The Consumer behind the client-credentials token in the Authorization header, or why there is none.
+    * Only the providers that issue access tokens to applications are asked, in the order getUserFuture
+    * asks them. See OAuth2Util.consumerOfClientToken.
+    */
+  def consumerOfClientCredentialsToken(cc: CallContext): Box[Consumer] =
+    if (!APIUtil.getPropsAsBoolValue("allow_oauth2_login", true)) Failure(Oauth2IsNotAllowed)
+    else {
+      val token = getValueOfOAuh2HeaderField(cc)
+      if (OBPOIDC.isIssuer(token)) OBPOIDC.consumerOfClientToken(token, cc)
+      else if (Keycloak.isIssuer(token)) Keycloak.consumerOfClientToken(token, cc)
+      else if (UnknownProvider.isIssuer(token)) UnknownProvider.consumerOfClientToken(token, cc)
+      else Failure(Oauth2IsNotRecognized)
+    }
+
+  /**
     * Surface insecure-but-working OAuth2 configuration at startup. Called from Boot.
     * Public identity providers (Google/Yahoo/Microsoft) issue tokens to any registered
     * application, so accepting their tokens without an audience allowlist means any
@@ -391,15 +406,20 @@ object OAuth2Login extends MdcLoggable {
       * sub => ResourceUser.providerId
       * @param jwtToken Google's response example:
       *                {
-      *                "access_token": "ya29.GluUBg5DflrJciFikW5hqeKEp9r1whWnU5x2JXCm9rKkRMs2WseXX8O5UugFMDsIKuKCZlE7tTm1fMII_YYpvcMX6quyR5DXNHH8Lbx5TrZN__fA92kszHJEVqPc",
-      *                "id_token": "eyJhbGciOiJSUzI1NiIsImtpZCI6IjA4ZDMyNDVjNjJmODZiNjM2MmFmY2JiZmZlMWQwNjk4MjZkZDFkYzEiLCJ0eXAiOiJKV1QifQ.eyJpc3MiOiJodHRwczovL2FjY291bnRzLmdvb2dsZS5jb20iLCJhenAiOiI0MDc0MDg3MTgxOTIuYXBwcy5nb29nbGV1c2VyY29udGVudC5jb20iLCJhdWQiOiI0MDc0MDg3MTgxOTIuYXBwcy5nb29nbGV1c2VyY29udGVudC5jb20iLCJzdWIiOiIxMTM5NjY4NTQyNDU3ODA4OTI5NTkiLCJlbWFpbCI6Im1hcmtvLm1pbGljLnNyYmlqYUBnbWFpbC5jb20iLCJlbWFpbF92ZXJpZmllZCI6dHJ1ZSwiYXRfaGFzaCI6Im5HS1JUb0tOblZBMjhINk1od1hCeHciLCJuYW1lIjoiTWFya28gTWlsacSHIiwicGljdHVyZSI6Imh0dHBzOi8vbGg1Lmdvb2dsZXVzZXJjb250ZW50LmNvbS8tWGQ0NGhuSjZURG8vQUFBQUFBQUFBQUkvQUFBQUFBQUFBQUEvQUt4cndjYWR3emhtNE40dFdrNUU4QXZ4aS1aSzZrczRxZy9zOTYtYy9waG90by5qcGciLCJnaXZlbl9uYW1lIjoiTWFya28iLCJmYW1pbHlfbmFtZSI6Ik1pbGnEhyIsImxvY2FsZSI6ImVuIiwiaWF0IjoxNTQ3NzA1NjkxLCJleHAiOjE1NDc3MDkyOTF9.iUxhF_SU2vi76zPuRqAKJvFOzpb_EeP3lc5u9FO9o5xoXzVq3QooXexTfK2f1YAcWEy9LSftA34PB0QTuCZpkQChZVM359n3a3hplf6oWWkBXZN2_IG10NwEH4g0VVBCsjWBDMp6lvepN_Zn15x8opUB7272m4-smAou_WmUPTeivXRF8yPcp4J55DigcY31YP59dMQr2X-6Rr1vCRnJ6niqqJ1UDldfsgt4L7dXmUCnkDdXHwEQAZwbKbR4dUoEha3QeylCiBErmLdpIyqfKECphC6piGXZB-rRRqLz41WNfuF-3fswQvGmIkzTJDR7lQaletMp7ivsfVw8N5jFxg",
+      *                "access_token": "<the access token>",
+      *                "id_token": "<the ID token, a signed JWT>",
       *                "expires_in": 3600,
       *                "token_type": "Bearer",
       *                "scope": "https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email",
-      *                "refresh_token": "1/HkTtUahtUTdG7D6urpPNz6g-_qufF-Y1YppcBf0v3Cs"
+      *                "refresh_token": "<the refresh token>"
       *                }
       * @return an existing or a new user
       */
+    // TODO Record the user's agreement to the Terms and Conditions and the Privacy Policy for users created here (first
+    //  sign-in through Keycloak or another OIDC provider), as AuthUser's own sign-up does: a UserAgreement each for
+    //  terms_and_conditions and privacy_conditions holding the full text of webui_terms_and_conditions and
+    //  webui_privacy_policy at that moment (with its date and hash). Today only AuthUser.actionsAfterSignup records them, so users
+    //  from an external identity provider have none. The same applies to getOrCreateResourceUser below.
     def getOrCreateResourceUserFuture(jwtToken: String): Future[Box[User]] = {
       val uniqueIdGivenByProvider = JwtUtil.getSubject(jwtToken).getOrElse("")
       val provider = resolveProvider(jwtToken)
@@ -418,17 +438,20 @@ object OAuth2Login extends MdcLoggable {
       * sub => ResourceUser.providerId
       * @param jwtToken Google's response example:
       *                {
-      *                "access_token": "ya29.GluUBg5DflrJciFikW5hqeKEp9r1whWnU5x2JXCm9rKkRMs2WseXX8O5UugFMDsIKuKCZlE7tTm1fMII_YYpvcMX6quyR5DXNHH8Lbx5TrZN__fA92kszHJEVqPc",
-      *                "id_token": "eyJhbGciOiJSUzI1NiIsImtpZCI6IjA4ZDMyNDVjNjJmODZiNjM2MmFmY2JiZmZlMWQwNjk4MjZkZDFkYzEiLCJ0eXAiOiJKV1QifQ.eyJpc3MiOiJodHRwczovL2FjY291bnRzLmdvb2dsZS5jb20iLCJhenAiOiI0MDc0MDg3MTgxOTIuYXBwcy5nb29nbGV1c2VyY29udGVudC5jb20iLCJhdWQiOiI0MDc0MDg3MTgxOTIuYXBwcy5nb29nbGV1c2VyY29udGVudC5jb20iLCJzdWIiOiIxMTM5NjY4NTQyNDU3ODA4OTI5NTkiLCJlbWFpbCI6Im1hcmtvLm1pbGljLnNyYmlqYUBnbWFpbC5jb20iLCJlbWFpbF92ZXJpZmllZCI6dHJ1ZSwiYXRfaGFzaCI6Im5HS1JUb0tOblZBMjhINk1od1hCeHciLCJuYW1lIjoiTWFya28gTWlsacSHIiwicGljdHVyZSI6Imh0dHBzOi8vbGg1Lmdvb2dsZXVzZXJjb250ZW50LmNvbS8tWGQ0NGhuSjZURG8vQUFBQUFBQUFBQUkvQUFBQUFBQUFBQUEvQUt4cndjYWR3emhtNE40dFdrNUU4QXZ4aS1aSzZrczRxZy9zOTYtYy9waG90by5qcGciLCJnaXZlbl9uYW1lIjoiTWFya28iLCJmYW1pbHlfbmFtZSI6Ik1pbGnEhyIsImxvY2FsZSI6ImVuIiwiaWF0IjoxNTQ3NzA1NjkxLCJleHAiOjE1NDc3MDkyOTF9.iUxhF_SU2vi76zPuRqAKJvFOzpb_EeP3lc5u9FO9o5xoXzVq3QooXexTfK2f1YAcWEy9LSftA34PB0QTuCZpkQChZVM359n3a3hplf6oWWkBXZN2_IG10NwEH4g0VVBCsjWBDMp6lvepN_Zn15x8opUB7272m4-smAou_WmUPTeivXRF8yPcp4J55DigcY31YP59dMQr2X-6Rr1vCRnJ6niqqJ1UDldfsgt4L7dXmUCnkDdXHwEQAZwbKbR4dUoEha3QeylCiBErmLdpIyqfKECphC6piGXZB-rRRqLz41WNfuF-3fswQvGmIkzTJDR7lQaletMp7ivsfVw8N5jFxg",
+      *                "access_token": "<the access token>",
+      *                "id_token": "<the ID token, a signed JWT>",
       *                "expires_in": 3600,
       *                "token_type": "Bearer",
       *                "scope": "https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email",
-      *                "refresh_token": "1/HkTtUahtUTdG7D6urpPNz6g-_qufF-Y1YppcBf0v3Cs"
+      *                "refresh_token": "<the refresh token>"
       *                }
       * @return an existing or a new user
       */
     def getOrCreateResourceUser(jwtToken: String): Box[User] = {
-      val uniqueIdGivenByProvider = JwtUtil.getSubject(jwtToken).getOrElse("")
+      // A Keycloak service account's sub is a random id; its own user is named after the client id instead.
+      val uniqueIdGivenByProvider =
+        if (Keycloak.isServiceAccountToken(jwtToken)) getClaim(name = "azp", jwtToken = jwtToken).getOrElse("")
+        else JwtUtil.getSubject(jwtToken).getOrElse("")
       val provider = resolveProvider(jwtToken)
       // Only Keycloak issues the federated form. From any other issuer it would name an arbitrary user_id.
       val federatedRef =
@@ -463,7 +486,8 @@ object OAuth2Login extends MdcLoggable {
       val providerFromToken = JwtUtil.getProvider(jwtToken)
         .filter(_ => OBPOIDC.isIssuer(jwtToken) || Keycloak.isIssuer(jwtToken))
 
-      providerFromToken.filter(_.trim.nonEmpty) match {
+      if (Keycloak.isServiceAccountToken(jwtToken)) Keycloak.clientCredentialsProvider
+      else providerFromToken.filter(_.trim.nonEmpty) match {
         case Some(provider) =>
           logger.debug(s"resolveProvider says: using provider from token claim: $provider")
           provider
@@ -518,12 +542,12 @@ object OAuth2Login extends MdcLoggable {
       * "name" claim (the first user who logged in with this client) falling back to description.
       * @param jwtToken Google's response example:
       *                {
-      *                "access_token": "ya29.GluUBg5DflrJciFikW5hqeKEp9r1whWnU5x2JXCm9rKkRMs2WseXX8O5UugFMDsIKuKCZlE7tTm1fMII_YYpvcMX6quyR5DXNHH8Lbx5TrZN__fA92kszHJEVqPc",
-      *                "id_token": "eyJhbGciOiJSUzI1NiIsImtpZCI6IjA4ZDMyNDVjNjJmODZiNjM2MmFmY2JiZmZlMWQwNjk4MjZkZDFkYzEiLCJ0eXAiOiJKV1QifQ.eyJpc3MiOiJodHRwczovL2FjY291bnRzLmdvb2dsZS5jb20iLCJhenAiOiI0MDc0MDg3MTgxOTIuYXBwcy5nb29nbGV1c2VyY29udGVudC5jb20iLCJhdWQiOiI0MDc0MDg3MTgxOTIuYXBwcy5nb29nbGV1c2VyY29udGVudC5jb20iLCJzdWIiOiIxMTM5NjY4NTQyNDU3ODA4OTI5NTkiLCJlbWFpbCI6Im1hcmtvLm1pbGljLnNyYmlqYUBnbWFpbC5jb20iLCJlbWFpbF92ZXJpZmllZCI6dHJ1ZSwiYXRfaGFzaCI6Im5HS1JUb0tOblZBMjhINk1od1hCeHciLCJuYW1lIjoiTWFya28gTWlsacSHIiwicGljdHVyZSI6Imh0dHBzOi8vbGg1Lmdvb2dsZXVzZXJjb250ZW50LmNvbS8tWGQ0NGhuSjZURG8vQUFBQUFBQUFBQUkvQUFBQUFBQUFBQUEvQUt4cndjYWR3emhtNE40dFdrNUU4QXZ4aS1aSzZrczRxZy9zOTYtYy9waG90by5qcGciLCJnaXZlbl9uYW1lIjoiTWFya28iLCJmYW1pbHlfbmFtZSI6Ik1pbGnEhyIsImxvY2FsZSI6ImVuIiwiaWF0IjoxNTQ3NzA1NjkxLCJleHAiOjE1NDc3MDkyOTF9.iUxhF_SU2vi76zPuRqAKJvFOzpb_EeP3lc5u9FO9o5xoXzVq3QooXexTfK2f1YAcWEy9LSftA34PB0QTuCZpkQChZVM359n3a3hplf6oWWkBXZN2_IG10NwEH4g0VVBCsjWBDMp6lvepN_Zn15x8opUB7272m4-smAou_WmUPTeivXRF8yPcp4J55DigcY31YP59dMQr2X-6Rr1vCRnJ6niqqJ1UDldfsgt4L7dXmUCnkDdXHwEQAZwbKbR4dUoEha3QeylCiBErmLdpIyqfKECphC6piGXZB-rRRqLz41WNfuF-3fswQvGmIkzTJDR7lQaletMp7ivsfVw8N5jFxg",
+      *                "access_token": "<the access token>",
+      *                "id_token": "<the ID token, a signed JWT>",
       *                "expires_in": 3600,
       *                "token_type": "Bearer",
       *                "scope": "https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email",
-      *                "refresh_token": "1/HkTtUahtUTdG7D6urpPNz6g-_qufF-Y1YppcBf0v3Cs"
+      *                "refresh_token": "<the refresh token>"
       *                }
       * @return an existing or a new consumer
       */
@@ -673,6 +697,31 @@ object OAuth2Login extends MdcLoggable {
     def applyAccessTokenRulesFuture(value: String, cc: CallContext): Future[(Box[User], Some[CallContext])] = Future {
       applyAccessTokenRules(value, cc)
     }
+
+    /** The signature and lifetime check this provider's own token path applies to its tokens. */
+    protected def validateClientToken(token: String): Box[Any] = validateAccessToken(token)
+
+    /**
+      * The Consumer of a client-credentials token, for a request on which the TPP proves who it is with
+      * its own token (a Berlin Group consent read). The token is checked as on this provider's token
+      * path -- enabled provider, signature and lifetime, certificate binding, audience -- and its
+      * Consumer is found by azp and iss as there. No user is created or returned: under a consent the
+      * consent alone says who the PSU is.
+      *
+      * A token with a person behind it is refused. Reading through a consent is the TPP's own act, and
+      * a PSU's access token in its hands would be a second way into the same data that the consent
+      * does not bound.
+      */
+    def consumerOfClientToken(token: String, cc: CallContext): Box[Consumer] =
+      for {
+        _ <- validateProviderEnabled
+        _ <- validateClientToken(token)
+        _ <- TokenBinding.verifyTokenBinding(token, cc)
+        _ <- validateAudience(token)
+        _ <- if (Keycloak.isServiceAccountToken(token) || isClientCredentials(token)) Full(())
+             else Failure(ConsentReadTokenIsNotAClients)
+        consumer <- getOrCreateConsumer(token, Empty, Some("OAuth 2.0"))
+      } yield consumer
   }
 
   object Google extends OAuth2Util {
@@ -741,6 +790,14 @@ object OAuth2Login extends MdcLoggable {
 
   object Keycloak extends OAuth2Util {
     val keycloakHost = APIUtil.getPropsValue(nameOfProperty = "oauth2.keycloak.host", "http://localhost:7070")
+    // The provider of the users that Keycloak's service-account (client-credentials) tokens resolve to: one no
+    // person can sign up under. Like OBP-OIDC's, each is named after its client id.
+    val clientCredentialsProvider = "keycloak#client"
+    /** A token Keycloak issued to a client's service account: preferred_username is "service-account-" + the client id. */
+    def isServiceAccountToken(jwtToken: String): Boolean = isIssuer(jwtToken) && {
+      val clientId = getClaim(name = "azp", jwtToken = jwtToken).orElse(getClaim(name = "client_id", jwtToken = jwtToken))
+      clientId.exists(id => id.nonEmpty && getClaim(name = "preferred_username", jwtToken = jwtToken).contains(s"service-account-$id"))
+    }
     /**
       * OpenID Connect Discovery.
       * Yahoo exposes OpenID Connect discovery documents ( https://YOUR_DOMAIN/.well-known/openid-configuration ).
@@ -823,6 +880,8 @@ object OAuth2Login extends MdcLoggable {
       )
     override def urlOfJwkSets: Box[String] = checkUrlOfJwkSets(identityProvider = obpOidcIssuer)
     def isIssuer(jwt: String): Boolean = isIssuer(jwtToken=jwt, identityProvider = obpOidcIssuer)
+    // getUserFuture validates OBP-OIDC tokens as ID tokens; a client's token gets the same check.
+    override protected def validateClientToken(token: String): Box[Any] = validateIdToken(token)
   }
 
 }

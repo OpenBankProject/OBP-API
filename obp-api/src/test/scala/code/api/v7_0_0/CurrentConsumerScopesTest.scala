@@ -39,6 +39,8 @@ import com.openbankproject.commons.util.ApiVersion
 import org.json4s.JsonDSL._
 import org.json4s.native.JsonMethods.{compact, render}
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 /** GET /obp/v7.0.0/consumers/current/scopes: the caller's own Consumer's Scopes, no Role. */
 class CurrentConsumerScopesTest extends V600ServerSetup {

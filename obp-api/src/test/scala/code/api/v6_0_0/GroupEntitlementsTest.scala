@@ -29,10 +29,7 @@ package code.api.v6_0_0
 
 import org.json4s._
 import code.api.util.APIUtil.OAuth._
-import code.api.util.ApiRole.{
-  CanCreateGroupAtAllBanks,
-  CanGetEntitlementsForAnyBank
-}
+import code.api.util.ApiRole.CanGetEntitlementsForAnyBank
 import code.api.util.ErrorMessages
 import code.api.util.ErrorMessages.UserHasMissingRoles
 import code.api.v6_0_0.Http4s600.Implementations6_0_0

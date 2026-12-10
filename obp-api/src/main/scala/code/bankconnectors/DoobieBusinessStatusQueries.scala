@@ -59,6 +59,23 @@ object DoobieBusinessStatusQueries {
             AND status = $guardStatus""".update.run
   )
 
+  /** GroupMembershipRequest: answered once, from the guard status. Table has explicit dbTableName. */
+  def conditionalGroupMembershipRequestStatus(
+    groupMembershipRequestId: Long,
+    guardStatus: String,
+    newStatus: String,
+    checkerUserId: String,
+    checkerComment: String
+  ): Int = DoobieUtil.runUpdate(
+    sql"""UPDATE GroupMembershipRequest
+          SET status = $newStatus,
+              checkeruserid = $checkerUserId,
+              checkercomment = $checkerComment,
+              updatedat = CURRENT_TIMESTAMP
+          WHERE id = $groupMembershipRequestId
+            AND status = $guardStatus""".update.run
+  )
+
   /** DynamicChangeRequest (maker/checker for dynamic code): actioned once, from INITIATED. */
   def conditionalDynamicChangeRequestStatus(
     dynamicChangeRequestId: Long,

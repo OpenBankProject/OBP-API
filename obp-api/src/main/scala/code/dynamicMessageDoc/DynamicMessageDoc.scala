@@ -36,7 +36,7 @@ import scala.collection.immutable.List
 
 class DynamicMessageDoc extends LongKeyedMapper[DynamicMessageDoc] with IdPK with CreatedUpdated {
 
-  override def getSingleton = DynamicMessageDoc
+  override def getSingleton: DynamicMessageDoc.type = DynamicMessageDoc
 
   object BankId extends MappedString(this, 255)
   object DynamicMessageDocId extends UUIDString(this)

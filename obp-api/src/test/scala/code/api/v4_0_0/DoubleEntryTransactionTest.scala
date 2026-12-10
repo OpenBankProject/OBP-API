@@ -38,6 +38,7 @@ import com.openbankproject.commons.model.{AccountId, BankId, ErrorMessage}
 import com.openbankproject.commons.util.ApiVersion
 import net.liftweb.common.Box
 import org.scalatest.Tag
+import org.json4s.jvalue2extractable
 
 class DoubleEntryTransactionTest extends V400ServerSetup {
 

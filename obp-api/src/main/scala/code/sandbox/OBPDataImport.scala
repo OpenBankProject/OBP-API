@@ -569,22 +569,22 @@ trait OBPDataImport extends MdcLoggable {
       crmEvents <- createCrmEvents(data)
     } yield {
       logger.info(s"importData is saving ${banks.size} banks..")
-      banks.foreach(_.save)
+      banks.foreach(_.save())
 
       logger.info(s"importData is saving ${users.size} users..")
-      users.foreach(_.save)
+      users.foreach(_.save())
 
       logger.info(s"importData is saving ${branches.size} branches..")
-      branches.foreach(_.save)
+      branches.foreach(_.save())
 
       logger.info(s"importData is saving ${atms.size} ATMs..")
-      atms.foreach(_.save)
+      atms.foreach(_.save())
 
       logger.info(s"importData is saving ${products.size} products..")
-      products.foreach(_.save)
+      products.foreach(_.save())
 
       logger.info(s"importData is saving ${crmEvents.size} crmEvents..")
-      crmEvents.foreach(_.save)
+      crmEvents.foreach(_.save())
 
 
 
@@ -595,7 +595,7 @@ trait OBPDataImport extends MdcLoggable {
       logger.info(s"importData is saving ${accountResults.size} accountResults (accounts, views and permissions)..")
       accountResults.foreach {
         case (account, systemViews, accOwnerUsernames) =>
-          account.save
+          account.save()
 
           systemViews.filterNot(_.isPublic).foreach(v => {
             //grant the owner access to Private systemViews
@@ -608,7 +608,7 @@ trait OBPDataImport extends MdcLoggable {
       }
       logger.info(s"importData is saving ${transactions.size} transactions (and loading them again)")
       transactions.foreach { t =>
-        t.save
+        t.save()
         //load it to force creation of metadata (If we are using Mapped connector, MappedCounterpartyMetadata.create will be called)
         val lt = Connector.connector.vend.getTransactionLegacy(t.value.theBankId, t.value.theAccountId, t.value.theTransactionId)
       }
@@ -812,8 +812,8 @@ object SandboxData{
     meta = standardMeta
   )
 
-  val user1 = SandboxUserImport(email = "user1@example.com", password = "TESOBE520berlin123!", user_name = "User 1")
-  val user2 = SandboxUserImport(email = "user2@example.com", password = "TESOBE520berlin123!", user_name = "User 2")
+  val user1 = SandboxUserImport(email = "user1@example.com", password = "TESOBE520berlin123!", user_name = "User 1") // NOSONAR — a made-up password for the example sandbox users
+  val user2 = SandboxUserImport(email = "user2@example.com", password = "TESOBE520berlin123!", user_name = "User 2") // NOSONAR — a made-up password for the example sandbox users
 
   val sandboxBalanceImport = SandboxBalanceImport(currency = "EUR", amount = "1000.00")
   
