@@ -430,4 +430,52 @@ class RequestScopeConnectionTest extends FeatureSpec with Matchers with GivenWhe
       goodRan.get() shouldBe true
     }
   }
+
+  // ─── outsideRequestTransaction ───────────────────────────────────────────────
+
+  feature("RequestScopeConnection.outsideRequestTransaction — work that must commit on its own") {
+
+    scenario("Inside the block a connection comes from the pool, not the request proxy") {
+      Given("A request proxy in the TTL and a delegate with its own connection")
+      val proxy = RequestScopeConnection.makeProxy(trackingConn(new ConnectionTracker))
+      RequestScopeConnection.currentProxy.set(proxy)
+      val delegateConn = trackingConn(new ConnectionTracker)
+      val mgr = new RequestAwareConnectionManager(simpleManager(delegateConn))
+
+      When("A connection is asked for inside the block")
+      val inside = RequestScopeConnection.outsideRequestTransaction(mgr.newConnection(DefaultConnectionIdentifier))
+
+      Then("It is the delegate's connection")
+      inside shouldBe Full(delegateConn)
+
+      And("The request proxy is back once the block ends")
+      RequestScopeConnection.currentProxy.get() shouldBe proxy
+      mgr.newConnection(DefaultConnectionIdentifier) shouldBe Full(proxy)
+    }
+
+    scenario("The request proxy is back even when the block throws") {
+      Given("A request proxy in the TTL")
+      val proxy = RequestScopeConnection.makeProxy(trackingConn(new ConnectionTracker))
+      RequestScopeConnection.currentProxy.set(proxy)
+
+      When("The block throws")
+      an[IllegalStateException] should be thrownBy
+        RequestScopeConnection.outsideRequestTransaction[Unit](throw new IllegalStateException("boom"))
+
+      Then("The proxy is still the thread's request connection")
+      RequestScopeConnection.currentProxy.get() shouldBe proxy
+    }
+
+    scenario("Outside any request the block runs as it is") {
+      Given("No proxy in the TTL")
+      RequestScopeConnection.currentProxy.set(null)
+
+      When("The block runs")
+      val result = RequestScopeConnection.outsideRequestTransaction(RequestScopeConnection.currentProxy.get())
+
+      Then("It saw no proxy, and none is set afterwards")
+      result shouldBe null
+      RequestScopeConnection.currentProxy.get() shouldBe null
+    }
+  }
 }

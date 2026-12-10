@@ -67,9 +67,13 @@ object JobScheduler extends JobScheduler with LongKeyedMetaMapper[JobScheduler] 
    * not run the job. The row is inserted without looking first: the unique index on Name
    * decides who gets the lock, so a read followed by an insert cannot let two callers through.
    *
-   * When the connection is in a transaction (a request on the http4s path), the insert runs under
-   * a savepoint, and a refused insert rolls back to it. On PostgreSQL a failed statement would
-   * otherwise abort the whole transaction, and every later statement of the request would fail.
+   * When the connection is in a transaction, which Lift's connections always are, the insert runs
+   * under a savepoint, and a refused insert rolls back to it. On PostgreSQL a failed statement would
+   * otherwise abort the whole transaction, and every later statement on that connection would fail.
+   *
+   * Call it outside a request's transaction (see RequestScopeConnection.outsideRequestTransaction):
+   * there the lock row stays invisible until the request commits, and another instance inserting the
+   * same row waits for that commit instead of being refused.
    */
   def tryAcquire(jobName: String, apiInstanceId: String, jobId: String): Box[JobScheduler] =
     DB.use(DefaultConnectionIdentifier) { conn =>

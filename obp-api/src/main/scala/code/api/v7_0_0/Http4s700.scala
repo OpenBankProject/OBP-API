@@ -5989,12 +5989,14 @@ object Http4s700 {
     // concurrency lock (won't start if a run is already in progress), the same
     // retention props, and records the run in the `metricsarchiverun` log.
     // The run executes synchronously and may take a while for large backlogs
-    // (it moves up to `retain_metrics_move_limit` rows).
+    // (it moves up to `retain_metrics_move_limit` rows). It runs outside the
+    // request's transaction, so its lock row is committed at once and other
+    // instances are refused the lock instead of waiting for this request to end.
     val triggerMetricsArchiveRun: Http4sRoute = Http4sRoute {
       case req @ POST -> `prefixPath` / "management" / "system" / "diagnostics" / "metrics" / "run" =>
         EndpointHelpers.withUser(req) { (user, _) =>
           Future {
-            val outcome = code.scheduler.MetricsArchiveScheduler.runOnce()
+            val outcome = RequestScopeConnection.outsideRequestTransaction(code.scheduler.MetricsArchiveScheduler.runOnce())
             logger.info(s"AUDIT triggerMetricsArchiveRun: user_id=${user.userId} outcome=${outcome.getClass.getSimpleName}")
             JSONFactory700.createTriggerMetricsArchiveRunResponseJsonV700(outcome)
           }
