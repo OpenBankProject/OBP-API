@@ -17,9 +17,14 @@ case class PDefault(name: String, a: String = "dflt")
 
 object Main {
   implicit val formats: Formats = DefaultFormats
+  // The first line of the message only: a MappingException carries the whole JSON after it.
+  // Some exceptions have no message, so that case must not throw from inside the catch.
+  private def firstLine(e: Throwable): String =
+    Option(e.getMessage).flatMap(_.linesIterator.toList.headOption).getOrElse("")
+
   private def t[A](label: String, text: String)(f: JValue => A): Unit =
     try println(s"PROBE $label -> ${f(parse(text))}")
-    catch { case e: Throwable => println(s"PROBE $label FAILED: ${e.getClass.getSimpleName}: ${e.getMessage.linesIterator.next()}") }
+    catch { case e: Throwable => println(s"PROBE $label FAILED: ${e.getClass.getSimpleName}: ${firstLine(e)}") }
 
   def main(args: Array[String]): Unit = {
     t("String", """{"name":"n"}""")(_.extract[PString])
