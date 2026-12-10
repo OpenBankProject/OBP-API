@@ -34,7 +34,7 @@ import code.api.util.APIUtil
 import code.nonce.Nonces
 import code.util.Helper.MdcLoggable
 import net.liftweb.common.Full
-import net.liftweb.mapper.{By, By_<=}
+import net.liftweb.mapper.By
 
 import java.util.concurrent.TimeUnit
 import java.util.Date
@@ -55,19 +55,10 @@ object DataBaseCleanerScheduler extends MdcLoggable {
   def start(intervalInSeconds: Long): Unit = {
     logger.info(s"Hello from $jobName.start")
 
-    logger.info(s"--------- Clean up Jobs ---------")
-    logger.info(s"Delete all Jobs created by api_instance_id=$apiInstanceId")
-    JobScheduler.findAll(By(JobScheduler.Name, apiInstanceId)).map { i =>
-      logger.info(s"Job name: ${i.name}, Date: ${i.createdAt}")
-      i
-    }.map(_.delete_!)
-    logger.info(s"Delete all Jobs older than 5 days")
     val fiveDaysAgo: Date = new Date(new Date().getTime - (oneDayInMillis * 5))
-    JobScheduler.findAll(By_<=(JobScheduler.createdAt, fiveDaysAgo)).map { i =>
-      logger.info(s"Job name: ${i.name}, Date: ${i.createdAt}, api_instance_id: ${apiInstanceId}")
-      i
-    }.map(_.delete_!)
-    
+    val (ownRemoved, agedRemoved) = JobScheduler.clearStaleLocksAtStartup(apiInstanceId, fiveDaysAgo)
+    logger.info(s"Removed $ownRemoved lock row(s) of api_instance_id=$apiInstanceId and $agedRemoved lock row(s) older than 5 days")
+
     scheduler.schedule(
       initialDelay = Duration(intervalInSeconds, TimeUnit.SECONDS),
       interval = Duration(intervalInSeconds, TimeUnit.SECONDS),

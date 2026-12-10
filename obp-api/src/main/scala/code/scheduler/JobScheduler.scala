@@ -32,6 +32,7 @@ import net.liftweb.common.{Box, Failure, Full}
 import net.liftweb.mapper._
 import net.liftweb.util.DefaultConnectionIdentifier
 
+import java.util.Date
 import scala.util.control.NonFatal
 
 class JobScheduler extends JobSchedulerTrait with LongKeyedMapper[JobScheduler] with IdPK with CreatedUpdated {
@@ -89,6 +90,26 @@ object JobScheduler extends JobScheduler with LongKeyedMetaMapper[JobScheduler] 
             Option(e.getMessage).getOrElse(e.toString), Full(e), net.liftweb.common.Empty)
       }
     }
+
+  /**
+   * Remove the lock rows no running job can be holding, when a scheduler starts: the rows of
+   * `apiInstanceId`, since this instance has only just started and runs no job yet, and every row
+   * created at or before `olderThan`, since no job runs that long. A row left behind by a killed
+   * process would otherwise stop its job from running anywhere.
+   *
+   * Constant.ApiInstanceId ends in a new UUID at every start unless the configured api_instance_id
+   * ends in "final", so the rows of an earlier run of this instance only match in that case; the
+   * age cutoff removes the others.
+   *
+   * Returns how many rows each rule removed: (own rows, rows past the cutoff).
+   */
+  def clearStaleLocksAtStartup(apiInstanceId: String, olderThan: Date): (Int, Int) = {
+    val ownLeftovers = findAll(By(JobScheduler.ApiInstanceId, apiInstanceId))
+    ownLeftovers.foreach(delete_!)
+    val agedOut = findAll(By_<=(JobScheduler.createdAt, olderThan))
+    agedOut.foreach(delete_!)
+    (ownLeftovers.size, agedOut.size)
+  }
 
   /** Why a `tryAcquire` result is not a lock, for the caller's log line. */
   def whyNotAcquired(result: Box[JobScheduler]): String = result match {
