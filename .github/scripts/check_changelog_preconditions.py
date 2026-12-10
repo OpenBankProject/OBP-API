@@ -47,9 +47,20 @@ SCHEMA_CHANGELOGS = [
     CHANGELOG_DIR / "db.changelog-develop-merge-3.yaml",
     CHANGELOG_DIR / "db.changelog-develop-merge-4a.yaml",
     CHANGELOG_DIR / "db.changelog-develop-merge-4b.yaml",
+    CHANGELOG_DIR / "db.changelog-develop-merge-5.yaml",
+    CHANGELOG_DIR / "db.changelog-develop-merge-6.yaml",
     CHANGELOG_DIR / "db.changelog-mysql.yaml",
     CHANGELOG_DIR / "db.changelog-oracle.yaml",
 ]
+
+# Changelogs the master includes that are deliberately not checked here, each with its reason.
+# Every included changelog must be in SCHEMA_CHANGELOGS or here, so a new one cannot slip past.
+EXEMPT_CHANGELOGS = {
+    "db.changelog-dedup.yaml": "DELETEs, guarded by check_changelog_data_migrations.py",
+    "db.changelog-dynamic-entity-space.yaml": "data changes and index drops, each guarded by hand",
+    "db.changelog-oidc-views.yaml": "createView with replaceIfExists, idempotent by construction",
+    "db.changelog-app-views.yaml": "createView with replaceIfExists, idempotent by construction",
+}
 
 
 def changesets(text):
@@ -98,6 +109,13 @@ def unreferenced_changelogs():
         problems.append(f"{MASTER_CHANGELOG.name}: {includes} `- include:` entries but "
                         f"{len(files)} `file:` lines -- two includes sharing one mapping means "
                         f"all but the last are silently ignored")
+    known = {c.name for c in SCHEMA_CHANGELOGS} | set(EXEMPT_CHANGELOGS)
+    for included in files:
+        name = included.rsplit("/", 1)[-1]
+        if name not in known:
+            problems.append(f"{name} is included by {MASTER_CHANGELOG.name} but is neither in "
+                            f"SCHEMA_CHANGELOGS nor in EXEMPT_CHANGELOGS -- name it in one, so this "
+                            f"check either reads it or says why not")
     for changelog in SCHEMA_CHANGELOGS:
         want = f"db/changelog/{changelog.name}"
         n = files.count(want)
