@@ -212,15 +212,14 @@ Each item works on 2.13 and stands on its own:
 
 ### Progress
 
-OBP-API pull request #135 (hongwei1/OBP-API) carries out items 1 to 5 and 7 on 2.13, one commit each. It is not merged yet:
+OBP-API pull request #135 (hongwei1/OBP-API) carries out all seven items on 2.13, one commit each. It is not merged yet:
 
 - avro4s, its Avro and snappy pins, and scala-collection-compat are removed.
 - scala-nameof moves to 6.0.0, and ScalaTest and Scalactic to 3.2.20.
 - scalacache and our `scala-macros` are gone. `Redis.scala` and `InMemory.scala` memoize directly, and each call site builds its key with `CacheKey`, in the shape the macro produced.
 - ScalaPB moves to 0.11.21, and `scripts/regenerate_grpc.sh` regenerates the gRPC classes.
 - `lift-persistence` is pinned to v1.0.10 from the hongwei1 fork.
-
-Item 6, json4s, waits for the JSON comparison tests of SCALA_3.md step 5.
+- json4s moves to `io.github.json4s` 4.1.1. The contract snapshot tests of SCALA_3.md step 5 show the same responses, byte for byte. In the resource docs, `\uXXXX` escapes now use upper case hex digits, which decode to the same string.
 
 ## The Scala 3 tests
 
