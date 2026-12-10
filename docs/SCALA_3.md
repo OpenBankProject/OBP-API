@@ -91,12 +91,12 @@ Lift Mapper is OBP-API's database layer: about 140 entities in `ToSchemify`, and
 For Scala 3 this means:
 
 - **Scala 3 cannot use our 2.13 build to define entities.** This has now been tested: see "Library check (December 2026)" below. A Scala 3 build of `lift-persistence` does work.
-- **If not, porting it is our job.** Because we own the build, nobody else will port Mapper to Scala 3. Mapper relies heavily on implicits and on its `MappedField` machinery, so a port is real work. `lift-persistence` also depends on `scala-reflect`, which needs checking.
+- **So porting it is our job, and a port now exists.** Because we own the build, nobody else will port Mapper to Scala 3. Mapper relies heavily on implicits and on its `MappedField` machinery, so the port was real work. The hongwei1 fork of `lift-persistence` now has a Scala 3 build, described below. That build does not depend on `scala-reflect`. The 2.13 build still does.
 - **Owning the code does not remove the port.** Whoever moves to Scala 3 does this work, whether Mapper is ours, a fork or upstream.
 
 OBP-API also uses Doobie, in about 30 files, alongside Mapper rather than instead of it. Every table is still defined as a Mapper entity. Doobie is used where a single SQL statement does the job better: complex or slow reads, updates that must be atomic (a status change guarded by the current status, or a row lock), and batch inserts of metrics.
 
-This document makes no recommendation about Mapper's future. The Scala 3 question for Mapper is only whether Scala 3 can use our build, or what it would take to port it.
+This document makes no recommendation about Mapper's future. The Scala 3 question for Mapper was only whether Scala 3 can use our build, or what it would take to port it. The library check below answers it.
 
 ## Library check (December 2026)
 
