@@ -379,7 +379,7 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
     "sca_front_end_consumer_ids" -> testConsumer.consumerId.get
   )
 
-  feature("BG TPP checks are not applied to the SCA front end's authorisation calls") {
+  feature("BG TPP checks are not applied to the SCA front end's calls") {
 
     scenario("The front end starts and updates a consent authorisation without TPP headers", MandatoryHeaders) {
       setPropsValues(frontEndProps: _*)
@@ -394,6 +394,13 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
       callValidate(s"$payment/authorisations/$authorisationId", "PUT", Map.empty, frontEnd) shouldBe net.liftweb.common.Full(resourceUser1)
     }
 
+    scenario("The front end reads and cancels the payment being authorised without TPP headers", MandatoryHeaders) {
+      setPropsValues(frontEndProps: _*)
+      val payment = s"/berlin-group/v1.3/payments/sepa-credit-transfers/$paymentId"
+      callValidate(payment, "GET", Map.empty, frontEnd) shouldBe net.liftweb.common.Full(resourceUser1)
+      callValidate(payment, "DELETE", Map.empty, frontEnd) shouldBe net.liftweb.common.Full(resourceUser1)
+    }
+
     scenario("The front end's other Berlin Group requests are still checked", MandatoryHeaders) {
       setPropsValues(frontEndProps: _*)
       val created = callValidate(bgConsentUrl, "POST", Map.empty, frontEnd)
@@ -402,6 +409,12 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
       val read = callValidate(s"$bgConsentUrl/$consentId/authorisations/$authorisationId", "GET", Map.empty, frontEnd)
       read shouldBe a[Failure]
       read.asInstanceOf[Failure].msg should include("OBP-20251")
+      val initiated = callValidate("/berlin-group/v1.3/payments/sepa-credit-transfers", "POST", Map.empty, frontEnd)
+      initiated shouldBe a[Failure]
+      initiated.asInstanceOf[Failure].msg should include("OBP-20251")
+      val accounts = callValidate(bgUrl, "GET", Map.empty, frontEnd)
+      accounts shouldBe a[Failure]
+      accounts.asInstanceOf[Failure].msg should include("OBP-20251")
     }
 
     scenario("An authorisation call without a signed-in user is still checked", MandatoryHeaders) {
@@ -430,23 +443,32 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
     }
   }
 
-  feature("BG authorisation requests are recognised by path and verb") {
+  feature("BG SCA front-end calls are recognised by path and verb") {
 
-    scenario("Only POST .../authorisations and PUT .../authorisations/{id} are authorisation requests", MandatoryHeaders) {
+    scenario("Only authorisation calls and a GET or DELETE of a payment are SCA front-end calls", MandatoryHeaders) {
       val consent = s"$bgConsentUrl/$consentId"
-      BerlinGroupCheck.isAuthorisationRequest("POST", s"$consent/authorisations") shouldBe true
-      BerlinGroupCheck.isAuthorisationRequest("POST", s"$consent/authorisations/?x=1") shouldBe true
-      BerlinGroupCheck.isAuthorisationRequest("PUT", s"$consent/authorisations/$authorisationId") shouldBe true
-      BerlinGroupCheck.isAuthorisationRequest("POST", s"/berlin-group/v1.3/signing-baskets/$paymentId/authorisations") shouldBe true
-      BerlinGroupCheck.isAuthorisationRequest("PUT", s"/berlin-group/v1.3/periodic-payments/sepa-credit-transfers/$paymentId/authorisations/$authorisationId") shouldBe true
+      val payment = s"/berlin-group/v1.3/payments/sepa-credit-transfers/$paymentId"
+      BerlinGroupCheck.isScaFrontEndRequest("POST", s"$consent/authorisations") shouldBe true
+      BerlinGroupCheck.isScaFrontEndRequest("POST", s"$consent/authorisations/?x=1") shouldBe true
+      BerlinGroupCheck.isScaFrontEndRequest("PUT", s"$consent/authorisations/$authorisationId") shouldBe true
+      BerlinGroupCheck.isScaFrontEndRequest("POST", s"/berlin-group/v1.3/signing-baskets/$paymentId/authorisations") shouldBe true
+      BerlinGroupCheck.isScaFrontEndRequest("PUT", s"/berlin-group/v1.3/periodic-payments/sepa-credit-transfers/$paymentId/authorisations/$authorisationId") shouldBe true
+      BerlinGroupCheck.isScaFrontEndRequest("GET", payment) shouldBe true
+      BerlinGroupCheck.isScaFrontEndRequest("DELETE", s"$payment/") shouldBe true
 
-      BerlinGroupCheck.isAuthorisationRequest("PUT", s"$consent/authorisations") shouldBe false
-      BerlinGroupCheck.isAuthorisationRequest("POST", s"$consent/authorisations/$authorisationId") shouldBe false
-      BerlinGroupCheck.isAuthorisationRequest("GET", s"$consent/authorisations/$authorisationId") shouldBe false
-      BerlinGroupCheck.isAuthorisationRequest("POST", s"$consent/authorisations/$authorisationId/extra") shouldBe false
-      BerlinGroupCheck.isAuthorisationRequest("POST", s"/berlin-group/v1.3/payments/sepa-credit-transfers/$paymentId/cancellation-authorisations") shouldBe false
-      BerlinGroupCheck.isAuthorisationRequest("POST", s"/berlin-group/v1.3/accounts/$paymentId/x/authorisations") shouldBe false
-      BerlinGroupCheck.isAuthorisationRequest("POST", s"/obp/v5.1.0/consents/$consentId/authorisations") shouldBe false
+      BerlinGroupCheck.isScaFrontEndRequest("PUT", s"$consent/authorisations") shouldBe false
+      BerlinGroupCheck.isScaFrontEndRequest("POST", s"$consent/authorisations/$authorisationId") shouldBe false
+      BerlinGroupCheck.isScaFrontEndRequest("GET", s"$consent/authorisations/$authorisationId") shouldBe false
+      BerlinGroupCheck.isScaFrontEndRequest("POST", s"$consent/authorisations/$authorisationId/extra") shouldBe false
+      BerlinGroupCheck.isScaFrontEndRequest("POST", s"$payment/cancellation-authorisations") shouldBe false
+      BerlinGroupCheck.isScaFrontEndRequest("POST", s"/berlin-group/v1.3/accounts/$paymentId/x/authorisations") shouldBe false
+      BerlinGroupCheck.isScaFrontEndRequest("POST", s"/obp/v5.1.0/consents/$consentId/authorisations") shouldBe false
+      BerlinGroupCheck.isScaFrontEndRequest("GET", consent) shouldBe false
+      BerlinGroupCheck.isScaFrontEndRequest("DELETE", consent) shouldBe false
+      BerlinGroupCheck.isScaFrontEndRequest("PUT", payment) shouldBe false
+      BerlinGroupCheck.isScaFrontEndRequest("POST", "/berlin-group/v1.3/payments/sepa-credit-transfers") shouldBe false
+      BerlinGroupCheck.isScaFrontEndRequest("GET", s"$payment/status") shouldBe false
+      BerlinGroupCheck.isScaFrontEndRequest("GET", s"/berlin-group/v1.3/accounts/$paymentId/x") shouldBe false
     }
   }
 }
