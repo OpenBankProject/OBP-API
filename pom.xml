@@ -16,9 +16,9 @@
     <pekko.version>1.1.5</pekko.version>
     <pekko-http.version>1.1.0</pekko-http.version>
     <!-- lift-persistence from github.com/hongwei1/lift-persistence (groupId
-         com.github.hongwei1.lift-persistence, built by JitPack). v1.0.10 is the first tag
-         published for Scala 2.13 and Scala 3 alike; OpenBankProject/lift-persistence stops at
-         v1.0.5, which has no Scala 3 build. Besides the Scala 3 cross-build, v1.0.10 carries Mapper
+         com.github.hongwei1.lift-persistence, built by JitPack). v1.0.10 is published for Scala
+         2.13 and Scala 3, and is the tag on the fork's main branch after its Scala 3 pull request
+         was merged; OpenBankProject/lift-persistence stops at v1.0.5, which has no Scala 3 build. Besides the Scala 3 cross-build, v1.0.10 carries Mapper
          changes made after v1.0.5 that also apply on 2.13: BaseKeyedMapper is a self-type,
          ManyToMany save and delete go through super, MappedDecimal has a new constructor, and
          Schemifier matches foreign keys differently. Suspect this pin first if Mapper behaviour
