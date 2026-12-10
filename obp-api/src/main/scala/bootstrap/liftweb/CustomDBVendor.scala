@@ -111,8 +111,9 @@ class CustomDBVendor(driverName: String,
       ownConfig.setPoolName("obp-own-transaction")
       ownConfig.setMaximumPoolSize(APIUtil.getPropsAsIntValue("hikari.ownTransactionPoolSize", 2))
       ownConfig.setMinimumIdle(0)
+      val ownDs = new HikariDataSource(ownConfig)
       ownTransactionPoolStarted = true
-      new HikariDataSource(ownConfig)
+      ownDs
     }
 
     def closeOwnTransactionPool(): Unit = if (ownTransactionPoolStarted) ownTransactionDs.close()
