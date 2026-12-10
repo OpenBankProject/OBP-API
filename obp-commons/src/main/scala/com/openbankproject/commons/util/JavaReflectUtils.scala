@@ -293,11 +293,17 @@ object JavaReflectUtils {
   private def classOfTag[D](tag: ClassTag[D]): Class[D] = tag.runtimeClass.asInstanceOf[Class[D]]
 
   /**
-   * The constructor with the most parameters, which for a Scala class is its
-   * primary constructor. A trait has none.
+   * The primary constructor of a class: the first constructor of its Scala signature. A class
+   * without a Scala signature, such as a Java class, gives the constructor with the most
+   * parameters. A trait has none.
    */
-  def primaryConstructor(clazz: Class[_]): Option[Constructor[_]] =
-    clazz.getDeclaredConstructors.toList.sortBy(-_.getParameterCount).headOption
+  def primaryConstructor(clazz: Class[_]): Option[Constructor[_]] = {
+    val constructors = clazz.getDeclaredConstructors.toList
+    val fromSignature = Option(ScalaPickle.constructors(clazz)).flatMap(_.asScala.headOption).flatMap { lists =>
+      constructorWithParameters(constructors, lists.asScala.toList.flatMap(_.asScala).map(_.name))
+    }
+    fromSignature.orElse(constructors.sortBy(-_.getParameterCount).headOption)
+  }
 
   /**
    * The constructor whose parameters have these names, as the bytecode writes them. The reference to the enclosing

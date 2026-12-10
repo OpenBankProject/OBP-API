@@ -277,8 +277,11 @@ object RequiredFieldValidation {
     (direct ++ direct.flatMap(ancestors)).distinct
   }
 
-  // The constructors of a class, the primary one (the one with the most parameters) first.
-  private def constructors(clazz: Class[_]) = clazz.getDeclaredConstructors.toList.sortBy(-_.getParameterCount)
+  // The constructors of a class, the primary one first.
+  private def constructors(clazz: Class[_]): List[java.lang.reflect.Constructor[_]] = {
+    val primary = JavaReflectUtils.primaryConstructor(clazz)
+    primary.toList ++ clazz.getDeclaredConstructors.toList.filterNot(it => primary.contains(it))
+  }
 
   /**
    * The members of a class that carry OBPRequired: the parameters of its constructors, its

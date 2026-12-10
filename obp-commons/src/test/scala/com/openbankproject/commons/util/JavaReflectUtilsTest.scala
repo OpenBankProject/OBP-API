@@ -52,6 +52,10 @@ object JavaReflectUtilsTestObject extends JavaReflectUtilsTestNamed {
 case class JavaReflectUtilsTestPerson(id: String, age: Int)
 case class JavaReflectUtilsTestGroup(manager: JavaReflectUtilsTestPerson, id: Int, members: List[JavaReflectUtilsTestPerson])
 class JavaReflectUtilsTestPlain(val first: String, val second: Int)
+// The auxiliary constructor has more parameters than the primary one.
+case class JavaReflectUtilsTestAuxiliary(first: String, second: String) {
+  def this(first: String, second: String, third: String) = this(first, second + third)
+}
 
 trait JavaReflectUtilsTestTimestamps {
   lazy val createdAt: String = "created"
@@ -171,6 +175,14 @@ class JavaReflectUtilsTest extends FlatSpec with Matchers {
     group.members.map(_.id) shouldBe List(null, "p1-id-end")
     group.id shouldBe 3
     visited should contain(("id", classOf[String], classOf[JavaReflectUtilsTestPerson]))
+  }
+
+  "primaryConstructorParameters" should "give the parameters of the primary constructor, not of the longest one" in {
+    JavaReflectUtils.primaryConstructorParameters(classOf[JavaReflectUtilsTestAuxiliary]).map(_.getName) shouldBe List("first", "second")
+  }
+
+  it should "take the constructor with the most parameters for a class without a Scala signature" in {
+    JavaReflectUtils.primaryConstructorParameters(classOf[java.lang.StringBuilder]).size shouldBe 1
   }
 
   "MixinForwarders.mixedInLazyVals" should "find the lazy vals a class gets from its traits, not its own" in {
