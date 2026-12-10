@@ -2650,7 +2650,11 @@ object Http4s600 {
             _ <- Helper.booleanToFuture(UserEmailNotValidated, 401, Some(cc)) {
               resourceUserIdBox != Full(code.model.dataAccess.AuthUser.userEmailNotValidatedStateCode)
             }
-            resourceUserId <- Future(resourceUserIdBox).map(
+            // too many login attempts for this account: ask the caller to wait
+            _ <- Helper.booleanToFuture(TooManyRequestsAuth, 429, Some(cc)) {
+              resourceUserIdBox != Full(code.model.dataAccess.AuthUser.rateLimitExceededStateCode)
+            }
+            resourceUserId <-Future(resourceUserIdBox).map(
               unboxFullOrFail(_, Some(cc), s"$InvalidLoginCredentials Failed to authenticate user credentials.", 401))
             user <- Future(code.users.Users.users.vend.getUserByResourceUserId(resourceUserId)).map(
               unboxFullOrFail(_, Some(cc), s"$InvalidLoginCredentials User account not found in system.", 401))
@@ -10493,7 +10497,7 @@ object Http4s600 {
           provider = Constant.localIdentityProvider
         ),
         userJsonV200,
-        List(UserHasMissingRoles, InvalidJsonFormat, InvalidLoginCredentials, UsernameHasBeenLocked, UnknownError),
+        List(UserHasMissingRoles, InvalidJsonFormat, InvalidLoginCredentials, UsernameHasBeenLocked, UserEmailNotValidated, TooManyRequestsAuth, UnknownError),
         apiTagUser :: Nil,
         Some(canVerifyUserCredentials :: Nil),
         http4sPartialFunction = Some(verifyUserCredentials)

@@ -913,6 +913,14 @@
   "field_mismatches": [
     {
       "version": "v6_0_0",
+      "endpoint": "verifyUserCredentials",
+      "field": "errorResponseBodies",
+      "reason": "Added UserEmailNotValidated and TooManyRequestsAuth, which the endpoint returns for an unvalidated email and a login rate-limit trip",
+      "lift_digest": "eb825f9987e8057cf71da13dcc238fedffd4a895f50801148195a0cb3c2acedd",
+      "http4s_digest": "bdcf188349ad9ce2300904b6356826b42853eb8d358533080345a1650b9fa343"
+    },
+    {
+      "version": "v6_0_0",
       "endpoint": "getCoreAccountByIdV600",
       "field": "errorResponseBodies",
       "reason": "Added UserNoOwnerView: the endpoint answers 403 with it when the caller has no owner view on the account.",
