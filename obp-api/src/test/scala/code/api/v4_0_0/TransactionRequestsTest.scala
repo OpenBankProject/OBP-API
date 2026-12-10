@@ -2124,25 +2124,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
       ignore("the last two of the answers it needs, sent together, book it once", ApiEndpoint1) {}
     } else {
       scenario("the last two of the answers it needs, sent together, book it once", ApiEndpoint1) {
-        val helper = defaultSetup(COUNTERPARTY.toString)
-        val amt = "30000.00"
-        helper.setCurrencyAndAmt("AED", "INR", amt)
-        helper.bodyValue = AmountOfMoneyJsonV121("AED", amt)
-        helper.transactionRequestBodyCounterparty = helper.transactionRequestBodyCounterparty.copy(value = helper.bodyValue)
-        // Three people may answer and two answers are needed: once one has answered, either of the other two
-        // answers completes the payment, so those two answering together both find it complete.
-        createAccountAttributeViaEndpoint(helper.bankId.value, helper.accountId1.value, "REQUIRED_CHALLENGE_ANSWERS", "2",
-          "INTEGER", Some(UUID.randomUUID().toString))
-        List(resourceUser2, resourceUser3).foreach { user =>
-          grantUserAccessToViewViaEndpoint(helper.bankId.value, helper.accountId1.value, user.userId, user1,
-            PostViewJsonV400(view_id = Constant.SYSTEM_OWNER_VIEW_ID, is_system = true))
-        }
-
-        val created = helper.makeCreateTransReqRequestCounterparty.body.extract[TransactionRequestWithChargeJSON400]
-        created.status should equal(TransactionRequestStatus.INITIATED.toString)
-        val challengeOfUser1 = created.challenges.find(_.user_id == resourceUser1.userId).map(_.id).getOrElse(fail("no challenge for user 1"))
-        val challengeOfUser2 = created.challenges.find(_.user_id == resourceUser2.userId).map(_.id).getOrElse(fail("no challenge for user 2"))
-        val challengeOfUser3 = created.challenges.find(_.user_id == resourceUser3.userId).map(_.id).getOrElse(fail("no challenge for user 3"))
+        val (helper, created, challengeOfUser1, challengeOfUser2, challengeOfUser3) = paymentNeedingTwoOfThreeAnswers()
 
         // Hand the payment to a connector that keeps it outside the mapped store: the mapped row goes, and
         // the connector answers for it from here on.
@@ -2156,10 +2138,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
 
         val responses = withPaymentHeldOutsideMappedStore(payment, bookings) {
           def answer(challengeId: String, consumerAndToken: Option[(Consumer, Token)]) = scala.concurrent.Future {
-            val request = (v4_0_0_Request / "banks" / helper.bankId.value / "accounts" / helper.accountId1.value /
-              SYSTEM_OWNER_VIEW_ID / "transaction-request-types" / COUNTERPARTY.toString / "transaction-requests" /
-              created.id / "challenge").POST <@ (consumerAndToken)
-            makePostRequest(request, write(ChallengeAnswerJson400(id = challengeId, answer = "123")))
+            answerChallenge(helper, created.id, challengeId, consumerAndToken)
           }(scala.concurrent.ExecutionContext.global)
           val first = scala.concurrent.Await.result(answer(challengeOfUser1, user1), scala.concurrent.duration.Duration(60, "seconds"))
           first.body.extract[ErrorMessage].message should include(extractErrorMessageCode(NextChallengePending))
@@ -2173,6 +2152,91 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
         }
       }
     }
+  }
+
+  feature("a payment in the mapped store whose money a system outside OBP moves") {
+
+    if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
+      ignore("when booking it fails, it is marked PENDING and a later answer does not book it again", ApiEndpoint1) {}
+    } else {
+      scenario("when booking it fails, it is marked PENDING and a later answer does not book it again", ApiEndpoint1) {
+        val (helper, created, challengeOfUser1, challengeOfUser2, challengeOfUser3) = paymentNeedingTwoOfThreeAnswers()
+        val bookings = new java.util.concurrent.atomic.AtomicInteger(0)
+
+        val (completing, later) = withBookingFailingOutsideObp(TransactionRequestId(created.id), bookings) {
+          answerChallenge(helper, created.id, challengeOfUser1, user1).body.extract[ErrorMessage].message should
+            include(extractErrorMessageCode(NextChallengePending))
+          (answerChallenge(helper, created.id, challengeOfUser2, user2), answerChallenge(helper, created.id, challengeOfUser3, user3))
+        }
+
+        withClue(s"answers: ${List(completing, later).map(r => r.code -> r.body)}: ") {
+          completing.code should equal(400)
+          later.code should equal(400)
+          bookings.get() should equal(1)
+          code.transactionrequests.TransactionRequests.transactionRequestProvider.vend
+            .getTransactionRequest(TransactionRequestId(created.id)).map(_.status) should equal(
+            net.liftweb.common.Full(TransactionRequestStatus.PENDING.toString))
+        }
+      }
+    }
+  }
+
+  /**
+   * A COUNTERPARTY payment above the challenge threshold on an account that three people may answer for,
+   * two answers required: once one has answered, either of the other two answers completes it. Gives the
+   * setup, the created payment and the challenges of users 1, 2 and 3.
+   */
+  private def paymentNeedingTwoOfThreeAnswers() = {
+    val helper = defaultSetup(COUNTERPARTY.toString)
+    val amt = "30000.00"
+    helper.setCurrencyAndAmt("AED", "INR", amt)
+    helper.bodyValue = AmountOfMoneyJsonV121("AED", amt)
+    helper.transactionRequestBodyCounterparty = helper.transactionRequestBodyCounterparty.copy(value = helper.bodyValue)
+    createAccountAttributeViaEndpoint(helper.bankId.value, helper.accountId1.value, "REQUIRED_CHALLENGE_ANSWERS", "2",
+      "INTEGER", Some(UUID.randomUUID().toString))
+    List(resourceUser2, resourceUser3).foreach { user =>
+      grantUserAccessToViewViaEndpoint(helper.bankId.value, helper.accountId1.value, user.userId, user1,
+        PostViewJsonV400(view_id = Constant.SYSTEM_OWNER_VIEW_ID, is_system = true))
+    }
+    val created = helper.makeCreateTransReqRequestCounterparty.body.extract[TransactionRequestWithChargeJSON400]
+    created.status should equal(TransactionRequestStatus.INITIATED.toString)
+    def challengeOf(user: User) = created.challenges.find(_.user_id == user.userId).map(_.id)
+      .getOrElse(fail(s"no challenge for ${user.name}"))
+    (helper, created, challengeOf(resourceUser1), challengeOf(resourceUser2), challengeOf(resourceUser3))
+  }
+
+  private def answerChallenge(helper: DefaultSetup, paymentId: String, challengeId: String,
+                              consumerAndToken: Option[(Consumer, Token)]): APIResponse = {
+    val request = (v4_0_0_Request / "banks" / helper.bankId.value / "accounts" / helper.accountId1.value /
+      SYSTEM_OWNER_VIEW_ID / "transaction-request-types" / COUNTERPARTY.toString / "transaction-requests" /
+      paymentId / "challenge").POST <@ (consumerAndToken)
+    makePostRequest(request, write(ChallengeAnswerJson400(id = challengeId, answer = "123")))
+  }
+
+  /**
+   * Runs `body` with a connector whose booking of `paymentId` fails, as it can in a system outside OBP
+   * after the money has moved, and that passes everything else to the real connector. `bookings` counts
+   * how often the payment was booked.
+   */
+  private def withBookingFailingOutsideObp[A](paymentId: TransactionRequestId,
+                                             bookings: java.util.concurrent.atomic.AtomicInteger)(body: => A): A = {
+    val original = code.bankconnectors.Connector.connector.vend
+    val handler = new java.lang.reflect.InvocationHandler {
+      override def invoke(proxy: AnyRef, method: java.lang.reflect.Method, args: Array[AnyRef]): AnyRef =
+        (method.getName, Option(args).map(_.toList).getOrElse(Nil)) match {
+          case ("createTransactionAfterChallengeV210", _ :: (request: TransactionRequest) :: cc :: Nil) if request.id == paymentId =>
+            bookings.incrementAndGet()
+            scala.concurrent.Future.successful((net.liftweb.common.Failure("the core banking system did not answer"), cc))
+          case _ =>
+            try method.invoke(original, Option(args).getOrElse(Array.empty[AnyRef]): _*)
+            catch { case e: java.lang.reflect.InvocationTargetException => throw e.getCause }
+        }
+    }
+    val replacement = java.lang.reflect.Proxy
+      .newProxyInstance(classOf[code.bankconnectors.Connector].getClassLoader, Array(classOf[code.bankconnectors.Connector]), handler)
+      .asInstanceOf[code.bankconnectors.Connector]
+    code.bankconnectors.Connector.connector.default.set(replacement)
+    try body finally code.bankconnectors.Connector.connector.default.set(original)
   }
 
   /**
