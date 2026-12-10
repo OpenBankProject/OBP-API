@@ -121,7 +121,7 @@ object DoobieTransactionRequestQueries extends MdcLoggable {
    */
   def recordBookingOutcome(transReqId: String, outcome: String, detail: Option[String]): Box[Boolean] = {
     val now = new Timestamp(System.currentTimeMillis())
-    val shortDetail = detail.map(_.take(2000))
+    val shortDetail = detail.map(fitDetail)
     tryo {
       DoobieUtil.runUpdateInOwnTransaction(
         sql"""UPDATE payment_booking_claim SET outcome = $outcome, detail = $shortDetail, updatedat = $now
@@ -137,6 +137,9 @@ object DoobieTransactionRequestQueries extends MdcLoggable {
         sql"SELECT outcome FROM payment_booking_claim WHERE transaction_request_id = $transReqId".query[String].option
       )
     }
+
+  /** `text` cut to fit payment_booking_claim.detail. */
+  private[bankconnectors] def fitDetail(text: String): String = text.take(2000)
 
   /**
    * True when `error`, or an error that caused it, is a unique constraint violation. PostgreSQL and H2

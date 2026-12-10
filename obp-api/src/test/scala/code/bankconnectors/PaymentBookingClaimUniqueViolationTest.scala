@@ -61,4 +61,17 @@ class PaymentBookingClaimUniqueViolationTest extends FlatSpec with Matchers {
     DoobieTransactionRequestQueries.isUniqueViolation(error("08006", 0)) shouldBe false // connection failure
     DoobieTransactionRequestQueries.isUniqueViolation(new RuntimeException("timeout")) shouldBe false
   }
+
+  "The error kept with a failed booking" should "fit the detail column in bytes, which is how Oracle counts" in {
+    val bytes = (text: String) => text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length
+    DoobieTransactionRequestQueries.fitDetail("connector refused") shouldBe "connector refused"
+    DoobieTransactionRequestQueries.fitDetail("x" * 3000) shouldBe "x" * 2000
+    val accented = DoobieTransactionRequestQueries.fitDetail("é" * 2000) // two bytes each in UTF-8
+    bytes(accented) should be <= 2000
+    accented shouldBe "é" * 1000
+    val emoji = new String(Character.toChars(0x1F4B6)) // four bytes, two chars: must not be split
+    val cut = DoobieTransactionRequestQueries.fitDetail("a" + emoji * 600)
+    bytes(cut) should be <= 2000
+    cut shouldBe "a" + emoji * 499
+  }
 }
