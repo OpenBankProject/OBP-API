@@ -338,6 +338,75 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
     }
   }
 
+  feature("a request cancelled while a system outside OBP books the payment") {
+
+    scenario("the payment stays claimed: the request transaction is not rolled back under the booking", BerlinGroupV13PaymentIntegrity) {
+      import Http4sBGv13PIS.BookingClaim
+      import cats.effect.IO
+      import cats.effect.unsafe.implicits.global
+      import code.api.util.http4s.RequestScopeConnection
+      import org.http4s.{Response, Status}
+      val lodged = initiateAsPsu("2003")
+      lodged.code should equal(201)
+      val paymentId = lodged.body.extract[InitiatePaymentResponseJson].paymentId
+      val payment = code.bankconnectors.Connector.connector.vend
+        .getTransactionRequestImpl(TransactionRequestId(paymentId), None).map(_._1)
+        .openOrThrowException("the payment must be stored")
+      val debited = accountOf(ibanAccounts.head)
+      val bookings = new java.util.concurrent.atomic.AtomicInteger(0)
+
+      withSlowPaymentCallOutsideObp(bookings) {
+        // As ResourceDocMiddleware runs an answer: in a request transaction, with the error turned into a
+        // response as executeAndRespond does. The request is cancelled while the booking is still running,
+        // as the endpoint timeout or a client that hangs up does. The claim (RCVD to PENDING) is written in
+        // the request transaction, so a rollback would put the payment back to RCVD while it is booked.
+        val request = RequestScopeConnection.withBusinessDBTransaction(
+          RequestScopeConnection.fromFuture(Http4sBGv13PIS.bookOnce(debited, payment, "RCVD", None))
+            .attempt.map(_ => Response[IO](Status.Ok))
+        )
+        val fiber = request.start.unsafeRunSync()
+        Thread.sleep(500)
+        fiber.cancel.unsafeRunSync()
+        withClue("awaiting the booking could be cancelled, so the request transaction holding the claim was not committed: ") {
+          fiber.join.unsafeRunSync().isSuccess should equal(true)
+        }
+        val deadline = System.currentTimeMillis() + 10000
+        while (bookings.get() == 0 && System.currentTimeMillis() < deadline) Thread.sleep(100)
+        bookings.get() should equal(1)
+      }
+
+      withClue("the request was cancelled, and the payment went back to RCVD while it was being booked: ") {
+        Http4sBGv13PIS.claimForBooking(paymentId, "RCVD") should equal(Full(BookingClaim.TakenAlready))
+      }
+    }
+  }
+
+  /**
+   * Runs `body` with a connector whose request to move money (makePaymentv210) takes two seconds and then
+   * fails, as a core banking system outside OBP that is slow to answer. `bookings` counts the requests.
+   */
+  private def withSlowPaymentCallOutsideObp[A](bookings: java.util.concurrent.atomic.AtomicInteger)(body: => A): A = {
+    import scala.concurrent.ExecutionContext.Implicits.global
+    val original = code.bankconnectors.Connector.connector.vend
+    val handler = new java.lang.reflect.InvocationHandler {
+      override def invoke(proxy: AnyRef, method: java.lang.reflect.Method, args: Array[AnyRef]): AnyRef =
+        if (method.getName == "makePaymentv210")
+          scala.concurrent.Future {
+            Thread.sleep(2000)
+            bookings.incrementAndGet()
+            (net.liftweb.common.Failure("the core banking system answered too late"), args.last)
+          }
+        else
+          try method.invoke(original, Option(args).getOrElse(Array.empty[AnyRef]): _*)
+          catch { case e: java.lang.reflect.InvocationTargetException => throw e.getCause }
+    }
+    val replacement = java.lang.reflect.Proxy
+      .newProxyInstance(classOf[code.bankconnectors.Connector].getClassLoader, Array(classOf[code.bankconnectors.Connector]), handler)
+      .asInstanceOf[code.bankconnectors.Connector]
+    code.bankconnectors.Connector.connector.default.set(replacement)
+    try body finally code.bankconnectors.Connector.connector.default.set(original)
+  }
+
   /**
    * A payment that a connector keeps outside the mapped store, as a stored procedure, REST or RabbitMQ
    * connector does. `bookings` counts how often the connector was asked to book it; `failBooking` makes
