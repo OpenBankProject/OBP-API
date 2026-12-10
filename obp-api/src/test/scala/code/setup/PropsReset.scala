@@ -118,7 +118,7 @@ object PropsReset {
 
   private[setup] def isOwned(m: Map[String, String]): Boolean = ownedMaps.contains(m)
 
-  // Scala names the lazy val's backing field and its accessor alike. Held here rather than in the trait: a trait's
+  // Scala 2.13 names the lazy val's backing field and its accessor alike. Held here rather than in the trait: a trait's
   // vals are not yet set while an earlier trait in a suite's linearisation runs its body, and that body may call
   // setPropsValues.
   private[setup] val LockedProvidersName = "net$liftweb$util$Props$$lockedProviders"
