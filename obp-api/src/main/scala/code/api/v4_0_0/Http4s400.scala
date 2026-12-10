@@ -8568,11 +8568,17 @@ object Http4s400 {
 
     lazy val getUserCustomerLinksByUserId: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "banks" / _ / "user_customer_links" / "users" / userId =>
-        EndpointHelpers.withUserAndBank(req) { (_, _, cc) =>
+        EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
           for {
             (links, _) <- code.api.util.newstyle.UserCustomerLinkNewStyle
               .getUserCustomerLinksByUserId(userId, Some(cc))
-          } yield code.api.v2_0_0.JSONFactory200.createUserCustomerLinkJSONs(links)
+            // only links to customers of the bank in the path
+            bankCustomerIds <- Future {
+              code.customer.CustomerX.customerProvider.vend.getCustomersByUserId(userId)
+                .filter(_.bankId == bank.bankId.value).map(_.customerId).toSet
+            }
+          } yield code.api.v2_0_0.JSONFactory200.createUserCustomerLinkJSONs(
+            links.filter(link => bankCustomerIds.contains(link.customerId)))
         }
     }
 
