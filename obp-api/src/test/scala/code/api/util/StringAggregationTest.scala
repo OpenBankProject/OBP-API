@@ -8,7 +8,9 @@ import cats.syntax.all._
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 
-import java.sql.{Connection, DriverManager}
+import code.setup.VendorDatabases
+
+import java.sql.Connection
 
 /**
  * DoobieUtil.stringAgg must return every value of the group, however long the result. The account
@@ -16,8 +18,8 @@ import java.sql.{Connection, DriverManager}
  *
  * MySQL's GROUP_CONCAT cuts its result at group_concat_max_len, 1024 bytes unless the session raises
  * it, and only warns. Oracle's LISTAGG returns a VARCHAR2 and fails with ORA-01489 past 4000 bytes.
- * Each check needs the database, from OBP_TEST_MYSQL_URL or OBP_TEST_ORACLE_URL, and cancels without
- * it.
+ * Each check needs the database, from OBP_TEST_MYSQL_URL or OBP_TEST_ORACLE_URL or a CI run on that
+ * database (see VendorDatabases), and cancels without it.
  */
 class StringAggregationTest extends AnyFlatSpec with Matchers {
 
@@ -27,9 +29,9 @@ class StringAggregationTest extends AnyFlatSpec with Matchers {
   private val expected = List.fill(rows)(item).mkString("::")
 
   /** The aggregate over all rows, and over none. */
-  private def aggregate(url: String, mySql: Boolean, oracle: Boolean,
+  private def aggregate(target: VendorDatabases.Target, mySql: Boolean, oracle: Boolean,
                         connectionInitSql: Option[String]): (Option[String], Option[String]) = {
-    val c: Connection = DriverManager.getConnection(url)
+    val c: Connection = target.connect()
     try {
       val st = c.createStatement()
       try {
@@ -51,12 +53,12 @@ class StringAggregationTest extends AnyFlatSpec with Matchers {
   }
 
   "stringAgg on MySQL" should "return the whole result, not the first 1024 bytes" in {
-    val url = sys.env.getOrElse("OBP_TEST_MYSQL_URL", cancel("no OBP_TEST_MYSQL_URL - skipping"))
-    aggregate(url, mySql = true, oracle = false, Some(DBUtil.mySqlConnectionInitSql)) should equal((Some(expected), None))
+    val target = VendorDatabases.mySql.getOrElse(cancel("no OBP_TEST_MYSQL_URL and not a MySQL CI run - skipping"))
+    aggregate(target, mySql = true, oracle = false, Some(DBUtil.mySqlConnectionInitSql)) should equal((Some(expected), None))
   }
 
   "stringAgg on Oracle" should "return the whole result, past 4000 bytes, with its characters as stored" in {
-    val url = sys.env.getOrElse("OBP_TEST_ORACLE_URL", cancel("no OBP_TEST_ORACLE_URL - skipping"))
-    aggregate(url, mySql = false, oracle = true, None) should equal((Some(expected), None))
+    val target = VendorDatabases.oracle.getOrElse(cancel("no OBP_TEST_ORACLE_URL and not an Oracle CI run - skipping"))
+    aggregate(target, mySql = false, oracle = true, None) should equal((Some(expected), None))
   }
 }
