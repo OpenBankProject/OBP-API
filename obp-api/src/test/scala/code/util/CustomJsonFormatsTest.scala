@@ -27,8 +27,8 @@ TESOBE (http://www.tesobe.com/)
 
 package code.util
 
+import scala.annotation.meta.getter
 import org.json4s._
-import code.api.UKOpenBanking.v2_0_0.OBP_UKOpenBanking_200
 import com.openbankproject.commons.util.ApiVersion
 import code.api.util.{ CustomJsonFormats}
 import com.openbankproject.commons.util.OBPRequired
@@ -108,15 +108,16 @@ class CustomJsonFormatsTest extends AnyFeatureSpec with Matchers with GivenWhenT
 }
 
 
+// A Java annotation on an abstract val needs the getter target, or Scala 2 drops it.
 trait Foo {
-  @OBPRequired(value = Array(ApiVersion.allVersion))
+  @OBPRequired(value = Array("allVersion"))
   def name:String
-  @OBPRequired(value = Array(OBP_UKOpenBanking_200.apiVersion, ApiVersion.v1_2_1, ApiVersion.v1_4_0))
+  @(OBPRequired @getter)(value = Array("UKv2.0", "OBPv1.2.1", "OBPv1.4.0"))
   val age: Int
-  @OBPRequired(value = Array.empty)
+  @(OBPRequired @getter)(value = Array[String]())
   val email: String
 }
 
-case class Bar(@OBPRequired(Array(ApiVersion.allVersion), Array(ApiVersion.v3_0_0)) name: String, age: Int, email: String) extends Foo {
+case class Bar(@OBPRequired(value = Array("allVersion"), exclude = Array("OBPv3.0.0")) name: String, age: Int, email: String) extends Foo {
   def this(@OBPRequired name: String, @OBPRequired email: String) = this(name, 0, email)
 }

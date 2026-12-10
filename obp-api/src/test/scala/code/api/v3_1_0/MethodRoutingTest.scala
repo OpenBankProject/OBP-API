@@ -189,5 +189,29 @@ class MethodRoutingTest extends V310ServerSetup {
     }
   }
 
+  Feature("Get MethodRoutings v3.1.0 with active=true") {
+    Scenario("The default routings name the Connector methods that the mapped connector implements", ApiEndpoint3, VersionOfApi) {
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetMethodRoutings.toString)
+      When("We make a request v3.1.0 with active=true")
+      val request310 = (v3_1_0_Request / "management" / "method_routings").GET <@(user1) <<? (List(("active", "true")))
+      val response310 = makeGetRequest(request310)
+      Then("We should get a 200")
+      response310.code should equal(200)
+      val defaults = (response310.body \ "method_routings").extract[List[MethodRoutingCommons]]
+        .filter(_.methodRoutingId.contains(""))
+      val names = defaults.map(_.methodName).toSet
+
+      And("Every default routing goes to the mapped connector")
+      defaults.map(_.connectorName).toSet should equal(Set("mapped"))
+      And("Methods the mapped connector implements are listed")
+      names should contain allOf ("getBank", "getBanks", "createTransactionRequestv210")
+      And("A Connector method the mapped connector does not implement is not listed")
+      names should not contain "makePaymentv300"
+      And("Methods that are not Connector methods are not listed")
+      names should not contain "numberedCounterpartyName"
+      names should not contain "paymentChallengeRecipient"
+    }
+  }
+
 
 }

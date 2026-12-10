@@ -293,9 +293,9 @@ class BerlinGroupConsentClientTokenTest extends BerlinGroupConsentFixtures {
         catch { case e: java.lang.reflect.InvocationTargetException => throw e.getCause }
     ).asInstanceOf[ConsentProvider]
 
-  feature("Counting a Berlin Group consent's uses without the PSU") {
+  Feature("Counting a Berlin Group consent's uses without the PSU") {
 
-    scenario("a use without the PSU is counted", ConsentClientToken) {
+    Scenario("a use without the PSU is counted", ConsentClientToken) {
       useTestIdentityProvider()
       val clientId = "tpp-" + randomString(10).toLowerCase
       val consentId = validConsentOf(consumerFor(clientId, realm))
@@ -306,7 +306,7 @@ class BerlinGroupConsentClientTokenTest extends BerlinGroupConsentFixtures {
         .map(_.usesSoFarTodayCounter) shouldBe Full(1)
     }
 
-    scenario("a use without the PSU is refused when it cannot be recorded", ConsentClientToken) {
+    Scenario("a use without the PSU is refused when it cannot be recorded", ConsentClientToken) {
       useTestIdentityProvider()
       val clientId = "tpp-" + randomString(10).toLowerCase
       val consentId = validConsentOf(consumerFor(clientId, realm))

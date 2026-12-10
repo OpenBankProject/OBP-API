@@ -110,6 +110,7 @@ object OBPShape extends OBPEnumeration[OBPShape]{
   object Circle extends OBPShape
   object Square extends OBPShape
   object Other extends OBPShape
+  override val values: List[OBPShape] = List(Circle, Square, Other)
 }
 
 sealed trait OBPColor extends EnumValue
@@ -118,6 +119,7 @@ object OBPColor extends OBPEnumeration[OBPColor]{
   object Red extends OBPColor
   object Green extends OBPColor
   object Other extends OBPColor
+  override val values: List[OBPColor] = List(Red, Green, Other)
 }
 
 class OBPEnumerationTest extends AnyFlatSpec with Matchers {

@@ -625,6 +625,7 @@ object JsonUtils {
     case v => json.compactRender(v)
   }
 
+  @deprecated("needs scala-reflect, which Scala 3 does not have; match on the JValue or use its class", "1.10.1")
   def getType(jValue: JValue): universe.Type = {
     Objects.requireNonNull(jValue)
     jValue match {

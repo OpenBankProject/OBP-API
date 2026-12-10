@@ -135,14 +135,14 @@ class OAuth2ConsumerResolutionTest extends ServerSetup {
       Consumer.count() should equal(before)
     }
 
-    scenario("a token with neither azp nor client_id does not log in", OAuth2ConsumerResolution) {
+    Scenario("a token with neither azp nor client_id does not log in", OAuth2ConsumerResolution) {
       // The access-token and the ID-token path both end in userWithConsumer.
       val consumer = oidcProvider.getOrCreateConsumer(clientCredentialsToken(None, googleIssuer), Empty, Some("OpenID Connect"))
       val (user, _) = oidcProvider.userWithConsumer(Empty, consumer, CallContext())
       user shouldBe a[Failure]
     }
 
-    scenario("a token that names its client logs in with that client's consumer", OAuth2ConsumerResolution) {
+    Scenario("a token that names its client logs in with that client's consumer", OAuth2ConsumerResolution) {
       val clientId = freshClientId()
       val consumer = oidcProvider.getOrCreateConsumer(idToken(clientId, googleIssuer, sub = "user-one"), Empty, Some("OpenID Connect"))
       val (user, cc) = oidcProvider.userWithConsumer(Empty, consumer, CallContext())
@@ -166,14 +166,14 @@ class OAuth2ConsumerResolutionTest extends ServerSetup {
     }
   }
 
-  feature("logging in with an ID token") {
+  Feature("logging in with an ID token") {
 
-    scenario("an ID token with neither azp nor client_id is refused", OAuth2ConsumerResolution) {
+    Scenario("an ID token with neither azp nor client_id is refused", OAuth2ConsumerResolution) {
       val (user, _) = idTokenProvider.applyIdTokenRules(clientCredentialsToken(None, googleIssuer), CallContext())
       user shouldBe a[Failure]
     }
 
-    scenario("an ID token that names its client logs in with that client's consumer", OAuth2ConsumerResolution) {
+    Scenario("an ID token that names its client logs in with that client's consumer", OAuth2ConsumerResolution) {
       val clientId = freshClientId()
       val (user, cc) = idTokenProvider.applyIdTokenRules(idToken(clientId, googleIssuer, sub = "user-" + APIUtil.generateUUID()), CallContext())
       user should not be a[Failure]

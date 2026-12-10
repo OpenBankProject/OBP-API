@@ -55,7 +55,7 @@ import com.openbankproject.commons.model._
 import com.openbankproject.commons.model.enums.StrongCustomerAuthentication.SCA
 import com.openbankproject.commons.model.enums.StrongCustomerAuthenticationStatus.SCAStatus
 import com.openbankproject.commons.model.enums._
-import com.openbankproject.commons.util.{JsonUtils, ReflectUtils}
+import com.openbankproject.commons.util.JsonUtils
 import net.liftweb.common._
 import com.openbankproject.commons.util.json
 import org.json4s.{Formats, JObject, JValue}
@@ -67,7 +67,6 @@ import scala.collection.immutable.{List, Nil}
 import scala.collection.mutable.ArrayBuffer
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future}
-import scala.reflect.runtime.universe.{MethodSymbol, typeOf}
 
 /*
 So we can switch between different sources of resources e.g.
@@ -178,50 +177,19 @@ trait Connector extends MdcLoggable {
 
 
   /**
-   * trait Connector declared methods, name to MethodSymbol.
-   * these methods:
-   *  1. not abstract
-   *  2. public
-   *  3. no override
-   *  4. is not $default$
+   * The methods trait Connector declares, by name: public, with parameters, not overriding a member
+   * of a supertype and not the accessor of a default argument.
    */
-  protected lazy val connectorMethods: Map[String, MethodSymbol] = {
-    val tp = typeOf[Connector]
-    val result = tp.decls
-      .withFilter(_.isPublic)
-      .withFilter(_.isMethod)
-      .map(m =>(m.name.decodedName.toString.trim, m.asMethod))
-      .collect{
-        case kv @(name, method)
-          if method.overrides.isEmpty &&
-            method.paramLists.nonEmpty &&
-            method.paramLists.head.nonEmpty &&
-            !name.contains("$default$") => kv
-      }.toMap
-    result
-  }
-  /**
-   * current connector instance implemented Connector method,
-   * methodName to method
-   */
-  protected lazy val implementedMethods: Map[String, MethodSymbol] = {
-    val tp = ReflectUtils.getType(this)
-    val result = tp.members
-        .withFilter(_.isPublic)
-        .withFilter(_.isMethod)
-        .map(m =>(m.name.decodedName.toString.trim, m.asMethod))
-        .collect{
-          case kv @(name, method)
-            if method.overrides.nonEmpty &&
-            method.paramLists.nonEmpty &&
-            method.paramLists.head.nonEmpty &&
-            method.owner != typeOf[Connector] &&
-            !name.contains("$default$") => kv
-        }.toMap
-    connectorMethods ++ result // result put after ++ to make sure methods of Connector's subtype be kept when name conflict.
-  }
+  protected lazy val connectorMethods: Map[String, java.lang.reflect.Method] = ConnectorMethods.declaredByConnector
 
-  def callableMethods: Map[String, MethodSymbol] = implementedMethods
+  /**
+   * The Connector methods this connector can be called with, by name. They are those of Connector.
+   * Where this connector's classes and traits override one, their method takes its place.
+   */
+  protected lazy val implementedMethods: Map[String, java.lang.reflect.Method] =
+    connectorMethods ++ ConnectorMethods.overriddenIn(getClass) // the connector's own methods win when a name is in both
+
+  def callableMethods: Map[String, java.lang.reflect.Method] = implementedMethods
 
   protected implicit def boxToTuple[T](box: Box[(T, Option[CallContext])]): (Box[T], Option[CallContext]) =
     (box.map(_._1), box.flatMap(_._2))

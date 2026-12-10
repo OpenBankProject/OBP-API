@@ -41,7 +41,6 @@ import code.api.util.{CallContext, DynamicUtil}
 import org.apache.commons.lang3.StringUtils
 import org.apache.commons.text.StringEscapeUtils
 import com.github.dwickern.macros.NameOf.{nameOf, qualifiedNameOfType}
-import com.openbankproject.commons.util.ReflectUtils
 
 import scala.reflect.runtime.universe.{MethodSymbol, TermSymbol, typeOf}
 
@@ -233,13 +232,13 @@ object InternalConnector {
   def createFunction(methodName: String, methodBody:String, programmingLang: String): Box[AnyRef] = programmingLang match {
     case "js" | "Js" | "javascript" | "JavaScript" =>
       // just the value: "code.api.util.DynamicUtil.createJsFunction"
-      val jsFunctionCreator = s"${ReflectUtils.getType(DynamicUtil).typeSymbol.fullName}.${nameOf(DynamicUtil.createJsFunction _)}"
+      val jsFunctionCreator = s"${DynamicUtil.getClass.getName.stripSuffix("$")}.${nameOf(DynamicUtil.createJsFunction _)}"
       val jsMethodBody = buildDynamicMethodBody(methodName, methodBody, jsFunctionCreator)
       createScalaFunction(methodName, jsMethodBody)
 
     case "Java" | "java" =>
       // just the value: "code.api.util.DynamicUtil.createJavaFunction"
-      val javaFunctionCreator = s"${ReflectUtils.getType(DynamicUtil).typeSymbol.fullName}.${nameOf(DynamicUtil.createJavaFunction _)}"
+      val javaFunctionCreator = s"${DynamicUtil.getClass.getName.stripSuffix("$")}.${nameOf(DynamicUtil.createJavaFunction _)}"
       val javaMethodBody = buildDynamicMethodBody(methodName, methodBody, javaFunctionCreator)
       createScalaFunction(methodName, javaMethodBody)
 
@@ -257,7 +256,7 @@ object InternalConnector {
     methodNameToSignature.get(methodName)  match {
       case Some(signature) =>
         val cc = getCallContextParamName(signature)
-        val postProcessorName = s"${ReflectUtils.getType(InternalConnector).typeSymbol.fullName}.${nameOf(InternalConnector.postProcessConnectorMethodResult _)}"
+        val postProcessorName = s"${InternalConnector.getClass.getName.stripSuffix("$")}.${nameOf(InternalConnector.postProcessConnectorMethodResult _)}"
         val method = s"""
                         |def $methodName $signature = {
                         |  ${DynamicUtil.importStatements}
@@ -284,11 +283,15 @@ object InternalConnector {
      case _ => value
   }
 
-  private def callableMethods: Map[String, MethodSymbol] = {
-    val dynamicMethods: Map[String, MethodSymbol] = ConnectorMethodProvider.provider.vend.getAll().map {
+  private def callableMethods: Map[String, java.lang.reflect.Method] = {
+    val dynamicMethods: Map[String, java.lang.reflect.Method] = ConnectorMethodProvider.provider.vend.getAll().map {
       case v: JsonConnectorMethod =>
         val methodName = v.methodName
-        methodName -> Box(methodNameToSymbols.get(methodName)).openOrThrowException(s"method name $methodName does not exist in the Connector")
+        val method = classOf[Connector].getDeclaredMethods.find { it =>
+          scala.reflect.NameTransformer.decode(it.getName) == methodName && !java.lang.reflect.Modifier.isStatic(it.getModifiers)
+        }
+        methodName -> Box(method.filter(_ => methodNameToSymbols.contains(methodName)))
+          .openOrThrowException(s"method name $methodName does not exist in the Connector")
     }.toMap
 
     dynamicMethods

@@ -24,16 +24,16 @@ class DoobieUtilRequestConnectionTest extends ServerSetup {
     }
   }
 
-  feature("Running a Doobie query from a request") {
+  Feature("Running a Doobie query from a request") {
 
-    scenario("while the request's connection is open, the query uses it", DoobieRequestConnection) {
+    Scenario("while the request's connection is open, the query uses it", DoobieRequestConnection) {
       withRequestConnection(open = true) {
         DoobieUtil.hasRequestScopeConnection shouldBe true
         DoobieUtil.runQuery(sql"SELECT 1".query[Int].unique) shouldBe 1
       }
     }
 
-    scenario("once the request's connection is closed, the query runs on a connection of its own", DoobieRequestConnection) {
+    Scenario("once the request's connection is closed, the query runs on a connection of its own", DoobieRequestConnection) {
       withRequestConnection(open = false) {
         DoobieUtil.hasRequestScopeConnection shouldBe false
         DoobieUtil.runQuery(sql"SELECT 1".query[Int].unique) shouldBe 1

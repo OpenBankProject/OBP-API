@@ -42,7 +42,7 @@ import code.model.dataAccess.ResourceUser
 import code.users.Users
 import code.util.Helper
 import com.openbankproject.commons.model._
-import com.openbankproject.commons.util.{ReflectUtils, RequiredFields}
+import com.openbankproject.commons.util.RequiredFields
 import net.liftweb.common.{Box, Full}
 import org.json4s.Extraction.decompose
 import org.json4s.JsonAST.JValue
@@ -847,8 +847,6 @@ object JSONFactory220 {
   private implicit val formats: org.json4s.Formats = CustomJsonFormats.formats + OptionalFieldSerializer
 
   def createMessageDocJson(md: MessageDoc): MessageDocJson = {
-    val inBoundType = ReflectUtils.getType(md.exampleInboundMessage)
-
     MessageDocJson(
       process = md.process,
       message_format = md.messageFormat,
@@ -870,7 +868,7 @@ object JSONFactory220 {
       ),
       dependent_endpoints = APIUtil.connectorToEndpoint.getOrElse(md.process, Nil),
       requiredFieldInfo = {
-        val requiredInfo = Helper.getRequiredFieldInfo(inBoundType)
+        val requiredInfo = Helper.getRequiredFieldInfo(md.exampleInboundMessage.getClass)
         Some(requiredInfo)
       }
     )

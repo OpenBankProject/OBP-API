@@ -183,7 +183,7 @@ class RequestScopeConnectionTest extends AnyFeatureSpec with Matchers with Given
       t.autoCommitArg shouldBe Some(false)
     }
 
-    scenario("an error from the real connection reaches the caller as it was thrown") {
+    Scenario("an error from the real connection reaches the caller as it was thrown") {
       Given("A real connection that refuses every statement, as a closed connection does")
       val closed = JProxy.newProxyInstance(
         classOf[Connection].getClassLoader,
