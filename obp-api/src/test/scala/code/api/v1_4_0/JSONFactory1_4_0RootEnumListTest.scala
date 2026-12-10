@@ -33,7 +33,6 @@ import org.json4s.native.JsonMethods.parse
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import org.json4s.jvalue2monadic
-import org.json4s.string2JsonInput
 
 /**
  * A bare list of enumeration values must publish the enumeration, not an anonymous object.

@@ -34,7 +34,6 @@ import code.setup.ServerSetup
 import org.json4s.JsonAST.{JNothing, JValue}
 import org.json4s.native.JsonMethods.parse
 import org.json4s.jvalue2monadic
-import org.json4s.string2JsonInput
 
 /**
  * Covers OpenAPI31JSONFactory.

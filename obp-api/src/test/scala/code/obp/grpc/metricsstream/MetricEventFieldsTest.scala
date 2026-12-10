@@ -3,7 +3,6 @@ package code.obp.grpc.metricsstream
 import code.obp.grpc.metricsstream.api.{MetricEvent, MetricsStreamProto}
 import code.setup.ServerSetup
 import org.json4s.native.JsonMethods.parse
-import org.json4s.string2JsonInput
 
 /**
  * This suite checks the fields that the live metrics stream carries beyond the original 18:

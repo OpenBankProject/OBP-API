@@ -54,7 +54,6 @@ import java.security.interfaces.{RSAPrivateKey, RSAPublicKey}
 import scala.collection.JavaConverters._
 import org.json4s.jvalue2extractable
 import org.json4s.jvalue2monadic
-import org.json4s.string2JsonInput
 
 /**
  * This suite checks the v7.0.0 endpoints that manage Dynamic Entity webhooks: the Roles at SYS and at a

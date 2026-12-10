@@ -8,7 +8,6 @@ import org.scalatest.GivenWhenThen
 import org.scalatest.featurespec.AnyFeatureSpec
 import org.scalatest.matchers.should.Matchers
 import org.json4s.jvalue2monadic
-import org.json4s.string2JsonInput
 
 /**
  * Focused unit test for DynamicUtil.createJavaHttp4sEndpoint, isolated from the full

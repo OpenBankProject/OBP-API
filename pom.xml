@@ -214,10 +214,13 @@
         <artifactId>lift-persistence_${scala.version}</artifactId>
         <version>${lift.version}</version>
       </dependency>
+      <!-- json4s moved to the io.github.json4s group id from 4.1.0, and publishes _2.13 and _3.
+           The JSON it writes is the same as 3.6.12 wrote, except that the hex digits of a \uXXXX
+           escape are now upper case (\u201C, not \u201c). Both decode to the same string. -->
       <dependency>
-        <groupId>org.json4s</groupId>
+        <groupId>io.github.json4s</groupId>
         <artifactId>json4s-native_${scala.version}</artifactId>
-        <version>3.6.12</version>
+        <version>4.1.1</version>
       </dependency>
       <!-- https://mvnrepository.com/artifact/org.apache.commons/commons-lang3 -->
       <dependency>

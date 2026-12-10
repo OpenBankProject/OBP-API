@@ -41,7 +41,6 @@ import org.json4s.native.Serialization.write
 import org.scalatest.Tag
 import org.json4s.jvalue2extractable
 import org.json4s.jvalue2monadic
-import org.json4s.string2JsonInput
 
 /**
  * Covers the RCE kill-switch (allow_user_generated_scala_code) added around

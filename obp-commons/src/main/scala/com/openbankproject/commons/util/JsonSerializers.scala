@@ -48,7 +48,6 @@ object JsonSerializers {
 
   object CustomFormats extends DefaultFormats {
     private val defaultFormats =  org.json4s.DefaultFormats
-    val losslessDate = defaultFormats.losslessDate
     val UTC = defaultFormats.UTC
 
     /**

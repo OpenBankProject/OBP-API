@@ -34,7 +34,6 @@ import org.json4s.native.JsonMethods.parse
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import org.json4s.jvalue2monadic
-import org.json4s.string2JsonInput
 
 /**
  * An Option field must be documented as the thing it holds, not as an array of it.
