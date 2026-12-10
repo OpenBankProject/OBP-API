@@ -183,8 +183,8 @@ trait Connector extends MdcLoggable {
   protected lazy val connectorMethods: Map[String, java.lang.reflect.Method] = ConnectorMethods.declaredByConnector
 
   /**
-   * The Connector methods this connector can be called with, by name: those of Connector, with the
-   * methods this connector's classes and traits write to override them in their place.
+   * The Connector methods this connector can be called with, by name. They are those of Connector.
+   * Where this connector's classes and traits override one, their method takes its place.
    */
   protected lazy val implementedMethods: Map[String, java.lang.reflect.Method] =
     connectorMethods ++ ConnectorMethods.overriddenIn(getClass) // the connector's own methods win when a name is in both

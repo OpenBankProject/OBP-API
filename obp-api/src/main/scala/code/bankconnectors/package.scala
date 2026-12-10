@@ -362,9 +362,9 @@ package object bankconnectors extends MdcLoggable {
   }
 
   /**
-   * What validateRequiredFields checks in the result of a connector method, decided from the shape of
-   * the result and the method's declared return type: each value with the class whose required
-   * fields it must have. `origin` is what is returned when every check passes, and
+   * What validateRequiredFields checks in the result of a connector method. It is decided from the
+   * shape of the result and the method's declared return type. It gives each value with the class
+   * whose required fields it must have. `origin` is what is returned when every check passes, and
    * `pairWithCallContext` puts the result back into a pair with the call context.
    */
   private[bankconnectors] sealed trait RequiredFieldCheck

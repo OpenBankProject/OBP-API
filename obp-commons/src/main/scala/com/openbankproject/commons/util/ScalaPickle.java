@@ -8,16 +8,17 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Reads what Java reflection cannot see in a class compiled by Scala 2, from
+ * Reads what Java reflection cannot see in a class compiled by Scala 2. It reads
  * the Scala signature that scalac 2 stores in the ScalaSignature annotation of
- * a top-level class (for an object, of its companion class):
+ * a top-level class. For an object, that is the annotation of its companion
+ * class. It reads:
  * <ul>
  * <li>the methods declared with an empty parameter list, such as
  * {@code def isActive(): Boolean}, as opposed to {@code def isActive: Boolean}.
  * The bytecode of the two is the same.</li>
  * <li>the members that are not public in Scala: private, protected or private
- * to a package. scalac makes many of them public in the bytecode, for example
- * every protected method of a trait.</li>
+ * to a package. scalac makes many of them public in the bytecode. Every
+ * protected method of a trait is an example.</li>
  * <li>the members the class declares itself, as opposed to those its traits
  * add to the bytecode of the class.</li>
  * <li>the types of the constructor parameters as Scala writes them. The Java
@@ -26,9 +27,9 @@ import java.util.Set;
  * </ul>
  * It reads only what it needs: the names, the class symbol, the symbols owned
  * by it, and the types of constructor parameters. The signature of a class
- * nested in an object is in the signature of the top-level class. A class
- * without a Scala 2 signature (a Java class, a local class, or a class compiled
- * by Scala 3) gives an empty set, or null where the answer is a list.
+ * nested in an object is in the signature of the top-level class. Some classes
+ * have no Scala 2 signature: a Java class, a local class, or a class compiled
+ * by Scala 3. They give an empty set, or null where the answer is a list.
  */
 public final class ScalaPickle {
 

@@ -1506,7 +1506,7 @@ so the caller must specify any required filtering by catalog explicitly.
     
 
     // distinct, not toSet: it keeps the order of allResources. The hash of a ResourceDoc changes from one
-    // run of the server to the next, so a set would serve the docs in a different order after each restart.
+    // run of the server to the next. So a set would serve the docs in a different order after each restart.
     val resourcesToUse = filteredResources4.distinct
 
 

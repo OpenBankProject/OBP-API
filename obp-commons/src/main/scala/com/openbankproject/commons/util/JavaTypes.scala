@@ -4,7 +4,7 @@ import java.lang.reflect.{GenericArrayType, ParameterizedType, Type, TypeVariabl
 
 /**
  * Reads the generic types that Java reflection gives, such as Method.getGenericReturnType.
- * scalac 2 and 3 both write a Java generic signature for each method, so this reads the same
+ * scalac 2 and 3 both write a Java generic signature for each method. So this reads the same
  * types under both. A type argument that is a Scala value type, such as the Int of Box[Int],
  * is Object in the signature.
  */

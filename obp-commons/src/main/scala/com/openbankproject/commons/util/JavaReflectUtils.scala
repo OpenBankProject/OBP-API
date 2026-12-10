@@ -43,9 +43,9 @@ import scala.util.Success
  * Reflection helpers that use only Java reflection and the JDK class-file API.
  *
  * They do the work of some ReflectUtils methods that use scala-reflect, which
- * Scala 3 does not have. They rely on how scalac lays out a class: a val, lazy
- * val or var is a field with an accessor method of the same name, and the
- * names the compiler adds itself contain a '$'.
+ * Scala 3 does not have. They rely on how scalac lays out a class. A val, lazy
+ * val or var is a field with an accessor method of the same name. The names
+ * the compiler adds itself contain a '$'.
  */
 object JavaReflectUtils {
 
@@ -62,8 +62,8 @@ object JavaReflectUtils {
 
   /**
    * The fields that hold the vals, lazy vals and vars declared in the source.
-   * scalac 2.13 makes the fields of a top-level object static, so static fields
-   * count when the class is an object's class, the one with a MODULE$ field.
+   * scalac 2.13 makes the fields of a top-level object static. So static fields
+   * count when the class is an object's class, which has a MODULE$ field.
    */
   private def sourceFields(clazz: Class[_]): List[Field] = {
     val fields = clazz.getDeclaredFields.toList
@@ -112,8 +112,8 @@ object JavaReflectUtils {
   }
 
   /**
-   * The vals, lazy vals and vars of `obj`, declared in its class or inherited,
-   * whose declared type is T or a subtype of T, by name. Lazy vals are evaluated.
+   * The vals, lazy vals and vars of `obj` whose declared type is T or a subtype of T,
+   * by name. They may be declared in its class or inherited. Lazy vals are evaluated.
    */
   def valuesOfType[T: ClassTag](obj: AnyRef): Map[String, T] = {
     val wanted = classTag[T].runtimeClass
@@ -146,8 +146,8 @@ object JavaReflectUtils {
   }
 
   /**
-   * The vals and vars declared in the class of `obj`, as declaredValValues gives them, and the
-   * lazy vals of the class, its superclasses and its traits, evaluated. The vals and vars of a
+   * The vals and vars declared in the class of `obj`, as declaredValValues gives them. With
+   * them come the lazy vals of the class, its superclasses and its traits, evaluated. The vals and vars of a
    * superclass or a trait are private to it, so they are left out.
    */
   def fieldValues(obj: AnyRef): Map[String, Any] = {
@@ -164,8 +164,8 @@ object JavaReflectUtils {
   }
 
   /**
-   * The value `obj` holds under a name: a val, lazy val or var of its class or
-   * a superclass, or else a method without parameters, such as a def of a trait.
+   * The value `obj` holds under a name. It is a val, lazy val or var of its class or
+   * a superclass. Failing that, it is a method without parameters, such as a def of a trait.
    */
   def getFieldValue(obj: AnyRef, fieldName: String): Any =
     sourceFieldsByName(obj.getClass).get(fieldName) match {
@@ -187,9 +187,10 @@ object JavaReflectUtils {
 
   /**
    * The methods written in the source of `clazz`, as sourceMethods gives them, with the accessors
-   * of the vals, lazy vals and vars written in it. Those the class gets from a trait are not
-   * written in it, though it holds them: a trait val comes with a "..$_setter_$name_$eq" method,
-   * and a trait lazy val is computed by the trait (see MixinForwarders.mixedInLazyVals).
+   * of the vals, lazy vals and vars written in it. The class also holds those it gets from a
+   * trait, but they are not written in it, so they are left out. A trait val comes with a
+   * "..$_setter_$name_$eq" method. A trait lazy val is computed by the trait (see
+   * MixinForwarders.mixedInLazyVals).
    */
   def sourceMethodsAndVals(clazz: Class[_]): List[Method] = {
     val setterMarker = "$_setter_$"
@@ -206,9 +207,9 @@ object JavaReflectUtils {
       clazz.getDeclaredMethods.exists(it => it.getName == "productArity" && it.getParameterCount == 0)
 
   /**
-   * Turns a value into plain data: Some, Full and Success give their content, None and Empty give
-   * null, collections are turned item by item, and an object of an OBP class that is not a case
-   * class gives a map of its public members without parameters to their values. For example:
+   * Turns a value into plain data. Some, Full and Success give their content, and None and Empty
+   * give null. Collections are turned item by item. An object of an OBP class that is not a case
+   * class gives a map from its public members without parameters to their values. For example:
    * {{{
    * class Foo { def foo: String = "hello" }
    * toValueObject(List(new Foo)) == List(Map("foo" -> "hello"))
@@ -252,8 +253,8 @@ object JavaReflectUtils {
   }
 
   /**
-   * Builds an instance of `clazz` from `t`, an instance of a sibling class: each constructor
-   * parameter of `clazz` takes the value of the member of the same name written in t's class.
+   * Builds an instance of `clazz` from `t`, an instance of a sibling class. Each constructor
+   * parameter of `clazz` takes the value of the member of the same name in t's class.
    * When t's class has no such member, the parameter takes the value of t's `attributes`.
    * If `t` already is an instance of `clazz`, it is returned as it is. For example:
    * {{{
@@ -370,10 +371,10 @@ object JavaReflectUtils {
     MethodType.methodType(method.getReturnType, method.getParameterTypes).toMethodDescriptorString
 
   /**
-   * The methods written in the source of `clazz`: no constructors, no static
-   * methods, no accessors of vals, lazy vals, vars or nested objects, no methods
-   * the compiler adds (bridges, mixin forwarders, and those with '$' in the
-   * name). Overloads are each in the list. Java reflection cannot see Scala's
+   * The methods written in the source of `clazz`. Constructors and static
+   * methods are left out. So are the accessors of vals, lazy vals, vars and
+   * nested objects. So are the methods the compiler adds: bridges, mixin
+   * forwarders, and those with '$' in the name. Overloads are each in the list. Java reflection cannot see Scala's
    * `protected` and `private[x]`, which compile to public methods, so callers
    * that care about visibility must narrow the list themselves. The methods
    * are in the order they are written in.

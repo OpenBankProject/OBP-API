@@ -129,8 +129,9 @@ object OptionalFieldSerializer extends ObpSerializer[AnyRef] {
   }
 
   /**
-   * The paths of the fields marked @optional in a class and, through the declared types of its other
-   * fields, in the classes nested in it: "label", or "data.label" for the field label of the field data.
+   * The paths of the fields marked @optional in a class. The classes nested in it, through the declared
+   * types of its other fields, are searched too. A path is "label", or "data.label" for the field label
+   * of the field data.
    * A field is marked when its constructor parameter or the field itself carries the annotation.
    */
   def getOptionals(clazz: Class[_]): List[String] = optionals(clazz, Set.empty)

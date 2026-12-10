@@ -46,10 +46,10 @@ private[bankconnectors] object ConnectorMethods {
   }
 
   /**
-   * The methods a connector class, its superclasses and the traits it mixes in write to override a
-   * member of a supertype, by name, leaving out the methods of Connector itself. scalac gives the
-   * class a forwarder for each method of a trait it does not write itself; a forwarder counts as
-   * the trait's method.
+   * The methods that override a member of a supertype, by name. They may be written in a connector
+   * class, its superclasses or the traits it mixes in. The methods of Connector itself are left out.
+   * scalac gives the class a forwarder for each method of a trait it does not write itself. A
+   * forwarder counts as the trait's method.
    */
   def overriddenIn(clazz: Class[_]): Map[String, Method] = {
     // Every Scala object has equals, == and !=, which override the members of Any, so they have always been

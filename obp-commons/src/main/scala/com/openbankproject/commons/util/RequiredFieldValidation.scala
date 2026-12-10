@@ -284,8 +284,8 @@ object RequiredFieldValidation {
   }
 
   /**
-   * The members of a class that carry OBPRequired: the parameters of its constructors, its
-   * fields and its methods without parameters, then those of its superclasses and interfaces.
+   * The members of a class that carry OBPRequired. These are the parameters of its constructors,
+   * its fields and its methods without parameters. Then come those of its superclasses and interfaces.
    * When a member is annotated more than once, the annotation nearest the class is used.
    * @param clazz the class to read
    * @return the field name and versions of each annotated member
