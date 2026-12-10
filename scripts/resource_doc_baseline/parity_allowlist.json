@@ -2832,6 +2832,22 @@
       "http4s_digest": "b79574c091ae746fdd0985366c387504e1a0fc0403438f4be6f64de9d7739585"
     },
     {
+      "version": "v2_0_0",
+      "endpoint": "elasticSearchMetrics",
+      "field": "errorResponseBodies",
+      "reason": "Added InvalidElasticSearchType: the endpoint now refuses an esType that is not a plain name, with 400.",
+      "lift_digest": "f06cd9a2114625e9b6a37b8e57fa91e7bdb6586b9899fcd9265713aed3e873a4",
+      "http4s_digest": "bc086dbbfe3ca3e342486c1e8d847949f7188df7bd5fedbf1f456bc62163a146"
+    },
+    {
+      "version": "v2_0_0",
+      "endpoint": "elasticSearchWarehouse",
+      "field": "errorResponseBodies",
+      "reason": "Added InvalidElasticSearchType: the endpoint now refuses an esType that is not a plain name, with 400.",
+      "lift_digest": "a4853c126a0a5d06e9413ede12d84b41606ed6755e90dd65ea198e6823d25315",
+      "http4s_digest": "1d1f9536224866d3f4d11a060aaa903f0b53c9b144763d0ec44632ebbd78b729"
+    },
+    {
       "version": "v5_1_0",
       "endpoint": "createConsumer",
       "field": "errorResponseBodies",
