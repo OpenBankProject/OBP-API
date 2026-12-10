@@ -3788,13 +3788,25 @@ object Http4s400 {
           cc = Some(cc)) { isValidated }
         (allAnswered, _) <- NewStyle.function.allChallengesSuccessfullyAnswered(bankId, accountId, transReqId, Some(cc))
         _ <- code.util.Helper.booleanToFuture(s"$NextChallengePending", cc = Some(cc)) { allAnswered }
-        (transReq, _) <- TransactionRequestTypes.withName(transactionRequestTypeStr) match {
+        book = () => TransactionRequestTypes.withName(transactionRequestTypeStr) match {
           case TRANSFER_TO_PHONE | TRANSFER_TO_ATM | TRANSFER_TO_ACCOUNT =>
             NewStyle.function.createTransactionAfterChallengeV300(
               user, fromAccount, transReqId, transactionReqType, Some(cc))
           case _ =>
             NewStyle.function.createTransactionAfterChallengeV210(fromAccount, existingTransactionRequest, Some(cc))
         }
+        // Answers that complete the same payment together must book it once. For a payment in the mapped
+        // store, lockTransactionRequest above makes them wait for each other, and the status check turns the
+        // later ones away. A payment a connector keeps elsewhere has no row to lock, so it is claimed first,
+        // and an answer that finds it claimed gets the error an answer to a booked payment gets.
+        (transReq, _) <- if (code.transactionrequests.PaymentBooking.inMappedStore(transReqId))
+          book()
+        else
+          code.transactionrequests.PaymentBooking.bookPaymentHeldElsewhere(transReqId, Some(cc))(book()).map {
+            case Some(booked) => booked
+            case None => unboxFullOrFail(net.liftweb.common.Empty: Box[(TransactionRequest, Option[CallContext])], Some(cc),
+              TransactionRequestStatusNotInitiatedOrPendingOrForwarded, 400)
+          }
       } yield (transReq, Some(cc))
     }
 
