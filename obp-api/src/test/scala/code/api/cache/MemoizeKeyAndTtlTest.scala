@@ -68,6 +68,17 @@ class MemoizeKeyAndTtlTest extends AnyFlatSpec with Matchers {
     Redis.asyncKey(Some("k")) shouldBe s"$namespace:code.api.cache.Redis.memoizeWithRedis(Some(k))()()()"
   }
 
+  "In-memory memoization" should "keep nothing when the TTL is negative" in {
+    // scalacache's Guava cache stored such an entry already expired, so every call computed again.
+    val marker = s"MemoizeKeyAndTtlTest-${java.util.UUID.randomUUID()}"
+    var computed = 0
+    def call(): String = InMemory.memoizeSyncWithInMemory(Some(marker))(-1.seconds) { computed += 1; marker }
+    call() shouldBe marker
+    call() shouldBe marker
+    computed shouldBe 2
+    InMemory.underlyingGuavaCache.getIfPresent(InMemory.syncKey(Some(marker))) shouldBe null
+  }
+
   "Redis memoization" should "compute once, then serve the stored value until it expires" in {
     RedisTestTarget.requireReachable(Redis.isRedisReady, "the Redis memoization check")
     val marker = s"MemoizeKeyAndTtlTest-${java.util.UUID.randomUUID()}"
