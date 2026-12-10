@@ -29,7 +29,7 @@ A macro is code that runs inside the compiler and writes more code. `nameOf(x)`,
 
 - **Ready now.** Pekko, Pekko HTTP, http4s, Doobie, elastic4s and scala-xml publish a `_3` build of the exact version we use. Moving them means changing the artifact suffix only [central].
 - **Upgrade first, on 2.13.** ScalaTest and Scalactic, json4s, scala-nameof, scalacache and ScalaPB have `_3` builds only in later versions than ours [central]. Each upgrade can be done and tested on 2.13 first.
-- **Port or replace.** Our own `scala-macros` has no `_3` build, and only we can make one [github]. `lift-persistence` has a `_3` build only on the hongwei1 fork, which is not merged yet [github]. Twitter's chill has never had a `_3` build [central].
+- **Port or replace.** Our own `scala-macros` has no `_3` build, and only we can make one [github]. `lift-persistence` has a `_3` build only on the hongwei1 fork, not on OpenBankProject/lift-persistence [github]. Twitter's chill has never had a `_3` build [central].
 - **Remove.** avro4s and scala-collection-compat are not used by any OBP source file [source]. The Scala compiler and reflection libraries go when runtime reflection and ToolBox go (SCALA_3.md, step 4).
 
 ## All direct dependencies
@@ -52,7 +52,7 @@ These are the dependencies that OBP-API declares itself [pom]. The libraries the
 | `scalameta` | 4.1.12 | Two checks that parse OBP source files | No | 4.12.1 | Keep the 2.13 build, or upgrade. See below. |
 | `chill`, `chill-bijection` | 0.9.5 | Kryo encoding of Redis cache entries | No | None | Use the 2.13 build; replace later. See below. |
 | `macros` (`OpenBankProject/scala-macros`) | v1.0.0-alpha.4 | `CacheKeyFromArguments.buildCacheKey` in 24 files | No | None | Port. See below. |
-| `lift-persistence` (`OpenBankProject/lift-persistence`) | v1.0.5 | Mapper, `Box` and utilities | Only on the hongwei1 fork | v1.0.9 (fork) | See below. Merge the fork's Scala 3 build. |
+| `lift-persistence` (`OpenBankProject/lift-persistence`) | v1.0.5 | Mapper, `Box` and utilities | Only on the hongwei1 fork | v1.0.9 (fork) | See below. Pin the fork's v1.0.10. |
 | `avro4s-core` | 4.1.2 | Nothing | No | 5.0.0.M1 | Remove. See below. |
 | `scala-collection-compat` | 2.1.2 | Nothing on 2.13 | No | 2.4.4 | Remove. See below. |
 | `scala-compiler`, `scala-reflect` | 2.13.18 | ToolBox and runtime reflection | Not applicable | Not applicable | Remove with SCALA_3.md step 4. See below. |
@@ -152,11 +152,11 @@ object Thing extends Thing with LongKeyedMetaMapper[Thing]
 
 About 160 files in `obp-api/src/main/scala` define Mapper entities [source]. This, not a missing `_3` artifact, is the largest dependency blocker.
 
-The hongwei1 fork of `lift-persistence` has a Scala 3 build: `lift-persistence_3`, tag v1.0.9 on JitPack [github]. It comes from the open pull request hongwei1/lift-persistence#2, which is not merged into OpenBankProject/lift-persistence [github]. The fork's pull request #133 to OBP-API reports that the same entity compiles with it on Scala 3.3.8, 3.7.2 and 3.8.4. That check also saves a row to H2 and reads it back [github].
+The hongwei1 fork of `lift-persistence` has a Scala 3 build, `lift-persistence_3`, published on JitPack from tag v1.0.9 on [github]. It comes from pull request hongwei1/lift-persistence#2, merged into the fork on 9 December 2026 and tagged v1.0.10. It is not in OpenBankProject/lift-persistence [github]. The fork's pull request #133 to OBP-API reports that the same entity compiles with it on Scala 3.3.8, 3.7.2 and 3.8.4. That check also saves a row to H2 and reads it back [github].
 
 Ways forward:
 
-1. Review and merge the fork's Scala 3 build, then publish it from OpenBankProject/lift-persistence. This is the smallest step.
+1. Use the fork's v1.0.10, which OBP-API pull request #135 does. Publishing the same build from OpenBankProject/lift-persistence would move the pin back to the organisation's repository. This is the smallest step.
 2. Move the tables from Mapper to Doobie, so that OBP-API defines no Mapper entities.
 3. Report the crash to the Scala 3 compiler team, since a compiler crash is a compiler bug.
 
@@ -208,7 +208,7 @@ Each item works on 2.13 and stands on its own:
 4. Replace or upgrade scalacache, and port `buildCacheKey`.
 5. Upgrade ScalaPB and regenerate the gRPC classes.
 6. Upgrade json4s together with the JSON comparison tests of SCALA_3.md step 5.
-7. Merge and publish the Scala 3 build of `lift-persistence` from the hongwei1 fork, or decide how OBP-API's tables stop being Mapper entities.
+7. Pin the Scala 3 build of `lift-persistence` from the hongwei1 fork (v1.0.10), or decide how OBP-API's tables stop being Mapper entities.
 
 ## The Scala 3 tests
 
