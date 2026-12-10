@@ -964,8 +964,12 @@ object Http4sBGv13PIS extends MdcLoggable {
             _ <- challenge.scaStatus match {
               case Some(status) if status == StrongCustomerAuthenticationStatus.finalised =>
                 NewStyle.function.saveTransactionRequestStatusImpl(existingTransactionRequest.id, CANCELLED.toString, callContext)
-              case Some(status) if status == StrongCustomerAuthenticationStatus.failed =>
-                NewStyle.function.saveTransactionRequestStatusImpl(existingTransactionRequest.id, REJECTED.toString, callContext)
+              // A failed cancellation leaves the payment as it was before its cancellation was asked for.
+              // It was booked if it has a transaction, and pending otherwise; it can be cancelled again.
+              case Some(status) if status == StrongCustomerAuthenticationStatus.failed &&
+                existingTransactionRequest.status == TransactionRequestStatus.CANCELLATION_PENDING.toString =>
+                val before = if (Option(existingTransactionRequest.transaction_ids).exists(_.trim.nonEmpty)) COMPLETED else PENDING
+                NewStyle.function.saveTransactionRequestStatusImpl(existingTransactionRequest.id, before.toString, callContext)
               case _ =>
                 Future(Full(true))
             }
