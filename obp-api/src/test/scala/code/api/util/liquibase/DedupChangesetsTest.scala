@@ -117,4 +117,79 @@ class DedupChangesetsTest extends AnyFlatSpec with Matchers {
       withConnection(db)(execute(_, "DROP ALL OBJECTS"))
     }
   }
+
+  "the entitlement dedup" should "keep a direct grant before an older grant from a Group" in {
+    // Removing a user from a Group, or deleting the Group, deletes the entitlements recorded against
+    // it, so keeping the Group's row would take away a Role the user was also granted directly.
+    val db = "dedup_entitlements"
+    withConnection(db)(execute(_, "DROP ALL OBJECTS"))
+    try {
+      withConnection(db) { c =>
+        execute(c, """CREATE TABLE "MAPPEDENTITLEMENT"(
+                      "ID" BIGINT NOT NULL,
+                      "MBANKID" CHARACTER VARYING(255),
+                      "MUSERID" CHARACTER VARYING(255),
+                      "MROLENAME" CHARACTER VARYING(64),
+                      "GROUP_ID" CHARACTER VARYING(255),
+                      CONSTRAINT "MAPPEDENTITLEMENT_PK" PRIMARY KEY("ID"))""")
+        // The Group's grant is the older row; the direct grant came later.
+        execute(c, """INSERT INTO "MAPPEDENTITLEMENT" VALUES (10, 'bank', 'user', 'CanDoIt', 'group-1')""")
+        execute(c, """INSERT INTO "MAPPEDENTITLEMENT" VALUES (20, 'bank', 'user', 'CanDoIt', NULL)""")
+        // Two direct grants, one with an empty group id: the lowest id is kept.
+        execute(c, """INSERT INTO "MAPPEDENTITLEMENT" VALUES (30, 'bank', 'user', 'CanDoOther', '')""")
+        execute(c, """INSERT INTO "MAPPEDENTITLEMENT" VALUES (40, 'bank', 'user', 'CanDoOther', NULL)""")
+        // Another role of the same Group has no duplicate and stays.
+        execute(c, """INSERT INTO "MAPPEDENTITLEMENT" VALUES (50, 'bank', 'user', 'CanDoThird', 'group-1')""")
+      }
+
+      runDedup(db)
+
+      withConnection(db) { c =>
+        withClue("the direct grant must be the one kept: ") {
+          scalarLong(c, """SELECT "ID" FROM "MAPPEDENTITLEMENT" WHERE "MROLENAME" = 'CanDoIt'""") should equal(20L)
+        }
+        withClue("between two direct grants, the lowest id is kept: ") {
+          scalarLong(c, """SELECT "ID" FROM "MAPPEDENTITLEMENT" WHERE "MROLENAME" = 'CanDoOther'""") should equal(30L)
+        }
+        withClue("a row with no duplicate is left alone: ") {
+          scalarLong(c, """SELECT COUNT(*) FROM "MAPPEDENTITLEMENT" WHERE "MROLENAME" = 'CanDoThird'""") should equal(1L)
+        }
+        execute(c, """CREATE UNIQUE INDEX "MAPPEDENTITLEMENT_KEY" ON "MAPPEDENTITLEMENT"("MBANKID", "MUSERID", "MROLENAME")""")
+      }
+    } finally {
+      withConnection(db)(execute(_, "DROP ALL OBJECTS"))
+    }
+  }
+
+  "the account holder dedup" should "leave one row per user, bank and account" in {
+    val db = "dedup_account_holders"
+    withConnection(db)(execute(_, "DROP ALL OBJECTS"))
+    try {
+      withConnection(db) { c =>
+        execute(c, """CREATE TABLE "MAPPERACCOUNTHOLDERS"(
+                      "ID" BIGINT NOT NULL,
+                      "USER_C" BIGINT,
+                      "ACCOUNTBANKPERMALINK" CHARACTER VARYING(255),
+                      "ACCOUNTPERMALINK" CHARACTER VARYING(255),
+                      CONSTRAINT "MAPPERACCOUNTHOLDERS_PK" PRIMARY KEY("ID"))""")
+        execute(c, """INSERT INTO "MAPPERACCOUNTHOLDERS" VALUES (20, 1, 'bank', 'account')""")
+        execute(c, """INSERT INTO "MAPPERACCOUNTHOLDERS" VALUES (10, 1, 'bank', 'account')""")
+        execute(c, """INSERT INTO "MAPPERACCOUNTHOLDERS" VALUES (30, 1, 'bank', 'other')""")
+      }
+
+      runDedup(db)
+
+      withConnection(db) { c =>
+        withClue("one row is left for the duplicated holder, the lowest id: ") {
+          scalarLong(c, """SELECT "ID" FROM "MAPPERACCOUNTHOLDERS" WHERE "ACCOUNTPERMALINK" = 'account'""") should equal(10L)
+        }
+        withClue("the holder of another account is left alone: ") {
+          scalarLong(c, """SELECT COUNT(*) FROM "MAPPERACCOUNTHOLDERS" WHERE "ACCOUNTPERMALINK" = 'other'""") should equal(1L)
+        }
+        execute(c, """CREATE UNIQUE INDEX "MAPPERACCOUNTHOLDERS_KEY" ON "MAPPERACCOUNTHOLDERS"("USER_C", "ACCOUNTBANKPERMALINK", "ACCOUNTPERMALINK")""")
+      }
+    } finally {
+      withConnection(db)(execute(_, "DROP ALL OBJECTS"))
+    }
+  }
 }
