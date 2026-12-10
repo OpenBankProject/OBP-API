@@ -26,6 +26,7 @@
 #   lint: check_changelog_data_migrations.py     same (run before tests; abort on fail)
 #   lint: check_no_blind_commons_casts.py        same (run before tests; abort on fail)
 #   lint: check_changelog_preconditions.py       same (run before tests; abort on fail)
+#   lint: check_shard_coverage.py                same (run before tests; abort on fail)
 #   compile job: mvn clean install -Pprod        pre-compile once: install obp-commons
 #     + upload-artifact(target/)                   into shared ~/.m2 + test-compile
 #   test job: download-artifact + touch +          obp-api into shared target/ — a
@@ -480,6 +481,11 @@ if [[ "$HAVE_PY3" = "1" ]]; then
   echo "Lint: changelog existence preconditions..."
   if ! python3 .github/scripts/check_changelog_preconditions.py; then
     echo "❌ Lint failed (a baseline changeset has no existence precondition). Fix before running." >&2
+    exit 1
+  fi
+  echo "Lint: every test class is selected by a CI shard..."
+  if ! python3 .github/scripts/check_shard_coverage.py; then
+    echo "❌ Lint failed (a test class is selected by no CI shard, so it never runs there). Fix before running." >&2
     exit 1
   fi
 else

@@ -75,6 +75,9 @@ jobs:
 
       - name: Lint — every baseline changeset carries its existence precondition
         run: python3 .github/scripts/check_changelog_preconditions.py
+
+      - name: Lint — every test class is selected by a shard
+        run: python3 .github/scripts/check_shard_coverage.py
       - name: Lint — resource-doc parity (Lift baseline vs live http4s ResourceDocs)
         run: |
           # Compares every ResourceDoc field (url, verb, summary, description, example
