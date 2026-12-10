@@ -841,17 +841,16 @@
           <release>${java.version}</release>
         </configuration>
       </plugin>
-      <!-- Thin JAR: project classes/resources only. Runnable via `java -jar` because the
-           manifest carries Main-Class + Class-Path (relative lib/) + Add-Opens.
-           JEP 261: the `java -jar` launcher honors Add-Opens from the manifest.
-           Required on JDK 17+ for CGLib (StarConnector proxy generation via
-           ClassLoader.defineClass), Kryo/chill serialization, Pekko remoting and
-           Scala runtime reflection. development/docker/Dockerfile (local dev
-           image) relies on this and launches with a plain `java -jar`.
-           .github/Dockerfile_PreBuild (the production image) instead keeps its
-           own explicit "add-opens" ENTRYPOINT flags — that is the combination
-           actually verified against the K8s deployment, so don't remove it in
-           favor of this manifest alone without re-verifying in that environment.
+      <!-- Thin JAR: project classes/resources only. The manifest carries Main-Class +
+           Class-Path (relative lib/) + Add-Opens, for CGLib (StarConnector proxy
+           generation), Kryo/chill serialization, Pekko remoting and Scala runtime
+           reflection. JEP 261: only the `java -jar` launcher honors Add-Opens from the
+           manifest. Every launcher in this repository uses `-cp` instead, because
+           runtime compilation needs the dependencies in java.class.path (README.md,
+           "Running http4s server"), so the manifest's Add-Opens does not apply to them:
+           .github/Dockerfile_PreBuild (the production image) and
+           development/docker/entrypoint.sh pass the flags themselves, and
+           development/docker/Dockerfile passes none.
            Keep this module list identical to the scalatest-maven-plugin argLine
            above (surefire test JVM): a module opened here but not there (or vice
            versa) causes an InaccessibleObjectException that only reproduces in

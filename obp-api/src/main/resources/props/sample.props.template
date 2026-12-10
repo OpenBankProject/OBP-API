@@ -482,7 +482,8 @@ public_obp_stripe_url=http://localhost:4242
 
 ## This port is used for local development
 ## Note: OBP-API now uses http4s server
-## To start the server, use: java -jar obp-api/target/obp-api.jar
+## To start the server, use: java -cp "obp-api/target/obp-api.jar:obp-api/target/lib/*" bootstrap.http4s.Http4sServer
+## (-cp, not -jar: see README.md, "Running http4s server")
 dev.port=8080
 
 ## Bind address for http4s server (optional)
