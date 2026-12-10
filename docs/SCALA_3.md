@@ -114,7 +114,7 @@ There is no lift-json to test any more. OBP-API moved to json4s, and `lift-persi
 
 ### Mapper
 
-Defining an entity the way OBP-API does, with `class Pet extends LongKeyedMapper[Pet] with IdPK` and `object Pet extends Pet with LongKeyedMetaMapper[Pet]`, crashes the Scala 3 compiler while it checks types. It does not report an error in our code. It stops with an internal failure:
+OBP-API defines an entity as a class and a meta object of the same name: `class Pet extends LongKeyedMapper[Pet] with IdPK` and `object Pet extends Pet with LongKeyedMetaMapper[Pet]`. Defining an entity this way crashes the Scala 3 compiler while it checks types. It does not report an error in our code. It stops with an internal failure:
 
 ```
 assertion failure for net.liftweb.mapper.Mapper[...] & OwnerType <:< net.liftweb.mapper.Mapper[...], frozen = true
