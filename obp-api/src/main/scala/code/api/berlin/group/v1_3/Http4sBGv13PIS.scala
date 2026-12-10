@@ -292,6 +292,10 @@ object Http4sBGv13PIS extends MdcLoggable {
               "whether the money moved.", error)
             recordOutcome(PaymentBookingClaim.Failed, Option(error.getMessage))
               .flatMap(_ => NewStyle.function.saveTransactionRequestStatusImpl(payment.id, PENDING.toString, callContext))
+              .recover { case statusError =>
+                logger.error(s"Payment $paymentId could not be marked ${PENDING.toString} after its booking failed; " +
+                  "the system that keeps it still shows its earlier status.", statusError)
+              }
               .transformWith(_ => Future.failed(error)) // the booking failure is what the caller needs to see
         }
       case Full(BookingClaim.TakenAlready) => Future.successful(false)

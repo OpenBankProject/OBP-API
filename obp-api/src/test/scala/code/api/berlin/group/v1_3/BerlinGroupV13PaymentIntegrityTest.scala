@@ -278,9 +278,10 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
   /**
    * A payment that a connector keeps outside the mapped store, as a stored procedure, REST or RabbitMQ
    * connector does. `bookings` counts how often the connector was asked to book it; `failBooking` makes
-   * that booking fail.
+   * that booking fail, and `failStatusChange` makes every change of its status fail.
    */
-  private class PaymentHeldElsewhere(val payment: TransactionRequest, val failBooking: Boolean) {
+  private class PaymentHeldElsewhere(val payment: TransactionRequest, val failBooking: Boolean,
+                                     val failStatusChange: Boolean = false) {
     val bookings = new java.util.concurrent.atomic.AtomicInteger(0)
     @volatile var status: String = payment.status
   }
@@ -299,8 +300,12 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
           case ("getTransactionRequestImpl", (id: TransactionRequestId) :: cc :: Nil) if id == heldId =>
             Full((held.payment.copy(status = held.status), cc))
           case ("saveTransactionRequestStatusImpl", (id: TransactionRequestId) :: (status: String) :: cc :: Nil) if id == heldId =>
-            held.status = status
-            scala.concurrent.Future.successful((Full(true), cc))
+            if (held.failStatusChange)
+              scala.concurrent.Future.successful((net.liftweb.common.Failure("status store unavailable"), cc))
+            else {
+              held.status = status
+              scala.concurrent.Future.successful((Full(true), cc))
+            }
           case ("createTransactionAfterChallengeV210", _ :: (payment: TransactionRequest) :: cc :: Nil) if payment.id == heldId =>
             held.bookings.incrementAndGet()
             scala.concurrent.Future {
@@ -321,13 +326,13 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
   }
 
   /** A lodged payment, copied under a new id that the mapped store does not hold. */
-  private def lodgedPaymentHeldElsewhere(failBooking: Boolean = false): PaymentHeldElsewhere = {
+  private def lodgedPaymentHeldElsewhere(failBooking: Boolean = false, failStatusChange: Boolean = false): PaymentHeldElsewhere = {
     val lodged = initiateAsPsu("2001")
     lodged.code should equal(201)
     val stored = code.bankconnectors.Connector.connector.vend
       .getTransactionRequestImpl(TransactionRequestId(lodged.body.extract[InitiatePaymentResponseJson].paymentId), None)
       .map(_._1).openOrThrowException("the payment must be stored")
-    new PaymentHeldElsewhere(stored.copy(id = TransactionRequestId(java.util.UUID.randomUUID().toString)), failBooking)
+    new PaymentHeldElsewhere(stored.copy(id = TransactionRequestId(java.util.UUID.randomUUID().toString)), failBooking, failStatusChange)
   }
 
   feature("a payment a connector keeps outside the mapped store is booked once") {
@@ -365,6 +370,25 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
         held.bookings.get should equal(1)
       }
       held.status should equal("PENDING")
+      code.bankconnectors.DoobieTransactionRequestQueries.bookingOutcome(held.payment.id.value) should equal(Full(Some("FAILED")))
+    }
+
+    scenario("when booking it fails and its status cannot be changed either, the booking failure is passed on", BerlinGroupV13PaymentIntegrity) {
+      val held = lodgedPaymentHeldElsewhere(failBooking = true, failStatusChange = true)
+      val debited = accountOf(ibanAccounts.head)
+
+      val (first, second) = withPaymentHeldElsewhere(held) {
+        val first = Await.ready(Http4sBGv13PIS.bookOnce(debited, held.payment, "RCVD", None), 60.seconds).value
+        val second = Await.result(Http4sBGv13PIS.bookOnce(debited, held.payment, "RCVD", None), 60.seconds)
+        (first, second)
+      }
+
+      withClue(s"the caller did not see the booking failure: $first: ") {
+        first.exists(_.isFailure) should equal(true)
+        first.flatMap(_.failed.toOption).map(_.getMessage).getOrElse("") should not include "status store unavailable"
+      }
+      second should equal(false)
+      held.bookings.get should equal(1)
       code.bankconnectors.DoobieTransactionRequestQueries.bookingOutcome(held.payment.id.value) should equal(Full(Some("FAILED")))
     }
   }

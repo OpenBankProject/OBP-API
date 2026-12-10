@@ -221,6 +221,7 @@ object DoobieUtil extends MdcLoggable {
    * Run a Doobie update in a transaction of its own, committed when the update returns, even inside an
    * http4s request scope. Use it only for a write that has to outlast the request transaction: one that
    * records something done outside this database, which a rollback of the request would not undo.
+   * Inside a request it takes a second connection from the pool while the request holds its own.
    */
   def runUpdateInOwnTransaction[A](query: ConnectionIO[A]): A =
     query.transact(fallbackUpdateTransactor).unsafeRunSync()
