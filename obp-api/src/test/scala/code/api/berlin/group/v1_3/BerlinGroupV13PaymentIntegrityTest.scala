@@ -33,7 +33,7 @@ import code.api.util.APIUtil.OAuth._
 import code.model.dataAccess.{BankAccountRouting, MappedBankAccount}
 import code.setup.{APIResponse, DefaultUsers}
 import code.views.Views
-import com.openbankproject.commons.model.{TransactionRequestId, ViewId}
+import com.openbankproject.commons.model.{TransactionRequest, TransactionRequestId, ViewId}
 import com.openbankproject.commons.model.enums.{AccountRoutingScheme, PaymentServiceTypes, TransactionRequestTypes}
 import net.liftweb.common.Full
 import net.liftweb.mapper.By
@@ -268,6 +268,80 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
       withClue("the money had moved, yet the payment went back to RCVD where it can be booked again: ") {
         Http4sBGv13PIS.claimForBooking(paymentId, "RCVD") should equal(Full(BookingClaim.TakenAlready))
       }
+    }
+  }
+
+  /**
+   * A payment that a connector keeps outside the mapped store, as a stored procedure, REST or RabbitMQ
+   * connector does. `bookings` counts how often the connector was asked to book it; `failBooking` makes
+   * that booking fail.
+   */
+  private class PaymentHeldElsewhere(val payment: TransactionRequest, val failBooking: Boolean) {
+    val bookings = new java.util.concurrent.atomic.AtomicInteger(0)
+    @volatile var status: String = payment.status
+  }
+
+  /**
+   * Runs `body` with a connector that keeps `held.payment` itself and passes everything else to the
+   * real connector. Booking the payment takes a moment, so that answers sent together overlap.
+   */
+  private def withPaymentHeldElsewhere[A](held: PaymentHeldElsewhere)(body: => A): A = {
+    import scala.concurrent.ExecutionContext.Implicits.global
+    val original = code.bankconnectors.Connector.connector.vend
+    val heldId = held.payment.id
+    val handler = new java.lang.reflect.InvocationHandler {
+      override def invoke(proxy: AnyRef, method: java.lang.reflect.Method, args: Array[AnyRef]): AnyRef =
+        (method.getName, Option(args).map(_.toList).getOrElse(Nil)) match {
+          case ("getTransactionRequestImpl", (id: TransactionRequestId) :: cc :: Nil) if id == heldId =>
+            Full((held.payment.copy(status = held.status), cc))
+          case ("saveTransactionRequestStatusImpl", (id: TransactionRequestId) :: (status: String) :: cc :: Nil) if id == heldId =>
+            held.status = status
+            scala.concurrent.Future.successful((Full(true), cc))
+          case ("createTransactionAfterChallengeV210", _ :: (payment: TransactionRequest) :: cc :: Nil) if payment.id == heldId =>
+            held.bookings.incrementAndGet()
+            scala.concurrent.Future {
+              Thread.sleep(500)
+              if (held.failBooking) (net.liftweb.common.Failure("core banking system unavailable"), cc)
+              else (Full(payment), cc)
+            }
+          case _ =>
+            try method.invoke(original, Option(args).getOrElse(Array.empty[AnyRef]): _*)
+            catch { case e: java.lang.reflect.InvocationTargetException => throw e.getCause }
+        }
+    }
+    val replacement = java.lang.reflect.Proxy
+      .newProxyInstance(classOf[code.bankconnectors.Connector].getClassLoader, Array(classOf[code.bankconnectors.Connector]), handler)
+      .asInstanceOf[code.bankconnectors.Connector]
+    code.bankconnectors.Connector.connector.default.set(replacement)
+    try body finally code.bankconnectors.Connector.connector.default.set(original)
+  }
+
+  /** A lodged payment, copied under a new id that the mapped store does not hold. */
+  private def lodgedPaymentHeldElsewhere(failBooking: Boolean = false): PaymentHeldElsewhere = {
+    val lodged = initiateAsPsu("2001")
+    lodged.code should equal(201)
+    val stored = code.bankconnectors.Connector.connector.vend
+      .getTransactionRequestImpl(TransactionRequestId(lodged.body.extract[InitiatePaymentResponseJson].paymentId), None)
+      .map(_._1).openOrThrowException("the payment must be stored")
+    new PaymentHeldElsewhere(stored.copy(id = TransactionRequestId(java.util.UUID.randomUUID().toString)), failBooking)
+  }
+
+  feature("a payment a connector keeps outside the mapped store is booked once") {
+
+    scenario("two answers that arrive together book it once", BerlinGroupV13PaymentIntegrity) {
+      val held = lodgedPaymentHeldElsewhere()
+      val debited = accountOf(ibanAccounts.head)
+
+      val booked = withPaymentHeldElsewhere(held) {
+        val answers = (1 to 2).map(_ => Http4sBGv13PIS.bookOnce(debited, held.payment, "RCVD", None))
+        answers.map(Await.result(_, 60.seconds)).toList.sorted
+      }
+
+      withClue("the connector was asked to book the payment more than once, so the payer was debited twice: ") {
+        held.bookings.get should equal(1)
+      }
+      booked should equal(List(false, true))
+      held.status should equal("COMPLETED")
     }
   }
 
