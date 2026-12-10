@@ -27,7 +27,7 @@ mvn -B -Dcheck=macros clean compile exec:java
 mvn -B -Pscala213 -Dcheck=mapper clean compile exec:java
 ```
 
-Each check prints `OK` lines when it works. A compiler crash or error ends the build with an error.
+The `mapper`, `json` and `macros` checks print `OK` lines when they work, and a failure ends the build with an error. The `jsonprobe` check prints one line for each field type, with the value or the error, and does not fail the build. A compiler crash ends any check with an error.
 
 ## Options
 
