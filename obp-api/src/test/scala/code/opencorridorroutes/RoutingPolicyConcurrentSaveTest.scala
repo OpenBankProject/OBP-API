@@ -78,7 +78,17 @@ class RoutingPolicyConcurrentSaveTest extends AnyFlatSpec with Matchers {
         // The second save finds no committed row, so it inserts, and waits on the first's key.
         val secondSave = Future(
           runOn(second, OpenCorridorRoutingPolicy.saveProgram("bank-a", "second", "", "", new Date(), "user-2", mySql = false)))
-        Thread.sleep(500)
+        val watcher = connect(databaseUrl)
+        try {
+          def waiting: Int = {
+            val rs = watcher.createStatement().executeQuery(
+              s"SELECT COUNT(*) FROM pg_stat_activity WHERE datname = '$databaseName' AND wait_event_type = 'Lock'")
+            try { rs.next(); rs.getInt(1) } finally rs.close()
+          }
+          val deadline = System.currentTimeMillis() + 10000
+          while (waiting == 0 && !secondSave.isCompleted && System.currentTimeMillis() < deadline) Thread.sleep(20)
+          withClue("the second save never waited on the first's key: ") { waiting should be > 0 }
+        } finally watcher.close()
         first.commit()
 
         // The unique index refuses the second insert; the second save must still replace the row.
