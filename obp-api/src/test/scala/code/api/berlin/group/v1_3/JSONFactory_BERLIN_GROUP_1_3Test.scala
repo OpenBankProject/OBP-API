@@ -187,6 +187,11 @@ class JSONFactory_BERLIN_GROUP_1_3Test extends FeatureSpec with Matchers with Gi
       scaRedirectOf("p1") shouldBe JString("https://psu.example/confirm?PAYMENT_ID=p1")
     }
 
+    scenario("spaces around psu_make_payment_sca_redirect_url do not reach the link") {
+      setPropsValues("psu_make_payment_sca_redirect_url" -> " https://psu.example/pay \t")
+      scaRedirectOf("p1") shouldBe JString("https://psu.example/pay/p1")
+    }
+
     scenario("a blank psu_make_payment_sca_redirect_url gives no scaRedirect link") {
       setPropsValues("psu_make_payment_sca_redirect_url" -> "  ")
       scaRedirectOf("p1") shouldBe JNothing
@@ -219,6 +224,13 @@ class JSONFactory_BERLIN_GROUP_1_3Test extends FeatureSpec with Matchers with Gi
       setPropsValues(
         "psu_authentication_method" -> "redirection",
         "psu_authentication_method_sca_redirect_url" -> "https://psu.example/confirm?CONSENT_ID=PLACEHOLDER")
+      scaRedirectOf("c1") shouldBe JString("https://psu.example/confirm?CONSENT_ID=c1")
+    }
+
+    scenario("spaces around psu_authentication_method_sca_redirect_url do not reach the link") {
+      setPropsValues(
+        "psu_authentication_method" -> "redirection",
+        "psu_authentication_method_sca_redirect_url" -> " https://psu.example/confirm?CONSENT_ID=PLACEHOLDER \t")
       scaRedirectOf("c1") shouldBe JString("https://psu.example/confirm?CONSENT_ID=c1")
     }
 
