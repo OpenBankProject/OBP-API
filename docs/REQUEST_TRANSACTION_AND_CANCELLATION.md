@@ -1,6 +1,6 @@
 # Request transactions and request cancellation: options
 
-This is a design note, not a plan of work. It describes two gaps in how a request's database work
+This is a design note, not a plan of work. It describes three gaps in how a request's database work
 is bounded, lists the ways to close each one, and recommends one. Nothing here is decided yet.
 The measurements come from probe tests run against develop in December 2026. The probes are not
 part of the build.
@@ -106,6 +106,34 @@ expects. Option 3 makes it happen on the server's terms. Option 2 costs a change
 long-running handler for a saving in work, not in correctness, so it is not worth doing first.
 Option 4 is a contract change for clients and needs its own decision.
 
+## Gap C: an error response still commits the request transaction
+
+### What was found
+
+`withBusinessDBTransaction` commits when the route's `IO` succeeds and rolls back when it fails or
+is cancelled. The `EndpointHelpers` turn every error into a `Response`, whether the handler threw
+it or returned it as a `Failure` Box. So a request that writes rows and then fails is answered with
+an error status, and its rows are still committed.
+
+### Options
+
+1. **Roll back on an error status.** Roll back when the response status is 400 or above. This
+   matches what a client is told. It would also undo writes that some handlers make on purpose
+   before they answer with an error. A wrong challenge answer counts an attempt and answers 400,
+   and a failed login records the attempt. Without those counts, a challenge or a password could
+   be guessed without limit.
+2. **Roll back on an error status, with marked writes kept.** As option 1, except for writes that must
+   stay even when the request fails, such as attempt counters and audit records. Each of those is
+   made on its own connection, or registered to run after the rollback. Each such write has to be found and
+   marked first.
+3. **Leave it, and make handlers fail before they write.** Keep today's behaviour, and check in
+   review that a handler validates everything before its first write.
+
+### Recommendation
+
+Option 2. It gives the behaviour a client expects, and keeps the counters that protect challenges
+and passwords. Option 1 must not be done on its own, because it weakens that protection.
+
 ## What each recommendation needs before work starts
 
 - A list of the current escape sites (Gap A), read one by one, with each marked as "joins the
@@ -113,3 +141,5 @@ Option 4 is a contract change for clients and needs its own decision.
 - A decision on what a cancelled payment request answers, if the client is still connected to
   read it.
 - A measurement of whether Ember cancels the request fiber on client disconnect.
+- A list of the writes that must stay when a request fails (Gap C): attempt counters, audit and
+  metric records.
