@@ -138,7 +138,14 @@ object LocalMappedConnectorInternal extends MdcLoggable {
       counterparty.otherAccountRoutingAddress == to.other_account_routing_address
   }
 
-  // a payment stays within the limit the view sets for this counterparty, if any
+  /**
+   * A payment stays within the limit the view sets for this counterparty, if any.
+   *
+   * The connector answers with the limit, with Empty when no limit is set, or with a Failure when the
+   * limit could not be read. A failed lookup refuses the payment: it does not tell whether a limit
+   * applies. The one Failure that is read as "no limit" is the connector saying it does not implement
+   * counterparty limits, because such a connector cannot store a limit either.
+   */
   def checkCounterpartyLimit(
     fromAccount: BankAccount,
     viewId: ViewId,
@@ -154,6 +161,14 @@ object LocalMappedConnectorInternal extends MdcLoggable {
         toCounterpartyId,
         callContext
       )
+      _ <- counterpartyLimitBox match {
+        case Failure(msg, _, _) if !msg.startsWith(NotImplemented) =>
+          // The connector's own text may describe its internals, so it is logged and not returned.
+          logger.warn(s"checkCounterpartyLimit: the limit for counterparty $toCounterpartyId on view ${viewId.value} of account " +
+            s"${fromAccount.accountId.value} at bank ${fromAccount.bankId.value} could not be read: $msg")
+          Helper.booleanToFuture(s"$InvalidConnectorResponse The counterparty limit could not be read.", failCode = 500, cc = callContext)(false)
+        case _ => Future.successful(Full(()))
+      }
       result <- if(counterpartyLimitBox.isDefined){
               for{
                 counterpartyLimit <- Future.successful(counterpartyLimitBox.head)

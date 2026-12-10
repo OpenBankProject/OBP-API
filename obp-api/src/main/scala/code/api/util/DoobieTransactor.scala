@@ -127,9 +127,15 @@ object DoobieUtil extends MdcLoggable {
    *  the fallback transactor commits at transact end, releasing any lock immediately. */
   def hasRequestScopeConnection: Boolean = currentRequestConnection.isDefined
 
+  private def isOpen(conn: java.sql.Connection): Boolean =
+    try !conn.isClosed catch { case _: java.sql.SQLException => false }
+
   private def currentRequestConnection: Option[java.sql.Connection] = {
-    // 1. Primary: the http4s RequestScopeConnection proxy from Alibaba TTL
-    Option(code.api.util.http4s.RequestScopeConnection.currentProxy.get()).orElse {
+    // 1. Primary: the http4s RequestScopeConnection proxy from Alibaba TTL. A proxy whose connection
+    //    is closed belongs to a request that has ended (a Future it started outlived it); using it
+    //    would fail with "Connection is closed", so such a proxy is skipped, as
+    //    RequestAwareConnectionManager does for Lift Mapper.
+    Option(code.api.util.http4s.RequestScopeConnection.currentProxy.get()).filter(isOpen).orElse {
       // 2. Fallback: Lift Mapper's DB.currentConnection (only Full inside an open DB.use scope)
       DB.currentConnection match {
         case Full(superConn) =>
