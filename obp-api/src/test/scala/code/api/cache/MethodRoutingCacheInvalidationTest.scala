@@ -89,7 +89,7 @@ class MethodRoutingCacheInvalidationTest extends AnyFlatSpec with Matchers {
     try keys.foreach(k => jedis.set(k.getBytes("UTF-8"), Array[Byte](0x7f, -1, 3, 9, 42, 0, 0x11)))
     finally jedis.close()
 
-    // Corrupt read -> codec throws -> scalacache miss -> exactly one recompute, no sentinel/CCE.
+    // Corrupt read -> the codec returns Left -> Redis.readCached treats it as a miss -> exactly one recompute, no sentinel/CCE.
     memoize(cacheKey, 30.seconds)(compute) shouldBe List("value-2")
     computations shouldBe 2
 

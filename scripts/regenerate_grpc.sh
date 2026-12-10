@@ -25,7 +25,7 @@
 # After regenerating, read the diff. Generated code is still code that ships: a ScalaPB upgrade can
 # change the shape of repeated fields, the companion objects, or the service stubs, and looking is
 # the only way to know what moved. Then run the gRPC tests, which drive the result over a socket:
-#   mvn -pl obp-api test -DwildcardSuites=code.obp.grpc.ObpGrpcServerSmokeTest,code.obp.grpc.SignalChannelsGrpcTest
+#   mvn -pl obp-api test -DwildcardSuites=code.obp.grpc.ObpGrpcServerSmokeTest,code.obp.grpc.SignalChannelsGrpcTest,code.obp.grpc.GrpcWireContractTest
 
 set -euo pipefail
 
