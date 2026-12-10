@@ -364,10 +364,13 @@ object BerlinGroupCheck extends MdcLoggable {
   }
 
   /**
-   * Whether the request starts or updates the authorisation of a consent, a payment or a signing
-   * basket: a POST to .../{resourceId}/authorisations or a PUT to .../{resourceId}/authorisations/{authorisationId}.
+   * Whether the request is one the ASPSP's SCA front end makes while a PSU authorises: starting or
+   * updating the authorisation of a consent, a payment or a signing basket (a POST to
+   * .../{resourceId}/authorisations or a PUT to .../{resourceId}/authorisations/{authorisationId}), or
+   * reading or cancelling the payment being authorised (a GET or DELETE of
+   * {payment-service}/{payment-product}/{paymentId}), which the front end shows to the PSU and lets them refuse.
    */
-  def isAuthorisationRequest(verb: String, url: String): Boolean = {
+  def isScaFrontEndRequest(verb: String, url: String): Boolean = {
     val prefix = s"/${ConstantsBG.berlinGroupVersion1.urlPrefix}/${ConstantsBG.berlinGroupVersion1.apiShortVersion}/"
     val path = url.takeWhile(_ != '?').stripSuffix("/")
     val start = path.indexOf(prefix)
@@ -380,6 +383,8 @@ object BerlinGroupCheck extends MdcLoggable {
       path.substring(start + prefix.length).split("/").toList match {
         case ("consents" | "signing-baskets") :: _ :: "authorisations" :: rest => authorisation(rest)
         case service :: _ :: _ :: "authorisations" :: rest if PaymentServices.contains(service) => authorisation(rest)
+        case service :: _ :: _ :: Nil if PaymentServices.contains(service) =>
+          verb.equalsIgnoreCase("GET") || verb.equalsIgnoreCase("DELETE")
         case _ => false
       }
     }
@@ -387,19 +392,20 @@ object BerlinGroupCheck extends MdcLoggable {
 
   /**
    * Whether the request comes from the ASPSP's own SCA front end, declared in sca_front_end_consumer_ids,
-   * with a signed-in PSU, and starts or updates an authorisation. Under the Redirect approach the PSU
-   * authorises at the ASPSP, so these calls come from the ASPSP's front end and not from a TPP. The
-   * front end holds no TPP certificate and is not the party the TPP headers and the request signature
-   * identify, so those checks are not applied to it. Every other request from that Consumer, and every
+   * with a signed-in PSU, and is one of the calls in isScaFrontEndRequest. Under the Redirect approach
+   * the PSU authorises at the ASPSP, so these calls come from the ASPSP's front end and not from a TPP.
+   * The front end holds no TPP certificate and is not the party the TPP headers and the request
+   * signature identify, so those checks are not applied to it. Whether the PSU may address the consent
+   * or the payment is still decided by the endpoint. Every other request from that Consumer, and every
    * request without a signed-in user, is checked as usual.
    */
-  def isScaFrontEndAuthorisation(verb: String, url: String, forwardResult: (Box[User], Option[CallContext])): Boolean =
+  def isScaFrontEndCall(verb: String, url: String, forwardResult: (Box[User], Option[CallContext])): Boolean =
     forwardResult._1.isDefined &&
-      isAuthorisationRequest(verb, url) &&
+      isScaFrontEndRequest(verb, url) &&
       Consent.isScaFrontEnd(forwardResult._2.flatMap(_.consumer.toOption).map(_.consumerId.get))
 
   def validate(body: Box[String], verb: String, url: String, reqHeaders: List[HTTPParam], forwardResult: (Box[User], Option[CallContext])): OBPReturnType[Box[User]] = {
-    if (url.contains(ConstantsBG.berlinGroupVersion1.urlPrefix) && isScaFrontEndAuthorisation(verb, url, forwardResult)) {
+    if (url.contains(ConstantsBG.berlinGroupVersion1.urlPrefix) && isScaFrontEndCall(verb, url, forwardResult)) {
       logger.debug(s"Berlin Group TPP header and signature checks skipped: $verb $url comes from the SCA front end")
       Future(forwardResult)
     } else if(url.contains(ConstantsBG.berlinGroupVersion1.urlPrefix)) {
