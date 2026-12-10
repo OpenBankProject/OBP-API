@@ -101,6 +101,7 @@ object TransactionStatus extends ApiModel {
       case "INITIATED" => TransactionStatus.RCVD.code
       case "PENDING" => TransactionStatus.PDNG.code
       case "CANCELLED" => TransactionStatus.CANC.code
+      case "REJECTED" | "FAILED" => TransactionStatus.RJCT.code
       case other => other
     }
   }

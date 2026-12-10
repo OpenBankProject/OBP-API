@@ -145,4 +145,19 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
       makeDeleteRequest(payment(paymentId).DELETE <@ (user1)).code should equal(202)
     }
   }
+
+  feature("a payment that did not go through is reported with a Berlin Group status") {
+
+    scenario("a rejected or failed payment is reported as RJCT", BerlinGroupV13PaymentCancellation) {
+      List("REJECTED", "FAILED").foreach { stored =>
+        val paymentId = bookedPayment()
+        code.transactionrequests.MappedTransactionRequest
+          .find(By(code.transactionrequests.MappedTransactionRequest.mTransactionRequestId, paymentId))
+          .openOrThrowException("the payment must be stored").mStatus(stored).saveMe()
+        withClue(s"a payment stored as $stored: ") {
+          statusOf(paymentId) should equal("RJCT")
+        }
+      }
+    }
+  }
 }
