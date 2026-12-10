@@ -35,7 +35,7 @@ class GeneratedConnectorMessageDocsTest extends ServerSetupWithTestData {
     "getTransactionRequestImpl", "getTransactionRequestTypes", "createTransactionAfterChallengeV210",
     "updateBankAccount", "createBankAccount", "updateAccountLabel", "getProducts", "getProduct", "getBranch",
     "getBranches", "getAtm", "getAtms", "getCurrentFxRate", "createTransactionAfterChallengev300", "makePaymentv300",
-    "createTransactionRequestv300", "makePaymentV400", "cancelPaymentV400", "getTransactionRequestTypeCharges",
+    "createTransactionRequestv300", "makePaymentV400", "cancelPaymentV400", "confirmPaymentCancellation", "getTransactionRequestTypeCharges",
     "createCounterparty", "checkCustomerNumberAvailable", "createCustomer", "updateCustomerScaData",
     "updateCustomerCreditData", "updateCustomerGeneralData", "getCustomersByUserId", "getCustomerByCustomerId",
     "getCustomerByCustomerNumber", "getCustomerAddress", "createCustomerAddress", "updateCustomerAddress",

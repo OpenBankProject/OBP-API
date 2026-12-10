@@ -757,6 +757,15 @@ trait StoredProcedureConnector_vDec2019 extends Connector with CommonConnectorMe
         response.map(convertToTuple[CancelPayment](callContext))
   }
 
+  messageDocs += confirmPaymentCancellationDoc
+
+  override def confirmPaymentCancellation(transactionRequestId: TransactionRequestId, transactionId: TransactionId, challengeId: String, callContext: Option[CallContext]): OBPReturnType[Box[Boolean]] = {
+        import com.openbankproject.commons.dto.{InBoundConfirmPaymentCancellation => InBound, OutBoundConfirmPaymentCancellation => OutBound}
+        val req = OutBound(callContext.map(_.toOutboundAdapterCallContext).orNull, transactionRequestId, transactionId, challengeId)
+        val response: Future[Box[InBound]] = sendRequest[InBound]("obp_confirm_payment_cancellation", req, callContext)
+        response.map(convertToTuple[Boolean](callContext))
+  }
+
   messageDocs += getTransactionRequestTypeChargesDoc
 
   override def getTransactionRequestTypeCharges(bankId: BankId, accountId: AccountId, viewId: ViewId, transactionRequestTypes: List[TransactionRequestType], callContext: Option[CallContext]): OBPReturnType[Box[List[TransactionRequestTypeCharge]]] = {

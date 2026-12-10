@@ -962,8 +962,14 @@ object Http4sBGv13PIS extends MdcLoggable {
               callContext
             )
             _ <- challenge.scaStatus match {
+              // The PSU has authorised the cancellation, so the bank carries it out. The payment is marked
+              // cancelled only once the bank says it is; a refusal is answered with an error and changes nothing.
               case Some(status) if status == StrongCustomerAuthenticationStatus.finalised =>
-                NewStyle.function.saveTransactionRequestStatusImpl(existingTransactionRequest.id, CANCELLED.toString, callContext)
+                for {
+                  _ <- NewStyle.function.confirmPaymentCancellation(existingTransactionRequest.id,
+                    TransactionId(Option(existingTransactionRequest.transaction_ids).getOrElse("")), challenge.challengeId, callContext)
+                  saved <- NewStyle.function.saveTransactionRequestStatusImpl(existingTransactionRequest.id, CANCELLED.toString, callContext)
+                } yield saved
               // A failed cancellation leaves the payment as it was before its cancellation was asked for.
               // It was booked if it has a transaction, and pending otherwise; it can be cancelled again.
               case Some(status) if status == StrongCustomerAuthenticationStatus.failed &&

@@ -34,7 +34,7 @@ import code.model.dataAccess.BankAccountRouting
 import code.setup.{APIResponse, DefaultUsers}
 import code.transactionChallenge.Challenges
 import code.views.Views
-import com.openbankproject.commons.model.{ChallengeCommons, ViewId}
+import com.openbankproject.commons.model.{ChallengeCommons, TransactionId, TransactionRequestId, ViewId}
 import com.openbankproject.commons.model.enums.{AccountRoutingScheme, PaymentServiceTypes, StrongCustomerAuthenticationStatus, TransactionRequestTypes}
 import net.liftweb.common.Full
 import net.liftweb.mapper.By
@@ -103,30 +103,84 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
     makePutRequest((payment(paymentId) / "cancellation-authorisations" / authorisationId).PUT <@ (user1), CorrectAnswerBody)
 
   /**
-   * Runs `body` with a connector that answers every challenge validation with the challenge marked as failed,
-   * as a core banking system does when the PSU gives a wrong code.
+   * Runs `body` with a connector that answers the calls `answers` covers itself, by method name and arguments,
+   * and hands every other call to the connector that was in use.
    */
-  private def withConnectorFailingChallenges[A](body: => A): A = {
+  private def withConnectorAnswering[A](answers: PartialFunction[(String, Array[AnyRef]), AnyRef])(body: => A): A = {
     val original = code.bankconnectors.Connector.connector.vend
     val handler = new java.lang.reflect.InvocationHandler {
-      override def invoke(proxy: AnyRef, method: java.lang.reflect.Method, args: Array[AnyRef]): AnyRef =
-        if (method.getName == "validateChallengeAnswerC4") {
-          val challenge = Challenges.ChallengeProvider.vend.getChallenge(args(2).asInstanceOf[String])
-            .openOrThrowException("the challenge must exist")
-          val failed = ChallengeCommons(challenge.challengeId, challenge.transactionRequestId, challenge.expectedAnswer,
-            challenge.expectedUserId, challenge.salt, successful = false, challenge.challengeType, challenge.consentId,
-            challenge.basketId, challenge.scaMethod, Some(StrongCustomerAuthenticationStatus.failed),
-            challenge.authenticationMethodId, challenge.attemptCounter)
-          scala.concurrent.Future.successful((Full(failed), args(5)))
-        } else
-          try method.invoke(original, Option(args).getOrElse(Array.empty[AnyRef]): _*)
+      override def invoke(proxy: AnyRef, method: java.lang.reflect.Method, args: Array[AnyRef]): AnyRef = {
+        val call = (method.getName, Option(args).getOrElse(Array.empty[AnyRef]))
+        if (answers.isDefinedAt(call)) answers(call)
+        else
+          try method.invoke(original, call._2: _*)
           catch { case e: java.lang.reflect.InvocationTargetException => throw e.getCause }
+      }
     }
     val replacement = java.lang.reflect.Proxy
       .newProxyInstance(classOf[code.bankconnectors.Connector].getClassLoader, Array(classOf[code.bankconnectors.Connector]), handler)
       .asInstanceOf[code.bankconnectors.Connector]
     code.bankconnectors.Connector.connector.default.set(replacement)
     try body finally code.bankconnectors.Connector.connector.default.set(original)
+  }
+
+  /**
+   * Runs `body` with a connector that answers every challenge validation with the challenge marked as failed,
+   * as a core banking system does when the PSU gives a wrong code.
+   */
+  private def withConnectorFailingChallenges[A](body: => A): A = withConnectorAnswering {
+    case ("validateChallengeAnswerC4", args) =>
+      val challenge = Challenges.ChallengeProvider.vend.getChallenge(args(2).asInstanceOf[String])
+        .openOrThrowException("the challenge must exist")
+      val failed = ChallengeCommons(challenge.challengeId, challenge.transactionRequestId, challenge.expectedAnswer,
+        challenge.expectedUserId, challenge.salt, successful = false, challenge.challengeType, challenge.consentId,
+        challenge.basketId, challenge.scaMethod, Some(StrongCustomerAuthenticationStatus.failed),
+        challenge.authenticationMethodId, challenge.attemptCounter)
+      scala.concurrent.Future.successful((Full(failed), args(5)))
+  }(body)
+
+  private def transactionIdsOf(paymentId: String): String =
+    code.bankconnectors.Connector.connector.vend
+      .getTransactionRequestImpl(TransactionRequestId(paymentId), None).map(_._1)
+      .openOrThrowException("the payment must be stored").transaction_ids
+
+  feature("an authorised cancellation is carried out by the core banking system") {
+
+    scenario("the connector is asked to cancel the payment once the PSU has authorised it, and the payment is then cancelled", BerlinGroupV13PaymentCancellation) {
+      val paymentId = bookedPayment()
+      val authorisationId = cancellationAuthorisationOf(paymentId)
+      val confirmations = scala.collection.mutable.ListBuffer.empty[List[AnyRef]]
+
+      val answered = withConnectorAnswering {
+        case ("confirmPaymentCancellation", args) =>
+          confirmations += args.toList
+          scala.concurrent.Future.successful((Full(true), args(3)))
+      }(answerCancellation(paymentId, authorisationId))
+
+      answered.code should equal(200)
+      (answered.body \ "scaStatus").extract[String] should equal("finalised")
+      withClue("the payment was reported cancelled while the core banking system was never told: ") {
+        confirmations.toList.map(_.take(3)) should equal(List(List(TransactionRequestId(paymentId),
+          TransactionId(transactionIdsOf(paymentId)), authorisationId)))
+      }
+      statusOf(paymentId) should equal("CANC")
+    }
+
+    scenario("a cancellation the core banking system refuses leaves the payment uncancelled", BerlinGroupV13PaymentCancellation) {
+      val paymentId = bookedPayment()
+      val authorisationId = cancellationAuthorisationOf(paymentId)
+
+      val answered = withConnectorAnswering {
+        case ("confirmPaymentCancellation", args) =>
+          scala.concurrent.Future.successful((net.liftweb.common.Failure("the payment has already left the bank"), args(3)))
+      }(answerCancellation(paymentId, authorisationId))
+
+      withClue(s"body ${answered.body}: ") {
+        answered.code should equal(400)
+        answered.body.toString should include("OBP-50224")
+      }
+      statusOf(paymentId) should not equal "CANC"
+    }
   }
 
   feature("a failed cancellation authorisation leaves the payment as it was") {

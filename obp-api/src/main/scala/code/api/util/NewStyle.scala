@@ -1839,6 +1839,14 @@ object NewStyle extends MdcLoggable{
       }
     }
 
+    def confirmPaymentCancellation(transactionRequestId: TransactionRequestId, transactionId: TransactionId,
+                                   challengeId: String, callContext: Option[CallContext]): OBPReturnType[Boolean] = {
+      Connector.connector.vend.confirmPaymentCancellation(transactionRequestId, transactionId, challengeId, callContext) map { i =>
+        // A connector that answers false has not cancelled the payment, which is no different from a refusal.
+        (unboxFullOrFail(i._1.filter(identity), callContext, s"$InvalidConnectorResponseForConfirmPaymentCancellation ", 400), i._2)
+      }
+    }
+
     def createOrUpdateProductAttribute(
       bankId: BankId,
       productCode: ProductCode,

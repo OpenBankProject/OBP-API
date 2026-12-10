@@ -2748,6 +2748,15 @@ object LocalMappedConnector extends Connector with MdcLoggable {
     
     (Full(CancelPayment(canBeCancelled = true, startSca = startSca)), callContext)
   }
+
+  // The mapped store keeps the payment's status in the transaction request, which the caller marks CANCELLED
+  // once this answers. There is nothing else to undo here, so it only checks that the payment exists.
+  override def confirmPaymentCancellation(transactionRequestId: TransactionRequestId,
+                                          transactionId: TransactionId,
+                                          challengeId: String,
+                                          callContext: Option[CallContext]): OBPReturnType[Box[Boolean]] = Future {
+    (TransactionRequests.transactionRequestProvider.vend.getTransactionRequest(transactionRequestId).map(_ => true), callContext)
+  }
   
   override def saveTransactionRequestStatusImpl(transactionRequestId: TransactionRequestId, status: String, callContext: Option[CallContext]): OBPReturnType[Box[Boolean]] = 
     Future{(TransactionRequests.transactionRequestProvider.vend.saveTransactionRequestStatusImpl(transactionRequestId, status), callContext)}
