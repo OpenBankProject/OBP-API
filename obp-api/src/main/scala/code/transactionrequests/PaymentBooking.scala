@@ -81,7 +81,10 @@ object PaymentBooking extends MdcLoggable {
    * store is left as it was, so it is updated here, because an answer to another of its challenges must
    * not book it again. After a booking that succeeded, it gets the status the booking returned, or
    * COMPLETED when that status would still take an answer. After a booking that failed, that system may
-   * have moved the money, so it is marked PENDING, and someone has to check with that system.
+   * have moved the money, so it is marked PENDING, and someone has to check with that system. This holds
+   * even when the failure arose in OBP before the booking reached that system: the error does not say
+   * where it arose, and a payment left PENDING by mistake costs a check, while one answered again could
+   * be paid twice.
    */
   def bookPaymentInMappedStore(bankId: BankId, paymentId: TransactionRequestId, bookingMethods: List[String])
                               (book: => Future[(TransactionRequest, Option[CallContext])]): Future[(TransactionRequest, Option[CallContext])] = {

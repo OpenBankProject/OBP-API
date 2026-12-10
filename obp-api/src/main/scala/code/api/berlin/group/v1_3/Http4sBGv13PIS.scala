@@ -253,7 +253,9 @@ object Http4sBGv13PIS extends MdcLoggable {
    * When booking a payment in the mapped store fails before a transaction was recorded for it, and the
    * booking ran in OBP's own database (see PaymentBooking.runsInThisDatabase), the payment is put back to
    * `awaitingStatus`, so it can still be authorised. Otherwise it stays PENDING, so it cannot be booked a
-   * second time: a transaction was recorded, or a system outside OBP may have moved the money.
+   * second time: a transaction was recorded, or a system outside OBP may have moved the money. A failure
+   * that arose in OBP before the booking reached that system is treated the same way, because the error
+   * does not say where it arose.
    *
    * A payment a connector keeps elsewhere is booked by PaymentBooking.bookClaimedPaymentHeldElsewhere.
    */
