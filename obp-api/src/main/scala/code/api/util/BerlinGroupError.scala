@@ -138,6 +138,7 @@ object BerlinGroupError {
       case "400" if message.contains("OBP-50200") => "RESOURCE_UNKNOWN"
       case "404" if message.contains("OBP-30076") => "RESOURCE_UNKNOWN"
       case "404" if message.contains("OBP-40001") => "RESOURCE_UNKNOWN"
+      case "404" if message.contains("OBP-40004") => "RESOURCE_UNKNOWN"
 
       case "400" if message.contains("OBP-10005") => "TIMESTAMP_INVALID"
 
@@ -154,10 +155,12 @@ object BerlinGroupError {
       case "400" if message.contains("OBP-20256") => "FORMAT_ERROR"
       case "400" if message.contains("OBP-20257") => "FORMAT_ERROR"
       case "400" if message.contains("OBP-20251") => "FORMAT_ERROR"
+      case "400" if message.contains("OBP-20265") => "FORMAT_ERROR"
       case "400" if message.contains("OBP-20088") => "FORMAT_ERROR"
       case "400" if message.contains("OBP-20089") => "FORMAT_ERROR"
       case "400" if message.contains("OBP-20090") => "FORMAT_ERROR"
       case "400" if message.contains("OBP-20091") => "FORMAT_ERROR"
+      case "400" if message.contains("OBP-20411") => "FORMAT_ERROR"
       case "400" if message.contains("OBP-40008") => "FORMAT_ERROR"
 
       case "400" if message.contains("OBP-50221") => "PAYMENT_FAILED"

@@ -230,6 +230,9 @@ object ChallengeType extends OBPEnumeration[ChallengeType] {
   object BERLIN_GROUP_PAYMENT_CHALLENGE extends Value
   object BERLIN_GROUP_CONSENT_CHALLENGE extends Value
   object BERLIN_GROUP_SIGNING_BASKETS_CHALLENGE extends Value
+  // Raised to authorise cancelling a payment. Kept apart from BERLIN_GROUP_PAYMENT_CHALLENGE, which
+  // authorises executing it, so that a code the PSU was sent for one cannot be used for the other.
+  object BERLIN_GROUP_PAYMENT_CANCELLATION_CHALLENGE extends Value
 }
 
 sealed trait PemCertificateRole extends EnumValue

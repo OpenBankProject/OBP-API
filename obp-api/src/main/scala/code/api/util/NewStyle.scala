@@ -412,9 +412,16 @@ object NewStyle extends MdcLoggable{
         (unboxFullOrFail(i._1, callContext,s"$BankAccountNotFound Current BankId is $bankId and Current AccountId is $accountId", 404 ), i._2)
       }
     }
+    /**
+     * The accounts behind `bankIdAccountIds`, and only those. A connector may answer with more accounts
+     * than it was asked for (a core banking system that returns every account of the customer); callers
+     * pass the accounts the user may see, so anything else the connector adds is dropped here.
+     */
     def getBankAccounts(bankIdAccountIds: List[BankIdAccountId], callContext: Option[CallContext]): OBPReturnType[List[BankAccount]] = {
+      val requested = bankIdAccountIds.toSet
       Connector.connector.vend.getBankAccounts(bankIdAccountIds: List[BankIdAccountId], callContext: Option[CallContext]) map { i =>
-        (unboxFullOrFail(i._1, callContext,s"$InvalidConnectorResponseForGetBankAccounts", 400 ), i._2)
+        val accounts = unboxFullOrFail(i._1, callContext,s"$InvalidConnectorResponseForGetBankAccounts", 400 )
+        (accounts.filter(account => requested.contains(BankIdAccountId(account.bankId, account.accountId))), i._2)
       }
     }
     
@@ -432,15 +439,14 @@ object NewStyle extends MdcLoggable{
       }
     }
 
+    /**
+     * The accounts the user reaches through the ReadAccountsBerlinGroup view. None is an empty list, not an
+     * error: NextGenPSD2 IG 1.3.12, 6.5.1, answers an account list with no accessible account with 200 and an
+     * empty array.
+     */
     def getAccountListOfBerlinGroup(user : User, callContext: Option[CallContext]): OBPReturnType[List[BankIdAccountId]] = {
       val viewIds = List(ViewId(SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID))
-      Views.views.vend.getPrivateBankAccountsFuture(user, viewIds) map { i =>
-        if(i.isEmpty) {
-          (unboxFullOrFail(Empty, callContext, s"$NoViewReadAccountsBerlinGroup {$SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID}" , 403), callContext)
-        } else {
-          (i, callContext )
-        }
-      }
+      Views.views.vend.getPrivateBankAccountsFuture(user, viewIds) map { i => (i, callContext) }
     }
 
     def getBankAccountsWithAttributes(bankId: BankId, queryParams: List[OBPQueryParam], callContext: Option[CallContext]): OBPReturnType[List[FastFirehoseAccount]] = {
@@ -1542,6 +1548,10 @@ object NewStyle extends MdcLoggable{
        (unboxFullOrFail(i._1, callContext, s"$InvalidConnectorResponse() "), i._2)
       }
 
+    // The challenge types raised on a Berlin Group payment: one to execute it, one to cancel it.
+    private val berlinGroupPaymentChallengeTypes: Set[ChallengeType.Value] =
+      Set(ChallengeType.BERLIN_GROUP_PAYMENT_CHALLENGE, ChallengeType.BERLIN_GROUP_PAYMENT_CANCELLATION_CHALLENGE)
+
     //At moment this method is used for Berlin Group Payments and Consents
     def validateChallengeAnswerC4(
       challengeType: ChallengeType.Value,
@@ -1552,7 +1562,7 @@ object NewStyle extends MdcLoggable{
       suppliedAnswerType: SuppliedAnswerType.Value,
       callContext: Option[CallContext]
     ): OBPReturnType[ChallengeTrait] = {
-      if(challengeType == ChallengeType.BERLIN_GROUP_PAYMENT_CHALLENGE && transactionRequestId.isEmpty ){
+      if(berlinGroupPaymentChallengeTypes.contains(challengeType) && transactionRequestId.isEmpty ){
         Future{ throw new Exception(s"$UnknownError The following parameters can not be empty for BERLINGROUP_PAYMENT_CHALLENGE challengeType: paymentId($transactionRequestId) ")}
       }else if(challengeType == ChallengeType.BERLIN_GROUP_CONSENT_CHALLENGE && consentId.isEmpty ){
         Future{ throw new Exception(s"$UnknownError The following parameters can not be empty for BERLINGROUP_CONSENT_CHALLENGE challengeType: consentId($consentId) ")}
@@ -1585,7 +1595,7 @@ object NewStyle extends MdcLoggable{
       suppliedAnswerType: SuppliedAnswerType.Value,
       callContext: Option[CallContext]
     ): OBPReturnType[Box[ChallengeTrait]] = {
-      if(challengeType == ChallengeType.BERLIN_GROUP_PAYMENT_CHALLENGE && transactionRequestId.isEmpty ){
+      if(berlinGroupPaymentChallengeTypes.contains(challengeType) && transactionRequestId.isEmpty ){
         Future{ throw new Exception(s"$UnknownError The following parameters can not be empty for BERLINGROUP_PAYMENT_CHALLENGE challengeType: paymentId($transactionRequestId) ")}
       } else if(challengeType == ChallengeType.BERLIN_GROUP_CONSENT_CHALLENGE && consentId.isEmpty ){
         Future{ throw new Exception(s"$UnknownError The following parameters can not be empty for BERLINGROUP_CONSENT_CHALLENGE challengeType: consentId($consentId) ")}
@@ -1626,7 +1636,7 @@ object NewStyle extends MdcLoggable{
       authenticationMethodId: Option[String],
       callContext: Option[CallContext]
     ) : OBPReturnType[List[ChallengeTrait]] = {
-      if(challengeType == ChallengeType.BERLIN_GROUP_PAYMENT_CHALLENGE && (transactionRequestId.isEmpty || scaStatus.isEmpty || scaMethod.isEmpty)){
+      if(berlinGroupPaymentChallengeTypes.contains(challengeType) && (transactionRequestId.isEmpty || scaStatus.isEmpty || scaMethod.isEmpty)){
         Future{ throw new Exception(s"$UnknownError The following parameters can not be empty for BERLINGROUP_PAYMENT challengeType: paymentId($transactionRequestId), scaStatus($scaStatus), scaMethod($scaMethod) ")}
       }else if(challengeType == ChallengeType.BERLIN_GROUP_CONSENT_CHALLENGE && (consentId.isEmpty || scaStatus.isEmpty || scaMethod.isEmpty)){
         Future{ throw new Exception(s"$UnknownError The following parameters can not be empty for BERLINGROUP_CONSENT challengeType: consentId($consentId), scaStatus($scaStatus), scaMethod($scaMethod) ")}
@@ -1670,7 +1680,7 @@ object NewStyle extends MdcLoggable{
       authenticationMethodId: Option[String],
       callContext: Option[CallContext]
     ) : OBPReturnType[List[ChallengeTrait]] = {
-      if(challengeType == ChallengeType.BERLIN_GROUP_PAYMENT_CHALLENGE && (transactionRequestId.isEmpty || scaStatus.isEmpty || scaMethod.isEmpty)){
+      if(berlinGroupPaymentChallengeTypes.contains(challengeType) && (transactionRequestId.isEmpty || scaStatus.isEmpty || scaMethod.isEmpty)){
         Future{ throw new Exception(s"$UnknownError The following parameters can not be empty for BERLINGROUP_PAYMENT challengeType: paymentId($transactionRequestId), scaStatus($scaStatus), scaMethod($scaMethod) ")}
       } else if(challengeType == ChallengeType.BERLIN_GROUP_CONSENT_CHALLENGE && (consentId.isEmpty || scaStatus.isEmpty || scaMethod.isEmpty)){
         Future{ throw new Exception(s"$UnknownError The following parameters can not be empty for BERLINGROUP_CONSENT challengeType: consentId($consentId), scaStatus($scaStatus), scaMethod($scaMethod) ")}

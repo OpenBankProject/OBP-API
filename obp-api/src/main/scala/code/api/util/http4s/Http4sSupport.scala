@@ -643,6 +643,24 @@ object Http4sRequestAttributes {
     }
 
     /**
+     * Like [[executeFutureCreated]], and the 201 also carries a Location header naming the created resource,
+     * as `location` finds it in the result; no header when it finds none. Berlin Group's creating calls
+     * need it (NextGenPSD2 IG 1.3.12 gives Location as mandatory on payment initiation, consent creation and
+     * signing basket creation).
+     */
+    def executeFutureCreatedAt[A](req: Request[IO])(f: => Future[A])(location: A => Option[String])(implicit formats: Formats): IO[Response[IO]] = {
+      implicit val cc: CallContext = req.callContext
+      RequestScopeConnection.fromFuture(f).attempt.map(failureBoxAsError).flatMap {
+        case Right(result) =>
+          val jsonString = renderJson(result)
+          Created(jsonString, jsonContentType)
+            .map(response => location(result).fold(response)(path => response.putHeaders(Header.Raw(CIString("Location"), path))))
+            .map(withCallContextHeaders).flatTap(recordMetric(result, _))
+        case Left(err) => ErrorResponseConverter.toHttp4sResponse(err, cc).flatTap(recordMetric(err.getMessage, _))
+      }
+    }
+
+    /**
      * Execute Future-based business logic that returns a (result, statusCode) pair, rendering the
      * result JSON with the caller-supplied HTTP status. Converts errors via ErrorResponseConverter.
      *

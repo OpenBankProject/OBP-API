@@ -710,7 +710,7 @@ object MappedMetric extends MappedMetric with LongKeyedMetaMapper[MappedMetric] 
   // where enabled) still needs; that single-column index becomes redundant once this exists.
   // NOTE: on a large existing metric table the Schemifier builds this index at boot — expect
   // a one-off slow start on the first deploy that includes it.
-  override def dbIndexes = Index(date) :: Index(consumerId) :: Index(consentReferenceId) :: Index(userId, date) :: super.dbIndexes
+  override def dbIndexes = Index(date) :: Index(consumerId) :: Index(consentReferenceId) :: Index(correlationId) :: Index(userId, date) :: super.dbIndexes
 }
 
 

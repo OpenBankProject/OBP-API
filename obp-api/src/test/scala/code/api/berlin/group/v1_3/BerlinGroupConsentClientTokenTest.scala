@@ -282,13 +282,13 @@ class BerlinGroupConsentClientTokenTest extends BerlinGroupConsentFixtures {
     }
   }
 
-  /** The stored consents as they are, except that saving a consent's count of uses today fails. */
+  /** The stored consents as they are, except that recording a use of a consent today fails. */
   private val consentsThatCannotCountUses: ConsentProvider =
     java.lang.reflect.Proxy.newProxyInstance(
       classOf[ConsentProvider].getClassLoader,
       Array[Class[_]](classOf[ConsentProvider]),
       (_: AnyRef, method: java.lang.reflect.Method, args: Array[AnyRef]) =>
-        if (method.getName == "updateBerlinGroupConsent") Failure("The database did not answer")
+        if (method.getName == "compareAndSetBerlinGroupUsesSoFarToday") Failure("The database did not answer")
         else try method.invoke(MappedConsentProvider, (if (args == null) Array.empty[AnyRef] else args): _*)
         catch { case e: java.lang.reflect.InvocationTargetException => throw e.getCause }
     ).asInstanceOf[ConsentProvider]
@@ -306,7 +306,7 @@ class BerlinGroupConsentClientTokenTest extends BerlinGroupConsentFixtures {
         .map(_.usesSoFarTodayCounter) shouldBe Full(1)
     }
 
-    scenario("a use without the PSU is refused when its count cannot be saved", ConsentClientToken) {
+    scenario("a use without the PSU is refused when it cannot be recorded", ConsentClientToken) {
       useTestIdentityProvider()
       val clientId = "tpp-" + randomString(10).toLowerCase
       val consentId = validConsentOf(consumerFor(clientId, realm))
@@ -315,7 +315,7 @@ class BerlinGroupConsentClientTokenTest extends BerlinGroupConsentFixtures {
         read(consentId, Some(token(realm, clientId)), Some(clientId), served = true)
       }
 
-      refusal(result) should include(ErrorMessages.ConsentUseCounterNotSaved)
+      refusal(result) should include(ErrorMessages.ConsentAccessNotRecorded.trim)
     }
   }
 }

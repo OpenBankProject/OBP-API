@@ -349,6 +349,7 @@ object ErrorMessages {
   val BerlinGroupConsentAccessRecurringIndicator = s"OBP-20089: Recurring indicator must be false when availableAccounts is used."
   val BerlinGroupConsentAccessFrequencyPerDay = s"OBP-20090: Frequency per day must be 1 when availableAccounts is used."
   val BerlinGroupConsentAccessAvailableAccounts = s"OBP-20091: availableAccounts must be exactly 'allAccounts'."
+  val BerlinGroupConsentAccessAllPsd2 = s"OBP-20411: allPsd2 must be exactly 'allAccounts'."
 
   // SIWE (Sign-In With Ethereum, EIP-4361). Feature is off by default (allow_siwe=false).
   val SiweNotEnabled = "OBP-20092: SIWE authentication is not enabled on this instance."
@@ -410,6 +411,8 @@ object ErrorMessages {
   val Oauth2TokenBindingCertificateMismatch = "OBP-20261: The presented client certificate does not match the certificate binding (cnf.x5t#S256) of the access token. "
   val Oauth2TokenBindingRequired = "OBP-20262: This instance requires certificate-bound access tokens (oauth2.token_binding.mode=REQUIRED) but the token carries no cnf.x5t#S256 claim. "
   val ConsentReadTokenIsNotAClients = "OBP-20263: A consent is read with the application's own client-credentials token. A token issued to a person is not accepted together with a Consent-ID. "
+  val DateHeaderOutsideAllowedSkew = "OBP-20264: Request header Date is too far from the server's clock. "
+  val InvalidDigestHeader = "OBP-20265: Invalid Digest header. "
 
 
   // X.509
@@ -1031,8 +1034,13 @@ object ErrorMessages {
   val InvalidConsumerGrantTypes = "OBP-35061: Invalid grant types. Each value must be authorization_code, refresh_token, client_credentials or direct_login, and refresh_token requires authorization_code. Send an empty list to remove the grant types. "
   val ConsentAccountsAlreadyNamed = "OBP-35062: This consent already says which accounts it covers: it names them, or asks for all of them. Only a consent that leaves the choice to the PSU, with empty accounts, balances or transactions lists, can have its accounts chosen. "
   val ConsentJwtUnreadable = "OBP-35064: The stored consent cannot be read, so what it covers cannot be established. "
-  val ConsentUseCounterNotSaved = "OBP-35065: The consent's count of uses today could not be saved, so this use of the consent is refused."
   val ConsentAccountAccessDoesNotFit = "OBP-35063: The chosen account access does not fit the consent. Fill only the lists the consent has, name every account by IBAN, name at least one, and choose accounts at one bank. "
+  val ConsentNotAwaitingAuthorisation = "OBP-35065: The consent is finished (terminated, rejected, revoked or expired), so it cannot be authorised or given a new authorisation. "
+  val TooManyOpenAuthorisations = "OBP-35066: Too many authorisations have already been started on this resource. Answer one of them. "
+  val EmbeddedScaStepNotSupported = "OBP-35068: The Embedded SCA approach is not supported at this instance, so PSU authentication, " +
+    "authentication method selection and authorisation confirmation requests are refused. " +
+    "Start the authorisation with {\"scaAuthenticationData\": \"\"} and answer it with {\"scaAuthenticationData\": ...}. "
+  val ConsentAccessNotRecorded = "OBP-35067: The use of this consent could not be recorded against its daily allowance. Try the request again. "
   val InvalidPlatformAppDeclaration = "OBP-35048: Invalid Platform App declaration. Send at most 100 required_scopes, each with a known role_name, a bank_id that suits the Role (empty for a system Role), and needed_for between 1 and 1000 characters; version is at most 100 characters."
 
   //Authorisations

@@ -67,12 +67,14 @@ object MappedSigningBasketProvider extends SigningBasketProvider {
 
   override def createSigningBasket(paymentIds: Option[List[String]],
                                    consentIds: Option[List[String]],
-                                   consumerId: String
+                                   consumerId: String,
+                                   userId: Option[String]
                                   ): Box[SigningBasketTrait] = {
     tryo {
       val entity = MappedSigningBasket.create
       entity.Status(ConstantsBG.SigningBasketsStatus.RCVD.toString)
       entity.ConsumerId(consumerId)
+      userId.foreach(entity.UserId(_))
 
       if (entity.validate.isEmpty) {
         entity.saveMe()
@@ -111,10 +113,13 @@ class MappedSigningBasket extends SigningBasketTrait with LongKeyedMapper[Mapped
   object Status extends MappedString(this, 50)
   // The consumer (TPP) that created the basket. Empty, or null, on a basket created before this was recorded.
   object ConsumerId extends MappedString(this, 255)
+  // The PSU who created the basket. Empty, or null, on a basket created before this was recorded.
+  object UserId extends MappedString(this, 255)
 
   override def basketId: String = BasketId.get
   override def status: String = Status.get
   override def consumerId: Option[String] = Option(ConsumerId.get).map(_.trim).filter(_.nonEmpty)
+  override def userId: Option[String] = Option(UserId.get).map(_.trim).filter(_.nonEmpty)
 
 }
 

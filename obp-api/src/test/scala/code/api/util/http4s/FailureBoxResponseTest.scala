@@ -85,6 +85,15 @@ class FailureBoxResponseTest extends ServerSetup {
       message should startWith("OBP-30001")
     }
 
+    scenario("is not answered 201 with a Location header by the create helper that adds one", FailureBoxResponse) {
+      val response = EndpointHelpers.executeFutureCreatedAt(request("v5.1.0"))(
+        Future.successful(Failure(BankNotFound): net.liftweb.common.Box[String]))(_ => Some("/somewhere")).unsafeRunSync()
+      response.headers.get(org.typelevel.ci.CIString("Location")) shouldBe None
+      val (code, message) = read(response)
+      code shouldBe 400
+      message should startWith("OBP-30001")
+    }
+
     scenario("is not answered with the status a helper was given", FailureBoxResponse) {
       val (code, message) = read(EndpointHelpers.executeFutureWithStatus(request("v5.1.0"))(
         Future.successful((Failure(BankNotFound), 201))).unsafeRunSync())

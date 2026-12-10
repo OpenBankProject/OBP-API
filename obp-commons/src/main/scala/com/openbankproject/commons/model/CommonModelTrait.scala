@@ -101,6 +101,8 @@ trait SigningBasketTrait {
   def status: String
   /** The consumer (TPP) that created the basket. None on a basket created before ownership was recorded. */
   def consumerId: Option[String] = None
+  /** The PSU (user) who created the basket. None on a basket created before this was recorded. */
+  def userId: Option[String] = None
 }
 case class SigningBasketContent(
                                 basket: SigningBasketTrait,

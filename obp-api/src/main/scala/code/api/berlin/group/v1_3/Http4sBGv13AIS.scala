@@ -46,7 +46,7 @@ import code.api.util.ErrorMessages._
 import code.api.util.{ApiTag, Consent, NewStyle}
 import code.api.util.newstyle.ViewNewStyle
 import code.api.util.http4s.Http4sRequestAttributes.{EndpointHelpers, RequestOps}
-import code.consent.{ConsentStatus, Consents}
+import code.consent.{ConsentStatus, ConsentTrait, Consents}
 import code.context.{ConsentAuthContextProvider, UserAuthContextProvider}
 import code.model
 import code.model._
@@ -99,7 +99,7 @@ object Http4sBGv13AIS extends MdcLoggable {
   // ── POST /consents ──────────────────────────────────────────────────────
   lazy val createConsent: Http4sRoute = Http4sRoute {
     case req @ POST -> `bgV13Prefix` / "consents" =>
-      EndpointHelpers.executeFutureCreated(req) {
+      EndpointHelpers.executeFutureCreatedAt(req) {
         val cc = req.callContext
         val callContext = Some(cc)
         // A pure client-credentials token still resolves cc.user to an auto-vivified
@@ -131,8 +131,14 @@ object Http4sBGv13AIS extends MdcLoggable {
             booleanToFuture(failMsg = BerlinGroupConsentAccessIsEmpty, cc = callContext) {
               consentJson.access.accounts.isDefined ||
                 consentJson.access.balances.isDefined ||
-                consentJson.access.transactions.isDefined
+                consentJson.access.transactions.isDefined ||
+                consentJson.access.allPsd2.isDefined
             }
+          }
+          // allPsd2 binds every account the PSU holds when the consent is authorised (see
+          // grantBerlinGroupAvailableAccountsAccess); "allAccounts" is the only value that does that.
+          _ <- booleanToFuture(failMsg = BerlinGroupConsentAccessAllPsd2, cc = callContext) {
+            consentJson.access.allPsd2.forall(_ == "allAccounts")
           }
           upperLimit = code.api.util.APIUtil.getPropsAsIntValue("berlin_group_frequency_per_day_upper_limit", 4)
           _ <- booleanToFuture(failMsg = FrequencyPerDayError, cc = callContext) {
@@ -177,7 +183,7 @@ object Http4sBGv13AIS extends MdcLoggable {
         } yield {
           createPostConsentResponseJson(createdConsent)
         }
-      }
+      }(created => Some((bgV13Prefix / "consents" / created.consentId).renderString))
   }
 
   // ── DELETE /consents/CONSENTID ──────────────────────────────────────────
@@ -198,6 +204,14 @@ object Http4sBGv13AIS extends MdcLoggable {
       }
   }
 
+  /**
+   * The accounts behind `ids`, asking the connector only when there is something to ask for.
+   * NewStyle.function.getBankAccounts drops any account the connector adds that was not asked for.
+   */
+  private def bankAccountsOf(ids: List[BankIdAccountId], callContext: Option[CallContext]): code.api.util.APIUtil.OBPReturnType[List[BankAccount]] =
+    if (ids.isEmpty) Future.successful((Nil, callContext))
+    else NewStyle.function.getBankAccounts(ids, callContext)
+
   // ── GET /accounts ───────────────────────────────────────────────────────
   lazy val getAccountList: Http4sRoute = Http4sRoute {
     case req @ GET -> `bgV13Prefix` / "accounts" =>
@@ -213,17 +227,18 @@ object Http4sBGv13AIS extends MdcLoggable {
           (availablePrivateAccounts, callContext) <- NewStyle.function.getAccountListOfBerlinGroup(u, callContext)
           (canReadBalancesAccounts, callContext) <- NewStyle.function.getAccountCanReadBalancesOfBerlinGroup(u, callContext)
           (canReadTransactionsAccounts, callContext) <- NewStyle.function.getAccountCanReadTransactionsOfBerlinGroup(u, callContext)
-          (accounts, callContext) <- NewStyle.function.getBankAccounts(availablePrivateAccounts, callContext)
+          (accounts, callContext) <- bankAccountsOf(availablePrivateAccounts, callContext)
           bankAccountsFiltered = accounts.filter(bankAccount =>
             bankAccount.attributes.toList.flatten.find(attribute =>
               attribute.name.equals("CashAccountTypeCode") &&
                 attribute.`type`.equals("STRING") &&
                 attribute.value.equalsIgnoreCase("card")
             ).isEmpty)
-          (balances, callContext) <- code.api.util.newstyle.BankAccountBalanceNewStyle.getBankAccountsBalances(
-            bankAccountsFiltered.map(_.accountId),
-            callContext
-          )
+          (balances, callContext) <- if (bankAccountsFiltered.isEmpty) Future.successful((Nil, callContext))
+            else code.api.util.newstyle.BankAccountBalanceNewStyle.getBankAccountsBalances(
+              bankAccountsFiltered.map(_.accountId),
+              callContext
+            )
         } yield {
           JSONFactory_BERLIN_GROUP_1_3.createAccountListJson(
             bankAccountsFiltered,
@@ -265,11 +280,11 @@ object Http4sBGv13AIS extends MdcLoggable {
         val u = cc.user.openOrThrowException(AuthenticatedUserIsRequired)
         for {
           _ <- passesPsd2Aisp(callContext)
-          // only accounts the user reaches through the ReadAccountsBerlinGroup view (403 if none), as getAccountList
-          // and readCardAccount do, else any private view (owner, accountant, ...) would list a card account
+          // only accounts the user reaches through the ReadAccountsBerlinGroup view (an empty list if none), as
+          // getAccountList and readCardAccount do, else any private view (owner, accountant, ...) would list a card account
           (availablePrivateAccounts, callContext) <- NewStyle.function.getAccountListOfBerlinGroup(u, callContext)
           (_, callContext) <- NewStyle.function.getPhysicalCardsForUser(u, callContext)
-          (accounts, callContext) <- NewStyle.function.getBankAccounts(availablePrivateAccounts, callContext)
+          (accounts, callContext) <- bankAccountsOf(availablePrivateAccounts, callContext)
           (canReadBalancesAccounts, callContext) <- NewStyle.function.getAccountCanReadBalancesOfBerlinGroup(u, callContext)
           (canReadTransactionsAccounts, callContext) <- NewStyle.function.getAccountCanReadTransactionsOfBerlinGroup(u, callContext)
           bankAccountsFiltered = accounts.filter(bankAccount =>
@@ -389,10 +404,13 @@ object Http4sBGv13AIS extends MdcLoggable {
           }
           _ <- Consent.assertBerlinGroupConsentReadAccess(consent.userId, consent.consumerId, cc)
           (challenges, callContext) <- NewStyle.function.getChallengesByConsentId(consentId, callContext)
+          // An authorisation id that is not one of this consent's challenges is not found; it is not
+          // an authorisation with status "None".
+          challenge <- Future(net.liftweb.common.Box(challenges.find(_.challengeId == authorisationId))) map {
+            unboxFullOrFail(_, callContext, s"$InvalidChallengeChallengeId Current challengeId($authorisationId) does not belong to consent ($consentId) ", 404)
+          }
         } yield {
-          val challengeStatus = challenges.filter(_.challengeId == authorisationId)
-            .flatMap(_.scaStatus).headOption.map(_.toString).getOrElse("None")
-          JSONFactory_BERLIN_GROUP_1_3.ScaStatusJsonV13(challengeStatus)
+          JSONFactory_BERLIN_GROUP_1_3.ScaStatusJsonV13(challenge.scaStatus.map(_.toString).getOrElse("None"))
         }
       }
   }
@@ -435,7 +453,7 @@ object Http4sBGv13AIS extends MdcLoggable {
             unboxFullOrFail(_, callContext, GetTransactionsException)
           }
         } yield {
-          JSONFactory_BERLIN_GROUP_1_3.createTransactionJson(account, moderatedTransaction)
+          JSONFactory_BERLIN_GROUP_1_3.createTransactionJson(moderatedTransaction)
         }
       }
   }
@@ -556,6 +574,23 @@ object Http4sBGv13AIS extends MdcLoggable {
         }
     }
 
+
+  /** Statuses a consent never leaves: no authorisation, old or new, may bring it back to `valid`. */
+  private val finishedConsentStatuses: Set[String] = List(
+    ConsentStatus.rejected, ConsentStatus.REJECTED, ConsentStatus.terminatedByTpp, ConsentStatus.revokedByPsu,
+    ConsentStatus.REVOKED, ConsentStatus.expired, ConsentStatus.EXPIRED
+  ).map(_.toString.toLowerCase).toSet
+
+  /**
+   * A consent the TPP terminated, the PSU rejected or revoked, or that expired, is finished and must not be
+   * brought back to `valid` by a fresh authorisation. A consent that is still received or already valid can
+   * be authorised again (a further PSU, or a re-authorisation).
+   */
+  private def assertConsentNotFinished(consent: ConsentTrait, callContext: Option[CallContext]): Future[Unit] =
+    booleanToFuture(
+      failMsg = s"$ConsentNotAwaitingAuthorisation Current status is ${consent.status}. ",
+      failCode = 409, cc = callContext)(!finishedConsentStatuses.contains(consent.status.toLowerCase)).map(_ => ())
+
   // ── POST /consents/CONSENTID/authorisations (3 body-guard variants) ─────
   lazy val startConsentAuthorisationAll: Http4sRoute = Http4sRoute {
     case req @ POST -> `bgV13Prefix` / "consents" / consentId / "authorisations" =>
@@ -579,6 +614,12 @@ object Http4sBGv13AIS extends MdcLoggable {
               case Some(reason) => booleanToFuture(failMsg = reason, failCode = 403, cc = callContext)(false)
               case None => Future.successful(true)
             }
+            _ <- assertConsentNotFinished(consent, callContext)
+            _ <- booleanToFuture(failMsg = s"$UnknownError ${BgOpenAuthorisations.LockFailed}", failCode = 500, cc = callContext)(
+              BgOpenAuthorisations.lockConsent(consentId))
+            (openChallenges, callContext) <- NewStyle.function.getChallengesByConsentId(consentId, callContext)
+            _ <- booleanToFuture(failMsg = TooManyOpenAuthorisations, failCode = 409, cc = callContext)(
+              BgOpenAuthorisations.roomForAnother(openChallenges))
             headerPsuUserId <- resolvePsuIdHeader(cc, callContext)
             // Whose challenge this is, which is also where the OTP gets sent. Not the session's
             // principal: in Berlin Group the caller is the TPP. See Consent.resolveBerlinGroupPsu.
@@ -616,21 +657,9 @@ object Http4sBGv13AIS extends MdcLoggable {
             createStartConsentAuthorisationJson(consent, challenge)
           }
         } else if (checkUpdatePsuAuthentication(parsedJson) || checkSelectPsuAuthenticationMethod(parsedJson)) {
-          // Mocked for the updatePsuAuthentication and selectPsuAuthenticationMethod variants, which
-          // are Embedded-approach steps OBP does not implement. Guarded now: this was the
-          // unconditional final else, so any body the server could not recognise was answered with
-          // this example -- a fabricated authorisationId, returned 201, that matches no challenge.
-          // The TPP only discovers it at the PUT, where the id resolves to nothing.
-          Future.successful(com.openbankproject.commons.util.JsonAliases.parse(
-            """{
-                "scaStatus": "received",
-                "psuMessage": "Please use your BankApp for transaction Authorisation.",
-                "authorisationId": "123auth456.",
-                "_links":
-                  {
-                    "scaStatus":  {"href":"/v1.3/consents/qwer3456tzui7890/authorisations/123auth456"}
-                  }
-              }"""))
+          // Steps of the Embedded approach, which OBP does not implement. They are refused, not answered
+          // with an example of a successful step for an authorisation nothing has happened to.
+          Helper.booleanToFuture(EmbeddedScaStepNotSupported, failCode = 400, cc = callContext)(false).map(_ => json.parse("{}"))
         } else {
           // None of the recognised shapes. A malformed request has to be reported as one; handing
           // back an id that was never minted only moves the failure somewhere harder to read.
@@ -663,6 +692,7 @@ object Http4sBGv13AIS extends MdcLoggable {
               case Some(reason) => booleanToFuture(failMsg = reason, failCode = 403, cc = callContext)(false)
               case None => Future.successful(true)
             }
+            _ <- assertConsentNotFinished(storedConsent, callContext)
             failMsg = s"$InvalidJsonFormat The Json body should be the $TransactionAuthorisation "
             updateJson <- NewStyle.function.tryons(failMsg, 400, callContext) {
               parsedJson.extract[TransactionAuthorisation]
@@ -708,7 +738,7 @@ object Http4sBGv13AIS extends MdcLoggable {
             // serves nothing, with no way to repair it through the API. Refuse first, commit after,
             // same ordering as the UK twin in Http4s510.authoriseUKConsent.
             _ <- if (challenge.scaStatus.contains(StrongCustomerAuthenticationStatus.finalised)) {
-              Consent.grantBerlinGroupAvailableAccountsAccess(psu, storedConsent)
+              Consent.grantBerlinGroupAvailableAccountsAccess(psu, storedConsent, callContext)
                 .map(unboxFullOrFail(_, callContext, ConsentAccountAccessCannotBeGranted))
             } else {
               Future.successful(storedConsent)
@@ -735,42 +765,13 @@ object Http4sBGv13AIS extends MdcLoggable {
               unboxFullOrFail(_, callContext, ConsentUserCannotBeAdded)
             }
           } yield {
-            createPutConsentResponseJson(consent.toList.head)
+            createPutConsentResponseJson(consent.toList.head, challenge)
           }
-        } else if (checkUpdatePsuAuthentication(parsedJson)) {
-          Future.successful(com.openbankproject.commons.util.JsonAliases.parse(
-            """{
-               | "scaStatus": "psuAuthenticated",
-               | "_links": {
-               |  "authoriseTransaction": {"href": "/psd2/v1/payments/1234-wertiq-983/authorisations/123auth456"}
-               | }
-               |}""".stripMargin))
-        } else if (checkSelectPsuAuthenticationMethod(parsedJson)) {
-          Future.successful(com.openbankproject.commons.util.JsonAliases.parse(
-            """{
-               |  "scaStatus": "scaMethodSelected",
-               |  "chosenScaMethod": {
-               |    "authenticationType": "SMS_OTP",
-               |    "authenticationMethodId": "myAuthenticationID"},
-               |  "challengeData": {
-               |    "otpMaxLength": 6,
-               |    "otpFormat": "integer"},
-               |  "_links": {
-               |    "authoriseTransaction": {"href": "/psd2/v1/payments/1234-wertiq-983/authorisations/123auth456"}
-               |  }
-               |}""".stripMargin))
-        } else if (checkAuthorisationConfirmation(parsedJson)) {
-          // authorisationConfirmation variant. Guarded by the checker that already existed for it:
-          // this was the unconditional final else, so a body matching none of the four shapes -- an
-          // empty one included -- was answered "scaStatus": "finalised", the terminal success state
-          // of strong customer authentication, for an authorisation nothing had happened to.
-          Future.successful(com.openbankproject.commons.util.JsonAliases.parse(
-            """{
-               |  "scaStatus": "finalised",
-               |  "_links":{
-               |    "status":  {"href":"/v1/payments/sepa-credit-transfers/qwer3456tzui7890/status"}
-               |  }
-               |}""".stripMargin))
+        } else if (checkUpdatePsuAuthentication(parsedJson) || checkSelectPsuAuthenticationMethod(parsedJson) ||
+            checkAuthorisationConfirmation(parsedJson)) {
+          // Steps of the Embedded approach, which OBP does not implement. They are refused, not answered
+          // with an example of a successful step for an authorisation nothing has happened to.
+          Helper.booleanToFuture(EmbeddedScaStepNotSupported, failCode = 400, cc = callContext)(false).map(_ => json.parse("{}"))
         } else {
           // None of the four Berlin Group shapes. Malformed, and it has to say so: claiming an SCA
           // outcome for a request the server could not read is worse than any of them.
@@ -1238,8 +1239,7 @@ respectively the OAuth2 access token.
     }
   ]
 }""")),
-      // 403 NoViewReadAccountsBerlinGroup when the user has no account through the ReadAccountsBerlinGroup view
-      List(AuthenticatedUserIsRequired, NoViewReadAccountsBerlinGroup, UnknownError),
+      List(AuthenticatedUserIsRequired, UnknownError),
       ApiTag("Account Information Service (AIS)") :: apiTagMockedData :: Nil,
       http4sPartialFunction = Some(getCardAccounts)
     )
@@ -1373,18 +1373,19 @@ of the "Read Transaction List" call within the _links subfield.
             """,
       EmptyBody,
       JvalueCaseClass(json.parse("""{
-  "description": "Example for transaction details",
-  "value": {
-    "transactionsDetails": {
-      "transactionId": "1234567",
-      "creditorName": "John Miles",
-      "transactionAmount": {
-        "currency": "EUR",
-        "amount": "-256.67"
-      },
-      "bookingDate": "2017-10-25",
-      "valueDate": "2017-10-26"
-    }
+  "transactionsDetails": {
+    "transactionId": "1234567",
+    "creditorName": "John Miles",
+    "creditorAccount": {
+      "iban": "DE67100100101306118605"
+    },
+    "transactionAmount": {
+      "currency": "EUR",
+      "amount": "-256.67"
+    },
+    "bookingDate": "2017-10-25",
+    "valueDate": "2017-10-26",
+    "remittanceInformationUnstructured": "Example 1"
   }
 }""")),
       // The X509 / regulated-entity errors come from passesPsd2Aisp, when PSD2 certificates are required
