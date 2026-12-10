@@ -38,8 +38,10 @@ object Main {
     var person: Person = null
     val results = List(
       check("extract") { person = json.extract[Person] },
-      // Using the values forces the real runtime type: if Scala 3 erased Option[Int] to
-      // Option[Object], json4s puts a BigInt there and the arithmetic below throws.
+      // Using the values checks the runtime type for Int and Long: if the type argument were
+      // lost, json4s would put a BigInt there and the arithmetic would throw. For Double and
+      // Boolean json4s puts the same boxed value either way, so these lines only check the value.
+      // src/jsonprobe tries each Option type on its own.
       check("Option[Int] value") { require(person.score.get + 1 == 8, person.score) },
       check("Option[Long] value") { require(person.limit.get + 1L == 9000000001L, person.limit) },
       check("Option[Double] value") { require(person.rate.get * 2 == 1.0, person.rate) },
