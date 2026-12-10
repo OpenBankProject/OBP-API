@@ -659,6 +659,9 @@ object ResourceDocMiddleware extends MdcLoggable {
         EitherT(
           IO.fromFuture(IO(NewStyle.function.getBankAccount(BankId(bankId), AccountId(accountId), Some(ctx.callContext))))
             .attempt.flatMap {
+              // only an account of the bank in the path
+              case Right((acc, _)) if acc.bankId.value != bankId => ErrorResponseConverter.createErrorResponse(404,
+                BankAccountNotFound + s": bankId=$bankId, accountId=$accountId", ctx.callContext).map(Left(_))
               case Right((acc, Some(updatedCC))) => IO.pure(Right(ctx.copy(account = Some(acc), callContext = updatedCC)))
               case Right((acc, None))            => IO.pure(Right(ctx.copy(account = Some(acc))))
               case Left(e) => ErrorResponseConverter.createErrorResponse(404,

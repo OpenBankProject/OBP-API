@@ -245,7 +245,10 @@ object ChallengeType extends OBPEnumeration[ChallengeType] {
   object BERLIN_GROUP_PAYMENT_CHALLENGE extends Value
   object BERLIN_GROUP_CONSENT_CHALLENGE extends Value
   object BERLIN_GROUP_SIGNING_BASKETS_CHALLENGE extends Value
-  override val values: List[ChallengeType] = List(OBP_TRANSACTION_REQUEST_CHALLENGE, OBP_CONSENT_CHALLENGE, BERLIN_GROUP_PAYMENT_CHALLENGE, BERLIN_GROUP_CONSENT_CHALLENGE, BERLIN_GROUP_SIGNING_BASKETS_CHALLENGE)
+  // Raised to authorise cancelling a payment. Kept apart from BERLIN_GROUP_PAYMENT_CHALLENGE, which
+  // authorises executing it, so that a code the PSU was sent for one cannot be used for the other.
+  object BERLIN_GROUP_PAYMENT_CANCELLATION_CHALLENGE extends Value
+  override val values: List[ChallengeType] = List(OBP_TRANSACTION_REQUEST_CHALLENGE, OBP_CONSENT_CHALLENGE, BERLIN_GROUP_PAYMENT_CHALLENGE, BERLIN_GROUP_CONSENT_CHALLENGE, BERLIN_GROUP_SIGNING_BASKETS_CHALLENGE, BERLIN_GROUP_PAYMENT_CANCELLATION_CHALLENGE)
 }
 
 sealed trait PemCertificateRole extends EnumValue

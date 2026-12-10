@@ -65,6 +65,8 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
   object ApiEndpoint4 extends Tag(nameOf(Implementations6_0_0.getCorporateCustomersAtOneBank))
   object ApiEndpoint5 extends Tag(nameOf(Implementations6_0_0.getCustomerChildren))
   object ApiEndpoint6 extends Tag(nameOf(Implementations6_0_0.getCorporateCustomerSubsidiaries))
+  object ApiEndpoint7 extends Tag(nameOf(Implementations6_0_0.getRetailCustomerByCustomerId))
+  object ApiEndpoint8 extends Tag(nameOf(Implementations6_0_0.getCorporateCustomerByCustomerId))
 
   lazy val bankId = testBankId1.value
 
@@ -477,6 +479,64 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
       And("The response should contain an empty list")
       val subsidiaries = response.body.extract[CustomerJSONsV600]
       subsidiaries.customers.length should equal(0)
+    }
+
+    scenario("We will not get the subsidiaries of a customer of another bank", ApiEndpoint6, VersionOfApi) {
+      Given("A corporate customer at bank 1 and the role at bank 2")
+      val customer = createTestCorporateCustomer("Other Bank Parent Corp", Some("CORPORATE"))
+      Entitlement.entitlement.vend.addEntitlement(testBankId2.value, resourceUser1.userId, CanGetCustomersAtOneBank.toString)
+      When("We ask for its subsidiaries through bank 2")
+      val request = (v6_0_0_Request / "banks" / testBankId2.value / "corporate-customers" / customer.customer_id / "subsidiaries").GET <@ (user1)
+      val response = makeGetRequest(request)
+      Then("We should get a 404")
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should startWith(CustomerNotFoundByCustomerId)
+    }
+  }
+
+  feature(s"$ApiEndpoint7 - Get Retail Customer by CUSTOMER_ID $VersionOfApi") {
+
+    scenario("We will get a retail customer of the bank in the path", ApiEndpoint7, VersionOfApi) {
+      val customer = createTestRetailCustomer("Retail Customer by Id")
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetCustomersAtOneBank.toString)
+      val request = (v6_0_0_Request / "banks" / bankId / "retail-customers" / customer.customer_id).GET <@ (user1)
+      val response = makeGetRequest(request)
+      response.code should equal(200)
+    }
+
+    scenario("We will not get a retail customer of another bank", ApiEndpoint7, VersionOfApi) {
+      Given("A retail customer at bank 1 and the role at bank 2")
+      val customer = createTestRetailCustomer("Other Bank Retail Customer")
+      Entitlement.entitlement.vend.addEntitlement(testBankId2.value, resourceUser1.userId, CanGetCustomersAtOneBank.toString)
+      When("We ask for it through bank 2")
+      val request = (v6_0_0_Request / "banks" / testBankId2.value / "retail-customers" / customer.customer_id).GET <@ (user1)
+      val response = makeGetRequest(request)
+      Then("We should get a 404")
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should startWith(CustomerNotFoundByCustomerId)
+    }
+  }
+
+  feature(s"$ApiEndpoint8 - Get Corporate Customer by CUSTOMER_ID $VersionOfApi") {
+
+    scenario("We will get a corporate customer of the bank in the path", ApiEndpoint8, VersionOfApi) {
+      val customer = createTestCorporateCustomer("Corporate Customer by Id", Some("CORPORATE"))
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetCustomersAtOneBank.toString)
+      val request = (v6_0_0_Request / "banks" / bankId / "corporate-customers" / customer.customer_id).GET <@ (user1)
+      val response = makeGetRequest(request)
+      response.code should equal(200)
+    }
+
+    scenario("We will not get a corporate customer of another bank", ApiEndpoint8, VersionOfApi) {
+      Given("A corporate customer at bank 1 and the role at bank 2")
+      val customer = createTestCorporateCustomer("Other Bank Corp", Some("CORPORATE"))
+      Entitlement.entitlement.vend.addEntitlement(testBankId2.value, resourceUser1.userId, CanGetCustomersAtOneBank.toString)
+      When("We ask for it through bank 2")
+      val request = (v6_0_0_Request / "banks" / testBankId2.value / "corporate-customers" / customer.customer_id).GET <@ (user1)
+      val response = makeGetRequest(request)
+      Then("We should get a 404")
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should startWith(CustomerNotFoundByCustomerId)
     }
   }
 }

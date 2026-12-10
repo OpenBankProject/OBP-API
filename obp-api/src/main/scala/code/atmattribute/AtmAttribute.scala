@@ -70,6 +70,6 @@ trait AtmAttributeProviderTrait extends MdcLoggable {
                                  isActive: Option[Boolean]): Future[Box[AtmAttributeTrait]]
   def deleteAtmAttribute(AtmAttributeId: String): Future[Box[Boolean]]
 
-  def deleteAtmAttributesByAtmId(atmId: AtmId): Future[Box[Boolean]]
+  def deleteAtmAttributesByAtmId(bankId: BankId, atmId: AtmId): Future[Box[Boolean]]
   // End of Trait
 }

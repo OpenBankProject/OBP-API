@@ -119,7 +119,7 @@ object DirectLogin extends MdcLoggable {
     createTokenCommonPart(httpCode, message, directLoginParameters)
   }
 
-  def createTokenCommonPart(code: Int, msg: String, directLoginParameters: Map[String, String]): (Int, String, Long) = {
+  def createTokenCommonPart(code: Int, msg: String, directLoginParameters: Map[String, String], ipAddress: String = ""): (Int, String, Long) = {
     var message = msg
     var httpCode = code
     // A Consumer that sets grant types without direct_login issues no DirectLogin token. Checked before the
@@ -130,7 +130,7 @@ object DirectLogin extends MdcLoggable {
     if (httpCode == 200 && consumerRefusesDirectLogin) {
       return (401, s"${ErrorMessages.ConsumerGrantTypeNotAllowed} This call needs ${ConsumerGrantTypes.DirectLogin}. The Consumer's grant types are: ${consumerGrantTypes.mkString(", ")}.", 0)
     }
-    val userId: Long = (for {id <- getUserId(directLoginParameters)} yield id).getOrElse(0)       
+    val userId: Long = (for {id <- getUserId(directLoginParameters, ipAddress)} yield id).getOrElse(0)
     if (httpCode == 200) {
       if (userId == 0) {
         message = ErrorMessages.InvalidLoginCredentials
@@ -515,14 +515,14 @@ object DirectLogin extends MdcLoggable {
     }
   }
 
-  private def getUserId(directLoginParameters: Map[String, String]): Box[Long] = {
+  private def getUserId(directLoginParameters: Map[String, String], ipAddress: String): Box[Long] = {
     val username = directLoginParameters.getOrElse("username", "")
     val password = directLoginParameters.getOrElse("password", "")
 
     logger.debug(s"getUserId: attempting authentication for username: $username")
     
     // Try local provider first
-    val localResult = AuthUser.getResourceUserId(username, password, Constant.localIdentityProvider)
+    val localResult = AuthUser.getResourceUserId(username, password, Constant.localIdentityProvider, ipAddress)
     localResult match {
       case Full(userId) =>
         logger.debug(s"getUserId: local authentication succeeded for username: $username, userId: $userId")
@@ -530,6 +530,7 @@ object DirectLogin extends MdcLoggable {
       case _ =>
         logger.debug(s"getUserId: local authentication failed for username: $username, trying external provider")
         // Try external provider as fallback
+        // no IP here, so one login attempt counts once against the caller's IP
         val externalResult = AuthUser.getResourceUserId(username, password, s"External")
         externalResult match {
           case Full(userId) =>

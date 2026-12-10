@@ -30,7 +30,9 @@ package code.bankconnectors.storedprocedure
 import org.json4s._
 import cats.effect.IO
 import cats.effect.unsafe.implicits.global
+import code.api.Constant
 import code.api.util.APIUtil
+import code.api.util.ErrorMessages.AdapterTimeOurError
 import code.api.util.migration.Migration
 import code.api.util.migration.Migration.DbFunction
 import code.bankconnectors.Connector
@@ -197,26 +199,44 @@ object StoredProcedureUtils extends MdcLoggable{
     }
   }
 
+  // the database cancels a procedure after this, a little before the endpoint gives up
+  private[storedprocedure] def queryTimeoutSeconds: Int =
+    APIUtil.getPropsAsIntValue("stored_procedure_connector.query_timeout_seconds",
+      math.max(1L, Constant.longEndpointTimeoutInMillis / 1000 - 5).toInt)
+
   def callProcedure[T: Manifest](procedureName: String, outBound: TopicTrait): Box[T] = {
     val procedureParam: String = write(outBound) // convert OutBound to json string
     logger.debug(s"${StoredProcedureConnector_vDec2019.toString} outBoundJson: $procedureName = $procedureParam" )
     val responseJson: String =
-      FC.raw { conn =>
-        val callableStatement = conn.prepareCall(s"{ CALL $procedureName(?, ?) }")
-        try {
-          callableStatement.setString(1, procedureParam)
-          callableStatement.registerOutParameter(2, java.sql.Types.LONGVARCHAR)
-          //        callableStatement.setString(2, "") // MS sql server must comment this line, other DB need check.
-          callableStatement.executeUpdate()
-          callableStatement.getString(2)
-        } finally {
-          callableStatement.close()
-        }
-      }.transact(spTransactor).unsafeRunSync()
+      FC.raw(conn => callOnConnection(conn, procedureName, procedureParam, queryTimeoutSeconds))
+        .transact(spTransactor).unsafeRunSync()
     logger.debug(s"${StoredProcedureConnector_vDec2019.toString} inBoundJson: $procedureName = $responseJson" )
     Connector.extractAdapterResponse[T](responseJson, Empty)
   }
+
+  private[storedprocedure] def callOnConnection(conn: java.sql.Connection, procedureName: String,
+                                                procedureParam: String, timeoutSeconds: Int): String = {
+    val callableStatement = conn.prepareCall(s"{ CALL $procedureName(?, ?) }")
+    val startedAt = System.currentTimeMillis()
+    try {
+      callableStatement.setQueryTimeout(timeoutSeconds)
+      callableStatement.setString(1, procedureParam)
+      callableStatement.registerOutParameter(2, java.sql.Types.LONGVARCHAR)
+      //        callableStatement.setString(2, "") // MS sql server must comment this line, other DB need check.
+      callableStatement.executeUpdate()
+      callableStatement.getString(2)
+    } catch {
+      // a call the database cut off at the time limit is reported as an adapter timeout
+      case e: java.sql.SQLException if System.currentTimeMillis() - startedAt >= timeoutSeconds * 1000L =>
+        throw new StoredProcedureTimeoutException(
+          s"$AdapterTimeOurError The stored procedure $procedureName did not answer within $timeoutSeconds seconds.", e)
+    } finally {
+      callableStatement.close()
+    }
+  }
 }
+
+class StoredProcedureTimeoutException(message: String, cause: Throwable) extends Exception(message, cause)
 
 object StoredProceduresMockedData {
   def createOrDropMockedPostgresStoredProcedures() = {

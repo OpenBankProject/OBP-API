@@ -2088,6 +2088,35 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
       response400.body.extract[TransactionRequestWithChargeJSON210].id should equal(transactionRequestId)
     }
 
+    scenario("We will call the endpoint with the owner view of another account", ApiEndpoint3, VersionOfApi) {
+
+      val transactionRequestId = randomTransactionRequestViaEndpoint(bankId, accountId, view, user1).transaction_request_id
+
+      When("We ask for the transaction request through an account it does not involve")
+      val request400 = (v4_0_0_Request / "banks" / bankId / "accounts"/ testAccountId0.value / view / "transaction-requests" / transactionRequestId).GET <@ (user1)
+      val response400 = makeGetRequest(request400)
+      Then("We should get a 404")
+      response400.code should equal(404)
+      response400.body.extract[ErrorMessage].message should startWith(InvalidTransactionRequestId)
+    }
+
+    scenario("We will call the endpoint with a view that may not show transaction requests", ApiEndpoint3, VersionOfApi) {
+
+      val transactionRequestId = randomTransactionRequestViaEndpoint(bankId, accountId, view, user1).transaction_request_id
+      val customViewJson = SwaggerDefinitionsJSON.createViewJsonV300.copy(name = "_no_tr", metadata_view = "_no_tr", is_public = false,
+        allowed_actions = List(CAN_SEE_TRANSACTION_THIS_BANK_ACCOUNT)).toCreateViewJson
+      val customView = createViewViaEndpoint(bankId, accountId, customViewJson, user1)
+      grantUserAccessToViewViaEndpoint(bankId, accountId, resourceUser1.userId, user1,
+        PostViewJsonV400(view_id = customView.id, is_system = false))
+
+      When("We ask for the transaction request through that view")
+      val request400 = (v4_0_0_Request / "banks" / bankId / "accounts"/ accountId / customView.id / "transaction-requests" / transactionRequestId).GET <@ (user1)
+      val response400 = makeGetRequest(request400)
+      Then("We should get a 403")
+      response400.code should equal(403)
+      response400.body.extract[ErrorMessage].message should startWith(ViewDoesNotPermitAccess)
+    }
+
   }
-  
+
 }

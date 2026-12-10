@@ -4231,5 +4231,55 @@ class DynamicEndpointHelperTest extends AnyFlatSpec with Matchers {
 
     val result4 = DynamicEndpointHelper.changeOpenApiVersionHost(openApiV20NoHost, newHost:String)
     result4 contains newHost shouldBe(true)
+
+    // a host holding JSON text stays one string and changes nothing else
+    val injectedHost = """obp_mock"}],"info":null,"x":[{"a":"b"""
+    val injected3 = json.parse(
+      DynamicEndpointHelper.changeOpenApiVersionHost(openApiV301NoHost, injectedHost))
+    (injected3 \ "servers")(0) \ "url" shouldBe JString(injectedHost)
+    (injected3 \ "info") shouldBe (json.parse(openApiV301NoHost) \ "info")
+    (injected3 \ "x") shouldBe JNothing
+
+    val injectedHost2 = """obp_mock","info":null,"x":"y"""
+    val injected2 = json.parse(
+      DynamicEndpointHelper.changeOpenApiVersionHost(openApiV20NoHost, injectedHost2))
+    (injected2 \ "host") shouldBe JString(injectedHost2)
+    (injected2 \ "info") shouldBe (json.parse(openApiV20NoHost) \ "info")
+    (injected2 \ "x") shouldBe JNothing
+  }
+
+  "parseSwaggerContent" should "not read a $ref that points at another file" taggedAs FunctionsTag in {
+    // a schema file next to where the posted swagger is written before parsing
+    val outside = java.io.File.createTempFile("outside", ".json")
+    org.apache.commons.io.FileUtils.write(outside,
+      """{"Secret": {"type": "object", "properties": {"password": {"type": "string"}}}}""", "utf-8")
+    val externalRef = s"${outside.getName}#/Secret"
+    val swagger =
+      s"""{
+         |  "openapi": "3.0.0",
+         |  "info": {"title": "Ref test", "version": "1.0.0"},
+         |  "servers": [{"url": "obp_mock"}],
+         |  "paths": {
+         |    "/ref-test": {
+         |      "get": {
+         |        "responses": {
+         |          "200": {
+         |            "description": "ok",
+         |            "content": {"application/json": {"schema": {"$$ref": "$externalRef"}}}
+         |          }
+         |        }
+         |      }
+         |    }
+         |  }
+         |}""".stripMargin
+    try {
+      val openAPI = DynamicEndpointHelper.parseSwaggerContent(swagger)
+      val schema = openAPI.getPaths.get("/ref-test").getGet.getResponses.get("200")
+        .getContent.get("application/json").getSchema
+      schema.get$ref() should endWith (externalRef)
+      Option(openAPI.getComponents).flatMap(c => Option(c.getSchemas)).exists(_.containsKey("Secret")) shouldBe false
+    } finally {
+      outside.delete()
+    }
   }
 }

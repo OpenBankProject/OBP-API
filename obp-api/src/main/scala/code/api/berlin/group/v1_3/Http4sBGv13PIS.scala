@@ -43,6 +43,7 @@ import code.api.RequestHeader
 import code.api.util.{CallContext, Consent, NewStyle, RequestHeadersUtil}
 import code.api.util.http4s.Http4sRequestAttributes.{EndpointHelpers, RequestOps}
 import code.api.util.http4s.{ErrorResponseConverter, RequestScopeConnection}
+import code.bankconnectors.DoobieTransactionRequestQueries
 import code.fx.fx
 import code.transactionrequests.TransactionRequests
 import code.util.Helper
@@ -54,7 +55,7 @@ import com.openbankproject.commons.model.enums.TransactionRequestStatus._
 import com.openbankproject.commons.model.enums.TransactionRequestTypes._
 import com.openbankproject.commons.model.enums.{ChallengeType, PaymentServiceTypes, StrongCustomerAuthenticationStatus, SuppliedAnswerType, TransactionRequestStatus, TransactionRequestTypes}
 import net.liftweb.common.Box.tryo
-import net.liftweb.common.Full
+import net.liftweb.common.{Box, Full}
 import com.openbankproject.commons.util.json
 import org.json4s.Formats
 import com.openbankproject.commons.util.JsonAliases.prettyRender
@@ -107,12 +108,40 @@ object Http4sBGv13PIS extends MdcLoggable {
     s"${InvalidTransactionRequestType.replaceAll("TRANSACTION_REQUEST_TYPE", "PAYMENT_SERVICE in the URL.")}: '${paymentService}'.It should be `payments` or `periodic-payments` for now, will support `bulk-payments` soon"
   }
 
+  private val PlainDecimalAmount = """^-?\d{1,14}(\.\d{1,3})?$""".r
+
   private def checkPaymentProductError(paymentProduct: String) =
     s"${InvalidTransactionRequestType.replaceAll("TRANSACTION_REQUEST_TYPE", "PAYMENT_PRODUCT in the URL.")}: '${paymentProduct}'.It should be `sepa-credit-transfers`for now, will support (instant-sepa-credit-transfers, target-2-payments, cross-border-credit-transfers) soon."
 
   private def checkPaymentServiceType(paymentService: String) = tryo {
     PaymentServiceTypes.withName(paymentService.replaceAll("-", "_"))
   }.isDefined
+
+  /** Authorises executing a payment. */
+  private val InitiationChallenge = ChallengeType.BERLIN_GROUP_PAYMENT_CHALLENGE
+
+  /** Authorises cancelling a payment. */
+  private val CancellationChallenge = ChallengeType.BERLIN_GROUP_PAYMENT_CANCELLATION_CHALLENGE
+
+  private def challengesOfKind(challenges: List[ChallengeTrait], kind: ChallengeType.Value): List[ChallengeTrait] =
+    challenges.filter(_.challengeType == kind.toString)
+
+  /**
+   * A challenge belongs to the one payment it was raised for, and to the one purpose: executing the
+   * payment or cancelling it. The connector's validateChallengeAnswerC4 matches on the challenge id
+   * and the addressed user only and ignores the payment it is handed, so the endpoints have to check
+   * the binding themselves: otherwise a challenge raised for one payment, or for a consent, answers
+   * for another payment of the same user, and a code the PSU was sent to cancel a payment executes it.
+   */
+  private def challengeBelongsToPayment(challenge: ChallengeTrait, paymentId: String, kind: ChallengeType.Value): Boolean =
+    challenge.challengeType == kind.toString && challenge.transactionRequestId == paymentId
+
+  private def requireChallengeOfPayment(challenge: ChallengeTrait, authorisationId: String, paymentId: String,
+                                        kind: ChallengeType.Value, failCode: Int,
+                                        callContext: Option[CallContext]): Future[Unit] =
+    Helper.booleanToFuture(
+      failMsg = s"$InvalidChallengeChallengeId Current challengeId($authorisationId) does not belong to payment ($paymentId) ",
+      failCode = failCode, cc = callContext)(challengeBelongsToPayment(challenge, paymentId, kind)).map(_ => ())
 
   /**
    * Fetch a payment the caller is entitled to address.
@@ -135,10 +164,16 @@ object Http4sBGv13PIS extends MdcLoggable {
    *    consent, the PSU it was created for; a caller presents the same two. Any overlap is enough, so
    *    a payment initiated on a client-credentials token can still be authorised under the PSU's token
    *    and the other way round. A payment carrying neither identity belongs to nobody.
+   *
+   * A payment that does not exist and one the caller may not address get the same answer, 404
+   * RESOURCE_UNKNOWN, so these routes do not tell a caller which payment ids exist.
    */
-  def getOwnPaymentImpl(paymentId: String, callContext: Option[CallContext]): OBPReturnType[TransactionRequest] =
+  def getOwnPaymentImpl(paymentId: String, callContext: Option[CallContext]): OBPReturnType[TransactionRequest] = {
+    val unknownPayment = s"$InvalidTransactionRequestId Payment id: $paymentId."
     for {
-      (transactionRequest, callContext) <- NewStyle.function.getTransactionRequestImpl(TransactionRequestId(paymentId), callContext)
+      (transactionRequest, callContext) <- Future(
+        code.bankconnectors.Connector.connector.vend.getTransactionRequestImpl(TransactionRequestId(paymentId), callContext)
+      ).map(code.api.util.APIUtil.unboxFullOrFail(_, callContext, unknownPayment, 404))
       initiation = initiationOf(transactionRequest)
       initiators = Set(transactionRequest.user_id, transactionRequest.on_behalf_of_user_id).flatten.filter(_.nonEmpty)
       callers = callContext.toSet[CallContext].flatMap(cc => cc.user.toOption.map(_.userId) ++ Consent.actingPsu(cc).map(_.userId))
@@ -153,10 +188,11 @@ object Http4sBGv13PIS extends MdcLoggable {
         case Some(psu) if asPsuAtTheAspsp => holdsPaymentInitiationView(psu, transactionRequest, callContext)
         case _ => Future.successful(false)
       }
-      _ <- Helper.booleanToFuture(s"$PaymentNotInitiatedByCaller Payment id: $paymentId.", 403, callContext) {
+      _ <- Helper.booleanToFuture(unknownPayment, 404, callContext) {
         asInitiatingTpp || payerAtTheAspsp
       }
     } yield (transactionRequest, callContext)
+  }
 
   /**
    * Who initiated a payment, and whether a PSU still has to authorise it at the ASPSP.
@@ -170,6 +206,71 @@ object Http4sBGv13PIS extends MdcLoggable {
    * authorisation at the ASPSP, if any; until then the on-behalf-of user is the TPP's own user too.
    */
   case class PaymentInitiation(consumerId: Option[String], waitingForPsu: Boolean, authorisingPsu: Option[String])
+
+  /** What claiming a payment for booking found. */
+  sealed trait BookingClaim
+  object BookingClaim {
+    /** This caller moved the payment out of the status it was waiting in, and books it. */
+    case object Claimed extends BookingClaim
+    /** The payment had already left that status: another caller claimed it, or it is finished. */
+    case object TakenAlready extends BookingClaim
+    /** The mapped store does not hold the payment, so it cannot be claimed there: a connector keeps it elsewhere. */
+    case object NotInMappedStore extends BookingClaim
+  }
+
+  /**
+   * Moves the payment from `awaitingStatus` to PENDING with one conditional update. When nothing was
+   * updated, the mapped store is asked whether it holds the payment at all, so a payment another store
+   * keeps is not mistaken for one that was claimed already.
+   */
+  def claimForBooking(paymentId: String, awaitingStatus: String): Box[BookingClaim] =
+    DoobieTransactionRequestQueries.compareAndSetStatus(paymentId, awaitingStatus, PENDING.toString).map {
+      case true => BookingClaim.Claimed
+      case false if TransactionRequests.transactionRequestProvider.vend
+        .getMappedTransactionRequest(TransactionRequestId(paymentId)).isDefined => BookingClaim.TakenAlready
+      case false => BookingClaim.NotInMappedStore
+    }
+
+  /** True when the mapped store links a booked transaction to the payment (its transaction ids are set). */
+  private def transactionRecordedFor(paymentId: TransactionRequestId): Boolean =
+    TransactionRequests.transactionRequestProvider.vend.getMappedTransactionRequest(paymentId)
+      .exists(it => Option(it.transactionIds).exists(_.trim.nonEmpty))
+
+  /**
+   * Books a payment at most once. Only the caller that claims it (see claimForBooking) books it and marks
+   * it COMPLETED; a caller that finds it claimed already gets false and books nothing. If booking fails
+   * before a transaction was recorded for the payment, it is put back to `awaitingStatus`, so it can still
+   * be authorised; once a transaction is recorded it stays PENDING, so it cannot be booked a second time.
+   * Either way the failure is passed on. A payment the mapped store does not hold is booked without a
+   * claim, as before claims existed: the connector that keeps it has to make booking idempotent itself.
+   */
+  def bookOnce(fromAccount: BankAccount, payment: TransactionRequest, awaitingStatus: String,
+               callContext: Option[CallContext]): Future[Boolean] = {
+    val paymentId = payment.id.value
+    def book(): Future[Boolean] =
+      (NewStyle.function.createTransactionAfterChallengeV210(fromAccount, payment, callContext) flatMap { _ =>
+        NewStyle.function.saveTransactionRequestStatusImpl(payment.id, COMPLETED.toString, callContext)
+      }).map(_ => true)
+    Future(claimForBooking(paymentId, awaitingStatus)).flatMap {
+      case Full(BookingClaim.Claimed) =>
+        // Booking can fail after the money has moved (marking the payment COMPLETED is its last step).
+        // Such a payment must not go back to awaitingStatus, where it could be claimed and booked again.
+        book().recoverWith { case error =>
+          Future {
+            if (transactionRecordedFor(payment.id))
+              logger.error(s"Booking payment $paymentId failed after its transaction was recorded; it is left ${PENDING.toString}.", error)
+            else
+              DoobieTransactionRequestQueries.compareAndSetStatus(paymentId, PENDING.toString, awaitingStatus)
+          }.transformWith(_ => Future.failed(error)) // the booking failure is what the caller needs to see
+        }
+      case Full(BookingClaim.TakenAlready) => Future.successful(false)
+      case Full(BookingClaim.NotInMappedStore) =>
+        logger.warn(s"Payment $paymentId is not in the mapped transaction request store, so it is booked without a claim. " +
+          "The connector that keeps it has to make booking idempotent itself.")
+        book()
+      case other => Future.failed(new RuntimeException(s"$UnknownError Payment $paymentId could not be claimed for booking: $other"))
+    }
+  }
 
   def initiationOf(transactionRequest: TransactionRequest): PaymentInitiation = {
     val consumerId = TransactionRequests.transactionRequestProvider.vend
@@ -333,6 +434,13 @@ object Http4sBGv13PIS extends MdcLoggable {
    * bulk-payments). Mirrors `initiatePaymentImplementation` from the Lift builder; auth is handled
    * by middleware (the error list names ApplicationNotIdentified), so no inline applicationAccess call.
    */
+  /** Where an initiated payment can be read: the Location of its 201. */
+  private def createdPaymentLocation(paymentService: String, paymentProduct: String)(created: org.json4s.JValue): Option[String] =
+    created \ "paymentId" match {
+      case org.json4s.JString(paymentId) => Some((bgV13Prefix / paymentService / paymentProduct / paymentId).renderString)
+      case _ => None
+    }
+
   private def initiatePaymentImpl(
     paymentService: String,
     paymentProduct: String,
@@ -360,14 +468,24 @@ object Http4sBGv13PIS extends MdcLoggable {
       } else {
         Future { throw new RuntimeException(checkPaymentServerTypeError(paymentServiceType.toString)) }
       }
+      // A plain decimal as the standard defines it: at most 14 integer digits and 3 decimals (the sign is left
+      // to the positive-amount check below). BigDecimal alone would also take exponent notation ("1e2") and
+      // arbitrarily long digit strings.
       isValidAmountNumber <- NewStyle.function.tryons(s"$InvalidNumber Current input is ${sepaCreditTransfersBerlinGroupV13.instructedAmount.amount} ", 400, callContext) {
-        BigDecimal(sepaCreditTransfersBerlinGroupV13.instructedAmount.amount)
+        val amount = sepaCreditTransfersBerlinGroupV13.instructedAmount.amount
+        require(PlainDecimalAmount.pattern.matcher(amount).matches(), s"not a plain decimal: $amount")
+        BigDecimal(amount)
       }
       _ <- Helper.booleanToFuture(s"${NotPositiveAmount} Current input is: '${isValidAmountNumber}'", cc = callContext) {
         isValidAmountNumber > BigDecimal("0")
       }
       _ <- Helper.booleanToFuture(s"${InvalidISOCurrencyCode} Current input is: '${sepaCreditTransfersBerlinGroupV13.instructedAmount.currency}'", cc = callContext) {
         isValidCurrencyISOCode(sepaCreditTransfersBerlinGroupV13.instructedAmount.currency)
+      }
+      // Only the SEPA credit transfer is implemented. A product the enum knows but this endpoint does not
+      // is a client error, not an unmatched case.
+      _ <- Helper.booleanToFuture(checkPaymentProductError(paymentProduct), 404, callContext) {
+        transactionRequestType == TransactionRequestTypes.SEPA_CREDIT_TRANSFERS
       }
       _ <- NewStyle.function.isEnabledTransactionRequests(callContext)
       (createdTransactionRequest, _) <- transactionRequestType match {
@@ -481,6 +599,7 @@ object Http4sBGv13PIS extends MdcLoggable {
           }
           (_, _) <- getOwnPaymentImpl(paymentId, callContext)
           (challenge, _) <- NewStyle.function.getChallenge(cancellationId, callContext)
+          _ <- requireChallengeOfPayment(challenge, cancellationId, paymentId, CancellationChallenge, 404, callContext)
         } yield {
           JSONFactory_BERLIN_GROUP_1_3.ScaStatusJsonV13(challenge.scaStatus.map(_.toString).getOrElse("None"))
         }
@@ -535,7 +654,7 @@ object Http4sBGv13PIS extends MdcLoggable {
           (_, _) <- getOwnPaymentImpl(paymentId, callContext)
           (challenges, _) <- NewStyle.function.getChallengesByTransactionRequestId(paymentId, callContext)
         } yield {
-          JSONFactory_BERLIN_GROUP_1_3.createStartPaymentAuthorisationsJson(challenges)
+          JSONFactory_BERLIN_GROUP_1_3.createStartPaymentAuthorisationsJson(challengesOfKind(challenges, InitiationChallenge))
         }
       }
   }
@@ -556,7 +675,7 @@ object Http4sBGv13PIS extends MdcLoggable {
           (_, _) <- getOwnPaymentImpl(paymentId, callContext)
           (challenges, _) <- NewStyle.function.getChallengesByTransactionRequestId(paymentId, callContext)
         } yield {
-          JSONFactory_BERLIN_GROUP_1_3.CancellationJsonV13(challenges.map(_.challengeId))
+          JSONFactory_BERLIN_GROUP_1_3.CancellationJsonV13(challengesOfKind(challenges, CancellationChallenge).map(_.challengeId))
         }
       }
   }
@@ -576,6 +695,7 @@ object Http4sBGv13PIS extends MdcLoggable {
           }
           (_, _) <- getOwnPaymentImpl(paymentId, callContext)
           (challenge, _) <- NewStyle.function.getChallenge(authorisationId, callContext)
+          _ <- requireChallengeOfPayment(challenge, authorisationId, paymentId, InitiationChallenge, 404, callContext)
         } yield {
           json.parse(s"""{"scaStatus" : "${challenge.scaStatus.getOrElse("None")}"}""")
         }
@@ -618,10 +738,17 @@ object Http4sBGv13PIS extends MdcLoggable {
           }
           requestChangedCurrencyAmount = fx.convert(transactionRequestAmount, rate, fromAccountCurrency)
           fundsAvailable = (fromAccountBalance >= requestChangedCurrencyAmount)
-          transactionRequestStatusCheckedFunds = if (fundsAvailable) transactionRequestStatus else TransactionStatus.RCVD.code
+          // A payment initiated by a TPP alone has no PSU yet, so the TPP is not entitled to know what the
+          // payer's account holds: the answer would let it probe any IBAN's balance one payment at a time.
+          revealFunds = !initiationOf(transactionRequest).waitingForPsu
+          // The funds check only qualifies a payment that has not been executed yet. An executed payment
+          // stays executed when the account is later drawn down.
+          stillPending = transactionRequestStatus == TransactionStatus.PDNG.code
+          transactionRequestStatusCheckedFunds =
+            if (revealFunds && stillPending && !fundsAvailable) TransactionStatus.RCVD.code else transactionRequestStatus
         } yield {
-          ("transactionStatus" -> transactionRequestStatusCheckedFunds) ~
-            ("fundsAvailable"  -> fundsAvailable)
+          val status = ("transactionStatus" -> transactionRequestStatusCheckedFunds): org.json4s.JObject
+          if (revealFunds) status ~ ("fundsAvailable" -> fundsAvailable) else status
         }
       }
   }
@@ -630,25 +757,25 @@ object Http4sBGv13PIS extends MdcLoggable {
   // Auth: applicationAccess in Lift → ApplicationNotIdentified in the ResourceDoc's error list
   lazy val initiatePayments: Http4sRoute = Http4sRoute {
     case req @ POST -> `bgV13Prefix` / "payments" / paymentProduct =>
-      EndpointHelpers.executeFutureCreated(req) {
+      EndpointHelpers.executeFutureCreatedAt(req) {
         initiatePaymentImpl("payments", paymentProduct, Some(req.callContext))
-      }
+      }(createdPaymentLocation("payments", paymentProduct))
   }
 
   // ── POST /periodic-payments/{paymentProduct} ──────────────────────────────────────────────────────
   lazy val initiatePeriodicPayments: Http4sRoute = Http4sRoute {
     case req @ POST -> `bgV13Prefix` / "periodic-payments" / paymentProduct =>
-      EndpointHelpers.executeFutureCreated(req) {
+      EndpointHelpers.executeFutureCreatedAt(req) {
         initiatePaymentImpl("periodic-payments", paymentProduct, Some(req.callContext))
-      }
+      }(createdPaymentLocation("periodic-payments", paymentProduct))
   }
 
   // ── POST /bulk-payments/{paymentProduct} ──────────────────────────────────────────────────────────
   lazy val initiateBulkPayments: Http4sRoute = Http4sRoute {
     case req @ POST -> `bgV13Prefix` / "bulk-payments" / paymentProduct =>
-      EndpointHelpers.executeFutureCreated(req) {
+      EndpointHelpers.executeFutureCreatedAt(req) {
         initiatePaymentImpl("bulk-payments", paymentProduct, Some(req.callContext))
-      }
+      }(createdPaymentLocation("bulk-payments", paymentProduct))
   }
 
   // ── POST /{paymentService}/{paymentProduct}/{paymentId}/authorisations (3 body-guard variants) ───
@@ -674,6 +801,11 @@ object Http4sBGv13PIS extends MdcLoggable {
               TransactionRequestTypes.withName(paymentProduct.replaceAll("-", "_").toUpperCase)
             }
             (payment, _) <- getOwnPaymentImpl(paymentId, callContext)
+            _ <- Helper.booleanToFuture(s"$UnknownError ${BgOpenAuthorisations.LockFailed}", 500, callContext)(
+              BgOpenAuthorisations.lockPayment(paymentId))
+            (startedChallenges, _) <- NewStyle.function.getChallengesByTransactionRequestId(paymentId, callContext)
+            _ <- Helper.booleanToFuture(TooManyOpenAuthorisations, 409, callContext)(
+              BgOpenAuthorisations.roomForAnother(challengesOfKind(startedChallenges, InitiationChallenge)))
             // A payment initiated without a PSU is authorised by the PSU it is for, signed in at the
             // ASPSP: they must be able to pay from the account and the amount must be within their
             // payment limit, the challenge goes to them, and the payment is bound to them from here on.
@@ -687,7 +819,7 @@ object Http4sBGv13PIS extends MdcLoggable {
             } yield () else Future.successful(())
             (challenges, _) <- NewStyle.function.createChallengesC2(
               List(u.userId),
-              ChallengeType.BERLIN_GROUP_PAYMENT_CHALLENGE,
+              InitiationChallenge,
               Some(paymentId),
               getScaMethodAtInstance(SEPA_CREDIT_TRANSFERS.toString).toOption,
               Some(StrongCustomerAuthenticationStatus.received),
@@ -702,22 +834,9 @@ object Http4sBGv13PIS extends MdcLoggable {
             JSONFactory_BERLIN_GROUP_1_3.createStartPaymentAuthorisationJson(challenge)
           }
         } else if (checkUpdatePsuAuthentication(parsedJson) || checkSelectPsuAuthenticationMethod(parsedJson)) {
-          // Mocked for the updatePsuAuthentication and selectPsuAuthenticationMethod variants, which
-          // are Embedded-approach steps OBP does not implement. Guarded now: this was the
-          // unconditional final else, so any body the server could not recognise was answered with
-          // this example -- a fabricated authorisationId, returned 201, that matches no challenge.
-          // The TPP only discovers it at the PUT, where the id resolves to nothing.
-          Future.successful(json.parse(
-            """{
-              "challengeData": {
-                "scaStatus": "received",
-                "authorisationId": "88695566-6642-46d5-9985-0d824624f507",
-                "psuMessage": "Please check your SMS at a mobile device.",
-                "_links": {
-                  "scaStatus": "/v1.3/payments/sepa-credit-transfers/88695566-6642-46d5-9985-0d824624f507"
-                }
-              }
-            }"""))
+          // Steps of the Embedded approach, which OBP does not implement. They are refused, not answered
+          // with an example of a successful step for an authorisation nothing has happened to.
+          Helper.booleanToFuture(EmbeddedScaStepNotSupported, failCode = 400, cc = callContext)(false).map(_ => json.parse("{}"))
         } else {
           // None of the recognised shapes. A malformed request has to be reported as one; handing
           // back an id that was never minted only moves the failure somewhere harder to read.
@@ -750,9 +869,14 @@ object Http4sBGv13PIS extends MdcLoggable {
             _ <- Helper.booleanToFuture(failMsg = CannotStartTheAuthorisationProcessForTheCancellation, cc = callContext) {
               transactionRequest.status == TransactionRequestStatus.CANCELLATION_PENDING.toString
             }
+            _ <- Helper.booleanToFuture(s"$UnknownError ${BgOpenAuthorisations.LockFailed}", 500, callContext)(
+              BgOpenAuthorisations.lockPayment(paymentId))
+            (startedChallenges, _) <- NewStyle.function.getChallengesByTransactionRequestId(paymentId, callContext)
+            _ <- Helper.booleanToFuture(TooManyOpenAuthorisations, 409, callContext)(
+              BgOpenAuthorisations.roomForAnother(challengesOfKind(startedChallenges, CancellationChallenge)))
             (challenges, _) <- NewStyle.function.createChallengesC2(
               List(u.userId),
-              ChallengeType.BERLIN_GROUP_PAYMENT_CHALLENGE,
+              CancellationChallenge,
               Some(paymentId),
               getScaMethodAtInstance(SEPA_CREDIT_TRANSFERS.toString).toOption,
               Some(StrongCustomerAuthenticationStatus.received),
@@ -769,22 +893,9 @@ object Http4sBGv13PIS extends MdcLoggable {
             )
           }
         } else if (checkUpdatePsuAuthentication(parsedJson) || checkSelectPsuAuthenticationMethod(parsedJson)) {
-          // Mocked for the updatePsuAuthentication and selectPsuAuthenticationMethod variants, which
-          // are Embedded-approach steps OBP does not implement. Guarded now: this was the
-          // unconditional final else, so any body the server could not recognise was answered with
-          // this example -- a fabricated authorisationId, returned 201, that matches no challenge.
-          // The TPP only discovers it at the PUT, where the id resolves to nothing.
-          Future.successful(json.parse(
-            """{
-              "scaStatus": "received",
-              "authorisationId": "123auth456",
-              "psuMessage": "Please use your BankApp for transaction Authorisation.",
-              "_links": {
-                "scaStatus": {
-                  "href": "/v1.3/payments/qwer3456tzui7890/authorisations/123auth456"
-                }
-              }
-            }"""))
+          // Steps of the Embedded approach, which OBP does not implement. They are refused, not answered
+          // with an example of a successful step for an authorisation nothing has happened to.
+          Helper.booleanToFuture(EmbeddedScaStepNotSupported, failCode = 400, cc = callContext)(false).map(_ => json.parse("{}"))
         } else {
           // None of the recognised shapes. A malformed request has to be reported as one; handing
           // back an id that was never minted only moves the failure somewhere harder to read.
@@ -823,8 +934,10 @@ object Http4sBGv13PIS extends MdcLoggable {
               existingTransactionRequest.status == TransactionRequestStatus.COMPLETED.toString
             }
             (_, _) <- getOwnPaymentImpl(paymentId, callContext)
+            (startedChallenge, _) <- NewStyle.function.getChallenge(authorisationId, callContext)
+            _ <- requireChallengeOfPayment(startedChallenge, authorisationId, paymentId, CancellationChallenge, 400, callContext)
             (challenge, _) <- NewStyle.function.validateChallengeAnswerC4(
-              ChallengeType.BERLIN_GROUP_PAYMENT_CHALLENGE,
+              CancellationChallenge,
               Some(paymentId),
               None,
               authorisationId,
@@ -850,40 +963,11 @@ object Http4sBGv13PIS extends MdcLoggable {
               challenge, paymentService, paymentProduct, paymentId
             )
           }
-        } else if (checkUpdatePsuAuthentication(parsedJson)) {
-          Future.successful(json.parse(
-            """{
-              "scaStatus": "psuAuthenticated",
-              "_links": {
-                "authoriseTransaction": {"href": "/psd2/v1.3/payments/1234-wertiq-983/authorisations/123auth456"}
-              }
-            }"""))
-        } else if (checkSelectPsuAuthenticationMethod(parsedJson)) {
-          Future.successful(json.parse(
-            """{
-              "scaStatus": "scaMethodSelected",
-              "chosenScaMethod": {
-                "authenticationType": "SMS_OTP",
-                "authenticationMethodId": "myAuthenticationID"},
-              "challengeData": {
-                "otpMaxLength": 6,
-                "otpFormat": "integer"},
-              "_links": {
-                "authoriseTransaction": {"href": "/psd2/v1.3/payments/1234-wertiq-983/authorisations/123auth456"}
-              }
-            }"""))
-        } else if (checkAuthorisationConfirmation(parsedJson)) {
-          // authorisationConfirmation variant. Guarded by the checker that already existed for it:
-          // this was the unconditional final else, so a body matching none of the four shapes -- an
-          // empty one included -- was answered "scaStatus": "finalised", the terminal success state
-          // of strong customer authentication, for an authorisation nothing had happened to.
-          Future.successful(json.parse(
-            """{
-              "scaStatus": "finalised",
-              "_links":{
-                "status":  {"href":"/v1.3/payments/sepa-credit-transfers/qwer3456tzui7890/status"}
-              }
-            }"""))
+        } else if (checkUpdatePsuAuthentication(parsedJson) || checkSelectPsuAuthenticationMethod(parsedJson) ||
+            checkAuthorisationConfirmation(parsedJson)) {
+          // Steps of the Embedded approach, which OBP does not implement. They are refused, not answered
+          // with an example of a successful step for an authorisation nothing has happened to.
+          Helper.booleanToFuture(EmbeddedScaStepNotSupported, failCode = 400, cc = callContext)(false).map(_ => json.parse("{}"))
         } else {
           // None of the four Berlin Group shapes. Malformed, and it has to say so: claiming an SCA
           // outcome for a request the server could not read is worse than any of them.
@@ -926,9 +1010,10 @@ object Http4sBGv13PIS extends MdcLoggable {
               _ <- payerMayInitiate(psu, existingTransactionRequest, callContext)
               _ <- payerChargeWithinLimit(psu, existingTransactionRequest, callContext)
             } yield () else Future.successful(())
-            (_, _) <- NewStyle.function.getChallenge(authorisationId, callContext)
+            (startedChallenge, _) <- NewStyle.function.getChallenge(authorisationId, callContext)
+            _ <- requireChallengeOfPayment(startedChallenge, authorisationId, paymentId, InitiationChallenge, 400, callContext)
             (challenge, _) <- NewStyle.function.validateChallengeAnswerC4(
-              ChallengeType.BERLIN_GROUP_PAYMENT_CHALLENGE,
+              InitiationChallenge,
               Some(paymentId),
               None,
               authorisationId,
@@ -943,8 +1028,11 @@ object Http4sBGv13PIS extends MdcLoggable {
             )
             _ <- challenge.scaStatus match {
               case Some(status) if status == StrongCustomerAuthenticationStatus.finalised =>
-                NewStyle.function.createTransactionAfterChallengeV210(fromAccount, existingTransactionRequest, callContext) flatMap { _ =>
-                  NewStyle.function.saveTransactionRequestStatusImpl(existingTransactionRequest.id, COMPLETED.toString, callContext)
+                // A payment may have several open authorisations, and each can be answered correctly at the
+                // same moment. Only the answer that moves the payment out of RCVD books it; the others find it
+                // already taken.
+                bookOnce(fromAccount, existingTransactionRequest, TransactionStatus.RCVD.code, callContext) flatMap { booked =>
+                  Helper.booleanToFuture(failMsg = CannotUpdatePSUData, failCode = 409, cc = callContext)(booked)
                 }
               case Some(status) if status == StrongCustomerAuthenticationStatus.failed =>
                 NewStyle.function.saveTransactionRequestStatusImpl(existingTransactionRequest.id, REJECTED.toString, callContext)
@@ -954,40 +1042,11 @@ object Http4sBGv13PIS extends MdcLoggable {
           } yield {
             JSONFactory_BERLIN_GROUP_1_3.createUpdatePaymentPsuDataTransactionAuthorisationJson(challenge)
           }
-        } else if (checkUpdatePsuAuthentication(parsedJson)) {
-          Future.successful(json.parse(
-            """{
-              "scaStatus": "finalised",
-              "_links": {
-                "scaStatus": {"href":"/v1.3/payments/sepa-credit-transfers/88695566-6642-46d5-9985-0d824624f507"}
-              }
-            }"""))
-        } else if (checkSelectPsuAuthenticationMethod(parsedJson)) {
-          Future.successful(json.parse(
-            """{
-              "scaStatus": "scaMethodSelected",
-              "chosenScaMethod": {
-                "authenticationType": "SMS_OTP",
-                "authenticationMethodId": "myAuthenticationID"},
-              "challengeData": {
-                "otpMaxLength": 6,
-                "otpFormat": "integer"},
-              "_links": {
-                "authoriseTransaction": {"href": "/psd2/v1.3/payments/1234-wertiq-983/authorisations/123auth456"}
-              }
-            }"""))
-        } else if (checkAuthorisationConfirmation(parsedJson)) {
-          // authorisationConfirmation variant. Guarded by the checker that already existed for it:
-          // this was the unconditional final else, so a body matching none of the four shapes -- an
-          // empty one included -- was answered "scaStatus": "finalised", the terminal success state
-          // of strong customer authentication, for an authorisation nothing had happened to.
-          Future.successful(json.parse(
-            """{
-              "scaStatus": "finalised",
-              "_links":{
-                "status":  {"href":"/v1.3/payments/sepa-credit-transfers/qwer3456tzui7890/status"}
-              }
-            }"""))
+        } else if (checkUpdatePsuAuthentication(parsedJson) || checkSelectPsuAuthenticationMethod(parsedJson) ||
+            checkAuthorisationConfirmation(parsedJson)) {
+          // Steps of the Embedded approach, which OBP does not implement. They are refused, not answered
+          // with an example of a successful step for an authorisation nothing has happened to.
+          Helper.booleanToFuture(EmbeddedScaStepNotSupported, failCode = 400, cc = callContext)(false).map(_ => json.parse("{}"))
         } else {
           // None of the four Berlin Group shapes. Malformed, and it has to say so: claiming an SCA
           // outcome for a request the server could not read is worse than any of them.

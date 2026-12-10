@@ -857,8 +857,14 @@ abstract class MetricStore[A] {
       params.fromDate.map(d => fr"date_c >= ${timestamp(d)}"),
       params.toDate.map(d => fr"date_c <= ${timestamp(d)}"),
       params.consumerId.map(v => fr"consumerid = ${opt(v)}"),
-      // A bank id is matched by the shape of the url rather than by a column of its own.
-      params.bankId.map(v => fr"url LIKE ${opt(s"%banks/$v%")}"),
+      // A bank id is matched by the shape of the url rather than by a column of its own: the /banks/
+      // segment must be exactly this id, so "bank" does not also match "bank-2", and a % or _ in the
+      // id is escaped rather than read as a wildcard.
+      params.bankId.map { v =>
+        val segment = "%/banks/" + v.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+        fr"(url LIKE ${opt(segment)} ESCAPE '!' OR url LIKE ${opt(segment + "/%")} ESCAPE '!'" ++
+          fr"OR url LIKE ${opt(segment + "?%")} ESCAPE '!')"
+      },
       params.userId.map(v => fr"userid = ${opt(v)}"),
       // An empty locked set must match nothing rather than drop the filter: it means the caller
       // has no user ids to see, not "no restriction". Dropping it is how the whole clause went

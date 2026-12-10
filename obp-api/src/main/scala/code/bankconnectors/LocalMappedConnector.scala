@@ -460,6 +460,8 @@ object LocalMappedConnector extends Connector with MdcLoggable {
     scaMethod match {
       case Some(StrongCustomerAuthentication.UNDEFINED) =>
         (Failure(ScaMethodNotDefined), callContext)
+      // DUMMY's passcode is fixed and public, so it is for test and sandbox instances only; choosing it
+      // in the props is the instance's explicit decision, and Boot warns about every prop that does.
       case Some(StrongCustomerAuthentication.DUMMY) =>
         createHashedPassword("123")
       case Some(StrongCustomerAuthentication.EMAIL) =>
@@ -523,8 +525,10 @@ object LocalMappedConnector extends Connector with MdcLoggable {
           // As with EMAIL, the challenge is saved once its passcode has been sent.
           if (errorMessages.isEmpty) createHashedPassword(challengeAnswer) else (Failure(errorMessages.toSet.mkString(" <- ")), callContext)
         }
-      case _ => // All versions which precede v4.0.0 i.e. to keep backward compatibility 
-        createHashedPassword("123")
+      // CHIP_OTP, PHOTO_OTP, PUSH_OTP or no method at all: this instance has no way to deliver a passcode
+      // for them, and a fixed one would let anyone answer the challenge.
+      case _ =>
+        (Failure(ScaMethodNotDefined), callContext)
     }
   }
 
@@ -3861,9 +3865,10 @@ object LocalMappedConnector extends Connector with MdcLoggable {
       (_, callContext)
     }
   
-  override def deleteAtmAttributesByAtmId(atmId: AtmId, 
+  override def deleteAtmAttributesByAtmId(bankId: BankId,
+                                  atmId: AtmId,
                                   callContext: Option[CallContext]): OBPReturnType[Box[Boolean]] =
-    AtmAttributeX.atmAttributeProvider.vend.deleteAtmAttributesByAtmId(atmId: AtmId) map {
+    AtmAttributeX.atmAttributeProvider.vend.deleteAtmAttributesByAtmId(bankId, atmId) map {
       (_, callContext)
     }
   

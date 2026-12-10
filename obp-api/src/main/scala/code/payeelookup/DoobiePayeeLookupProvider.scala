@@ -84,4 +84,12 @@ object DoobiePayeeLookupProvider extends PayeeLookupProvider {
       case None => Empty
     }
   }
+
+  // Served by the (createdbyuserid, creationdate) index, which the per-user lookup limit relies on.
+  override def countPayeeLookupsByUserSince(createdByUserId: String, since: java.util.Date): Long =
+    DoobieUtil.runQuery(
+      sql"""SELECT COUNT(*) FROM payeelookup
+            WHERE createdbyuserid = ${Option(createdByUserId)}
+            AND creationdate > ${Option(since).map(d => new java.sql.Timestamp(d.getTime))}"""
+        .query[Long].unique)
 }

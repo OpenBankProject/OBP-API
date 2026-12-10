@@ -28,7 +28,7 @@ TESOBE (http://www.tesobe.com/)
 package code.api.v6_0_0
 
 import code.api.util.APIUtil.OAuth._
-import code.api.util.ApiRole.CanCreateBank
+import code.api.util.ApiRole.{CanCreateBank, CanUpdateBank}
 import code.api.util.ErrorMessages._
 import code.api.util.RoutingRules
 import code.bankconnectors.Connector
@@ -75,6 +75,12 @@ class BankRoutingsTest extends V600ServerSetup with DefaultUsers {
   // Runs `f` while user1 may create banks, and takes the role away afterwards.
   private def asBankCreator[T](f: => T): T = {
     val entitlement = Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanCreateBank.toString)
+    try f finally Entitlement.entitlement.vend.deleteEntitlement(entitlement)
+  }
+
+  // Runs `f` while user1 may update any bank, and takes the role away afterwards.
+  private def asBankUpdater[T](f: => T): T = {
+    val entitlement = Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanUpdateBank.toString)
     try f finally Entitlement.entitlement.vend.deleteEntitlement(entitlement)
   }
 
@@ -175,7 +181,7 @@ class BankRoutingsTest extends V600ServerSetup with DefaultUsers {
     scenario("Adding a BIC to a bank that had none", VersionOfApi, BankRoutingsTag) {
       val bankId = newBankId(); val bic = newBic()
       asBankCreator(createBank(bankId, Nil)).code should equal(201)
-      val response = asBankCreator(updateBank(bankId, List(BankRoutingJsonV121("BIC", bic))))
+      val response = asBankUpdater(updateBank(bankId, List(BankRoutingJsonV121("BIC", bic))))
       response.code should equal(200)
       readBank(bankId).filter(_.scheme == "BIC") should equal(List(BankRoutingJsonV121("BIC", bic)))
       findBankId("BIC", bic) should equal(Full(bankId))
@@ -184,7 +190,7 @@ class BankRoutingsTest extends V600ServerSetup with DefaultUsers {
     scenario("Replacing a bank's BIC: the old BIC no longer finds it", VersionOfApi, BankRoutingsTag) {
       val bankId = newBankId(); val oldBic = newBic(); val newBicValue = newBic()
       asBankCreator(createBank(bankId, List(BankRoutingJsonV121("BIC", oldBic)))).code should equal(201)
-      asBankCreator(updateBank(bankId, List(BankRoutingJsonV121("BIC", newBicValue)))).code should equal(200)
+      asBankUpdater(updateBank(bankId, List(BankRoutingJsonV121("BIC", newBicValue)))).code should equal(200)
       readBank(bankId).filter(_.scheme == "BIC") should equal(List(BankRoutingJsonV121("BIC", newBicValue)))
       findBankId("BIC", newBicValue) should equal(Full(bankId))
       findBankId("BIC", oldBic).isDefined should equal(false)
@@ -194,7 +200,7 @@ class BankRoutingsTest extends V600ServerSetup with DefaultUsers {
       val bic = newBic(); val bankId = newBankId()
       asBankCreator(createBank(newBankId(), List(BankRoutingJsonV121("BIC", bic)))).code should equal(201)
       asBankCreator(createBank(bankId, Nil)).code should equal(201)
-      val response = asBankCreator(updateBank(bankId, List(BankRoutingJsonV121("BIC", bic))))
+      val response = asBankUpdater(updateBank(bankId, List(BankRoutingJsonV121("BIC", bic))))
       response.code should equal(409)
       response.body.extract[ErrorMessage].message should startWith(BankRoutingAlreadyExists.split(":").head)
     }

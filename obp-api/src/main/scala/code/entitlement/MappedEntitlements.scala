@@ -265,8 +265,13 @@ object MappedEntitlementsProvider extends EntitlementProvider with MdcLoggable {
       tryo(MappedEntitlement.updateGroupId(entitlementId, groupId)).flatMap(_ => MappedEntitlement.findByEntitlementId(entitlementId))
     }
 
-  override def deleteDynamicEntityEntitlement(entityName: String, bankId: Option[String]): Box[Boolean] = {
-    val roleNames = DynamicEntityInfo.roleNames(entityName, bankId)
+  override def deleteDynamicEntityEntitlement(
+      entityName: String,
+      bankId: Option[String],
+      fieldRoleNames: List[String]
+  ): Box[Boolean] = {
+    // the entity's own field Roles go with its record Roles
+    val roleNames = DynamicEntityInfo.roleNames(entityName, bankId) ++ fieldRoleNames
     // A Role name carries no bank (CanGetDynamicEntityRecord_country), so the same names serve an
     // entity of this name in every space: deleting by name alone would take every bank's grants with
     // it. Only the grants of the deleted entity's space go: its bank id, or for the system space SYS

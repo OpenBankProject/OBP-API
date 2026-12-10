@@ -71,4 +71,20 @@ object DoobieTransactionRequestQueries extends MdcLoggable {
       DoobieUtil.runUpdate(atomicallyLockTransactionRequest(transReqId))
     }
   }
+
+  /**
+   * Moves a transaction request from one status to another only if it still has the status the caller
+   * read: one conditional update, so of two requests racing for the same move exactly one wins. Full(true)
+   * = this call made the move; Full(false) = the status had already changed; Failure = the update failed.
+   *
+   * This is a guarantee of the mapped store. A connector that keeps transaction requests elsewhere has to
+   * give the same one itself.
+   */
+  def compareAndSetStatus(transReqId: String, from: String, to: String): Box[Boolean] =
+    tryo {
+      DoobieUtil.runUpdate(
+        sql"""UPDATE mappedtransactionrequest SET mstatus = $to
+              WHERE mtransactionrequestid = $transReqId AND mstatus = $from""".update.run
+      ) == 1
+    }
 }

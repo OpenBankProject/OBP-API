@@ -888,12 +888,31 @@ object Consent extends MdcLoggable {
                 logger.debug(s"End of com.openbankproject.commons.util.JsonAliases.parse(jsonAsString).extract[ConsentJWT].checkConsent.consentBox: $consentBox")
                 consentBox match { // Check is it Consent-JWT expired
                   case (Full(true)) => // OK
-                    if(isTheServingPass && BerlinGroupCheck.isTppRequestsWithoutPsuInvolvement(callContext.requestHeaders)) {
-                      // Update MappedConsent.usesSoFarTodayCounter field
-                      val consentUpdatedBox = Consents.consentProvider.vend.updateBerlinGroupConsent(consentId, currentCounterState + 1)
-                      logger.debug(s"applyBerlinGroupConsentRulesCommon.consentUpdatedBox: $consentUpdatedBox")
+                    // Spend one access. The counter was read at the top of this call, so another request may
+                    // have spent in between: the write only succeeds if the counter is still what was read,
+                    // and otherwise the allowance is worked out again from the fresh value.
+                    val spendsAccess = isTheServingPass && BerlinGroupCheck.isTppRequestsWithoutPsuInvolvement(callContext.requestHeaders)
+                    val outcome =
+                      if (!spendsAccess) ConsentAccessCounter.Spent
+                      else ConsentAccessCounter.spend[code.consent.ConsentTrait](
+                        storedConsent,
+                        c => checkFrequencyPerDay(c),
+                        _.usesSoFarTodayCounter,
+                        // A new value that does not follow the stored one means the count restarted for a new day.
+                        (expected, newValue) => Consents.consentProvider.vend.compareAndSetBerlinGroupUsesSoFarToday(
+                          consentId, expected, newValue, startsNewDay = newValue != expected + 1),
+                        () => Consents.consentProvider.vend.getConsentByConsentId(consentId))
+                    outcome match {
+                      case ConsentAccessCounter.Spent =>
+                        applyConsentRules(consent, updatedCallContext)
+                      case ConsentAccessCounter.AllowanceUsedUp =>
+                        val errorMessage = ErrorMessages.TooManyRequests + s" ${RequestHeader.`Consent-ID`}: $consentId"
+                        Future(fullBoxOrException(Empty ~> APIFailureNewStyle(errorMessage, 429, Some(callContext.toLight))), Some(callContext))
+                      case ConsentAccessCounter.NotRecorded =>
+                        // Not the TPP's doing: the allowance may well have room, the server just could not record the access.
+                        val errorMessage = ErrorMessages.ConsentAccessNotRecorded + s" ${RequestHeader.`Consent-ID`}: $consentId"
+                        Future(fullBoxOrException(Empty ~> APIFailureNewStyle(errorMessage, 503, Some(callContext.toLight))), Some(callContext))
                     }
-                    applyConsentRules(consent, updatedCallContext)
                   case failure@Failure(_, _, _) => // Handled errors
                     Future(failure, Some(updatedCallContext))
                   case _ => // Unexpected errors
@@ -1724,9 +1743,17 @@ object Consent extends MdcLoggable {
    * nothing else, so it must not hand out balances or transactions on accounts the consent never
    * asked about.
    *
+   * `"allPsd2": "allAccounts"` is bound the same way, with the balances and transactions views as
+   * well: IG 6.3.1.2 makes it a consent on all of the PSU's accounts for every PSD2 account
+   * information service.
+   *
    * Only accounts with an IBAN routing are included. Berlin Group addresses accounts by IBAN
    * throughout, so an account with no IBAN is not addressable through this API and granting a view
-   * on it would widen the consent without making anything reachable.
+   * on it would widen the consent without making anything reachable. The routings are read from the
+   * accounts the connector returns, the same call GET /accounts serves the list from: where the core
+   * banking system keeps the routings, the local routing table is empty. An account the connector
+   * does not return is left out, and a connector that cannot answer refuses the authorisation rather
+   * than letting the consent go valid with nothing bound to it.
    *
    * A JWT that cannot be read is refused rather than treated as "not this shape". This function's
    * whole job is to write the consent's next JWT, and it cannot do that from a payload it could not
@@ -1736,54 +1763,62 @@ object Consent extends MdcLoggable {
    * the caller happens to run its checks in.
    */
   def grantBerlinGroupAvailableAccountsAccess(psu: User,
-                                              storedConsent: consent.ConsentTrait): Future[Box[consent.ConsentTrait]] = Future {
+                                              storedConsent: consent.ConsentTrait,
+                                              callContext: Option[CallContext]): Future[Box[consent.ConsentTrait]] = {
     implicit val dateFormats: Formats = CustomJsonFormats.formats
     val payload: Box[ConsentJWT] = JwtUtil.getSignedPayloadAsJson(storedConsent.jsonWebToken)
       .map(com.openbankproject.commons.util.JsonAliases.parse(_).extract[ConsentJWT])
 
     payload match {
-      case Full(consentJwt) if !isAvailableAccountsConsent(consentJwt) =>
+      case Full(consentJwt) if allAccountsViewIds(consentJwt).isEmpty =>
         // Nothing to do: this consent named its accounts, and they were resolved at creation.
-        Full(storedConsent)
+        Future.successful(Full(storedConsent))
       case Full(consentJwt) =>
+        val viewIds = allAccountsViewIds(consentJwt)
         // .exists, not .isDefined: the predecessor of this function asked
         // `access.map(_.availableAccounts.contains("allAccounts")).isDefined`, which is true
         // whenever `access` is present at all -- and createBerlinGroupConsentJWT always writes
         // `access`. Every consent would have taken this branch, so a consent narrowed to one IBAN
         // would have been widened to the PSU's whole estate. See isAvailableAccountsConsent.
-        val heldWithIban: List[ConsentView] = AccountHolders.accountHolders.vend
-          .getAccountsHeldByUser(psu).toList
-          .filter { held =>
-            DoobieBankAccountRoutingQueries.findByBankAccountScheme(
-              held.bankId, held.accountId, AccountRoutingScheme.IBAN.toString
-            ).isDefined
+        val held: List[BankIdAccountId] = AccountHolders.accountHolders.vend.getAccountsHeldByUser(psu).toList
+        val heldAccounts: Future[Box[List[BankAccount]]] =
+          if (held.isEmpty) Future.successful(Full(Nil))
+          else Connector.connector.vend.getBankAccounts(held, callContext).map(_._1)
+        heldAccounts.map(_.flatMap { accounts =>
+          val heldSet = held.toSet
+          val heldWithIban: List[ConsentView] = accounts
+            // Only what the PSU holds: the connector's answer is not allowed to widen the consent.
+            .filter(account => heldSet.contains(BankIdAccountId(account.bankId, account.accountId)))
+            // An IBAN routing with no address names no IBAN, so it does not make the account addressable.
+            .filter(_.accountRoutings.exists(routing =>
+              routing.scheme.equalsIgnoreCase(AccountRoutingScheme.IBAN.toString) && routing.address.trim.nonEmpty))
+            .flatMap { account =>
+              viewIds.map(viewId => ConsentView(
+                bank_id = account.bankId.value,
+                account_id = account.accountId.value,
+                view_id = viewId,
+                None
+              ))
+            }
+          val merged = (consentJwt.views ::: heldWithIban).distinct
+          if (merged == consentJwt.views) {
+            // The PSU holds no IBAN-addressable account, or every one of them is already named. Not
+            // an error -- an "allAccounts" consent over an empty estate is a consent over nothing --
+            // so leave the JWT alone rather than re-signing it to the same content.
+            logger.debug(s"grantBerlinGroupAvailableAccountsAccess: consent with consent reference id ${storedConsent.consentReferenceId} " +
+              s"gained no view; the PSU holds ${held.size} account(s), ${heldWithIban.size} of them IBAN-addressable.")
+            Full(storedConsent)
+          } else {
+            val jwtPayloadAsJson = compactRender(Extraction.decompose(consentJwt.copy(views = merged)))
+            val jwtClaims: JWTClaimsSet = JWTClaimsSet.parse(jwtPayloadAsJson)
+            val jwt = CertificateUtil.jwtWithHmacProtection(jwtClaims, storedConsent.secret)
+            Consents.consentProvider.vend.setJsonWebToken(storedConsent.consentId, jwt)
           }
-          .map { held =>
-            ConsentView(
-              bank_id = held.bankId.value,
-              account_id = held.accountId.value,
-              view_id = Constant.SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID,
-              None
-            )
-          }
-        val merged = (consentJwt.views ::: heldWithIban).distinct
-        if (merged == consentJwt.views) {
-          // The PSU holds no IBAN-addressable account, or every one of them is already named. Not
-          // an error -- an "allAccounts" consent over an empty estate is a consent over nothing --
-          // so leave the JWT alone rather than re-signing it to the same content.
-          logger.debug(s"grantBerlinGroupAvailableAccountsAccess: consent with consent reference id ${storedConsent.consentReferenceId} " +
-            s"gained no view; the PSU holds ${heldWithIban.size} IBAN-addressable account(s).")
-          Full(storedConsent)
-        } else {
-          val jwtPayloadAsJson = compactRender(Extraction.decompose(consentJwt.copy(views = merged)))
-          val jwtClaims: JWTClaimsSet = JWTClaimsSet.parse(jwtPayloadAsJson)
-          val jwt = CertificateUtil.jwtWithHmacProtection(jwtClaims, storedConsent.secret)
-          Consents.consentProvider.vend.setJsonWebToken(storedConsent.consentId, jwt)
-        }
+        })
       case failure @ Failure(_, _, _) =>
-        failure
+        Future.successful(failure)
       case _ =>
-        Failure(s"$InvalidConnectorResponse The consent's JWT could not be read.")
+        Future.successful(Failure(s"$InvalidConnectorResponse The consent's JWT could not be read."))
     }
   }
 
@@ -1797,6 +1832,22 @@ object Consent extends MdcLoggable {
    */
   private def isAvailableAccountsConsent(consentJwt: ConsentJWT): Boolean =
     consentJwt.access.exists(_.availableAccounts.contains("allAccounts"))
+
+  /** Whether a Berlin Group consent asks for every PSD2 account information service on all of the PSU's accounts. */
+  private def isAllPsd2Consent(consentJwt: ConsentJWT): Boolean =
+    consentJwt.access.exists(_.allPsd2.contains("allAccounts"))
+
+  /**
+   * The views a consent over all of the PSU's accounts grants on each of them: all three account
+   * information views for allPsd2, the account list alone for availableAccounts, none for a consent
+   * that names its accounts.
+   */
+  private def allAccountsViewIds(consentJwt: ConsentJWT): List[String] =
+    if (isAllPsd2Consent(consentJwt))
+      List(Constant.SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID, Constant.SYSTEM_READ_BALANCES_BERLIN_GROUP_VIEW_ID,
+        Constant.SYSTEM_READ_TRANSACTIONS_BERLIN_GROUP_VIEW_ID)
+    else if (isAvailableAccountsConsent(consentJwt)) List(Constant.SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID)
+    else Nil
 
   def updateUserIdOfBerlinGroupConsentJWT(createdByUserId: String,
                                           consent: MappedConsent,
@@ -2210,8 +2261,8 @@ object Consent extends MdcLoggable {
    * actually grant: applyConsentRules materialises exactly these views for the consent's shadow
    * user. Checking anything else would leave the two able to disagree.
    *
-   * A consent whose JWT names no account yet is not refused here. That is the availableAccounts
-   * ("allAccounts") shape, which names no IBAN by definition: its views are materialised a few
+   * A consent whose JWT names no account yet is not refused here. That is the availableAccounts or
+   * allPsd2 ("allAccounts") shape, which names no IBAN by definition: its views are materialised a few
    * steps further on, by grantBerlinGroupAvailableAccountsAccess, and against this same PSU's own
    * holdings. So there is nothing for this check to compare and nothing it could wrongly let
    * through.

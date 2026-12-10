@@ -115,10 +115,11 @@ object DoobieAtmAttributeProvider extends AtmAttributeProviderTrait {
     }
   }
 
-  override def deleteAtmAttributesByAtmId(atmId: AtmId): Future[Box[Boolean]] = Future {
+  // Only the attributes of this bank's ATM: other banks may use the same ATM id.
+  override def deleteAtmAttributesByAtmId(bankId: BankId, atmId: AtmId): Future[Box[Boolean]] = Future {
     tryo {
       DoobieUtil.runUpdate(
-        sql"DELETE FROM atmattribute WHERE atmid = ${atmId.value}".update.run) >= 0
+        sql"DELETE FROM atmattribute WHERE bankid = ${Option(bankId.value)} AND atmid = ${Option(atmId.value)}".update.run) >= 0
     }
   }
 }

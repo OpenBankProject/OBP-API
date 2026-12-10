@@ -1515,6 +1515,9 @@ database_messages_scheduler_interval=3600
 # -----------------------------------------------
 
 # -- SCA (Strong Customer Authentication) method for OTP challenge-------
+# The DUMMY method issues the fixed passcode 123, which anyone can answer: use it on test and sandbox
+# instances only. OBP-API logs a warning at boot naming every prop below that selects it. CHIP_OTP,
+# PHOTO_OTP and PUSH_OTP have no sender here and are refused with OBP-10030.
 # ACCOUNT_OTP_INSTRUCTION_TRANSPORT=DUMMY
 # SIMPLE_OTP_INSTRUCTION_TRANSPORT=DUMMY
 # HOLD_OTP_INSTRUCTION_TRANSPORT=DUMMY
@@ -1634,6 +1637,8 @@ stored_procedure_connector.poolMaxSize=7
 stored_procedure_connector.poolConnectionTimeoutMillis=1000
 stored_procedure_connector.poolValidationQuery=select 1 as one
 stored_procedure_connector.poolFactoryName=commons-dbcp2
+# Seconds a procedure may run before the database cancels it, default is 5 below long_endpoint_timeout
+#stored_procedure_connector.query_timeout_seconds=50
 
 # -----------------------------------------------------------------------
 # Set whether DynamicEntity display name starts with underscore, default is true
@@ -1765,9 +1770,26 @@ default_auth_context_update_request_key=CUSTOMER_NUMBER
 #berlin_group_mandatory_headers = Content-Type,Date,Digest,PSU-Device-ID,PSU-Device-Name,PSU-IP-Address,Signature,TPP-Signature-Certificate,X-Request-ID
 #berlin_group_mandatory_header_consent = TPP-Redirect-URI
 
-# Require the TPP signature to cover TPP-Redirect-URI and TPP-Nok-Redirect-URI whenever they are sent.
-# When true, the Signature header's headers list must include each of them that the request carries.
-#berlin_group_require_signed_tpp_redirect_uri = false
+# Require the Consent-ID header on the AIS reads that the standard gives it as mandatory (account and
+# card-account lists, details, balances and transactions). Without it they answer 400 FORMAT_ERROR.
+# Turn it off only for clients that read accounts with a PSU's own token and no consent.
+#berlin_group_require_consent_id_for_ais = true
+
+# Require the PSU-IP-Address header on payment initiation, consent creation and signing basket creation,
+# where the standard gives it as mandatory. Without it they answer 400 FORMAT_ERROR.
+# Turn it off only for clients that do not send it yet.
+#berlin_group_require_psu_ip_address = true
+
+# A signed Berlin Group request must sign digest and x-request-id, and psu-id, psu-corporate-id and
+# tpp-redirect-uri exactly when it sends them; no other entries are accepted in the Signature header's
+# headers list (NextGenPSD2 IG 1.3.12, 12.2), and a list that breaks this is 401 SIGNATURE_INVALID.
+# Set this to false to accept a signature that leaves out a conditional header the request sends.
+#berlin_group_signature_require_conditional_headers = true
+
+# How far the Date header of a Berlin Group request may be from the server's clock, in seconds. Requests
+# outside the window are refused with a 400 (OBP-20264). 0, the default, turns the check off; a window
+# such as 3600 is recommended once the TPPs' clocks are known to be in sync.
+#berlin_group_date_header_max_skew_seconds = 3600
 
 ## Berlin Group Create Consent Frequency per Day Upper Limit
 #berlin_group_frequency_per_day_upper_limit = 4

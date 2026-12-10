@@ -767,7 +767,8 @@ import net.liftweb.util.Helpers._
     * @see [[LoginAttempt.incrementBadLoginAttempts]] for failed attempt tracking
     * @see [[LoginAttempt.resetBadLoginAttempts]] for attempt counter reset
     */
-  def getResourceUserId(username: String, password: String, provider: String): Box[Long] = {
+  // ipAddress is the caller's IP for the per-IP limits; empty applies only the per-account one
+  def getResourceUserId(username: String, password: String, provider: String, ipAddress: String = ""): Box[Long] = {
     // ========================================================================
     // PARAMETER VALIDATION
     // ========================================================================
@@ -794,7 +795,7 @@ import net.liftweb.util.Helpers._
     // Disabled by default; controlled via auth.rate_limit.* props.
     // Returns sentinel for 429 translation; never blocks auth on Redis outage.
     // ========================================================================
-    AuthRateLimiter.check(getRemoteIpAddress(), normalizedProvider, username) match {
+    AuthRateLimiter.check(ipAddress, normalizedProvider, username) match {
       case Left(_)  => return Full(rateLimitExceededStateCode)
       case Right(_) => // continue
     }

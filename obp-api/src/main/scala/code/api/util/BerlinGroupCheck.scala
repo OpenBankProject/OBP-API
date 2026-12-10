@@ -55,12 +55,65 @@ object BerlinGroupCheck extends MdcLoggable {
     .map(_.trim.toLowerCase)
     .toList.filterNot(_.isEmpty)
 
-  // When true, a request carrying TPP-Redirect-URI or TPP-Nok-Redirect-URI must list that header in its
-  // Signature header, so the redirect target cannot be swapped without breaking the TPP's signature.
-  private def requireSignedTppRedirectUri: Boolean =
-    APIUtil.getPropsAsBoolValue("berlin_group_require_signed_tpp_redirect_uri", defaultValue = false)
-
   private val tppRedirectHeaders = List(RequestHeader.`TPP-Redirect-URI`, RequestHeader.`TPP-Nok-Redirect-URI`)
+
+  // Default true: Consent-ID is a mandatory header of these reads in the standard. An instance whose
+  // clients read accounts with a PSU's own token and no consent turns it off.
+  private def requireConsentIdForAis: Boolean =
+    APIUtil.getPropsAsBoolValue("berlin_group_require_consent_id_for_ais", defaultValue = true)
+
+  /**
+   * Whether the request is one of the AIS reads that NextGenPSD2 1.3.12 declares with a mandatory
+   * Consent-ID header (consentId_HEADER_mandatory): the account and card-account lists, one account,
+   * its balances, its transactions and, for accounts, one transaction.
+   */
+  private val AccountsSegment = "accounts"
+  private val CardAccountsSegment = "card-accounts"
+
+  def requiresConsentIdHeader(verb: String, url: String): Boolean = {
+    val prefix = s"/${ConstantsBG.berlinGroupVersion1.urlPrefix}/${ConstantsBG.berlinGroupVersion1.apiShortVersion}/"
+    val path = url.takeWhile(_ != '?').stripSuffix("/")
+    val start = path.indexOf(prefix)
+    verb.equalsIgnoreCase("GET") && start >= 0 && {
+      path.substring(start + prefix.length).split("/").toList match {
+        case kind :: rest if kind == AccountsSegment || kind == CardAccountsSegment =>
+          rest match {
+            case Nil | _ :: Nil => true
+            case _ :: ("balances" | "transactions") :: Nil => true
+            // One transaction is a read of an account only; card accounts have no such endpoint.
+            case _ :: "transactions" :: _ :: Nil => kind == AccountsSegment
+            case _ => false
+          }
+        case _ => false
+      }
+    }
+  }
+
+  // Default true: PSU-IP-Address is a mandatory header of these requests in the standard. An instance
+  // whose clients do not send it yet can turn it off.
+  private def requirePsuIpAddress: Boolean =
+    APIUtil.getPropsAsBoolValue("berlin_group_require_psu_ip_address", defaultValue = true)
+
+  private val PaymentServices = Set("payments", "bulk-payments", "periodic-payments")
+
+  /**
+   * Whether the request is one that NextGenPSD2 1.3.12 declares with a mandatory PSU-IP-Address header
+   * (PSU-IP-Address_mandatory; IG 5.3.1, 6.3.1.1 and 8.1): a payment initiation, consent creation or signing
+   * basket creation.
+   */
+  def requiresPsuIpAddressHeader(verb: String, url: String): Boolean = {
+    val prefix = s"/${ConstantsBG.berlinGroupVersion1.urlPrefix}/${ConstantsBG.berlinGroupVersion1.apiShortVersion}/"
+    val path = url.takeWhile(_ != '?').stripSuffix("/")
+    val start = path.indexOf(prefix)
+    verb.equalsIgnoreCase("POST") && start >= 0 && {
+      path.substring(start + prefix.length).split("/").toList match {
+        case "consents" :: Nil => true
+        case "signing-baskets" :: Nil => true
+        case service :: _ :: Nil => PaymentServices.contains(service)
+        case _ => false
+      }
+    }
+  }
 
   def hasUnwantedConsentIdHeaderForBGEndpoint(path: String, reqHeaders: List[HTTPParam]): Boolean = {
     val hasConsentIdId = RequestHeadersUtil.find(reqHeaders, RequestHeader.`Consent-ID`).flatMap(_.values.headOption).isDefined
@@ -77,6 +130,23 @@ object BerlinGroupCheck extends MdcLoggable {
     doesNotRequireConsentId && hasConsentIdId && path.contains(ConstantsBG.berlinGroupVersion1.urlPrefix)
   }
 
+  /**
+   * How far the Date header may be from the server's clock, in seconds; 0, the default, turns the check off.
+   * The Date is part of what the TPP signs, so a window is what stops a captured signed request being
+   * replayed later. Off unless configured, so a deployment whose TPPs send a skewed clock keeps working
+   * after an upgrade until it chooses a window.
+   */
+  private def dateHeaderMaxSkewSeconds: Long =
+    APIUtil.getPropsAsLongValue("berlin_group_date_header_max_skew_seconds", 0L)
+
+  private def dateHeaderOutsideSkew(dateHeader: String): Boolean = {
+    val maxSkew = dateHeaderMaxSkewSeconds
+    maxSkew > 0 && scala.util.Try {
+      val sent = java.time.ZonedDateTime.parse(dateHeader, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME).toInstant
+      math.abs(java.time.Duration.between(sent, java.time.Instant.now()).getSeconds) > maxSkew
+    }.getOrElse(false)
+  }
+
   private def validateHeaders(
                                verb: String,
                                url: String,
@@ -87,25 +157,44 @@ object BerlinGroupCheck extends MdcLoggable {
     val maybeRequestId: Option[String] = RequestHeadersUtil.find(reqHeaders, RequestHeader.`X-Request-ID`).flatMap(_.values.headOption)
 
     val missingHeaders: List[String] = {
-      if (url.contains(ConstantsBG.berlinGroupVersion1.urlPrefix) && url.endsWith("/consents"))
+      // The path decides, not the raw url: "/consents?x=1" is still the consent-creation endpoint.
+      if (url.contains(ConstantsBG.berlinGroupVersion1.urlPrefix) && url.takeWhile(_ != '?').stripSuffix("/").endsWith("/consents"))
         (berlinGroupMandatoryHeaders ++ berlinGroupMandatoryHeaderConsent).filterNot(RequestHeadersUtil.exists(reqHeaders, _))
       else
         berlinGroupMandatoryHeaders.filterNot(RequestHeadersUtil.exists(reqHeaders, _))
+    } ++ {
+      val consentIdMissing = requireConsentIdForAis && requiresConsentIdHeader(verb, url) &&
+        RequestHeadersUtil.find(reqHeaders, RequestHeader.`Consent-ID`).flatMap(_.values.headOption).forall(_.trim.isEmpty)
+      if (consentIdMissing) List(RequestHeader.`Consent-ID`) else Nil
+    } ++ {
+      val psuIpAddressMissing = requirePsuIpAddress && requiresPsuIpAddressHeader(verb, url) &&
+        RequestHeadersUtil.find(reqHeaders, RequestHeader.`PSU-IP-Address`).flatMap(_.values.headOption).forall(_.trim.isEmpty) &&
+        !berlinGroupMandatoryHeaders.contains(RequestHeader.`PSU-IP-Address`.toLowerCase) // otherwise it is reported already
+      if (psuIpAddressMissing) List(RequestHeader.`PSU-IP-Address`) else Nil
+    } ++ {
+      // A signed request carries the Digest it signs (IG 1.3.12, 12.1): a Signature without one is
+      // malformed, not an unsigned request.
+      val digestMissing = RequestHeadersUtil.exists(reqHeaders, RequestHeader.Signature) &&
+        !RequestHeadersUtil.exists(reqHeaders, RequestHeader.Digest) &&
+        !berlinGroupMandatoryHeaders.contains(RequestHeader.Digest.toLowerCase) // otherwise it is reported already
+      if (digestMissing) List(RequestHeader.Digest) else Nil
     }
 
     val resultWithWrongDateHeaderCheck: Option[(Box[User], Option[CallContext])] = {
       val date: Option[String] = RequestHeadersUtil.find(reqHeaders, RequestHeader.Date).flatMap(_.values.headOption)
-      if (date.isDefined && !DateTimeUtil.isValidRfc7231Date(date.get)) {
-        val message = ErrorMessages.NotValidRfc7231Date
-        Some(
-          (
-            fullBoxOrException(
-              Empty ~> APIFailureNewStyle(message, 400, forwardResult._2.map(_.toLight))
-            ),
-            forwardResult._2
-          )
+      val problem: Option[String] = date.flatMap { value =>
+        if (!DateTimeUtil.isValidRfc7231Date(value)) Some(ErrorMessages.NotValidRfc7231Date)
+        else if (dateHeaderOutsideSkew(value)) Some(s"${ErrorMessages.DateHeaderOutsideAllowedSkew}It may differ by at most ${dateHeaderMaxSkewSeconds} seconds.")
+        else None
+      }
+      problem.map { message =>
+        (
+          fullBoxOrException(
+            Empty ~> APIFailureNewStyle(message, 400, forwardResult._2.map(_.toLight))
+          ),
+          forwardResult._2
         )
-      } else None
+      }
     }
 
     val resultWithMissingHeaderCheck: Option[(Box[User], Option[CallContext])] =
@@ -138,6 +227,9 @@ object BerlinGroupCheck extends MdcLoggable {
       } else None
 
     val resultWithRequestIdUsedTwiceCheck: Option[(Box[User], Option[CallContext])] = {
+      // An X-Request-ID that once created a resource is spent, whatever the verb of the request that
+      // presents it again: a GET, PUT or DELETE replaying it is refused just like a second POST. The
+      // lookup goes through the index on the metric table's correlationid column.
       val alreadyUsed = maybeRequestId match {
         case Some(id) =>
           MappedMetric.existsCreatedWithCorrelationId(id)
@@ -167,32 +259,6 @@ object BerlinGroupCheck extends MdcLoggable {
         }
       }.toList.headOption.map { message =>
         (fullBoxOrException(Empty ~> APIFailureNewStyle(message, 400, forwardResult._2.map(_.toLight))), forwardResult._2)
-      }
-
-    val resultWithUnsignedTppRedirectUriCheck: Option[(Box[User], Option[CallContext])] =
-      if (!requireSignedTppRedirectUri) None
-      else {
-        val signedHeaders: List[String] = RequestHeadersUtil.find(reqHeaders, RequestHeader.Signature)
-          .flatMap(_.values.headOption)
-          .flatMap(header => BerlinGroupSignatureHeaderParser.parseSignatureHeader(header).toOption)
-          .map(_.headers.map(_.toLowerCase))
-          .getOrElse(Nil)
-        val unsignedRedirectHeaders = tppRedirectHeaders
-          .filter(RequestHeadersUtil.exists(reqHeaders, _))
-          .filterNot(headerName => signedHeaders.contains(headerName.toLowerCase))
-        if (unsignedRedirectHeaders.isEmpty) None
-        else Some(
-          (
-            fullBoxOrException(
-              Empty ~> APIFailureNewStyle(
-                s"${ErrorMessages.InvalidSignatureHeader} The signature must cover ${unsignedRedirectHeaders.mkString(", ")}.",
-                400,
-                forwardResult._2.map(_.toLight)
-              )
-            ),
-            forwardResult._2
-          )
-        )
       }
 
     // === Signature Header Parsing ===
@@ -262,7 +328,6 @@ object BerlinGroupCheck extends MdcLoggable {
       .orElse(resultWithInvalidRequestIdCheck)
       .orElse(resultWithRequestIdUsedTwiceCheck)
       .orElse(resultWithInvalidTppRedirectUriCheck)
-      .orElse(resultWithUnsignedTppRedirectUriCheck)
       .orElse(resultWithInvalidSignatureHeaderCheck)
       .getOrElse(forwardResult)
   }

@@ -127,6 +127,13 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
 
   private def tppMessage(response: APIResponse) = response.body.extract[ErrorMessagesBG].tppMessages.head.text
 
+  /** A payment the caller may not address answers as one that does not exist, so ids cannot be probed. */
+  private def expectUnknownPayment(response: APIResponse, paymentId: String): Unit = {
+    response.code should equal(404)
+    response.body.extract[ErrorMessagesBG].tppMessages.head.code should equal("RESOURCE_UNKNOWN")
+    tppMessage(response) should equal(s"$InvalidTransactionRequestId Payment id: $paymentId.")
+  }
+
   feature("Berlin Group payment initiation by a TPP acting as itself") {
 
     scenario("the payment is recorded as received and waits for the PSU", BerlinGroupV1_3, PaymentRedirect) {
@@ -291,7 +298,7 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
       mayPayFrom(from, resourceUser1)
 
       val refused = startAuthorisation(paymentId, otherPsuAtFrontEnd)
-      refused.code should equal(403)
+      expectUnknownPayment(refused, paymentId)
 
       And("the PSU who may pay can still authorise it")
       startAuthorisation(paymentId, psuAtFrontEnd).code should equal(201)
@@ -308,8 +315,7 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
         makeGetRequest(payment(paymentId).GET <@ (otherPsuAtFrontEnd)),
         startAuthorisation(paymentId, otherPsuAtFrontEnd)
       ).foreach { response =>
-        response.code should equal(403)
-        tppMessage(response) should startWith(PaymentNotInitiatedByCaller)
+        expectUnknownPayment(response, paymentId)
       }
     }
 
@@ -353,8 +359,7 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
         makeGetRequest((payment(paymentId) / "authorisations").GET <@ (otherPsuAtFrontEnd)),
         makeDeleteRequest(payment(paymentId) <@ (otherPsuAtFrontEnd))
       ).foreach { response =>
-        response.code should equal(403)
-        tppMessage(response) should startWith(PaymentNotInitiatedByCaller)
+        expectUnknownPayment(response, paymentId)
       }
 
       And("the payment still waits for its PSU")
@@ -385,8 +390,7 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
         startAuthorisation(paymentId, psuAtFrontEnd),
         makeGetRequest((payment(paymentId) / "status").GET <@ (user3))
       ).foreach { response =>
-        response.code should equal(403)
-        tppMessage(response) should startWith(PaymentNotInitiatedByCaller)
+        expectUnknownPayment(response, paymentId)
       }
     }
 
@@ -408,7 +412,7 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
 
       And("the front end cannot address it: it was not created for a PSU to authorise there")
       val paymentId = response.body.extract[InitiatePaymentResponseJson].paymentId
-      makeGetRequest(payment(paymentId).GET <@ (psuAtFrontEnd)).code should equal(403)
+      expectUnknownPayment(makeGetRequest(payment(paymentId).GET <@ (psuAtFrontEnd)), paymentId)
     }
   }
 

@@ -35,7 +35,7 @@ import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.APIUtil.{Http4sHandler, Http4sRoute, HTTPParam, EmptyBody, ResourceDoc, createQueriesByHttpParams, fullBoxOrException, unboxFull}
 import code.api.util.ApiTag._
 import code.api.util.CustomJsonFormats
-import code.api.util.ErrorMessages.{AuthenticatedUserIsRequired, BankAccountNotFoundByAccountId, UnknownError}
+import code.api.util.ErrorMessages.{AuthenticatedUserIsRequired, BankAccountNotFound, BankAccountNotFoundByAccountId, UnknownError}
 import code.api.util.NewStyle
 import code.api.util.http4s.Http4sRequestAttributes.EndpointHelpers
 import code.api.util.newstyle.ViewNewStyle
@@ -108,6 +108,8 @@ object Http4sUKOBv200AIS extends MdcLoggable {
         val callContext = Some(cc)
         for {
           availablePrivateAccounts <- Views.views.vend.getPrivateBankAccountsFuture(u).map(_.filter(_.accountId.value == accountId))
+          // the account must be one the user can see
+          _ <- code.util.Helper.booleanToFuture(BankAccountNotFound, 404, callContext) { availablePrivateAccounts.nonEmpty }
           (accounts, _) <- NewStyle.function.getBankAccounts(availablePrivateAccounts, callContext)
           // accountId names one of the caller's own private accounts, or none exist for it -- an
           // id belonging to somebody else's account looks identical here, and correctly resolves
@@ -130,7 +132,7 @@ object Http4sUKOBv200AIS extends MdcLoggable {
     """Reads a bank account, with balances where required.""",
     EmptyBody,
     SwaggerDefinitionsJSON.accountsJsonUKOpenBanking_v200,
-    List(AuthenticatedUserIsRequired, UnknownError),
+    List(AuthenticatedUserIsRequired, BankAccountNotFound, UnknownError),
     List(apiTagUKOpenBanking, apiTagAccount, apiTagPrivateData),
     http4sPartialFunction = Some(getAccount)
   )

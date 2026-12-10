@@ -65,7 +65,7 @@ class BgSpecValidationTest extends V400ServerSetup {
 
     Scenario("Accept exactly 180 days in the future", Function1) {
       When("The client provides the maximum allowed date (180 days)")
-      val maxDay = MaxValidDays.toString
+      val maxDay = maxValidDays.toString
 
       Then("It should be accepted")
       val error = getErrorMessage(maxDay)
@@ -74,7 +74,7 @@ class BgSpecValidationTest extends V400ServerSetup {
 
     Scenario("Reject date beyond 180 days", Function1) {
       When("The client provides a date 181 days in the future")
-      val tooFar = MaxValidDays.plusDays(1).toString
+      val tooFar = maxValidDays.plusDays(1).toString
 
       Then("It should be rejected")
       val error = getErrorMessage(tooFar)

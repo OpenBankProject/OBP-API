@@ -119,7 +119,7 @@ class ScopesTest extends V400ServerSetup {
     Scenario("We will call the endpoint with require_scopes_for_all_roles=true but without scope", ApiEndpoint1, VersionOfApi) {
       setPropsValues("require_scopes_for_all_roles"-> "true")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetAnyUser.toString)
-      // Scope.scope.vend.addScope("", testConsumer.id.get.toString, CanGetAnyUser.toString)
+      // Scope.scope.vend.addScope("", testConsumer.id.toString, CanGetAnyUser.toString)
       When("We make a request v4.0.0")
       val request400 = (v4_0_0_Request / "users" / "user_id" / resourceUser3.userId).GET <@(user1)
       val response400 = makeGetRequest(request400)
@@ -129,7 +129,7 @@ class ScopesTest extends V400ServerSetup {
     Scenario("We will call the endpoint with require_scopes_for_all_roles=true but without entitlement and scope", ApiEndpoint1, VersionOfApi) {
       setPropsValues("require_scopes_for_all_roles"-> "true")
       // Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetAnyUser.toString)
-      // Scope.scope.vend.addScope("", testConsumer.id.get.toString, CanGetAnyUser.toString)
+      // Scope.scope.vend.addScope("", testConsumer.id.toString, CanGetAnyUser.toString)
       When("We make a request v4.0.0")
       val request400 = (v4_0_0_Request / "users" / "user_id" / resourceUser3.userId).GET <@(user1)
       val response400 = makeGetRequest(request400)
@@ -164,7 +164,7 @@ class ScopesTest extends V400ServerSetup {
     Scenario("We will call the endpoint with require_scopes_for_listed_roles=CanGetAnyUser but without scope", ApiEndpoint1, VersionOfApi) {
       setPropsValues("require_scopes_for_listed_roles"-> "CanGetAnyUser")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetAnyUser.toString)
-      // Scope.scope.vend.addScope("", testConsumer.id.get.toString, CanGetAnyUser.toString)
+      // Scope.scope.vend.addScope("", testConsumer.id.toString, CanGetAnyUser.toString)
       When("We make a request v4.0.0")
       val request400 = (v4_0_0_Request / "users" / "user_id" / resourceUser3.userId).GET <@(user1)
       val response400 = makeGetRequest(request400)
@@ -174,7 +174,7 @@ class ScopesTest extends V400ServerSetup {
     Scenario("We will call the endpoint with require_scopes_for_listed_roles=CanGetAnyUser but without entitlement and scope", ApiEndpoint1, VersionOfApi) {
       setPropsValues("require_scopes_for_listed_roles"-> "CanGetAnyUser")
       // Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetAnyUser.toString)
-      // Scope.scope.vend.addScope("", testConsumer.id.get.toString, CanGetAnyUser.toString)
+      // Scope.scope.vend.addScope("", testConsumer.id.toString, CanGetAnyUser.toString)
       When("We make a request v4.0.0")
       val request400 = (v4_0_0_Request / "users" / "user_id" / resourceUser3.userId).GET <@(user1)
       val response400 = makeGetRequest(request400)
@@ -197,7 +197,7 @@ class ScopesTest extends V400ServerSetup {
 
   Feature(s"test $ApiEndpoint2 version $VersionOfApi") {
     Scenario("We will try to add scope to a consumer which does not exist", ApiEndpoint2, VersionOfApi) {
-      val result = addScope("testConsumer.consumerId.get", SwaggerDefinitionsJSON.createScopeJson)
+      val result = addScope("testConsumer.consumerId", SwaggerDefinitionsJSON.createScopeJson)
       result.code should equal(404)
     }
     Scenario("We will try to add scope to a consumer which exists", ApiEndpoint2, VersionOfApi) {
@@ -228,6 +228,22 @@ class ScopesTest extends V400ServerSetup {
       result.code should equal(400)
       val errorMessage = result.body.extract[ErrorMessage].message
       errorMessage contains BankNotFound should be (true)
+    }
+    scenario("We will try to add the same scope twice to a consumer", ApiEndpoint2, VersionOfApi) {
+      // a Role no other scenario grants to this Consumer
+      val json = SwaggerDefinitionsJSON.createScopeJson.copy(bank_id = "", role_name = ApiRole.canGetConfig.toString)
+      try {
+        addScope(testConsumer.consumerId, json).code should equal(201)
+        val result = addScope(testConsumer.consumerId, json)
+        result.code should equal(400)
+        result.body.extract[ErrorMessage].message contains EntitlementAlreadyExists should be (true)
+        Scope.scope.vend.getScopesByConsumerId(testConsumer.id.toString).openOrThrowException("scopes")
+          .count(_.roleName == ApiRole.canGetConfig.toString) should equal(1)
+      } finally {
+        Scope.scope.vend.getScopesByConsumerId(testConsumer.id.toString).openOrThrowException("scopes")
+          .filter(_.roleName == ApiRole.canGetConfig.toString)
+          .foreach(s => Scope.scope.vend.deleteScope(net.liftweb.common.Full(s)))
+      }
     }
   }
   

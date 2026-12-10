@@ -87,12 +87,13 @@ class PSD2RequestSigner(
     val dateHeader = ZonedDateTime.now(ZoneOffset.UTC).format(DateTimeFormatter.RFC_1123_DATE_TIME)
     val digestHeader = createDigestHeader(requestBody)
 
-    // Create signature string according to PSD2 specification
-    val dataToSign = s"digest: $digestHeader\ndate: $dateHeader\nx-request-id: $xRequestId"
+    // The signing string of NextGenPSD2 IG 1.3.12, 12.2: digest, x-request-id and, because the request
+    // sends it, tpp-redirect-uri. No other header may be listed.
+    val dataToSign = s"digest: $digestHeader\nx-request-id: $xRequestId\ntpp-redirect-uri: $tppRedirectUri"
     val signature = signData(dataToSign)
 
     // Create signature header
-    val signatureHeader = s"""keyId="$keyId", algorithm="rsa-sha256", headers="digest date x-request-id", signature="$signature""""
+    val signatureHeader = s"""keyId="$keyId", algorithm="rsa-sha256", headers="digest x-request-id tpp-redirect-uri", signature="$signature""""
 
     // Return complete headers map
     Map(

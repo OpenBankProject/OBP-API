@@ -68,6 +68,18 @@ trait ConsentProvider {
   def updateBerlinGroupConsent(
                                 consentId: String,
                                 usesSoFarTodayCounter: Int): Box[ConsentTrait]
+  /**
+   * Move usesSoFarTodayCounter from `expected` to `newValue` in one statement, and say whether it was still
+   * `expected`. Two requests that both read the counter before either wrote it cannot both win, so a
+   * consent cannot be used more often than its frequencyPerDay by racing it.
+   *
+   * `startsNewDay` says the caller read the counter as last written on an earlier day and is starting
+   * today's count afresh. Then the stored counter must also still be from an earlier day: `newValue` can equal
+   * `expected` (yesterday's 1 becomes today's first access), so the counter value alone cannot tell this
+   * caller's read from another request's reset.
+   */
+  def compareAndSetBerlinGroupUsesSoFarToday(consentId: String, expected: Int, newValue: Int,
+                                             startsNewDay: Boolean = false): Box[Boolean]
 
   def saveUKConsent(
     user: Option[User],

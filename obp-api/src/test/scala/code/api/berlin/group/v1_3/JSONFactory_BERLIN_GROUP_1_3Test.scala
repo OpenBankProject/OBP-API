@@ -111,12 +111,63 @@ class JSONFactory_BERLIN_GROUP_1_3Test extends AnyFeatureSpec with Matchers with
 
       val jsonString: String = compactRender(Extraction.decompose(result))
 
-      jsonString.contains("creditorName") shouldBe false 
-      jsonString.contains("creditorAccount") shouldBe false 
-      jsonString.contains("debtorName") shouldBe true
-      jsonString.contains("debtorAccount") shouldBe true
-      
-      println(jsonString)
+      // An incoming transaction whose counterparty has neither a name nor an IBAN (its routing scheme is
+      // IBAN1): the debtor is the counterparty, so nothing is said about it, and the account itself is not
+      // put in its place.
+      jsonString.contains("creditorName") shouldBe false
+      jsonString.contains("creditorAccount") shouldBe false
+      jsonString.contains("debtorName") shouldBe false
+      jsonString.contains("debtorAccount") shouldBe false
+    }
+
+    scenario("the debtor of an incoming transaction is the counterparty, and only an IBAN is given as its account") {
+      def otherAccount(label: String, iban: Option[String], scheme: Option[String]) = new code.model.ModeratedOtherBankAccount(
+        id = "other-id",
+        label = AccountName(label, NoAlias),
+        nationalIdentifier = None,
+        swift_bic = None,
+        iban = iban,
+        bankName = None,
+        number = None,
+        metadata = None,
+        kind = None,
+        bankRoutingScheme = None,
+        bankRoutingAddress = None,
+        accountRoutingScheme = scheme,
+        accountRoutingAddress = iban
+      )
+      def incoming(other: code.model.ModeratedOtherBankAccount) = new ModeratedTransaction(
+        UUID = "uuid-1", id = TransactionId("t-1"), bankAccount = None, otherBankAccount = Some(other),
+        metadata = None, transactionType = None, amount = Some(BigDecimal("10.00")), currency = Some("EUR"),
+        description = None, startDate = Some(new java.util.Date()), finishDate = None, balance = "10.00",
+        status = Some("booked"))
+
+      // The view hides the scheme and the value is an IBAN.
+      val withIban = JSONFactory_BERLIN_GROUP_1_3.createTransactionJSON(
+        incoming(otherAccount("Payer", Some("DE89370400440532013000"), None)))
+      withIban.debtorName shouldBe Some("Payer")
+      withIban.debtorAccount.flatMap(_.iban) shouldBe Some("DE89370400440532013000")
+      withIban.creditorName shouldBe None
+      withIban.creditorAccount shouldBe None
+
+      // An IBAN in print format, or in lower case, is still an IBAN; it is given in its compact form.
+      for (printed <- List("DE89 3704 0044 0532 0130 00", "de89370400440532013000")) {
+        JSONFactory_BERLIN_GROUP_1_3.createTransactionJSON(
+          incoming(otherAccount("Payer", Some(printed), Some("IBAN")))).debtorAccount.flatMap(_.iban) shouldBe
+          Some("DE89370400440532013000")
+      }
+
+      // An account number is not an IBAN, whether or not the scheme is visible.
+      for (scheme <- List(None, Some("ACCOUNT_NUMBER"))) {
+        val withAccountNumber = JSONFactory_BERLIN_GROUP_1_3.createTransactionJSON(
+          incoming(otherAccount("Payer", Some("4711"), scheme)))
+        withAccountNumber.debtorName shouldBe Some("Payer")
+        withAccountNumber.debtorAccount shouldBe None
+      }
+
+      // An IBAN-shaped value under another visible scheme is not taken for an IBAN.
+      JSONFactory_BERLIN_GROUP_1_3.createTransactionJSON(
+        incoming(otherAccount("Payer", Some("DE89370400440532013000"), Some("ACCOUNT_NUMBER")))).debtorAccount shouldBe None
     }
   }
 

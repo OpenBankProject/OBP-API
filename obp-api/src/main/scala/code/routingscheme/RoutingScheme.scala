@@ -239,6 +239,9 @@ object MappedRoutingSchemeProvider extends RoutingSchemeProvider {
     }
 
   override def getRoutingScheme(scheme: String): Box[RoutingSchemeTrait] =
+    getRoutingSchemeIncludingRetired(scheme).filter(_.status != "RETIRED")
+
+  override def getRoutingSchemeIncludingRetired(scheme: String): Box[RoutingSchemeTrait] =
     RoutingScheme.findByScheme(scheme)
 
   override def getRoutingSchemes(

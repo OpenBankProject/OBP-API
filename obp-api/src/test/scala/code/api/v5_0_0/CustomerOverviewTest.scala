@@ -147,10 +147,33 @@ class CustomerOverviewTest extends V500ServerSetup {
       accounts.head.balance.currency should equal("EUR")
       accounts.head.balance.amount should equal(account.balance.toString())
     }
+    scenario(s"We will call the endpoint $ApiEndpoint1 and check each contract shows its own terms", ApiEndpoint1, VersionOfApi) {
+      val customer: CustomerJsonV310 = createCustomerEndpointV500(bankId, "Evelin Doe", "+44 123 456")
+      val account = createAccountOfCustomer(customer.customer_number)
+      // two contracts with their own interest rate, and a branch code for both
+      List((Some("contract-1"), "interest_rate", "1.5"), (Some("contract-2"), "interest_rate", "2.5"),
+        (None, "branch_code", "branch-1")).foreach { case (contract, name, value) =>
+        Await.result(
+          AccountAttributeX.accountAttributeProvider.vend.createOrUpdateAccountAttribute(
+            testBankId1, account.accountId, ProductCode("1234"), None,
+            name, AccountAttributeType.STRING, value, contract),
+          10.seconds)
+      }
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetCustomerOverview.toString)
+      When(s"We make a request $VersionOfApi")
+      val request = (v5_0_0_Request / "banks" / bankId / "customers" / "customer-number-query" / "overview").POST <@(user1)
+      val response = makePostRequest(request, write(PostCustomerOverviewJsonV500(customer.customer_number)))
+      Then("We should get a 200 with each contract's own interest rate and the shared branch code")
+      response.code should equal(200)
+      val contracts = response.body.extract[CustomerOverviewJsonV500].accounts.head.contracts.getOrElse(Nil)
+      contracts.map(c => (c.contract_code, c.interest_rate, c.branch_code)).sortBy(_._1) should equal(List(
+        ("contract-1", Some("1.5"), Some("branch-1")),
+        ("contract-2", Some("2.5"), Some("branch-1"))))
+    }
   }
 
-  
-  
+
+
   // Overview Flat
   Feature(s"$ApiEndpoint2 $VersionOfApi - Unauthorized access") {
     Scenario("We will call the endpoint without user credentials", ApiEndpoint2, VersionOfApi) {

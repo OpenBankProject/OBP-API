@@ -1,0 +1,64 @@
+databaseChangeLog:
+  # Schema for the seventh origin/develop merge: the PSU who created a signing basket, and the
+  # indexes upstream added for the per-user payee lookup limit and the X-Request-ID check.
+  #
+  # Upstream declares these on its Mapper entities for Lift's Schemifier to create. This branch has
+  # no Schemifier, so they are declared here, with the names Schemifier gives them. Each changeset
+  # is guarded, so a database where Schemifier already built the column or index records it as run.
+
+  - changeSet:
+      id: add-userid-signingbasket
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: signingbasket
+                columnName: userid
+      comment: >-
+        The PSU who created a signing basket, so that another PSU of the same TPP cannot read or
+        authorise it. NULL on baskets created before it was recorded; those are checked on the
+        consumer alone.
+      changes:
+        - addColumn:
+            tableName: signingbasket
+            columns:
+              - column: {name: userid, type: VARCHAR(255)}
+
+  - changeSet:
+      id: add-metric-correlationid-index
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - indexExists:
+                indexName: metric_correlationid
+                tableName: metric
+      comment: >-
+        The Berlin Group X-Request-ID check looks up the metric rows of a request id on every
+        request that carries one. Without this index each lookup scans the whole metric table.
+      changes:
+        - createIndex:
+            tableName: metric
+            indexName: metric_correlationid
+            columns:
+              - column: {name: correlationid}
+
+  - changeSet:
+      id: add-payeelookup-createdbyuserid-creationdate-index
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - indexExists:
+                indexName: payeelookup_createdbyuserid_creationdate
+                tableName: payeelookup
+      comment: >-
+        The per-user payee lookup limit counts a user's lookups of the last hour on every lookup.
+      changes:
+        - createIndex:
+            tableName: payeelookup
+            indexName: payeelookup_createdbyuserid_creationdate
+            columns:
+              - column: {name: createdbyuserid}
+              - column: {name: creationdate}

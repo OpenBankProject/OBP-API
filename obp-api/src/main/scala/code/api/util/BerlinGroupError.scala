@@ -124,6 +124,11 @@ object BerlinGroupError {
       case "403" if message.contains("OBP-35054") => "SERVICE_BLOCKED"
       case "400" if message.contains("OBP-35056") => "RESOURCE_UNKNOWN"
       case "409" if message.contains("OBP-35057") => "REFERENCE_STATUS_INVALID"
+      // A consent that is finished, or a resource with too many authorisations open, cannot be given another.
+      case "409" if message.contains("OBP-35065") => "STATUS_INVALID"
+      case "409" if message.contains("OBP-35066") => "STATUS_INVALID"
+      // Steps of the Embedded approach, which this instance does not offer.
+      case "400" if message.contains("OBP-35068") => "SERVICE_INVALID"
       case "400" if message.contains("OBP-35058") => "SERVICE_INVALID"
       // A wrong or expired one-time password on a signing basket. The standard's code for "the
       // password/OTP is incorrect" is a 401 one; the basket answers these at 401 so it can use it.
@@ -138,8 +143,13 @@ object BerlinGroupError {
       case "400" if message.contains("OBP-50200") => "RESOURCE_UNKNOWN"
       case "404" if message.contains("OBP-30076") => "RESOURCE_UNKNOWN"
       case "404" if message.contains("OBP-40001") => "RESOURCE_UNKNOWN"
+      case "404" if message.contains("OBP-40004") => "RESOURCE_UNKNOWN"
+      // An authorisation id that is not one of the addressed payment's or consent's authorisations.
+      case "404" if message.contains("OBP-40022") => "RESOURCE_UNKNOWN"
+      case "400" if message.contains("OBP-40022") => "RESOURCE_UNKNOWN"
 
       case "400" if message.contains("OBP-10005") => "TIMESTAMP_INVALID"
+      case "400" if message.contains("OBP-20264") => "TIMESTAMP_INVALID"
 
       case "400" if message.contains("OBP-10001") => "FORMAT_ERROR"
       case "400" if message.contains("OBP-10002") => "FORMAT_ERROR"
@@ -154,10 +164,12 @@ object BerlinGroupError {
       case "400" if message.contains("OBP-20256") => "FORMAT_ERROR"
       case "400" if message.contains("OBP-20257") => "FORMAT_ERROR"
       case "400" if message.contains("OBP-20251") => "FORMAT_ERROR"
+      case "400" if message.contains("OBP-20265") => "FORMAT_ERROR"
       case "400" if message.contains("OBP-20088") => "FORMAT_ERROR"
       case "400" if message.contains("OBP-20089") => "FORMAT_ERROR"
       case "400" if message.contains("OBP-20090") => "FORMAT_ERROR"
       case "400" if message.contains("OBP-20091") => "FORMAT_ERROR"
+      case "400" if message.contains("OBP-20411") => "FORMAT_ERROR"
       case "400" if message.contains("OBP-40008") => "FORMAT_ERROR"
 
       case "400" if message.contains("OBP-50221") => "PAYMENT_FAILED"

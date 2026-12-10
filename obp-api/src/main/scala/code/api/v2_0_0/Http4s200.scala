@@ -1455,6 +1455,9 @@ object Http4s200 {
             _ <- code.util.Helper.booleanToFuture(UserHasMissingRoles + canSearchWarehouse, failCode = 403, cc = Some(cc)) {
               APIUtil.hasEntitlement("", user.userId, canSearchWarehouse)
             }
+            _ <- code.util.Helper.booleanToFuture(InvalidElasticSearchType, 400, Some(cc)) {
+              esw.hasValidEsType(queryString)
+            }
           } yield {
             esw.searchProxy(user.userId, queryString)
           }
@@ -1531,7 +1534,7 @@ object Http4s200 {
       """,
       EmptyBody, emptyElasticSearch,
       //TODO what is output here?
-      List(AuthenticatedUserIsRequired, BankNotFound, UserHasMissingRoles, UnknownError),
+      List(AuthenticatedUserIsRequired, BankNotFound, UserHasMissingRoles, InvalidElasticSearchType, UnknownError),
       List(apiTagSearchWarehouse, apiTagOldStyle),
       Some(List(canSearchWarehouse)),
       http4sPartialFunction = Some(elasticSearchWarehouse))
@@ -1546,6 +1549,9 @@ object Http4s200 {
           for {
             _ <- code.util.Helper.booleanToFuture(UserHasMissingRoles + canSearchMetrics, failCode = 403, cc = Some(cc)) {
               APIUtil.hasEntitlement("", user.userId, canSearchMetrics)
+            }
+            _ <- code.util.Helper.booleanToFuture(InvalidElasticSearchType, 400, Some(cc)) {
+              esm.hasValidEsType(queryString)
             }
           } yield {
             esm.searchProxy(user.userId, queryString)
@@ -1617,7 +1623,7 @@ object Http4s200 {
       |
       """,
       EmptyBody, emptyElasticSearch,
-      List(AuthenticatedUserIsRequired, UserHasMissingRoles, UnknownError),
+      List(AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidElasticSearchType, UnknownError),
       List(apiTagMetric, apiTagApi, apiTagOldStyle),
       Some(List(canSearchMetrics)),
       http4sPartialFunction = Some(elasticSearchMetrics))

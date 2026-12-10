@@ -32,10 +32,13 @@ import net.liftweb.util.StringHelpers
 
 import scala.language.postfixOps
 
+// Rewrites the dynamic regions of RabbitMQConnector_vOct2024.scala and of
+// CommonConnectorMessageDocs.scala, which holds the message docs all four connectors share.
 object RabbitMQConnectorBuilder extends App {
 
   buildMethods(commonMethodNames.diff(omitMethods),
     "src/main/scala/code/bankconnectors/rabbitmq/RabbitMQConnector_vOct2024.scala",
      methodName => s"""sendRequest[InBound]("obp_${StringHelpers.snakify(methodName)}", req, callContext)""")
+  buildSharedMessageDocs()
 }
 

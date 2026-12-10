@@ -44,15 +44,20 @@ object SigningBasketNewStyle {
   import com.openbankproject.commons.ExecutionContext.Implicits.global
 
   /**
-   * The basket, if the caller may address it: only the consumer (TPP) that created it. A basket that does
-   * not exist, one another TPP created, and one created before ownership was recorded all answer the same
-   * way, so the endpoint is not a way to learn which basket ids exist.
+   * The basket, if the caller may address it: the consumer (TPP) that created it, acting for the PSU who
+   * created it. A basket stored before its PSU was recorded is checked on the consumer alone. A basket that
+   * does not exist, one another TPP or another PSU created, and one created before ownership was recorded
+   * all answer the same way, so the endpoint is not a way to learn which basket ids exist.
    */
   def getOwnBasket(basketId: String, callContext: Option[CallContext]): Future[SigningBasketContent] = {
     val callingConsumer = callContext.flatMap(_.consumer.toOption).map(_.consumerId)
+    val callingUser = callContext.flatMap(_.user.toOption).map(_.userId)
     Future(SigningBasketX.signingBasketProvider.vend.getSigningBasketByBasketId(basketId).toOption).flatMap { found =>
       booleanToFuture(SigningBasketNotFound, failCode = 403, cc = callContext) {
-        found.exists(content => content.basket.consumerId.isDefined && content.basket.consumerId == callingConsumer)
+        found.exists { content =>
+          content.basket.consumerId.isDefined && content.basket.consumerId == callingConsumer &&
+            content.basket.userId.forall(owner => callingUser.contains(owner))
+        }
       }.map(_ => found.get)
     }
   }

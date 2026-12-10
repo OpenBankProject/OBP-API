@@ -87,6 +87,12 @@ trait ServerSetup extends AnyFeatureSpec with SendServerRequests
     setPropsValues("connector" -> "star")
     setPropsValues("berlin_group_mandatory_headers" -> "")
     setPropsValues("berlin_group_mandatory_header_consent" -> "")
+    // The suites read accounts with a PSU's own token and no consent; the tests of the Consent-ID
+    // rule turn it on themselves.
+    setPropsValues("berlin_group_require_consent_id_for_ais" -> "false")
+    // Likewise most suites create consents and payments without PSU-IP-Address; the tests of that rule
+    // turn it on themselves.
+    setPropsValues("berlin_group_require_psu_ip_address" -> "false")
   }
 
   // Trait-body push: needed before `val server = TestServer` triggers Lift Boot.
@@ -106,7 +112,9 @@ trait ServerSetup extends AnyFeatureSpec with SendServerRequests
     // entries; afterEach trims them back to that snapshot.
     setPropsValues(
       "berlin_group_mandatory_headers" -> "",
-      "berlin_group_mandatory_header_consent" -> ""
+      "berlin_group_mandatory_header_consent" -> "",
+      "berlin_group_require_consent_id_for_ais" -> "false",
+      "berlin_group_require_psu_ip_address" -> "false"
     )
   }
 
