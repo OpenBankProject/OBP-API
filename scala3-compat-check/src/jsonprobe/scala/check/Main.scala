@@ -13,6 +13,9 @@ case class PListString(a: List[String])
 case class PListInner(a: List[Inner])
 case class POptString(a: Option[String])
 case class POptInt(a: Option[Int])
+case class POptLong(a: Option[Long])
+case class POptDouble(a: Option[Double])
+case class POptBoolean(a: Option[Boolean])
 case class PDefault(name: String, a: String = "dflt")
 
 object Main {
@@ -35,6 +38,9 @@ object Main {
     t("List[case class]", """{"a":[{"x":1}]}""")(_.extract[PListInner].a.head.x + 1)
     t("Option[String]", """{"a":"s"}""")(_.extract[POptString])
     t("Option[Int] used as Int", """{"a":7}""")(_.extract[POptInt].a.get + 1)
+    t("Option[Long] used as Long", """{"a":9000000000}""")(_.extract[POptLong].a.get + 1L)
+    t("Option[Double] used as Double", """{"a":0.5}""")(_.extract[POptDouble].a.get * 2)
+    t("Option[Boolean] used as Boolean", """{"a":true}""")(!_.extract[POptBoolean].a.get)
     t("default value, field missing", """{"name":"n"}""")(_.extract[PDefault])
   }
 }
