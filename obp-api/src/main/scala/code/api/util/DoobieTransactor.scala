@@ -283,13 +283,23 @@ object DoobieUtil extends MdcLoggable {
       upper.charAt(i) match {
         case '(' => depth += 1
         case ')' => depth -= 1
-        case 'O' if depth == 0 && upper.startsWith("ORDER BY", i) &&
-          (i == 0 || !Character.isLetterOrDigit(upper.charAt(i - 1))) => found = true
+        case 'O' if depth == 0 && isOrderByAt(upper, i) => found = true
         case _ =>
       }
       i += 1
     }
     found
+  }
+
+  // ORDER and BY as words at `i`, with any whitespace between them: a multi-line sql"..." literal can break the line there.
+  private def isOrderByAt(upper: String, i: Int): Boolean = {
+    def isWordChar(j: Int) = j >= 0 && j < upper.length && (Character.isLetterOrDigit(upper.charAt(j)) || upper.charAt(j) == '_')
+    var j = i + "ORDER".length
+    if (!upper.startsWith("ORDER", i) || isWordChar(i - 1) || j >= upper.length || !Character.isWhitespace(upper.charAt(j))) false
+    else {
+      while (j < upper.length && Character.isWhitespace(upper.charAt(j))) j += 1
+      upper.startsWith("BY", j) && !isWordChar(j + 2)
+    }
   }
 
   private[util] def pageFor(dialect: RowLimitDialect, query: Fragment, limit: Option[Int], offset: Option[Int]): Fragment =

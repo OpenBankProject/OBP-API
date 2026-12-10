@@ -57,4 +57,13 @@ class RowLimitDialectTest extends AnyFlatSpec with Matchers {
     hasTopLevelOrderBy("SELECT a FROM (SELECT a FROM t ORDER BY a) x") should equal(false)
     hasTopLevelOrderBy("SELECT reorder_by FROM t") should equal(false)
   }
+
+  it should "be found however the statement spaces it" in {
+    // A multi-line sql"..." literal can break the line between ORDER and BY.
+    hasTopLevelOrderBy("SELECT a FROM t\n  ORDER\n    BY a") should equal(true)
+    hasTopLevelOrderBy("SELECT a FROM t ORDER  BY a") should equal(true)
+    hasTopLevelOrderBy("SELECT a FROM t order\tby a") should equal(true)
+    hasTopLevelOrderBy("SELECT a FROM t ORDER BYTES") should equal(false)
+    hasTopLevelOrderBy("SELECT a FROM t WHERE x = 'ORDER' AND y = 1") should equal(false)
+  }
 }
