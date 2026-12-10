@@ -146,7 +146,7 @@ The Scala 3 build of json4s 4.0.7 fails in the same way. json4s 4.1.0-M8 for Sca
 
 ### Macros module
 
-When the check was made, OBP-API called `CacheKeyFromArguments.buildCacheKey` from the macros module in 27 places in 17 files. It is a Scala 2 macro, and Scala 3 cannot run Scala 2 macros. Compiling a call to it fails on all three compilers:
+When the check was made, OBP-API called `CacheKeyFromArguments.buildCacheKey` from the macros module 26 times in 16 files. One more use is in the code template of the connector generator. It is a Scala 2 macro, and Scala 3 cannot run Scala 2 macros. Compiling a call to it fails on all three compilers:
 
 ```
 Scala 2 macro cannot be used in Dotty. See https://docs.scala-lang.org/scala3/reference/dropped-features/macros.html
