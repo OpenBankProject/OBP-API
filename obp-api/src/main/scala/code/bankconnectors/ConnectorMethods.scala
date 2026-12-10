@@ -58,17 +58,30 @@ private[bankconnectors] object ConnectorMethods {
     // listed, for example by GET /system/connector-method-names. Only equals is a method in the bytecode.
     val equals = classOf[Object].getMethod("equals", classOf[Object])
     val membersOfAny = Map("equals" -> equals, "==" -> equals, "!=" -> equals)
+    declaredIn(clazz).flatMap { case (method, definedIn) =>
+      definedIn
+        .filter(it => it != classOf[Connector] && isCallable(method, nonPublicMembers(it)) && overridesAMember(method, it))
+        .map(_ => sourceName(method) -> method)
+    }.toMap ++ membersOfAny
+  }
+
+  /**
+   * Whether what Connector declares and what overriddenIn(clazz) works out will no longer change: every class
+   * whose ScalaSource answer they read has a settled one.
+   */
+  def isSettledFor(clazz: Class[_]): Boolean =
+    ScalaSource.isSettled(classOf[Connector]) &&
+      declaredIn(clazz).flatMap(_._2).filter(_ != classOf[Connector]).distinct.forall(ScalaSource.isSettled)
+
+  // The methods of the class and its superclasses, the most general class first, each with the class or trait
+  // that defines it: a forwarder counts as the method of its trait.
+  private def declaredIn(clazz: Class[_]): List[(Method, Option[Class[_]])] = {
     val classes = Iterator.iterate[Class[_]](clazz)(_.getSuperclass).takeWhile(it => it != null && it != classOf[Object]).toList
     classes.reverse.flatMap { owner =>
-      owner.getDeclaredMethods.toList.flatMap { method =>
-        val definedIn: Option[Class[_]] =
-          if (JavaReflectUtils.isMixinForwarder(method)) traitOfForwarder(owner, method)
-          else Some(owner)
-        definedIn
-          .filter(it => it != classOf[Connector] && isCallable(method, nonPublicMembers(it)) && overridesAMember(method, it))
-          .map(_ => sourceName(method) -> method)
+      owner.getDeclaredMethods.toList.map { method =>
+        method -> (if (JavaReflectUtils.isMixinForwarder(method)) traitOfForwarder(owner, method) else Some(owner))
       }
-    }.toMap ++ membersOfAny
+    }
   }
 
   // The trait whose method a forwarder calls: the most specific one that implements it.

@@ -183,8 +183,13 @@ trait Connector extends MdcLoggable {
    * The Connector methods this connector can be called with, by name: those of Connector, with the
    * methods this connector's classes and traits write to override them in their place.
    */
-  protected lazy val implementedMethods: Map[String, java.lang.reflect.Method] =
-    connectorMethods ++ ConnectorMethods.overriddenIn(getClass) // the connector's own methods win when a name is in both
+  protected def implementedMethods: Map[String, java.lang.reflect.Method] = implemented.get
+
+  // Kept only once every class it is worked out from has a settled ScalaSource answer: a lazy val would keep
+  // what a failed read gave for the life of the process.
+  private val implemented = new com.openbankproject.commons.util.ScalaSource.KeptWhenSettled(
+    ConnectorMethods.isSettledFor(getClass))(
+    connectorMethods ++ ConnectorMethods.overriddenIn(getClass)) // the connector's own methods win when a name is in both
 
   def callableMethods: Map[String, java.lang.reflect.Method] = implementedMethods
 
