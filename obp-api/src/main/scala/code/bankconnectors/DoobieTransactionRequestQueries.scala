@@ -31,8 +31,11 @@ import code.api.util.DoobieUtil
 import code.util.Helper.MdcLoggable
 import doobie._
 import doobie.implicits._
-import net.liftweb.common.Box
+import doobie.implicits.javasql._
+import net.liftweb.common.{Box, Failure, Full}
 import net.liftweb.util.Helpers.tryo
+
+import java.sql.{SQLException, Timestamp}
 
 object DoobieTransactionRequestQueries extends MdcLoggable {
 
@@ -86,5 +89,68 @@ object DoobieTransactionRequestQueries extends MdcLoggable {
         sql"""UPDATE mappedtransactionrequest SET mstatus = $to
               WHERE mtransactionrequestid = $transReqId AND mstatus = $from""".update.run
       ) == 1
+    }
+
+  /**
+   * Claims a payment that the mapped store does not hold for booking, by inserting its row into
+   * payment_booking_claim with the outcome CLAIMED. The unique index on the payment's id lets one insert
+   * succeed; any other finds the row there already. Full(true) = this call claimed the payment;
+   * Full(false) = it had been claimed already; Failure = the insert failed for another reason.
+   *
+   * The insert is committed at once, in a transaction of its own. The payment is booked by a system
+   * outside this database, so a rollback of the request transaction would not undo the booking, and must
+   * not undo the claim either.
+   */
+  def claimPaymentHeldElsewhere(transReqId: String): Box[Boolean] = {
+    val now = new Timestamp(System.currentTimeMillis())
+    val claimed = code.transactionrequests.PaymentBookingClaim.Claimed
+    tryo {
+      DoobieUtil.runUpdateInOwnTransaction(
+        sql"""INSERT INTO payment_booking_claim (transaction_request_id, outcome, createdat, updatedat)
+              VALUES ($transReqId, $claimed, $now, $now)""".update.run
+      ) == 1
+    } match {
+      case Failure(_, Full(error), _) if isUniqueViolation(error) => Full(false)
+      case other => other
+    }
+  }
+
+  /**
+   * Records how booking a payment claimed by claimPaymentHeldElsewhere ended: BOOKED or FAILED, with the
+   * error in `detail`. Committed at once, like the claim. Full(true) = the claim's row was updated.
+   */
+  def recordBookingOutcome(transReqId: String, outcome: String, detail: Option[String]): Box[Boolean] = {
+    val now = new Timestamp(System.currentTimeMillis())
+    val shortDetail = detail.map(_.take(2000))
+    tryo {
+      DoobieUtil.runUpdateInOwnTransaction(
+        sql"""UPDATE payment_booking_claim SET outcome = $outcome, detail = $shortDetail, updatedat = $now
+              WHERE transaction_request_id = $transReqId""".update.run
+      ) == 1
+    }
+  }
+
+  /** The outcome recorded for a payment claimed by claimPaymentHeldElsewhere, if it was claimed. */
+  def bookingOutcome(transReqId: String): Box[Option[String]] =
+    tryo {
+      DoobieUtil.runQuery(
+        sql"SELECT outcome FROM payment_booking_claim WHERE transaction_request_id = $transReqId".query[String].option
+      )
+    }
+
+  /**
+   * True when `error`, or an error that caused it, is a unique constraint violation. PostgreSQL and H2
+   * report one with SQLSTATE 23505. MySQL, MariaDB, SQL Server and Oracle use the general 23000 for every
+   * integrity constraint violation, so for them the vendor's error code tells a duplicate key apart: 1062
+   * (MySQL, MariaDB), 2627 and 2601 (SQL Server), 1 (Oracle ORA-00001).
+   */
+  private[bankconnectors] def isUniqueViolation(error: Throwable): Boolean =
+    Iterator.iterate(error)(_.getCause).takeWhile(_ != null).take(10).exists {
+      case e: SQLException => e.getSQLState match {
+        case "23505" => true
+        case "23000" => Set(1062, 2627, 2601, 1).contains(e.getErrorCode)
+        case _ => false
+      }
+      case _ => false
     }
 }
