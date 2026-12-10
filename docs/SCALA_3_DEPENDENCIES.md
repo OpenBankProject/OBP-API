@@ -210,6 +210,18 @@ Each item works on 2.13 and stands on its own:
 6. Upgrade json4s together with the JSON comparison tests of SCALA_3.md step 5.
 7. Pin the Scala 3 build of `lift-persistence` from the hongwei1 fork (v1.0.10), or decide how OBP-API's tables stop being Mapper entities.
 
+### Progress
+
+OBP-API pull request #135 (hongwei1/OBP-API) carries out items 1 to 5 and 7 on 2.13, one commit each. It is not merged yet:
+
+- avro4s, its Avro and snappy pins, and scala-collection-compat are removed.
+- scala-nameof moves to 6.0.0, and ScalaTest and Scalactic to 3.2.20.
+- scalacache and our `scala-macros` are gone. `Redis.scala` and `InMemory.scala` memoize directly, and each call site builds its key with `CacheKey`, in the shape the macro produced.
+- ScalaPB moves to 0.11.21, and `scripts/regenerate_grpc.sh` regenerates the gRPC classes.
+- `lift-persistence` is pinned to v1.0.10 from the hongwei1 fork.
+
+Item 6, json4s, waits for the JSON comparison tests of SCALA_3.md step 5.
+
 ## The Scala 3 tests
 
 Each test is one file, built with `scala-cli` 1.x and Scala 3.3.7 on JDK 25. Each depends on the library exactly as OBP-API does. All of them can be run again in a few minutes.
