@@ -432,6 +432,24 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
       result.asInstanceOf[Failure].msg should include("OBP-20251")
     }
 
+    scenario("A front-end call that presents a consent is still checked", MandatoryHeaders) {
+      // Under a consent OBP-API takes the Consumer from the certificate or Consumer-Key header, which
+      // anyone can send, so only the signature would prove the caller is the front end.
+      setPropsValues(frontEndProps: _*)
+      val payment = s"/berlin-group/v1.3/payments/sepa-credit-transfers/$paymentId"
+      for {
+        (url, verb) <- Seq(payment -> "GET", payment -> "DELETE", s"$payment/authorisations" -> "POST",
+          s"/berlin-group/v1.3/signing-baskets/$paymentId/authorisations/$authorisationId" -> "PUT")
+        consentHeader <- Seq("Consent-ID", "consent-id", "Consent-JWT")
+      } {
+        val result = callValidate(url, verb, Map(consentHeader -> consentId), frontEnd)
+        withClue(s"$verb $url with $consentHeader: ") {
+          result shouldBe a[Failure]
+          result.asInstanceOf[Failure].msg should include("OBP-20251")
+        }
+      }
+    }
+
     scenario("With no front end declared, the authorisation calls are checked", MandatoryHeaders) {
       setPropsValues(
         "berlin_group_mandatory_headers" -> allDefaultHeaders,
