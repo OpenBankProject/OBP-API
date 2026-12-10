@@ -640,14 +640,21 @@ object LocalMappedConnector extends Connector with MdcLoggable {
     }
   }
 
-  /** The number requiredChallengeAnswersOf finds, or the error it carries, thrown with its own status. */
-  private def requiredChallengeAnswersOrFail(attributes: Box[List[AccountAttribute]]): Int =
-    APIUtil.unboxFull(APIUtil.fullBoxOrException(requiredChallengeAnswersOf(attributes)))
+  /**
+   * The number requiredChallengeAnswersOf finds, or the error it carries, thrown with its own status
+   * and with the request's call context.
+   */
+  private def requiredChallengeAnswersOrFail(attributes: Box[List[AccountAttribute]], callContext: Option[CallContext]): Int =
+    APIUtil.unboxFull(APIUtil.fullBoxOrException(requiredChallengeAnswersOf(attributes) match {
+      case ParamFailure(msg, exception, chain, failure: code.api.APIFailureNewStyle) =>
+        ParamFailure(msg, exception, chain, failure.copy(callContextLight = callContext.map(_.toLight)))
+      case other => other
+    }))
 
   /** requiredChallengeAnswersOf for an account, read through the connector. */
   def requiredChallengeAnswers(bankId: BankId, accountId: AccountId, callContext: Option[CallContext]): Future[Int] =
     Connector.connector.vend.getAccountAttributesByAccount(bankId, accountId, callContext) map { case (attributes, _) =>
-      requiredChallengeAnswersOrFail(attributes)
+      requiredChallengeAnswersOrFail(attributes, callContext)
     }
 
   override def allChallengesSuccessfullyAnswered(
@@ -658,7 +665,7 @@ object LocalMappedConnector extends Connector with MdcLoggable {
   ): OBPReturnType[Box[Boolean]] = {
     for {
       (accountAttributes, callContext) <- Connector.connector.vend.getAccountAttributesByAccount(bankId, accountId, callContext)
-      quorum <- Future(requiredChallengeAnswersOrFail(accountAttributes))
+      quorum <- Future(requiredChallengeAnswersOrFail(accountAttributes, callContext))
       (challenges, callContext) <-  NewStyle.function.getChallengesByTransactionRequestId(transReqId.value, callContext)
       challengeSuccess = challenges.count(_.successful == true) match {
         case number if number >= quorum => true

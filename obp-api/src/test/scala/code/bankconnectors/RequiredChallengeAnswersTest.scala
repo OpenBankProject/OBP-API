@@ -44,6 +44,16 @@ class RequiredChallengeAnswersTest extends ServerSetup {
 
   feature("Reading the number of answers a payment's challenge needs") {
 
+    scenario("the error says which request it belongs to", RequiredChallengeAnswers) {
+      val callContext = CallContext(url = "/obp/v5.1.0/required-challenge-answers-test")
+      val result = Connector.connector.doWith(connectorAnswering(Failure("The adapter did not answer"))) {
+        Try(Await.result(LocalMappedConnector.allChallengesSuccessfullyAnswered(
+          bankId, accountId, TransactionRequestId("transaction-request-x"), Some(callContext)), 30.seconds))
+      }
+      result.failed.get.getMessage should include("/obp/v5.1.0/required-challenge-answers-test")
+    }
+
+
     scenario("the account's attribute decides", RequiredChallengeAnswers) {
       LocalMappedConnector.requiredChallengeAnswersOf(Full(List(attribute("REQUIRED_CHALLENGE_ANSWERS", "3")))) shouldBe Full(3)
     }
