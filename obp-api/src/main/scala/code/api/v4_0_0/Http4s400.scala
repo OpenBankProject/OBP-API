@@ -6644,9 +6644,9 @@ object Http4s400 {
 
     lazy val getTransactionRequestAttributeDefinition: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "banks" / _ / "attribute-definitions" / "transaction-request" =>
-        EndpointHelpers.withBank(req) { (_, cc) =>
+        EndpointHelpers.withBank(req) { (bank, cc) =>
           getAttributeDefinitionImpl(
-            com.openbankproject.commons.model.enums.AttributeCategory.TransactionRequest, cc)
+            bank, com.openbankproject.commons.model.enums.AttributeCategory.TransactionRequest, cc)
         }
     }
 
@@ -7672,10 +7672,16 @@ object Http4s400 {
     // ═══════════════════════════════════════════════════════════════════════════
 
     private def deleteAttributeDefinitionImpl(
+      bank: Bank,
       attributeDefinitionId: String,
       category: com.openbankproject.commons.model.enums.AttributeCategory.Value,
       cc: CallContext): Future[Box[Boolean]] = {
       for {
+        (defs, _) <- code.api.util.newstyle.AttributeDefinition.getAttributeDefinition(category, Some(cc))
+        // only a definition of the bank in the path can be deleted
+        _ <- code.util.Helper.booleanToFuture(AttributeNotFound, 404, Some(cc)) {
+          defs.exists(d => d.attributeDefinitionId == attributeDefinitionId && d.bankId == bank.bankId)
+        }
         (deleted, _) <- code.api.util.newstyle.AttributeDefinition.deleteAttributeDefinition(
           attributeDefinitionId, category, Some(cc))
       } yield Full(deleted)
@@ -7683,54 +7689,54 @@ object Http4s400 {
 
     lazy val deleteTransactionAttributeDefinition: Http4sRoute = Http4sRoute {
       case req @ DELETE -> `prefixPath` / "banks" / _ / "attribute-definitions" / attributeDefinitionId / "transaction" =>
-        EndpointHelpers.withBank(req) { (_, cc) =>
+        EndpointHelpers.withBank(req) { (bank, cc) =>
           deleteAttributeDefinitionImpl(
-            attributeDefinitionId,
+            bank, attributeDefinitionId,
             com.openbankproject.commons.model.enums.AttributeCategory.Transaction, cc)
         }
     }
 
     lazy val deleteCustomerAttributeDefinition: Http4sRoute = Http4sRoute {
       case req @ DELETE -> `prefixPath` / "banks" / _ / "attribute-definitions" / attributeDefinitionId / "customer" =>
-        EndpointHelpers.withBank(req) { (_, cc) =>
+        EndpointHelpers.withBank(req) { (bank, cc) =>
           deleteAttributeDefinitionImpl(
-            attributeDefinitionId,
+            bank, attributeDefinitionId,
             com.openbankproject.commons.model.enums.AttributeCategory.Customer, cc)
         }
     }
 
     lazy val deleteAccountAttributeDefinition: Http4sRoute = Http4sRoute {
       case req @ DELETE -> `prefixPath` / "banks" / _ / "attribute-definitions" / attributeDefinitionId / "account" =>
-        EndpointHelpers.withBank(req) { (_, cc) =>
+        EndpointHelpers.withBank(req) { (bank, cc) =>
           deleteAttributeDefinitionImpl(
-            attributeDefinitionId,
+            bank, attributeDefinitionId,
             com.openbankproject.commons.model.enums.AttributeCategory.Account, cc)
         }
     }
 
     lazy val deleteProductAttributeDefinition: Http4sRoute = Http4sRoute {
       case req @ DELETE -> `prefixPath` / "banks" / _ / "attribute-definitions" / attributeDefinitionId / "product" =>
-        EndpointHelpers.withBank(req) { (_, cc) =>
+        EndpointHelpers.withBank(req) { (bank, cc) =>
           deleteAttributeDefinitionImpl(
-            attributeDefinitionId,
+            bank, attributeDefinitionId,
             com.openbankproject.commons.model.enums.AttributeCategory.Product, cc)
         }
     }
 
     lazy val deleteCardAttributeDefinition: Http4sRoute = Http4sRoute {
       case req @ DELETE -> `prefixPath` / "banks" / _ / "attribute-definitions" / attributeDefinitionId / "card" =>
-        EndpointHelpers.withBank(req) { (_, cc) =>
+        EndpointHelpers.withBank(req) { (bank, cc) =>
           deleteAttributeDefinitionImpl(
-            attributeDefinitionId,
+            bank, attributeDefinitionId,
             com.openbankproject.commons.model.enums.AttributeCategory.Card, cc)
         }
     }
 
     lazy val deleteTransactionRequestAttributeDefinition: Http4sRoute = Http4sRoute {
       case req @ DELETE -> `prefixPath` / "banks" / _ / "attribute-definitions" / attributeDefinitionId / "transaction-request" =>
-        EndpointHelpers.withBank(req) { (_, cc) =>
+        EndpointHelpers.withBank(req) { (bank, cc) =>
           deleteAttributeDefinitionImpl(
-            attributeDefinitionId,
+            bank, attributeDefinitionId,
             com.openbankproject.commons.model.enums.AttributeCategory.TransactionRequest, cc)
         }
     }
@@ -7928,7 +7934,7 @@ object Http4s400 {
         |""",
         EmptyBody,
         EmptyBody,
-        List($AuthenticatedUserIsRequired, $BankNotFound, UnknownError),
+        List($AuthenticatedUserIsRequired, $BankNotFound, AttributeNotFound, UnknownError),
         List(apiTagTransaction, apiTagTransactionAttribute, apiTagAttribute),
         Some(List(canDeleteTransactionAttributeDefinitionAtOneBank)),
         http4sPartialFunction = Some(deleteTransactionAttributeDefinition)
@@ -7947,7 +7953,7 @@ object Http4s400 {
         |""",
         EmptyBody,
         EmptyBody,
-        List($AuthenticatedUserIsRequired, $BankNotFound, UnknownError),
+        List($AuthenticatedUserIsRequired, $BankNotFound, AttributeNotFound, UnknownError),
         List(apiTagCustomer, apiTagCustomerAttribute, apiTagAttribute),
         Some(List(canDeleteCustomerAttributeDefinitionAtOneBank)),
         http4sPartialFunction = Some(deleteCustomerAttributeDefinition)
@@ -7966,7 +7972,7 @@ object Http4s400 {
         |""",
         EmptyBody,
         EmptyBody,
-        List($AuthenticatedUserIsRequired, $BankNotFound, UnknownError),
+        List($AuthenticatedUserIsRequired, $BankNotFound, AttributeNotFound, UnknownError),
         List(apiTagAccount, apiTagAccountAttribute, apiTagAttribute),
         Some(List(canDeleteAccountAttributeDefinitionAtOneBank)),
         http4sPartialFunction = Some(deleteAccountAttributeDefinition)
@@ -7985,7 +7991,7 @@ object Http4s400 {
         |""",
         EmptyBody,
         EmptyBody,
-        List($AuthenticatedUserIsRequired, $BankNotFound, UnknownError),
+        List($AuthenticatedUserIsRequired, $BankNotFound, AttributeNotFound, UnknownError),
         List(apiTagProduct, apiTagProductAttribute, apiTagAttribute),
         Some(List(canDeleteProductAttributeDefinitionAtOneBank)),
         http4sPartialFunction = Some(deleteProductAttributeDefinition)
@@ -8004,7 +8010,7 @@ object Http4s400 {
         |""",
         EmptyBody,
         EmptyBody,
-        List($AuthenticatedUserIsRequired, $BankNotFound, UnknownError),
+        List($AuthenticatedUserIsRequired, $BankNotFound, AttributeNotFound, UnknownError),
         List(apiTagCard, apiTagCardAttribute, apiTagAttribute),
         Some(List(canDeleteCardAttributeDefinitionAtOneBank)),
         http4sPartialFunction = Some(deleteCardAttributeDefinition)
@@ -8023,7 +8029,7 @@ object Http4s400 {
         |""",
         EmptyBody,
         Full(true),
-        List($AuthenticatedUserIsRequired, $BankNotFound, UnknownError),
+        List($AuthenticatedUserIsRequired, $BankNotFound, AttributeNotFound, UnknownError),
         List(apiTagTransactionRequest, apiTagTransactionRequestAttribute, apiTagAttribute),
         Some(List(canDeleteTransactionRequestAttributeDefinitionAtOneBank)),
         http4sPartialFunction = Some(deleteTransactionRequestAttributeDefinition)
@@ -8434,50 +8440,53 @@ object Http4s400 {
     }
 
     private def getAttributeDefinitionImpl(
+      bank: Bank,
       category: com.openbankproject.commons.model.enums.AttributeCategory.Value,
       cc: CallContext): Future[JValue] = {
       for {
         (defs, _) <- code.api.util.newstyle.AttributeDefinition.getAttributeDefinition(category, Some(cc))
-      } yield org.json4s.Extraction.decompose(JSONFactory400.createAttributeDefinitionsJson(defs))
+        // only the definitions of the bank in the path
+        bankDefs = defs.filter(_.bankId == bank.bankId)
+      } yield org.json4s.Extraction.decompose(JSONFactory400.createAttributeDefinitionsJson(bankDefs))
     }
 
     lazy val getProductAttributeDefinition: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "banks" / _ / "attribute-definitions" / "product" =>
-        EndpointHelpers.withBank(req) { (_, cc) =>
+        EndpointHelpers.withBank(req) { (bank, cc) =>
           getAttributeDefinitionImpl(
-            com.openbankproject.commons.model.enums.AttributeCategory.Product, cc)
+            bank, com.openbankproject.commons.model.enums.AttributeCategory.Product, cc)
         }
     }
 
     lazy val getCustomerAttributeDefinition: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "banks" / _ / "attribute-definitions" / "customer" =>
-        EndpointHelpers.withBank(req) { (_, cc) =>
+        EndpointHelpers.withBank(req) { (bank, cc) =>
           getAttributeDefinitionImpl(
-            com.openbankproject.commons.model.enums.AttributeCategory.Customer, cc)
+            bank, com.openbankproject.commons.model.enums.AttributeCategory.Customer, cc)
         }
     }
 
     lazy val getAccountAttributeDefinition: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "banks" / _ / "attribute-definitions" / "account" =>
-        EndpointHelpers.withBank(req) { (_, cc) =>
+        EndpointHelpers.withBank(req) { (bank, cc) =>
           getAttributeDefinitionImpl(
-            com.openbankproject.commons.model.enums.AttributeCategory.Account, cc)
+            bank, com.openbankproject.commons.model.enums.AttributeCategory.Account, cc)
         }
     }
 
     lazy val getTransactionAttributeDefinition: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "banks" / _ / "attribute-definitions" / "transaction" =>
-        EndpointHelpers.withBank(req) { (_, cc) =>
+        EndpointHelpers.withBank(req) { (bank, cc) =>
           getAttributeDefinitionImpl(
-            com.openbankproject.commons.model.enums.AttributeCategory.Transaction, cc)
+            bank, com.openbankproject.commons.model.enums.AttributeCategory.Transaction, cc)
         }
     }
 
     lazy val getCardAttributeDefinition: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "banks" / _ / "attribute-definitions" / "card" =>
-        EndpointHelpers.withBank(req) { (_, cc) =>
+        EndpointHelpers.withBank(req) { (bank, cc) =>
           getAttributeDefinitionImpl(
-            com.openbankproject.commons.model.enums.AttributeCategory.Card, cc)
+            bank, com.openbankproject.commons.model.enums.AttributeCategory.Card, cc)
         }
     }
 

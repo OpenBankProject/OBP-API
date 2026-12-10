@@ -1089,6 +1089,54 @@
     },
     {
       "version": "v4_0_0",
+      "endpoint": "deleteTransactionAttributeDefinition",
+      "field": "errorResponseBodies",
+      "reason": "Added AttributeNotFound: a definition of another bank is refused with 404, as if it did not exist.",
+      "lift_digest": "8ffb72b0f6f2bd94179e19b1bd970a051ad05b0f6bf0050671b0e87026f74da4",
+      "http4s_digest": "118e199cc37bce5d159d7e5a5dd1ebdfe15d91718e2ed1bdb85f7af9f1e955a4"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "deleteCustomerAttributeDefinition",
+      "field": "errorResponseBodies",
+      "reason": "Added AttributeNotFound: a definition of another bank is refused with 404, as if it did not exist.",
+      "lift_digest": "8ffb72b0f6f2bd94179e19b1bd970a051ad05b0f6bf0050671b0e87026f74da4",
+      "http4s_digest": "118e199cc37bce5d159d7e5a5dd1ebdfe15d91718e2ed1bdb85f7af9f1e955a4"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "deleteAccountAttributeDefinition",
+      "field": "errorResponseBodies",
+      "reason": "Added AttributeNotFound: a definition of another bank is refused with 404, as if it did not exist.",
+      "lift_digest": "8ffb72b0f6f2bd94179e19b1bd970a051ad05b0f6bf0050671b0e87026f74da4",
+      "http4s_digest": "118e199cc37bce5d159d7e5a5dd1ebdfe15d91718e2ed1bdb85f7af9f1e955a4"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "deleteProductAttributeDefinition",
+      "field": "errorResponseBodies",
+      "reason": "Added AttributeNotFound: a definition of another bank is refused with 404, as if it did not exist.",
+      "lift_digest": "8ffb72b0f6f2bd94179e19b1bd970a051ad05b0f6bf0050671b0e87026f74da4",
+      "http4s_digest": "118e199cc37bce5d159d7e5a5dd1ebdfe15d91718e2ed1bdb85f7af9f1e955a4"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "deleteCardAttributeDefinition",
+      "field": "errorResponseBodies",
+      "reason": "Added AttributeNotFound: a definition of another bank is refused with 404, as if it did not exist.",
+      "lift_digest": "8ffb72b0f6f2bd94179e19b1bd970a051ad05b0f6bf0050671b0e87026f74da4",
+      "http4s_digest": "118e199cc37bce5d159d7e5a5dd1ebdfe15d91718e2ed1bdb85f7af9f1e955a4"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "deleteTransactionRequestAttributeDefinition",
+      "field": "errorResponseBodies",
+      "reason": "Added AttributeNotFound: a definition of another bank is refused with 404, as if it did not exist.",
+      "lift_digest": "8ffb72b0f6f2bd94179e19b1bd970a051ad05b0f6bf0050671b0e87026f74da4",
+      "http4s_digest": "118e199cc37bce5d159d7e5a5dd1ebdfe15d91718e2ed1bdb85f7af9f1e955a4"
+    },
+    {
+      "version": "v4_0_0",
       "endpoint": "getAccountsByAccountRoutingRegex",
       "field": "errorResponseBodies",
       "reason": "Added InvalidAccountRoutingAddressRegex: a pattern that is invalid, longer than 100 characters or too slow to match now gets 400",
