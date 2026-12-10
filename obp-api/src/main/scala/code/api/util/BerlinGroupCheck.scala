@@ -419,7 +419,8 @@ object BerlinGroupCheck extends MdcLoggable {
 
   def validate(body: Box[String], verb: String, url: String, reqHeaders: List[HTTPParam], forwardResult: (Box[User], Option[CallContext])): OBPReturnType[Box[User]] = {
     if (url.contains(ConstantsBG.berlinGroupVersion1.urlPrefix) && isScaFrontEndCall(verb, url, reqHeaders, forwardResult)) {
-      logger.debug(s"Berlin Group TPP header and signature checks skipped: $verb $url comes from the SCA front end")
+      // The URL is left out: it carries the consent id or the payment id.
+      logger.debug(s"Berlin Group TPP header and signature checks skipped for a $verb call from the SCA front end")
       Future(forwardResult)
     } else if(url.contains(ConstantsBG.berlinGroupVersion1.urlPrefix)) {
       validateHeaders(verb, url, reqHeaders, forwardResult) match {
