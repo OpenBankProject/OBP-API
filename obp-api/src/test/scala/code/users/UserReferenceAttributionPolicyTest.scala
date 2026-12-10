@@ -140,6 +140,7 @@ class UserReferenceAttributionPolicyTest extends ServerSetup {
     "code.retention.RetentionRunItem" -> "retentionrunitem",
     "code.routingscheme.RoutingScheme" -> "routingscheme",
     "code.socialmedia.MappedSocialMedia" -> "mappedsocialmedia",
+    "code.signingbaskets.MappedSigningBasket" -> "signingbasket",
     "code.standingorders.StandingOrder" -> "standingorder",
     "code.tenant.Tenant" -> "tenant",
     "code.token.OpenIDConnectToken" -> "openidconnecttoken",
