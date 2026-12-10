@@ -99,19 +99,25 @@ fi
 # Checked on every run, not only after a download: the cached copy is what gets executed.
 verify_sha256 "$PROTOC" "$(protoc_sha256 "$CLASSIFIER")"
 
+# Everything this run unpacks or writes goes into one temporary directory, removed on exit.
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+
 # --- scalapbc (for its protoc-gen-scala plugin) -------------------------------------------
-SCALAPBC_HOME="$CACHE_DIR/scalapbc-$SCALAPB_VERSION"
-if [[ ! -d "$SCALAPBC_HOME" ]]; then
+# Only the zip is cached. It is checked on every run and unpacked afresh into WORK, so the jars the
+# plugin runs are always the ones the checksum covers.
+SCALAPBC_ZIP="$CACHE_DIR/scalapbc-$SCALAPB_VERSION.zip"
+if [[ ! -f "$SCALAPBC_ZIP" ]]; then
   echo "Fetching scalapbc $SCALAPB_VERSION ..."
-  curl --proto '=https' --tlsv1.2 -fsSL -o "$CACHE_DIR/scalapbc.zip" \
+  curl --proto '=https' --tlsv1.2 -fsSL -o "$SCALAPBC_ZIP" \
     "https://github.com/scalapb/ScalaPB/releases/download/v$SCALAPB_VERSION/scalapbc-$SCALAPB_VERSION.zip"
-  verify_sha256 "$CACHE_DIR/scalapbc.zip" "$SCALAPBC_SHA256"
-  unzip -q -d "$CACHE_DIR" "$CACHE_DIR/scalapbc.zip"
-  rm -f "$CACHE_DIR/scalapbc.zip"
 fi
+verify_sha256 "$SCALAPBC_ZIP" "$SCALAPBC_SHA256"
+unzip -q -d "$WORK" "$SCALAPBC_ZIP"
+SCALAPBC_HOME="$WORK/scalapbc-$SCALAPB_VERSION"
 # The distribution ships only the scalapbc launcher, so write a protoc plugin launcher that runs the
 # code generator from its jars. protoc talks to it over stdin and stdout.
-PLUGIN="$CACHE_DIR/protoc-gen-scala-$SCALAPB_VERSION"
+PLUGIN="$WORK/protoc-gen-scala-$SCALAPB_VERSION"
 JAVA="${JAVA_HOME:+$JAVA_HOME/bin/}java"
 printf '#!/bin/sh\nexec "%s" -cp "%s/lib/*" scalapb.ScalaPbCodeGenerator\n' "$JAVA" "$SCALAPBC_HOME" > "$PLUGIN"
 chmod +x "$PLUGIN"
@@ -135,9 +141,9 @@ PROTOS=()
 while IFS= read -r proto; do PROTOS+=("$proto"); done \
   < <(find "$PROTO_DIR" -name '*.proto' -not -path '*/google/*' | sort)
 
-RAW="$(mktemp -d)"
-GEN="$(mktemp -d)"
-trap 'rm -rf "$RAW" "$GEN"' EXIT
+RAW="$WORK/raw"
+GEN="$WORK/gen"
+mkdir -p "$RAW" "$GEN"
 
 echo "Generating from ${#PROTOS[@]} proto files (protoc $PROTOC_VERSION, scalapb $SCALAPB_VERSION)"
 "$PROTOC" \
