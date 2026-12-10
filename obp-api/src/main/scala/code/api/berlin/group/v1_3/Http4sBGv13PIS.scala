@@ -644,12 +644,11 @@ object Http4sBGv13PIS extends MdcLoggable {
           forFrontEnd = Consent.isScaFrontEnd(cc.consumer.map(_.consumerId.get)) && initiationOf(transactionRequest).waitingForPsu
           redirects <- if (forFrontEnd) tppRedirectLinks(transactionRequest, callContext) else Future.successful(Nil)
         } yield {
-          val body = LiftExtraction.decompose(transactionRequestBody)
-          if (!forFrontEnd) body
+          val body = LiftExtraction.decompose(transactionRequestBody) merge
+            JObject(JField("transactionStatus", JString(mapTransactionStatus(transactionRequest.status))))
+          if (redirects.isEmpty) body
           else body merge JObject(
-            JField("transactionStatus", JString(mapTransactionStatus(transactionRequest.status))) ::
-              (if (redirects.isEmpty) Nil
-               else List(JField("_links", JObject(redirects.map { case (link, href) => JField(link, JObject(JField("href", JString(href)))) })))))
+            JField("_links", JObject(redirects.map { case (link, href) => JField(link, JObject(JField("href", JString(href)))) })))
         }
       }
   }
@@ -670,7 +669,7 @@ object Http4sBGv13PIS extends MdcLoggable {
           (_, _) <- getOwnPaymentImpl(paymentId, callContext)
           (challenges, _) <- NewStyle.function.getChallengesByTransactionRequestId(paymentId, callContext)
         } yield {
-          JSONFactory_BERLIN_GROUP_1_3.createStartPaymentAuthorisationsJson(challengesOfKind(challenges, InitiationChallenge))
+          JSONFactory_BERLIN_GROUP_1_3.AuthorisationJsonV13(challengesOfKind(challenges, InitiationChallenge).map(_.challengeId))
         }
       }
   }
@@ -847,7 +846,7 @@ object Http4sBGv13PIS extends MdcLoggable {
               challenges.head
             }
           } yield {
-            JSONFactory_BERLIN_GROUP_1_3.createStartPaymentAuthorisationJson(challenge)
+            JSONFactory_BERLIN_GROUP_1_3.createStartPaymentAuthorisationJson(paymentId, challenge)
           }
         } else if (checkUpdatePsuAuthentication(parsedJson) || checkSelectPsuAuthenticationMethod(parsedJson)) {
           // Steps of the Embedded approach, which OBP does not implement. They are refused, not answered
@@ -1066,7 +1065,7 @@ object Http4sBGv13PIS extends MdcLoggable {
                 Future(Full(true))
             }
           } yield {
-            JSONFactory_BERLIN_GROUP_1_3.createUpdatePaymentPsuDataTransactionAuthorisationJson(challenge)
+            JSONFactory_BERLIN_GROUP_1_3.createUpdatePaymentPsuDataTransactionAuthorisationJson(paymentId, challenge)
           }
         } else if (checkUpdatePsuAuthentication(parsedJson) || checkSelectPsuAuthenticationMethod(parsedJson) ||
             checkAuthorisationConfirmation(parsedJson)) {
@@ -1143,13 +1142,11 @@ or cancellation sub-resource.
 """
 
   private val startPaymentAuthorisationResponse = JvalueCaseClass(json.parse("""{
-    "challengeData": {
-      "scaStatus": "received",
-      "authorisationId": "88695566-6642-46d5-9985-0d824624f507",
-      "psuMessage": "Please check your SMS at a mobile device.",
-      "_links": {
-        "scaStatus": "/v1.3/payments/sepa-credit-transfers/88695566-6642-46d5-9985-0d824624f507"
-      }
+    "scaStatus": "received",
+    "authorisationId": "88695566-6642-46d5-9985-0d824624f507",
+    "psuMessage": "Please check your SMS at a mobile device.",
+    "_links": {
+      "scaStatus": {"href": "/v1.3/payments/sepa-credit-transfers/1234-wertiq-983/authorisations/88695566-6642-46d5-9985-0d824624f507"}
     }
   }"""))
 
@@ -1206,7 +1203,7 @@ or * access method is generally applicable, but further authorisation processes 
         _links = CancelPaymentResponseLinks(
           self            = LinkHrefJson(s"/v1.3/payments/sepa-credit-transfers/1234-wertiq-983"),
           status          = LinkHrefJson(s"/v1.3/payments/sepa-credit-transfers/1234-wertiq-983/status"),
-          startAuthorisation = LinkHrefJson(s"/v1.3/payments/sepa-credit-transfers/cancellation-authorisations/1234-wertiq-983/status")
+          startAuthorisation = LinkHrefJson(s"/v1.3/payments/sepa-credit-transfers/1234-wertiq-983/cancellation-authorisations")
         )
       ),
       List(AuthenticatedUserIsRequired, UnknownError),
@@ -1246,7 +1243,8 @@ Returns the content of a payment object""",
         "creditorAccount":{
           "iban":"GR12 1234 5123 4514 4575 3645 077"
         },
-        "creditorName":"70charname"
+        "creditorName":"70charname",
+        "transactionStatus":"ACCP"
       }""")),
       List(AuthenticatedUserIsRequired, UnknownError),
       ApiTag("Payment Initiation Service (PIS)") :: apiTagBerlinGroupM :: Nil,
@@ -1263,12 +1261,7 @@ Read a list of all authorisation subresources IDs which have been created.
 This function returns an array of hyperlinks to all generated authorisation sub-resources.
 """,
       EmptyBody,
-      JvalueCaseClass(json.parse("""[{
-        "scaStatus": "received",
-        "authorisationId": "940948c7-1c86-4d88-977e-e739bf2c1492",
-        "psuMessage": "Please check your SMS at a mobile device.",
-        "_links": {"scaStatus": "/v1.3/payments/sepa-credit-transfers/940948c7-1c86-4d88-977e-e739bf2c1492"}
-      }]""")),
+      JvalueCaseClass(json.parse("""{"authorisationIds" : ["940948c7-1c86-4d88-977e-e739bf2c1492"]}""")),
       List(AuthenticatedUserIsRequired, UnknownError),
       ApiTag("Payment Initiation Service (PIS)") :: apiTagBerlinGroupM :: Nil,
       http4sPartialFunction = Some(getPaymentInitiationAuthorisation)
@@ -1582,7 +1575,7 @@ This method updates PSU data on the cancellation authorisation resource if neede
       JvalueCaseClass(json.parse("""{
         "scaStatus": "finalised",
         "psuMessage": "Please check your SMS at a mobile device.",
-        "_links": {"scaStatus": {"href":"/v1.3/payments/sepa-credit-transfers/88695566-6642-46d5-9985-0d824624f507"}}
+        "_links": {"scaStatus": {"href":"/v1.3/payments/sepa-credit-transfers/1234-wertiq-983/authorisations/88695566-6642-46d5-9985-0d824624f507"}}
       }""")),
       List(AuthenticatedUserIsRequired, UnknownError),
       ApiTag("Payment Initiation Service (PIS)") :: apiTagBerlinGroupM :: Nil,
@@ -1597,7 +1590,7 @@ This method updates PSU data on the cancellation authorisation resource if neede
       JvalueCaseClass(json.parse("""{"psuData": {"password": "start12"}}""")),
       JvalueCaseClass(json.parse("""{
         "scaStatus": "finalised",
-        "_links": {"scaStatus": {"href":"/v1.3/payments/sepa-credit-transfers/88695566-6642-46d5-9985-0d824624f507"}}
+        "_links": {"scaStatus": {"href":"/v1.3/payments/sepa-credit-transfers/1234-wertiq-983/authorisations/88695566-6642-46d5-9985-0d824624f507"}}
       }""")),
       List(AuthenticatedUserIsRequired, UnknownError),
       ApiTag("Payment Initiation Service (PIS)") :: apiTagBerlinGroupM :: Nil,
