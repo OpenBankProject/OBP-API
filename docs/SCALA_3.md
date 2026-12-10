@@ -152,7 +152,7 @@ When the check was made, OBP-API called `CacheKeyFromArguments.buildCacheKey` fr
 Scala 2 macro cannot be used in Dotty. See https://docs.scala-lang.org/scala3/reference/dropped-features/macros.html
 ```
 
-There is no Scala 3 version of the module (OpenBankProject/scala-macros has only a `master` branch). One way round it is to write the macro again with Scala 3 macros. The module is small: `buildCacheKey` and the `CacheKeyOmit` annotation. Pull request hongwei1/OBP-API#135 takes the other way. It removes the macro and builds the same keys with an ordinary class, `CacheKey`, which works on both Scala versions.
+There is no Scala 3 version of the module (OpenBankProject/scala-macros has only a `master` branch). One way round it is to write the macro again with Scala 3 macros. The module is small: `buildCacheKey` and the `CacheKeyOmit` annotation. Pull request hongwei1/OBP-API#135 takes the other way. It removes the macro and builds the same keys with an ordinary function, `CacheKey(...)`, which works on both Scala versions.
 
 ### One build detail
 
