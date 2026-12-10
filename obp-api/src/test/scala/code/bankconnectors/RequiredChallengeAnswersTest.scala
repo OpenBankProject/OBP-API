@@ -6,7 +6,8 @@ import code.api.util.ErrorMessages.{InvalidConnectorResponse, NotImplemented}
 import code.setup.ServerSetup
 import com.openbankproject.commons.model.enums.AccountAttributeType
 import com.openbankproject.commons.model.{AccountAttribute, AccountAttributeCommons, AccountId, BankId, ProductCode, TransactionRequestId}
-import net.liftweb.common.{Box, Empty, Failure, Full}
+import code.api.APIFailureNewStyle
+import net.liftweb.common.{Box, Empty, Failure, Full, ParamFailure}
 import org.scalatest.Tag
 
 import scala.concurrent.duration._
@@ -35,6 +36,12 @@ class RequiredChallengeAnswersTest extends ServerSetup {
       Future.successful((answer, callContext))
   }
 
+  /** The status a Failure carries, when it carries one. */
+  private def failCodeOf(result: Box[Int]): Option[Int] = result match {
+    case ParamFailure(_, _, _, failure: APIFailureNewStyle) => Some(failure.failCode)
+    case _ => None
+  }
+
   feature("Reading the number of answers a payment's challenge needs") {
 
     scenario("the account's attribute decides", RequiredChallengeAnswers) {
@@ -57,10 +64,14 @@ class RequiredChallengeAnswersTest extends ServerSetup {
       result.asInstanceOf[Failure].msg should include(InvalidConnectorResponse)
       // The connector's own failure text is logged, not passed on to the caller.
       result.asInstanceOf[Failure].msg should not include "The adapter did not answer"
+      // A read that failed is the server's problem, not the caller's.
+      failCodeOf(result) shouldBe Some(500)
     }
 
     scenario("no number when the attribute is not a number", RequiredChallengeAnswers) {
-      LocalMappedConnector.requiredChallengeAnswersOf(Full(List(attribute("REQUIRED_CHALLENGE_ANSWERS", "two")))) shouldBe a[Failure]
+      val result = LocalMappedConnector.requiredChallengeAnswersOf(Full(List(attribute("REQUIRED_CHALLENGE_ANSWERS", "two"))))
+      result shouldBe a[Failure]
+      failCodeOf(result) shouldBe Some(400)
     }
 
     scenario("no number when the attribute is below one", RequiredChallengeAnswers) {
@@ -77,6 +88,7 @@ class RequiredChallengeAnswersTest extends ServerSetup {
       result.isFailure shouldBe true
       result.failed.get.getMessage should include("REQUIRED_CHALLENGE_ANSWERS could not be read")
       result.failed.get.getMessage should not include "The adapter did not answer"
+      result.failed.get.getMessage should include("\"failCode\":500")
     }
   }
 }

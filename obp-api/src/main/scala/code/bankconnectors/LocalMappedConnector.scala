@@ -619,25 +619,35 @@ object LocalMappedConnector extends Connector with MdcLoggable {
    *
    * A failed attribute lookup is a Failure, not 1: it does not tell how many answers the account
    * requires. The one Failure read as "not set" is the connector saying it does not implement account
-   * attributes, because such a connector cannot store the attribute either.
+   * attributes, because such a connector cannot store the attribute either. Each Failure carries the
+   * status it is answered with: 500 when the attributes could not be read, 400 when the value is not
+   * a whole number of at least 1.
    */
-  def requiredChallengeAnswersOf(attributes: Box[List[AccountAttribute]]): Box[Int] = attributes match {
-    case Failure(msg, _, _) if !msg.startsWith(NotImplemented) =>
-      // The connector's own text may describe its internals, so it is logged and not returned.
-      logger.warn(s"requiredChallengeAnswersOf: the account attribute REQUIRED_CHALLENGE_ANSWERS could not be read: $msg")
-      Failure(s"$InvalidConnectorResponse The account attribute REQUIRED_CHALLENGE_ANSWERS could not be read.")
-    case _ =>
-      val value = attributes.toList.flatten.find(_.name == "REQUIRED_CHALLENGE_ANSWERS").map(_.value).getOrElse("1")
-      tryo(value.trim.toInt) match {
-        case Full(number) if number >= 1 => Full(number)
-        case _ => Failure(s"$InvalidConnectorResponse The account attribute REQUIRED_CHALLENGE_ANSWERS is not a whole number of at least 1: $value")
-      }
+  def requiredChallengeAnswersOf(attributes: Box[List[AccountAttribute]]): Box[Int] = {
+    def failure(message: String, status: Int): Box[Int] =
+      ParamFailure(message, Empty, Empty, code.api.APIFailureNewStyle(message, status))
+    attributes match {
+      case Failure(msg, _, _) if !msg.startsWith(NotImplemented) =>
+        // The connector's own text may describe its internals, so it is logged and not returned.
+        logger.warn(s"requiredChallengeAnswersOf: the account attribute REQUIRED_CHALLENGE_ANSWERS could not be read: $msg")
+        failure(s"$InvalidConnectorResponse The account attribute REQUIRED_CHALLENGE_ANSWERS could not be read.", 500)
+      case _ =>
+        val value = attributes.toList.flatten.find(_.name == "REQUIRED_CHALLENGE_ANSWERS").map(_.value).getOrElse("1")
+        tryo(value.trim.toInt) match {
+          case Full(number) if number >= 1 => Full(number)
+          case _ => failure(s"$InvalidConnectorResponse The account attribute REQUIRED_CHALLENGE_ANSWERS is not a whole number of at least 1: $value", 400)
+        }
+    }
   }
+
+  /** The number requiredChallengeAnswersOf finds, or the error it carries, thrown with its own status. */
+  private def requiredChallengeAnswersOrFail(attributes: Box[List[AccountAttribute]]): Int =
+    APIUtil.unboxFull(APIUtil.fullBoxOrException(requiredChallengeAnswersOf(attributes)))
 
   /** requiredChallengeAnswersOf for an account, read through the connector. */
   def requiredChallengeAnswers(bankId: BankId, accountId: AccountId, callContext: Option[CallContext]): Future[Int] =
     Connector.connector.vend.getAccountAttributesByAccount(bankId, accountId, callContext) map { case (attributes, _) =>
-      unboxFullOrFail(requiredChallengeAnswersOf(attributes), callContext, InvalidConnectorResponse)
+      requiredChallengeAnswersOrFail(attributes)
     }
 
   override def allChallengesSuccessfullyAnswered(
@@ -648,7 +658,7 @@ object LocalMappedConnector extends Connector with MdcLoggable {
   ): OBPReturnType[Box[Boolean]] = {
     for {
       (accountAttributes, callContext) <- Connector.connector.vend.getAccountAttributesByAccount(bankId, accountId, callContext)
-      quorum <- Future(unboxFullOrFail(requiredChallengeAnswersOf(accountAttributes), callContext, InvalidConnectorResponse))
+      quorum <- Future(requiredChallengeAnswersOrFail(accountAttributes))
       (challenges, callContext) <-  NewStyle.function.getChallengesByTransactionRequestId(transReqId.value, callContext)
       challengeSuccess = challenges.count(_.successful == true) match {
         case number if number >= quorum => true

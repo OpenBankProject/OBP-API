@@ -55,6 +55,8 @@ class CounterpartyLimitLookupTest extends ServerSetupWithTestData with DefaultUs
       result.failed.get.getMessage should include(CounterpartyLimitValidationError)
       And("the connector's own failure text is not passed on to the caller")
       result.failed.get.getMessage should not include "The adapter did not answer"
+      And("it is answered as a server error, not as a fault in the request")
+      result.failed.get.getMessage should include("\"failCode\":500")
     }
 
     scenario("The payment is allowed when no limit is set for the counterparty", CounterpartyLimitLookup) {
