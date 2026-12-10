@@ -3,7 +3,7 @@
   A standalone check: can Scala 3 use the libraries OBP-API depends on, as published for Scala 2.13?
   It is not part of the OBP-API build. See README.md for how to run it.
 
-  Pick one check with -Dcheck=mapper|json|macros. The default profile compiles with Scala 3;
+  Pick one check with -Dcheck=mapper|json|jsonprobe|macros. The default profile compiles with Scala 3;
   -Pscala213 compiles the same source with Scala 2.13, to show the check itself is correct.
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
