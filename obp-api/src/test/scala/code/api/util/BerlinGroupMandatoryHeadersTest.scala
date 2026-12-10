@@ -66,10 +66,10 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
 
   // Helper: call BerlinGroupCheck.validate and block for result.
   // fullBoxOrException throws on validation errors, so we catch and wrap as Failure.
-  private def callValidate(url: String, verb: String = "GET", headers: Map[String, String]): net.liftweb.common.Box[_] = {
+  private def callValidate(url: String, verb: String = "GET", headers: Map[String, String],
+                           emptyContext: (net.liftweb.common.Box[com.openbankproject.commons.model.User], Option[CallContext]) =
+                             (net.liftweb.common.Empty, None)): net.liftweb.common.Box[_] = {
     val params = toParams(headers)
-    val emptyContext: (net.liftweb.common.Box[com.openbankproject.commons.model.User], Option[CallContext]) =
-      (net.liftweb.common.Empty, None)
     try {
       val future = BerlinGroupCheck.validate(
         body = net.liftweb.common.Full("{}"),
@@ -356,6 +356,160 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
       val result = callValidate(bgUrl, headers = Map.empty)
       result shouldBe a[Failure]
       result.asInstanceOf[Failure].msg should include("OBP-20251")
+    }
+  }
+
+  // ─── The ASPSP's own SCA front end ────────────────────────────────────────
+
+  private val allDefaultHeaders =
+    "Content-Type,Date,Digest,PSU-Device-ID,PSU-Device-Name,PSU-IP-Address,Signature,TPP-Signature-Certificate,X-Request-ID"
+  private val consentId = UUID.randomUUID().toString
+  private val authorisationId = UUID.randomUUID().toString
+  private val paymentId = UUID.randomUUID().toString
+
+  private def signedIn(consumer: code.model.Consumer): (net.liftweb.common.Box[com.openbankproject.commons.model.User], Option[CallContext]) =
+    (net.liftweb.common.Full(resourceUser1), Some(CallContext(consumer = net.liftweb.common.Full(consumer))))
+
+  private def frontEnd = signedIn(testConsumer)
+
+  // The default headers, with testConsumer declared as the SCA front end. Each scenario sets them itself.
+  private def frontEndProps: Seq[(String, String)] = Seq(
+    "berlin_group_mandatory_headers" -> allDefaultHeaders,
+    "berlin_group_mandatory_header_consent" -> "TPP-Redirect-URI",
+    "sca_front_end_consumer_ids" -> testConsumer.consumerId.get
+  )
+
+  feature("BG TPP checks are not applied to the SCA front end's calls") {
+
+    scenario("The front end starts and updates a consent authorisation without TPP headers", MandatoryHeaders) {
+      setPropsValues(frontEndProps: _*)
+      callValidate(s"$bgConsentUrl/$consentId/authorisations", "POST", Map.empty, frontEnd) shouldBe net.liftweb.common.Full(resourceUser1)
+      callValidate(s"$bgConsentUrl/$consentId/authorisations/$authorisationId", "PUT", Map.empty, frontEnd) shouldBe net.liftweb.common.Full(resourceUser1)
+    }
+
+    scenario("The front end starts and updates a payment authorisation without TPP headers", MandatoryHeaders) {
+      setPropsValues(frontEndProps: _*)
+      val payment = s"/berlin-group/v1.3/payments/sepa-credit-transfers/$paymentId"
+      callValidate(s"$payment/authorisations", "POST", Map.empty, frontEnd) shouldBe net.liftweb.common.Full(resourceUser1)
+      callValidate(s"$payment/authorisations/$authorisationId", "PUT", Map.empty, frontEnd) shouldBe net.liftweb.common.Full(resourceUser1)
+    }
+
+    scenario("The front end reads and cancels the payment being authorised without TPP headers", MandatoryHeaders) {
+      setPropsValues(frontEndProps: _*)
+      val payment = s"/berlin-group/v1.3/payments/sepa-credit-transfers/$paymentId"
+      callValidate(payment, "GET", Map.empty, frontEnd) shouldBe net.liftweb.common.Full(resourceUser1)
+      callValidate(payment, "DELETE", Map.empty, frontEnd) shouldBe net.liftweb.common.Full(resourceUser1)
+    }
+
+    scenario("The front end's other Berlin Group requests are still checked", MandatoryHeaders) {
+      setPropsValues(frontEndProps: _*)
+      val created = callValidate(bgConsentUrl, "POST", Map.empty, frontEnd)
+      created shouldBe a[Failure]
+      created.asInstanceOf[Failure].msg should include("OBP-20251")
+      val read = callValidate(s"$bgConsentUrl/$consentId/authorisations/$authorisationId", "GET", Map.empty, frontEnd)
+      read shouldBe a[Failure]
+      read.asInstanceOf[Failure].msg should include("OBP-20251")
+      val initiated = callValidate("/berlin-group/v1.3/payments/sepa-credit-transfers", "POST", Map.empty, frontEnd)
+      initiated shouldBe a[Failure]
+      initiated.asInstanceOf[Failure].msg should include("OBP-20251")
+      val accounts = callValidate(bgUrl, "GET", Map.empty, frontEnd)
+      accounts shouldBe a[Failure]
+      accounts.asInstanceOf[Failure].msg should include("OBP-20251")
+    }
+
+    scenario("An authorisation call without a signed-in user is still checked", MandatoryHeaders) {
+      setPropsValues(frontEndProps: _*)
+      val noUser = (net.liftweb.common.Empty, frontEnd._2)
+      val result = callValidate(s"$bgConsentUrl/$consentId/authorisations", "POST", Map.empty, noUser)
+      result shouldBe a[Failure]
+      result.asInstanceOf[Failure].msg should include("OBP-20251")
+    }
+
+    scenario("An authorisation call from a Consumer that is not declared is still checked", MandatoryHeaders) {
+      setPropsValues(frontEndProps: _*)
+      val result = callValidate(s"$bgConsentUrl/$consentId/authorisations", "POST", Map.empty, signedIn(testConsumer2))
+      result shouldBe a[Failure]
+      result.asInstanceOf[Failure].msg should include("OBP-20251")
+    }
+
+    scenario("A front-end call made under the front end's own client identity, without a PSU, is still checked", MandatoryHeaders) {
+      setPropsValues(frontEndProps: _*)
+      // What a client-credentials token leaves on the call: a user named after the Consumer's key.
+      val ownIdentity = code.model.UserX.createResourceUser(
+        provider = defaultProvider,
+        providerId = Some(testConsumer.key.get),
+        createdByConsentId = None,
+        name = Some(testConsumer.key.get),
+        email = Some("front.end.own.identity@example.com"),
+        userId = None,
+        company = Some("Tesobe GmbH")
+      ).openOrThrowException("test client identity creation failed")
+      val withoutPsu = (net.liftweb.common.Full(ownIdentity), frontEnd._2)
+      val payment = s"/berlin-group/v1.3/payments/sepa-credit-transfers/$paymentId"
+      for ((url, verb) <- Seq(s"$bgConsentUrl/$consentId/authorisations" -> "POST", payment -> "GET")) {
+        val result = callValidate(url, verb, Map.empty, withoutPsu)
+        withClue(s"$verb $url: ") {
+          result shouldBe a[Failure]
+          result.asInstanceOf[Failure].msg should include("OBP-20251")
+        }
+      }
+    }
+
+    scenario("A front-end call that presents a consent is still checked", MandatoryHeaders) {
+      // Under a consent OBP-API takes the Consumer from the certificate or Consumer-Key header, which
+      // anyone can send, so only the signature would prove the caller is the front end.
+      setPropsValues(frontEndProps: _*)
+      val payment = s"/berlin-group/v1.3/payments/sepa-credit-transfers/$paymentId"
+      for {
+        (url, verb) <- Seq(payment -> "GET", payment -> "DELETE", s"$payment/authorisations" -> "POST",
+          s"/berlin-group/v1.3/signing-baskets/$paymentId/authorisations/$authorisationId" -> "PUT")
+        consentHeader <- Seq("Consent-ID", "consent-id", "Consent-JWT")
+      } {
+        val result = callValidate(url, verb, Map(consentHeader -> consentId), frontEnd)
+        withClue(s"$verb $url with $consentHeader: ") {
+          result shouldBe a[Failure]
+          result.asInstanceOf[Failure].msg should include("OBP-20251")
+        }
+      }
+    }
+
+    scenario("With no front end declared, the authorisation calls are checked", MandatoryHeaders) {
+      setPropsValues(
+        "berlin_group_mandatory_headers" -> allDefaultHeaders,
+        "sca_front_end_consumer_ids" -> ""
+      )
+      val result = callValidate(s"$bgConsentUrl/$consentId/authorisations", "POST", Map.empty, frontEnd)
+      result shouldBe a[Failure]
+      result.asInstanceOf[Failure].msg should include("OBP-20251")
+    }
+  }
+
+  feature("BG SCA front-end calls are recognised by path and verb") {
+
+    scenario("Only authorisation calls and a GET or DELETE of a payment are SCA front-end calls", MandatoryHeaders) {
+      val consent = s"$bgConsentUrl/$consentId"
+      val payment = s"/berlin-group/v1.3/payments/sepa-credit-transfers/$paymentId"
+      BerlinGroupCheck.isScaFrontEndRequest("POST", s"$consent/authorisations") shouldBe true
+      BerlinGroupCheck.isScaFrontEndRequest("POST", s"$consent/authorisations/?x=1") shouldBe true
+      BerlinGroupCheck.isScaFrontEndRequest("PUT", s"$consent/authorisations/$authorisationId") shouldBe true
+      BerlinGroupCheck.isScaFrontEndRequest("POST", s"/berlin-group/v1.3/signing-baskets/$paymentId/authorisations") shouldBe true
+      BerlinGroupCheck.isScaFrontEndRequest("PUT", s"/berlin-group/v1.3/periodic-payments/sepa-credit-transfers/$paymentId/authorisations/$authorisationId") shouldBe true
+      BerlinGroupCheck.isScaFrontEndRequest("GET", payment) shouldBe true
+      BerlinGroupCheck.isScaFrontEndRequest("DELETE", s"$payment/") shouldBe true
+
+      BerlinGroupCheck.isScaFrontEndRequest("PUT", s"$consent/authorisations") shouldBe false
+      BerlinGroupCheck.isScaFrontEndRequest("POST", s"$consent/authorisations/$authorisationId") shouldBe false
+      BerlinGroupCheck.isScaFrontEndRequest("GET", s"$consent/authorisations/$authorisationId") shouldBe false
+      BerlinGroupCheck.isScaFrontEndRequest("POST", s"$consent/authorisations/$authorisationId/extra") shouldBe false
+      BerlinGroupCheck.isScaFrontEndRequest("POST", s"$payment/cancellation-authorisations") shouldBe false
+      BerlinGroupCheck.isScaFrontEndRequest("POST", s"/berlin-group/v1.3/accounts/$paymentId/x/authorisations") shouldBe false
+      BerlinGroupCheck.isScaFrontEndRequest("POST", s"/obp/v5.1.0/consents/$consentId/authorisations") shouldBe false
+      BerlinGroupCheck.isScaFrontEndRequest("GET", consent) shouldBe false
+      BerlinGroupCheck.isScaFrontEndRequest("DELETE", consent) shouldBe false
+      BerlinGroupCheck.isScaFrontEndRequest("PUT", payment) shouldBe false
+      BerlinGroupCheck.isScaFrontEndRequest("POST", "/berlin-group/v1.3/payments/sepa-credit-transfers") shouldBe false
+      BerlinGroupCheck.isScaFrontEndRequest("GET", s"$payment/status") shouldBe false
+      BerlinGroupCheck.isScaFrontEndRequest("GET", s"/berlin-group/v1.3/accounts/$paymentId/x") shouldBe false
     }
   }
 }
