@@ -239,6 +239,7 @@ jobs:
               code.api.AliveCheckRoutesTest
               code.api.OAuth2
               code.api.SIWETest
+              code.api.JsonFactorySignatureTest
               code.entitlement
               code.bankaccountcreation
               code.bankconnectors
