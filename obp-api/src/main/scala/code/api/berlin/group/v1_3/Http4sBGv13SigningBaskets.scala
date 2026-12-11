@@ -370,6 +370,13 @@ Returns the status of a signing basket object.
           _ <- booleanToFuture(SigningBasketStatusInvalid, failCode = 409, cc = callContext) {
             basket.basket.status == ConstantsBG.SigningBasketsStatus.RCVD.toString
           }
+          // Every authorisation started sends the PSU a code, so a basket has at most as many open at once
+          // as a payment or a consent.
+          _ <- booleanToFuture(s"$UnknownError ${BgOpenAuthorisations.LockFailed}", failCode = 500, cc = callContext)(
+            BgOpenAuthorisations.lockSigningBasket(basketId))
+          (startedChallenges, _) <- NewStyle.function.getChallengesByBasketId(basketId, callContext)
+          _ <- booleanToFuture(TooManyOpenAuthorisations, failCode = 409, cc = callContext)(
+            BgOpenAuthorisations.roomForAnother(startedChallenges))
           (challenges, _) <- NewStyle.function.createChallengesC3(
             List(cc.user.map(_.userId).openOr("")),
             ChallengeType.BERLIN_GROUP_SIGNING_BASKETS_CHALLENGE,

@@ -3719,6 +3719,36 @@ object AkkaConnector_vDec2018 extends Connector with AkkaConnectorActorInit {
         val response: Future[Box[InBound]] = (southSideActor ? req).mapTo[InBound].recoverWith(recoverFunction).map(Box !! _) 
         response.map(convertToTuple[CancelPayment](callContext))        
   }
+
+  messageDocs += confirmPaymentCancellationDoc
+  def confirmPaymentCancellationDoc = MessageDoc(
+    process = "obp.confirmPaymentCancellation",
+    messageFormat = messageFormat,
+    description = "Carry out the cancellation of a payment once the PSU has authorised it. " +
+      "Sent after cancelPaymentV400 asked for an authorisation (startSca) and that authorisation was finalised. " +
+      "data true means the payment is cancelled at the bank; anything else leaves the payment as it was.",
+    outboundTopic = None,
+    inboundTopic = None,
+    exampleOutboundMessage = (
+     OutBoundConfirmPaymentCancellation(outboundAdapterCallContext=MessageDocsSwaggerDefinitions.outboundAdapterCallContext,
+      transactionRequestId=TransactionRequestId(transactionRequestIdExample.value),
+      transactionId=TransactionId(transactionIdExample.value),
+      challengeId=challengeIdExample.value)
+    ),
+    exampleInboundMessage = (
+     InBoundConfirmPaymentCancellation(inboundAdapterCallContext=MessageDocsSwaggerDefinitions.inboundAdapterCallContext,
+      status=MessageDocsSwaggerDefinitions.inboundStatus,
+      data=true)
+    ),
+    adapterImplementation = Some(AdapterImplementation("- Core", 1))
+  )
+
+  override def confirmPaymentCancellation(transactionRequestId: TransactionRequestId, transactionId: TransactionId, challengeId: String, callContext: Option[CallContext]): OBPReturnType[Box[Boolean]] = {
+        import com.openbankproject.commons.dto.{InBoundConfirmPaymentCancellation => InBound, OutBoundConfirmPaymentCancellation => OutBound}
+        val req = OutBound(callContext.map(_.toOutboundAdapterCallContext).orNull, transactionRequestId, transactionId, challengeId)
+        val response: Future[Box[InBound]] = (southSideActor ? req).mapTo[InBound].recoverWith(recoverFunction).map(Box !! _)
+        response.map(convertToTuple[Boolean](callContext))
+  }
           
   messageDocs += createCounterpartyDoc
   def createCounterpartyDoc = MessageDoc(

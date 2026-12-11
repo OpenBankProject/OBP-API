@@ -360,6 +360,7 @@ object ConnectorBuilderUtil {
       "makePaymentv210",
       "makePaymentV400",
       "cancelPaymentV400",
+      "confirmPaymentCancellation",
       "createTransactionRequestv210",
       "getTransactionRequests210",
       "getTransactionRequestImpl",

@@ -799,7 +799,8 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
           else
             None
         val codeText = BerlinGroupError.translateToBerlinGroupError(code.toString, message)
-        val errorMessagesBG = ErrorMessagesBG(tppMessages = List(ErrorMessageBG(category = "ERROR", code = codeText, path = path, text = message)))
+        val errorMessagesBG = ErrorMessagesBG(tppMessages = List(ErrorMessageBG(category = "ERROR", code = codeText, path = path,
+          text = BerlinGroupError.withoutBackendDetails(message))))
         Extraction.decompose(errorMessagesBG)
       } else {
         Extraction.decompose(ErrorMessage(message = message, code = code))

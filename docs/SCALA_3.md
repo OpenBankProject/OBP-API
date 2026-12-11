@@ -110,7 +110,7 @@ Each step works on Scala 2.13 and changes nothing for users. They are listed rou
    - A class compiled by Scala 3 has no Scala 2 signature. There the type is taken from the example value, which fails for a `None` or an empty list. A Scala 3 build needs a reader for the TASTy signature in its place.
    - Still on scala-reflect: the deprecated `ReflectUtils` methods and the `JsonUtils.getType` and `OBPEnumeration` methods that take a scala-reflect `Type`. The code generators used only by developers are too: `CodeGenerateUtils`, `ConnectorBuilderUtil`, `CommonsCaseClassGenerator` and `AdapterStubBuilder`. So are `DynamicUtil` and `InternalConnector.methodNameToSymbols`, which belong to step 3.
 5. **Check JSON stays the same.** Before changing JSON libraries, add tests that compare each endpoint's response byte for byte with the current one. STABLE versions must not change, and these tests prove they have not.
-6. **Keep dependencies on Scala 3-ready versions.** Pekko, http4s, Cats Effect, Doobie and ScalaTest already have Scala 3 builds. Check each remaining library when it is upgraded, and replace any that will never have one.
+6. **Keep dependencies on Scala 3-ready versions.** Pekko, http4s, Cats Effect, Doobie and ScalaTest already have Scala 3 builds. Check each remaining library when it is upgraded, and replace any that will never have one. [SCALA_3_DEPENDENCIES.md](SCALA_3_DEPENDENCIES.md) lists every Scala library we use, whether it has a Scala 3 build, and what to do about it.
 
 Only after steps 1 to 4 would it make sense to try a Scala 3 build on a branch and decide whether to switch.
 
