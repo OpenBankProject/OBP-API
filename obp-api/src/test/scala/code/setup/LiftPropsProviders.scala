@@ -20,6 +20,8 @@ object LiftPropsProviders {
       .getOrElse(Nil)
 
   def write(value: List[Map[String, String]]): Unit = {
+    // The accessor computes the lazy val on its first run and would overwrite a value written before that.
+    read()
     val fields = Props.getClass.getDeclaredFields
     val field = fields.find(_.getName == name + "$lzy1")
       .orElse(fields.find(_.getName == name))

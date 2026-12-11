@@ -63,20 +63,23 @@ object MigrationOfMetricArchiveTable {
         val commitId: String = APIUtil.gitCommit
         var isSuccessful = false
 
+        // On SQL Server, older builds created the column as NVARCHAR(36) NOT NULL. A bare ALTER COLUMN would
+        // turn it into a VARCHAR that allows NULL, so keep NVARCHAR and the column's NULL or NOT NULL, as
+        // MigrationOfMetricTable does for metric, and leave a column that is already wide enough alone.
         val executedSql =
-          DbFunction.maybeWrite(true) {
-            APIUtil.getPropsValue("db.driver") match    {
-              case Full(dbDriver) if dbDriver.contains("com.microsoft.sqlserver.jdbc.SQLServerDriver") =>
-                () =>
-                  """
-                    |ALTER TABLE metricarchive ALTER COLUMN correlationid nvarchar(256);
-                    |""".stripMargin
-              case _ =>
-                () =>
-                  """
-                    |ALTER TABLE metricarchive ALTER COLUMN correlationid TYPE character varying(256);
-                    |""".stripMargin
-            }
+          APIUtil.getPropsValue("db.driver") match {
+            case Full(dbDriver) if dbDriver.contains("com.microsoft.sqlserver.jdbc.SQLServerDriver") =>
+              if (DbFunction.columnMaxLength("metricarchive", "correlationid").exists(_ >= 256))
+                "-- metricarchive.correlationid is already at least 256 characters wide; not altered"
+              else DbFunction.maybeWrite(true) { () =>
+                DbFunction.sqlServerAlterIndexedColumn("metricarchive", "correlationid", "NVARCHAR(256)")
+              }
+            case _ =>
+              DbFunction.maybeWrite(true) { () =>
+                """
+                  |ALTER TABLE metricarchive ALTER COLUMN correlationid TYPE character varying(256);
+                  |""".stripMargin
+              }
           }
 
         val endDate = System.currentTimeMillis()

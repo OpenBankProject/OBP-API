@@ -54,6 +54,10 @@ object JavaReflectUtilsTestObject extends JavaReflectUtilsTestNamed {
 case class JavaReflectUtilsTestPerson(id: String, age: Int)
 case class JavaReflectUtilsTestGroup(manager: JavaReflectUtilsTestPerson, id: Int, members: List[JavaReflectUtilsTestPerson])
 class JavaReflectUtilsTestPlain(val first: String, val second: Int)
+// The auxiliary constructor has more parameters than the primary one.
+case class JavaReflectUtilsTestAuxiliary(first: String, second: String) {
+  def this(first: String, second: String, third: String) = this(first, second + third)
+}
 
 trait JavaReflectUtilsTestTimestamps {
   lazy val createdAt: String = "created"
@@ -199,6 +203,14 @@ class JavaReflectUtilsTest extends AnyFlatSpec with Matchers {
     visited should contain(("id", classOf[String], classOf[JavaReflectUtilsTestPerson]))
   }
 
+  "primaryConstructorParameters" should "give the parameters of the primary constructor, not of the longest one" in {
+    JavaReflectUtils.primaryConstructorParameters(classOf[JavaReflectUtilsTestAuxiliary]).map(_.getName) shouldBe List("first", "second")
+  }
+
+  it should "take the constructor with the most parameters for a class without a Scala signature" in {
+    JavaReflectUtils.primaryConstructorParameters(classOf[java.lang.StringBuilder]).size shouldBe 1
+  }
+
   "ScalaSource.mixedInLazyVals" should "find the lazy vals a class gets from its traits, not its own" in {
     ScalaSource.mixedInLazyVals(classOf[JavaReflectUtilsTestRecord]) shouldBe Set("createdAt")
   }
@@ -212,6 +224,30 @@ class JavaReflectUtilsTest extends AnyFlatSpec with Matchers {
   "ScalaSource" should "find the methods declared with an empty parameter list" in {
     ScalaSource.emptyParenMethods(classOf[JavaReflectUtilsTestRecord]) shouldBe Set("isActive", "withParens")
     ScalaSource.emptyParenMethods(classOf[String]) shouldBe empty
+  }
+
+  it should "read the signature of a class once and give the same result on each call" in {
+    val clazz = classOf[JavaReflectUtilsTestRecord]
+    ScalaSource.of(clazz).get should be theSameInstanceAs ScalaSource.of(clazz).get
+    ScalaSource.of(classOf[String]) shouldBe None
+  }
+
+  "ScalaPickle" should "read the signature of a Scala 2 class once and give the same unmodifiable result on each call" in {
+    val clazz = classOf[scala.collection.immutable.ListMap[_, _]]
+    ScalaPickle.declaredMembers(clazz) should not be empty
+    ScalaPickle.emptyParenMethods(clazz) should be theSameInstanceAs ScalaPickle.emptyParenMethods(clazz)
+    ScalaPickle.declaredMembers(clazz) should be theSameInstanceAs ScalaPickle.declaredMembers(clazz)
+    ScalaPickle.nonPublicMembers(clazz) should be theSameInstanceAs ScalaPickle.nonPublicMembers(clazz)
+    ScalaPickle.constructors(clazz) should be theSameInstanceAs ScalaPickle.constructors(clazz)
+    an[UnsupportedOperationException] should be thrownBy ScalaPickle.declaredMembers(clazz).add("changed")
+    an[UnsupportedOperationException] should be thrownBy ScalaPickle.nonPublicMembers(clazz).clear()
+    ScalaPickle.declaredMembers(classOf[String]) shouldBe null
+  }
+
+  "MixinForwarders.mixedInLazyVals" should "read the class file once and give the same unmodifiable result on each call" in {
+    val clazz = classOf[JavaReflectUtilsTestRecord]
+    MixinForwarders.mixedInLazyVals(clazz) should be theSameInstanceAs MixinForwarders.mixedInLazyVals(clazz)
+    an[UnsupportedOperationException] should be thrownBy MixinForwarders.mixedInLazyVals(clazz).add("changed")
   }
 
   "toOther" should "build the sibling class from the members of the same name" in {

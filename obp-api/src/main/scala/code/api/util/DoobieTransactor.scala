@@ -151,8 +151,13 @@ object DoobieUtil extends MdcLoggable {
     }
 
   private def currentRequestConnection: Option[java.sql.Connection] = {
-    // 1. Primary: the http4s RequestScopeConnection proxy from Alibaba TTL
-    Option(code.api.util.http4s.RequestScopeConnection.currentProxy.get()).filter(isUsable).orElse {
+    // 1. Primary: the http4s RequestScopeConnection proxy from Alibaba TTL, unless it is stale.
+    Option(code.api.util.http4s.RequestScopeConnection.currentProxy.get()).filter { proxy =>
+      val usable = isUsable(proxy)
+      // Work that goes on without the request's connection commits on its own: say so, for tracing.
+      if (!usable) logger.debug("DoobieUtil: the request's connection is closed; this work runs outside its transaction")
+      usable
+    }.orElse {
       // 2. Fallback: Lift Mapper's DB.currentConnection (only Full inside an open DB.use scope)
       DB.currentConnection match {
         case Full(superConn) =>

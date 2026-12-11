@@ -9,8 +9,8 @@ import scala.jdk.CollectionConverters._
  *
  * It is read from the Java generic signature, which scalac 2 and 3 both write. There a type argument that is a
  * Scala value type, such as the Int of Option[Int], is Object. Where the class has a Scala 2 signature, such a
- * type argument is read from it instead. Where it has none, as for a class compiled by Scala 3, the type argument
- * is unknown (`known` is false), and the caller can take the type from an example value.
+ * type argument is read from it instead. A class compiled by Scala 3 has no such signature. There the type
+ * argument is unknown (`known` is false), and the caller can take the type from an example value.
  */
 final case class TypeShape(clazz: Class[_], args: List[TypeShape], known: Boolean = true) {
 
@@ -70,8 +70,8 @@ object TypeShape {
       case Some(lists) =>
         val all = lists.flatten
         val parameters = if (allParameterLists) all else lists.headOption.getOrElse(Nil)
-        val javaTypes: List[JavaType] = javaConstructors.map(javaParameters).find(_.size == all.size) match {
-          case Some(params) => params.map(_.getParameterizedType)
+        val javaTypes: List[JavaType] = JavaReflectUtils.constructorWithParameters(javaConstructors, all.map(_.name)) match {
+          case Some(constructor) => javaParameters(constructor).map(_.getParameterizedType)
           case None => all.map(_ => classOf[Object])
         }
         parameters.zip(javaTypes).map { case (parameter, javaType) =>

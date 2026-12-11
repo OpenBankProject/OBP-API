@@ -37,6 +37,8 @@ import org.json4s.{jvalue2extractable, jvalue2monadic}
 import java.nio.charset.StandardCharsets
 import java.security.{KeyPairGenerator, MessageDigest, Signature}
 import java.util.{Base64, UUID}
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 /**
  * The rules NextGenPSD2 IG 1.3.12, section 12.2, puts on the Signature header of a signed request: which

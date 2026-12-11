@@ -1042,6 +1042,87 @@ object Migration extends MdcLoggable {
     }
 
     /**
+      * SQL Server only. A T-SQL batch that changes the type of `tableName.columnName` to `newType`
+      * while indexes depend on the column.
+      *
+      * SQL Server refuses ALTER COLUMN on an indexed column when the change is more than widening
+      * a column of the same type (for example NVARCHAR to VARCHAR). Liquibase creates the indexes
+      * before the migrations run, so a migration that alters an indexed column meets this on every
+      * SQL Server database. The batch drops each index that uses the column,
+      * alters the column, and creates the indexes again with the same name, columns, order,
+      * uniqueness, included columns and filter. The column keeps its NULL or NOT NULL.
+      *
+      * The batch runs in one transaction with XACT_ABORT on, so if any statement fails, the
+      * indexes and the column are left as they were. Indexes behind a PRIMARY KEY or UNIQUE
+      * constraint are not touched; if one uses the column, the ALTER fails and nothing changes.
+      */
+    def sqlServerAlterIndexedColumn(tableName: String, columnName: String, newType: String): String = {
+      case class IndexColumn(index: String, unique: Boolean, clustered: Boolean, filter: Option[String],
+                             column: String, descending: Boolean, included: Boolean)
+      val (indexColumns, allowsNull) = DB.use(net.liftweb.util.DefaultConnectionIdentifier) { conn =>
+        val indexSql =
+          """SELECT i.name, i.is_unique, i.type, i.filter_definition, c.name, ic.is_descending_key, ic.is_included_column
+            |FROM sys.indexes i
+            |JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+            |JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+            |WHERE i.object_id = OBJECT_ID(?)
+            |  AND i.is_primary_key = 0 AND i.is_unique_constraint = 0 AND i.is_hypothetical = 0
+            |  AND i.type IN (1, 2)
+            |  AND EXISTS (SELECT 1 FROM sys.index_columns x
+            |              JOIN sys.columns xc ON xc.object_id = x.object_id AND xc.column_id = x.column_id
+            |              WHERE x.object_id = i.object_id AND x.index_id = i.index_id AND xc.name = ?)
+            |ORDER BY i.name, ic.is_included_column, ic.key_ordinal, ic.index_column_id""".stripMargin
+        val indexStatement = conn.prepareStatement(indexSql)
+        val found = try {
+          indexStatement.setString(1, tableName)
+          indexStatement.setString(2, columnName)
+          using(indexStatement.executeQuery()) { rs =>
+            val rows = scala.collection.mutable.ListBuffer.empty[IndexColumn]
+            while (rs.next()) {
+              rows += IndexColumn(rs.getString(1), rs.getBoolean(2), rs.getInt(3) == 1, Option(rs.getString(4)),
+                rs.getString(5), rs.getBoolean(6), rs.getBoolean(7))
+            }
+            rows.toList
+          }
+        } finally indexStatement.close()
+        val nullStatement = conn.prepareStatement("SELECT COLUMNPROPERTY(OBJECT_ID(?), ?, 'AllowsNull')")
+        val nullable = try {
+          nullStatement.setString(1, tableName)
+          nullStatement.setString(2, columnName)
+          using(nullStatement.executeQuery()) { rs =>
+            rs.next()
+            val value = rs.getInt(1)
+            // NULL means the column was not found; leave the ALTER without a NULL clause then.
+            if (rs.wasNull) None else Some(value == 1)
+          }
+        } finally nullStatement.close()
+        (found, nullable)
+      }
+
+      val indexes = indexColumns.groupBy(_.index).toList.sortBy(_._1).map { case (name, cols) =>
+        val first = cols.head
+        val keys = cols.filterNot(_.included).map(c => s"[${c.column}]" + (if (c.descending) " DESC" else ""))
+        val includes = cols.filter(_.included).map(c => s"[${c.column}]")
+        val create =
+          s"CREATE ${if (first.unique) "UNIQUE " else ""}${if (first.clustered) "CLUSTERED" else "NONCLUSTERED"} " +
+            s"INDEX [$name] ON $tableName (${keys.mkString(", ")})" +
+            (if (includes.nonEmpty) s" INCLUDE (${includes.mkString(", ")})" else "") +
+            first.filter.map(f => s" WHERE $f").getOrElse("") + ";"
+        (s"DROP INDEX [$name] ON $tableName;", create)
+      }
+      val nullClause = allowsNull match {
+        case Some(false) => " NOT NULL"
+        case Some(true) => " NULL"
+        case None => ""
+      }
+      (List("SET XACT_ABORT ON;", "BEGIN TRANSACTION;") ++
+        indexes.map(_._1) ++
+        List(s"ALTER TABLE $tableName ALTER COLUMN $columnName $newType$nullClause;") ++
+        indexes.map(_._2) ++
+        List("COMMIT TRANSACTION;")).mkString("\n")
+    }
+
+    /**
       * The purpose is to provide answer does a procedure exist at a database instance.
       */
     def procedureExists(name: String): Boolean = {

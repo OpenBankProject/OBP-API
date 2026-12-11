@@ -43,6 +43,8 @@ import org.scalatest.Tag
 
 import scala.concurrent.Await
 import scala.concurrent.duration._
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 
 /**
  * What a Berlin Group payment may reveal, accept and move.

@@ -281,12 +281,16 @@ object RequiredFieldValidation {
     (direct ++ direct.flatMap(ancestors)).distinct
   }
 
-  // The constructors of a class, the primary one (the one with the most parameters) first.
-  private def constructors(clazz: Class[_]) = clazz.getDeclaredConstructors.toList.sortBy(-_.getParameterCount)
+  // The constructors of a class, the primary one first.
+  private def constructors(clazz: Class[_]): List[java.lang.reflect.Constructor[_]] = {
+    val primary = JavaReflectUtils.primaryConstructor(clazz)
+    // Java gives constructors in no fixed order, so the others are sorted, those with most parameters first.
+    primary.toList ++ clazz.getDeclaredConstructors.toList.filterNot(it => primary.contains(it)).sortBy(-_.getParameterCount)
+  }
 
   /**
-   * The members of a class that carry OBPRequired: the parameters of its constructors, its
-   * fields and its methods without parameters, then those of its superclasses and interfaces.
+   * The members of a class that carry OBPRequired. These are the parameters of its constructors,
+   * its fields and its methods without parameters. Then come those of its superclasses and interfaces.
    * When a member is annotated more than once, the annotation nearest the class is used.
    * @param clazz the class to read
    * @return the field name and versions of each annotated member

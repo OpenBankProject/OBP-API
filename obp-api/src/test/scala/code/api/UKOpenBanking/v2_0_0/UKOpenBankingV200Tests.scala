@@ -41,6 +41,7 @@ import org.scalatest.Tag
 import org.json4s.{jvalue2extractable, jvalue2monadic}
 
 import scala.util.Random
+import org.json4s.jvalue2monadic
 
 class UKOpenBankingV200Tests extends UKOpenBankingV200ServerSetup with DefaultUsers {
 

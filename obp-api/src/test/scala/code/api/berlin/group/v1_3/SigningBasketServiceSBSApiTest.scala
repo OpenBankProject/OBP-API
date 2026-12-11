@@ -691,7 +691,7 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
 
     scenario("answering a basket books only payments the caller may still authorise", BerlinGroupV1_3, SBS, updateSigningBasketPsuData) {
       enableBasketAuthorisation()
-      // A basket whose member was never admitted by this caller: a payment another TPP lodged, put into a
+      // A basket whose member was never admitted by this caller: a payment another TPP initiated, put into a
       // basket of user1's TPP directly, as a basket stored before members were checked could be.
       val foreignPayment = initiatePayment(as = user2, initiator = resourceUser2)
       val basketId = SigningBasketX.signingBasketProvider.vend

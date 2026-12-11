@@ -37,9 +37,9 @@ import java.util.Set;
  * Finds the mixin forwarders of a class, and the order of its methods, by
  * reading its bytecode.
  *
- * For each concrete method of a trait that a class does not define itself,
- * scalac adds a method to the class that only passes its arguments on to the
- * trait's method. Java reflection cannot tell such a forwarder from a method
+ * A class may not define a concrete method of its trait itself. For each such
+ * method, scalac adds a method to the class that only passes its arguments on
+ * to the trait's method. Java reflection cannot tell such a forwarder from a method
  * written in the class, but its body can.
  *
  * This is Java rather than Scala because Scala 2.13 cannot read the sealed
@@ -72,9 +72,9 @@ public final class MixinForwarders {
     }
 
     /**
-     * The methods of a class in the order of its class file, which for a class
-     * compiled by scalac is the order they are written in, each as its name, a
-     * space and its descriptor. Java reflection gives methods in no set order.
+     * The methods of a class in the order of its class file. For a class compiled
+     * by scalac, that is the order they are written in. Each is given as its name,
+     * a space and its descriptor. Java reflection gives methods in no set order.
      * Empty if the class file cannot be read.
      */
     public static List<String> methodOrder(Class<?> clazz) throws IOException {
@@ -113,13 +113,32 @@ public final class MixinForwarders {
     }
 
     /**
-     * The names of the lazy vals a class gets from its traits: scalac gives the
-     * class the field and a method "name$lzycompute" that sets it by calling the
-     * static method "name$" of the trait's interface. A lazy val written in the
+     * The names of the lazy vals a class gets from its traits. scalac gives the
+     * class the field and a method "name$lzycompute". That method sets the field
+     * by calling the static method "name$" of the trait's interface. A lazy val written in the
      * class itself computes its value in the class.
-     * Empty if the class file cannot be read.
+     * Empty if the class file cannot be read. The class file is read once for each class.
      */
     public static Set<String> mixedInLazyVals(Class<?> clazz) throws IOException {
+        try {
+            return MIXED_IN_LAZY_VALS.get(clazz);
+        } catch (java.io.UncheckedIOException e) {
+            throw e.getCause();
+        }
+    }
+
+    private static final ClassValue<Set<String>> MIXED_IN_LAZY_VALS = new ClassValue<Set<String>>() {
+        @Override
+        protected Set<String> computeValue(Class<?> type) {
+            try {
+                return java.util.Collections.unmodifiableSet(readMixedInLazyVals(type));
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        }
+    };
+
+    private static Set<String> readMixedInLazyVals(Class<?> clazz) throws IOException {
         Set<String> result = new HashSet<>();
         byte[] bytes = classBytes(clazz);
         if (bytes == null) {
@@ -146,8 +165,8 @@ public final class MixinForwarders {
         return result;
     }
 
-    // No java.lang.classfile type may appear in a signature of this class: scalac reads the
-    // signatures of the Java sources it compiles with, and cannot load those types.
+    // No java.lang.classfile type may appear in a signature of this class. scalac reads the
+    // signatures of the Java sources it compiles with, and it cannot load those types.
     private static byte[] classBytes(Class<?> clazz) throws IOException {
         ClassLoader loader = clazz.getClassLoader() != null ? clazz.getClassLoader() : ClassLoader.getSystemClassLoader();
         String resource = clazz.getName().replace('.', '/') + ".class";

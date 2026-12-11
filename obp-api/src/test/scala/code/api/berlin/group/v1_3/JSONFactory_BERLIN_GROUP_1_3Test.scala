@@ -210,6 +210,11 @@ class JSONFactory_BERLIN_GROUP_1_3Test extends AnyFeatureSpec with Matchers with
       scaRedirectOf("p1") shouldBe JString("https://psu.example/confirm?PAYMENT_ID=p1")
     }
 
+    Scenario("spaces around psu_make_payment_sca_redirect_url do not reach the link") {
+      setPropsValues("psu_make_payment_sca_redirect_url" -> " https://psu.example/pay \t")
+      scaRedirectOf("p1") shouldBe JString("https://psu.example/pay/p1")
+    }
+
     scenario("a blank psu_make_payment_sca_redirect_url gives no scaRedirect link") {
       setPropsValues("psu_make_payment_sca_redirect_url" -> "  ")
       scaRedirectOf("p1") shouldBe JNothing
@@ -220,6 +225,59 @@ class JSONFactory_BERLIN_GROUP_1_3Test extends AnyFeatureSpec with Matchers with
       compactRender(Extraction.decompose(
         JSONFactory_BERLIN_GROUP_1_3.createTransactionRequestJson(TransactionRequestBGV1(TransactionRequestId("p1"), "INITIATED"))
       )) should not include "OBP-00010"
+    }
+  }
+
+  Feature("createPostConsentResponseJson builds the scaRedirect link of a consent under redirection") {
+    def consentResponse(consentId: String) = {
+      val now = new java.util.Date()
+      val consent = code.consent.MappedConsent(
+        consentPrimaryKey = 0, consentId = consentId, userId = "", secret = "", status = "received", challenge = "",
+        salt = "", jsonWebToken = "", jsonWebTokenPayload = "", jwtExpiresAt = now, consumerId = "",
+        consentRequestId = "", apiStandard = "", apiVersion = "", recurringIndicator = false, validUntil = now,
+        frequencyPerDay = 0, usesSoFarTodayCounter = 0, usesSoFarTodayCounterUpdatedAt = now,
+        combinedServiceIndicator = false, lastActionDate = now, expirationDateTime = now, transactionFromDateTime = now,
+        transactionToDateTime = now, statusUpdateDateTime = now, note = "", consentReferenceId = "", createdAt = now,
+        updatedAt = now)
+      JSONFactory_BERLIN_GROUP_1_3.createPostConsentResponseJson(consent)
+    }
+    def scaRedirectOf(consentId: String): JValue =
+      Extraction.decompose(consentResponse(consentId)._links) \ "scaRedirect" \ "href"
+
+    Scenario("a URL without PLACEHOLDER gets the consent id appended once") {
+      setPropsValues(
+        "psu_authentication_method" -> "redirection",
+        "psu_authentication_method_sca_redirect_url" -> "https://psu.example/consent")
+      scaRedirectOf("c1") shouldBe JString("https://psu.example/consent/c1")
+    }
+
+    Scenario("a URL with PLACEHOLDER gets the consent id in its place and nowhere else") {
+      setPropsValues(
+        "psu_authentication_method" -> "redirection",
+        "psu_authentication_method_sca_redirect_url" -> "https://psu.example/confirm?CONSENT_ID=PLACEHOLDER")
+      scaRedirectOf("c1") shouldBe JString("https://psu.example/confirm?CONSENT_ID=c1")
+    }
+
+    Scenario("spaces around psu_authentication_method_sca_redirect_url do not reach the link") {
+      setPropsValues(
+        "psu_authentication_method" -> "redirection",
+        "psu_authentication_method_sca_redirect_url" -> " https://psu.example/confirm?CONSENT_ID=PLACEHOLDER \t")
+      scaRedirectOf("c1") shouldBe JString("https://psu.example/confirm?CONSENT_ID=c1")
+    }
+
+    Scenario("a blank psu_authentication_method_sca_redirect_url gives no scaRedirect link") {
+      setPropsValues(
+        "psu_authentication_method" -> "redirection",
+        "psu_authentication_method_sca_redirect_url" -> "  ")
+      scaRedirectOf("c1") shouldBe JNothing
+    }
+
+    Scenario("without psu_authentication_method_sca_redirect_url there is no scaRedirect link and no error text") {
+      setPropsValues("psu_authentication_method" -> "redirection")
+      scaRedirectOf("c1") shouldBe JNothing
+      compactRender(Extraction.decompose(consentResponse("c1"))) should not include "OBP-00010"
+      // The status link does not depend on the redirect page, so it is still given.
+      Extraction.decompose(consentResponse("c1")._links) \ "status" \ "href" shouldBe JString(s"/${code.api.berlin.group.ConstantsBG.berlinGroupVersion1.apiShortVersion}/consents/c1/status")
     }
   }
 

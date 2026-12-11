@@ -182,6 +182,25 @@ class RequestScopeConnectionTest extends AnyFeatureSpec with Matchers with Given
       Then("The real connection receives the call with the correct argument")
       t.autoCommitArg shouldBe Some(false)
     }
+
+    Scenario("an error from the real connection reaches the caller as it was thrown") {
+      Given("A real connection that refuses every statement, as a closed connection does")
+      val closed = JProxy.newProxyInstance(
+        classOf[Connection].getClassLoader,
+        Array(classOf[Connection]),
+        new InvocationHandler {
+          def invoke(proxy: Any, method: Method, args: Array[AnyRef]): AnyRef =
+            throw new java.sql.SQLException("Connection is closed")
+        }
+      ).asInstanceOf[Connection]
+      val proxy = RequestScopeConnection.makeProxy(closed)
+
+      When("a statement is prepared through the proxy")
+      val thrown = the[java.sql.SQLException] thrownBy proxy.prepareStatement("SELECT 1")
+
+      Then("the caller gets the SQLException itself, not a reflection wrapper")
+      thrown.getMessage shouldBe "Connection is closed"
+    }
   }
 
   // ─── RequestAwareConnectionManager.newConnection ─────────────────────────────

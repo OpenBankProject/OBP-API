@@ -8,16 +8,17 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Reads what Java reflection cannot see in a class compiled by Scala 2, from
+ * Reads what Java reflection cannot see in a class compiled by Scala 2. It reads
  * the Scala signature that scalac 2 stores in the ScalaSignature annotation of
- * a top-level class (for an object, of its companion class):
+ * a top-level class. For an object, that is the annotation of its companion
+ * class. It reads:
  * <ul>
  * <li>the methods declared with an empty parameter list, such as
  * {@code def isActive(): Boolean}, as opposed to {@code def isActive: Boolean}.
  * The bytecode of the two is the same.</li>
  * <li>the members that are not public in Scala: private, protected or private
- * to a package. scalac makes many of them public in the bytecode, for example
- * every protected method of a trait.</li>
+ * to a package. scalac makes many of them public in the bytecode. Every
+ * protected method of a trait is an example.</li>
  * <li>the members the class declares itself, as opposed to those its traits
  * add to the bytecode of the class.</li>
  * <li>the types of the constructor parameters as Scala writes them. The Java
@@ -26,9 +27,9 @@ import java.util.Set;
  * </ul>
  * It reads only what it needs: the names, the class symbol, the symbols owned
  * by it, and the types of constructor parameters. The signature of a class
- * nested in an object is in the signature of the top-level class. A class
- * without a Scala 2 signature (a Java class, a local class, or a class compiled
- * by Scala 3) gives an empty set, or null where the answer is a list.
+ * nested in an object is in the signature of the top-level class. Some classes
+ * have no Scala 2 signature: a Java class, a local class, or a class compiled
+ * by Scala 3. They give an empty set, or null where the answer is a list.
  */
 public final class ScalaPickle {
 
@@ -55,39 +56,15 @@ public final class ScalaPickle {
 
     /** The methods of the class declared with an empty parameter list. */
     public static Set<String> emptyParenMethods(Class<?> clazz) {
-        Set<String> result = new HashSet<>();
-        Pickle pickle = Pickle.of(clazz);
-        if (pickle == null) {
-            return result;
-        }
-        for (Member member : pickle.members()) {
-            if (pickle.tag(member.infoRef) == METHOD_TYPE) {
-                Reader type = new Reader(pickle.bytes, pickle.start[member.infoRef] + 1);
-                int length = type.nat();
-                int end = type.position + length;
-                type.nat(); // the result type
-                if (type.position == end && !member.name.equals("<init>")) { // no parameter symbols follow; not a constructor
-                    result.add(member.name);
-                }
-            }
-        }
-        return result;
+        return INFO.get(clazz).emptyParenMethods;
     }
 
     /**
-     * The names of the members the class declares itself, so without the members it gets from its traits, or null when
-     * the class has no Scala signature.
+     * The names of the members the class declares itself, so without the members it gets from its traits.
+     * Null when the class has no Scala signature.
      */
     public static Set<String> declaredMembers(Class<?> clazz) {
-        Pickle pickle = Pickle.of(clazz);
-        if (pickle == null) {
-            return null;
-        }
-        Set<String> result = new HashSet<>();
-        for (Member member : pickle.members()) {
-            result.add(member.name);
-        }
-        return result;
+        return INFO.get(clazz).declaredMembers;
     }
 
     /** A type as the Scala signature writes it: the full name of its symbol and its type arguments. */
@@ -126,33 +103,63 @@ public final class ScalaPickle {
      * class has no Scala signature.
      */
     public static List<List<List<Parameter>>> constructors(Class<?> clazz) {
-        Pickle pickle = Pickle.of(clazz);
-        if (pickle == null) {
-            return null;
-        }
-        List<List<List<Parameter>>> result = new ArrayList<>();
-        for (Member member : pickle.members()) {
-            if (member.name.equals("<init>")) {
-                result.add(pickle.parameterLists(member.infoRef));
-            }
-        }
-        return result;
+        return INFO.get(clazz).constructors;
     }
 
     /** The names of the members of the class that are private, protected or private to a package or class. */
     public static Set<String> nonPublicMembers(Class<?> clazz) {
-        Set<String> result = new HashSet<>();
-        Pickle pickle = Pickle.of(clazz);
-        if (pickle == null) {
-            return result;
+        return INFO.get(clazz).nonPublicMembers;
+    }
+
+    // The answers for each class, read once. A class's signature does not change, and decoding it is too slow to
+    // repeat for each value a response holds. A ClassValue lets a class that is no longer used be unloaded.
+    private static final ClassValue<Info> INFO = new ClassValue<Info>() {
+        @Override
+        protected Info computeValue(Class<?> type) {
+            return new Info(Pickle.of(type));
         }
-        for (Member member : pickle.members()) {
-            // The field of a val is always private; the access of the val is on its getter.
-            if (!member.isField && ((member.flags & (PRIVATE | PROTECTED)) != 0 || member.hasPrivateWithin)) {
-                result.add(member.name);
+    };
+
+    private static final class Info {
+        final Set<String> emptyParenMethods;
+        final Set<String> declaredMembers;
+        final Set<String> nonPublicMembers;
+        final List<List<List<Parameter>>> constructors;
+
+        Info(Pickle pickle) {
+            Set<String> emptyParen = new HashSet<>();
+            Set<String> declared = new HashSet<>();
+            Set<String> nonPublic = new HashSet<>();
+            List<List<List<Parameter>>> inits = new ArrayList<>();
+            if (pickle != null) {
+                for (Member member : pickle.members()) {
+                    declared.add(member.name);
+                    // The field of a val is always private; the access of the val is on its getter.
+                    if (!member.isField && ((member.flags & (PRIVATE | PROTECTED)) != 0 || member.hasPrivateWithin)) {
+                        nonPublic.add(member.name);
+                    }
+                    if (member.name.equals("<init>")) {
+                        List<List<Parameter>> lists = new ArrayList<>();
+                        for (List<Parameter> list : pickle.parameterLists(member.infoRef)) {
+                            lists.add(Collections.unmodifiableList(list));
+                        }
+                        inits.add(Collections.unmodifiableList(lists));
+                    } else if (pickle.tag(member.infoRef) == METHOD_TYPE) {
+                        Reader type = new Reader(pickle.bytes, pickle.start[member.infoRef] + 1);
+                        int length = type.nat();
+                        int end = type.position + length;
+                        type.nat(); // the result type
+                        if (type.position == end) { // no parameter symbols follow
+                            emptyParen.add(member.name);
+                        }
+                    }
+                }
             }
+            this.emptyParenMethods = Collections.unmodifiableSet(emptyParen);
+            this.nonPublicMembers = Collections.unmodifiableSet(nonPublic);
+            this.declaredMembers = pickle == null ? null : Collections.unmodifiableSet(declared);
+            this.constructors = pickle == null ? null : Collections.unmodifiableList(inits);
         }
-        return result;
     }
 
     private static final class Member {
@@ -230,23 +237,43 @@ public final class ScalaPickle {
                 header.position += length;
             }
             // a class and the class of its companion object have the same name; the MODULE flag tells them apart
-            String simpleName = withoutFinalDollar(enclosing == null ? holder.getSimpleName() : clazz.getSimpleName());
-            String ownerName = enclosing == null ? null : withoutFinalDollar(enclosing.getSimpleName());
+            Class<?> target = enclosing == null ? holder : clazz;
             for (int i = 0; i < count; i++) {
-                if (bytes[start[i]] == CLASS_SYMBOL) {
-                    Reader reader = new Reader(bytes, dataStart(bytes, start, i));
-                    int nameRef = reader.nat();
-                    int ownerRef = reader.nat();
-                    long flags = reader.longNat();
-                    boolean ownerMatches = ownerName == null
-                        ? ScalaPickle.tag(bytes, start, ownerRef) != CLASS_SYMBOL
-                        : ScalaPickle.tag(bytes, start, ownerRef) == CLASS_SYMBOL && ownerName.equals(symbolName(bytes, start, ownerRef));
-                    if (ownerMatches && simpleName.equals(name(bytes, start, nameRef)) && ((flags & MODULE) != 0) == isObject) {
-                        return new Pickle(bytes, start, i);
-                    }
+                if (bytes[start[i]] == CLASS_SYMBOL && isSymbolOf(bytes, start, i, target, isObject)) {
+                    return new Pickle(bytes, start, i);
                 }
             }
             return null;
+        }
+
+        // Whether a class symbol stands for the class. Its name and MODULE flag must match, and the names of its
+        // enclosing classes, up to a top-level class. The flag is not checked for those: Java may name the class
+        // of a top-level object without its '$'. Two enclosing classes of the same names would compile to the
+        // same JVM class name, so the names are enough there.
+        private static boolean isSymbolOf(byte[] bytes, int[] start, int symbol, Class<?> clazz, boolean isObject) {
+            int ref = symbol;
+            Class<?> current = clazz;
+            boolean checkModule = true;
+            while (true) {
+                if (ScalaPickle.tag(bytes, start, ref) != CLASS_SYMBOL) {
+                    return false;
+                }
+                Reader reader = new Reader(bytes, dataStart(bytes, start, ref));
+                int nameRef = reader.nat();
+                int ownerRef = reader.nat();
+                long flags = reader.longNat();
+                if (!withoutFinalDollar(current.getSimpleName()).equals(name(bytes, start, nameRef))
+                        || (checkModule && ((flags & MODULE) != 0) != isObject)) {
+                    return false;
+                }
+                Class<?> outer = current.getEnclosingClass();
+                if (outer == null) {
+                    return ScalaPickle.tag(bytes, start, ownerRef) != CLASS_SYMBOL;
+                }
+                ref = ownerRef;
+                current = outer;
+                checkModule = false;
+            }
         }
 
         private int end(int index) {
@@ -358,10 +385,6 @@ public final class ScalaPickle {
 
     private static int tag(byte[] bytes, int[] start, int index) {
         return bytes[start[index]];
-    }
-
-    private static String symbolName(byte[] bytes, int[] start, int symbolRef) {
-        return name(bytes, start, new Reader(bytes, dataStart(bytes, start, symbolRef)).nat());
     }
 
     private static String withoutFinalDollar(String name) {

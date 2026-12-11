@@ -64,10 +64,20 @@ object MigrationOfMetricTable {
         }
 
         // 2. Widen metric.correlationid to 256.
-        val alterMetricSql = DbFunction.maybeWrite(true) { () =>
-          if (isSqlServer) "ALTER TABLE metric ALTER COLUMN correlationid nvarchar(256);"
-          else "ALTER TABLE metric ALTER COLUMN correlationid TYPE character varying(256);"
-        }
+        //    On SQL Server, an older build created the column as NVARCHAR, and Liquibase has already put
+        //    the metric_correlationid index on it, and SQL Server refuses to change the type of an
+        //    indexed column. So keep NVARCHAR, leave a column that is already wide enough alone,
+        //    and otherwise rebuild the indexes on the column around the ALTER.
+        val alterMetricSql =
+          if (isSqlServer) {
+            val alreadyWide = DbFunction.columnMaxLength("metric", "correlationid").exists(_ >= 256)
+            if (alreadyWide) "-- metric.correlationid is already at least 256 characters wide; not altered"
+            else DbFunction.maybeWrite(true) { () =>
+              DbFunction.sqlServerAlterIndexedColumn("metric", "correlationid", "NVARCHAR(256)")
+            }
+          } else DbFunction.maybeWrite(true) { () =>
+            "ALTER TABLE metric ALTER COLUMN correlationid TYPE character varying(256);"
+          }
 
         // 3. Recreate v_metric (keep in sync with MigrationOfMetricView.addMetricView).
         val createViewSql = DbFunction.maybeWrite(true) { () =>

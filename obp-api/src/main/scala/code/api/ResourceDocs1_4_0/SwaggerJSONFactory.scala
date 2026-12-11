@@ -63,8 +63,8 @@ import net.liftweb.common.{EmptyBox, Full}
 import com.openbankproject.commons.util.json
 
 object SwaggerJSONFactory extends MdcLoggable {
-  // The collections a field type is tested against: List[X], Seq[X], Set[X], Map[K, V], and also
-  // Option[X], which is an IterableOnce in 2.13. elementType gives X, or (K, V) for a Map.
+  // The collections a field type is tested against: List[X], Seq[X], Set[X] and Map[K, V]. Option[X]
+  // is one too, as it is an IterableOnce in 2.13. elementType gives X, or (K, V) for a Map.
   // Runtime pattern matches that go on to call head or nonEmpty match Iterable directly rather
   // than going through this alias, since IterableOnce has neither.
   type Coll[T] = IterableOnce[T]
@@ -800,8 +800,8 @@ object SwaggerJSONFactory extends MdcLoggable {
       }
       case _ if isColl(classOf[Date]) || isOptionColl(classOf[Date]) => s""" {"type":"array", "items":{"type":"string", "format":"date"}}"""
 
-      //List Option data. Scala's Array is invariant, so the Array[Option[_]] this case also named
-      // never matched an array of a concrete Option type; arrays go to the List or Array case below.
+      //List Option data. Scala's Array is invariant. So the Array[Option[_]] this case also named
+      // never matched an array of a concrete Option type. Arrays go to the List or Array case below.
       case t if isColl(classOf[Option[_]])  =>
         val tp = t.arg(0, 0)
         val value = exampleValue match {
@@ -898,8 +898,8 @@ object SwaggerJSONFactory extends MdcLoggable {
   }
 
   /**
-    * The classes whose fields are not swagger ref types: a field of one of these classes, or an
-    * Option, Coll or Option[Coll] of one, is described in place, not by a reference.
+    * The classes whose fields are not swagger ref types. A field of one of these classes is
+    * described in place, not by a reference. So is an Option, Coll or Option[Coll] of one.
     */
   private[this] val noneRefClasses: Seq[Class[_]] = Seq(
     classOf[JValue],
@@ -1014,7 +1014,7 @@ object SwaggerJSONFactory extends MdcLoggable {
         val resultTail = if(excludeTypes.contains(obj.getClass)) Nil else List(obj)
 
         // An excluded class stood for the type of an object, with its own type parameters as type
-        // arguments, so a parameter's type equals it only for a class without type parameters.
+        // arguments. So a parameter's type equals it only for a class without type parameters.
         def isExcluded(tp: TypeShape) =
           excludeTypes.contains(tp.clazz) && tp.args.isEmpty && tp.clazz.getTypeParameters.isEmpty
 
