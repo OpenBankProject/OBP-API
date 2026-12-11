@@ -23,7 +23,7 @@ The rest of this document explains what still stands in the way, and the next sm
 
 OBP-API uses two Scala 2 features that Scala 3 does not have. Two of its libraries also work only with their own Scala 3 builds.
 
-1. **Runtime reflection** (`scala.reflect.runtime`, `TypeTag`, `typeOf`): about 20 files look inside case classes while the server runs, to find field names, field types and whether a field is an `Option` or a list. The main users are Swagger and OpenAPI generation (`SwaggerJSONFactory`, `JsonSchemaGenerator`), the connector code (`ConnectorEndpoints`, `bankconnectors/package.scala`, the connector generator), `CustomJsonFormats` and `ReflectionUtils`.
+1. **Runtime reflection** (`scala.reflect.runtime`, `TypeTag`, `typeOf`): mostly removed in December 2026. Swagger and OpenAPI generation, the connectors and the JSON code no longer use it. 10 files still import it, but only two of them use it while the server runs. `InternalConnector` lists the connector's methods with it, and `DynamicUtil` needs it for ToolBox. The rest are deprecated methods and code generators for developers. The new code has one limit under Scala 3. It reads types such as the `Int` of `Option[Int]` from the Scala 2 signature in the class file, which Scala 3 does not write. Step 4 of "Next small steps" gives the details.
 2. **ToolBox** (`scala.tools.reflect.ToolBox` in `DynamicUtil.scala`): compiles Scala code held in a string while the server runs. It is used by Dynamic Endpoints, the dynamic methods of the Internal Connector and ABAC rules written in Scala (`AbacRuleEngine` compiles each one).
 3. **Lift Mapper**, the database layer (see "Lift Mapper and Scala 3" below).
 4. **json4s**, the JSON library. Its 2.13 build cannot read `Option` of a number or a Boolean into a Scala 3 case class. Its Scala 3 build can, but it runs the Scala 3 compiler inside the server. See "Library check (December 2026)" below.
@@ -46,7 +46,9 @@ Scala 3 moves the work to compile time instead. The compiler writes full type in
 
 1. **Compile-time derivation:** use `Mirror`, or a library built on it such as Magnolia, to generate schemas and JSON formats while compiling. Errors show up at build time, not on a request.
 2. **Build schemas from the example JSON in each Resource Doc**, which already exists for every endpoint. This needs no reflection at all and works in Scala 2 and 3.
-3. **Java reflection** for simple cases (field names). It loses generic types such as `Option[Int]` because of erasure, so it is a fallback, not the main answer.
+3. **Java reflection.** It loses generic types such as `Option[Int]` because of erasure, so they must come from somewhere else.
+
+OBP-API now uses option 3, with the Scala 2 signature filling in the lost types. A Scala 3 build needs another source for them, such as option 1 or the TASTy information.
 
 **For user code compiled at runtime (Dynamic Endpoints, Internal Connector, ABAC):**
 
