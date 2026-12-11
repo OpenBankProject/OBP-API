@@ -4,7 +4,8 @@ import code.api.util.APIUtil.OBPReturnType
 import code.api.util.CallContext
 import com.openbankproject.commons.util.JavaTypes
 import net.liftweb.common.{Box, Full}
-import org.scalatest.{FlatSpec, Matchers}
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 case class RequiredFieldCheckTestResult(id: String)
 
@@ -14,7 +15,7 @@ trait RequiredFieldCheckTestMethods {
   def getPair(): OBPReturnType[(RequiredFieldCheckTestResult, String)]
 }
 
-class RequiredFieldCheckTest extends FlatSpec with Matchers {
+class RequiredFieldCheckTest extends AnyFlatSpec with Matchers {
 
   // The type of the value an OBPReturnType future holds: (T, Option[CallContext]).
   private def futureValueType(methodName: String) =

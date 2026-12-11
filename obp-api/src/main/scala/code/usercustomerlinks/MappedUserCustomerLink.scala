@@ -98,6 +98,10 @@ object MappedUserCustomerLinkProvider extends UserCustomerLinkProvider {
     MappedUserCustomerLink.find(
       By(MappedUserCustomerLink.mCustomerId, customerId))
   }
+  def getUserCustomerLinkByUserCustomerLinkId(userCustomerLinkId: String): Box[UserCustomerLink] = {
+    MappedUserCustomerLink.find(
+      By(MappedUserCustomerLink.mUserCustomerLinkId, userCustomerLinkId))
+  }
   def getUserCustomerLinksByCustomerId(customerId: String): List[UserCustomerLink] = {
     MappedUserCustomerLink.findAll(
       By(MappedUserCustomerLink.mCustomerId, customerId))

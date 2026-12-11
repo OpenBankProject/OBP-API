@@ -56,9 +56,9 @@ class ConcurrentConsumerQuotaScriptTest extends ConcurrentRaceSetup {
   private def call(keys: List[String], limits: List[Long], seconds: List[Int]): QuotaDecision =
     Redis.quotaCheckAndCount(keys, limits, seconds)
 
-  feature("Redis.quotaCheckAndCount checks every period and counts the call in one atomic script") {
+  Feature("Redis.quotaCheckAndCount checks every period and counts the call in one atomic script") {
 
-    scenario("Q1: a call under every limit is counted in every period, unlimited periods included", ConcurrencyRace) {
+    Scenario("Q1: a call under every limit is counted in every period, unlimited periods included", ConcurrencyRace) {
       RedisTestTarget.requireReachable(redisUp, "Q1")
       Given("three periods: unlimited, 100 per 60s, 1000 per 3600s, counters absent")
       val keys = freshKeys(3)
@@ -79,7 +79,7 @@ class ConcurrentConsumerQuotaScriptTest extends ConcurrentRaceSetup {
       }
     }
 
-    scenario("Q2: the shortest exhausted period refuses, with its count and TTL, and nothing is counted", ConcurrencyRace) {
+    Scenario("Q2: the shortest exhausted period refuses, with its count and TTL, and nothing is counted", ConcurrencyRace) {
       RedisTestTarget.requireReachable(redisUp, "Q2")
       Given("two periods limited to 2 per 60s and 2 per 3600s, each counter already at 2")
       val keys = freshKeys(2)
@@ -99,7 +99,7 @@ class ConcurrentConsumerQuotaScriptTest extends ConcurrentRaceSetup {
       keys.map(count) should equal(List(2L, 2L))
     }
 
-    scenario("Q3: a later period at its limit refuses even though earlier periods have room", ConcurrencyRace) {
+    Scenario("Q3: a later period at its limit refuses even though earlier periods have room", ConcurrencyRace) {
       RedisTestTarget.requireReachable(redisUp, "Q3")
       Given("per-minute 100 and per-hour 1, with one call already counted")
       val keys = freshKeys(2)
@@ -116,7 +116,7 @@ class ConcurrentConsumerQuotaScriptTest extends ConcurrentRaceSetup {
       keys.map(count) should equal(List(1L, 1L))
     }
 
-    scenario("Q4: a limit of 0 refuses before reading the value, and reports a TTL of -2 for an absent key", ConcurrencyRace) {
+    Scenario("Q4: a limit of 0 refuses before reading the value, and reports a TTL of -2 for an absent key", ConcurrencyRace) {
       RedisTestTarget.requireReachable(redisUp, "Q4")
       Given("an unlimited per-second period and a blocked per-minute period, no counters")
       val keys = freshKeys(2)
@@ -128,7 +128,7 @@ class ConcurrentConsumerQuotaScriptTest extends ConcurrentRaceSetup {
       keys.map(count) should equal(List(0L, 0L))
     }
 
-    scenario("Q5: a counter without an expiry is treated as expired on the check and recreated on the count", ConcurrencyRace) {
+    Scenario("Q5: a counter without an expiry is treated as expired on the check and recreated on the count", ConcurrencyRace) {
       RedisTestTarget.requireReachable(redisUp, "Q5")
       Given("a counter stuck at 50 with no TTL under a limit of 10")
       val keys = freshKeys(1)
@@ -146,7 +146,7 @@ class ConcurrentConsumerQuotaScriptTest extends ConcurrentRaceSetup {
       count(keys.head) should equal(1L)
     }
 
-    scenario("Q6: at most `limit` of many concurrent callers pass the gate (hazard X closed)", ConcurrencyRace) {
+    Scenario("Q6: at most `limit` of many concurrent callers pass the gate (hazard X closed)", ConcurrencyRace) {
       RedisTestTarget.requireReachable(redisUp, "Q6")
       Given("a per-minute limit of 5, an unlimited per-hour period, and 20 concurrent callers")
       val keys  = freshKeys(2)
@@ -170,7 +170,7 @@ class ConcurrentConsumerQuotaScriptTest extends ConcurrentRaceSetup {
       keys.map(count) should equal(List(limit, limit))
     }
 
-    scenario("Q7: a full per-second counter still refuses in the second half of its window, where TTL reads 0", ConcurrencyRace) {
+    Scenario("Q7: a full per-second counter still refuses in the second half of its window, where TTL reads 0", ConcurrencyRace) {
       RedisTestTarget.requireReachable(redisUp, "Q7")
       Given("a per-second limit of 2, reached")
       val keys = freshKeys(1)
@@ -184,7 +184,7 @@ class ConcurrentConsumerQuotaScriptTest extends ConcurrentRaceSetup {
       count(keys.head) should equal(2L)
     }
 
-    scenario("Q8: a call served in the second half of a per-second window reports a reset of 1 second, not 0", ConcurrencyRace) {
+    Scenario("Q8: a call served in the second half of a per-second window reports a reset of 1 second, not 0", ConcurrencyRace) {
       RedisTestTarget.requireReachable(redisUp, "Q8")
       Given("a per-second limit of 5 with one call counted")
       val keys = freshKeys(1)

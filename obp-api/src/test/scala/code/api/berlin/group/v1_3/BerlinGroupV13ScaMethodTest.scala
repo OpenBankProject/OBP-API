@@ -52,16 +52,16 @@ class BerlinGroupV13ScaMethodTest extends BerlinGroupConsentFixtures {
   private def storedChallengeCount(consentId: String): Int =
     Challenges.ChallengeProvider.vend.getChallengesByConsentId(consentId).map(_.size).openOr(0)
 
-  feature("which SCA methods may issue a fixed passcode") {
+  Feature("which SCA methods may issue a fixed passcode") {
 
-    scenario("DUMMY issues its fixed passcode when it is the instance's method", BerlinGroupV13ScaMethod) {
+    Scenario("DUMMY issues its fixed passcode when it is the instance's method", BerlinGroupV13ScaMethod) {
       setPropsValues("suggested_default_sca_method" -> "DUMMY")
       val consentId = createUnclaimedBerlinGroupConsent().consentId
       startConsentAuthorisation(consentId).code should equal(201)
       storedChallengeCount(consentId) should equal(1)
     }
 
-    scenario("the props that select DUMMY are named, so boot can warn about them", BerlinGroupV13ScaMethod) {
+    Scenario("the props that select DUMMY are named, so boot can warn about them", BerlinGroupV13ScaMethod) {
       setPropsValues(
         "suggested_default_sca_method" -> "DUMMY",
         "MOBILE_WALLET_OTP_INSTRUCTION_TRANSPORT" -> "dummy",
@@ -74,7 +74,7 @@ class BerlinGroupV13ScaMethodTest extends BerlinGroupConsentFixtures {
       APIUtil.propsSelectingDummySca() should not contain "suggested_default_sca_method"
     }
 
-    scenario("a method this instance has no sender for is refused, not answered with a fixed passcode", BerlinGroupV13ScaMethod) {
+    Scenario("a method this instance has no sender for is refused, not answered with a fixed passcode", BerlinGroupV13ScaMethod) {
       Seq("CHIP_OTP", "PHOTO_OTP", "PUSH_OTP") foreach { method =>
         setPropsValues("suggested_default_sca_method" -> method)
         val consentId = createUnclaimedBerlinGroupConsent().consentId

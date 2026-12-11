@@ -370,6 +370,13 @@ Returns the status of a signing basket object.
           _ <- booleanToFuture(SigningBasketStatusInvalid, failCode = 409, cc = callContext) {
             basket.basket.status == ConstantsBG.SigningBasketsStatus.RCVD.toString
           }
+          // Every authorisation started sends the PSU a code, so a basket has at most as many open at once
+          // as a payment or a consent.
+          _ <- booleanToFuture(s"$UnknownError ${BgOpenAuthorisations.LockFailed}", failCode = 500, cc = callContext)(
+            BgOpenAuthorisations.lockSigningBasket(basketId))
+          (startedChallenges, _) <- NewStyle.function.getChallengesByBasketId(basketId, callContext)
+          _ <- booleanToFuture(TooManyOpenAuthorisations, failCode = 409, cc = callContext)(
+            BgOpenAuthorisations.roomForAnother(startedChallenges))
           (challenges, _) <- NewStyle.function.createChallengesC3(
             List(cc.user.map(_.userId).openOr("")),
             ChallengeType.BERLIN_GROUP_SIGNING_BASKETS_CHALLENGE,
@@ -543,8 +550,7 @@ This applies in the following scenarios:
           }
           // A payment initiated without a PSU is booked only through its own authorisation by that PSU, even
           // when it got into a basket before baskets refused it.
-          _ <- failIf(payments.exists(_.exists(payment => Http4sBGv13PIS.initiationOf(payment._1).waitingForPsu)),
-            PaymentNeedsPsuAuthorisation, 403, callContext)
+          _ <- SigningBasketNewStyle.refusePaymentsWaitingForPsu(payments.flatMap(_.toList).map(_._1), callContext)
           (boxedChallenge, _) <- NewStyle.function.validateChallengeAnswerC5(
             ChallengeType.BERLIN_GROUP_SIGNING_BASKETS_CHALLENGE,
             None,

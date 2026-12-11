@@ -1,7 +1,8 @@
 package code.util
 
 import com.openbankproject.commons.util.{EnumValue, MixinForwarders, OBPEnumeration}
-import org.scalatest.{FlatSpec, Matchers}
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 import java.io.File
 import java.nio.charset.StandardCharsets
@@ -14,7 +15,7 @@ import scala.jdk.CollectionConverters._
  * exactly the objects the enumeration declares, in the order they are written in,
  * so that a value added to an enumeration but not to its list is caught.
  */
-class OBPEnumerationValuesTest extends FlatSpec with Matchers {
+class OBPEnumerationValuesTest extends AnyFlatSpec with Matchers {
 
   // the classes of the objects that extend OBPEnumeration, in obp-commons and obp-api
   private def enumerationClasses: List[Class[_]] = {

@@ -205,8 +205,11 @@ object Http4sBGv13PIS extends MdcLoggable {
    * initiator is that TPP's own user, not a person. `authorisingPsu` is the PSU who has since started its
    * authorisation at the ASPSP, if any; until then the on-behalf-of user is the TPP's own user too.
    *
-   * `paymentRecordFound` is false when the stored row could not be read. Then nothing is known about
-   * which TPP initiated the payment, and no TPP is let in as its initiator.
+   * `paymentRecordFound` is false when reading the stored row, or the consumer or user it names, failed.
+   * Then nothing is known about who initiated the payment, and no TPP is let in as its initiator. A
+   * payment with no stored row at all is not such a case: a connector that keeps its payments outside
+   * OBP-API's own table records no initiating consumer, and the person check alone applies, as for older
+   * payments.
    */
   case class PaymentInitiation(consumerId: Option[String], waitingForPsu: Boolean, authorisingPsu: Option[String],
                                paymentRecordFound: Boolean)
@@ -294,30 +297,54 @@ object Http4sBGv13PIS extends MdcLoggable {
   }
 
   def initiationOf(transactionRequest: TransactionRequest): PaymentInitiation = {
-    val stored = scala.util.Try(TransactionRequests.transactionRequestProvider.vend
+    // (the stored row, if there is one; whether the lookup itself worked)
+    val (stored, recordReadable) = scala.util.Try(TransactionRequests.transactionRequestProvider.vend
       .getMappedTransactionRequest(transactionRequest.id)) match {
-      case scala.util.Success(Full(row)) => Some(row)
+      case scala.util.Success(Full(row)) => (Some(row), true)
       case scala.util.Success(net.liftweb.common.Failure(msg, _, _)) =>
         logger.warn(s"initiationOf: the stored payment ${transactionRequest.id.value} could not be read: $msg")
-        None
+        (None, false)
       case scala.util.Success(_) =>
-        logger.warn(s"initiationOf: no stored payment ${transactionRequest.id.value} was found")
-        None
+        // No row: the connector keeps its payments somewhere else, so no initiating consumer was recorded.
+        logger.debug(s"initiationOf: no stored payment ${transactionRequest.id.value} was found")
+        (None, true)
       case scala.util.Failure(e) =>
         logger.warn(s"initiationOf: the stored payment ${transactionRequest.id.value} could not be read", e)
-        None
+        (None, false)
     }
     val consumerId = stored.flatMap(tr => Consent.present(tr.mConsumerId.get))
     val initiator = transactionRequest.user_id.filter(_.nonEmpty)
-    val waitingForPsu = (for {
-      initiatedBy <- consumerId
-      userId <- initiator
-      consumer <- code.consumer.Consumers.consumers.vend.getConsumerByConsumerId(initiatedBy).toOption
-      user <- code.users.Users.users.vend.getUserByUserId(userId).toOption
-    } yield Consent.isConsumersOwnUser(user, Some(consumer))).getOrElse(false)
+    val ownUserInitiated = for {
+      initiatedBy <- Box(consumerId)
+      userId <- Box(initiator)
+      consumer <- code.consumer.Consumers.consumers.vend.getConsumerByConsumerId(initiatedBy)
+      user <- code.users.Users.users.vend.getUserByUserId(userId)
+    } yield Consent.isConsumersOwnUser(user, Some(consumer))
+    // Empty means the consumer or the user is not recorded, or no longer exists. A Failure means the lookup
+    // itself failed, which says as little about the initiator as a stored row that cannot be read.
+    val initiatorReadable = ownUserInitiated match {
+      case net.liftweb.common.Failure(msg, _, _) =>
+        logger.warn(s"initiationOf: the initiator of payment ${transactionRequest.id.value} could not be read: $msg")
+        false
+      case _ => true
+    }
+    val waitingForPsu = ownUserInitiated.openOr(false)
     val authorisingPsu = if (waitingForPsu) transactionRequest.on_behalf_of_user_id.filter(_.nonEmpty).filterNot(initiator.contains) else None
-    PaymentInitiation(consumerId, waitingForPsu, authorisingPsu, paymentRecordFound = stored.isDefined)
+    PaymentInitiation(consumerId, waitingForPsu, authorisingPsu, paymentRecordFound = recordReadable && initiatorReadable)
   }
+
+  /**
+   * initiationOf for a request that acts on `waitingForPsu`. When the stored row or its initiator cannot
+   * be read, nothing says whether a PSU still has to authorise the payment, so the request is refused.
+   * Reading that as "no PSU needed" would skip the checks on the PSU's right to pay and on their payment
+   * limit.
+   */
+  def readInitiationOf(transactionRequest: TransactionRequest, callContext: Option[CallContext]): Future[PaymentInitiation] =
+    for {
+      initiation <- Future(initiationOf(transactionRequest))
+      _ <- Helper.failUnless(initiation.paymentRecordFound,
+        s"$InvalidConnectorResponse The payment's stored record could not be read.", 500, callContext)
+    } yield initiation
 
   /**
    * The rule getOwnPaymentImpl applies, kept apart from the lookups so it can be checked on its own.
@@ -328,7 +355,7 @@ object Http4sBGv13PIS extends MdcLoggable {
    *    presenting a different one is refused even when it is acting for the same PSU: one TPP's
    *    mandate over a payment is not another's. Payments initiated before the consumer was recorded
    *    carry none, and fall back to the person check alone rather than becoming unaddressable. When
-   *    the payment's stored row cannot be read at all, no TPP gets in this way. The
+   *    reading the payment's stored row fails, no TPP gets in this way. The
    *    person: a payment records the principal that initiated it and, when it was initiated under a
    *    consent, the PSU it was created for; a caller presents the same two, and any overlap is enough.
    *  - The PSU, signed in at the ASPSP's own SCA front end, for a payment a TPP initiated without a PSU
@@ -532,6 +559,11 @@ object Http4sBGv13PIS extends MdcLoggable {
         transactionRequestType == TransactionRequestTypes.SEPA_CREDIT_TRANSFERS
       }
       _ <- NewStyle.function.isEnabledTransactionRequests(callContext)
+      // The account to pay from is named in the body, so an unknown one is 403 RESOURCE_UNKNOWN, not 404.
+      _ <- code.bankconnectors.Connector.connector.vend.getBankAccountByIban(sepaCreditTransfersBerlinGroupV13.debtorAccount.iban, callContext) map { found =>
+        code.api.util.BerlinGroupError.foundOrFail(found._1, callContext,
+          s"$BankAccountNotFoundByIban Current IBAN is ${sepaCreditTransfersBerlinGroupV13.debtorAccount.iban}", 403)
+      }
       (createdTransactionRequest, _) <- transactionRequestType match {
         case TransactionRequestTypes.SEPA_CREDIT_TRANSFERS =>
           NewStyle.function.createTransactionRequestBGV1(
@@ -567,7 +599,15 @@ object Http4sBGv13PIS extends MdcLoggable {
           transactionRequestTypes <- NewStyle.function.tryons(checkPaymentProductError(paymentProduct), 404, callContext) {
             TransactionRequestTypes.withName(paymentProduct.replaceAll("-", "_").toUpperCase)
           }
+          // only SEPA credit transfers can be cancelled here
+          _ <- Helper.booleanToFuture(checkPaymentProductError(paymentProduct), 404, callContext) {
+            transactionRequestTypes == TransactionRequestTypes.SEPA_CREDIT_TRANSFERS
+          }
           (transactionRequest, _) <- getOwnPaymentImpl(paymentId, callContext)
+          // the payment must be of the product named in the path
+          _ <- Helper.booleanToFuture(checkPaymentProductError(paymentProduct), 404, callContext) {
+            transactionRequest.`type` == transactionRequestTypes.toString
+          }
           transactionRequestBody <- NewStyle.function.tryons(s"${UnknownError} No data for Payment Body ", 400, callContext) {
             transactionRequest.body.to_sepa_credit_transfers.get
           }
@@ -669,15 +709,16 @@ object Http4sBGv13PIS extends MdcLoggable {
           }
           // The ASPSP's SCA front end shows the PSU this payment and then sends them back to the TPP,
           // to the address the TPP gave when it initiated the payment.
-          forFrontEnd = Consent.isScaFrontEnd(cc.consumer.map(_.consumerId.get)) && initiationOf(transactionRequest).waitingForPsu
+          forFrontEnd <- if (Consent.isScaFrontEnd(cc.consumer.map(_.consumerId.get)))
+              readInitiationOf(transactionRequest, callContext).map(_.waitingForPsu)
+            else Future.successful(false)
           redirects <- if (forFrontEnd) tppRedirectLinks(transactionRequest, callContext) else Future.successful(Nil)
         } yield {
-          val body = LiftExtraction.decompose(transactionRequestBody)
-          if (!forFrontEnd) body
+          val body = LiftExtraction.decompose(transactionRequestBody) merge
+            JObject(JField("transactionStatus", JString(mapTransactionStatus(transactionRequest.status, transactionRequest.transaction_ids))))
+          if (redirects.isEmpty) body
           else body merge JObject(
-            JField("transactionStatus", JString(mapTransactionStatus(transactionRequest.status))) ::
-              (if (redirects.isEmpty) Nil
-               else List(JField("_links", JObject(redirects.map { case (link, href) => JField(link, JObject(JField("href", JString(href)))) })))))
+            JField("_links", JObject(redirects.map { case (link, href) => JField(link, JObject(JField("href", JString(href)))) })))
         }
       }
   }
@@ -698,7 +739,7 @@ object Http4sBGv13PIS extends MdcLoggable {
           (_, _) <- getOwnPaymentImpl(paymentId, callContext)
           (challenges, _) <- NewStyle.function.getChallengesByTransactionRequestId(paymentId, callContext)
         } yield {
-          JSONFactory_BERLIN_GROUP_1_3.createStartPaymentAuthorisationsJson(challengesOfKind(challenges, InitiationChallenge))
+          JSONFactory_BERLIN_GROUP_1_3.AuthorisationJsonV13(challengesOfKind(challenges, InitiationChallenge).map(_.challengeId))
         }
       }
   }
@@ -761,7 +802,7 @@ object Http4sBGv13PIS extends MdcLoggable {
             TransactionRequestTypes.withName(paymentProduct.replaceAll("-", "_").toUpperCase)
           }
           (transactionRequest, _) <- getOwnPaymentImpl(paymentId, callContext)
-          transactionRequestStatus = mapTransactionStatus(transactionRequest.status)
+          transactionRequestStatus = mapTransactionStatus(transactionRequest.status, transactionRequest.transaction_ids)
           transactionRequestAmount <- NewStyle.function.tryons(s"${InvalidNumber} transaction request amount cannot convert to a Decimal", 400, callContext) {
             BigDecimal(transactionRequest.body.to_sepa_credit_transfers.get.instructedAmount.amount)
           }
@@ -784,7 +825,7 @@ object Http4sBGv13PIS extends MdcLoggable {
           fundsAvailable = (fromAccountBalance >= requestChangedCurrencyAmount)
           // A payment initiated by a TPP alone has no PSU yet, so the TPP is not entitled to know what the
           // payer's account holds: the answer would let it probe any IBAN's balance one payment at a time.
-          revealFunds = !initiationOf(transactionRequest).waitingForPsu
+          revealFunds <- readInitiationOf(transactionRequest, callContext).map(!_.waitingForPsu)
           // The funds check only qualifies a payment that has not been executed yet. An executed payment
           // stays executed when the account is later drawn down.
           stillPending = transactionRequestStatus == TransactionStatus.PDNG.code
@@ -853,7 +894,8 @@ object Http4sBGv13PIS extends MdcLoggable {
             // A payment initiated without a PSU is authorised by the PSU it is for, signed in at the
             // ASPSP: they must be able to pay from the account and the amount must be within their
             // payment limit, the challenge goes to them, and the payment is bound to them from here on.
-            _ <- if (initiationOf(payment).waitingForPsu) for {
+            initiation <- readInitiationOf(payment, callContext)
+            _ <- if (initiation.waitingForPsu) for {
               psu <- authorisingPsu(callContext)
               _ <- payerMayInitiate(psu, payment, callContext)
               charge <- payerChargeWithinLimit(psu, payment, callContext)
@@ -875,7 +917,7 @@ object Http4sBGv13PIS extends MdcLoggable {
               challenges.head
             }
           } yield {
-            JSONFactory_BERLIN_GROUP_1_3.createStartPaymentAuthorisationJson(challenge)
+            JSONFactory_BERLIN_GROUP_1_3.createStartPaymentAuthorisationJson(paymentId, challenge)
           }
         } else if (checkUpdatePsuAuthentication(parsedJson) || checkSelectPsuAuthenticationMethod(parsedJson)) {
           // Steps of the Embedded approach, which OBP does not implement. They are refused, not answered
@@ -952,6 +994,15 @@ object Http4sBGv13PIS extends MdcLoggable {
   }
 
   // ── PUT /{paymentService}/{paymentProduct}/{paymentId}/cancellation-authorisations/{authorisationId} (4 variants) ─
+  /** The statuses of a payment whose cancellation authorisation may be answered. */
+  private val cancellableStatuses = Set(TransactionRequestStatus.INITIATED, TransactionRequestStatus.CANCELLATION_PENDING,
+    TransactionRequestStatus.COMPLETED).map(_.toString)
+
+  /** The status a payment had before its cancellation was asked for: booked if it has a transaction, else pending. */
+  private def statusBeforeCancellation(transactionRequest: TransactionRequest): TransactionRequestStatus.Value =
+    if (Option(transactionRequest.transaction_ids).exists(_.trim.nonEmpty)) TransactionRequestStatus.COMPLETED
+    else TransactionRequestStatus.PENDING
+
   lazy val updatePaymentCancellationPsuDataAll: Http4sRoute = Http4sRoute {
     case req @ PUT -> `bgV13Prefix` / paymentService / paymentProduct / paymentId / `CancellationAuthorisations` / authorisationId =>
       EndpointHelpers.executeAndRespond(req) { cc =>
@@ -973,9 +1024,7 @@ object Http4sBGv13PIS extends MdcLoggable {
             transactionRequestId = TransactionRequestId(paymentId)
             (existingTransactionRequest, _) <- getOwnPaymentImpl(transactionRequestId.value, callContext)
             _ <- Helper.booleanToFuture(failMsg = CannotUpdatePSUDataCancellation, cc = callContext) {
-              existingTransactionRequest.status == TransactionRequestStatus.INITIATED.toString ||
-              existingTransactionRequest.status == TransactionRequestStatus.CANCELLATION_PENDING.toString ||
-              existingTransactionRequest.status == TransactionRequestStatus.COMPLETED.toString
+              cancellableStatuses.contains(existingTransactionRequest.status)
             }
             (_, _) <- getOwnPaymentImpl(paymentId, callContext)
             (startedChallenge, _) <- NewStyle.function.getChallenge(authorisationId, callContext)
@@ -995,10 +1044,46 @@ object Http4sBGv13PIS extends MdcLoggable {
               callContext
             )
             _ <- challenge.scaStatus match {
+              // The PSU has authorised the cancellation, so the bank carries it out. The payment is marked
+              // cancelled only once the bank says it is; a refusal is answered with an error and changes nothing.
+              // Two cancellation authorisations can be answered correctly at the same moment: the lock lets one
+              // reach the bank, and the other then finds the payment already cancelled. If the bank refuses, the
+              // payment is put back as it was before its cancellation was asked for.
               case Some(status) if status == StrongCustomerAuthenticationStatus.finalised =>
-                NewStyle.function.saveTransactionRequestStatusImpl(existingTransactionRequest.id, CANCELLED.toString, callContext)
-              case Some(status) if status == StrongCustomerAuthenticationStatus.failed =>
-                NewStyle.function.saveTransactionRequestStatusImpl(existingTransactionRequest.id, REJECTED.toString, callContext)
+                for {
+                  _ <- Helper.booleanToFuture(s"$UnknownError ${BgOpenAuthorisations.LockFailed}", 500, callContext)(
+                    BgOpenAuthorisations.lockPayment(paymentId))
+                  (current, _) <- getOwnPaymentImpl(paymentId, callContext)
+                  _ <- Helper.booleanToFuture(failMsg = CannotUpdatePSUDataCancellation, cc = callContext) {
+                    cancellableStatuses.contains(current.status)
+                  }
+                  _ <- NewStyle.function.confirmPaymentCancellation(current.id,
+                    TransactionId(Option(current.transaction_ids).getOrElse("")), challenge.challengeId, callContext
+                  ).recoverWith { case refused =>
+                    val restored =
+                      if (current.status == TransactionRequestStatus.CANCELLATION_PENDING.toString)
+                        NewStyle.function.saveTransactionRequestStatusImpl(current.id, statusBeforeCancellation(current).toString, callContext)
+                      else Future.successful(Full(true))
+                    restored.flatMap(_ => Future.failed(refused))
+                  }
+                  saved <- NewStyle.function.saveTransactionRequestStatusImpl(current.id, CANCELLED.toString, callContext)
+                } yield saved
+              // A failed cancellation leaves the payment as it was before its cancellation was asked for.
+              // It was booked if it has a transaction, and pending otherwise; it can be cancelled again.
+              // Under the payment's lock, and only if the payment is still waiting for its cancellation: a
+              // cancellation another authorisation has just carried out is not undone.
+              case Some(status) if status == StrongCustomerAuthenticationStatus.failed &&
+                existingTransactionRequest.status == TransactionRequestStatus.CANCELLATION_PENDING.toString =>
+                for {
+                  _ <- Helper.booleanToFuture(s"$UnknownError ${BgOpenAuthorisations.LockFailed}", 500, callContext)(
+                    BgOpenAuthorisations.lockPayment(paymentId))
+                  (current, _) <- getOwnPaymentImpl(paymentId, callContext)
+                  restored <-
+                    if (current.status == TransactionRequestStatus.CANCELLATION_PENDING.toString)
+                      NewStyle.function.saveTransactionRequestStatusImpl(current.id,
+                        statusBeforeCancellation(current).toString, callContext)
+                    else Future.successful(Full(true))
+                } yield restored
               case _ =>
                 Future(Full(true))
             }
@@ -1049,7 +1134,8 @@ object Http4sBGv13PIS extends MdcLoggable {
               existingTransactionRequest.status == TransactionStatus.RCVD.code
             }
             // Checked again here, as the PSU's access or limit may have changed since the authorisation started.
-            _ <- if (initiationOf(existingTransactionRequest).waitingForPsu) for {
+            initiation <- readInitiationOf(existingTransactionRequest, callContext)
+            _ <- if (initiation.waitingForPsu) for {
               psu <- authorisingPsu(callContext)
               _ <- payerMayInitiate(psu, existingTransactionRequest, callContext)
               _ <- payerChargeWithinLimit(psu, existingTransactionRequest, callContext)
@@ -1084,7 +1170,7 @@ object Http4sBGv13PIS extends MdcLoggable {
                 Future(Full(true))
             }
           } yield {
-            JSONFactory_BERLIN_GROUP_1_3.createUpdatePaymentPsuDataTransactionAuthorisationJson(challenge)
+            JSONFactory_BERLIN_GROUP_1_3.createUpdatePaymentPsuDataTransactionAuthorisationJson(paymentId, challenge)
           }
         } else if (checkUpdatePsuAuthentication(parsedJson) || checkSelectPsuAuthenticationMethod(parsedJson) ||
             checkAuthorisationConfirmation(parsedJson)) {
@@ -1161,13 +1247,11 @@ or cancellation sub-resource.
 """
 
   private val startPaymentAuthorisationResponse = JvalueCaseClass(json.parse("""{
-    "challengeData": {
-      "scaStatus": "received",
-      "authorisationId": "88695566-6642-46d5-9985-0d824624f507",
-      "psuMessage": "Please check your SMS at a mobile device.",
-      "_links": {
-        "scaStatus": "/v1.3/payments/sepa-credit-transfers/88695566-6642-46d5-9985-0d824624f507"
-      }
+    "scaStatus": "received",
+    "authorisationId": "88695566-6642-46d5-9985-0d824624f507",
+    "psuMessage": "Please check your SMS at a mobile device.",
+    "_links": {
+      "scaStatus": {"href": "/v1.3/payments/sepa-credit-transfers/1234-wertiq-983/authorisations/88695566-6642-46d5-9985-0d824624f507"}
     }
   }"""))
 
@@ -1224,10 +1308,10 @@ or * access method is generally applicable, but further authorisation processes 
         _links = CancelPaymentResponseLinks(
           self            = LinkHrefJson(s"/v1.3/payments/sepa-credit-transfers/1234-wertiq-983"),
           status          = LinkHrefJson(s"/v1.3/payments/sepa-credit-transfers/1234-wertiq-983/status"),
-          startAuthorisation = LinkHrefJson(s"/v1.3/payments/sepa-credit-transfers/cancellation-authorisations/1234-wertiq-983/status")
+          startAuthorisation = LinkHrefJson(s"/v1.3/payments/sepa-credit-transfers/1234-wertiq-983/cancellation-authorisations")
         )
       ),
-      List(AuthenticatedUserIsRequired, UnknownError),
+      List(AuthenticatedUserIsRequired, InvalidTransactionRequestType, UnknownError),
       apiTagPSD2PIS :: Nil,
       http4sPartialFunction = Some(cancelPayment)
     )
@@ -1264,7 +1348,8 @@ Returns the content of a payment object""",
         "creditorAccount":{
           "iban":"GR12 1234 5123 4514 4575 3645 077"
         },
-        "creditorName":"70charname"
+        "creditorName":"70charname",
+        "transactionStatus":"ACCP"
       }""")),
       List(AuthenticatedUserIsRequired, UnknownError),
       apiTagPSD2PIS :: apiTagBerlinGroupM :: Nil,
@@ -1281,12 +1366,7 @@ Read a list of all authorisation subresources IDs which have been created.
 This function returns an array of hyperlinks to all generated authorisation sub-resources.
 """,
       EmptyBody,
-      JvalueCaseClass(json.parse("""[{
-        "scaStatus": "received",
-        "authorisationId": "940948c7-1c86-4d88-977e-e739bf2c1492",
-        "psuMessage": "Please check your SMS at a mobile device.",
-        "_links": {"scaStatus": "/v1.3/payments/sepa-credit-transfers/940948c7-1c86-4d88-977e-e739bf2c1492"}
-      }]""")),
+      JvalueCaseClass(json.parse("""{"authorisationIds" : ["940948c7-1c86-4d88-977e-e739bf2c1492"]}""")),
       List(AuthenticatedUserIsRequired, UnknownError),
       apiTagPSD2PIS :: apiTagBerlinGroupM :: Nil,
       http4sPartialFunction = Some(getPaymentInitiationAuthorisation)
@@ -1600,7 +1680,7 @@ This method updates PSU data on the cancellation authorisation resource if neede
       JvalueCaseClass(json.parse("""{
         "scaStatus": "finalised",
         "psuMessage": "Please check your SMS at a mobile device.",
-        "_links": {"scaStatus": {"href":"/v1.3/payments/sepa-credit-transfers/88695566-6642-46d5-9985-0d824624f507"}}
+        "_links": {"scaStatus": {"href":"/v1.3/payments/sepa-credit-transfers/1234-wertiq-983/authorisations/88695566-6642-46d5-9985-0d824624f507"}}
       }""")),
       List(AuthenticatedUserIsRequired, UnknownError),
       apiTagPSD2PIS :: apiTagBerlinGroupM :: Nil,
@@ -1615,7 +1695,7 @@ This method updates PSU data on the cancellation authorisation resource if neede
       JvalueCaseClass(json.parse(PsuPasswordExample)),
       JvalueCaseClass(json.parse("""{
         "scaStatus": "finalised",
-        "_links": {"scaStatus": {"href":"/v1.3/payments/sepa-credit-transfers/88695566-6642-46d5-9985-0d824624f507"}}
+        "_links": {"scaStatus": {"href":"/v1.3/payments/sepa-credit-transfers/1234-wertiq-983/authorisations/88695566-6642-46d5-9985-0d824624f507"}}
       }""")),
       List(AuthenticatedUserIsRequired, UnknownError),
       apiTagPSD2PIS :: apiTagBerlinGroupM :: Nil,

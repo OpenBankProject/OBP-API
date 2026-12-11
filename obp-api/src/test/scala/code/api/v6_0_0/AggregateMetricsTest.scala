@@ -54,8 +54,8 @@ class AggregateMetricsTest extends V600ServerSetup {
   object VersionOfApi extends Tag(ApiVersion.v6_0_0.toString)
   object ApiEndpoint1 extends Tag("getAggregateMetrics")
 
-  feature(s"test $ApiEndpoint1 version $VersionOfApi - Unauthorized access") {
-    scenario("We will call the endpoint without user credentials", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $ApiEndpoint1 version $VersionOfApi - Unauthorized access") {
+    Scenario("We will call the endpoint without user credentials", ApiEndpoint1, VersionOfApi) {
       When("We make a request v6.0.0")
       val request = (v6_0_0_Request / "management" / "aggregate-metrics").GET
       val response = makeGetRequest(request)
@@ -65,8 +65,8 @@ class AggregateMetricsTest extends V600ServerSetup {
     }
   }
 
-  feature(s"test $ApiEndpoint1 version $VersionOfApi - Missing role") {
-    scenario("We will call the endpoint with user credentials but without a proper entitlement", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $ApiEndpoint1 version $VersionOfApi - Missing role") {
+    Scenario("We will call the endpoint with user credentials but without a proper entitlement", ApiEndpoint1, VersionOfApi) {
       When("We make a request v6.0.0")
       val request = (v6_0_0_Request / "management" / "aggregate-metrics").GET <@ (user1)
       val response = makeGetRequest(request)
@@ -76,8 +76,8 @@ class AggregateMetricsTest extends V600ServerSetup {
     }
   }
 
-  feature(s"test $ApiEndpoint1 version $VersionOfApi - Aggregate counts including v6.0.0 distinct fields") {
-    scenario("We make traffic as two users and check count and the distinct/consent fields", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $ApiEndpoint1 version $VersionOfApi - Aggregate counts including v6.0.0 distinct fields") {
+    Scenario("We make traffic as two users and check count and the distinct/consent fields", ApiEndpoint1, VersionOfApi) {
       setPropsValues("write_metrics" -> "true")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanReadAggregateMetrics.toString)
 
@@ -128,8 +128,8 @@ class AggregateMetricsTest extends V600ServerSetup {
     }
   }
 
-  feature(s"test $ApiEndpoint1 version $VersionOfApi - Application access with a Scope") {
-    scenario("A Consumer holding the Role as a Scope reads aggregate metrics as itself, but a person calling through it does not", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $ApiEndpoint1 version $VersionOfApi - Application access with a Scope") {
+    Scenario("A Consumer holding the Role as a Scope reads aggregate metrics as itself, but a person calling through it does not", ApiEndpoint1, VersionOfApi) {
       val aggregateMetrics = v6_0_0_Request / "management" / "aggregate-metrics"
       Given("testConsumer2 holds no CanReadAggregateMetrics Scope")
       makeGetRequest(aggregateMetrics.GET <@ (application2)).code should equal(403)
@@ -150,8 +150,8 @@ class AggregateMetricsTest extends V600ServerSetup {
 
   private val oneDayInMillis = 24L * 60 * 60 * 1000
 
-  feature(s"test $ApiEndpoint1 version $VersionOfApi - Date range limit") {
-    scenario("A range longer than the limit is refused, and one within it is answered", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $ApiEndpoint1 version $VersionOfApi - Date range limit") {
+    Scenario("A range longer than the limit is refused, and one within it is answered", ApiEndpoint1, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanReadAggregateMetrics.toString)
       val maxDays = MetricsProps.aggregateMetricsMaxDays
 
@@ -178,8 +178,8 @@ class AggregateMetricsTest extends V600ServerSetup {
     }
   }
 
-  feature(s"test $ApiEndpoint1 version $VersionOfApi - Filter values are matched exactly") {
-    scenario("A filter value containing a quote is matched as text", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $ApiEndpoint1 version $VersionOfApi - Filter values are matched exactly") {
+    Scenario("A filter value containing a quote is matched as text", ApiEndpoint1, VersionOfApi) {
       setPropsValues("write_metrics" -> "true")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanReadAggregateMetrics.toString)
       makeGetRequest((v5_1_0_Request / "banks").GET <@ (user1))

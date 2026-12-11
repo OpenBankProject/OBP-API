@@ -127,9 +127,9 @@ class BerlinGroupSignatureRulesTest extends BerlinGroupServerSetupV1_3 with PSD2
   private def params(headers: (String, String)*): List[HTTPParam] =
     headers.toList.map { case (name, value) => HTTPParam(name, List(value)) }
 
-  feature("the Signature header's headers list (IG 1.3.12, 12.2)") {
+  Feature("the Signature header's headers list (IG 1.3.12, 12.2)") {
 
-    scenario("the list check names what is missing and what is not allowed") {
+    Scenario("the list check names what is missing and what is not allowed") {
       val problem = BerlinGroupSigning.signedHeadersProblem _
       problem(List("digest", SignedXRequestId), Nil) shouldBe None
       problem(List("Digest", XRequestIdHeader, SignedTppRedirectUri), params(TppRedirectUriHeader -> RedirectUri)) shouldBe None
@@ -139,31 +139,31 @@ class BerlinGroupSignatureRulesTest extends BerlinGroupServerSetupV1_3 with PSD2
       problem(List("digest", SignedXRequestId, "psu-corporate-id"), Nil).get should include("may not include psu-corporate-id")
     }
 
-    scenario("a sent conditional header may be left out when berlin_group_signature_require_conditional_headers is false") {
+    Scenario("a sent conditional header may be left out when berlin_group_signature_require_conditional_headers is false") {
       setPropsValues("berlin_group_signature_require_conditional_headers" -> "false")
       BerlinGroupSigning.signedHeadersProblem(List("digest", SignedXRequestId), params(TppRedirectUriHeader -> RedirectUri)) shouldBe None
       BerlinGroupSigning.signedHeadersProblem(List("digest", SignedXRequestId, "date"), Nil).get should include(DateNotAllowed)
     }
 
-    scenario("a request that signs digest and x-request-id gets past the signature check") {
+    Scenario("a request that signs digest and x-request-id gets past the signature check") {
       passesTheSignatureCheck(signedConsentRequest(List("digest", SignedXRequestId)))
     }
 
-    scenario("a request that sends TPP-Redirect-URI and signs it gets past the signature check") {
+    Scenario("a request that sends TPP-Redirect-URI and signs it gets past the signature check") {
       passesTheSignatureCheck(signedConsentRequest(List("digest", SignedXRequestId, SignedTppRedirectUri), Map(TppRedirectUriHeader -> RedirectUri)))
     }
 
-    scenario("a signature without x-request-id is SIGNATURE_INVALID") {
+    Scenario("a signature without x-request-id is SIGNATURE_INVALID") {
       isSignatureInvalid(signedConsentRequest(List("digest", SignedTppRedirectUri), Map(TppRedirectUriHeader -> RedirectUri)),
         "must include x-request-id")
     }
 
-    scenario("a signature that leaves out a TPP-Redirect-URI the request sends is SIGNATURE_INVALID") {
+    Scenario("a signature that leaves out a TPP-Redirect-URI the request sends is SIGNATURE_INVALID") {
       isSignatureInvalid(signedConsentRequest(List("digest", SignedXRequestId), Map(TppRedirectUriHeader -> RedirectUri)),
         "must include tpp-redirect-uri")
     }
 
-    scenario("a signature that also covers psu-ip-address or date is SIGNATURE_INVALID") {
+    Scenario("a signature that also covers psu-ip-address or date is SIGNATURE_INVALID") {
       isSignatureInvalid(signedConsentRequest(List("digest", SignedXRequestId, "psu-ip-address")), "may not include psu-ip-address")
       val now = java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC)
         .format(java.time.format.DateTimeFormatter.ofPattern("EEE, dd MMM yyyy HH:mm:ss 'GMT'", java.util.Locale.US))
@@ -171,9 +171,9 @@ class BerlinGroupSignatureRulesTest extends BerlinGroupServerSetupV1_3 with PSD2
     }
   }
 
-  feature("the Digest of a signed request (IG 1.3.12, 12.1)") {
+  Feature("the Digest of a signed request (IG 1.3.12, 12.1)") {
 
-    scenario("a Signature and a certificate without a Digest is 400 FORMAT_ERROR naming Digest") {
+    Scenario("a Signature and a certificate without a Digest is 400 FORMAT_ERROR naming Digest") {
       val response = post(signedConsentRequest(List("digest", SignedXRequestId)).filterNot(_._1 == "Digest"))
       response.code should equal(400)
       val message = response.body.extract[ErrorMessagesBG].tppMessages.head
@@ -181,7 +181,7 @@ class BerlinGroupSignatureRulesTest extends BerlinGroupServerSetupV1_3 with PSD2
       message.text should include("Digest")
     }
 
-    scenario("a Digest without a Signature is not a signed request") {
+    Scenario("a Digest without a Signature is not a signed request") {
       val response = post(List(
         "Content-Type" -> "application/json",
         XRequestIdHeader -> UUID.randomUUID().toString,
@@ -193,7 +193,7 @@ class BerlinGroupSignatureRulesTest extends BerlinGroupServerSetupV1_3 with PSD2
       codes should not include "SIGNATURE_INVALID"
     }
 
-    scenario("the Digest check takes SHA-256 and SHA-512 and refuses any other algorithm") {
+    Scenario("the Digest check takes SHA-256 and SHA-512 and refuses any other algorithm") {
       val body = "{}"
       BerlinGroupSigning.digestMatchesBody(s"SHA-256=${sha(Sha256, body)}", body) shouldBe Right(true)
       BerlinGroupSigning.digestMatchesBody(s"sha-512=${sha(Sha512, body)}", body) shouldBe Right(true)
@@ -202,25 +202,25 @@ class BerlinGroupSignatureRulesTest extends BerlinGroupServerSetupV1_3 with PSD2
       BerlinGroupSigning.digestMatchesBody(Sha256, body) shouldBe a[Left[_, _]]
     }
 
-    scenario("a request whose SHA-512 Digest is right gets past the signature check") {
+    Scenario("a request whose SHA-512 Digest is right gets past the signature check") {
       passesTheSignatureCheck(signedConsentRequest(List("digest", SignedXRequestId), digest = Some(s"SHA-512=${sha(Sha512, ConsentBody)}")))
     }
 
-    scenario("a SHA-512 Digest that does not match the body is SIGNATURE_INVALID") {
+    Scenario("a SHA-512 Digest that does not match the body is SIGNATURE_INVALID") {
       isSignatureInvalid(signedConsentRequest(List("digest", SignedXRequestId), digest = Some(s"SHA-512=${sha(Sha512, "{}")}")),
         X509PublicKeyCannotVerify)
     }
 
-    scenario("a Digest with another algorithm is 400 FORMAT_ERROR") {
+    Scenario("a Digest with another algorithm is 400 FORMAT_ERROR") {
       val response = post(signedConsentRequest(List("digest", SignedXRequestId), digest = Some("MD5=1B2M2Y8AsgTpgAmY7PhCfg==")))
       response.code should equal(400)
       response.body.extract[ErrorMessagesBG].tppMessages.head.code should equal("FORMAT_ERROR")
     }
   }
 
-  feature("the Signature header's algorithm (IG 1.3.12, 12.2)") {
+  Feature("the Signature header's algorithm (IG 1.3.12, 12.2)") {
 
-    scenario("the algorithm must suit the key and hash with SHA-256 or SHA-512") {
+    Scenario("the algorithm must suit the key and hash with SHA-256 or SHA-512") {
       val generator = KeyPairGenerator.getInstance("RSA")
       generator.initialize(2048)
       val rsaKey = generator.generateKeyPair().getPublic
@@ -231,15 +231,15 @@ class BerlinGroupSignatureRulesTest extends BerlinGroupServerSetupV1_3 with PSD2
       BerlinGroupSigning.jcaSignatureAlgorithm("ecdsa-sha256", rsaKey) shouldBe None
     }
 
-    scenario("a request signed with rsa-sha512 gets past the signature check") {
+    Scenario("a request signed with rsa-sha512 gets past the signature check") {
       passesTheSignatureCheck(signedConsentRequest(List("digest", SignedXRequestId), algorithm = "rsa-sha512", jcaAlgorithm = "SHA512withRSA"))
     }
 
-    scenario("algorithm hmac-sha256 with an RSA certificate is SIGNATURE_INVALID") {
+    Scenario("algorithm hmac-sha256 with an RSA certificate is SIGNATURE_INVALID") {
       isSignatureInvalid(signedConsentRequest(List("digest", SignedXRequestId), algorithm = HmacSha256), HmacSha256)
     }
 
-    scenario("a signature made with SHA-256 but named rsa-sha512 does not verify") {
+    Scenario("a signature made with SHA-256 but named rsa-sha512 does not verify") {
       isSignatureInvalid(signedConsentRequest(List("digest", SignedXRequestId), algorithm = "rsa-sha512"), X509PublicKeyCannotVerify)
     }
   }

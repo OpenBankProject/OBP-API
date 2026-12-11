@@ -27,17 +27,17 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.cache
 
-import org.scalatest.{FlatSpec, Matchers}
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 import scala.concurrent.duration._
 import scala.jdk.CollectionConverters._
 
 /**
- * The exact string scalacache derives for a cache key, pinned.
+ * The exact string a memoized value is stored under, pinned.
  *
- * PR #2890 moves scalacache 0.9.3 -> 0.28.0, which is a rewrite rather than an upgrade: the
- * backends were restructured, `memoize` became `memoizeF`, `ttl: Duration` became `Some(ttl)`,
- * and the Guava store's value type changed. Key derivation lives inside that rewrite.
+ * InMemory and Redis build this key themselves. It keeps the shape scalacache's memoize macro
+ * used to derive, so keys and invalidation patterns did not change when scalacache was removed.
  *
  * Why the existing coverage is not enough. InMemoryCachingTest asserts:
  *
@@ -59,11 +59,11 @@ import scala.jdk.CollectionConverters._
  * The value is written down rather than computed, because a check that derives its expectation
  * the same way the code does cannot fail.
  *
- * If this test breaks after a scalacache change, the fix is NOT to update the expected string
+ * If this test breaks after a change to the key, the fix is NOT to update the expected string
  * until it passes. It is to check every deleteKeysByPattern call site against the new format
  * first -- this test failing is that review being demanded, which is its whole purpose.
  */
-class CacheKeyFormatTest extends FlatSpec with Matchers {
+class CacheKeyFormatTest extends AnyFlatSpec with Matchers {
 
   private val ttl = 60.seconds
 
@@ -74,12 +74,11 @@ class CacheKeyFormatTest extends FlatSpec with Matchers {
     s"CacheKeyFormatTest-$tag-${java.util.UUID.randomUUID().toString.take(8)}"
 
   /**
-   * The derivation, recorded from the scalacache on this branch.
+   * The derivation, as InMemory.syncKey builds it.
    *
-   * Discovered by writing this test with the naive expectation (the bare caller key) and reading
-   * what came back. The wrapper is scalacache's MethodCallToStringConverter: the enclosing
-   * method's fully-qualified name, then each parameter list rendered in order -- so the caller's
-   * key arrives inside `Some(...)`, and the two @cacheKeyExclude lists render as empty `()`.
+   * First recorded from scalacache's MethodCallToStringConverter: the enclosing method's
+   * fully-qualified name, then each parameter list rendered in order -- so the caller's key
+   * arrives inside `Some(...)`, and the two lists scalacache excluded render as empty `()`.
    *
    * That wrapper is exactly what a substring assertion cannot see, and exactly what an
    * invalidation glob has to survive.
@@ -99,7 +98,7 @@ class CacheKeyFormatTest extends FlatSpec with Matchers {
 
     // THE assertion. Not `contains`, not a regex -- the whole string.
     //
-    // Recorded from the scalacache on this branch. Any change to it means every
+    // Recorded from scalacache and kept since. Any change to it means every
     // deleteKeysByPattern pattern in the codebase has to be re-read against the new shape
     // before this line is updated.
     withClue(s"the derived key is '${added.head}' but was recorded as '${derivedKey(marker)}'. " +

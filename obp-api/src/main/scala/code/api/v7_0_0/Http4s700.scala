@@ -6003,7 +6003,9 @@ object Http4s700 {
     // concurrency lock (won't start if a run is already in progress), the same
     // retention props, and records the run in the `metricsarchiverun` log.
     // The run executes synchronously and may take a while for large backlogs
-    // (it moves up to `retain_metrics_move_limit` rows).
+    // (it moves up to `retain_metrics_move_limit` rows). `runOnce` works outside the
+    // request's transaction, so its lock row is committed at once and other
+    // instances are refused the lock instead of waiting for this request to end.
     val triggerMetricsArchiveRun: Http4sRoute = Http4sRoute {
       case req @ POST -> `prefixPath` / "management" / "system" / "diagnostics" / "metrics" / "run" =>
         EndpointHelpers.withUser(req) { (user, _) =>
@@ -6037,12 +6039,15 @@ object Http4s700 {
          |  log, exactly as a scheduled run would be.
          |
          |Response fields:
-         |* `status` — `completed` (a run executed — inspect `run.success`) or
-         |  `skipped_already_in_progress`.
+         |* `status` — `completed` (a run executed — inspect `run.success`),
+         |  `skipped_already_in_progress`, or `not_started` (taking the lock failed
+         |  although no run holds it, for example on a database error; `message`
+         |  gives the reason).
          |* `message` — human-readable summary.
          |* `run` — the recorded run (run id, counts, duration, success, remark);
-         |  absent when skipped.
-         |* `in_progress` — present only when skipped: the lock that blocked the run
+         |  present only when `status` is `completed`.
+         |* `in_progress` — present only when `status` is `skipped_already_in_progress`:
+         |  the lock that blocked the run
          |  (`job_id`, `api_instance_id`, `started_at`, `age_seconds`). A large
          |  `age_seconds` (much older than a normal run) indicates a stale lock left
          |  by a dead JVM — clear the matching `jobscheduler` row to unblock.
@@ -6543,6 +6548,10 @@ object Http4s700 {
             _ <- Helper.booleanToFuture(s"$InvalidApiProductSubscriptionStatusTransition A developer may only set the status to ${ApiProductSubscriptionStatus.Cancelled}.", cc = Some(cc)) {
               putJson.status == ApiProductSubscriptionStatus.Cancelled
             }
+            // only the bank or its billing system may move a suspended subscription on
+            _ <- Helper.booleanToFuture(s"$InvalidApiProductSubscriptionStatusTransition A developer may not cancel a ${ApiProductSubscriptionStatus.Suspended} subscription.", cc = Some(cc)) {
+              subscription.status != ApiProductSubscriptionStatus.Suspended
+            }
             (updated, _) <- NewStyle.function.updateApiProductSubscriptionStatus(apiProductSubscriptionId, ApiProductSubscriptionStatus.Cancelled, putJson.end_date, Some(cc))
             json <- subscriptionWithAttributesJson(updated, cc)
           } yield json
@@ -6559,6 +6568,7 @@ object Http4s700 {
         |
         |No Role is required. The only status a developer may set is `cancelled`; any other value is refused.
         |`cancelled` is terminal: to subscribe again, create a new subscription.
+        |A suspended subscription cannot be cancelled here. Only the bank or its billing system can move it on.
         |
         |See ${Glossary.getGlossaryItemLink("API Product Subscription")}.
         |

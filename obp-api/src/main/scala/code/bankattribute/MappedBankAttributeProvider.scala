@@ -59,7 +59,8 @@ object BankAttributeProvider extends BankAttributeProviderTrait {
                                               isActive: Option[Boolean]): Future[Box[BankAttribute]] =  {
      bankAttributeId match {
       case Some(id) => Future {
-        BankAttribute.find(By(BankAttribute.BankAttributeId, id)) match {
+        // an update never moves an attribute to another bank
+        BankAttribute.find(By(BankAttribute.BankAttributeId, id), By(BankAttribute.BankId_, bankId.value)) match {
             case Full(attribute) => tryo {
               attribute.BankId_(bankId.value)
                 .Name(name)

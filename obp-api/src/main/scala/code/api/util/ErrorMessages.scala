@@ -540,6 +540,7 @@ object ErrorMessages {
   val CardAlreadyExists = "OBP-30060: Card already exists. Please specify different values for bankId, card_number and issueNumber."
   val CardAttributeNotFound = "OBP-30061: Card Attribute not found. Please specify a valid value for CARD_ATTRIBUTE_ID."
   val CounterpartyAttributeNotFound = "OBP-30121: Counterparty Attribute not found. Please specify a valid value for COUNTERPARTY_ATTRIBUTE_ID for this COUNTERPARTY_ID."
+  val BankAttributeNotFound = "OBP-30123: Bank Attribute not found. Please specify a valid value for BANK_ATTRIBUTE_ID for this BANK_ID."
   val ParentProductNotFoundByProductCode = "OBP-30062: Parent product not found. Please specify an existing product code for parent_product_code. Leave empty if no parent product exists."
   val CannotGrantAccountAccess = "OBP-30063: Cannot grant account access."
   val CannotRevokeAccountAccess = "OBP-30064: Cannot revoke account access."
@@ -1246,6 +1247,7 @@ object ErrorMessages {
   val InvalidConnectorResponseForCreateTransactionRequestBGV1 = "OBP-50221: CreateTransactionRequestBGV1 Connector did not return the data we requested."
   val InvalidConnectorResponseForGetStatus = "OBP-50222: Connector method getStatus did not return the data we requested."
   val InvalidConnectorResponseForGetAccountDirectory = "OBP-50223: Connector did not return the account directory we requested."
+  val InvalidConnectorResponseForConfirmPaymentCancellation = "OBP-50224: The bank did not cancel the payment. It is left as it was."
 
   // Adapter Exceptions (OBP-6XXXX)
   // Also used for connector == mapped, and show it as the Internal errors.

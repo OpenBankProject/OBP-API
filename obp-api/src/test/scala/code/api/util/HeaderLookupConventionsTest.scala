@@ -2,7 +2,8 @@ package code.api.util
 
 import java.io.File
 
-import org.scalatest.{FeatureSpec, Matchers}
+import org.scalatest.featurespec.AnyFeatureSpec
+import org.scalatest.matchers.should.Matchers
 
 import scala.io.Source
 
@@ -18,7 +19,7 @@ import scala.io.Source
  * `reqHeaders` or `headers`, on the line of the comparison or one of the two lines before it (a
  * lookup is often split across lines). It does not need a database or a server.
  */
-class HeaderLookupConventionsTest extends FeatureSpec with Matchers {
+class HeaderLookupConventionsTest extends AnyFeatureSpec with Matchers {
 
   // Maven runs the suite from obp-api/, an IDE often from the repository root.
   private val sourceRoot: File =
@@ -49,9 +50,9 @@ class HeaderLookupConventionsTest extends FeatureSpec with Matchers {
     try source.mkString finally source.close()
   }
 
-  feature("Request headers are looked up through RequestHeadersUtil") {
+  Feature("Request headers are looked up through RequestHeadersUtil") {
 
-    scenario("The scan recognises a direct lookup and passes one through the helper") {
+    Scenario("The scan recognises a direct lookup and passes one through the helper") {
       directLookups("""requestHeaders.find(_.name == "Consent-JWT")""") shouldBe List(1)
       directLookups("""reqHeaders.exists(_.name.equalsIgnoreCase(DAuthHeaderKey))""") shouldBe List(1)
       directLookups("val raw = requestHeaders\n  .find(_.name.toLowerCase() == name.toLowerCase())") shouldBe List(2)
@@ -64,7 +65,7 @@ class HeaderLookupConventionsTest extends FeatureSpec with Matchers {
       directLookups("""attributes.find(_.name == "CERTIFICATE_CA_NAME")""") shouldBe Nil
     }
 
-    scenario("No main source compares a request header name itself") {
+    Scenario("No main source compares a request header name itself") {
       val files = scalaFiles(sourceRoot).filterNot(_.getName == "RequestHeadersUtil.scala")
       withClue("the scan must be reading the main sources: ") { files.size should be > 1000 }
       val found = files.flatMap { file =>

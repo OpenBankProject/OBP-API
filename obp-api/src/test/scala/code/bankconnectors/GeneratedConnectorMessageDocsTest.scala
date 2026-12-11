@@ -35,7 +35,7 @@ class GeneratedConnectorMessageDocsTest extends ServerSetupWithTestData {
     "getTransactionRequestImpl", "getTransactionRequestTypes", "createTransactionAfterChallengeV210",
     "updateBankAccount", "createBankAccount", "updateAccountLabel", "getProducts", "getProduct", "getBranch",
     "getBranches", "getAtm", "getAtms", "getCurrentFxRate", "createTransactionAfterChallengev300", "makePaymentv300",
-    "createTransactionRequestv300", "makePaymentV400", "cancelPaymentV400", "getTransactionRequestTypeCharges",
+    "createTransactionRequestv300", "makePaymentV400", "cancelPaymentV400", "confirmPaymentCancellation", "getTransactionRequestTypeCharges",
     "createCounterparty", "checkCustomerNumberAvailable", "createCustomer", "updateCustomerScaData",
     "updateCustomerCreditData", "updateCustomerGeneralData", "getCustomersByUserId", "getCustomerByCustomerId",
     "getCustomerByCustomerNumber", "getCustomerAddress", "createCustomerAddress", "updateCustomerAddress",
@@ -80,7 +80,7 @@ class GeneratedConnectorMessageDocsTest extends ServerSetupWithTestData {
   private val storedProcedureMethods = grpcMethods
 
   private def check(name: String, connector: => Connector, format: String, expected: List[String]) = {
-    scenario(s"$name lists the recorded message examples, each once and in its own format",
+    Scenario(s"$name lists the recorded message examples, each once and in its own format",
       GeneratedConnectorMessageDocs) {
       val docs = connector.messageDocs.toList
       val processes = docs.map(_.process)
@@ -90,7 +90,7 @@ class GeneratedConnectorMessageDocsTest extends ServerSetupWithTestData {
     }
   }
 
-  feature("The generated connectors share their message examples") {
+  Feature("The generated connectors share their message examples") {
     check("The gRPC connector", GrpcConnector_vFeb2026, "grpc_vFeb2026", grpcMethods)
     check("The RabbitMQ connector", RabbitMQConnector_vOct2024, "rabbitmq_vOct2024", rabbitMqMethods)
     check("The REST connector", RestConnector_vMar2019, "March2019", restMethods)

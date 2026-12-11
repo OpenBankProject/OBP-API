@@ -29,7 +29,9 @@ package com.openbankproject.commons.util
 
 import scala.annotation.meta.getter
 import com.openbankproject.commons.util.ApiVersion._
-import org.scalatest.{FlatSpec, Matchers, Tag}
+import org.scalatest.Tag
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 import org.scalatest.PartialFunctionValues._
 
 import Functions.Implicits.RichCollection
@@ -37,7 +39,7 @@ import org.json4s._
 import com.openbankproject.commons.util.JsonAliases._
 import RequiredFieldValidation.getRequiredInfo
 
-class RequiredFieldValidationTest extends FlatSpec with Matchers {
+class RequiredFieldValidationTest extends AnyFlatSpec with Matchers {
   object tag extends Tag("RequiredFieldValidation")
 
   "when annotated at constructor param and overriding val" should "all the annotations be extract by call RequiredFieldValidation.getAnnotations" taggedAs tag in {

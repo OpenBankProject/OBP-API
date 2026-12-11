@@ -60,9 +60,9 @@ class EmptySegmentRoleValidationTest extends ServerSetupWithTestData with Defaul
 
   private def bank: String = realBankId.getOrElse(fail("the test fixtures created no bank"))
 
-  feature("Roles of a v7.0.0 endpoint are enforced for every request its route serves") {
+  Feature("Roles of a v7.0.0 endpoint are enforced for every request its route serves") {
 
-    scenario("A caller without the role is refused for a well-formed path", EmptySegmentRoleValidationTag) {
+    Scenario("A caller without the role is refused for a well-formed path", EmptySegmentRoleValidationTag) {
       val (status, json) = callApi("GET", s"/obp/v7.0.0/banks/$bank/api-products/some-product/subscriptions", callerWithoutRoles)
       withClue(s"body: ${compact(render(json))}\n") {
         status shouldBe 403
@@ -70,7 +70,7 @@ class EmptySegmentRoleValidationTest extends ServerSetupWithTestData with Defaul
       }
     }
 
-    scenario("A caller without the role is refused when a path parameter is empty", EmptySegmentRoleValidationTag) {
+    Scenario("A caller without the role is refused when a path parameter is empty", EmptySegmentRoleValidationTag) {
       val (status, json) = callApi("GET", s"/obp/v7.0.0/banks/$bank/api-products//subscriptions", callerWithoutRoles)
       withClue(s"body: ${compact(render(json))}\n") {
         status shouldBe 403
@@ -78,7 +78,7 @@ class EmptySegmentRoleValidationTest extends ServerSetupWithTestData with Defaul
       }
     }
 
-    scenario("A caller with the role at the bank is not refused by the role check when a path parameter is empty", EmptySegmentRoleValidationTag) {
+    Scenario("A caller with the role at the bank is not refused by the role check when a path parameter is empty", EmptySegmentRoleValidationTag) {
       val entitlement = Entitlement.entitlement.vend.addEntitlement(
         bank, resourceUser1.userId, ApiRole.canGetApiProductSubscriptionAtOneBank.toString)
       try {

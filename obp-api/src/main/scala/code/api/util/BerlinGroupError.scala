@@ -178,8 +178,53 @@ object BerlinGroupError {
 
       case "429" if message.contains("OBP-10018") => "ACCESS_EXCEEDED"
 
+      // An error with no code of its own above is given the code its HTTP status stands for in the table,
+      // so a TPP never receives a bare status number as a code.
+      case "400" => "FORMAT_ERROR"
+      case "403" | "404" => "RESOURCE_UNKNOWN"
+      case "405" => "SERVICE_INVALID"
+      case "406" => "REQUESTED_FORMATS_INVALID"
+      case "409" => "STATUS_INVALID"
+      case "429" => "ACCESS_EXCEEDED"
 
       case _ => code
+    }
+  }
+
+  private val BackendDetailsMarker = "CoreBank - Status.errorCode:"
+
+  /**
+   * The text of a Berlin Group error without what a core banking system put into it. An instance that shows
+   * internal errors chains the connector's failure, "CoreBank - Status.errorCode: ... Error.details: ...", onto
+   * the OBP message; that part is for the bank's operators, not for a TPP.
+   */
+  def withoutBackendDetails(message: String): String =
+    Option(message).map(_.indexOf(BackendDetailsMarker)).filter(_ >= 0) match {
+      case None => message
+      case Some(at) =>
+        val kept = message.substring(0, at).trim.stripSuffix("<-").trim
+        if (kept.nonEmpty) kept else ErrorMessages.AnUnspecifiedOrInternalErrorOccurred
+    }
+
+  /**
+   * What a connector found by a lookup, or the error to answer with. Nothing found (Empty, or a failure with
+   * status 404, which is how a remote connector passes on its core banking system's "not found") is answered
+   * with `notFoundMessage` and `notFoundCode`. Any other failure keeps its own message, and its own status when
+   * it carries one, else 500: a connector that could not answer has not said the resource is unknown.
+   */
+  def foundOrFail[T](box: net.liftweb.common.Box[T], callContext: Option[CallContext], notFoundMessage: String,
+                     notFoundCode: Int)(implicit m: Manifest[T]): T = {
+    import net.liftweb.common.{Empty, ParamFailure}
+    val status = box match {
+      case ParamFailure(_, _, _, failure: code.api.APIFailure) => Some(failure.responseCode)
+      case ParamFailure(_, _, _, failure: code.api.APIFailureNewStyle) => Some(failure.failCode)
+      case _ => None
+    }
+    box match {
+      case net.liftweb.common.Full(_) => APIUtil.unboxFullOrFail(box, callContext)
+      case Empty => APIUtil.unboxFullOrFail(box, callContext, notFoundMessage, notFoundCode)
+      case _ if status.contains(404) => APIUtil.unboxFullOrFail(Empty, callContext, notFoundMessage, notFoundCode)
+      case _ => APIUtil.unboxFullOrFail(box, callContext, emptyBoxErrorCode = status.getOrElse(500))
     }
   }
 

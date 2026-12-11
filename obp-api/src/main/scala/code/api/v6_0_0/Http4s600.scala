@@ -311,6 +311,10 @@ object Http4s600 {
         EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
           for {
             (customer, callContext) <- NewStyle.function.getCustomerByCustomerId(customerId, cc.callContext)
+            // only a customer of the bank in the path
+            _ <- Helper.booleanToFuture(CustomerNotFoundByCustomerId, 404, callContext) {
+              customer.bankId == bank.bankId.value
+            }
             (customerAttributes, _) <- NewStyle.function.getCustomerAttributes(
               bank.bankId, CustomerId(customerId), callContext
             )
@@ -995,7 +999,11 @@ object Http4s600 {
               }
             }
             customerNumber = postedData.customer_number.getOrElse(Random.nextInt(Integer.MAX_VALUE).toString)
-            (_, callContext) <- NewStyle.function.checkCustomerNumberAvailable(bankId, customerNumber, Some(cc))
+            (customerNumberIsAvailable, callContext) <- NewStyle.function.checkCustomerNumberAvailable(bankId, customerNumber, Some(cc))
+            // refuse a customer number already used at this bank
+            _ <- Helper.booleanToFuture(CustomerNumberAlreadyExists, 409, callContext) {
+              customerNumberIsAvailable
+            }
             customerType = postedData.customer_type.getOrElse("INDIVIDUAL")
             _ <- Helper.booleanToFuture(InvalidCustomerType, 400, callContext) {
               List("INDIVIDUAL", "CORPORATE", "SUBSIDIARY").contains(customerType)
@@ -2646,7 +2654,11 @@ object Http4s600 {
             _ <- Helper.booleanToFuture(UserEmailNotValidated, 401, Some(cc)) {
               resourceUserIdBox != Full(code.model.dataAccess.AuthUser.userEmailNotValidatedStateCode)
             }
-            resourceUserId <- Future(resourceUserIdBox).map(
+            // too many login attempts for this account: ask the caller to wait
+            _ <- Helper.booleanToFuture(TooManyRequestsAuth, 429, Some(cc)) {
+              resourceUserIdBox != Full(code.model.dataAccess.AuthUser.rateLimitExceededStateCode)
+            }
+            resourceUserId <-Future(resourceUserIdBox).map(
               unboxFullOrFail(_, Some(cc), s"$InvalidLoginCredentials Failed to authenticate user credentials.", 401))
             user <- Future(code.users.Users.users.vend.getUserByResourceUserId(resourceUserId)).map(
               unboxFullOrFail(_, Some(cc), s"$InvalidLoginCredentials User account not found in system.", 401))
@@ -4997,7 +5009,10 @@ object Http4s600 {
               s"$InvalidJsonFormat customer_number can not contain `::::` characters", cc = Some(cc)) {
               !APIUtil.`checkIfContains::::`(customerNumber)
             }
-            _ <- NewStyle.function.checkCustomerNumberAvailable(bankId, customerNumber, Some(cc))
+            (customerNumberIsAvailable, _) <- NewStyle.function.checkCustomerNumberAvailable(bankId, customerNumber, Some(cc))
+            _ <- Helper.booleanToFuture(CustomerNumberAlreadyExists, 409, Some(cc)) {
+              customerNumberIsAvailable
+            }
             (customer, _) <- NewStyle.function.createCustomerC2(
               bankId, postedData.legal_name, customerNumber, postedData.mobile_phone_number,
               postedData.email.getOrElse(""),
@@ -5034,7 +5049,10 @@ object Http4s600 {
               s"$InvalidJsonFormat customer_number can not contain `::::` characters", cc = Some(cc)) {
               !APIUtil.`checkIfContains::::`(customerNumber)
             }
-            _ <- NewStyle.function.checkCustomerNumberAvailable(bankId, customerNumber, Some(cc))
+            (customerNumberIsAvailable, _) <- NewStyle.function.checkCustomerNumberAvailable(bankId, customerNumber, Some(cc))
+            _ <- Helper.booleanToFuture(CustomerNumberAlreadyExists, 409, Some(cc)) {
+              customerNumberIsAvailable
+            }
             customerType = postedData.customer_type.getOrElse("CORPORATE")
             _ <- Helper.booleanToFuture(
               InvalidCustomerType + " For corporate customers, must be CORPORATE or SUBSIDIARY.",
@@ -7160,6 +7178,7 @@ object Http4s600 {
           $AuthenticatedUserIsRequired,
           UserHasMissingRoles,
           UserCustomerLinksNotFoundForUser,
+          CustomerNotFoundByCustomerId,
           UnknownError
         ),
         apiTagCustomer :: Nil,
@@ -10483,7 +10502,7 @@ object Http4s600 {
           provider = Constant.localIdentityProvider
         ),
         userJsonV200,
-        List(UserHasMissingRoles, InvalidJsonFormat, InvalidLoginCredentials, UsernameHasBeenLocked, UnknownError),
+        List(UserHasMissingRoles, InvalidJsonFormat, InvalidLoginCredentials, UsernameHasBeenLocked, UserEmailNotValidated, TooManyRequestsAuth, UnknownError),
         apiTagUser :: Nil,
         Some(canVerifyUserCredentials :: Nil),
         http4sPartialFunction = Some(verifyUserCredentials)
@@ -14018,7 +14037,8 @@ object Http4s600 {
           UnknownError
         ),
         List(apiTagView, apiTagSystemView),
-        None,
+        // the Role to read custom views everywhere, or at the bank in the path
+        Some(List(canGetCustomViews, canGetCustomViewsAtOneBank)),
         http4sPartialFunction = Some(getCustomViewById)
       )
       resourceDocs += ResourceDoc(

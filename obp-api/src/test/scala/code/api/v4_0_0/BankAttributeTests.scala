@@ -68,8 +68,8 @@ class BankAttributeTests extends V400ServerSetup with DefaultUsers {
 
   lazy val bankId = randomBankId
 
-  feature(s"Assuring that endpoint $ApiEndpoint1 works as expected - $VersionOfApi") {
-    scenario(s"We try to consume endpoint $ApiEndpoint1 - Anonymous access", ApiEndpoint1, VersionOfApi) {
+  Feature(s"Assuring that endpoint $ApiEndpoint1 works as expected - $VersionOfApi") {
+    Scenario(s"We try to consume endpoint $ApiEndpoint1 - Anonymous access", ApiEndpoint1, VersionOfApi) {
       When("We make the request")
       val requestGet = (v4_0_0_Request / "banks" / bankId / "attribute").POST
       val responseGet = makePostRequest(requestGet, write(bankAttributeJsonV400))
@@ -78,7 +78,7 @@ class BankAttributeTests extends V400ServerSetup with DefaultUsers {
       responseGet.code should equal(401)
       responseGet.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
-    scenario(s"We try to consume endpoint $ApiEndpoint1 without proper role - Authorized access", ApiEndpoint1, VersionOfApi) {
+    Scenario(s"We try to consume endpoint $ApiEndpoint1 without proper role - Authorized access", ApiEndpoint1, VersionOfApi) {
       When("We make the request")
       val requestGet = (v4_0_0_Request / "banks" / bankId / "attribute").POST <@ (user1)
       val responseGet = makePostRequest(requestGet, write(bankAttributeJsonV400))
@@ -90,8 +90,8 @@ class BankAttributeTests extends V400ServerSetup with DefaultUsers {
   }
 
 
-  feature(s"Assuring that endpoint $ApiEndpoint2 works as expected - $VersionOfApi") {
-    scenario(s"We try to consume endpoint $ApiEndpoint2 - Anonymous access", ApiEndpoint2, VersionOfApi) {
+  Feature(s"Assuring that endpoint $ApiEndpoint2 works as expected - $VersionOfApi") {
+    Scenario(s"We try to consume endpoint $ApiEndpoint2 - Anonymous access", ApiEndpoint2, VersionOfApi) {
       When("We make the request")
       val requestGet = (v4_0_0_Request / "banks" / bankId / "attributes" / "DOES_NOT_MATTER").PUT
       val responseGet = makePutRequest(requestGet, write(bankAttributeJsonV400))
@@ -100,7 +100,7 @@ class BankAttributeTests extends V400ServerSetup with DefaultUsers {
       responseGet.code should equal(401)
       responseGet.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
-    scenario(s"We try to consume endpoint $ApiEndpoint2 without proper role - Authorized access", ApiEndpoint2, VersionOfApi) {
+    Scenario(s"We try to consume endpoint $ApiEndpoint2 without proper role - Authorized access", ApiEndpoint2, VersionOfApi) {
       When("We make the request")
       val requestGet = (v4_0_0_Request / "banks" / bankId / "attributes" / "DOES_NOT_MATTER").PUT <@ (user1)
       val responseGet = makePutRequest(requestGet, write(bankAttributeJsonV400))
@@ -109,12 +109,37 @@ class BankAttributeTests extends V400ServerSetup with DefaultUsers {
       responseGet.code should equal(403)
       responseGet.body.extract[ErrorMessage].message should startWith(UserHasMissingRoles + CanUpdateBankAttribute)
     }
+    Scenario(s"We try to update an attribute of another bank through $ApiEndpoint2", ApiEndpoint2, VersionOfApi) {
+      Given("An attribute at one bank, and the update Role at another bank")
+      val otherBankId = if (bankId == testBankId1.value) testBankId2.value else testBankId1.value
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanCreateBankAttribute.toString)
+      val requestPost = (v4_0_0_Request / "banks" / bankId / "attribute").POST <@ (user1)
+      val responsePost = makePostRequest(requestPost, write(bankAttributeJsonV400))
+      responsePost.code should equal(201)
+      val attributeId = responsePost.body.extract[BankAttributeResponseJsonV400].bank_attribute_id
+      Entitlement.entitlement.vend.addEntitlement(otherBankId, resourceUser1.userId, CanUpdateBankAttribute.toString)
+
+      When("We update it through the other bank's path")
+      val requestPut = (v4_0_0_Request / "banks" / otherBankId / "attributes" / attributeId).PUT <@ (user1)
+      val responsePut = makePutRequest(requestPut, write(bankAttributeJsonV400.copy(value = "changed")))
+
+      Then("We should get a 404 and the attribute should stay with its bank, unchanged")
+      responsePut.code should equal(404)
+      responsePut.body.extract[ErrorMessage].message should equal(ErrorMessages.BankAttributeNotFound)
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetBankAttribute.toString)
+      val requestGet = (v4_0_0_Request / "banks" / bankId / "attributes" / attributeId).GET <@ (user1)
+      val responseGet = makeGetRequest(requestGet)
+      responseGet.code should equal(200)
+      val attribute = responseGet.body.extract[BankAttributeResponseJsonV400]
+      attribute.bank_id should equal(bankId)
+      attribute.value should equal(bankAttributeJsonV400.value)
+    }
   }
 
 
 
-  feature(s"Assuring that endpoint $ApiEndpoint3 works as expected - $VersionOfApi") {
-    scenario(s"We try to consume endpoint $ApiEndpoint3 - Anonymous access", ApiEndpoint3, VersionOfApi) {
+  Feature(s"Assuring that endpoint $ApiEndpoint3 works as expected - $VersionOfApi") {
+    Scenario(s"We try to consume endpoint $ApiEndpoint3 - Anonymous access", ApiEndpoint3, VersionOfApi) {
       When("We make the request")
       val request = (v4_0_0_Request / "banks" / bankId / "attributes" / "DOES_NOT_MATTER").DELETE
       val response = makeDeleteRequest(request)
@@ -123,7 +148,7 @@ class BankAttributeTests extends V400ServerSetup with DefaultUsers {
       response.code should equal(401)
       response.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
-    scenario(s"We try to consume endpoint $ApiEndpoint3 without proper role - Authorized access", ApiEndpoint3, VersionOfApi) {
+    Scenario(s"We try to consume endpoint $ApiEndpoint3 without proper role - Authorized access", ApiEndpoint3, VersionOfApi) {
       When("We make the request")
       val request = (v4_0_0_Request / "banks" / bankId / "attributes" / "DOES_NOT_MATTER").DELETE <@ (user1)
       val response = makeDeleteRequest(request)
@@ -135,8 +160,8 @@ class BankAttributeTests extends V400ServerSetup with DefaultUsers {
   }
 
   
-  feature(s"Assuring that endpoint $ApiEndpoint4 works as expected - $VersionOfApi") {
-    scenario(s"We try to consume endpoint $ApiEndpoint4 - Anonymous access", ApiEndpoint4, VersionOfApi) {
+  Feature(s"Assuring that endpoint $ApiEndpoint4 works as expected - $VersionOfApi") {
+    Scenario(s"We try to consume endpoint $ApiEndpoint4 - Anonymous access", ApiEndpoint4, VersionOfApi) {
       When("We make the request")
       val request = (v4_0_0_Request / "banks" / bankId / "attributes").GET
       val response = makeGetRequest(request)
@@ -145,7 +170,7 @@ class BankAttributeTests extends V400ServerSetup with DefaultUsers {
       response.code should equal(401)
       response.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
-    scenario(s"We try to consume endpoint $ApiEndpoint4 without proper role - Authorized access", ApiEndpoint4, VersionOfApi) {
+    Scenario(s"We try to consume endpoint $ApiEndpoint4 without proper role - Authorized access", ApiEndpoint4, VersionOfApi) {
       When("We make the request")
       val request = (v4_0_0_Request / "banks" / bankId / "attributes").GET <@ (user1)
       val response = makeGetRequest(request)
@@ -156,8 +181,8 @@ class BankAttributeTests extends V400ServerSetup with DefaultUsers {
     }
   }
   
-  feature(s"Assuring that endpoint $ApiEndpoint5 works as expected - $VersionOfApi") {
-    scenario(s"We try to consume endpoint $ApiEndpoint4 - Anonymous access", ApiEndpoint5, VersionOfApi) {
+  Feature(s"Assuring that endpoint $ApiEndpoint5 works as expected - $VersionOfApi") {
+    Scenario(s"We try to consume endpoint $ApiEndpoint4 - Anonymous access", ApiEndpoint5, VersionOfApi) {
       When("We make the request")
       val request = (v4_0_0_Request / "banks" / bankId / "attributes" / "DOES_NOT_MATTER").GET
       val response = makeGetRequest(request)
@@ -166,7 +191,7 @@ class BankAttributeTests extends V400ServerSetup with DefaultUsers {
       response.code should equal(401)
       response.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
-    scenario(s"We try to consume endpoint $ApiEndpoint5 without proper role - Authorized access", ApiEndpoint5, VersionOfApi) {
+    Scenario(s"We try to consume endpoint $ApiEndpoint5 without proper role - Authorized access", ApiEndpoint5, VersionOfApi) {
       When("We make the request")
       val request = (v4_0_0_Request / "banks" / bankId / "attributes" / "DOES_NOT_MATTER").GET <@ (user1)
       val response = makeGetRequest(request)
@@ -177,8 +202,8 @@ class BankAttributeTests extends V400ServerSetup with DefaultUsers {
     }
   }
 
-  feature(s"Assuring that endpoints $ApiEndpoint1, $ApiEndpoint2, $ApiEndpoint3, $ApiEndpoint5 work as expected - $VersionOfApi") {
-    scenario(s"Test successful CRUD operations", ApiEndpoint1, VersionOfApi) {
+  Feature(s"Assuring that endpoints $ApiEndpoint1, $ApiEndpoint2, $ApiEndpoint3, $ApiEndpoint5 work as expected - $VersionOfApi") {
+    Scenario(s"Test successful CRUD operations", ApiEndpoint1, VersionOfApi) {
       // Create
       When("We make the request")
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanCreateBankAttribute.toString)

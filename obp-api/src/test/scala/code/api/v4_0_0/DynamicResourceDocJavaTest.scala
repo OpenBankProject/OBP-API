@@ -53,9 +53,9 @@ class DynamicResourceDocJavaTest extends V400ServerSetup {
       |}
       |""".stripMargin
 
-  feature("Native execution of a runtime-compiled dynamic resource doc with a Java method_body") {
+  Feature("Native execution of a runtime-compiled dynamic resource doc with a Java method_body") {
 
-    scenario("Create a role-gated Java-language dynamic resource doc and verify 401 / 403 / 200") {
+    Scenario("Create a role-gated Java-language dynamic resource doc and verify 401 / 403 / 200") {
       val dynamicRole = "CanCallJavaPieceCRoleTest"
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.canCreateDynamicResourceDoc.toString)
 
@@ -85,7 +85,7 @@ class DynamicResourceDocJavaTest extends V400ServerSetup {
       }
     }
 
-    scenario("Reject an unsupported programming_lang before attempting compilation") {
+    Scenario("Reject an unsupported programming_lang before attempting compilation") {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.canCreateDynamicResourceDoc.toString)
 
       When("We create a dynamic resource doc with an unsupported programming_lang")
@@ -104,7 +104,7 @@ class DynamicResourceDocJavaTest extends V400ServerSetup {
       resp.body.extract[ErrorMessage].message should include(DynamicCodeLangNotSupport)
     }
 
-    scenario("Backward compatibility: a request body with programming_lang entirely omitted still creates a Scala-language doc") {
+    Scenario("Backward compatibility: a request body with programming_lang entirely omitted still creates a Scala-language doc") {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.canCreateDynamicResourceDoc.toString)
 
       When("We create a dynamic resource doc from a JSON payload that predates the programming_lang field")

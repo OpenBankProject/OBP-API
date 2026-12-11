@@ -98,7 +98,7 @@ import com.openbankproject.commons.model.enums.StrongCustomerAuthentication.SCA
 import com.openbankproject.commons.model.enums.StrongCustomerAuthenticationStatus.SCAStatus
 import com.openbankproject.commons.model.enums.TransactionRequestTypes._
 import com.openbankproject.commons.model.enums.{TransactionRequestStatus, _}
-import com.tesobe.CacheKeyFromArguments
+import code.api.cache.CacheKey
 import com.tesobe.model.UpdateBankAccount
 import com.twilio.Twilio
 import com.twilio.`type`.PhoneNumber
@@ -635,7 +635,10 @@ object LocalMappedConnector extends Connector with MdcLoggable {
         val value = attributes.toList.flatten.find(_.name == "REQUIRED_CHALLENGE_ANSWERS").map(_.value).getOrElse("1")
         tryo(value.trim.toInt) match {
           case Full(number) if number >= 1 => Full(number)
-          case _ => failure(s"$InvalidConnectorResponse The account attribute REQUIRED_CHALLENGE_ANSWERS is not a whole number of at least 1: $value", 400)
+          case _ =>
+            // The value comes from the connector, so it is logged and not returned.
+            logger.warn(s"requiredChallengeAnswersOf: the account attribute REQUIRED_CHALLENGE_ANSWERS of $account is not a whole number of at least 1: $value")
+            failure(s"$InvalidConnectorResponse The account attribute REQUIRED_CHALLENGE_ANSWERS is not a whole number of at least 1.", 400)
         }
     }
   }
@@ -881,25 +884,17 @@ object LocalMappedConnector extends Connector with MdcLoggable {
 
     def getTransactionsCached(bankId: BankId, accountId: AccountId, optionalParams: Seq[QueryParam[MappedTransaction]]): Box[List[Transaction]]
     = {
-      /**
-        * Please note that "var cacheKey = (randomUUID().toString, randomUUID().toString, randomUUID().toString)"
-        * is just a temporary value field with UUID values in order to prevent any ambiguity.
-        * The real value will be assigned by Macro during compile time at this line of a code:
-        * https://github.com/OpenBankProject/scala-macros/blob/master/macros/src/main/scala/com/tesobe/CacheKeyFromArgumentsMacro.scala#L49
-        */
-      var cacheKey = (randomUUID().toString, randomUUID().toString, randomUUID().toString)
-      CacheKeyFromArguments.buildCacheKey {
-        Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(getTransactionsTTL millisecond) {
+      val cacheKey = TransactionsCacheKeys.transactions(bankId, accountId, optionalParams)
+      Caching.memoizeSyncWithProvider(Some(cacheKey))(getTransactionsTTL millisecond) {
 
-          //logger.info("Cache miss getTransactionsCached")
+        //logger.info("Cache miss getTransactionsCached")
 
-          val mappedTransactions = MappedTransaction.findAll(mapperParams: _*)
+        val mappedTransactions = MappedTransaction.findAll(mapperParams: _*)
 
-          updateAccountTransactions(bankId, accountId)
+        updateAccountTransactions(bankId, accountId)
 
-          for ((account, callContext) <- getBankAccountLegacy(bankId, accountId, None))
-            yield mappedTransactions.flatMap(_.toTransaction(account)) //each transaction will be modified by account, here we return the `class Transaction` not a trait.
-        }
+        for ((account, callContext) <- getBankAccountLegacy(bankId, accountId, None))
+          yield mappedTransactions.flatMap(_.toTransaction(account)) //each transaction will be modified by account, here we return the `class Transaction` not a trait.
       }
     }
 
@@ -914,23 +909,15 @@ object LocalMappedConnector extends Connector with MdcLoggable {
 
     def getTransactionsCached(bankId: BankId, accountId: AccountId, optionalParams: Seq[QueryParam[MappedTransaction]]): Box[List[TransactionCore]]
     = {
-      /**
-        * Please note that "var cacheKey = (randomUUID().toString, randomUUID().toString, randomUUID().toString)"
-        * is just a temporary value field with UUID values in order to prevent any ambiguity.
-        * The real value will be assigned by Macro during compile time at this line of a code:
-        * https://github.com/OpenBankProject/scala-macros/blob/master/macros/src/main/scala/com/tesobe/CacheKeyFromArgumentsMacro.scala#L49
-        */
-      var cacheKey = (randomUUID().toString, randomUUID().toString, randomUUID().toString)
-      CacheKeyFromArguments.buildCacheKey {
-        Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(getTransactionsTTL millisecond) {
+      val cacheKey = TransactionsCacheKeys.transactionsCore(bankId, accountId, optionalParams)
+      Caching.memoizeSyncWithProvider(Some(cacheKey))(getTransactionsTTL millisecond) {
 
-          //logger.info("Cache miss getTransactionsCached")
+        //logger.info("Cache miss getTransactionsCached")
 
-          val mappedTransactions = MappedTransaction.findAll(mapperParams: _*)
+        val mappedTransactions = MappedTransaction.findAll(mapperParams: _*)
 
-          for ((account, callContext) <- getBankAccountLegacy(bankId, accountId, None))
-            yield mappedTransactions.flatMap(_.toTransactionCore(account)) //each transaction will be modified by account, here we return the `class Transaction` not a trait.
-        }
+        for ((account, callContext) <- getBankAccountLegacy(bankId, accountId, None))
+          yield mappedTransactions.flatMap(_.toTransactionCore(account)) //each transaction will be modified by account, here we return the `class Transaction` not a trait.
       }
     }
 
@@ -2747,6 +2734,15 @@ object LocalMappedConnector extends Connector with MdcLoggable {
     }
     
     (Full(CancelPayment(canBeCancelled = true, startSca = startSca)), callContext)
+  }
+
+  // The mapped store keeps the payment's status in the transaction request, which the caller marks CANCELLED
+  // once this answers. There is nothing else to undo here, so it only checks that the payment exists.
+  override def confirmPaymentCancellation(transactionRequestId: TransactionRequestId,
+                                          transactionId: TransactionId,
+                                          challengeId: String,
+                                          callContext: Option[CallContext]): OBPReturnType[Box[Boolean]] = Future {
+    (TransactionRequests.transactionRequestProvider.vend.getTransactionRequest(transactionRequestId).map(_ => true), callContext)
   }
   
   override def saveTransactionRequestStatusImpl(transactionRequestId: TransactionRequestId, status: String, callContext: Option[CallContext]): OBPReturnType[Box[Boolean]] = 
@@ -6215,21 +6211,25 @@ object LocalMappedConnector extends Connector with MdcLoggable {
       (_, callContext)
     }
 
-    val bankId = BankId(defaultBankId)
+    // the same account id may be held at several banks: read each, tagged with its bank
+    val bankIdsF = Future(MappedBankAccount.findAll(By(MappedBankAccount.theAccountId, accountId.value)).map(_.bankId))
 
-    val bankAccountBalancesF = LocalMappedConnector.getBankAccountBalances(BankIdAccountId(bankId, accountId), callContext).map {
-      response =>
-        response._1.map(_.balances.map(balance => BankAccountBalanceTraitCommons(
-          bankId = bankId,
-          accountId = accountId,
-          balanceId = BalanceId(""), // BalanceId is not used in this context, so we can set it to a dummy value.
-          balanceType = balance.balanceType,
-          balanceAmount = BigDecimal(balance.balance.amount),
-          lastChangeDateTime = None,
-          referenceDate = None,
-        )))
-
-    }
+    val bankAccountBalancesF = bankIdsF.flatMap { bankIds =>
+      Future.sequence(bankIds.map { bankId =>
+        LocalMappedConnector.getBankAccountBalances(BankIdAccountId(bankId, accountId), callContext).map {
+          response =>
+            response._1.map(_.balances.map(balance => BankAccountBalanceTraitCommons(
+              bankId = bankId,
+              accountId = accountId,
+              balanceId = BalanceId(""), // BalanceId is not used in this context, so we can set it to a dummy value.
+              balanceType = balance.balanceType,
+              balanceAmount = BigDecimal(balance.balance.amount),
+              lastChangeDateTime = None,
+              referenceDate = None,
+            )))
+        }
+      })
+    }.map(boxes => Box.ListOfBoxes(boxes).toSingleBox("Could not read the account's balances").map(_.flatten))
 
     for {
       balances <- balancesF
@@ -6968,4 +6968,17 @@ object LocalMappedConnector extends Connector with MdcLoggable {
     }
   }
 
+}
+
+/**
+ * The cache keys of the transactions of an account. LocalMappedConnector caches them in two
+ * shapes, Transaction and TransactionCore, so each shape has its own key: a shared key would hand
+ * one shape to a caller expecting the other. The Transaction key keeps the shape it always had.
+ */
+private[code] object TransactionsCacheKeys {
+  def transactions(bankId: BankId, accountId: AccountId, optionalParams: Seq[Any]): String =
+    CacheKey("code.bankconnectors.LocalMappedConnector", "getTransactionsCached", bankId, accountId, optionalParams)
+
+  def transactionsCore(bankId: BankId, accountId: AccountId, optionalParams: Seq[Any]): String =
+    CacheKey("code.bankconnectors.LocalMappedConnector", "getTransactionsCoreCached", bankId, accountId, optionalParams)
 }

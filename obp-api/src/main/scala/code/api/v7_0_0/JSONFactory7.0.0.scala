@@ -2589,7 +2589,8 @@ object JSONFactory700 extends MdcLoggable with code.api.util.CustomJsonFormats {
   // Result of manually triggering an archive run. `status` is one of
   // "completed" (a run executed — inspect `run.success`) or
   // "skipped_already_in_progress" (a run was already running, so none was started;
-  // `in_progress` then describes the lock that blocked it).
+  // `in_progress` then describes the lock that blocked it) or "not_started" (taking
+  // the lock failed although no run holds it, for example on a database error).
   // ─── Top Consumers (v7.0.0) ───
   // Grouped by the consumer id stored on the metric row (NOT by app name like v3.1.0), so
   // for a given window the number of rows matches aggregate-metrics' distinct_consumer_count.
@@ -2676,6 +2677,11 @@ object JSONFactory700 extends MdcLoggable with code.api.util.CustomJsonFormats {
             s"If this is much older than a normal run, the lock is likely stale and can be cleared.",
           None,
           Some(InProgressArchiveJobJsonV700(jobId, apiInstanceId, startedAt, ageSeconds)))
+      case code.scheduler.RunNotStarted(reason) =>
+        TriggerMetricsArchiveRunResponseJsonV700(
+          "not_started",
+          s"No archive run was started, and none holds the lock: $reason",
+          None)
     }
 
   lazy val triggerMetricsArchiveRunResponseJsonV700Example = TriggerMetricsArchiveRunResponseJsonV700(

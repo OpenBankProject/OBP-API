@@ -95,9 +95,9 @@ class VerifyUserCredentialsTest extends V600ServerSetup with DefaultUsers {
     super.afterAll()
   }
 
-  feature(s"Verify User Credentials - POST /obp/v6.0.0/users/verify-credentials - $VersionOfApi") {
+  Feature(s"Verify User Credentials - POST /obp/v6.0.0/users/verify-credentials - $VersionOfApi") {
 
-    scenario("Anonymous access should fail with 401", ApiEndpoint, VersionOfApi) {
+    Scenario("Anonymous access should fail with 401", ApiEndpoint, VersionOfApi) {
       When("We make the request without authentication")
       val postJson = Map(
         "username" -> testUsername,
@@ -113,7 +113,7 @@ class VerifyUserCredentialsTest extends V600ServerSetup with DefaultUsers {
       response.body.extract[ErrorMessage].message should include("OBP-20001")
     }
 
-    scenario("Authenticated user without role should fail with 403", ApiEndpoint, VersionOfApi) {
+    Scenario("Authenticated user without role should fail with 403", ApiEndpoint, VersionOfApi) {
       When("We make the request as an authenticated user without the required role")
       val postJson = Map(
         "username" -> testUsername,
@@ -129,7 +129,7 @@ class VerifyUserCredentialsTest extends V600ServerSetup with DefaultUsers {
       response.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanVerifyUserCredentials)
     }
 
-    scenario("Successfully verify valid credentials with consumer scope, the Consumer acting as itself (no user entitlement)", ApiEndpoint, VersionOfApi) {
+    Scenario("Successfully verify valid credentials with consumer scope, the Consumer acting as itself (no user entitlement)", ApiEndpoint, VersionOfApi) {
       // Add scope to consumer instead of entitlement to user — it counts when the Consumer, a Platform App, acts as itself
       val addedScope = Scope.scope.vend.addScope("", testConsumer.id.get.toString, ApiRole.CanVerifyUserCredentials.toString)
 
@@ -158,7 +158,7 @@ class VerifyUserCredentialsTest extends V600ServerSetup with DefaultUsers {
       (json \ "username").extract[String] should equal(testUsername)
     }
 
-    scenario("Successfully verify valid credentials", ApiEndpoint, VersionOfApi) {
+    Scenario("Successfully verify valid credentials", ApiEndpoint, VersionOfApi) {
       // Add the required entitlement
       val addedEntitlement = Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanVerifyUserCredentials.toString)
 
@@ -187,7 +187,7 @@ class VerifyUserCredentialsTest extends V600ServerSetup with DefaultUsers {
       (json \ "user_id").extract[String] should not be empty
     }
 
-    scenario("Fail to verify with wrong password", ApiEndpoint, VersionOfApi) {
+    Scenario("Fail to verify with wrong password", ApiEndpoint, VersionOfApi) {
       // Add the required entitlement
       val addedEntitlement = Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanVerifyUserCredentials.toString)
 
@@ -213,7 +213,7 @@ class VerifyUserCredentialsTest extends V600ServerSetup with DefaultUsers {
       response.body.extract[ErrorMessage].message should include("OBP-20004")
     }
 
-    scenario("Fail to verify with non-existent username", ApiEndpoint, VersionOfApi) {
+    Scenario("Fail to verify with non-existent username", ApiEndpoint, VersionOfApi) {
       // Add the required entitlement
       val addedEntitlement = Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanVerifyUserCredentials.toString)
 
@@ -237,7 +237,35 @@ class VerifyUserCredentialsTest extends V600ServerSetup with DefaultUsers {
       response.body.extract[ErrorMessage].message should include("OBP-20004")
     }
 
-    scenario("Fail to verify with mismatched provider", ApiEndpoint, VersionOfApi) {
+    Scenario("The per-account login rate limit refuses verification with 429", ApiEndpoint, VersionOfApi) {
+      Given("the login rate limit in enforce mode, with a per-account limit of one a minute")
+      setPropsValues(
+        "auth.rate_limit.enabled" -> "true",
+        "auth.rate_limit.mode" -> "enforce",
+        "auth.rate_limit.per_user.per_minute" -> "1"
+      )
+      val addedEntitlement = Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanVerifyUserCredentials.toString)
+
+      When("the same unknown account is verified twice")
+      // a fresh username, so no other scenario's attempts count towards the limit
+      val postJson = Map(
+        "username" -> ("ratelimit_" + randomString(10).toLowerCase),
+        "password" -> testPassword,
+        "provider" -> Constant.localIdentityProvider
+      )
+      val request = (v6_0_0_Request / "users" / "verify-credentials").POST <@ (user1)
+      val responses = try {
+        (1 to 2).map(_ => makePostRequest(request, write(postJson)))
+      } finally {
+        Entitlement.entitlement.vend.deleteEntitlement(addedEntitlement)
+      }
+
+      Then("the second attempt is refused with 429 and the rate-limit message")
+      responses.last.code should equal(429)
+      responses.last.body.extract[ErrorMessage].message should equal(ErrorMessages.TooManyRequestsAuth)
+    }
+
+    Scenario("Fail to verify with mismatched provider", ApiEndpoint, VersionOfApi) {
       // Add the required entitlement
       val addedEntitlement = Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanVerifyUserCredentials.toString)
 
@@ -261,7 +289,7 @@ class VerifyUserCredentialsTest extends V600ServerSetup with DefaultUsers {
       response.body.extract[ErrorMessage].message should include("OBP-20004")
     }
 
-    scenario("Wrong password for external provider should not increment local user bad login attempts", ApiEndpoint, VersionOfApi) {
+    Scenario("Wrong password for external provider should not increment local user bad login attempts", ApiEndpoint, VersionOfApi) {
       // This test verifies the fix for collateral damage: two users share the same username
       // but have different providers. Verifying the external user with wrong credentials
       // must NOT increment bad login attempts on the local user.
@@ -341,7 +369,7 @@ class VerifyUserCredentialsTest extends V600ServerSetup with DefaultUsers {
       }
     }
 
-    scenario("Empty provider should be treated as local provider", ApiEndpoint, VersionOfApi) {
+    Scenario("Empty provider should be treated as local provider", ApiEndpoint, VersionOfApi) {
       val addedEntitlement = Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanVerifyUserCredentials.toString)
 
       When("We verify valid credentials with an empty provider string")
@@ -364,7 +392,7 @@ class VerifyUserCredentialsTest extends V600ServerSetup with DefaultUsers {
       (response.body \ "username").extract[String] should equal(testUsername)
     }
 
-    scenario("Same username across multiple realistic providers should be fully isolated", ApiEndpoint, VersionOfApi) {
+    Scenario("Same username across multiple realistic providers should be fully isolated", ApiEndpoint, VersionOfApi) {
       // In production, a single username like "alice" might exist under several providers:
       // the local OBP instance, Google OIDC, GitHub, and possibly erroneous entries.
       // Each must be completely isolated from the others.
@@ -481,7 +509,7 @@ class VerifyUserCredentialsTest extends V600ServerSetup with DefaultUsers {
       }
     }
 
-    scenario("Failed external auth for one provider should not affect a different external provider", ApiEndpoint, VersionOfApi) {
+    Scenario("Failed external auth for one provider should not affect a different external provider", ApiEndpoint, VersionOfApi) {
       // Providers are independent namespaces. Failing against https://accounts.google.com
       // should not increment bad attempts for https://github.com/login/oauth.
       val sharedUsername = "multi_ext_" + randomString(8).toLowerCase
@@ -540,7 +568,7 @@ class VerifyUserCredentialsTest extends V600ServerSetup with DefaultUsers {
       }
     }
 
-    scenario("Failed local auth should not affect external users with the same username", ApiEndpoint, VersionOfApi) {
+    Scenario("Failed local auth should not affect external users with the same username", ApiEndpoint, VersionOfApi) {
       // The reverse of the external→local test: wrong local password should not
       // touch the external provider's login attempt counter.
       val sharedUsername = "reverse_iso_" + randomString(8).toLowerCase
@@ -599,7 +627,7 @@ class VerifyUserCredentialsTest extends V600ServerSetup with DefaultUsers {
       }
     }
 
-    scenario("Non-existent external user should fail cleanly", ApiEndpoint, VersionOfApi) {
+    Scenario("Non-existent external user should fail cleanly", ApiEndpoint, VersionOfApi) {
       // Post a username that has no AuthUser record at all for this external provider.
       // Should get 401 without any side effects on other providers.
       val nonExistentUsername = "no_such_user_" + randomString(8).toLowerCase
@@ -625,7 +653,7 @@ class VerifyUserCredentialsTest extends V600ServerSetup with DefaultUsers {
       }
     }
 
-    scenario("Fail with invalid JSON format", ApiEndpoint, VersionOfApi) {
+    Scenario("Fail with invalid JSON format", ApiEndpoint, VersionOfApi) {
       // Add the required entitlement
       val addedEntitlement = Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanVerifyUserCredentials.toString)
 
@@ -644,7 +672,7 @@ class VerifyUserCredentialsTest extends V600ServerSetup with DefaultUsers {
       response.body.extract[ErrorMessage].message should include("OBP-10001")
     }
 
-    scenario("Successfully verify credentials with URL-encoded local provider", ApiEndpoint, VersionOfApi) {
+    Scenario("Successfully verify credentials with URL-encoded local provider", ApiEndpoint, VersionOfApi) {
       // Test that URL-encoded local provider strings are correctly decoded
       // The local provider constant might be URL-encoded in some scenarios
       val urlEncodedLocalProvider = java.net.URLEncoder.encode(Constant.localIdentityProvider, "UTF-8")
@@ -687,7 +715,7 @@ class VerifyUserCredentialsTest extends V600ServerSetup with DefaultUsers {
       }
     }
 
-    scenario("Successfully verify credentials with provider containing special characters", ApiEndpoint, VersionOfApi) {
+    Scenario("Successfully verify credentials with provider containing special characters", ApiEndpoint, VersionOfApi) {
       // Test that the provider field correctly handles URL encoding/decoding
       // In this test, we verify that empty provider (treated as local) works correctly
       val username = "special_chars_test_" + randomString(8).toLowerCase
@@ -729,7 +757,7 @@ class VerifyUserCredentialsTest extends V600ServerSetup with DefaultUsers {
       }
     }
 
-    scenario("Verify credentials with non-encoded local provider should work", ApiEndpoint, VersionOfApi) {
+    Scenario("Verify credentials with non-encoded local provider should work", ApiEndpoint, VersionOfApi) {
       // Test that non-encoded local provider (the normal case) still works correctly
       val username = "non_encoded_test_" + randomString(8).toLowerCase
       val password = "TestPassword123!"
@@ -770,7 +798,7 @@ class VerifyUserCredentialsTest extends V600ServerSetup with DefaultUsers {
       }
     }
 
-    scenario("URL-encoded provider mismatch should fail with 401", ApiEndpoint, VersionOfApi) {
+    Scenario("URL-encoded provider mismatch should fail with 401", ApiEndpoint, VersionOfApi) {
       // Test that provider mismatch is detected even with URL encoding
       // User has local provider, but request sends a different (encoded) provider
       val wrongProvider = "https://github.com/login/oauth"

@@ -2,7 +2,8 @@ package code.util
 
 import code.api.berlin.group.ConstantsBG
 import com.openbankproject.commons.util.{OBPRequired, RequiredFieldValidation}
-import org.scalatest.{FlatSpec, Matchers}
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 import java.io.File
 import java.util.jar.JarFile
@@ -17,7 +18,7 @@ case class OBPRequiredVersionNamesTestBerlinGroup(@OBPRequired(Array("BGv2")) na
  * version would only fail when a connector call first reads the annotation. This test reads every
  * OBPRequired in the main code of obp-commons and obp-api, so a wrong name fails the build instead.
  */
-class OBPRequiredVersionNamesTest extends FlatSpec with Matchers {
+class OBPRequiredVersionNamesTest extends AnyFlatSpec with Matchers {
 
   private def hasOBPRequired(clazz: Class[_]): Boolean = Try {
     clazz.getDeclaredFields.exists(_.isAnnotationPresent(classOf[OBPRequired])) ||
