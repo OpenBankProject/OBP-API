@@ -212,7 +212,7 @@ Each item works on 2.13 and stands on its own:
 
 ### Progress
 
-OBP-API pull request #135 (hongwei1/OBP-API) carries out all seven items on 2.13, one commit each. It is not merged yet:
+OBP-API pull request #135 (hongwei1/OBP-API) carried out all seven items on 2.13. It was merged into the fork's `develop` on 11 December 2026. The tables and notes above describe the versions before it:
 
 - avro4s, its Avro and snappy pins, and scala-collection-compat are removed.
 - scala-nameof moves to 6.0.0, and ScalaTest and Scalactic to 3.2.20.
@@ -220,6 +220,7 @@ OBP-API pull request #135 (hongwei1/OBP-API) carries out all seven items on 2.13
 - ScalaPB moves to 0.11.21, and `scripts/regenerate_grpc.sh` regenerates the gRPC classes.
 - `lift-persistence` is pinned to v1.0.10 from the hongwei1 fork.
 - json4s moves to `io.github.json4s` 4.1.1. The contract snapshot tests of SCALA_3.md step 5 show the same responses, byte for byte. In the resource docs, `\uXXXX` escapes now use upper case hex digits, which decode to the same string.
+- json4s 4 also reads arrays differently. Looking up a field in an array in which no item has it gives `JNothing`, where 3.6.12 gave an empty array. `JsonUtils.getValueByPath` turns it back into an empty array.
 
 ## The Scala 3 tests
 
