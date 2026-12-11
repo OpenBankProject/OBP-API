@@ -15,12 +15,16 @@
     <scala.compiler>2.13.18</scala.compiler>
     <pekko.version>1.1.5</pekko.version>
     <pekko-http.version>1.1.0</pekko-http.version>
-    <avro4s.version>4.1.2</avro4s.version>
-    <apache.avro.version>1.11.4</apache.avro.version>
-    <!-- v1.0.5 is the first tag published for both Scala versions. Up to v1.0.4 JitPack ran its
-         default `sbt clean publishM2`, which publishes only the default Scala version, so
-         lift-persistence_2.13 did not exist however the tag was numbered. -->
-    <lift.version>v1.0.5</lift.version>
+    <!-- lift-persistence from github.com/hongwei1/lift-persistence (groupId
+         com.github.hongwei1.lift-persistence, built by JitPack). v1.0.10 is published for Scala
+         2.13 and Scala 3, and is the tag on the fork's main branch after its Scala 3 pull request
+         was merged. OpenBankProject/lift-persistence stops at v1.0.5, which has no Scala 3 build.
+         Besides the Scala 3 cross-build, v1.0.10 carries Mapper changes made after v1.0.5 that
+         also apply on 2.13: BaseKeyedMapper is a self-type,
+         ManyToMany save and delete go through super, MappedDecimal has a new constructor, and
+         Schemifier matches foreign keys differently. Suspect this pin first if Mapper behaviour
+         changes. -->
+    <lift.version>v1.0.10</lift.version>
     <http4s.version>0.23.37</http4s.version>
     <!-- Common plugin settings -->
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -107,8 +111,17 @@
 
     The two that remain are load-bearing: git-OpenBankProject serves OBP's own published artifacts,
     and jitpack.io serves the pinned lift-persistence build.
+
+    Central is listed first, ahead of both. Maven asks repositories in the order they are declared
+    and only falls back to the built-in central after them. JitPack answers any com.github.* request
+    by building that GitHub repository itself, so a library such as com.github.dwickern:scala-nameof
+    came back from JitPack as an empty jar instead of the real one from Central.
   -->
   <repositories>
+    <repository>
+      <id>central</id>
+      <url>https://repo.maven.apache.org/maven2</url>
+    </repository>
     <repository>
       <id>git-OpenBankProject</id>
       <name>OpenBankProject Git based repo</name>
@@ -197,14 +210,17 @@
         <version>${project.version}</version>
       </dependency>
       <dependency>
-        <groupId>com.github.OpenBankProject.lift-persistence</groupId>
+        <groupId>com.github.hongwei1.lift-persistence</groupId>
         <artifactId>lift-persistence_${scala.version}</artifactId>
         <version>${lift.version}</version>
       </dependency>
+      <!-- json4s moved to the io.github.json4s group id from 4.1.0, and publishes _2.13 and _3.
+           The JSON it writes is the same as 3.6.12 wrote, except that the hex digits of a \uXXXX
+           escape are now upper case (\u201C, not \u201c). Both decode to the same string. -->
       <dependency>
-        <groupId>org.json4s</groupId>
+        <groupId>io.github.json4s</groupId>
         <artifactId>json4s-native_${scala.version}</artifactId>
-        <version>3.6.12</version>
+        <version>4.1.1</version>
       </dependency>
       <!-- https://mvnrepository.com/artifact/org.apache.commons/commons-lang3 -->
       <dependency>
@@ -227,13 +243,13 @@
       <dependency>
         <groupId>org.scalatest</groupId>
         <artifactId>scalatest_${scala.version}</artifactId>
-        <version>3.0.8</version>
+        <version>3.2.20</version>
         <scope>test</scope>
       </dependency>
       <dependency>
         <groupId>org.scalactic</groupId>
         <artifactId>scalactic_${scala.version}</artifactId>
-        <version>3.0.8</version>
+        <version>3.2.20</version>
         <scope>test</scope>
       </dependency>
 

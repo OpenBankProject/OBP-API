@@ -32,6 +32,7 @@ import java.util.{Calendar, Date}
 import code.actorsystem.ObpActorSystem
 import code.api.Constant
 import code.api.util.APIUtil.generateUUID
+import code.api.util.http4s.RequestScopeConnection
 import code.metrics.{APIMetric, APIMetrics, MappedMetric, MetricArchive, MetricsArchiveRun, MetricsProps}
 import code.util.Helper.MdcLoggable
 import net.liftweb.common.{Box, Full}
@@ -111,6 +112,19 @@ object MetricsArchiveScheduler extends MdcLoggable {
    * respects exactly the same checks and retention rules as a scheduled one.
    */
   def runOnce(): RunOutcome = {
+    // Run on our own connections, so the lock and each move commit at once
+    val requestProxy = RequestScopeConnection.currentProxy.get()
+    val requestAfterCommit = RequestScopeConnection.currentAfterCommit.get()
+    RequestScopeConnection.currentProxy.remove()
+    RequestScopeConnection.currentAfterCommit.remove()
+    try runOnceOutsideRequest()
+    finally {
+      if (requestProxy != null) RequestScopeConnection.currentProxy.set(requestProxy)
+      if (requestAfterCommit != null) RequestScopeConnection.currentAfterCommit.set(requestAfterCommit)
+    }
+  }
+
+  private def runOnceOutsideRequest(): RunOutcome = {
     JobScheduler.find(By(JobScheduler.Name, jobName)) match {
       case Full(job) => // There is an ongoing/hanging job
         logger.info(s"MetricsArchiveScheduler.runOnce skipped due to ongoing job. Job ID: ${job.JobId.get}, started at: ${job.createdAt.get}, api_instance_id: ${job.ApiInstanceId.get}")

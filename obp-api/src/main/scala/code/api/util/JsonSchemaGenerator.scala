@@ -29,14 +29,12 @@ package code.api.util
 
 import org.json4s._
 import code.api.util.APIUtil.MessageDoc
-import com.openbankproject.commons.util.ReflectUtils
+import com.openbankproject.commons.util.{JavaReflectUtils, TypeShape}
 import com.google.common.cache.{Cache, CacheBuilder, CacheStats}
 import org.json4s.JsonDSL._
 
 import java.util.concurrent.Callable
 import java.util.concurrent.atomic.AtomicLong
-
-import scala.reflect.runtime.universe._
 
 /**
  * Utility for generating JSON Schema from Scala case classes
@@ -50,11 +48,8 @@ object JsonSchemaGenerator {
    *
    * Memoized in-process, keyed by connectorName: for a given connector the message docs
    * (and therefore the schema) are static for the lifetime of the JVM, but building it
-   * walks every message type's full field tree via Scala runtime reflection (`<:<`/`=:=`
-   * subtype checks), which is expensive and -- unlike a plain field lookup -- leaves behind
-   * long-lived reflection bookkeeping objects (TypeConstraint/UndoPair/Symbol) that don't
-   * get reclaimed promptly. Recomputing this on every request under sustained polling keeps
-   * adding them and grows old-gen heap usage. The caller (Http4s600) also has a
+   * walks every message type's full field tree by reflection, which is expensive to repeat
+   * on every request under sustained polling. The caller (Http4s600) also has a
    * Redis-backed cache in front of this, but that one silently falls through to a full
    * recompute if Redis is unreachable or slow -- this in-memory layer doesn't depend on
    * Redis at all, so it stays a working safety net even when Redis is the one struggling.
@@ -100,8 +95,8 @@ object JsonSchemaGenerator {
     val allDefinitions = scala.collection.mutable.Map[String, JObject]()
     
     val messages = messageDocs.map { messageDoc =>
-      val outboundType = ReflectUtils.getType(messageDoc.exampleOutboundMessage)
-      val inboundType = ReflectUtils.getType(messageDoc.exampleInboundMessage)
+      val outboundType = TypeShape.of(messageDoc.exampleOutboundMessage.getClass)
+      val inboundType = TypeShape.of(messageDoc.exampleInboundMessage.getClass)
       
       // Collect all nested type definitions
       collectDefinitions(outboundType, allDefinitions)
@@ -134,44 +129,44 @@ object JsonSchemaGenerator {
   }
   
   /**
-   * Convert a Scala Type to JSON Schema
+   * Convert a type to JSON Schema
    */
-  private def typeToJsonSchema(tpe: Type): JObject = {
+  private def typeToJsonSchema(tpe: TypeShape): JObject = {
     tpe match {
-      case t if t =:= typeOf[String] =>
+      case t if isExactly(t, classOf[String]) =>
         ("type" -> "string")
         
-      case t if t =:= typeOf[Int] =>
+      case t if isExactly(t, classOf[Int]) =>
         ("type" -> "integer") ~ ("format" -> "int32")
         
-      case t if t =:= typeOf[Long] =>
+      case t if isExactly(t, classOf[Long]) =>
         ("type" -> "integer") ~ ("format" -> "int64")
         
-      case t if t =:= typeOf[Double] =>
+      case t if isExactly(t, classOf[Double]) =>
         ("type" -> "number") ~ ("format" -> "double")
         
-      case t if t =:= typeOf[Float] =>
+      case t if isExactly(t, classOf[Float]) =>
         ("type" -> "number") ~ ("format" -> "float")
         
-      case t if t =:= typeOf[BigDecimal] || t =:= typeOf[scala.math.BigDecimal] =>
+      case t if isExactly(t, classOf[BigDecimal]) =>
         ("type" -> "number")
         
-      case t if t =:= typeOf[Boolean] =>
+      case t if isExactly(t, classOf[Boolean]) =>
         ("type" -> "boolean")
         
-      case t if t =:= typeOf[java.util.Date] =>
+      case t if isExactly(t, classOf[java.util.Date]) =>
         ("type" -> "string") ~ ("format" -> "date-time")
         
-      case t if t <:< typeOf[Option[_]] =>
-        val innerType = t.typeArgs.head
+      case t if t.isA(classOf[Option[_]]) =>
+        val innerType = t.arg(0)
         typeToJsonSchema(innerType)
         
-      case t if t <:< typeOf[List[_]] || t <:< typeOf[Seq[_]] || t <:< typeOf[scala.collection.immutable.List[_]] =>
-        val itemType = t.typeArgs.head
+      case t if t.isA(classOf[List[_]]) || t.isA(classOf[Seq[_]]) =>
+        val itemType = t.arg(0)
         ("type" -> "array") ~ ("items" -> typeToJsonSchema(itemType))
         
-      case t if t <:< typeOf[Map[_, _]] =>
-        ("type" -> "object") ~ ("additionalProperties" -> typeToJsonSchema(t.typeArgs.last))
+      case t if t.isA(classOf[Map[_, _]]) =>
+        ("type" -> "object") ~ ("additionalProperties" -> typeToJsonSchema(t.args.lastOption.getOrElse(TypeShape.unknown)))
         
       case t if isEnumType(t) =>
         val enumValues = getEnumValues(t)
@@ -186,11 +181,14 @@ object JsonSchemaGenerator {
         ("type" -> "object")
     }
   }
+
+  // Scala's t =:= C, for a class C without type parameters.
+  private def isExactly(t: TypeShape, clazz: Class[_]): Boolean = t.clazz == clazz && t.args.isEmpty
   
   /**
    * Collect all type definitions recursively
    */
-  private def collectDefinitions(tpe: Type, definitions: scala.collection.mutable.Map[String, JObject]): Unit = {
+  private def collectDefinitions(tpe: TypeShape, definitions: scala.collection.mutable.Map[String, JObject]): Unit = {
     if (!isCaseClass(tpe) || isPrimitiveOrKnown(tpe)) return
     
     val typeName = getTypeName(tpe)
@@ -203,14 +201,12 @@ object JsonSchemaGenerator {
   /**
    * Convert a case class to JSON Schema definition
    */
-  private def caseClassToJsonSchema(tpe: Type, definitions: scala.collection.mutable.Map[String, JObject]): JObject = {
+  private def caseClassToJsonSchema(tpe: TypeShape, definitions: scala.collection.mutable.Map[String, JObject]): JObject = {
     try {
-      val constructor = ReflectUtils.getPrimaryConstructor(tpe)
-      val params = constructor.paramLists.flatten
+      // The parameters of every parameter list of the primary constructor.
+      val params = TypeShape.constructorParameters(tpe.clazz, allParameterLists = true)
       
-      val properties = params.map { param =>
-        val paramName = param.name.toString
-        val paramType = param.typeSignature
+      val properties = params.map { case (paramName, paramType) =>
         
         // Recursively collect nested definitions
         if (isCaseClass(paramType) && !isPrimitiveOrKnown(paramType)) {
@@ -218,16 +214,16 @@ object JsonSchemaGenerator {
         }
         
         // Handle List/Seq inner types
-        if (paramType <:< typeOf[List[_]] || paramType <:< typeOf[Seq[_]]) {
-          val innerType = paramType.typeArgs.headOption.getOrElse(typeOf[Any])
+        if (paramType.isA(classOf[List[_]]) || paramType.isA(classOf[Seq[_]])) {
+          val innerType = paramType.args.headOption.getOrElse(TypeShape.of(classOf[Object]))
           if (isCaseClass(innerType) && !isPrimitiveOrKnown(innerType)) {
             collectDefinitions(innerType, definitions)
           }
         }
         
         // Handle Option inner types
-        if (paramType <:< typeOf[Option[_]]) {
-          val innerType = paramType.typeArgs.headOption.getOrElse(typeOf[Any])
+        if (paramType.isA(classOf[Option[_]])) {
+          val innerType = paramType.args.headOption.getOrElse(TypeShape.of(classOf[Object]))
           if (isCaseClass(innerType) && !isPrimitiveOrKnown(innerType)) {
             collectDefinitions(innerType, definitions)
           }
@@ -236,7 +232,7 @@ object JsonSchemaGenerator {
         val propertySchema = typeToJsonSchema(paramType)
         
         // Add description from annotations if available
-        val description = getFieldDescription(param)
+        val description = getFieldDescription(paramName)
         val schemaWithDesc = if (description.nonEmpty) {
           propertySchema ~ ("description" -> description)
         } else {
@@ -248,8 +244,8 @@ object JsonSchemaGenerator {
       
       // Determine required fields (non-Option types)
       val requiredFields = params
-        .filterNot(p => p.typeSignature <:< typeOf[Option[_]])
-        .map(_.name.toString)
+        .filterNot(p => p._2.isA(classOf[Option[_]]))
+        .map(_._1)
       
       val baseSchema = ("type" -> "object") ~ ("properties" -> JObject(properties))
       
@@ -268,8 +264,8 @@ object JsonSchemaGenerator {
   /**
    * Get readable type name for schema definitions
    */
-  private def getTypeName(tpe: Type): String = {
-    val fullName = tpe.typeSymbol.fullName
+  private def getTypeName(tpe: TypeShape): String = {
+    val fullName = TypeShape.fullName(tpe.clazz)
     // Remove package prefix, keep only class name
     val simpleName = fullName.split("\\.").last
     // Handle nested types
@@ -279,24 +275,33 @@ object JsonSchemaGenerator {
   /**
    * Check if type is a case class
    */
-  private def isCaseClass(tpe: Type): Boolean = {
-    tpe.typeSymbol.isClass && tpe.typeSymbol.asClass.isCaseClass
-  }
+  private def isCaseClass(tpe: TypeShape): Boolean = JavaReflectUtils.isCaseClass(tpe.clazz)
   
   /**
    * Check if type is an enum
    */
-  private def isEnumType(tpe: Type): Boolean = {
+  private def isEnumType(tpe: TypeShape): Boolean = {
     // Check for common enum patterns in OBP
-    val typeName = tpe.typeSymbol.fullName
-    typeName.contains("enums.") || 
-    (tpe.baseClasses.exists(_.fullName.contains("Enumeration")) && tpe.typeSymbol.isModuleClass)
+    val typeName = TypeShape.fullName(tpe.clazz)
+    typeName.contains("enums.") ||
+    (isObjectClass(tpe.clazz) && baseClasses(tpe.clazz).exists(TypeShape.fullName(_).contains("Enumeration")))
+  }
+
+  // Whether the class is the class of an object: scalac gives it a static MODULE$ field.
+  private def isObjectClass(clazz: Class[_]): Boolean =
+    clazz.getDeclaredFields.exists(it => it.getName == "MODULE$" && java.lang.reflect.Modifier.isStatic(it.getModifiers))
+
+  // The class, its superclasses and every interface they implement.
+  private def baseClasses(clazz: Class[_]): List[Class[_]] = {
+    def interfaces(it: Class[_]): List[Class[_]] = it.getInterfaces.toList.flatMap(i => i :: interfaces(i))
+    val classes = Iterator.iterate[Class[_]](clazz)(_.getSuperclass).takeWhile(_ != null).toList
+    (classes ++ classes.flatMap(interfaces)).distinct
   }
   
   /**
    * Get enum values if type is an enum
    */
-  private def getEnumValues(tpe: Type): List[String] = {
+  private def getEnumValues(tpe: TypeShape): List[String] = {
     try {
       // Try to get enum values through reflection
       // This is a simplified version - might need enhancement for complex enums
@@ -309,40 +314,27 @@ object JsonSchemaGenerator {
   /**
    * Check if type is primitive or commonly known type that shouldn't be expanded
    */
-  private def isPrimitiveOrKnown(tpe: Type): Boolean = {
-    tpe =:= typeOf[String] ||
-    tpe =:= typeOf[Int] ||
-    tpe =:= typeOf[Long] ||
-    tpe =:= typeOf[Double] ||
-    tpe =:= typeOf[Float] ||
-    tpe =:= typeOf[Boolean] ||
-    tpe =:= typeOf[BigDecimal] ||
-    tpe =:= typeOf[java.util.Date] ||
-    tpe <:< typeOf[Option[_]] ||
-    tpe <:< typeOf[List[_]] ||
-    tpe <:< typeOf[Seq[_]] ||
-    tpe <:< typeOf[Map[_, _]]
+  private def isPrimitiveOrKnown(tpe: TypeShape): Boolean = {
+    isExactly(tpe, classOf[String]) ||
+    isExactly(tpe, classOf[Int]) ||
+    isExactly(tpe, classOf[Long]) ||
+    isExactly(tpe, classOf[Double]) ||
+    isExactly(tpe, classOf[Float]) ||
+    isExactly(tpe, classOf[Boolean]) ||
+    isExactly(tpe, classOf[BigDecimal]) ||
+    isExactly(tpe, classOf[java.util.Date]) ||
+    tpe.isA(classOf[Option[_]]) ||
+    tpe.isA(classOf[List[_]]) ||
+    tpe.isA(classOf[Seq[_]]) ||
+    tpe.isA(classOf[Map[_, _]])
   }
   
   /**
    * Extract field description from annotations or scaladoc (simplified)
    */
-  private def getFieldDescription(param: Symbol): String = {
+  private def getFieldDescription(paramName: String): String = {
     // This is a placeholder - extracting scaladoc is complex
     // Could be enhanced to read annotations or scaladoc comments
     ""
-  }
-  
-  /**
-   * Generate a simplified single-message JSON Schema (for testing)
-   */
-  def generateSchemaForType[T: TypeTag]: JObject = {
-    val tpe = typeOf[T]
-    val definitions = scala.collection.mutable.Map[String, JObject]()
-    collectDefinitions(tpe, definitions)
-    
-    ("$schema" -> "http://json-schema.org/draft-07/schema#") ~
-    typeToJsonSchema(tpe) ~
-    ("definitions" -> JObject(definitions.toList.map { case (name, schema) => JField(name, schema) }))
   }
 }

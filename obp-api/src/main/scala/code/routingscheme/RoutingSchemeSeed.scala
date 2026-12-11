@@ -150,7 +150,7 @@ object RoutingSchemeSeed {
     val allSeeds = globalSeeds ++ tzSeeds ++ ngSeeds
     val (inserted, skipped, failed) = allSeeds.foldLeft((0, 0, 0)) {
       case ((ins, skp, fld), entry) =>
-        provider.getRoutingScheme(entry.scheme) match {
+        provider.getRoutingSchemeIncludingRetired(entry.scheme) match {
           case Full(_) =>
             (ins, skp + 1, fld) // already exists — skip
           case Empty | Failure(_, _, _) =>

@@ -96,6 +96,27 @@ class CustomDBVendor(driverName: String,
       override def getConnection(): Connection = DatabaseConnectionHoldWatch.watch(super.getConnection())
     }
     DatabaseConnectionHoldWatch.pool = Some(ds)
+
+    @volatile private var ownTransactionPoolStarted = false
+
+    /**
+     * A small pool, created on first use, for writes that are committed in a transaction of their own
+     * while a request holds a connection of the main pool (see DoobieUtil.runUpdateInOwnTransaction).
+     * Its connections never come from the main pool, so such a write does not wait for it when requests
+     * hold every connection there. Its size is the prop hikari.ownTransactionPoolSize (default 2).
+     */
+    lazy val ownTransactionDs: HikariDataSource = {
+      val ownConfig = new HikariConfig()
+      config.copyStateTo(ownConfig)
+      ownConfig.setPoolName("obp-own-transaction")
+      ownConfig.setMaximumPoolSize(APIUtil.getPropsAsIntValue("hikari.ownTransactionPoolSize", 2))
+      ownConfig.setMinimumIdle(0)
+      val ownDs = new HikariDataSource(ownConfig)
+      ownTransactionPoolStarted = true
+      ownDs
+    }
+
+    def closeOwnTransactionPool(): Unit = if (ownTransactionPoolStarted) ownTransactionDs.close()
   }
 
   def createOne: Box[Connection] =  {
@@ -103,7 +124,10 @@ class CustomDBVendor(driverName: String,
     tryo{(t:Throwable) => logger.error("Unable to get database connection. url=%s".format(dbUrl),t)}(HikariDatasource.ds.getConnection())
   }
 
-  def closeAllConnections_!(): Unit = HikariDatasource.ds.close()
+  def closeAllConnections_!(): Unit = {
+    HikariDatasource.closeOwnTransactionPool()
+    HikariDatasource.ds.close()
+  }
 }
 
 trait CustomProtoDBVendor extends ConnectionManager with MdcLoggable {

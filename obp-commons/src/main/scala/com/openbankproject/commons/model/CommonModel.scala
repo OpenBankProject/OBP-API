@@ -30,31 +30,31 @@ import org.json4s._
 import com.openbankproject.commons.model.enums.StrongCustomerAuthentication.SCA
 import com.openbankproject.commons.model.enums.StrongCustomerAuthenticationStatus.SCAStatus
 import com.openbankproject.commons.model.enums._
-import com.openbankproject.commons.util.{ReflectUtils, optional}
+import com.openbankproject.commons.util.{JavaReflectUtils, optional}
 import org.json4s.JsonAST.{JObject, JValue}
 import org.json4s.JsonDSL._
 import org.json4s.{Formats, JInt, JString}
 
 import java.lang
 import java.util.Date
-import scala.reflect.runtime.universe._
+import scala.reflect.ClassTag
 
 
 // `D <% T` was view-bound syntax; it desugars to exactly the implicit constructor parameter
 // written out here, so subclasses need the same implicit D => T they already needed.
-abstract class Converter[T, D: TypeTag](implicit ev: D => T){
+abstract class Converter[T, D: ClassTag](implicit ev: D => T){
   //this method declared as common method to avoid conflict with Predf#$confirms
-  implicit def toCommons(t: T): D = ReflectUtils.toSibling[T, D].apply(t)
+  implicit def toCommons(t: T): D = JavaReflectUtils.toSibling[T, D].apply(t)
 
-  implicit val toCommonsList: List[T] => List[D] = ReflectUtils.toSiblings[T, D]
+  implicit val toCommonsList: List[T] => List[D] = JavaReflectUtils.toSiblings[T, D]
 
-  implicit val toCommonsBox: net.liftweb.common.Box[T] => net.liftweb.common.Box[D] = ReflectUtils.toSiblingBox[T, D]
+  implicit val toCommonsBox: net.liftweb.common.Box[T] => net.liftweb.common.Box[D] = JavaReflectUtils.toSiblingBox[T, D]
 
-  implicit val toCommonsBoxList: net.liftweb.common.Box[List[T]] => net.liftweb.common.Box[List[D]] = ReflectUtils.toSiblingsBox[T, D]
+  implicit val toCommonsBoxList: net.liftweb.common.Box[List[T]] => net.liftweb.common.Box[List[D]] = JavaReflectUtils.toSiblingsBox[T, D]
 
-  implicit val toCommonsOption: Option[T] => Option[D] = ReflectUtils.toSiblingOption[T, D]
+  implicit val toCommonsOption: Option[T] => Option[D] = JavaReflectUtils.toSiblingOption[T, D]
 
-  implicit val toCommonsOptionList: Option[List[T]] => Option[List[D]] = ReflectUtils.toSiblingsOption[T, D]
+  implicit val toCommonsOptionList: Option[List[T]] => Option[List[D]] = JavaReflectUtils.toSiblingsOption[T, D]
 }
 
 case class ProductAttributeCommons(
@@ -1403,13 +1403,9 @@ object ErrorMessage {
  *
  * @param name convert to json single field name
  * @param results convert json single field value
- * @tparam T List type
+ * @tparam T List type. The Swagger code takes the item type from the first result.
  */
-case class ListResult[+T <: List[_] : TypeTag](name: String, results: T) {
-
-  def itemType: Type = implicitly[TypeTag[T]].tpe
-
-}
+case class ListResult[+T <: List[_]](name: String, results: T)
 
 // Trading Offer Models
 case class TradingOffer(

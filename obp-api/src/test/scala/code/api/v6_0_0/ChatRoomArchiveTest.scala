@@ -55,9 +55,9 @@ class ChatRoomArchiveTest extends V600ServerSetup {
   private def archiveRequest(bankId: String, chatRoomId: String) =
     (v6_0_0_Request / "banks" / bankId / "chat-rooms" / chatRoomId / "archive-status").PUT <@ (user1)
 
-  feature(s"Archive Bank Chat Room - PUT /obp/v6.0.0/banks/BANK_ID/chat-rooms/CHAT_ROOM_ID/archive-status - $VersionOfApi") {
+  Feature(s"Archive Bank Chat Room - PUT /obp/v6.0.0/banks/BANK_ID/chat-rooms/CHAT_ROOM_ID/archive-status - $VersionOfApi") {
 
-    scenario("A room of another bank is refused with 404 and not archived", ApiEndpointArchiveBank, VersionOfApi) {
+    Scenario("A room of another bank is refused with 404 and not archived", ApiEndpointArchiveBank, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement(testBankId2.value, resourceUser1.userId, canArchiveBankChatRoom.toString)
       val roomId = createRoom(testBankId1.value)
       val response = makePutRequest(archiveRequest(testBankId2.value, roomId), "")
@@ -66,7 +66,7 @@ class ChatRoomArchiveTest extends V600ServerSetup {
       isArchived(roomId) should equal(false)
     }
 
-    scenario("A system room is refused with 404 and not archived", ApiEndpointArchiveBank, VersionOfApi) {
+    Scenario("A system room is refused with 404 and not archived", ApiEndpointArchiveBank, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, canArchiveBankChatRoom.toString)
       val roomId = createRoom("")
       val response = makePutRequest(archiveRequest(testBankId1.value, roomId), "")
@@ -75,7 +75,7 @@ class ChatRoomArchiveTest extends V600ServerSetup {
       isArchived(roomId) should equal(false)
     }
 
-    scenario("A room of the bank in the path is archived with 200", ApiEndpointArchiveBank, VersionOfApi) {
+    Scenario("A room of the bank in the path is archived with 200", ApiEndpointArchiveBank, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, canArchiveBankChatRoom.toString)
       val roomId = createRoom(testBankId1.value)
       val response = makePutRequest(archiveRequest(testBankId1.value, roomId), "")

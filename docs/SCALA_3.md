@@ -13,7 +13,7 @@ There is no decision to move OBP-API to Scala 3, and no date. The approach is to
 Steps already taken:
 
 1. **Scala 2.13.** OBP-API moved from Scala 2.12 to 2.13 in August 2026. Scala 3 can use libraries built for 2.13, so this was the first requirement.
-2. **Our own Lift persistence library.** OBP-API no longer depends on the Lift framework. It uses `lift-persistence` (OpenBankProject/lift-persistence), our own build of Lift's Mapper, database and utility code, published for Scala 2.12 and 2.13. The old Lift web framework (`lift-webkit`) is no longer on the classpath.
+2. **Our own Lift persistence library.** OBP-API no longer depends on the Lift framework. It uses `lift-persistence`, our own build of Lift's Mapper, database and utility code. OBP-API pins v1.0.10 from hongwei1/lift-persistence, which is published for Scala 2.13 and for Scala 3 (`lift-persistence_3`). The old Lift web framework (`lift-webkit`) is no longer on the classpath.
 3. **http4s for all endpoints.** Every API version is now served by http4s, and no OBP source file uses Lift's web code (PR #2828).
 4. **CEL for ABAC rules.** ABAC rules can be written in CEL instead of Scala (`rule_language` is `scala` or `cel`, with CEL the default in API Manager). This removes one of the reasons OBP-API compiles Scala code while it runs. See "CEL for ABAC rules" below.
 
@@ -105,7 +105,10 @@ Each step works on Scala 2.13 and changes nothing for users. They are listed rou
 1. **Test the libraries under Scala 3.** Build a small Scala 3 test project that uses `lift-persistence` and our other key libraries (lift-json, the macros module). The answer tells us whether Mapper is a blocker or not, so do this first.
 2. **Turn on Scala 3 warnings.** Add the `-Xsource:3` compiler flag on 2.13. It warns about code that will break or behave differently under Scala 3. Fix the warnings a few files at a time, and keep new code free of them.
 3. **Count stored Scala code.** Find out how many deployments store Scala code in Dynamic Endpoints, Internal Connector methods and ABAC rules. If few do, offer JavaScript and CEL as the replacements.
-4. **Remove runtime reflection.** Replace the reflection users listed above with compile-time derivation, or with schemas built from the example JSON in each Resource Doc. Both work on 2.13 and 3.
+4. **Remove runtime reflection.** Done for the code that runs while the server answers requests. Swagger, OpenAPI and message docs, the connectors, the JSON serializers and the converters now use Java reflection and explicit lists. Their output is byte for byte the same as before.
+   - Field types come from `TypeShape`, which reads the Java generic signature. Java shows only `Object` for a type argument such as the `Int` of `Option[Int]`. That type is read from the class's Scala 2 signature.
+   - A class compiled by Scala 3 has no Scala 2 signature. There the type is taken from the example value, which fails for a `None` or an empty list. A Scala 3 build needs a reader for the TASTy signature in its place.
+   - Still on scala-reflect: the deprecated `ReflectUtils` methods and the `JsonUtils.getType` and `OBPEnumeration` methods that take a scala-reflect `Type`. The code generators used only by developers are too: `CodeGenerateUtils`, `ConnectorBuilderUtil`, `CommonsCaseClassGenerator` and `AdapterStubBuilder`. So are `DynamicUtil` and `InternalConnector.methodNameToSymbols`, which belong to step 3.
 5. **Check JSON stays the same.** Before changing JSON libraries, add tests that compare each endpoint's response byte for byte with the current one. STABLE versions must not change, and these tests prove they have not.
 6. **Keep dependencies on Scala 3-ready versions.** Pekko, http4s, Cats Effect, Doobie and ScalaTest already have Scala 3 builds. Check each remaining library when it is upgraded, and replace any that will never have one.
 

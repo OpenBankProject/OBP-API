@@ -34,7 +34,8 @@ import code.api.CertificateConstants
 import code.api.util.CertificateUtil
 import code.api.util.SelfSignedCertificateUtil.generateSelfSignedCert
 import org.http4s.{Header, Method, Request, Uri}
-import org.scalatest.{FlatSpec, Matchers}
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 import org.typelevel.ci.CIString
 
 /**
@@ -42,7 +43,7 @@ import org.typelevel.ci.CIString
  * deployment's TLS terminator happens to produce, and everything downstream compares certificates
  * as strings. These tests pin every encoding we know of to one canonical form.
  */
-class Psd2CertIngressTest extends FlatSpec with Matchers {
+class Psd2CertIngressTest extends AnyFlatSpec with Matchers {
 
   private val psd2CertHeader = CIString("PSD2-CERT")
   private val NotACertificate = "not a certificate"

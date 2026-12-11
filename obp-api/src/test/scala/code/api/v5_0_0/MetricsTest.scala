@@ -71,8 +71,8 @@ class MetricsTest extends V500ServerSetup {
     makeGetRequest(request)
   }
 
-  feature(s"test $apiEndpointName version $versionName - Unauthorized access") {
-    scenario("We will call the endpoint without user credentials", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $apiEndpointName version $versionName - Unauthorized access") {
+    Scenario("We will call the endpoint without user credentials", ApiEndpoint1, VersionOfApi) {
       When(s"We make a request $ApiEndpoint1")
       val response400 = getMetrics(None, bankId)
       Then("We should get a 401")
@@ -80,8 +80,8 @@ class MetricsTest extends V500ServerSetup {
       response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
-  feature(s"test $apiEndpointName version $versionName - Authorized access") {
-    scenario("We will call the endpoint without user credentials", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $apiEndpointName version $versionName - Authorized access") {
+    Scenario("We will call the endpoint without user credentials", ApiEndpoint1, VersionOfApi) {
       When(s"We make a request $ApiEndpoint1")
       val response400 = getMetrics(user1, bankId)
       Then("We should get a 403")
@@ -89,8 +89,8 @@ class MetricsTest extends V500ServerSetup {
       response400.body.extract[ErrorMessage].message contains (UserHasMissingRoles + CanGetMetricsAtOneBank) should be (true)
     }
   }
-  feature(s"test $apiEndpointName version $versionName - Authorized access with proper Role") {
-    scenario("We will call the endpoint without user credentials", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $apiEndpointName version $versionName - Authorized access with proper Role") {
+    Scenario("We will call the endpoint without user credentials", ApiEndpoint1, VersionOfApi) {
       When(s"We make a request $ApiEndpoint1")
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetMetricsAtOneBank.toString)
       val response400 = getMetrics(user1, bankId)
@@ -98,7 +98,7 @@ class MetricsTest extends V500ServerSetup {
       response400.code should equal(200)
       response400.body.extract[MetricsJson]
     }
-    scenario("We ask for another bank's metrics with a bank_id query parameter", ApiEndpoint1, VersionOfApi) {
+    Scenario("We ask for another bank's metrics with a bank_id query parameter", ApiEndpoint1, VersionOfApi) {
       Given("A call made at another bank, and the Role at this bank only")
       val otherBankId = testBankId2.value
       val appName = "metrics-at-bank-other-bank-test"
@@ -115,6 +115,44 @@ class MetricsTest extends V500ServerSetup {
       Then("We should get a 200 without the other bank's metrics")
       response.code should equal(200)
       response.body.extract[MetricsJson].metrics.filter(_.url.contains(s"banks/$otherBankId")) should be (Nil)
+    }
+    Scenario("We do not get metrics of a bank whose id starts with the bank in the path", ApiEndpoint1, VersionOfApi) {
+      Given("A call at this bank and a call at a bank whose id starts with this bank's id")
+      val appName = "metrics-at-bank-prefix-test"
+      def save(url: String) = APIMetrics.apiMetrics.vend.saveMetric(
+        resourceUser1.userId, url, new Date(), 10L, "metrics-test-user",
+        appName, "metrics-test@example.com", "metrics-test-consumer", "getAccounts", "v5.0.0", "GET",
+        Some(200), "metrics-at-bank-prefix", "", "127.0.0.1", "127.0.0.1", "", "", "", "", "", "")
+      save(s"/obp/v5.0.0/banks/$bankId/accounts")
+      save(s"/obp/v5.0.0/banks/${bankId}.uk/accounts")
+      MetricBatchWriter.flush()
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetMetricsAtOneBank.toString)
+      When(s"We make a request $ApiEndpoint1")
+      val request = (v5_0_0_Request / "management" / "metrics" / "banks" / bankId).GET <@(user1) <<?
+        List(("app_name", appName))
+      val response = makeGetRequest(request)
+      Then("We should get a 200 with only this bank's call")
+      response.code should equal(200)
+      response.body.extract[MetricsJson].metrics.map(_.url) should equal(List(s"/obp/v5.0.0/banks/$bankId/accounts"))
+    }
+    Scenario("An underscore in the bank id matches only an underscore", ApiEndpoint1, VersionOfApi) {
+      Given("Calls at bank abc and calls at bank a_c")
+      val appName = "metrics-at-bank-underscore-test"
+      def save(url: String) = APIMetrics.apiMetrics.vend.saveMetric(
+        resourceUser1.userId, url, new Date(), 10L, "metrics-test-user",
+        appName, "metrics-test@example.com", "metrics-test-consumer", "getAccounts", "v5.0.0", "GET",
+        Some(200), "metrics-at-bank-underscore", "", "127.0.0.1", "127.0.0.1", "", "", "", "", "", "")
+      save("/obp/v5.0.0/banks/abc/accounts")
+      save("/obp/v5.0.0/banks/a_c/accounts")
+      save("/obp/v5.0.0/banks/a_c")
+      save("/obp/v5.0.0/banks/a_c?limit=1")
+      MetricBatchWriter.flush()
+      When("We ask for the metrics of bank a_c")
+      val metrics = APIMetrics.apiMetrics.vend.getAllMetrics(List(
+        code.api.util.OBPBankId("a_c"), code.api.util.OBPAppName(appName)))
+      Then("We should get only the calls at bank a_c")
+      metrics.map(_.getUrl()).sorted should equal(List(
+        "/obp/v5.0.0/banks/a_c", "/obp/v5.0.0/banks/a_c/accounts", "/obp/v5.0.0/banks/a_c?limit=1"))
     }
   }
 

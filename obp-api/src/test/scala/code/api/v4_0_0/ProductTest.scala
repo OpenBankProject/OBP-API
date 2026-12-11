@@ -91,8 +91,8 @@ class ProductTest extends V400ServerSetup {
   
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Create Product v4.0.0") {
-    // scenario("We will call the Add endpoint without a user credentials", ApiEndpoint1, VersionOfApi) {
+  // Feature("Create Product v4.0.0") {
+    // Scenario("We will call the Add endpoint without a user credentials", ApiEndpoint1, VersionOfApi) {
       // When("We make a request v4.0.0")
       // val request400 = (v4_0_0_Request / "banks" / testBankId / "products" / "CODE").PUT
       // val response400 = makePutRequest(request400, write(parentPutProductJsonV400))
@@ -101,7 +101,7 @@ class ProductTest extends V400ServerSetup {
       // And("error should be " + AuthenticatedUserIsRequired)
       // response400.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     // }
-    // scenario("We will call the Add endpoint without a proper role", ApiEndpoint1, VersionOfApi) {
+    // Scenario("We will call the Add endpoint without a proper role", ApiEndpoint1, VersionOfApi) {
       // When("We make a request v4.0.0")
       // val request400 = (v4_0_0_Request / "banks" / testBankId / "products" / "CODE").PUT <@(user1)
       // val response400 = makePutRequest(request400, write(parentPutProductJsonV400))
@@ -112,7 +112,7 @@ class ProductTest extends V400ServerSetup {
       // And("error should be " + createProductEntitlementsRequiredText)
       // response400.body.extract[ErrorMessage].message contains (createProductEntitlementsRequiredText) should be (true)
     // }
-    // scenario("We will call the Add endpoint with user credentials and role", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, VersionOfApi) {
+    // Scenario("We will call the Add endpoint with user credentials and role", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, VersionOfApi) {
 
       // Entitlement.entitlement.vend.addEntitlement(testBankId, resourceUser1.userId, CanCreateProduct.toString)
 
@@ -143,7 +143,7 @@ class ProductTest extends V400ServerSetup {
 
     // }
     // // with apiOptions.getProductsIsPublic=false the product refuses anonymous callers with 401; the prop is read once at startup, so this JVM sees only one branch
-    // scenario("We will call the Get Product endpoint without user credentials", ApiEndpoint2, VersionOfApi) {
+    // Scenario("We will call the Get Product endpoint without user credentials", ApiEndpoint2, VersionOfApi) {
       // Entitlement.entitlement.vend.addEntitlement(testBankId, resourceUser1.userId, CanCreateProduct.toString)
       // val product: ProductJsonV400 = createProduct(code = "ANONYMOUS_GET_CODE", json = parentPutProductJsonV400)
       // When("We get the product with no authentication")
@@ -160,7 +160,7 @@ class ProductTest extends V400ServerSetup {
       // }
     // }
     // // with apiOptions.getProductsIsPublic=false the product list refuses anonymous callers with 401; the prop is read once at startup, so this JVM sees only one branch
-    // scenario("We will call the Get Products endpoint without user credentials", ApiEndpoint3, VersionOfApi) {
+    // Scenario("We will call the Get Products endpoint without user credentials", ApiEndpoint3, VersionOfApi) {
       // When("We get the products with no authentication")
       // val requestGetAll400 = (v4_0_0_Request / "banks" / testBankId / "products").GET
       // val responseGetAll400 = makeGetRequest(requestGetAll400)
@@ -174,7 +174,7 @@ class ProductTest extends V400ServerSetup {
         // responseGetAll400.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
       // }
     // }
-    // scenario("Test the getProducts by url parameters", ApiEndpoint3, VersionOfApi) {
+    // Scenario("Test the getProducts by url parameters", ApiEndpoint3, VersionOfApi) {
 
       // When("We need to first create the products ")
       // Entitlement.entitlement.vend.addEntitlement(testBankId, resourceUser1.userId, CanCreateProduct.toString)
@@ -193,7 +193,7 @@ class ProductTest extends V400ServerSetup {
 
     // }
 
-    // scenario("Filtering getProducts by attribute returns only this bank's products, even when another bank uses the same product code", ApiEndpoint3, VersionOfApi) {
+    // Scenario("Filtering getProducts by attribute returns only this bank's products, even when another bank uses the same product code", ApiEndpoint3, VersionOfApi) {
       // val sharedCode = "SHARED_" + java.util.UUID.randomUUID().toString.take(8)
       // val otherBankId = "other-bank-" + java.util.UUID.randomUUID().toString.take(8)
       // val attributeName = "filter_test_" + java.util.UUID.randomUUID().toString.take(8)
@@ -227,8 +227,8 @@ class ProductTest extends V400ServerSetup {
     // }
   // }
 
-  feature("Update Product Attribute v4.0.0") {
-    scenario("We will call the Update endpoint with an attribute of another bank or another product", ApiEndpoint4, VersionOfApi) {
+  Feature("Update Product Attribute v4.0.0") {
+    Scenario("We will call the Update endpoint with an attribute of another bank or another product", ApiEndpoint4, VersionOfApi) {
       // attributes created directly, so no role at the other bank is needed
       val otherBankAttribute = Await.result(
         ProductAttributeX.productAttributeProvider.vend.createOrUpdateProductAttribute(

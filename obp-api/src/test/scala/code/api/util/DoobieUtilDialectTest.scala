@@ -38,15 +38,15 @@ class DoobieUtilDialectTest extends ServerSetup {
 
   private val fiveRows = fr"SELECT id FROM (SELECT 1 AS id UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5) rows_under_test ORDER BY id"
 
-  feature("Dialect fragments of DoobieUtil") {
+  Feature("Dialect fragments of DoobieUtil") {
 
-    scenario("The page clause is the form the database under test takes") {
+    Scenario("The page clause is the form the database under test takes") {
       val rendered = DoobieUtil.pagination(2, 1).internals.sql.trim
       if (DBUtil.isSqlServer) rendered shouldBe "OFFSET ? ROWS FETCH NEXT ? ROWS ONLY"
       else rendered shouldBe "LIMIT ? OFFSET ?"
     }
 
-    scenario("A page of a query is the rows asked for, in order") {
+    Scenario("A page of a query is the rows asked for, in order") {
       val page = DoobieUtil.runQuery((fiveRows ++ fr" " ++ DoobieUtil.pagination(2, 1)).query[Int].to[List])
       page shouldBe List(2, 3)
 
@@ -54,7 +54,7 @@ class DoobieUtilDialectTest extends ServerSetup {
       firstPage shouldBe List(1, 2, 3)
     }
 
-    scenario("The row lock is a table hint on SQL Server and FOR UPDATE elsewhere, never both") {
+    Scenario("The row lock is a table hint on SQL Server and FOR UPDATE elsewhere, never both") {
       val hint = DoobieUtil.lockHint.internals.sql.trim
       val suffix = DoobieUtil.forUpdate.internals.sql.trim
       if (DBUtil.isSqlServer) {
@@ -66,7 +66,7 @@ class DoobieUtilDialectTest extends ServerSetup {
       }
     }
 
-    scenario("A locking select with the hint and suffix in place is accepted by the database") {
+    Scenario("A locking select with the hint and suffix in place is accepted by the database") {
       val select =
         fr"SELECT musername FROM mappedbadloginattempt" ++ DoobieUtil.lockHint ++
           fr"WHERE provider = ${"no-such-provider"}" ++ DoobieUtil.forUpdate

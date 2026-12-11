@@ -913,6 +913,70 @@
   "field_mismatches": [
     {
       "version": "v6_0_0",
+      "endpoint": "verifyUserCredentials",
+      "field": "errorResponseBodies",
+      "reason": "Added UserEmailNotValidated and TooManyRequestsAuth, which the endpoint returns for an unvalidated email and a login rate-limit trip",
+      "lift_digest": "eb825f9987e8057cf71da13dcc238fedffd4a895f50801148195a0cb3c2acedd",
+      "http4s_digest": "bdcf188349ad9ce2300904b6356826b42853eb8d358533080345a1650b9fa343"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getCoreAccountByIdV600",
+      "field": "errorResponseBodies",
+      "reason": "Added UserNoOwnerView: the endpoint answers 403 with it when the caller has no owner view on the account.",
+      "lift_digest": "f46dea161ff3178aec037b726927342bc1a74e8d3590bd84ddc810def2ae55ab",
+      "http4s_digest": "95f4ef28663fad362c9a0f8fc94ba581710e897b9c15912a49448da624ed7cf5"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getUsersWithAccountAccess",
+      "field": "requestUrl",
+      "reason": "The account and view moved from the path to the account_id and view_id query parameters, so the request does not need access to the view, only the Role.",
+      "lift_digest": "be4f6ce610d2ce260d1fc8679777d5746adc3549004bcb244ac2de0eba69b4b6",
+      "http4s_digest": "ef35c689008cad033cb8db3dc123f3769118de1a2a07fd58f9bf2ce6281d56e6"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getUsersWithAccountAccess",
+      "field": "description",
+      "reason": "The description explains the account_id and view_id query parameters, and that the Role is enough without access to the view.",
+      "lift_digest": "d60e19b74888d945c0514c7bb2a55568452c8a9676491031d62cd0c275061542",
+      "http4s_digest": "ceba5bcb6493cf317535922c15ed259ee2b4233bd03a3531e6b00cd89b8e79e7"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getUsersWithAccountAccess",
+      "field": "errorResponseBodies",
+      "reason": "Added the login and Role errors the middleware returns, MissingQueryParams for a missing account_id or view_id, and ViewNotFound, which the handler returns.",
+      "lift_digest": "db45f9354966d40aceb304ed653a7e0e22a0e2c78c1d7819001e5dfb45d73b92",
+      "http4s_digest": "3db24b081580339a9de207dbd8a4519b536ca3b9950f5c66829affb2c2515ca7"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getCorporateCustomerByCustomerId",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerNotFoundByCustomerId: the endpoint now returns 404 when the customer belongs to a bank other than BANK_ID.",
+      "lift_digest": "1f515b9e687cc3f95779ec7f6cf6fc4fc0339742f96b35e9b61439b5cfbc383a",
+      "http4s_digest": "45cdfcd0d5f7213206022ee5c46265027d1e4582aae61fa8bde1cceb88764486"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getCustomerByCustomerId",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerNotFoundByCustomerId: the endpoint now returns 404 when the customer belongs to a bank other than BANK_ID.",
+      "lift_digest": "947b8194c217daf2ad1ec178d0dc2bac0c4ea09cbf2af4750c95ee1503d4c962",
+      "http4s_digest": "2ee72db3e0980650c618fbeb0fc17c5b5f3897b0eddac60ace3ba84007c0fc62"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getRetailCustomerByCustomerId",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerNotFoundByCustomerId: the endpoint now returns 404 when the customer belongs to a bank other than BANK_ID.",
+      "lift_digest": "1f515b9e687cc3f95779ec7f6cf6fc4fc0339742f96b35e9b61439b5cfbc383a",
+      "http4s_digest": "45cdfcd0d5f7213206022ee5c46265027d1e4582aae61fa8bde1cceb88764486"
+    },
+    {
+      "version": "v6_0_0",
       "endpoint": "getBankChatMessages",
       "field": "errorResponseBodies",
       "reason": "Adds FilterLimitError and FilterOffersetError: limit must be from 1 to 500 and offset must not be negative, so one page cannot load a whole room.",
@@ -950,6 +1014,38 @@
       "reason": "Added AccountRoutingGivenByBank: routings such as IBAN may be given only on a sandbox or with CanCreateAccount at the bank",
       "lift_digest": "3d96eb88c9699b8440b81d4791e80d7ecd4a6f83c85fcd1f6ec709272d61bfbd",
       "http4s_digest": "a0c6d7396141ac4fa8bf29531e5be95df3ac19752ccb6bba2c9c9da0b18bb663"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "updateBankAttribute",
+      "field": "errorResponseBodies",
+      "reason": "Added BankAttributeNotFound: the endpoint now returns 404 when the attribute belongs to another bank than the one in the path.",
+      "lift_digest": "f0e3fc093d8749570c7520dabdb672bbb7a6f84d2f03fa9c138762e8c976981a",
+      "http4s_digest": "4e654381b12329d5db77cbb35db5fbc71e695a4809d712ac5b0addb4cf540512"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "getTransactionRequest",
+      "field": "errorResponseBodies",
+      "reason": "Added TransactionRequestsNotEnabled, ViewDoesNotPermitAccess and InvalidTransactionRequestId: the endpoint checks that transaction requests are on, that the view may show them, and that the request involves the account in the URL",
+      "lift_digest": "70ed82879892574c2789c80e80a24a8572bbf2a17f68230f027683fd21581480",
+      "http4s_digest": "304033733e7736bb1ad1ea7417b7de552e3ea81f5a2c0ca2f0136c8ff457412c"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "getCorrelatedUsersInfoByCustomerId",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerNotFoundByCustomerId: the endpoint now returns 404 when the customer is not at the bank in the path",
+      "lift_digest": "8ffb72b0f6f2bd94179e19b1bd970a051ad05b0f6bf0050671b0e87026f74da4",
+      "http4s_digest": "319f8130c400323b89b848296525bbbcb116047cf9014b33de97afdf09d05edb"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "getCustomerAttributeById",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerAttributeNotFound: the attribute must belong to the customer and bank in the path",
+      "lift_digest": "4a6bcd1dcace0d920f1d80476f4f604aa8beb71464f5b95d98ba1f1809ad2c74",
+      "http4s_digest": "d1f524cadf8decd778d9409f87d69a495d02e574b4764421777a17da86696913"
     },
     {
       "version": "v4_0_0",
@@ -1022,6 +1118,62 @@
       "reason": "Added ApiCollectionNotFound and ApiCollectionEndpointNotFound: the collection must be the caller's and the endpoint must be in it, else any user deletes endpoints from another user's collection",
       "lift_digest": "d70bf075f3595bea6dcb3581b21a21b49717cc52e5b327a7978e126132667fb4",
       "http4s_digest": "b5eb1f8977a5966b9b435c6a52b30ca7a7eed51efaaaa6bab5b63b213c03f931"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "deleteTransactionAttributeDefinition",
+      "field": "errorResponseBodies",
+      "reason": "Added AttributeNotFound: a definition of another bank is refused with 404, as if it did not exist.",
+      "lift_digest": "8ffb72b0f6f2bd94179e19b1bd970a051ad05b0f6bf0050671b0e87026f74da4",
+      "http4s_digest": "118e199cc37bce5d159d7e5a5dd1ebdfe15d91718e2ed1bdb85f7af9f1e955a4"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "deleteCustomerAttributeDefinition",
+      "field": "errorResponseBodies",
+      "reason": "Added AttributeNotFound: a definition of another bank is refused with 404, as if it did not exist.",
+      "lift_digest": "8ffb72b0f6f2bd94179e19b1bd970a051ad05b0f6bf0050671b0e87026f74da4",
+      "http4s_digest": "118e199cc37bce5d159d7e5a5dd1ebdfe15d91718e2ed1bdb85f7af9f1e955a4"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "deleteAccountAttributeDefinition",
+      "field": "errorResponseBodies",
+      "reason": "Added AttributeNotFound: a definition of another bank is refused with 404, as if it did not exist.",
+      "lift_digest": "8ffb72b0f6f2bd94179e19b1bd970a051ad05b0f6bf0050671b0e87026f74da4",
+      "http4s_digest": "118e199cc37bce5d159d7e5a5dd1ebdfe15d91718e2ed1bdb85f7af9f1e955a4"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "deleteProductAttributeDefinition",
+      "field": "errorResponseBodies",
+      "reason": "Added AttributeNotFound: a definition of another bank is refused with 404, as if it did not exist.",
+      "lift_digest": "8ffb72b0f6f2bd94179e19b1bd970a051ad05b0f6bf0050671b0e87026f74da4",
+      "http4s_digest": "118e199cc37bce5d159d7e5a5dd1ebdfe15d91718e2ed1bdb85f7af9f1e955a4"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "deleteCardAttributeDefinition",
+      "field": "errorResponseBodies",
+      "reason": "Added AttributeNotFound: a definition of another bank is refused with 404, as if it did not exist.",
+      "lift_digest": "8ffb72b0f6f2bd94179e19b1bd970a051ad05b0f6bf0050671b0e87026f74da4",
+      "http4s_digest": "118e199cc37bce5d159d7e5a5dd1ebdfe15d91718e2ed1bdb85f7af9f1e955a4"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "deleteTransactionRequestAttributeDefinition",
+      "field": "errorResponseBodies",
+      "reason": "Added AttributeNotFound: a definition of another bank is refused with 404, as if it did not exist.",
+      "lift_digest": "8ffb72b0f6f2bd94179e19b1bd970a051ad05b0f6bf0050671b0e87026f74da4",
+      "http4s_digest": "118e199cc37bce5d159d7e5a5dd1ebdfe15d91718e2ed1bdb85f7af9f1e955a4"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "deleteUserCustomerLink",
+      "field": "errorResponseBodies",
+      "reason": "Added UserCustomerLinkNotFound and CustomerNotFoundByCustomerId: the endpoint now deletes only a link to a customer of the bank in the path",
+      "lift_digest": "539a3f33f0d6ea0276b6e3f0171b796a54a6fa2ac67753776dc74c63f7599b3d",
+      "http4s_digest": "5dc00f3ffc0cc2cf698f369a09c66f69e459805c2fb6cf7ecb511f099810f168"
     },
     {
       "version": "v4_0_0",
@@ -1795,9 +1947,9 @@
       "version": "v6_0_0",
       "endpoint": "backupBankLevelDynamicEntity",
       "field": "description",
-      "reason": "Markdown fix: literal <BackupEntityName> (renders as broken/stripped HTML) -> {BackupEntityName}.",
+      "reason": "Markdown fix: literal <BackupEntityName> (renders as broken/stripped HTML) -> {BackupEntityName}. Also says that only shared records are copied and that row-level access lists come with the copies.",
       "lift_digest": "de00efcfa1254232a9f5790b53695dc09e402ac41ed964097ffff58d132c7839",
-      "http4s_digest": "841d99862cc813c235593fc43d722692084dfca390ccc07c2c0dc054ded772a2"
+      "http4s_digest": "ad73ef71e4489079c93b6bc763b67118eed0a88f62785523b12a43de3011b3f2"
     },
     {
       "version": "v6_0_0",
@@ -1805,7 +1957,7 @@
       "field": "description",
       "reason": "Same markdown fix as backupBankLevelDynamicEntity.",
       "lift_digest": "172ecd180e7c87fd9080d231736f8ea1e5d130fdc9224adb017d69494edba066",
-      "http4s_digest": "5f61128bd66efed0f37498698f7819d75cc2dcbb4501d09e96fd74769eeb4c55"
+      "http4s_digest": "1febb2b32c645194f481ae485396b594f62e8cd3c543292947ee95f93756aeb9"
     },
     {
       "version": "v6_0_0",
@@ -2768,6 +2920,22 @@
       "http4s_digest": "b79574c091ae746fdd0985366c387504e1a0fc0403438f4be6f64de9d7739585"
     },
     {
+      "version": "v2_0_0",
+      "endpoint": "elasticSearchMetrics",
+      "field": "errorResponseBodies",
+      "reason": "Added InvalidElasticSearchType: the endpoint now refuses an esType that is not a plain name, with 400.",
+      "lift_digest": "f06cd9a2114625e9b6a37b8e57fa91e7bdb6586b9899fcd9265713aed3e873a4",
+      "http4s_digest": "bc086dbbfe3ca3e342486c1e8d847949f7188df7bd5fedbf1f456bc62163a146"
+    },
+    {
+      "version": "v2_0_0",
+      "endpoint": "elasticSearchWarehouse",
+      "field": "errorResponseBodies",
+      "reason": "Added InvalidElasticSearchType: the endpoint now refuses an esType that is not a plain name, with 400.",
+      "lift_digest": "a4853c126a0a5d06e9413ede12d84b41606ed6755e90dd65ea198e6823d25315",
+      "http4s_digest": "1d1f9536224866d3f4d11a060aaa903f0b53c9b144763d0ec44632ebbd78b729"
+    },
+    {
       "version": "v5_1_0",
       "endpoint": "createConsumer",
       "field": "errorResponseBodies",
@@ -3078,6 +3246,22 @@
       "reason": "Adds ConsumerHasMissingRoles, returned when neither the App has the Scope nor the User the Role CanCreateUserAuthContextUpdate at BANK_ID.",
       "lift_digest": "cdb22d6afff7a90bf4a665f9d7d1eed2d90324a073db56537360b1b61618cce3",
       "http4s_digest": "ebe1e09a8ffca0760b403f3e695374ae943920e6c06ad876abf65b7aa0d82353"
+    },
+    {
+      "version": "v5_0_0",
+      "endpoint": "updateBank",
+      "field": "description",
+      "reason": "Says which Roles Update Bank needs (CanUpdateBank, or CanUpdateBankAtOneBank at the bank), and that a body without bank_routings keeps the bank's routings.",
+      "lift_digest": "f85bbcce902bdb4a4fd77ecea05691d6f90b2f6f3b68ef29b243c6f910a4ccd2",
+      "http4s_digest": "8a5d817f8606fafb12675fbd6cf0981f21172dabfd9d6d657d3f6fa772a5dab8"
+    },
+    {
+      "version": "v5_0_0",
+      "endpoint": "updateBank",
+      "field": "errorResponseBodies",
+      "reason": "Adds UserHasMissingRoles: Update Bank now refuses with 403 a user without CanUpdateBank or CanUpdateBankAtOneBank, instead of accepting CanCreateBank.",
+      "lift_digest": "c2a5be1a05367bd2b083f32f924141cf72cc6863c6c0b77a63febfee4698162f",
+      "http4s_digest": "a97a9ad582711880fdb3926fe967f5d2e67a975bcc3781973acf1fdf41943318"
     },
     {
       "version": "v6_0_0",
@@ -3555,9 +3739,9 @@
       "version": "v6_0_0",
       "endpoint": "updateGroup",
       "field": "description",
-      "reason": "The Group AllBanks Roles were retired (2026-11-29): the description says to hold the OneBank Role at the Group's bank, which is SYS for a system level Group.",
+      "reason": "The Group AllBanks Roles were retired (2026-11-29): the description says to hold the OneBank Role at the Group's bank, which is SYS for a system level Group. It also says members lose the Entitlements the Group granted for Roles it no longer has, or all of them when it is disabled.",
       "lift_digest": "cd07697fa2fe73ddaef85bf55cc9774f62175fb7a5f833e47f0599a6b9ae2090",
-      "http4s_digest": "0b80d595e694f3f0a664f117d44cf55327a668240b75bf27b96b9d67247da650"
+      "http4s_digest": "98b2dffb9d5c4a9e78ee4812a64ef88259f968f888b12884309a0dd0094f34a1"
     },
     {
       "version": "v6_0_0",

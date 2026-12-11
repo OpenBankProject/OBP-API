@@ -130,7 +130,7 @@ class AnyBankScopeSweepTest extends ServerSetupWithTestData {
    */
   private val endpointsWhoseBankIdDoesNotNarrow: Set[String] = Set(
     "GET /banks/BANK_ID/accounts/ACCOUNT_ID/views/TARGET_VIEW_ID/users/TARGET_USER_ID/account-access-trace",
-    "GET /banks/BANK_ID/accounts/ACCOUNT_ID/views/VIEW_ID/users-with-access",
+    "GET /banks/BANK_ID/users-with-account-access",
     "GET /management/banks/BANK_ID/dynamic-message-docs",
     "GET /management/system/integrity/banks/BANK_ID/account-currency-check",
     "GET /management/system/integrity/banks/BANK_ID/orphaned-account-check",
@@ -147,8 +147,8 @@ class AnyBankScopeSweepTest extends ServerSetupWithTestData {
       .filter(name => anyBankNamePattern.findFirstIn(name).isDefined)
       .map(ApiRole.valueOf)
 
-  feature("The set of Roles that can act on every bank does not grow") {
-    scenario("Every Role naming any bank is already on the list being retired", AnyBankScope) {
+  Feature("The set of Roles that can act on every bank does not grow") {
+    Scenario("Every Role naming any bank is already on the list being retired", AnyBankScope) {
       val reachEveryBank = rolesNamingAnyBank.filterNot(_.requiresBankId).map(_.toString).toSet
 
       val added = (reachEveryBank -- rolesThatReachEveryBank).toList.sorted
@@ -170,8 +170,8 @@ class AnyBankScopeSweepTest extends ServerSetupWithTestData {
     }
   }
 
-  feature("The set of endpoints whose BANK_ID does not narrow the permission does not grow") {
-    scenario("Every endpoint naming a bank either scopes a Role to it or is already on the list", AnyBankScope) {
+  Feature("The set of endpoints whose BANK_ID does not narrow the permission does not grow") {
+    Scenario("Every endpoint naming a bank either scopes a Role to it or is already on the list", AnyBankScope) {
       val offenders = EndpointCatalog.all.filter { doc =>
         doc.requestUrl.contains("BANK_ID") &&
           doc.roles.exists(roles => roles.nonEmpty && roles.forall(!_.requiresBankId))

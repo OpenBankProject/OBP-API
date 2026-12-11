@@ -85,8 +85,8 @@ class CustomerOverviewTest extends V500ServerSetup {
     account
   }
 
-  feature(s"$ApiEndpoint1 $VersionOfApi - Unauthorized access") {
-    scenario("We will call the endpoint without user credentials", ApiEndpoint1, VersionOfApi) {
+  Feature(s"$ApiEndpoint1 $VersionOfApi - Unauthorized access") {
+    Scenario("We will call the endpoint without user credentials", ApiEndpoint1, VersionOfApi) {
       When(s"We make a request $VersionOfApi")
       val request = (v5_0_0_Request / "banks" / bankId / "customers" / "customer-number-query" / "overview").POST
       val response = makePostRequest(request, write(PostCustomerOverviewJsonV500))
@@ -97,8 +97,8 @@ class CustomerOverviewTest extends V500ServerSetup {
     }
   }
 
-  feature(s"$ApiEndpoint1 $VersionOfApi - Authorized access") {
-    scenario("We will call the endpoint with user credentials", ApiEndpoint1, VersionOfApi) {
+  Feature(s"$ApiEndpoint1 $VersionOfApi - Authorized access") {
+    Scenario("We will call the endpoint with user credentials", ApiEndpoint1, VersionOfApi) {
       When(s"We make a request $VersionOfApi")
       val request = (v5_0_0_Request / "banks" / bankId / "customers" / "customer-number-query" / "overview").POST <@(user1)
       val response = makePostRequest(request, write(getCustomerJson))
@@ -109,7 +109,7 @@ class CustomerOverviewTest extends V500ServerSetup {
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (canGetCustomerOverview.toString()) should be (true)
     }
-    scenario(s"We will call the endpoint $ApiEndpoint1 with a user credentials and a proper role", ApiEndpoint1, VersionOfApi) {
+    Scenario(s"We will call the endpoint $ApiEndpoint1 with a user credentials and a proper role", ApiEndpoint1, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetCustomerOverview.toString)
       When(s"We make a request $VersionOfApi")
       val request = (v5_0_0_Request / "banks" / bankId / "customers" / "customer-number-query" / "overview").POST <@(user1)
@@ -119,7 +119,7 @@ class CustomerOverviewTest extends V500ServerSetup {
       val errorMessage = response.body.extract[ErrorMessage].message
       errorMessage contains (CustomerNotFound) should be (true)
     }
-    scenario(s"We will call the endpoint $ApiEndpoint1 with a user credentials and a proper role and successful result", ApiEndpoint1, VersionOfApi) {
+    Scenario(s"We will call the endpoint $ApiEndpoint1 with a user credentials and a proper role and successful result", ApiEndpoint1, VersionOfApi) {
       val legalName = "Evelin Doe"
       val mobileNumber = "+44 123 456"
       val customer: CustomerJsonV310 = createCustomerEndpointV500(bankId, legalName, mobileNumber)
@@ -133,7 +133,7 @@ class CustomerOverviewTest extends V500ServerSetup {
       infoPost.legal_name should equal(legalName)
       infoPost.mobile_phone_number should equal(mobileNumber)
     }
-    scenario(s"We will call the endpoint $ApiEndpoint1 and check the balance of the customer's account", ApiEndpoint1, VersionOfApi) {
+    Scenario(s"We will call the endpoint $ApiEndpoint1 and check the balance of the customer's account", ApiEndpoint1, VersionOfApi) {
       val customer: CustomerJsonV310 = createCustomerEndpointV500(bankId, "Evelin Doe", "+44 123 456")
       val account = createAccountOfCustomer(customer.customer_number)
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetCustomerOverview.toString)
@@ -147,13 +147,36 @@ class CustomerOverviewTest extends V500ServerSetup {
       accounts.head.balance.currency should equal("EUR")
       accounts.head.balance.amount should equal(account.balance.toString())
     }
+    Scenario(s"We will call the endpoint $ApiEndpoint1 and check each contract shows its own terms", ApiEndpoint1, VersionOfApi) {
+      val customer: CustomerJsonV310 = createCustomerEndpointV500(bankId, "Evelin Doe", "+44 123 456")
+      val account = createAccountOfCustomer(customer.customer_number)
+      // two contracts with their own interest rate, and a branch code for both
+      List((Some("contract-1"), "interest_rate", "1.5"), (Some("contract-2"), "interest_rate", "2.5"),
+        (None, "branch_code", "branch-1")).foreach { case (contract, name, value) =>
+        Await.result(
+          AccountAttributeX.accountAttributeProvider.vend.createOrUpdateAccountAttribute(
+            testBankId1, account.accountId, ProductCode("1234"), None,
+            name, AccountAttributeType.STRING, value, contract),
+          10.seconds)
+      }
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetCustomerOverview.toString)
+      When(s"We make a request $VersionOfApi")
+      val request = (v5_0_0_Request / "banks" / bankId / "customers" / "customer-number-query" / "overview").POST <@(user1)
+      val response = makePostRequest(request, write(PostCustomerOverviewJsonV500(customer.customer_number)))
+      Then("We should get a 200 with each contract's own interest rate and the shared branch code")
+      response.code should equal(200)
+      val contracts = response.body.extract[CustomerOverviewJsonV500].accounts.head.contracts.getOrElse(Nil)
+      contracts.map(c => (c.contract_code, c.interest_rate, c.branch_code)).sortBy(_._1) should equal(List(
+        ("contract-1", Some("1.5"), Some("branch-1")),
+        ("contract-2", Some("2.5"), Some("branch-1"))))
+    }
   }
 
-  
-  
+
+
   // Overview Flat
-  feature(s"$ApiEndpoint2 $VersionOfApi - Unauthorized access") {
-    scenario("We will call the endpoint without user credentials", ApiEndpoint2, VersionOfApi) {
+  Feature(s"$ApiEndpoint2 $VersionOfApi - Unauthorized access") {
+    Scenario("We will call the endpoint without user credentials", ApiEndpoint2, VersionOfApi) {
       When(s"We make a request $VersionOfApi")
       val request = (v5_0_0_Request / "banks" / bankId / "customers" / "customer-number-query" / "overview-flat").POST
       val response = makePostRequest(request, write(PostCustomerOverviewJsonV500))
@@ -164,8 +187,8 @@ class CustomerOverviewTest extends V500ServerSetup {
     }
   }
 
-  feature(s"$ApiEndpoint2 $VersionOfApi - Authorized access") {
-    scenario("We will call the endpoint with user credentials", ApiEndpoint2, VersionOfApi) {
+  Feature(s"$ApiEndpoint2 $VersionOfApi - Authorized access") {
+    Scenario("We will call the endpoint with user credentials", ApiEndpoint2, VersionOfApi) {
       When(s"We make a request $VersionOfApi")
       val request = (v5_0_0_Request / "banks" / bankId / "customers" / "customer-number-query" / "overview-flat").POST <@(user1)
       val response = makePostRequest(request, write(getCustomerJson))
@@ -176,7 +199,7 @@ class CustomerOverviewTest extends V500ServerSetup {
       errorMessage contains (UserHasMissingRoles) should be (true)
       errorMessage contains (canGetCustomerOverviewFlat.toString()) should be (true)
     }
-    scenario(s"We will call the endpoint $ApiEndpoint2 with a user credentials and a proper role", ApiEndpoint1, VersionOfApi) {
+    Scenario(s"We will call the endpoint $ApiEndpoint2 with a user credentials and a proper role", ApiEndpoint1, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetCustomerOverviewFlat.toString)
       When(s"We make a request $VersionOfApi")
       val request = (v5_0_0_Request / "banks" / bankId / "customers" / "customer-number-query" / "overview-flat").POST <@(user1)
@@ -186,7 +209,7 @@ class CustomerOverviewTest extends V500ServerSetup {
       val errorMessage = response.body.extract[ErrorMessage].message
       errorMessage contains (CustomerNotFound) should be (true)
     }
-    scenario(s"We will call the endpoint $ApiEndpoint2 with a user credentials and a proper role and successful result", ApiEndpoint2, VersionOfApi) {
+    Scenario(s"We will call the endpoint $ApiEndpoint2 with a user credentials and a proper role and successful result", ApiEndpoint2, VersionOfApi) {
       val legalName = "Evelin Doe"
       val mobileNumber = "+44 123 456"
       val customer: CustomerJsonV310 = createCustomerEndpointV500(bankId, legalName, mobileNumber)
@@ -200,7 +223,7 @@ class CustomerOverviewTest extends V500ServerSetup {
       infoPost.legal_name should equal(legalName)
       infoPost.mobile_phone_number should equal(mobileNumber)
     }
-    scenario(s"We will call the endpoint $ApiEndpoint2 and check the balance of the customer's account", ApiEndpoint2, VersionOfApi) {
+    Scenario(s"We will call the endpoint $ApiEndpoint2 and check the balance of the customer's account", ApiEndpoint2, VersionOfApi) {
       val customer: CustomerJsonV310 = createCustomerEndpointV500(bankId, "Evelin Doe", "+44 123 456")
       val account = createAccountOfCustomer(customer.customer_number)
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetCustomerOverviewFlat.toString)

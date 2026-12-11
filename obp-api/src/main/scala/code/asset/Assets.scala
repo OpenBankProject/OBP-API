@@ -117,20 +117,26 @@ trait AssetProvider {
   def getAssetByChainIdentity(chainScheme: String, chainAssetId: String): Box[AssetTrait]
   /** Finds the asset with this ISO 24165 Digital Token Identifier. */
   def getAssetByDti(dti: String): Box[AssetTrait]
-  def createAsset(
-    assetCode: String,
-    assetType: String,
-    name: String,
-    decimalPlaces: Int,
-    issuerBankId: Option[String],
-    status: String,
-    createdByUserId: String,
-    issuerProductCode: Option[String] = None,
-    chainScheme: Option[String] = None,
-    chainAssetId: Option[String] = None,
-    dti: Option[String] = None
-  ): Box[AssetTrait]
+  /** Creates the asset, if it follows every rule of the registry, as created by this user. */
+  def createAsset(definition: AssetDefinition, createdByUserId: String): Box[AssetTrait]
 }
+
+/**
+ * What a new asset is made of, all but the user who creates it. The optional parts are not set
+ * unless they are given.
+ */
+final case class AssetDefinition(
+  assetCode: String,
+  assetType: String,
+  name: String,
+  decimalPlaces: Int,
+  issuerBankId: Option[String],
+  status: String,
+  issuerProductCode: Option[String] = None,
+  chainScheme: Option[String] = None,
+  chainAssetId: Option[String] = None,
+  dti: Option[String] = None
+)
 
 /**
  * This object is the asset registry stored in the OBP database. It checks the rules every asset
@@ -202,72 +208,54 @@ object Assets extends AssetProvider {
    * checks it before writing, and the Create Asset endpoint checks it before looking for a taken code,
    * chain identity or DTI, so an asset that could never be created is a 400, never a 409.
    */
-  def whyInvalid(
-    assetCode: String,
-    assetType: String,
-    name: String,
-    decimalPlaces: Int,
-    issuerBankId: Option[String],
-    status: String,
-    issuerProductCode: Option[String],
-    chainScheme: Option[String],
-    chainAssetId: Option[String],
-    dti: Option[String]
-  ): Option[String] = {
+  def whyInvalid(definition: AssetDefinition): Option[String] = {
+    val AssetDefinition(assetCode, assetType, name, decimalPlaces, issuerBankId, status, issuerProductCode, chainScheme,
+      chainAssetId, dti) = definition
     val code = normaliseCode(assetCode)
     val issuer = nonBlank(issuerBankId)
-    val productCode = nonBlank(issuerProductCode)
     val scheme = nonBlank(chainScheme).map(_.toUpperCase)
-    val chainId = nonBlank(chainAssetId)
     val tokenIdentifier = nonBlank(dti).map(_.toUpperCase)
-    if (AssetCodePattern.findFirstIn(code).isEmpty)
-      Some(s"Asset code '$assetCode' must be 3 to 10 letters or digits.")
-    else if (AssetTypes.issued.contains(assetType) && IssuedAssetCodePattern.findFirstIn(code).isEmpty)
-      Some(s"Asset code '$assetCode' of a bank-issued asset must be 4 to 10 letters or digits, so it cannot be mistaken for an ISO 4217 currency code.")
-    else if (Option(name).forall(_.trim.isEmpty) || name.trim.length > MaxNameLength)
-      Some(s"Name must not be empty and must be at most $MaxNameLength characters.")
-    else if (!AssetTypes.all.contains(assetType))
-      Some(s"Asset type '$assetType' must be one of ${AssetTypes.all.toList.sorted.mkString(", ")}.")
-    else if (decimalPlaces < 0 || decimalPlaces > MaxDecimalPlaces)
-      Some(s"Decimal places $decimalPlaces must be between 0 and $MaxDecimalPlaces.")
-    else if (AssetTypes.issued.contains(assetType) && issuer.isEmpty)
-      Some(s"An asset of type $assetType must have an issuer bank.")
-    else if (AssetTypes.withoutIssuer.contains(assetType) && issuer.nonEmpty)
-      Some(s"An asset of type $assetType has no issuer bank; it is administered at the SYS bank.")
-    else if (!AssetStatuses.all.contains(status))
-      Some(s"Status '$status' must be one of ${AssetStatuses.all.toList.sorted.mkString(", ")}.")
-    else if (productCode.nonEmpty && issuer.isEmpty)
-      Some("An issuer product code needs an issuer bank, where the product is.")
-    else if (scheme.isDefined != chainId.isDefined)
-      Some("A chain identity needs both a chain scheme and a chain asset id, or neither.")
-    else if (scheme.exists(value => !ChainSchemes.all.contains(value)))
-      Some(s"Chain scheme '${scheme.getOrElse("")}' must be one of ${ChainSchemes.all.toList.sorted.mkString(", ")}.")
-    else if (tokenIdentifier.exists(value => DtiPattern.findFirstIn(value).isEmpty))
-      Some(s"DTI '${tokenIdentifier.getOrElse("")}' must be 9 letters or digits.")
-    else
-      None
+    val issued = AssetTypes.issued.contains(assetType)
+    // Each rule is whether the asset breaks it and what to say if it does, in the order they are checked.
+    val rules: List[(Boolean, () => String)] = List(
+      (AssetCodePattern.findFirstIn(code).isEmpty,
+        () => s"Asset code '$assetCode' must be 3 to 10 letters or digits."),
+      (issued && IssuedAssetCodePattern.findFirstIn(code).isEmpty,
+        () => s"Asset code '$assetCode' of a bank-issued asset must be 4 to 10 letters or digits, so it cannot be mistaken for an ISO 4217 currency code."),
+      (Option(name).forall(_.trim.isEmpty) || name.trim.length > MaxNameLength,
+        () => s"Name must not be empty and must be at most $MaxNameLength characters."),
+      (!AssetTypes.all.contains(assetType),
+        () => s"Asset type '$assetType' must be one of ${AssetTypes.all.toList.sorted.mkString(", ")}."),
+      (decimalPlaces < 0 || decimalPlaces > MaxDecimalPlaces,
+        () => s"Decimal places $decimalPlaces must be between 0 and $MaxDecimalPlaces."),
+      (issued && issuer.isEmpty,
+        () => s"An asset of type $assetType must have an issuer bank."),
+      (AssetTypes.withoutIssuer.contains(assetType) && issuer.nonEmpty,
+        () => s"An asset of type $assetType has no issuer bank; it is administered at the SYS bank."),
+      (!AssetStatuses.all.contains(status),
+        () => s"Status '$status' must be one of ${AssetStatuses.all.toList.sorted.mkString(", ")}."),
+      (nonBlank(issuerProductCode).nonEmpty && issuer.isEmpty,
+        () => "An issuer product code needs an issuer bank, where the product is."),
+      (scheme.isDefined != nonBlank(chainAssetId).isDefined,
+        () => "A chain identity needs both a chain scheme and a chain asset id, or neither."),
+      (scheme.exists(value => !ChainSchemes.all.contains(value)),
+        () => s"Chain scheme '${scheme.getOrElse("")}' must be one of ${ChainSchemes.all.toList.sorted.mkString(", ")}."),
+      (tokenIdentifier.exists(value => DtiPattern.findFirstIn(value).isEmpty),
+        () => s"DTI '${tokenIdentifier.getOrElse("")}' must be 9 letters or digits.")
+    )
+    rules.collectFirst { case (true, message) => message() }
   }
 
-  override def createAsset(
-    assetCode: String,
-    assetType: String,
-    name: String,
-    decimalPlaces: Int,
-    issuerBankId: Option[String],
-    status: String,
-    createdByUserId: String,
-    issuerProductCode: Option[String],
-    chainScheme: Option[String],
-    chainAssetId: Option[String],
-    dti: Option[String]
-  ): Box[AssetTrait] = {
+  override def createAsset(definition: AssetDefinition, createdByUserId: String): Box[AssetTrait] = {
+    val AssetDefinition(assetCode, assetType, name, decimalPlaces, issuerBankId, status, issuerProductCode, chainScheme,
+      chainAssetId, dti) = definition
     val code = normaliseCode(assetCode)
     val issuer = nonBlank(issuerBankId)
     val productCode = nonBlank(issuerProductCode)
     val scheme = nonBlank(chainScheme).map(_.toUpperCase)
     val chainId = nonBlank(chainAssetId)
     val tokenIdentifier = nonBlank(dti).map(_.toUpperCase)
-    whyInvalid(assetCode, assetType, name, decimalPlaces, issuerBankId, status, issuerProductCode, chainScheme, chainAssetId, dti) match {
+    whyInvalid(definition) match {
       case Some(rule) => Failure(rule)
       case None =>
         tryo {

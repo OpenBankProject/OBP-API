@@ -32,6 +32,7 @@ import code.api.util.APIUtil.OAuth._
 import code.api.util.{BerlinGroupCheck, CallContext}
 import code.metrics.MappedMetric
 import net.liftweb.common.{Box, Empty, Failure, Full}
+import org.json4s.jvalue2extractable
 import org.scalatest.Tag
 
 import java.time.{ZoneOffset, ZonedDateTime}
@@ -76,14 +77,14 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
   private def rfc7231(at: ZonedDateTime): String =
     DateTimeFormatter.ofPattern("EEE, dd MMM yyyy HH:mm:ss 'GMT'", Locale.ENGLISH).format(at.withZoneSameInstant(ZoneOffset.UTC))
 
-  feature("mandatory headers do not depend on how the URL is spelled") {
+  Feature("mandatory headers do not depend on how the URL is spelled") {
 
-    scenario("a consent request without TPP-Redirect-URI is refused", BerlinGroupV13HeaderChecks) {
+    Scenario("a consent request without TPP-Redirect-URI is refused", BerlinGroupV13HeaderChecks) {
       val result = validate(ConsentsUrl, "POST", Map(RequestIdHeader -> UUID.randomUUID().toString))
       result shouldBe a[Failure]
     }
 
-    scenario("the same consent request with a query string is refused as well", BerlinGroupV13HeaderChecks) {
+    Scenario("the same consent request with a query string is refused as well", BerlinGroupV13HeaderChecks) {
       val result = validate("/berlin-group/v1.3/consents?x=1", "POST", Map(RequestIdHeader -> UUID.randomUUID().toString))
       withClue("the TPP-Redirect-URI check is skipped when the URL ends in a query string: ") {
         result shouldBe a[Failure]
@@ -91,15 +92,15 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
     }
   }
 
-  feature("the Date header is compared with the clock") {
+  Feature("the Date header is compared with the clock") {
 
-    scenario("a Date of this minute is accepted", BerlinGroupV13HeaderChecks) {
+    Scenario("a Date of this minute is accepted", BerlinGroupV13HeaderChecks) {
       val result = validate(AccountsUrl, "GET",
         Map(RequestIdHeader -> UUID.randomUUID().toString, "Date" -> rfc7231(ZonedDateTime.now(ZoneOffset.UTC))))
       result shouldBe Empty
     }
 
-    scenario("a Date from a year ago is refused", BerlinGroupV13HeaderChecks) {
+    Scenario("a Date from a year ago is refused", BerlinGroupV13HeaderChecks) {
       setPropsValues("berlin_group_date_header_max_skew_seconds" -> "3600")
       val result = validate(AccountsUrl, "GET",
         Map(RequestIdHeader -> UUID.randomUUID().toString, "Date" -> rfc7231(ZonedDateTime.now(ZoneOffset.UTC).minusYears(1))))
@@ -108,7 +109,7 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
       }
     }
 
-    scenario("a stale Date is reported as stale, not as badly formatted", BerlinGroupV13HeaderChecks) {
+    Scenario("a stale Date is reported as stale, not as badly formatted", BerlinGroupV13HeaderChecks) {
       setPropsValues("berlin_group_date_header_max_skew_seconds" -> "3600")
       val result = validate(AccountsUrl, "GET",
         Map(RequestIdHeader -> UUID.randomUUID().toString, "Date" -> rfc7231(ZonedDateTime.now(ZoneOffset.UTC).minusYears(1))))
@@ -122,7 +123,7 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
       }
     }
 
-    scenario("without a configured window, a Date from a year ago is accepted as before", BerlinGroupV13HeaderChecks) {
+    Scenario("without a configured window, a Date from a year ago is accepted as before", BerlinGroupV13HeaderChecks) {
       val result = validate(AccountsUrl, "GET",
         Map(RequestIdHeader -> UUID.randomUUID().toString, "Date" -> rfc7231(ZonedDateTime.now(ZoneOffset.UTC).minusYears(1))))
       withClue("the skew check is on by default, so existing TPPs with a skewed clock are refused after an upgrade: ") {
@@ -131,7 +132,7 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
     }
   }
 
-  feature("an X-Request-ID that created a resource is not accepted again") {
+  Feature("an X-Request-ID that created a resource is not accepted again") {
 
     def recordCreatedBy(requestId: String): Unit =
       MappedMetric.create
@@ -142,14 +143,14 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
         .correlationId(requestId)
         .save
 
-    scenario("a POST reusing it is refused", BerlinGroupV13HeaderChecks) {
+    Scenario("a POST reusing it is refused", BerlinGroupV13HeaderChecks) {
       val requestId = UUID.randomUUID().toString
       recordCreatedBy(requestId)
       val result = validate("/berlin-group/v1.3/payments/sepa-credit-transfers", "POST", Map(RequestIdHeader -> requestId))
       result shouldBe a[Failure]
     }
 
-    scenario("a GET, PUT or DELETE reusing it is refused as well", BerlinGroupV13HeaderChecks) {
+    Scenario("a GET, PUT or DELETE reusing it is refused as well", BerlinGroupV13HeaderChecks) {
       val requestId = UUID.randomUUID().toString
       recordCreatedBy(requestId)
       List("GET", "PUT", "DELETE").foreach { verb =>
@@ -160,13 +161,13 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
       }
     }
 
-    scenario("a fresh X-Request-ID is accepted on a GET", BerlinGroupV13HeaderChecks) {
+    Scenario("a fresh X-Request-ID is accepted on a GET", BerlinGroupV13HeaderChecks) {
       val result = validate(AccountsUrl, "GET", Map(RequestIdHeader -> UUID.randomUUID().toString))
       result shouldBe Empty
     }
   }
 
-  feature("the AIS reads that 1.3.12 gives a mandatory Consent-ID header require it") {
+  Feature("the AIS reads that 1.3.12 gives a mandatory Consent-ID header require it") {
 
     val consentIdReads = List(
       "/berlin-group/v1.3/accounts",
@@ -180,7 +181,7 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
       "/berlin-group/v1.3/card-accounts/ACCOUNT_1/transactions"
     )
 
-    scenario("each of them without Consent-ID is refused as a missing mandatory header", BerlinGroupV13HeaderChecks) {
+    Scenario("each of them without Consent-ID is refused as a missing mandatory header", BerlinGroupV13HeaderChecks) {
       setPropsValues("berlin_group_require_consent_id_for_ais" -> "true")
       (consentIdReads ++ consentIdReads.map(_ + "?withBalance=true")).foreach { url =>
         validate(url, "GET", Map(RequestIdHeader -> UUID.randomUUID().toString)) match {
@@ -194,7 +195,7 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
       }
     }
 
-    scenario("each of them with Consent-ID passes the header checks", BerlinGroupV13HeaderChecks) {
+    Scenario("each of them with Consent-ID passes the header checks", BerlinGroupV13HeaderChecks) {
       setPropsValues("berlin_group_require_consent_id_for_ais" -> "true")
       consentIdReads.foreach { url =>
         withClue(s"GET $url: ") {
@@ -203,7 +204,7 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
       }
     }
 
-    scenario("other Berlin Group endpoints do not need it", BerlinGroupV13HeaderChecks) {
+    Scenario("other Berlin Group endpoints do not need it", BerlinGroupV13HeaderChecks) {
       setPropsValues("berlin_group_require_consent_id_for_ais" -> "true")
       List(
         "GET" -> "/berlin-group/v1.3/consents/CONSENT_1/status",
@@ -217,12 +218,12 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
       }
     }
 
-    scenario("an instance that turns the rule off accepts them without Consent-ID", BerlinGroupV13HeaderChecks) {
+    Scenario("an instance that turns the rule off accepts them without Consent-ID", BerlinGroupV13HeaderChecks) {
       setPropsValues("berlin_group_require_consent_id_for_ais" -> "false")
       validate(AccountsUrl, "GET", Map(RequestIdHeader -> UUID.randomUUID().toString)) shouldBe Empty
     }
 
-    scenario("GET /accounts without Consent-ID answers 400 FORMAT_ERROR naming the header", BerlinGroupV13HeaderChecks) {
+    Scenario("GET /accounts without Consent-ID answers 400 FORMAT_ERROR naming the header", BerlinGroupV13HeaderChecks) {
       setPropsValues("berlin_group_require_consent_id_for_ais" -> "true")
       val response = makeGetRequest((V1_3_BG / "accounts").GET <@ (user1), List(RequestIdHeader -> UUID.randomUUID().toString))
       response.code should equal(400)
@@ -232,7 +233,7 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
     }
   }
 
-  feature("the creating requests that 1.3.12 gives a mandatory PSU-IP-Address header require it") {
+  Feature("the creating requests that 1.3.12 gives a mandatory PSU-IP-Address header require it") {
 
     val PsuIpAddressHeader = "PSU-IP-Address"
     val creatingRequests = List(
@@ -245,7 +246,7 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
     // This suite also requires TPP-Redirect-URI on consent creation; send it, so only PSU-IP-Address is at stake.
     def otherHeaders = Map(RequestIdHeader -> UUID.randomUUID().toString, "TPP-Redirect-URI" -> "https://tpp.example.com/ok")
 
-    scenario("each of them without PSU-IP-Address is refused as a missing mandatory header", BerlinGroupV13HeaderChecks) {
+    Scenario("each of them without PSU-IP-Address is refused as a missing mandatory header", BerlinGroupV13HeaderChecks) {
       setPropsValues("berlin_group_require_psu_ip_address" -> "true")
       (creatingRequests ++ creatingRequests.map(_ + "?x=1")).foreach { url =>
         validate(url, "POST", otherHeaders) match {
@@ -259,7 +260,7 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
       }
     }
 
-    scenario("each of them with PSU-IP-Address passes the header checks", BerlinGroupV13HeaderChecks) {
+    Scenario("each of them with PSU-IP-Address passes the header checks", BerlinGroupV13HeaderChecks) {
       setPropsValues("berlin_group_require_psu_ip_address" -> "true")
       creatingRequests.foreach { url =>
         withClue(s"POST $url: ") {
@@ -268,7 +269,7 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
       }
     }
 
-    scenario("other requests do not need it", BerlinGroupV13HeaderChecks) {
+    Scenario("other requests do not need it", BerlinGroupV13HeaderChecks) {
       setPropsValues("berlin_group_require_psu_ip_address" -> "true")
       List(
         "GET" -> "/berlin-group/v1.3/consents/CONSENT_1/status",
@@ -283,7 +284,7 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
       }
     }
 
-    scenario("an instance that turns the rule off accepts them without PSU-IP-Address", BerlinGroupV13HeaderChecks) {
+    Scenario("an instance that turns the rule off accepts them without PSU-IP-Address", BerlinGroupV13HeaderChecks) {
       setPropsValues("berlin_group_require_psu_ip_address" -> "false")
       creatingRequests.foreach { url =>
         withClue(s"POST $url: ") {
@@ -292,7 +293,7 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
       }
     }
 
-    scenario("POST /consents without PSU-IP-Address answers 400 FORMAT_ERROR naming the header", BerlinGroupV13HeaderChecks) {
+    Scenario("POST /consents without PSU-IP-Address answers 400 FORMAT_ERROR naming the header", BerlinGroupV13HeaderChecks) {
       setPropsValues("berlin_group_require_psu_ip_address" -> "true")
       val response = makePostRequest((V1_3_BG / "consents").POST <@ (user1), "{}", otherHeaders.toList)
       response.code should equal(400)

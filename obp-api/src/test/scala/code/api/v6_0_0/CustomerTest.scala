@@ -65,6 +65,7 @@ class CustomerTest extends V600ServerSetup {
   object ApiEndpoint1 extends Tag(nameOf(Implementations6_0_0.getCustomersByLegalName))
   object ApiEndpoint2 extends Tag(nameOf(Implementations6_0_0.getCustomerByCustomerId))
   object ApiEndpoint3 extends Tag(nameOf(Implementations6_0_0.getCustomerByCustomerNumber))
+  object ApiEndpoint4 extends Tag(nameOf(Implementations6_0_0.createCustomer))
 
   lazy val bankId = testBankId1.value
   lazy val customerNumberJson = PostCustomerNumberJsonV310(customer_number = "123456")
@@ -82,9 +83,9 @@ class CustomerTest extends V600ServerSetup {
     response.body.extract[CustomerJsonV600]
   }
 
-  feature(s"$ApiEndpoint1 - Get Customers by Legal Name $VersionOfApi") {
+  Feature(s"$ApiEndpoint1 - Get Customers by Legal Name $VersionOfApi") {
     
-    scenario("We will call the endpoint without user credentials", ApiEndpoint1, VersionOfApi) {
+    Scenario("We will call the endpoint without user credentials", ApiEndpoint1, VersionOfApi) {
       When(s"We make a request $VersionOfApi without user credentials")
       val request = (v6_0_0_Request / "banks" / bankId / "customers" / "legal-name").POST
       val response = makePostRequest(request, write(postCustomerLegalNameJsonV510))
@@ -94,7 +95,7 @@ class CustomerTest extends V600ServerSetup {
       response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
 
-    scenario("We will call the endpoint without the proper role", ApiEndpoint1, VersionOfApi) {
+    Scenario("We will call the endpoint without the proper role", ApiEndpoint1, VersionOfApi) {
       When(s"We make a request $VersionOfApi without the role " + CanGetCustomersAtOneBank)
       val request = (v6_0_0_Request / "banks" / bankId / "customers" / "legal-name").POST <@ (user1)
       val response = makePostRequest(request, write(postCustomerLegalNameJsonV510))
@@ -105,7 +106,7 @@ class CustomerTest extends V600ServerSetup {
       response.body.extract[ErrorMessage].message should include(CanGetCustomersAtOneBank.toString)
     }
 
-    scenario("We will call the endpoint with the proper role", ApiEndpoint1, VersionOfApi) {
+    Scenario("We will call the endpoint with the proper role", ApiEndpoint1, VersionOfApi) {
       Given("We create a test customer")
       val customer = createTestCustomer()
       
@@ -123,9 +124,9 @@ class CustomerTest extends V600ServerSetup {
     }
   }
 
-  feature(s"$ApiEndpoint2 - Get Customer by CUSTOMER_ID $VersionOfApi") {
+  Feature(s"$ApiEndpoint2 - Get Customer by CUSTOMER_ID $VersionOfApi") {
     
-    scenario("We will call the endpoint without user credentials", ApiEndpoint2, VersionOfApi) {
+    Scenario("We will call the endpoint without user credentials", ApiEndpoint2, VersionOfApi) {
       When(s"We make a request $VersionOfApi without user credentials")
       val request = (v6_0_0_Request / "banks" / bankId / "customers" / "CUSTOMER_ID").GET
       val response = makeGetRequest(request)
@@ -135,7 +136,7 @@ class CustomerTest extends V600ServerSetup {
       response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
 
-    scenario("We will call the endpoint without the proper role", ApiEndpoint2, VersionOfApi) {
+    Scenario("We will call the endpoint without the proper role", ApiEndpoint2, VersionOfApi) {
       When(s"We make a request $VersionOfApi without the role " + CanGetCustomersAtOneBank)
       val request = (v6_0_0_Request / "banks" / bankId / "customers" / "CUSTOMER_ID").GET <@ (user1)
       val response = makeGetRequest(request)
@@ -147,7 +148,7 @@ class CustomerTest extends V600ServerSetup {
       errorMessage should include(CanGetCustomersAtOneBank.toString)
     }
 
-    scenario("We will call the endpoint with the proper role but non-existing customer", ApiEndpoint2, VersionOfApi) {
+    Scenario("We will call the endpoint with the proper role but non-existing customer", ApiEndpoint2, VersionOfApi) {
       When(s"We make a request $VersionOfApi with the role " + CanGetCustomersAtOneBank + " but with non-existing CUSTOMER_ID")
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetCustomersAtOneBank.toString)
       val request = (v6_0_0_Request / "banks" / bankId / "customers" / "NON_EXISTING_CUSTOMER_ID").GET <@ (user1)
@@ -158,7 +159,7 @@ class CustomerTest extends V600ServerSetup {
       response.body.extract[ErrorMessage].message should startWith(CustomerNotFoundByCustomerId)
     }
 
-    scenario("We will call the endpoint with the proper role and valid customer ID", ApiEndpoint2, VersionOfApi) {
+    Scenario("We will call the endpoint with the proper role and valid customer ID", ApiEndpoint2, VersionOfApi) {
       Given("We create a test customer")
       val customer = createTestCustomer()
       
@@ -173,11 +174,25 @@ class CustomerTest extends V600ServerSetup {
       customerResponse.customer_id should equal(customer.customer_id)
       customerResponse.legal_name should equal(customer.legal_name)
     }
+
+    Scenario("We will not get a customer of another bank through BANK_ID in the path", ApiEndpoint2, VersionOfApi) {
+      Given("A customer at the first bank and the role at the second bank only")
+      val customer = createTestCustomer()
+      val otherBankId = testBankId2.value
+      Entitlement.entitlement.vend.addEntitlement(otherBankId, resourceUser1.userId, CanGetCustomersAtOneBank.toString)
+      When(s"We ask $VersionOfApi for the customer under the second bank")
+      val request = (v6_0_0_Request / "banks" / otherBankId / "customers" / customer.customer_id).GET <@ (user1)
+      val response = makeGetRequest(request)
+      Then("We should get a 404")
+      response.code should equal(404)
+      And("error should be " + CustomerNotFoundByCustomerId)
+      response.body.extract[ErrorMessage].message should startWith(CustomerNotFoundByCustomerId)
+    }
   }
 
-  feature(s"$ApiEndpoint3 - Get Customer by CUSTOMER_NUMBER $VersionOfApi") {
+  Feature(s"$ApiEndpoint3 - Get Customer by CUSTOMER_NUMBER $VersionOfApi") {
     
-    scenario("We will call the endpoint without user credentials", ApiEndpoint3, VersionOfApi) {
+    Scenario("We will call the endpoint without user credentials", ApiEndpoint3, VersionOfApi) {
       When(s"We make a request $VersionOfApi without user credentials")
       val request = (v6_0_0_Request / "banks" / bankId / "customers" / "customer-number").POST
       val response = makePostRequest(request, write(customerNumberJson))
@@ -187,7 +202,7 @@ class CustomerTest extends V600ServerSetup {
       response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
 
-    scenario("We will call the endpoint without the proper role", ApiEndpoint3, VersionOfApi) {
+    Scenario("We will call the endpoint without the proper role", ApiEndpoint3, VersionOfApi) {
       When(s"We make a request $VersionOfApi without the role " + CanGetCustomersAtOneBank)
       val request = (v6_0_0_Request / "banks" / bankId / "customers" / "customer-number").POST <@ (user1)
       val response = makePostRequest(request, write(customerNumberJson))
@@ -199,7 +214,7 @@ class CustomerTest extends V600ServerSetup {
       errorMessage should include(CanGetCustomersAtOneBank.toString)
     }
 
-    scenario("We will call the endpoint with the proper role but non-existing customer number", ApiEndpoint3, VersionOfApi) {
+    Scenario("We will call the endpoint with the proper role but non-existing customer number", ApiEndpoint3, VersionOfApi) {
       When(s"We make a request $VersionOfApi with the role " + CanGetCustomersAtOneBank + " but with non-existing customer number")
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetCustomersAtOneBank.toString)
       val searchJson = PostCustomerNumberJsonV310(customer_number = "999999999")
@@ -211,7 +226,7 @@ class CustomerTest extends V600ServerSetup {
       response.body.extract[ErrorMessage].message should startWith(CustomerNotFound)
     }
 
-    scenario("We will call the endpoint with the proper role and valid customer number", ApiEndpoint3, VersionOfApi) {
+    Scenario("We will call the endpoint with the proper role and valid customer number", ApiEndpoint3, VersionOfApi) {
       Given("We create a test customer")
       val customer = createTestCustomer()
       
@@ -227,6 +242,28 @@ class CustomerTest extends V600ServerSetup {
       customerResponse.customer_id should equal(customer.customer_id)
       customerResponse.customer_number should equal(customer.customer_number)
       customerResponse.legal_name should equal(customer.legal_name)
+    }
+  }
+
+  Feature(s"$ApiEndpoint4 - Create Customer $VersionOfApi") {
+
+    Scenario("We will refuse a customer number already used at the bank", ApiEndpoint4, VersionOfApi) {
+      Given("A customer with a known customer number exists at the bank")
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanCreateCustomer.toString)
+      val postJson = PostCustomerJsonV600(
+        legal_name = "Duplicate Number Customer",
+        customer_number = Some("v600-duplicate-number"),
+        mobile_phone_number = "+44 07972 444 876"
+      )
+      val request = (v6_0_0_Request / "banks" / bankId / "customers").POST <@ (user1)
+      makePostRequest(request, write(postJson)).code should equal(201)
+
+      When("We create another customer with the same customer number")
+      val response = makePostRequest(request, write(postJson))
+      Then("We should get a 409")
+      response.code should equal(409)
+      And("error should be " + CustomerNumberAlreadyExists)
+      response.body.extract[ErrorMessage].message should equal(CustomerNumberAlreadyExists)
     }
   }
 }

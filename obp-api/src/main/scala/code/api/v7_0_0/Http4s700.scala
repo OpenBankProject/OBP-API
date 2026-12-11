@@ -215,10 +215,9 @@ object Http4s700 {
     // Route: GET /obp/v7.0.0/root
     val root: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "root" =>
-        val responseJson = convertAnyToJsonString(
-          JSONFactory700.getApiInfoJSON(implementedInApiVersion, versionStatus)
-        )
-        Ok(responseJson)
+        EndpointHelpers.executeFuture(req) {
+          Future.successful(JSONFactory700.getApiInfoJSON(implementedInApiVersion, versionStatus))
+        }
     }
 
     resourceDocs += ResourceDoc(
@@ -3339,7 +3338,7 @@ object Http4s700 {
             _ <- Helper.booleanToFuture(RoutingSchemeExampleAddressMismatch, 400, Some(cc)) {
               RoutingSchemeValidation.addressMatchesPattern(body.address_pattern, body.example_address)
             }
-            existing <- Future(RoutingSchemes.routingScheme.vend.getRoutingScheme(body.scheme))
+            existing <- Future(RoutingSchemes.routingScheme.vend.getRoutingSchemeIncludingRetired(body.scheme))
             _ <- Helper.booleanToFuture(RoutingSchemeAlreadyExists, 409, Some(cc))(existing.isEmpty)
             created <- Future {
               RoutingSchemes.routingScheme.vend.createRoutingScheme(
@@ -3466,7 +3465,7 @@ object Http4s700 {
       case req @ GET -> `prefixPath` / "routing-schemes" / schemeName =>
         EndpointHelpers.executeAndRespond(req) { cc =>
           for {
-            row <- Future(RoutingSchemes.routingScheme.vend.getRoutingScheme(schemeName))
+            row <- Future(RoutingSchemes.routingScheme.vend.getRoutingSchemeIncludingRetired(schemeName))
               .map(unboxFullOrFail(_, Some(cc), RoutingSchemeNotFound, 404))
           } yield JSONFactory700.createRoutingSchemeJsonV700(row)
         }
@@ -3504,7 +3503,7 @@ object Http4s700 {
       case req @ PUT -> `prefixPath` / "routing-schemes" / schemeName =>
         EndpointHelpers.withUserAndBody[JSONFactory700.PutRoutingSchemeJsonV700, JSONFactory700.RoutingSchemeJsonV700](req) { (_, body, cc) =>
           for {
-            existing <- Future(RoutingSchemes.routingScheme.vend.getRoutingScheme(schemeName))
+            existing <- Future(RoutingSchemes.routingScheme.vend.getRoutingSchemeIncludingRetired(schemeName))
               .map(unboxFullOrFail(_, Some(cc), RoutingSchemeNotFound, 404))
             _ <- Helper.booleanToFuture(InvalidRoutingSchemeStatus, 400, Some(cc)) {
               body.status.forall(RoutingSchemeValidation.ValidStatuses.contains)
@@ -3582,7 +3581,7 @@ object Http4s700 {
       case req @ DELETE -> `prefixPath` / "routing-schemes" / schemeName =>
         EndpointHelpers.withUserDelete(req) { (_, cc) =>
           for {
-            _ <- Future(RoutingSchemes.routingScheme.vend.getRoutingScheme(schemeName))
+            _ <- Future(RoutingSchemes.routingScheme.vend.getRoutingSchemeIncludingRetired(schemeName))
               .map(unboxFullOrFail(_, Some(cc), RoutingSchemeNotFound, 404))
             _ <- Future(RoutingSchemes.routingScheme.vend.deleteRoutingScheme(schemeName))
               .map(unboxFullOrFail(_, Some(cc), DeleteRoutingSchemeError, 400))
@@ -3596,7 +3595,7 @@ object Http4s700 {
       "DELETE",
       "/routing-schemes/SCHEME",
       "Delete Routing Scheme",
-      """Soft-deletes the routing scheme — sets its status to `RETIRED`. The row is kept for audit and resolution of historical records that reference it; subsequent attempts to use the scheme in a routing or payment fail with `OBP-30525`.
+      """Soft-deletes the routing scheme — sets its status to `RETIRED`. The row is kept for audit and resolution of historical records that reference it; subsequent attempts to use the scheme in a payee lookup or payment fail as if the scheme were not registered.
         |
         |Authentication is Required.""".stripMargin,
       EmptyBody,
@@ -3732,7 +3731,7 @@ object Http4s700 {
           for {
             // Scheme must exist in the global registry (and not be retired)
             // before a bank can opt in / out of it.
-            scheme <- Future(RoutingSchemes.routingScheme.vend.getRoutingScheme(schemeName))
+            scheme <- Future(RoutingSchemes.routingScheme.vend.getRoutingSchemeIncludingRetired(schemeName))
               .map(unboxFullOrFail(_, Some(cc), RoutingSchemeNotFound, 404))
             _ <- Helper.booleanToFuture(RoutingSchemeNotSupportedByBank, 400, Some(cc)) {
               scheme.status != "RETIRED"
@@ -4212,11 +4211,23 @@ object Http4s700 {
 
     private val PayeeLookupValidCategories: Set[String] = Set("ACCOUNT", "BILL", "UTILITY")
     private val PayeeLookupTtlSeconds: Long = 600 // 10 minutes
+    // how many lookups one user may make in an hour
+    private def payeeLookupMaxPerUserPerHour: Int =
+      APIUtil.getPropsAsIntValue("payee_lookup.max_per_user_per_hour", 30)
 
     val createPayeeLookup: Http4sRoute = Http4sRoute {
       case req @ POST -> `prefixPath` / "banks" / _ / "accounts" / _ / _ / "payees" / "lookup" =>
-        EndpointHelpers.withViewAndBodyCreated[JSONFactory700.PostPayeeLookupJsonV700, JSONFactory700.PayeeLookupResponseJsonV700](req) { (user, bankAccount, _, body, cc) =>
+        EndpointHelpers.withViewAndBodyCreated[JSONFactory700.PostPayeeLookupJsonV700, JSONFactory700.PayeeLookupResponseJsonV700](req) { (user, bankAccount, view, body, cc) =>
           for {
+            // only a private view that may pay from this account can look up
+            _ <- Helper.booleanToFuture(s"$InsufficientAuthorisationToCreateTransactionRequest Current ViewId(${view.viewId.value})", 403, Some(cc)) {
+              !view.isPublic && APIUtil.checkAuthorisationToCreateTransactionRequest(
+                view.viewId, BankIdAccountId(bankAccount.bankId, bankAccount.accountId), user, Some(cc)).isDefined
+            }
+            _ <- Helper.booleanToFuture(s"$PayeeLookupLimitReached At most $payeeLookupMaxPerUserPerHour lookups an hour.", 429, Some(cc)) {
+              PayeeLookups.payeeLookup.vend.countPayeeLookupsByUserSince(
+                user.userId, new java.util.Date(System.currentTimeMillis() - 60L * 60 * 1000)) < payeeLookupMaxPerUserPerHour
+            }
             // 1. identifier.scheme must exist in the registry.
             scheme <- Future(RoutingSchemes.routingScheme.vend.getRoutingScheme(body.identifier.scheme))
               .map(unboxFullOrFail(_, Some(cc), PayeeLookupIdentifierTypeNotRegistered, 400))
@@ -4294,7 +4305,9 @@ object Http4s700 {
         |
         |The response includes a `lookup_id` valid for 10 minutes. A subsequent transaction-request can quote it via `verified_payee_lookup_id` to prove the payer saw the resolved name (Confirmation-of-Payee handshake).
         |
-        |Authentication is Required. The caller must have a view on the source account (`/banks/BANK_ID/accounts/ACCOUNT_ID/VIEW_ID`) — the same authorization perimeter as paying from it.""".stripMargin,
+        |Authentication is Required. The view in the path (`/banks/BANK_ID/accounts/ACCOUNT_ID/VIEW_ID`) must let the caller pay from the source account: it must have the permission `can_add_transaction_request_to_any_account` or `can_add_transaction_request_to_beneficiary`, or the caller must have the Role CanCreateAnyTransactionRequest. A public view is refused.
+        |
+        |Each User may make at most `payee_lookup.max_per_user_per_hour` lookups in an hour (30 if the prop is not set). Beyond that, the endpoint returns 429.""".stripMargin,
       JSONFactory700.PostPayeeLookupJsonV700(
         identifier = JSONFactory700.QualifiedIdentifierJsonV700(
           scheme = "TZ.MSISDN", value = "255778300336", fsp_id = Some("503")
@@ -4313,6 +4326,7 @@ object Http4s700 {
         identity = None
       ),
       List($AuthenticatedUserIsRequired, InvalidJsonFormat,
+           InsufficientAuthorisationToCreateTransactionRequest, PayeeLookupLimitReached,
            PayeeLookupIdentifierTypeNotRegistered, PayeeLookupIdentifierTypeWrongCategory,
            PayeeLookupAddressMismatch, PayeeNotFound, PayeeLookupCreateError, UnknownError),
       apiTagPayee :: apiTagAccount :: Nil,
@@ -6534,6 +6548,10 @@ object Http4s700 {
             _ <- Helper.booleanToFuture(s"$InvalidApiProductSubscriptionStatusTransition A developer may only set the status to ${ApiProductSubscriptionStatus.Cancelled}.", cc = Some(cc)) {
               putJson.status == ApiProductSubscriptionStatus.Cancelled
             }
+            // only the bank or its billing system may move a suspended subscription on
+            _ <- Helper.booleanToFuture(s"$InvalidApiProductSubscriptionStatusTransition A developer may not cancel a ${ApiProductSubscriptionStatus.Suspended} subscription.", cc = Some(cc)) {
+              subscription.status != ApiProductSubscriptionStatus.Suspended
+            }
             (updated, _) <- NewStyle.function.updateApiProductSubscriptionStatus(apiProductSubscriptionId, ApiProductSubscriptionStatus.Cancelled, putJson.end_date, Some(cc))
             json <- subscriptionWithAttributesJson(updated, cc)
           } yield json
@@ -6550,6 +6568,7 @@ object Http4s700 {
         |
         |No Role is required. The only status a developer may set is `cancelled`; any other value is refused.
         |`cancelled` is terminal: to subscribe again, create a new subscription.
+        |A suspended subscription cannot be cancelled here. Only the bank or its billing system can move it on.
         |
         |See ${Glossary.getGlossaryItemLink("API Product Subscription")}.
         |
@@ -7033,7 +7052,11 @@ object Http4s700 {
               DynamicChangeRequestOperation.withName(postJson.operation)
             }
             _ <- Helper.booleanToFuture(s"$InvalidJsonFormat operation DEACTIVATE is a direct action, use the deactivation endpoint", cc = Some(cc)) { operation != DynamicChangeRequestOperation.DEACTIVATE }
-            _ <- Helper.booleanToFuture(s"$DynamicChangeRequestTargetTypeNotManaged ${postJson.target_type}", cc = Some(cc)) { MakerChecker.isManaged(targetType) }
+            // re-activating a deactivated row needs a second person even when approval is off
+            _ <- Helper.booleanToFuture(s"$DynamicChangeRequestTargetTypeNotManaged ${postJson.target_type}", cc = Some(cc)) {
+              MakerChecker.isManaged(targetType) ||
+                (operation == DynamicChangeRequestOperation.ACTIVATE && MakerChecker.applicableTargetTypes.contains(targetType))
+            }
             _ <- Helper.booleanToFuture(s"$InvalidJsonFormat target_id is required for ${operation}", cc = Some(cc)) {
               operation == DynamicChangeRequestOperation.CREATE || postJson.target_id.exists(_.nonEmpty)
             }

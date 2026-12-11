@@ -30,7 +30,6 @@ package code.metrics
 import java.sql.{PreparedStatement, Timestamp}
 import java.text.SimpleDateFormat
 import java.util.{Date, TimeZone}
-import java.util.UUID.randomUUID
 
 import code.api.cache.Caching
 import code.api.util.APIUtil.generateUUID
@@ -39,7 +38,7 @@ import code.model.MappedConsumersProvider
 import code.util.Helper.MdcLoggable
 import code.util.{MappedUUID, UUIDString}
 import com.openbankproject.commons.ExecutionContext.Implicits.global
-import com.tesobe.CacheKeyFromArguments
+import code.api.cache.CacheKey
 import net.liftweb.common.Box
 import net.liftweb.db.DB
 import net.liftweb.mapper.{Index, _}
@@ -298,7 +297,16 @@ object MappedMetrics extends APIMetrics with MdcLoggable{
     }
     // he optional variables:
     val consumerId = queryParams.collect { case OBPConsumerId(value) => By(MappedMetric.consumerId, value)}.headOption
-    val bankId = queryParams.collect { case OBPBankId(value) => Like(MappedMetric.url, s"%banks/$value%") }.headOption
+    // only URLs whose /banks/ segment is exactly this bank id, wildcards escaped
+    val bankId = queryParams.collect { case OBPBankId(value) =>
+      val segment = "%/banks/" + value.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+      val column = MappedMetric.url.dbColumnName
+      BySql[MappedMetric](
+        s"($column LIKE ? ESCAPE '!' OR $column LIKE ? ESCAPE '!' OR $column LIKE ? ESCAPE '!')",
+        IHaveValidatedThisSQL("developer", "2026-12-07"),
+        segment, segment + "/%", segment + "?%"
+      )
+    }.headOption
     val userId = queryParams.collect { case OBPUserId(value) => By(MappedMetric.userId, value) }.headOption
     val userIds = queryParams.collect { case OBPUserIds(values) => net.liftweb.mapper.ByList(MappedMetric.userId, values) }.headOption
     val url = queryParams.collect { case OBPUrl(value) => By(MappedMetric.url, value) }.headOption
@@ -349,35 +357,21 @@ object MappedMetrics extends APIMetrics with MdcLoggable{
 
   // TODO Cache this as long as fromDate and toDate are in the past (before now)
   override def getAllMetrics(queryParams: List[OBPQueryParam]): List[APIMetric] = {
-    /**
-      * Please note that "var cacheKey = (randomUUID().toString, randomUUID().toString, randomUUID().toString)"
-      * is just a temporary value field with UUID values in order to prevent any ambiguity.
-      * The real value will be assigned by Macro during compile time at this line of a code:
-      * https://github.com/OpenBankProject/scala-macros/blob/master/macros/src/main/scala/com/tesobe/CacheKeyFromArgumentsMacro.scala#L49
-      */
-    var cacheKey = (randomUUID().toString, randomUUID().toString, randomUUID().toString)
-      val cacheTTL = determineMetricsCacheTTL(queryParams)
-      CacheKeyFromArguments.buildCacheKey { 
-        Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(cacheTTL.seconds){
-          val optionalParams = getQueryParams(queryParams)
-          MappedMetric.findAll(optionalParams: _*)
-      }
+    val cacheKey = CacheKey("code.metrics.MappedMetrics", "getAllMetrics", queryParams)
+    val cacheTTL = determineMetricsCacheTTL(queryParams)
+    Caching.memoizeSyncWithProvider(Some(cacheKey))(cacheTTL.seconds){
+      val optionalParams = getQueryParams(queryParams)
+      MappedMetric.findAll(optionalParams: _*)
     }
   }
   
   // Smart caching applied - uses determineMetricsCacheTTL based on query date range
   def getAllAggregateMetricsBox(queryParams: List[OBPQueryParam], isNewVersion: Boolean): Box[List[AggregateMetrics]] = {
     logger.info(s"getAllAggregateMetricsBox called with ${queryParams.length} query params, isNewVersion=$isNewVersion")
-    /**
-      * Please note that "var cacheKey = (randomUUID().toString, randomUUID().toString, randomUUID().toString)"
-      * is just a temporary value field with UUID values in order to prevent any ambiguity.
-      * The real value will be assigned by Macro during compile time at this line of a code:
-      * https://github.com/OpenBankProject/scala-macros/blob/master/macros/src/main/scala/com/tesobe/CacheKeyFromArgumentsMacro.scala#L49
-      */
-    var cacheKey = (randomUUID().toString, randomUUID().toString, randomUUID().toString)
+    val cacheKey = CacheKey("code.metrics.MappedMetrics", "getAllAggregateMetricsBox", queryParams, isNewVersion)
     val cacheTTL = determineMetricsCacheTTL(queryParams)
     logger.debug(s"getAllAggregateMetricsBox cache key: $cacheKey, TTL: $cacheTTL seconds")
-    CacheKeyFromArguments.buildCacheKey { Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(cacheTTL.seconds){
+    Caching.memoizeSyncWithProvider(Some(cacheKey))(cacheTTL.seconds){
       logger.info(s"getAllAggregateMetricsBox - CACHE MISS - Executing database query for aggregate metrics")
       val startTime = System.currentTimeMillis()
       // The query is built by DoobieMetricsQueries with every filter value as a bound parameter.
@@ -389,7 +383,7 @@ object MappedMetrics extends APIMetrics with MdcLoggable{
       val elapsedTime = System.currentTimeMillis() - startTime
       logger.info(s"getAllAggregateMetricsBox - Query completed in ${elapsedTime}ms")
       result
-    }}
+    }
   }
   
   override def getAllAggregateMetricsFuture(queryParams: List[OBPQueryParam], isNewVersion: Boolean): Future[Box[List[AggregateMetrics]]] = Future{
@@ -403,15 +397,9 @@ object MappedMetrics extends APIMetrics with MdcLoggable{
   // Smart caching applied - uses determineMetricsCacheTTL based on query date range
   // Uses Doobie for type-safe database queries with proper JDBC type handling (including SQL Server NVARCHAR)
   override def getTopApisFuture(queryParams: List[OBPQueryParam]): Future[Box[List[TopApi]]] = Future{
-  /**
-  * Please note that "var cacheKey = (randomUUID().toString, randomUUID().toString, randomUU
-  * is just a temporary value field with UUID values in order to prevent any ambiguity.
-  * The real value will be assigned by Macro during compile time at this line of a code:
-  * https://github.com/OpenBankProject/scala-macros/blob/master/macros/src/main/scala/com/t
-  */
-  var cacheKey = (randomUUID().toString, randomUUID().toString, randomUUID().toString)
+  val cacheKey = CacheKey("code.metrics.MappedMetrics", "getTopApisFuture", queryParams)
   val cacheTTL = determineMetricsCacheTTL(queryParams)
-  CacheKeyFromArguments.buildCacheKey {Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(cacheTTL.seconds){
+  Caching.memoizeSyncWithProvider(Some(cacheKey))(cacheTTL.seconds){
     {
       val fromDate = queryParams.collect { case OBPFromDate(value) => value }.headOption
       val toDate = queryParams.collect { case OBPToDate(value) => value }.headOption
@@ -459,20 +447,14 @@ object MappedMetrics extends APIMetrics with MdcLoggable{
       }
       result
     }}
-  }}
+  }
 
   // Smart caching applied - uses determineMetricsCacheTTL based on query date range
   // Groups by metric.consumerid — see DoobieMetricsQueries.buildTopConsumersByConsumerIdQuery.
   override def getTopConsumersByConsumerIdFuture(queryParams: List[OBPQueryParam]): Future[Box[List[TopConsumer]]] = Future{
-  /**
-  * Please note that "var cacheKey = (randomUUID().toString, randomUUID().toString, randomUUID().toString)"
-  * is just a temporary value field with UUID values in order to prevent any ambiguity.
-  * The real value will be assigned by Macro during compile time at this line of a code:
-  * https://github.com/OpenBankProject/scala-macros/blob/master/macros/src/main/scala/com/tesobe/CacheKeyFromArgumentsMacro.scala#L49
-  */
-  var cacheKey = (randomUUID().toString, randomUUID().toString, randomUUID().toString)
+  val cacheKey = CacheKey("code.metrics.MappedMetrics", "getTopConsumersByConsumerIdFuture", queryParams)
   val cacheTTL = determineMetricsCacheTTL(queryParams)
-  CacheKeyFromArguments.buildCacheKey {Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(cacheTTL.seconds){
+  Caching.memoizeSyncWithProvider(Some(cacheKey))(cacheTTL.seconds){
     {
       val fromDate = queryParams.collect { case OBPFromDate(value) => value }.headOption
       val toDate = queryParams.collect { case OBPToDate(value) => value }.headOption
@@ -510,20 +492,14 @@ object MappedMetrics extends APIMetrics with MdcLoggable{
       }
       result
     }}
-  }}
+  }
 
   // Smart caching applied - uses determineMetricsCacheTTL based on query date range
   // Groups by the on-behalf-of-resolved user — see DoobieMetricsQueries.buildTopUsersQuery.
   override def getTopUsersFuture(queryParams: List[OBPQueryParam]): Future[Box[List[TopUser]]] = Future{
-  /**
-  * Please note that "var cacheKey = (randomUUID().toString, randomUUID().toString, randomUUID().toString)"
-  * is just a temporary value field with UUID values in order to prevent any ambiguity.
-  * The real value will be assigned by Macro during compile time at this line of a code:
-  * https://github.com/OpenBankProject/scala-macros/blob/master/macros/src/main/scala/com/tesobe/CacheKeyFromArgumentsMacro.scala#L49
-  */
-  var cacheKey = (randomUUID().toString, randomUUID().toString, randomUUID().toString)
+  val cacheKey = CacheKey("code.metrics.MappedMetrics", "getTopUsersFuture", queryParams)
   val cacheTTL = determineMetricsCacheTTL(queryParams)
-  CacheKeyFromArguments.buildCacheKey {Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(cacheTTL.seconds){
+  Caching.memoizeSyncWithProvider(Some(cacheKey))(cacheTTL.seconds){
     {
       val fromDate = queryParams.collect { case OBPFromDate(value) => value }.headOption
       val toDate = queryParams.collect { case OBPToDate(value) => value }.headOption
@@ -566,19 +542,13 @@ object MappedMetrics extends APIMetrics with MdcLoggable{
       }
       result
     }}
-  }}
+  }
 
   // Smart caching applied - uses determineMetricsCacheTTL based on query date range
   override def getTopConsumersFuture(queryParams: List[OBPQueryParam]): Future[Box[List[TopConsumer]]] = Future {
-  /**                                                                                        
-  * Please note that "var cacheKey = (randomUUID().toString, randomUUID().toString, randomUU
-  * is just a temporary value field with UUID values in order to prevent any ambiguity.
-  * The real value will be assigned by Macro during compile time at this line of a code:   
-  * https://github.com/OpenBankProject/scala-macros/blob/master/macros/src/main/scala/com/t
-  */                                                                                       
-  var cacheKey = (randomUUID().toString, randomUUID().toString, randomUUID().toString)
+  val cacheKey = CacheKey("code.metrics.MappedMetrics", "getTopConsumersFuture", queryParams)
   val cacheTTL = determineMetricsCacheTTL(queryParams)
-  CacheKeyFromArguments.buildCacheKey {Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(cacheTTL.seconds){
+  Caching.memoizeSyncWithProvider(Some(cacheKey))(cacheTTL.seconds){
   
       // Built by DoobieMetricsQueries with every filter value as a bound parameter; see
       // getAllAggregateMetricsBox.
@@ -587,7 +557,7 @@ object MappedMetrics extends APIMetrics with MdcLoggable{
       val limit = queryParams.collect { case OBPLimit(value) => value }.headOption.getOrElse(500)
       tryo(DoobieMetricsQueries.getTopConsumersByAppName(fromDate.get, toDate.get, limit, metricsQueryFilters(queryParams)))
     }
-  }}
+  }
 
 }
 

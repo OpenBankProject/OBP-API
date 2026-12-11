@@ -84,7 +84,7 @@ import com.openbankproject.commons.model.enums.StrongCustomerAuthentication.SCA
 import com.openbankproject.commons.model.enums.StrongCustomerAuthenticationStatus.SCAStatus
 import com.openbankproject.commons.model.enums.{SuppliedAnswerType, _}
 import com.openbankproject.commons.util.JsonUtils
-import com.tesobe.CacheKeyFromArguments
+import code.api.cache.CacheKey
 import net.liftweb.common._
 import code.api.JsonResponse
 import org.json4s.JsonDSL._
@@ -96,9 +96,7 @@ import org.apache.commons.lang3.StringUtils
 
 import java.security.AccessControlException
 import java.util.Date
-import java.util.UUID.randomUUID
 import scala.concurrent.Future
-import scala.reflect.runtime.universe.MethodSymbol
 
 object NewStyle extends MdcLoggable{
 
@@ -421,7 +419,14 @@ object NewStyle extends MdcLoggable{
       val requested = bankIdAccountIds.toSet
       Connector.connector.vend.getBankAccounts(bankIdAccountIds: List[BankIdAccountId], callContext: Option[CallContext]) map { i =>
         val accounts = unboxFullOrFail(i._1, callContext,s"$InvalidConnectorResponseForGetBankAccounts", 400 )
-        (accounts.filter(account => requested.contains(BankIdAccountId(account.bankId, account.accountId))), i._2)
+        val (kept, dropped) = accounts.partition(account => requested.contains(BankIdAccountId(account.bankId, account.accountId)))
+        // Ids are compared exactly. A connector that answers with an id it changed (case, padding) has the
+        // account dropped here, so name what was dropped: otherwise the account just goes missing from the list.
+        if (dropped.nonEmpty) {
+          logger.warn(s"getBankAccounts dropped accounts the connector returned but that were not requested: " +
+            dropped.map(account => s"${account.bankId.value}/${account.accountId.value}").mkString(", "))
+        }
+        (kept, i._2)
       }
     }
     
@@ -2069,10 +2074,12 @@ object NewStyle extends MdcLoggable{
     } 
     
     def deleteAtmAttributesByAtmId(
+      bankId: BankId,
       atmId: AtmId,
       callContext: Option[CallContext]
     ): OBPReturnType[Boolean] = {
       Connector.connector.vend.deleteAtmAttributesByAtmId(
+        bankId: BankId,
         atmId: AtmId,
         callContext: Option[CallContext]
       ) map {
@@ -2468,7 +2475,7 @@ object NewStyle extends MdcLoggable{
             case _ => true // Found, or held more than once: either way it is taken.
           })
       def matchesScheme(number: String): Boolean =
-        code.routingscheme.RoutingSchemes.routingScheme.vend.getRoutingScheme(RoutingRules.AccountNumberScheme)
+        code.routingscheme.RoutingSchemes.routingScheme.vend.getRoutingSchemeIncludingRetired(RoutingRules.AccountNumberScheme)
           .map(_.addressPattern).filter(p => p != null && p.trim.nonEmpty)
           .map(pattern => scala.util.Try(number.matches(pattern)).getOrElse(true))
           .openOr(true)
@@ -3522,7 +3529,7 @@ object NewStyle extends MdcLoggable{
     /**
      * Drop every memoized `getMethodRoutings(...)` entry after a routing is created,
      * updated, or deleted, so the change takes effect on the next connector call instead
-     * of waiting out `methodRouting.cache.ttl.seconds`. The scalacache/Redis memoize key
+     * of waiting out `methodRouting.cache.ttl.seconds`. The Redis memoize key
      * for these entries embeds the literal method name `getMethodRoutings`, so a single
      * pattern delete clears all argument variants. No-op / logged when Redis is
      * unavailable (deleteKeysByPattern swallows and returns 0).
@@ -3555,11 +3562,9 @@ object NewStyle extends MdcLoggable{
     def getMethodRoutings(methodName: Option[String], isBankIdExactMatch: Option[Boolean] = None, bankIdPattern: Option[String] = None): List[MethodRoutingT] = {
       import scala.concurrent.duration._
 
-      var cacheKey = (randomUUID().toString, randomUUID().toString, randomUUID().toString)
-      CacheKeyFromArguments.buildCacheKey {
-        Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(methodRoutingTTL.second) {
-          MethodRoutingProvider.connectorMethodProvider.vend.getMethodRoutings(methodName, isBankIdExactMatch, bankIdPattern)
-        }
+      val cacheKey = CacheKey("code.api.util.NewStyle.function", "getMethodRoutings", methodName, isBankIdExactMatch, bankIdPattern)
+      Caching.memoizeSyncWithProvider(Some(cacheKey))(methodRoutingTTL.second) {
+        MethodRoutingProvider.connectorMethodProvider.vend.getMethodRoutings(methodName, isBankIdExactMatch, bankIdPattern)
       }
     }
 
@@ -3645,30 +3650,19 @@ object NewStyle extends MdcLoggable{
      * The memoized half of getEndpointMappings, split into its own method for two reasons.
      *
      * Neither the key nor the cached value may mention the callContext. The key, because
-     * CacheKeyFromArguments renders every un-annotated parameter and CallContext carries
-     * per-request state (startTime, correlationId, url, verb, ipAddress, user) - keying on it
+     * CallContext carries per-request state (startTime, correlationId, url, verb, ipAddress, user) - keying on it
      * made the key unique per request, so the cache could never hit. The value, because a hit
      * would hand the caller the originating request's CallContext, and because chill/Kryo
      * cannot encode the lambda reachable through CallContext.resourceDocument: every write of
      * the old (mappings, callContext) tuple failed and cachePut swallowed it as "result served
      * uncached", so endpointMapping.cache.ttl.seconds bought nothing but a WARN per call.
-     *
-     * A parameter-less signature rather than `@CacheKeyOmit callContext` on the caller, because
-     * CacheKeyFromArguments reads the parameters of the method whose body ENDS in buildCacheKey.
-     * Binding the result to a val first (`val x = buildCacheKey {...}; (x, callContext)`) leaves
-     * the macro with no parameters to render and it emits `Nil.mkString("_")` - an empty
-     * argument segment, i.e. every bankId sharing one entry. Keep buildCacheKey as the tail
-     * expression here; `NewStyle.function.getEndpointMappings` is verified by javap to render
-     * `bankId :: Nil`.
      */
     private def getEndpointMappingsCached(bankId: Option[String]): List[EndpointMappingT] = {
       import scala.concurrent.duration._
 
-      var cacheKey = (randomUUID().toString, randomUUID().toString, randomUUID().toString)
-      CacheKeyFromArguments.buildCacheKey {
-        Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(endpointMappingTTL.second) {
-          EndpointMappingProvider.endpointMappingProvider.vend.getAllEndpointMappings(bankId)
-        }
+      val cacheKey = CacheKey("code.api.util.NewStyle.function", "getEndpointMappingsCached", bankId)
+      Caching.memoizeSyncWithProvider(Some(cacheKey))(endpointMappingTTL.second) {
+        EndpointMappingProvider.endpointMappingProvider.vend.getAllEndpointMappings(bankId)
       }
     }
 
@@ -3808,11 +3802,12 @@ object NewStyle extends MdcLoggable{
     def deleteDynamicEntityNow(bankId: Option[String], dynamicEntityId: String): Box[Boolean] = {
       val result = for {
         entity <- DynamicEntityProvider.connectorMethodProvider.vend.getById(bankId, dynamicEntityId)
+        fieldRoleNames = DynamicEntityInfo.generatedFieldRoleNames(entity)
         deleteEntityResult <- DynamicEntityProvider.connectorMethodProvider.vend.delete(entity)
         deleteEntitleMentResult <- if (deleteEntityResult) {
           // Consumers' Scopes go too, so they do not carry over to a new entity of this name
           code.scope.Scope.scope.vend.deleteDynamicEntityScopes(entity.entityName, entity.bankId)
-            .flatMap(_ => Entitlement.entitlement.vend.deleteDynamicEntityEntitlement(entity.entityName, entity.bankId))
+            .flatMap(_ => Entitlement.entitlement.vend.deleteDynamicEntityEntitlement(entity.entityName, entity.bankId, fieldRoleNames))
         } else {
           Box !! false
         }
@@ -3824,7 +3819,7 @@ object NewStyle extends MdcLoggable{
             .getDynamicEntities(None, returnBothBankAndSystemLevel = true)
             .exists(_.entityName == entity.entityName)
           if (!nameStillUsed)
-            DynamicEntityInfo.roleNames(entity.entityName, entity.bankId).foreach(ApiRole.removeDynamicApiRole(_))
+            (DynamicEntityInfo.roleNames(entity.entityName, entity.bankId) ++ fieldRoleNames).foreach(ApiRole.removeDynamicApiRole(_))
           // Cascade row-level ACL rows for this entity (§7) — safety net for any rows not already
           // cleaned up by per-row delete; no-op for non-row-level entities.
           code.DynamicData.DynamicDataAccessProvider.provider.vend.deleteAllForEntity(entity.bankId, entity.entityName)
@@ -3874,19 +3869,14 @@ object NewStyle extends MdcLoggable{
       if (dynamicEntityTTL == 0) 0L // nothing is memoized, so no need to ask Redis
       else Constant.recentCacheNamespaceVersion(Constant.DYNAMIC_ENTITY_NAMESPACE)
 
-    // The version is a parameter so that CacheKeyFromArguments renders it into the key; the name stays
-    // getDynamicEntities so the key and its Telemetry label stay the same apart from the version. Keep
-    // buildCacheKey as the tail expression (see getEndpointMappingsCached): bound to a val first, the macro
-    // renders no arguments and every list would share one key whatever the version. Test mode memoizes
-    // nothing, so no test would notice; the rendering was checked with javap.
+    // The version is part of the key, so a definition change makes the old lists unreachable. The name
+    // stays getDynamicEntities so the key and its Telemetry label stay the same apart from the version.
     private def getDynamicEntities(bankId: Option[String], returnBothBankAndSystemLevel: Boolean, definitionsVersion: Long): List[DynamicEntityT] = {
       import scala.concurrent.duration._
 
-      var cacheKey = (randomUUID().toString, randomUUID().toString, randomUUID().toString)
-      CacheKeyFromArguments.buildCacheKey {
-        Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(dynamicEntityTTL.second) {
-          DynamicEntityProvider.connectorMethodProvider.vend.getDynamicEntities(bankId, returnBothBankAndSystemLevel)
-        }
+      val cacheKey = CacheKey("code.api.util.NewStyle.function", "getDynamicEntities", bankId, returnBothBankAndSystemLevel, definitionsVersion)
+      Caching.memoizeSyncWithProvider(Some(cacheKey))(dynamicEntityTTL.second) {
+        DynamicEntityProvider.connectorMethodProvider.vend.getDynamicEntities(bankId, returnBothBankAndSystemLevel)
       }
     }
 
@@ -3896,11 +3886,9 @@ object NewStyle extends MdcLoggable{
     private def getDynamicEntitiesByUserId(userId: String, definitionsVersion: Long): List[DynamicEntityT] = {
       import scala.concurrent.duration._
 
-      var cacheKey = (randomUUID().toString, randomUUID().toString, randomUUID().toString)
-      CacheKeyFromArguments.buildCacheKey {
-        Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(dynamicEntityTTL.second) {
-          DynamicEntityProvider.connectorMethodProvider.vend.getDynamicEntitiesByUserId(userId: String)
-        }
+      val cacheKey = CacheKey("code.api.util.NewStyle.function", "getDynamicEntitiesByUserId", userId, definitionsVersion)
+      Caching.memoizeSyncWithProvider(Some(cacheKey))(dynamicEntityTTL.second) {
+        DynamicEntityProvider.connectorMethodProvider.vend.getDynamicEntitiesByUserId(userId: String)
       }
     }
     
@@ -4114,7 +4102,7 @@ object NewStyle extends MdcLoggable{
       }
     }
 
-    def getConnectorMethod(connectorName: String, methodName: String): Option[MethodSymbol] = {
+    def getConnectorMethod(connectorName: String, methodName: String): Option[java.lang.reflect.Method] = {
       getConnectorByName(connectorName).flatMap(_.callableMethods.get(methodName))
     }
 

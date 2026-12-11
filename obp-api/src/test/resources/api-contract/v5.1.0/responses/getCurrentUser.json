@@ -1,0 +1,17 @@
+{
+  "user_id":"<USER_ID>",
+  "email":"resourceuser1@123.com",
+  "provider_id":"resourceUser1",
+  "provider":"http://localhost:8016",
+  "username":"resourceUser1",
+  "entitlements":{
+    "list":[]
+  },
+  "views":{
+    "list":[{
+      "bank_id":"contract-bank",
+      "account_id":"contract-account",
+      "view_id":"owner"
+    }]
+  }
+}

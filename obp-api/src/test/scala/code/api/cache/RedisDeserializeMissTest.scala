@@ -27,28 +27,25 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.cache
 
-import org.scalatest.{FlatSpec, Matchers}
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 /**
  * Guards the cache self-healing contract of Redis.deserialize.
  *
  * The Kryo codec used for Redis-backed memoization must REPORT A FAILURE when the cached bytes
  * cannot be decoded (corrupt entry, class-shape change across a redeploy, Kryo registration
- * drift), and scalacache must turn that into a MISS: recompute from the source block, repopulate
- * the key, self-heal on the next call.
+ * drift), and Redis.memoizeSyncWithRedis / memoizeWithRedis must turn that into a MISS:
+ * recompute from the source block, repopulate the key, self-heal on the next call.
  *
- * How the failure is reported changed with scalacache 0.28. The codec used to throw from
- * deserialize; it now returns Left(FailedToDecode) from decode. The contract is unchanged, but the
- * machinery moved: RedisCacheBase.doGet raises the Left, and AbstractCache._caching - the path
- * memoize goes through - wraps the read in handleNonFatal and substitutes None. Reading only doGet
- * suggests the error reaches the caller; it does not.
+ * The codec reports the failure as a Left from decode, and readCached logs it and answers None.
  *
  * The old behaviour returned the sentinel "NONE".asInstanceOf[T] instead, which
- * scalacache treated as a valid HIT — every caller expecting the real type got a
+ * the cache treated as a valid HIT — every caller expecting the real type got a
  * ClassCastException for the whole TTL. These tests fail if that sentinel ever
  * comes back.
  */
-class RedisDeserializeMissTest extends FlatSpec with Matchers {
+class RedisDeserializeMissTest extends AnyFlatSpec with Matchers {
 
   private def codec[T](implicit m: Manifest[T]) = Redis.anyToByte[T]
 

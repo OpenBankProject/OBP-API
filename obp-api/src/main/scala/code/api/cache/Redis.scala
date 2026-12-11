@@ -33,11 +33,6 @@ import code.api.Constant
 import code.util.Helper.MdcLoggable
 import com.openbankproject.commons.ExecutionContext.Implicits.global
 import redis.clients.jedis.{Jedis, JedisPool, JedisPoolConfig}
-import scalacache.memoization.{cacheKeyExclude, memoizeF, memoizeSync}
-import scalacache.{Cache, CacheConfig, DefaultCacheKeyBuilder, Flags}
-import scalacache.redis.RedisCache
-import scalacache.serialization.{Codec, FailedToDecode}
-import redis.clients.jedis.{Jedis, JedisPool, JedisPoolConfig}
 
 import java.net.URI
 import javax.net.ssl.{KeyManagerFactory, SSLContext, TrustManagerFactory}
@@ -49,6 +44,8 @@ import net.liftweb.common.Full
 import scala.concurrent.Future
 import scala.concurrent.duration.Duration
 import scala.language.postfixOps
+import scala.util.control.NonFatal
+import scala.util.{Failure, Success, Try}
 
 object Redis extends MdcLoggable {
 
@@ -511,18 +508,6 @@ object Redis extends MdcLoggable {
     }
   }
 
-  // Reuse the pool built above so the memoize-backed cache shares the same authenticated,
-  // optionally SSL-configured connection. The RedisCache(url, port) overload builds its own
-  // JedisPool internally with no password and no SSL, so with `requirepass` enabled it fails
-  // with NOAUTH while the jedisPool-based paths keep working.
-  implicit val flags: scalacache.Flags = Flags(readsEnabled = true, writesEnabled = true)
-
-  // scalacache 0.28 types its Cache by the value type, while these wrappers are generic in A. One
-  // instance still serves them all: RedisCache carries no per-type state, its value type is erased,
-  // and the codec below ignores the Manifest it takes, so every A would get an identical wrapper -
-  // building one per call only put two allocations in front of every cache read on the request
-  // path. RedisCache is a thin wrapper over the pool built above and opens nothing of its own, so
-  // the pool, its authentication and its SSL configuration stay shared.
   /**
    * The serialization identity these cached bytes were produced under.
    *
@@ -561,14 +546,25 @@ object Redis extends MdcLoggable {
     s"obpser$manual-scala$scalaBinary"
   }
 
-  // Prefixing happens here, in the key builder, rather than at the call sites: scalacache derives
-  // the rest of the key from the enclosing method and its arguments, and every caller goes through
-  // it. `memoizeSync` and `memoizeF` both read this same implicit config.
-  implicit val cacheConfig: CacheConfig =
-    CacheConfig(cacheKeyBuilder = DefaultCacheKeyBuilder(keyPrefix = Some(serializationNamespace)))
+  /** `key` under `namespace`, separated by a colon. Every memoized entry is stored this way. */
+  private[cache] def namespacedKey(namespace: String, key: String): String = s"$namespace:$key"
 
-  private val sharedCache: Cache[Any] = RedisCache[Any](jedisPool)
-  private def cacheFor[A]: Cache[A] = sharedCache.asInstanceOf[Cache[A]]
+  /**
+   * The key a value is stored under. After the namespace it keeps the shape the scalacache memoize
+   * macro used to derive, the wrapper method's full name followed by its parameter lists, so
+   * existing invalidation patterns such as "*getMethodRoutings*" keep matching (CacheKeyFormatTest).
+   */
+  private[cache] def syncKey(cacheKey: Option[String]): String =
+    namespacedKey(serializationNamespace, s"code.api.cache.Redis.memoizeSyncWithRedis($cacheKey)()()()")
+  private[cache] def asyncKey(cacheKey: Option[String]): String =
+    namespacedKey(serializationNamespace, s"code.api.cache.Redis.memoizeWithRedis($cacheKey)()()()")
+
+  /** Encodes and decodes cached values with Kryo. */
+  trait Codec[T] {
+    def encode(value: T): Array[Byte]
+    /** Left when the bytes cannot be decoded. */
+    def decode(data: Array[Byte]): Either[Throwable, T]
+  }
 
   implicit def anyToByte[T](implicit m: Manifest[T]): Codec[T] = new Codec[T] {
 
@@ -581,37 +577,67 @@ object Redis extends MdcLoggable {
       bytes
     }
 
-    def decode(data: Array[Byte]): Codec.DecodingResult[T] = {
-      import scala.util.{Failure, Success}
+    def decode(data: Array[Byte]): Either[Throwable, T] =
       KryoInjection.invert(data) match {
         case Success(v) => Right(v.asInstanceOf[T])
-        case Failure(e) =>
-          // Decoding failed: corrupt bytes, a class-shape change across a redeploy, Kryo
-          // registration drift. Never answer with a sentinel value cast to T - scalacache would
-          // treat that as a HIT and hand e.g. a String to a caller expecting List[MethodRoutingT],
-          // throwing ClassCastException for the whole TTL.
-          //
-          // Reporting the failure is what makes the cache self-heal, though the mechanism moved in
-          // 0.28: the codec returns Left instead of throwing, RedisCacheBase.doGet raises it, and
-          // AbstractCache._caching - the path memoize takes - wraps the read in handleNonFatal and
-          // substitutes None. So a failed decode is still a miss: the source block runs and the key
-          // is rewritten with a valid serialisation. RedisDeserializeMissTest pins this.
-          logger.error("Redis cache decoding failed; treating as a cache miss and recomputing.", e)
-          Left(FailedToDecode(e))
+        // Corrupt bytes, a class-shape change across a redeploy, Kryo registration drift. Never
+        // answer with a sentinel value cast to T: that would be a HIT handing e.g. a String to a
+        // caller expecting List[MethodRoutingT], a ClassCastException for the whole TTL. Left is
+        // read as a miss, so the value is computed again and the key is rewritten with valid bytes.
+        // RedisDeserializeMissTest pins this.
+        case Failure(e) => Left(e)
       }
+  }
+
+  private val utf8 = java.nio.charset.StandardCharsets.UTF_8
+
+  /** The cached value, or None on a miss, on an unreadable entry, or when Redis cannot be reached. */
+  private def readCached[A](key: String)(implicit codec: Codec[A]): Option[A] =
+    Try(withJedis(jedis => Option(jedis.get(key.getBytes(utf8))))) match {
+      case Success(None) => None
+      case Success(Some(bytes)) =>
+        codec.decode(bytes) match {
+          case Right(value) => Some(value)
+          case Left(e) =>
+            logger.error("Redis cache decoding failed; treating as a cache miss and recomputing.", e)
+            None
+        }
+      case Failure(e) =>
+        logger.warn(s"Failed to read from cache. Key = $key", e)
+        None
+    }
+
+  /** Stores the value. A failure is logged and the value is served uncached. */
+  private def writeCached[A](key: String, value: A, ttl: Duration)(implicit codec: Codec[A]): Unit =
+    try {
+      val bytes = codec.encode(value)
+      withJedis { jedis =>
+        val keyBytes = key.getBytes(utf8)
+        if (!ttl.isFinite || ttl == Duration.Zero) jedis.set(keyBytes, bytes)
+        // Redis expiry is in whole seconds: a shorter TTL is rounded up to one second.
+        else jedis.setex(keyBytes, math.max(1L, ttl.toSeconds).toInt, bytes)
+      }
+    } catch {
+      case NonFatal(e) => logger.warn(s"Failed to write to cache. Key = $key", e)
+    }
+
+  def memoizeSyncWithRedis[A](cacheKey: Option[String])(ttl: Duration)(f: => A)(implicit m: Manifest[A]): A = {
+    val key = syncKey(cacheKey)
+    readCached[A](key) match {
+      case Some(cached) => cached
+      case None =>
+        val value = f
+        writeCached(key, value, ttl)
+        value
     }
   }
 
-  def memoizeSyncWithRedis[A](cacheKey: Option[String])(@cacheKeyExclude ttl: Duration)(@cacheKeyExclude f: => A)(implicit @cacheKeyExclude m: Manifest[A]): A = {
-    import scalacache.modes.sync._
-    implicit val cache: Cache[A] = cacheFor[A]
-    memoizeSync(Some(ttl))(f)
-  }
-
-  def memoizeWithRedis[A](cacheKey: Option[String])(@cacheKeyExclude ttl: Duration)(@cacheKeyExclude f: => Future[A])(implicit @cacheKeyExclude m: Manifest[A]): Future[A] = {
-    import scalacache.modes.scalaFuture._
-    implicit val cache: Cache[A] = cacheFor[A]
-    memoizeF(Some(ttl))(f)
+  def memoizeWithRedis[A](cacheKey: Option[String])(ttl: Duration)(f: => Future[A])(implicit m: Manifest[A]): Future[A] = {
+    val key = asyncKey(cacheKey)
+    Future(readCached[A](key)).flatMap {
+      case Some(cached) => Future.successful(cached)
+      case None => f.flatMap(value => Future { writeCached(key, value, ttl); value })
+    }
   }
 
 

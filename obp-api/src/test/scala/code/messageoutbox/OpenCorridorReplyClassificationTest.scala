@@ -1,6 +1,8 @@
 package code.messageoutbox
 
-import org.scalatest.{FeatureSpec, GivenWhenThen, Matchers}
+import org.scalatest.GivenWhenThen
+import org.scalatest.featurespec.AnyFeatureSpec
+import org.scalatest.matchers.should.Matchers
 
 /**
  * This class tests which Bank Node error replies the outbox relay parks as STICKY at once, because
@@ -8,15 +10,15 @@ import org.scalatest.{FeatureSpec, GivenWhenThen, Matchers}
  *
  * Everything here is a pure function call: no broker, no database.
  */
-class OpenCorridorReplyClassificationTest extends FeatureSpec with Matchers with GivenWhenThen {
+class OpenCorridorReplyClassificationTest extends AnyFeatureSpec with Matchers with GivenWhenThen {
 
-  feature("Bank Node error replies") {
+  Feature("Bank Node error replies") {
 
-    scenario("A settlement below the rail's minimum output is final, so it goes STICKY at once") {
+    Scenario("A settlement below the rail's minimum output is final, so it goes STICKY at once") {
       MessageOutboxRelay.isStickyOpenCorridorError("OBP-BANK-NODE-SETTLEMENT-BELOW-MINIMUM") shouldBe true
     }
 
-    scenario("Refusals that resending cannot fix are STICKY") {
+    Scenario("Refusals that resending cannot fix are STICKY") {
       List(
         "OBP-BANK-NODE-COMMITMENT-MISMATCH",
         "OBP-BANK-NODE-BAD-MESSAGE",
@@ -28,7 +30,7 @@ class OpenCorridorReplyClassificationTest extends FeatureSpec with Matchers with
       ).foreach(code => MessageOutboxRelay.isStickyOpenCorridorError(code) shouldBe true)
     }
 
-    scenario("Transient failures are retried") {
+    Scenario("Transient failures are retried") {
       MessageOutboxRelay.isStickyOpenCorridorError("OBP-BANK-NODE-SETTLEMENT-FAILED") shouldBe false
       MessageOutboxRelay.isStickyOpenCorridorError("OBP-BANK-NODE-CBS-DELIVERY-FAILED") shouldBe false
       // A promise not yet deep enough on the chain is checked again on the next resend.

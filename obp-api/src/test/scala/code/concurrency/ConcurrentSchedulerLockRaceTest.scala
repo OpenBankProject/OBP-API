@@ -58,9 +58,9 @@ class ConcurrentSchedulerLockRaceTest extends ConcurrentRaceSetup {
   private def lockRowCount(jobName: String): Long =
     JobScheduler.count(By(JobScheduler.Name, jobName))
 
-  feature("JobScheduler leader lock under concurrent acquisition") {
+  Feature("JobScheduler leader lock under concurrent acquisition") {
 
-    scenario("K1: a lock that is already held cannot be taken a second time", ConcurrencyRace) {
+    Scenario("K1: a lock that is already held cannot be taken a second time", ConcurrencyRace) {
       val jobName = freshJobName("LockTakenTwice")
 
       Given("one instance holds the lock")
@@ -88,7 +88,7 @@ class ConcurrentSchedulerLockRaceTest extends ConcurrentRaceSetup {
       JobScheduler.delete_!(third.openOrThrowException("third acquire must have produced a row"))
     }
 
-    scenario("K2: exactly one of many simultaneous acquirers wins, and losers get a verdict not an exception", ConcurrencyRace) {
+    Scenario("K2: exactly one of many simultaneous acquirers wins, and losers get a verdict not an exception", ConcurrencyRace) {
       val jobName = freshJobName("LockFanOut")
       val contenders = 12
 
@@ -115,7 +115,7 @@ class ConcurrentSchedulerLockRaceTest extends ConcurrentRaceSetup {
       winners.foreach(w => JobScheduler.delete_!(w.openOrThrowException("winner must have produced a row")))
     }
 
-    scenario("K3: startup self-heal clears this instance's orphaned locks and nobody else's", ConcurrencyRace) {
+    Scenario("K3: startup self-heal clears this instance's orphaned locks and nobody else's", ConcurrencyRace) {
       val ourInstanceId = s"instance-self-${UUID.randomUUID()}"
       val otherInstanceId = s"instance-other-${UUID.randomUUID()}"
       val ourJobA = freshJobName("SelfHealOursA")

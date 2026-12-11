@@ -306,6 +306,7 @@ object ErrorMessages {
   val ConsumerIsDisabled = "OBP-20058: Consumer is disabled."
   val CouldNotAssignAccountAccess = "OBP-20059: Could not assign account access. "
   val NoViewReadAccountsBerlinGroup = s"OBP-20060: User does not have access to the view:"
+  val InvalidElasticSearchType = "OBP-20061: Invalid esType. It may only contain letters, digits, underscores and hyphens."
   val FrequencyPerDayError = s"OBP-20062: Frequency per day must be greater than 0 and less or equal to ${APIUtil.getPropsAsIntValue("berlin_group_frequency_per_day_upper_limit", 4)}"
   val FrequencyPerDayMustBeOneError = "OBP-20063: Frequency per day must be equal to 1 in case of one-off access."
 
@@ -539,6 +540,7 @@ object ErrorMessages {
   val CardAlreadyExists = "OBP-30060: Card already exists. Please specify different values for bankId, card_number and issueNumber."
   val CardAttributeNotFound = "OBP-30061: Card Attribute not found. Please specify a valid value for CARD_ATTRIBUTE_ID."
   val CounterpartyAttributeNotFound = "OBP-30121: Counterparty Attribute not found. Please specify a valid value for COUNTERPARTY_ATTRIBUTE_ID for this COUNTERPARTY_ID."
+  val BankAttributeNotFound = "OBP-30123: Bank Attribute not found. Please specify a valid value for BANK_ATTRIBUTE_ID for this BANK_ID."
   val ParentProductNotFoundByProductCode = "OBP-30062: Parent product not found. Please specify an existing product code for parent_product_code. Leave empty if no parent product exists."
   val CannotGrantAccountAccess = "OBP-30063: Cannot grant account access."
   val CannotRevokeAccountAccess = "OBP-30064: Cannot revoke account access."
@@ -680,6 +682,8 @@ object ErrorMessages {
   val RecordAccessOrganisationNotFound = "OBP-30646: Organisation not found. Please specify the ORGANISATION_ID of an Organisation that exists."
   val MyOrganisationBankIdNotAllowed = "OBP-30648: An Organisation you create for yourself is always at SYS, so leave out bank_id. To create an Organisation at a bank, use POST /management/organisations with CanCreateOrganisationAtOneBank at that bank."
   val InvalidRecordAccessEntry = "OBP-30647: Invalid access entry. Each entry needs either a user_id or an organisation_id, not both."
+  val RecordAccessOwnOrCreatorEntry = "OBP-30652: You cannot change your own access to this record, or the access of the User who created it."
+  val RecordAccessRightNotHeld = "OBP-30653: You cannot give a right on this record that you do not hold yourself."
 
   // Data retention (OBP-30582 .. OBP-30596)
   val RetentionPolicyNotFound = "OBP-30609: Retention policy not found in this space. Please specify a valid value for RETENTION_POLICY_ID."
@@ -721,6 +725,7 @@ object ErrorMessages {
   val PayeeLookupAddressMismatch = "OBP-30528: identifier does not match the address_pattern of the identifier_type."
   val PayeeNotFound = "OBP-30529: No payee was found for the given identifier."
   val PayeeLookupCreateError = "OBP-30530: Could not create payee lookup."
+  val PayeeLookupLimitReached = "OBP-30651: This User has made too many payee lookups in the last hour. Please try again later."
 
   // Mobile-Wallet transaction-request (OBP-30531 .. OBP-30535)
   val PayeeLookupExpiredOrNotFound = "OBP-30531: verified_payee_lookup_id is unknown or has expired. Lookups are valid for 10 minutes."

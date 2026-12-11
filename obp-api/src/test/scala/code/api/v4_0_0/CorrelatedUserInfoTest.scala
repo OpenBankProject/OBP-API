@@ -29,7 +29,7 @@ package code.api.v4_0_0
 
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.{CanGetCorrelatedUsersInfo, CanGetCorrelatedUsersInfoAtAnyBank}
-import code.api.util.ErrorMessages.{UserHasMissingRoles, AuthenticatedUserIsRequired}
+import code.api.util.ErrorMessages.{CustomerNotFoundByCustomerId, UserHasMissingRoles, AuthenticatedUserIsRequired}
 import code.api.v4_0_0.Http4s400.Implementations4_0_0
 import code.entitlement.Entitlement
 import com.github.dwickern.macros.NameOf.nameOf
@@ -53,9 +53,9 @@ class CorrelatedUserInfoTest extends V400ServerSetup {
 
   lazy val bankId = randomBankId
 
-  feature(s"test $ApiEndpoint1 version $VersionOfApi - Unauthorized access") {
+  Feature(s"test $ApiEndpoint1 version $VersionOfApi - Unauthorized access") {
     lazy val customerId = createAndGetCustomerIdViaEndpoint(bankId, resourceUser1.userId)
-    scenario("We will call the endpoint without user credentials", ApiEndpoint1, VersionOfApi) {
+    Scenario("We will call the endpoint without user credentials", ApiEndpoint1, VersionOfApi) {
       When("We make a request v4.0.0")
       val request400 = (v4_0_0_Request / "banks" / bankId / "customers" / customerId / "correlated-users").GET
       val response400 = makeGetRequest(request400)
@@ -64,9 +64,9 @@ class CorrelatedUserInfoTest extends V400ServerSetup {
       response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
-  feature(s"test $ApiEndpoint1 version $VersionOfApi - Authorized access without roles") {
+  Feature(s"test $ApiEndpoint1 version $VersionOfApi - Authorized access without roles") {
     lazy val customerId = createAndGetCustomerIdViaEndpoint(bankId, resourceUser1.userId)
-    scenario("We will call the endpoint without user credentials", ApiEndpoint1, VersionOfApi) {
+    Scenario("We will call the endpoint without user credentials", ApiEndpoint1, VersionOfApi) {
       When("We make a request v4.0.0")
       val request400 = (v4_0_0_Request / "banks" / bankId / "customers" / customerId / "correlated-users").GET <@(user1)
       val response400 = makeGetRequest(request400)
@@ -78,8 +78,8 @@ class CorrelatedUserInfoTest extends V400ServerSetup {
     }
   }
   
-  feature(s"test $ApiEndpoint1 version $VersionOfApi - Authorized access with roles") {
-    scenario("We will call the endpoint without user credentials-bank level role", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $ApiEndpoint1 version $VersionOfApi - Authorized access with roles") {
+    Scenario("We will call the endpoint without user credentials-bank level role", ApiEndpoint1, VersionOfApi) {
       lazy val customerId = createAndGetCustomerIdViaEndpoint(bankId, resourceUser1.userId)
       val link = createUserCustomerLink(bankId, resourceUser1.userId, customerId)
       
@@ -94,7 +94,7 @@ class CorrelatedUserInfoTest extends V400ServerSetup {
       customerAndUsersWithAttributesResponseJson.users.length should be (1)
     }
 
-    scenario("We will call the endpoint without user credentials - system level role", ApiEndpoint1, VersionOfApi) {
+    Scenario("We will call the endpoint without user credentials - system level role", ApiEndpoint1, VersionOfApi) {
       lazy val customerId = createAndGetCustomerIdViaEndpoint(bankId, resourceUser1.userId)
       val link = createUserCustomerLink(bankId, resourceUser1.userId, customerId)
       
@@ -108,12 +108,26 @@ class CorrelatedUserInfoTest extends V400ServerSetup {
       customerAndUsersWithAttributesResponseJson.customer.bank_id should be (bankId)
       customerAndUsersWithAttributesResponseJson.users.length should be (1)
     }
+
+    // a Role at one bank must not reach a customer of another bank
+    Scenario("We will not get a customer of another bank", ApiEndpoint1, VersionOfApi) {
+      val otherBankId = createBank(code.api.util.APIUtil.generateUUID()).bankId.value
+      val otherCustomerId = createAndGetCustomerIdViaEndpoint(otherBankId, resourceUser1.userId)
+      createUserCustomerLink(otherBankId, resourceUser1.userId, otherCustomerId)
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetCorrelatedUsersInfo.toString)
+      When("We make a request v4.0.0 with the bank in the URL different from the customer's bank")
+      val request400 = (v4_0_0_Request / "banks" / bankId / "customers" / otherCustomerId / "correlated-users").GET <@(user1)
+      val response400 = makeGetRequest(request400)
+      Then("We should get a 404")
+      response400.code should equal(404)
+      response400.body.extract[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
+    }
   }
 
 
-  feature(s"test $ApiEndpoint2 version $VersionOfApi - Unauthorized access") {
+  Feature(s"test $ApiEndpoint2 version $VersionOfApi - Unauthorized access") {
     lazy val customerId = createAndGetCustomerIdViaEndpoint(bankId, resourceUser1.userId)
-    scenario("We will call the endpoint without user credentials", ApiEndpoint1, VersionOfApi) {
+    Scenario("We will call the endpoint without user credentials", ApiEndpoint1, VersionOfApi) {
       When("We make a request v4.0.0")
       val request400 = (v4_0_0_Request / "my" / "correlated-entities").GET
       val response400 = makeGetRequest(request400)
@@ -122,8 +136,8 @@ class CorrelatedUserInfoTest extends V400ServerSetup {
       response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
-  feature(s"test $ApiEndpoint2 version $VersionOfApi - Authorized access") {
-    scenario("We will call the endpoint without user credentials-bank level role", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $ApiEndpoint2 version $VersionOfApi - Authorized access") {
+    Scenario("We will call the endpoint without user credentials-bank level role", ApiEndpoint1, VersionOfApi) {
       lazy val customerId = createAndGetCustomerIdViaEndpoint(bankId, resourceUser1.userId)
       val link = createUserCustomerLink(bankId, resourceUser1.userId, customerId)
       
@@ -139,7 +153,7 @@ class CorrelatedUserInfoTest extends V400ServerSetup {
     }
 
     // another user linked to the same customer must not see the caller's co-user's personal attributes
-    scenario("We will not get other users' personal attributes", ApiEndpoint2, VersionOfApi) {
+    Scenario("We will not get other users' personal attributes", ApiEndpoint2, VersionOfApi) {
       val customerId = createAndGetCustomerIdViaEndpoint(bankId, resourceUser1.userId)
       createUserCustomerLink(bankId, resourceUser1.userId, customerId)
       createUserCustomerLink(bankId, resourceUser2.userId, customerId)

@@ -76,8 +76,8 @@ class DeleteCustomerCascadeTest extends V400ServerSetup {
     makeDeleteRequest((v4_0_0_Request / "management" / "cascading" / "banks" / bankId / "customers" / customerId).DELETE <@(user1))
   }
 
-  feature(s"test $ApiEndpoint1 version $VersionOfApi - Unauthorized access") {
-    scenario("We will call the endpoint without user credentials", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $ApiEndpoint1 version $VersionOfApi - Unauthorized access") {
+    Scenario("We will call the endpoint without user credentials", ApiEndpoint1, VersionOfApi) {
       When("We make a request v4.0.0")
       val request400 = (v4_0_0_Request / "management" / "cascading" / "banks" / bankId / 
         "customers" / "CUSTOMER_ID" ).DELETE
@@ -87,8 +87,8 @@ class DeleteCustomerCascadeTest extends V400ServerSetup {
       response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
-  feature(s"test $ApiEndpoint1 version $VersionOfApi - Authorized access") {
-    scenario("We will call the endpoint without user credentials", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $ApiEndpoint1 version $VersionOfApi - Authorized access") {
+    Scenario("We will call the endpoint without user credentials", ApiEndpoint1, VersionOfApi) {
       When("We make a request v4.0.0")
       val request400 = (v4_0_0_Request / "management" / "cascading" / "banks" / bankId /
         "customers" / "CUSTOMER_ID" ).DELETE <@(user1)
@@ -100,8 +100,8 @@ class DeleteCustomerCascadeTest extends V400ServerSetup {
       errorMessage contains (CanDeleteCustomerCascade.toString()) should be (true) 
     }
   }
-  feature(s"test $ApiEndpoint1 - Authorized access") {
-    scenario("We will call the endpoint with user credentials", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $ApiEndpoint1 - Authorized access") {
+    Scenario("We will call the endpoint with user credentials", ApiEndpoint1, VersionOfApi) {
       val customerId = createAndGetCustomerIdViaEndpoint(bankId, resourceUser1.userId)
 
       Then("we create the Customer Attribute")
@@ -120,8 +120,8 @@ class DeleteCustomerCascadeTest extends V400ServerSetup {
     }
   }  
 
-  feature(s"test $ApiEndpoint1 - rows that name the customer by its id") {
-    scenario("A link between customers goes when either customer is deleted, links of others stay", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $ApiEndpoint1 - rows that name the customer by its id") {
+    Scenario("A link between customers goes when either customer is deleted, links of others stay", ApiEndpoint1, VersionOfApi) {
       val first = createAndGetCustomerIdViaEndpoint(bankId, resourceUser1.userId)
       val second = createAndGetCustomerIdViaEndpoint(bankId, resourceUser1.userId)
       val third = createAndGetCustomerIdViaEndpoint(bankId, resourceUser1.userId)
@@ -142,8 +142,8 @@ class DeleteCustomerCascadeTest extends V400ServerSetup {
     }
   }
 
-  feature(s"test $ApiEndpoint1 - the bank in the URL") {
-    scenario("A customer of another bank is not found and is kept", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $ApiEndpoint1 - the bank in the URL") {
+    Scenario("A customer of another bank is not found and is kept", ApiEndpoint1, VersionOfApi) {
       val customerId = createAndGetCustomerIdViaEndpoint(bankId, resourceUser1.userId)
       val otherBankId = createBank(APIUtil.generateUUID()).bankId.value
       Entitlement.entitlement.vend.addEntitlement(otherBankId, resourceUser1.userId, ApiRole.canDeleteCustomerCascade.toString)
@@ -159,8 +159,8 @@ class DeleteCustomerCascadeTest extends V400ServerSetup {
     }
   }
 
-  feature(s"test $ApiEndpoint1 - rows that name the customer by its number") {
-    scenario("CRM events of the deleted customer go, those of another customer stay", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $ApiEndpoint1 - rows that name the customer by its number") {
+    Scenario("CRM events of the deleted customer go, those of another customer stay", ApiEndpoint1, VersionOfApi) {
       val customerId = createAndGetCustomerIdViaEndpoint(bankId, resourceUser1.userId)
       val otherCustomerId = createAndGetCustomerIdViaEndpoint(bankId, resourceUser1.userId)
       def numberOf(id: String) = MappedCustomer.find(By(MappedCustomer.mCustomerId, id)).openOrThrowException("expected the customer").mNumber.get
@@ -181,7 +181,7 @@ class DeleteCustomerCascadeTest extends V400ServerSetup {
       events(otherNumber, bankId) should equal(1)
     }
 
-    scenario("A CRM event with the same customer number at another bank stays", ApiEndpoint1, VersionOfApi) {
+    Scenario("A CRM event with the same customer number at another bank stays", ApiEndpoint1, VersionOfApi) {
       val customerId = createAndGetCustomerIdViaEndpoint(bankId, resourceUser1.userId)
       val number = MappedCustomer.find(By(MappedCustomer.mCustomerId, customerId)).openOrThrowException("expected the customer").mNumber.get
       MappedCrmEvent.create.mBankId("another-bank").mCustomerNumber(number).mCustomerName("name").mCategory("call")
@@ -193,8 +193,8 @@ class DeleteCustomerCascadeTest extends V400ServerSetup {
     }
   }
 
-  feature(s"test $ApiEndpoint1 - rows that point at the customer") {
-    scenario("Messages and dependants of the deleted customer go, those of another customer stay", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $ApiEndpoint1 - rows that point at the customer") {
+    Scenario("Messages and dependants of the deleted customer go, those of another customer stay", ApiEndpoint1, VersionOfApi) {
       val customerId = createAndGetCustomerIdViaEndpoint(bankId, resourceUser1.userId)
       val otherCustomerId = createAndGetCustomerIdViaEndpoint(bankId, resourceUser1.userId)
       val pk = customerPrimaryKey(customerId)

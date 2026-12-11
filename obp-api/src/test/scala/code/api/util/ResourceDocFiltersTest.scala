@@ -15,9 +15,9 @@ class ResourceDocFiltersTest extends ServerSetupWithTestData {
 
   object Filters extends Tag("ResourceDocFilters")
 
-  feature("ResourceDocFilters.forResourceDocs") {
+  Feature("ResourceDocFilters.forResourceDocs") {
 
-    scenario("sorts, removes repeats and leaves out values no ResourceDoc carries", Filters) {
+    Scenario("sorts, removes repeats and leaves out values no ResourceDoc carries", Filters) {
       val filters = ResourceDocFilters.forResourceDocs(
         Some(List("Bank", "not-a-tag-7f3e", "Account", "Bank")),
         Some(List("getBanks", "notAFunction7f3e", "getBank", "getBanks")))
@@ -25,35 +25,35 @@ class ResourceDocFiltersTest extends ServerSetupWithTestData {
       filters.functions shouldBe Some(List("getBank", "getBanks"))
     }
 
-    scenario("a filter whose values are all unknown stays a filter, and matches nothing", Filters) {
+    Scenario("a filter whose values are all unknown stays a filter, and matches nothing", Filters) {
       val filters = ResourceDocFilters.forResourceDocs(Some(List("junk1", "junk2")), Some(List("noSuchFunction")))
       filters.tags shouldBe Some(Nil)
       filters.functions shouldBe Some(Nil)
       code.api.ResourceDocs1_4_0.ResourceDocsAPIMethodsUtil.filterResourceDocs(APIUtil.allStaticResourceDocs, filters.tags, None) shouldBe empty
     }
 
-    scenario("no filter stays no filter", Filters) {
+    Scenario("no filter stays no filter", Filters) {
       val filters = ResourceDocFilters.forResourceDocs(None, None)
       filters.tags shouldBe None
       filters.functions shouldBe None
     }
 
-    scenario("normalisedOnly sorts and removes repeats but keeps every value", Filters) {
+    Scenario("normalisedOnly sorts and removes repeats but keeps every value", Filters) {
       val filters = ResourceDocFilters.normalisedOnly(Some(List("b", "a", "b")), Some(List("z", "y")))
       filters.tags shouldBe Some(List(ResourceDocTag("a"), ResourceDocTag("b")))
       filters.functions shouldBe Some(List("y", "z"))
     }
   }
 
-  feature("ResourceDocVocabulary") {
+  Feature("ResourceDocVocabulary") {
 
-    scenario("it holds every tag and function of the static ResourceDocs", Filters) {
+    Scenario("it holds every tag and function of the static ResourceDocs", Filters) {
       val vocabulary = ResourceDocVocabulary.current()
       APIUtil.allStaticResourceDocs.flatMap(_.tags.map(_.tag)).toSet.subsetOf(vocabulary.tags) shouldBe true
       APIUtil.allStaticResourceDocs.map(_.partialFunctionName).toSet.subsetOf(vocabulary.functions) shouldBe true
     }
 
-    scenario("a Dynamic Entity registered after start-up enters it when the dynamic docs version changes", Filters) {
+    Scenario("a Dynamic Entity registered after start-up enters it when the dynamic docs version changes", Filters) {
       ResourceDocVocabulary.current() // build a snapshot before the entity exists
       val entity = s"vocabulary_probe_${java.util.UUID.randomUUID().toString.replace("-", "").take(8)}"
       DynamicEntityProvider.connectorMethodProvider.vend.createOrUpdate(

@@ -1240,15 +1240,14 @@ object Http4s310 {
         }
     }
 
+    // One default routing to the mapped connector for each Connector method that LocalMappedConnector
+    // implements itself, one per overload.
     private def getDefaultMethodRoutings: List[code.methodrouting.MethodRoutingCommons] = {
-      val methodRegex = """method \S+(?<!\$default\$\d{0,10})""".r.pattern
-      com.openbankproject.commons.util.ReflectUtils.getType(code.bankconnectors.LocalMappedConnector)
-        .decls
-        .filter(it => methodRegex.matcher(it.toString).matches())
-        .filter(_.asMethod.isPublic)
-        .map(_.asMethod)
+      val connectorMethodNames = classOf[code.bankconnectors.Connector].getDeclaredMethods.map(_.getName).toSet
+      com.openbankproject.commons.util.JavaReflectUtils.sourceMethods(code.bankconnectors.LocalMappedConnector.getClass)
+        .filter(it => java.lang.reflect.Modifier.isPublic(it.getModifiers) && connectorMethodNames.contains(it.getName))
         .map(it => code.methodrouting.MethodRoutingCommons(
-          methodName = it.name.toString,
+          methodName = it.getName,
           connectorName = "mapped",
           isBankIdExactMatch = false,
           bankIdPattern = Some("*"),

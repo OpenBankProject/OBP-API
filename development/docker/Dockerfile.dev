@@ -20,5 +20,9 @@ RUN mvn install -pl .,obp-commons -am -DskipTests
 COPY development/docker/entrypoint.sh /app/entrypoint.sh
 RUN chmod +x /app/entrypoint.sh
 
+# Run the API as an ordinary user, not root, who owns the files in /app
+RUN useradd --system --create-home obp && chown -R obp /app
+USER obp
+
 # Use script as entrypoint
 CMD ["/app/entrypoint.sh"]

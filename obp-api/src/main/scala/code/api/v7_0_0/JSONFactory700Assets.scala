@@ -35,8 +35,29 @@ import code.asset.AssetTrait
  * JSONFactory700Operations.
  */
 
-/** One asset in the registry: a unit amounts can be held in, such as EUR, XAU, ETH or a bank's deposit token. */
+/**
+ * One asset in the registry: a unit amounts can be held in, such as EUR, XAU, ETH or a bank's deposit token.
+ * The public reads return this shape, so it holds nothing about who created the asset or when it changed.
+ */
 case class AssetJsonV700(
+  asset_id: String,
+  asset_code: String,
+  asset_type: String,
+  name: String,
+  decimal_places: Int,
+  issuer_bank_id: Option[String],
+  issuer_product_code: Option[String],
+  chain_scheme: Option[String],
+  chain_asset_id: Option[String],
+  dti: Option[String],
+  status: String
+)
+
+/**
+ * One asset as the endpoints that need a Role return it: the public fields, plus the user who created the
+ * asset and when it was created and last changed.
+ */
+case class AssetManagementJsonV700(
   asset_id: String,
   asset_code: String,
   asset_type: String,
@@ -86,6 +107,21 @@ object JSONFactory700Assets {
       chain_scheme = asset.chainScheme,
       chain_asset_id = asset.chainAssetId,
       dti = asset.dti,
+      status = asset.status
+    )
+
+  def createAssetManagementJson(asset: AssetTrait): AssetManagementJsonV700 =
+    AssetManagementJsonV700(
+      asset_id = asset.assetId,
+      asset_code = asset.assetCode,
+      asset_type = asset.assetType,
+      name = asset.name,
+      decimal_places = asset.decimalPlaces,
+      issuer_bank_id = asset.issuerBankId,
+      issuer_product_code = asset.issuerProductCode,
+      chain_scheme = asset.chainScheme,
+      chain_asset_id = asset.chainAssetId,
+      dti = asset.dti,
       status = asset.status,
       created_by_user_id = asset.createdByUserId,
       created_at = asset.createdAt,
@@ -107,10 +143,7 @@ object JSONFactory700Assets {
     chain_scheme = None,
     chain_asset_id = None,
     dti = None,
-    status = "ACTIVE",
-    created_by_user_id = "system:asset-seed",
-    created_at = new Date(),
-    updated_at = new Date()
+    status = "ACTIVE"
   )
 
   /** A token issued by a bank and recorded on Cardano, the shape the reverse chain lookup returns. */
@@ -125,7 +158,22 @@ object JSONFactory700Assets {
     chain_scheme = Some("CARDANO_MAINNET"),
     chain_asset_id = Some("f0ff48bbb7bbe9d59a40f1ce90e9e9d0ff5002ec48f232b49ca0fb9a.545a424f4e443239"),
     dti = None,
-    status = "ACTIVE",
+    status = "ACTIVE"
+  )
+
+  /** The same token as Create Asset returns it, with the user who created it and when. */
+  val assetManagementJsonExample: AssetManagementJsonV700 = AssetManagementJsonV700(
+    asset_id = issuedAssetJsonExample.asset_id,
+    asset_code = issuedAssetJsonExample.asset_code,
+    asset_type = issuedAssetJsonExample.asset_type,
+    name = issuedAssetJsonExample.name,
+    decimal_places = issuedAssetJsonExample.decimal_places,
+    issuer_bank_id = issuedAssetJsonExample.issuer_bank_id,
+    issuer_product_code = issuedAssetJsonExample.issuer_product_code,
+    chain_scheme = issuedAssetJsonExample.chain_scheme,
+    chain_asset_id = issuedAssetJsonExample.chain_asset_id,
+    dti = issuedAssetJsonExample.dti,
+    status = issuedAssetJsonExample.status,
     created_by_user_id = "9ca9a7e4-6d02-40e3-a129-0b2bf89de9b1",
     created_at = new Date(),
     updated_at = new Date()

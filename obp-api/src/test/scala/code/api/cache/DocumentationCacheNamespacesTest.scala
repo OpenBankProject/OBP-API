@@ -24,13 +24,13 @@ class DocumentationCacheNamespacesTest extends ServerSetup {
 
   private def freshConnector(): String = s"namespace-probe-${UUID.randomUUID().toString.take(8)}"
 
-  feature("The documentation cache namespaces") {
+  Feature("The documentation cache namespaces") {
 
-    scenario("message_docs and glossary are listed with the other namespaces") {
+    Scenario("message_docs and glossary are listed with the other namespaces") {
       Constant.ALL_CACHE_NAMESPACES should contain allOf (Constant.MESSAGE_DOCS_NAMESPACE, Constant.GLOSSARY_NAMESPACE)
     }
 
-    scenario("bumping message_docs rebuilds the message docs response") {
+    Scenario("bumping message_docs rebuilds the message docs response") {
       val connector = freshConnector()
       var builds = 0
       // An object, like real message docs: the cache stores the rendered text and parses it back.
@@ -44,7 +44,7 @@ class DocumentationCacheNamespacesTest extends ServerSetup {
       builds shouldBe 2
     }
 
-    scenario("bumping message_docs rebuilds the connector JSON Schema") {
+    Scenario("bumping message_docs rebuilds the connector JSON Schema") {
       val connector = freshConnector()
       val before = JsonSchemaGenerator.generatorCalls
       JsonSchemaGenerator.messageDocsToJsonSchema(Nil, connector)
@@ -56,7 +56,7 @@ class DocumentationCacheNamespacesTest extends ServerSetup {
       JsonSchemaGenerator.generatorCalls - before shouldBe 2
     }
 
-    scenario("bumping glossary changes the Glossary token in resource-docs cache keys") {
+    Scenario("bumping glossary changes the Glossary token in resource-docs cache keys") {
       Glossary.invalidateGlossaryItemCache()
       val before = Glossary.glossaryVersionForCacheKey
       bump(Constant.GLOSSARY_NAMESPACE)
@@ -64,7 +64,7 @@ class DocumentationCacheNamespacesTest extends ServerSetup {
       Glossary.glossaryVersionForCacheKey should not equal before
     }
 
-    scenario("another instance sees a bump within a second, without a Redis read per request") {
+    Scenario("another instance sees a bump within a second, without a Redis read per request") {
       val first = Constant.recentCacheNamespaceVersion(Constant.MESSAGE_DOCS_NAMESPACE)
       // Simulate a bump made on another instance: the counter changes in Redis, not locally.
       val versionKey = s"${Constant.getGlobalCacheNamespacePrefix}cache_version_${Constant.MESSAGE_DOCS_NAMESPACE}"
