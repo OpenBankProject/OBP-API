@@ -236,6 +236,12 @@ object Http4sBGv13PIS extends MdcLoggable {
     TransactionRequests.transactionRequestProvider.vend.getMappedTransactionRequest(paymentId)
       .exists(_.mTransactionIDs.get.trim.nonEmpty)
 
+  /** True when booking ran out of time, so nobody knows whether it happened. */
+  private[v1_3] def bookingOutcomeUnknown(error: Throwable): Boolean =
+    Iterator.iterate(error)(_.getCause).takeWhile(_ != null).exists(e =>
+      e.isInstanceOf[java.util.concurrent.TimeoutException] ||
+        Option(e.getMessage).exists(_.contains(AdapterTimeOurError)))
+
   /**
    * Books a payment at most once. Only the caller that claims it (see claimForBooking) books it and marks
    * it COMPLETED; a caller that finds it claimed already gets false and books nothing. If booking fails
@@ -243,7 +249,8 @@ object Http4sBGv13PIS extends MdcLoggable {
    * be authorised; once a transaction is recorded it stays PENDING, so it cannot be booked a second time.
    * Either way the failure is passed on. A payment the mapped store does not hold is claimed in OBP-API's
    * own claim table instead (see DoobieTransactionRequestQueries.claimTransactionRequest). Its claim is
-   * given up only when the connector reports that booking failed, so it can still be authorised.
+   * given up only when the connector reports that booking failed, so it can still be authorised; after a
+   * timeout it is kept, because the booking may have happened.
    */
   def bookOnce(fromAccount: BankAccount, payment: TransactionRequest, awaitingStatus: String,
                callContext: Option[CallContext]): Future[Boolean] = {
@@ -269,9 +276,14 @@ object Http4sBGv13PIS extends MdcLoggable {
         // only the caller holding OBP-API's own claim on the payment books it
         Future(DoobieTransactionRequestQueries.claimTransactionRequest(paymentId)).flatMap {
           case Full(true) =>
-            NewStyle.function.createTransactionAfterChallengeV210(fromAccount, payment, callContext).recoverWith { case error =>
-              Future(DoobieTransactionRequestQueries.releaseTransactionRequestClaim(paymentId))
-                .transformWith(_ => Future.failed(error))
+            NewStyle.function.createTransactionAfterChallengeV210(fromAccount, payment, callContext).recoverWith {
+              // a booking that ran out of time may have happened, so its claim is kept
+              case error if bookingOutcomeUnknown(error) =>
+                logger.error(s"Booking payment $paymentId timed out; it stays claimed until it is reconciled.", error)
+                Future.failed(error)
+              case error =>
+                Future(DoobieTransactionRequestQueries.releaseTransactionRequestClaim(paymentId))
+                  .transformWith(_ => Future.failed(error))
             }.flatMap(_ => NewStyle.function.saveTransactionRequestStatusImpl(payment.id, COMPLETED.toString, callContext))
               .map(_ => true)
           case Full(false) => Future.successful(false)

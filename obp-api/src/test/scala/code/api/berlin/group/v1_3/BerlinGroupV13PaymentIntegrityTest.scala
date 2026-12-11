@@ -316,6 +316,49 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
         booked should equal(List(false, true))
       }
     }
+
+    scenario("a booking that times out keeps its claim, and one the connector refuses gives it up", BerlinGroupV13PaymentIntegrity) {
+      import code.api.util.ErrorMessages.AdapterTimeOurError
+      val lodged = initiateAsPsu("2001")
+      lodged.code should equal(201)
+      val stored = code.bankconnectors.Connector.connector.vend
+        .getTransactionRequestImpl(TransactionRequestId(lodged.body.extract[InitiatePaymentResponseJson].paymentId), None)
+        .map(_._1).openOrThrowException("the payment must be stored")
+      def bookFailing(message: String) = {
+        val payment = stored.copy(id = TransactionRequestId(java.util.UUID.randomUUID().toString))
+        val attempt = withConnectorFailingBooking(message) {
+          Await.ready(Http4sBGv13PIS.bookOnce(accountOf(ibanAccounts.head), payment, "RCVD", None), 60.seconds).value
+        }
+        attempt.exists(_.isFailure) should equal(true)
+        payment.id.value
+      }
+
+      val timedOut = bookFailing(s"$AdapterTimeOurError The stored procedure did not answer in time.")
+      val refused = bookFailing("OBP-50000: the core banking system refused the payment.")
+
+      withClue("a payment whose booking timed out could be claimed and booked a second time: ") {
+        code.bankconnectors.DoobieTransactionRequestQueries.claimTransactionRequest(timedOut) should equal(Full(false))
+      }
+      code.bankconnectors.DoobieTransactionRequestQueries.claimTransactionRequest(refused) should equal(Full(true))
+    }
+  }
+
+  /** Runs `body` with a connector whose every booking fails with `message`. */
+  private def withConnectorFailingBooking[A](message: String)(body: => A): A = {
+    val original = code.bankconnectors.Connector.connector.vend
+    val handler = new java.lang.reflect.InvocationHandler {
+      override def invoke(proxy: AnyRef, method: java.lang.reflect.Method, args: Array[AnyRef]): AnyRef =
+        if (method.getName == "createTransactionAfterChallengeV210")
+          scala.concurrent.Future.successful((net.liftweb.common.Failure(message), args(2)))
+        else
+          try method.invoke(original, Option(args).getOrElse(Array.empty[AnyRef]): _*)
+          catch { case e: java.lang.reflect.InvocationTargetException => throw e.getCause }
+    }
+    val replacement = java.lang.reflect.Proxy
+      .newProxyInstance(classOf[code.bankconnectors.Connector].getClassLoader, Array(classOf[code.bankconnectors.Connector]), handler)
+      .asInstanceOf[code.bankconnectors.Connector]
+    code.bankconnectors.Connector.connector.default.set(replacement)
+    try body finally code.bankconnectors.Connector.connector.default.set(original)
   }
 
   feature("the Embedded approach's steps are refused, not answered with an example") {
