@@ -120,6 +120,7 @@ import com.openbankproject.commons.model.enums.{ChallengeType, SuppliedAnswerTyp
 import com.openbankproject.commons.model.enums.TransactionRequestTypes._
 import com.openbankproject.commons.util.{ApiVersion, ApiVersionStatus, ScannedApiVersion}
 import net.liftweb.common.{Box, Failure, Full}
+import code.transactionrequests.PaymentBooking
 import org.json4s.Formats
 import org.json4s.JsonAST.{JArray, JObject, JValue}
 import org.json4s.JsonDSL._
@@ -3788,13 +3789,27 @@ object Http4s400 {
           cc = Some(cc)) { isValidated }
         (allAnswered, _) <- NewStyle.function.allChallengesSuccessfullyAnswered(bankId, accountId, transReqId, Some(cc))
         _ <- code.util.Helper.booleanToFuture(s"$NextChallengePending", cc = Some(cc)) { allAnswered }
-        (transReq, _) <- TransactionRequestTypes.withName(transactionRequestTypeStr) match {
+        (book, bookingMethods) = TransactionRequestTypes.withName(transactionRequestTypeStr) match {
           case TRANSFER_TO_PHONE | TRANSFER_TO_ATM | TRANSFER_TO_ACCOUNT =>
-            NewStyle.function.createTransactionAfterChallengeV300(
-              user, fromAccount, transReqId, transactionReqType, Some(cc))
+            (() => NewStyle.function.createTransactionAfterChallengeV300(
+              user, fromAccount, transReqId, transactionReqType, Some(cc)), PaymentBooking.BookingMethodsV300)
           case _ =>
-            NewStyle.function.createTransactionAfterChallengeV210(fromAccount, existingTransactionRequest, Some(cc))
+            (() => NewStyle.function.createTransactionAfterChallengeV210(fromAccount, existingTransactionRequest, Some(cc)),
+              PaymentBooking.BookingMethodsV210)
         }
+        // Answers that complete the same payment must book it once. For a payment in the mapped store,
+        // lockTransactionRequest above makes them wait for each other, and the status check turns the later
+        // ones away, so its status must leave the ones that take an answer (see bookPaymentInMappedStore).
+        // A payment a connector keeps elsewhere has no row to lock, so it is claimed first, and an answer
+        // that finds it claimed gets the error an answer to a booked payment gets.
+        (transReq, _) <- if (PaymentBooking.inMappedStore(transReqId))
+          PaymentBooking.bookPaymentInMappedStore(fromAccount.bankId, transReqId, bookingMethods)(book())
+        else
+          PaymentBooking.bookPaymentHeldElsewhere(transReqId, Some(cc))(book()).map {
+            case Some(booked) => booked
+            case None => unboxFullOrFail(net.liftweb.common.Empty: Box[(TransactionRequest, Option[CallContext])], Some(cc),
+              TransactionRequestStatusNotInitiatedOrPendingOrForwarded, 400)
+          }
       } yield (transReq, Some(cc))
     }
 
