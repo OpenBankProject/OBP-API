@@ -30,6 +30,7 @@ package code.transactionrequests
 import code.api.util.CallContext
 import code.api.util.ErrorMessages.UnknownError
 import code.api.util.NewStyle
+import code.api.util.http4s.RequestScopeConnection
 import code.bankconnectors.DoobieTransactionRequestQueries
 import code.util.Helper.MdcLoggable
 import com.openbankproject.commons.ExecutionContext.Implicits.global
@@ -93,7 +94,9 @@ object PaymentBooking extends MdcLoggable {
         case Full(true) => ()
         case other => logger.error(s"Payment ${paymentId.value} could not be marked $status in the mapped store: $other")
       }
-    Future.unit.flatMap(_ => book).transformWith {
+    // The caller may hold a lock on the payment's row, so the status is changed on the request's own
+    // connection, whichever thread the connector answers on.
+    RequestScopeConnection.keepRequestScope(Future.unit.flatMap(_ => book)).transformWith {
       case scala.util.Success(booked @ (request, _)) =>
         if (runsInThisDatabase(bankId, bookingMethods)) Future.successful(booked)
         else Future {

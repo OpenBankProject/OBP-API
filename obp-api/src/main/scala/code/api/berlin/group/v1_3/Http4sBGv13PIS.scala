@@ -277,7 +277,9 @@ object Http4sBGv13PIS extends MdcLoggable {
         // Booking can fail after the money has moved (marking the payment COMPLETED is its last step,
         // and a system outside OBP may post the payment and still answer with an error). Such a payment
         // must not go back to awaitingStatus, where it could be claimed and booked again.
-        book().recoverWith { case error =>
+        // The claim locks the payment's row until the request commits, so the status is read and changed on
+        // the request's own connection, whichever thread the connector answers on.
+        RequestScopeConnection.keepRequestScope(book()).recoverWith { case error =>
           Future {
             if (transactionRecordedFor(payment.id))
               logger.error(s"Booking payment $paymentId failed after its transaction was recorded; it is left ${PENDING.toString}.", error)

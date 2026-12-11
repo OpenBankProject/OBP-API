@@ -404,7 +404,9 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
         )
         val fiber = request.start.unsafeRunSync()
         Thread.sleep(500)
-        fiber.cancel.unsafeRunSync()
+        withClue("the request waited for a lock that only it holds: ") {
+          fiber.cancel.unsafeRunTimed(30.seconds) shouldBe defined
+        }
         withClue("awaiting the booking could be cancelled, so the request transaction holding the claim was not committed: ") {
           fiber.join.unsafeRunSync().isSuccess should equal(true)
         }
@@ -417,6 +419,86 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
         Http4sBGv13PIS.claimForBooking(paymentId, "RCVD") should equal(Full(BookingClaim.TakenAlready))
       }
     }
+  }
+
+  feature("a payment booked by a connector that answers on a thread outside the request") {
+
+    /** Books a payment with `book` in a request transaction and gives the status the payment has afterwards. */
+    def statusAfterBooking(amount: String)(book: (MappedBankAccount, TransactionRequest) => scala.concurrent.Future[Any]): String = {
+      import cats.effect.IO
+      import cats.effect.unsafe.implicits.global
+      import code.api.util.http4s.RequestScopeConnection
+      import org.http4s.{Response, Status}
+      val lodged = initiateAsPsu(amount)
+      lodged.code should equal(201)
+      val paymentId = TransactionRequestId(lodged.body.extract[InitiatePaymentResponseJson].paymentId)
+      def stored: TransactionRequest = code.bankconnectors.Connector.connector.vend
+        .getTransactionRequestImpl(paymentId, None).map(_._1).openOrThrowException("the payment must be stored")
+      val payment = stored
+      val debited = accountOf(ibanAccounts.head)
+
+      val answered = withPaymentCallRoutedToGrpc {
+        RequestScopeConnection.withBusinessDBTransaction(
+          RequestScopeConnection.fromFuture(book(debited, payment)).map(_ => Response[IO](Status.Ok))
+        ).attempt.unsafeRunTimed(30.seconds)
+      }
+
+      withClue("the request waited for a lock that only it holds: ") { answered shouldBe defined }
+      withClue(s"booking failed with ${answered.flatMap(_.left.toOption)}: ") { answered.exists(_.isRight) should equal(true) }
+      stored.status
+    }
+
+    scenario("a Berlin Group payment is booked and marked completed", BerlinGroupV13PaymentIntegrity) {
+      statusAfterBooking("2004") { (debited, payment) =>
+        Http4sBGv13PIS.bookOnce(debited, payment, "RCVD", None)
+      } should equal("COMPLETED")
+    }
+
+    scenario("a payment whose row the request has locked is booked and marked completed", BerlinGroupV13PaymentIntegrity) {
+      import code.api.util.NewStyle
+      import code.bankconnectors.DoobieTransactionRequestQueries
+      import code.transactionrequests.PaymentBooking
+      import com.openbankproject.commons.ExecutionContext.Implicits.global
+      statusAfterBooking("2005") { (debited, payment) =>
+        scala.concurrent.Future(DoobieTransactionRequestQueries.lockTransactionRequest(payment.id.value)).flatMap { _ =>
+          PaymentBooking.bookPaymentInMappedStore(debited.bankId, payment.id, PaymentBooking.BookingMethodsV210) {
+            NewStyle.function.createTransactionAfterChallengeV210(debited, payment, None)
+          }
+        }
+      } should equal("COMPLETED")
+    }
+  }
+
+  /**
+   * Runs `body` with makePaymentv210 routed to the gRPC connector, and a gRPC server that accepts every
+   * payment. The connector answers on a thread that knows nothing of the request, as RabbitMQ's does.
+   */
+  private def withPaymentCallRoutedToGrpc[A](body: => A): A = {
+    import code.bankconnectors.grpc.GrpcUtils
+    import code.bankconnectors.grpc.api.{ObpConnectorRequest, ObpConnectorResponse, ObpConnectorServiceGrpc}
+    import code.methodrouting.{MethodRoutingCommons, MethodRoutingProvider}
+    import io.grpc.ServerServiceDefinition
+    import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder
+    import io.grpc.stub.{ServerCalls, StreamObserver}
+
+    val acceptPayment = new ServerCalls.UnaryMethod[ObpConnectorRequest, ObpConnectorResponse] {
+      override def invoke(request: ObpConnectorRequest, observer: StreamObserver[ObpConnectorResponse]): Unit = {
+        observer.onNext(ObpConnectorResponse(
+          s"""{"inboundAdapterCallContext":{"correlationId":""},"status":{"errorCode":"","backendMessages":[]},
+             |"data":{"value":"${java.util.UUID.randomUUID()}"}}""".stripMargin))
+        observer.onCompleted()
+      }
+    }
+    val server = NettyServerBuilder.forPort(GrpcUtils.port).addService(
+      ServerServiceDefinition.builder("code.bankconnectors.grpc.ObpConnectorService")
+        .addMethod(ObpConnectorServiceGrpc.METHOD_PROCESS_OBP_REQUEST, ServerCalls.asyncUnaryCall(acceptPayment)).build()
+    ).build().start()
+    try {
+      val routing = MethodRoutingProvider.connectorMethodProvider.vend.createOrUpdate(
+        MethodRoutingCommons("makePaymentv210", "grpc_vFeb2026", isBankIdExactMatch = false, Some(".*"))
+      ).openOrThrowException("the method routing must be stored")
+      try body finally MethodRoutingProvider.connectorMethodProvider.vend.delete(routing.methodRoutingId.get)
+    } finally server.shutdownNow()
   }
 
   /**

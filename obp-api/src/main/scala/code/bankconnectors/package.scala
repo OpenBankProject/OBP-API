@@ -33,6 +33,7 @@ import java.util.regex.Pattern
 import org.apache.pekko.http.scaladsl.model.HttpMethod
 import code.api.{APIFailureNewStyle, ApiVersionHolder}
 import code.api.util.{CallContext, FutureUtil, NewStyle}
+import code.api.util.http4s.RequestScopeConnection
 import code.api.util.APIUtil.{canOpenFuture, fullBoxOrException, getCorrelationId, getPropsAsBoolValue}
 import code.api.util.ErrorMessages.{InvalidConnectorResponseForMissingRequiredValues, ServiceIsTooBusy}
 import code.methodrouting.{MethodRouting, MethodRoutingT}
@@ -158,7 +159,12 @@ package object bankconnectors extends MdcLoggable {
       }
       logger.debug(s"do required field validation for ${connectorMethod.toGenericString}")
       val apiVersion = ApiVersionHolder.getApiVersion
-      validateRequiredFields(connectorMethodResult, connectorMethod.getGenericReturnType, apiVersion)
+      // A connector may answer on a thread of its own; what the caller does next belongs to its request.
+      val resultInRequestScope = connectorMethodResult match {
+        case future: Future[_] => RequestScopeConnection.keepRequestScope(future)
+        case other => other
+      }
+      validateRequiredFields(resultInRequestScope, connectorMethod.getGenericReturnType, apiVersion)
     }
 
     val intercept: InvocationHandler = new InvocationHandler {

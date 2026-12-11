@@ -43,6 +43,7 @@ import scala.concurrent.{ExecutionContext, Future}
  *   - RequestScopeConnection.makeProxy  — lifecycle methods are no-ops
  *   - RequestAwareConnectionManager     — proxy vs. delegate selection
  *   - RequestScopeConnection.fromFuture — TTL propagation to Future workers
+ *   - RequestScopeConnection.keepRequestScope — the request's connection kept across a foreign thread
  *   - RequestScopeConnection.afterCommit — actions held until the transaction succeeds
  *
  * All tests use JDK dynamic proxy to build trackable mock Connections; no
@@ -382,6 +383,58 @@ class RequestScopeConnectionTest extends FeatureSpec with Matchers with GivenWhe
 
   // These routes make no database call, so withBusinessDBTransaction borrows no connection and
   // the scenarios need no database. The ordering they check is the same as when a commit runs.
+  feature("RequestScopeConnection.keepRequestScope — callbacks keep the request's connection") {
+
+    /** A future completed after its callbacks are attached, on a thread that has no request connection. */
+    def answeredElsewhere(promise: scala.concurrent.Promise[String]): Unit = {
+      val thread = new Thread(() => { promise.success("answer"); () })
+      thread.start()
+      thread.join()
+    }
+
+    scenario("A callback sees the request's connection when the future completes on another thread") {
+      Given("A future that a connector completes on a thread of its own")
+      val proxy = RequestScopeConnection.makeProxy(trackingConn(new ConnectionTracker))
+      val promise = scala.concurrent.Promise[String]()
+
+      When("The request attaches its callback and the connector answers")
+      val seen = RequestScopeConnection.requestProxyLocal.set(Some(proxy)).flatMap { _ =>
+        RequestScopeConnection.fromFuture {
+          val next = RequestScopeConnection.keepRequestScope(promise.future)
+            .map(_ => RequestScopeConnection.currentProxy.get())
+            .map(first => (first, RequestScopeConnection.currentProxy.get()))
+          answeredElsewhere(promise)
+          next
+        }
+      }.unsafeRunSync()
+
+      Then("The callback and the one after it both have the request's connection")
+      seen._1 should be theSameInstanceAs proxy
+      seen._2 should be theSameInstanceAs proxy
+    }
+
+    scenario("The completing thread is left as it was") {
+      Given("A thread that works for another request")
+      val proxy = RequestScopeConnection.makeProxy(trackingConn(new ConnectionTracker))
+      val otherProxy = RequestScopeConnection.makeProxy(trackingConn(new ConnectionTracker))
+      val promise = scala.concurrent.Promise[String]()
+      RequestScopeConnection.currentProxy.set(proxy)
+      RequestScopeConnection.keepRequestScope(promise.future)
+
+      When("That thread completes the future")
+      RequestScopeConnection.currentProxy.set(otherProxy)
+      promise.success("answer")
+
+      Then("It still has its own request's connection")
+      RequestScopeConnection.currentProxy.get() should be theSameInstanceAs otherProxy
+    }
+
+    scenario("Outside a request the future is given back unchanged") {
+      val future = Future.successful("answer")
+      RequestScopeConnection.keepRequestScope(future) should be theSameInstanceAs future
+    }
+  }
+
   feature("RequestScopeConnection.afterCommit — actions wait for the transaction") {
 
     scenario("An action registered inside a transaction runs only after the route has succeeded") {
