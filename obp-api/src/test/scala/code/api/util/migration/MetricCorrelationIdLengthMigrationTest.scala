@@ -38,14 +38,15 @@ import scala.collection.mutable.ListBuffer
 import scala.util.Try
 
 /**
- * The migration that widens metric.correlationid to 256 characters
- * (MigrationOfMetricTable.alterColumnCorrelationidLength).
+ * The migrations that widen metric.correlationid and metricarchive.correlationid to 256 characters
+ * (MigrationOfMetricTable and MigrationOfMetricArchiveTable, alterColumnCorrelationidLength).
  *
  * Schemifier puts an index on the column (Metric_correlationid) before the migrations run. SQL
  * Server does not let ALTER COLUMN change the type of a column that an index depends on, so the
  * migration must keep the column's type and look after the index itself. These scenarios run the
  * migration on the schema the current model creates, and, on SQL Server, on a narrower column
- * left by an older build.
+ * left by an older build. metricarchive has no such index, but its column must keep its type and
+ * its NOT NULL in the same way.
  */
 class MetricCorrelationIdLengthMigrationTest extends ServerSetup {
 
@@ -56,6 +57,7 @@ class MetricCorrelationIdLengthMigrationTest extends ServerSetup {
   private val isH2 = driver.contains("org.h2.Driver")
 
   private val metricTable = "metric"
+  private val archiveTable = "metricarchive"
   private val column = "correlationid"
   private val index = "Metric_correlationid"
   private val targetLength = 256
@@ -75,13 +77,13 @@ class MetricCorrelationIdLengthMigrationTest extends ServerSetup {
     try statement.execute(sql) finally statement.close()
   }
 
-  private def columnShape(): Option[ColumnShape] = withConnection { connection =>
+  private def columnShape(table: String = metricTable): Option[ColumnShape] = withConnection { connection =>
     val schema = Schemifier.getDefaultSchemaName(connection)
     val rs = connection.getMetaData.getColumns(null, schema, null, null)
     try {
       val found = ListBuffer.empty[ColumnShape]
       while (rs.next()) {
-        if (rs.getString(3).equalsIgnoreCase(metricTable) && rs.getString(4).equalsIgnoreCase(column))
+        if (rs.getString(3).equalsIgnoreCase(table) && rs.getString(4).equalsIgnoreCase(column))
           found += ColumnShape(
             rs.getString(6).toLowerCase,
             rs.getInt(7),
@@ -104,9 +106,9 @@ class MetricCorrelationIdLengthMigrationTest extends ServerSetup {
     execute(s"CREATE INDEX $index ON $metricTable ($column)")
   }
 
-  feature("Widening metric.correlationid works on a schema that indexes the column") {
+  Feature("Widening metric.correlationid works on a schema that indexes the column") {
 
-    scenario("on the schema the current model creates, the migration succeeds and changes nothing", MetricCorrelationIdLength) {
+    Scenario("on the schema the current model creates, the migration succeeds and changes nothing", MetricCorrelationIdLength) {
       assume(!isH2, "the migration's ALTER statement targets Postgres and SQL Server")
       val run = APIUtil.generateUUID().take(8)
 
@@ -129,7 +131,7 @@ class MetricCorrelationIdLengthMigrationTest extends ServerSetup {
       }
     }
 
-    scenario("on SQL Server, a narrower column from an older build is widened and its index kept", MetricCorrelationIdLength) {
+    Scenario("on SQL Server, a narrower column from an older build is widened and its index kept", MetricCorrelationIdLength) {
       assume(isSqlServer, "the older shape is rebuilt with SQL Server statements")
       val run = APIUtil.generateUUID().take(8)
 
@@ -150,6 +152,47 @@ class MetricCorrelationIdLengthMigrationTest extends ServerSetup {
         indexExists() shouldBe true
       } finally {
         Try(restoreCurrentShape())
+      }
+    }
+  }
+
+  feature("Widening metricarchive.correlationid keeps the column's type and its NOT NULL") {
+
+    scenario("on the schema the current model creates, the migration succeeds and changes nothing", MetricCorrelationIdLength) {
+      assume(!isH2, "the migration's ALTER statement targets Postgres and SQL Server")
+      val run = APIUtil.generateUUID().take(8)
+
+      Given("the column as Schemifier creates it")
+      val before = columnShape(archiveTable)
+      before.map(_.length) shouldBe Some(targetLength)
+
+      When("the migration runs")
+      MigrationOfMetricArchiveTable.alterColumnCorrelationidLength(s"archiveCorrelationIdLengthTest_current_$run") shouldBe true
+
+      Then("the column keeps its type, its width and its NULL or NOT NULL")
+      columnShape(archiveTable) shouldBe before
+    }
+
+    List("NOT NULL" -> false, "NULL" -> true).foreach { case (nullClause, nullable) =>
+      scenario(s"on SQL Server, a 36 character $nullClause column from an older build is widened", MetricCorrelationIdLength) {
+        assume(isSqlServer, "the older shape is rebuilt with SQL Server statements")
+        val run = APIUtil.generateUUID().take(8)
+        val before = columnShape(archiveTable)
+
+        Given(s"a correlationid column that an older build left at 36 characters, $nullClause")
+        execute(s"ALTER TABLE $archiveTable ALTER COLUMN $column NVARCHAR(36) $nullClause")
+        columnShape(archiveTable) shouldBe Some(ColumnShape("nvarchar", 36, nullable))
+
+        try {
+          When("the migration runs")
+          MigrationOfMetricArchiveTable.alterColumnCorrelationidLength(s"archiveCorrelationIdLengthTest_narrow_$run") shouldBe true
+
+          Then(s"the column is 256 characters wide, still nvarchar and still $nullClause")
+          columnShape(archiveTable) shouldBe Some(ColumnShape("nvarchar", targetLength, nullable))
+        } finally {
+          val restored = if (before.exists(_.nullable)) "NULL" else "NOT NULL"
+          Try(execute(s"ALTER TABLE $archiveTable ALTER COLUMN $column NVARCHAR($targetLength) $restored"))
+        }
       }
     }
   }

@@ -3,29 +3,6 @@
 
     <suppress>
         <notes><![CDATA[
-            CPE collision. CVE-2023-37475 is a DoS in Hamba Avro
-            (github.com/hamba/avro/v2, a Go library, fixed in 2.13.0).
-            dep-check matches our Apache Avro Java 1.8.2 and avro4s 1.8.2
-            on the shared cpe:2.3:a:avro_project:avro CPE, but the Java
-            library has none of the affected Unmarshal() code path — that
-            function name exists only in the Go API.
-        ]]></notes>
-        <packageUrl regex="true">^pkg:maven/org\.apache\.avro/.*@1\.8\.2$</packageUrl>
-        <cve>CVE-2023-37475</cve>
-    </suppress>
-
-    <suppress>
-        <notes><![CDATA[
-            Same CPE collision as the org.apache.avro suppression above —
-            avro4s artifacts (avro4s-core, avro4s-macros, etc.) all get
-            flagged on the same cpe:2.3:a:avro_project:avro CPE.
-        ]]></notes>
-        <packageUrl regex="true">^pkg:maven/com\.sksamuel\.avro4s/.*@1\.8\.2$</packageUrl>
-        <cve>CVE-2023-37475</cve>
-    </suppress>
-
-    <suppress>
-        <notes><![CDATA[
             False positive — over-broad CPE match. NVD CVE-2024-35255 affects
             Microsoft Authentication Library for Java < 1.15.1; we are on
             1.24.1. dep-check matches `cpe:2.3:a:microsoft:authentication_library`

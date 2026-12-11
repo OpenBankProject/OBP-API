@@ -6,8 +6,8 @@ import code.api.v4_0_0.V400ServerSetup
 
 class APIUtilHeaderTest extends V400ServerSetup {
 
-  feature("Consent and PSD2 request header lookup") {
-    scenario("HTTP/2 lowercase consent and PSD2 header names are accepted") {
+  Feature("Consent and PSD2 request header lookup") {
+    Scenario("HTTP/2 lowercase consent and PSD2 header names are accepted") {
       APIUtil.getConsentJWT(List(APIUtil.HTTPParam("consent-jwt", List("jwt")))) shouldBe Some("jwt")
       APIUtil.getConsentJWT(List(APIUtil.HTTPParam("consent-id", List("consent-id")))) shouldBe Some("consent-id")
       APIUtil.getConsentIdRequestHeaderValue(List(APIUtil.HTTPParam("consent-id", List("consent-id")))) shouldBe Some("consent-id")

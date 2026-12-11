@@ -29,7 +29,8 @@ package code.bankconnectors
 
 import java.sql.{SQLException, SQLIntegrityConstraintViolationException}
 
-import org.scalatest.{FlatSpec, Matchers}
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 /**
  * A payment held outside the mapped store is claimed for booking by inserting a row that a unique index
@@ -37,7 +38,7 @@ import org.scalatest.{FlatSpec, Matchers}
  * reports that refusal in its own way; any other failure must not be read as "claimed already", or a
  * payment would be refused on every answer and never booked.
  */
-class PaymentBookingClaimUniqueViolationTest extends FlatSpec with Matchers {
+class PaymentBookingClaimUniqueViolationTest extends AnyFlatSpec with Matchers {
 
   private def error(sqlState: String, vendorCode: Int): SQLException = new SQLException("insert refused", sqlState, vendorCode)
 

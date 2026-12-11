@@ -22,14 +22,14 @@ class UsersWithAccountAccessTest extends V600ServerSetup with DefaultUsers {
 
   private val accountAndView = List("account_id" -> testAccountId1.value, "view_id" -> "owner")
 
-  feature(s"$ApiEndpoint1 - $VersionOfApi") {
-    scenario("A user without the Role gets 403", ApiEndpoint1, VersionOfApi) {
+  Feature(s"$ApiEndpoint1 - $VersionOfApi") {
+    Scenario("A user without the Role gets 403", ApiEndpoint1, VersionOfApi) {
       val response = makeGetRequest(request(accountAndView))
       response.code should equal(403)
       response.body.toString should include(UserHasMissingRoles)
     }
 
-    scenario("A user with only the Role, and no access to the view, gets 200", ApiEndpoint1, VersionOfApi) {
+    Scenario("A user with only the Role, and no access to the view, gets 200", ApiEndpoint1, VersionOfApi) {
       val entitlement = Entitlement.entitlement.vend.addEntitlement("", resourceUser2.userId, canSeeAccountAccessForAnyUser.toString)
       try {
         val response = makeGetRequest(request(accountAndView))
@@ -40,7 +40,7 @@ class UsersWithAccountAccessTest extends V600ServerSetup with DefaultUsers {
       } finally Entitlement.entitlement.vend.deleteEntitlement(entitlement)
     }
 
-    scenario("A request without the view gets 400", ApiEndpoint1, VersionOfApi) {
+    Scenario("A request without the view gets 400", ApiEndpoint1, VersionOfApi) {
       val entitlement = Entitlement.entitlement.vend.addEntitlement("", resourceUser2.userId, canSeeAccountAccessForAnyUser.toString)
       try {
         val response = makeGetRequest(request(List("account_id" -> testAccountId1.value)))
@@ -50,7 +50,7 @@ class UsersWithAccountAccessTest extends V600ServerSetup with DefaultUsers {
       } finally Entitlement.entitlement.vend.deleteEntitlement(entitlement)
     }
 
-    scenario("An account that does not exist at the bank gets 404", ApiEndpoint1, VersionOfApi) {
+    Scenario("An account that does not exist at the bank gets 404", ApiEndpoint1, VersionOfApi) {
       val entitlement = Entitlement.entitlement.vend.addEntitlement("", resourceUser2.userId, canSeeAccountAccessForAnyUser.toString)
       try {
         val response = makeGetRequest(request(List("account_id" -> "no-such-account", "view_id" -> "owner")))

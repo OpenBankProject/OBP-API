@@ -134,9 +134,9 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
     (entityId, (started.body \ "chain_id").extract[String])
   }
 
-  feature("Starting and reading a Dynamic Entity audit chain") {
+  Feature("Starting and reading a Dynamic Entity audit chain") {
 
-    scenario("the Roles, the first entries, and starting only once", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, VersionOfApi) {
+    Scenario("the Roles, the first entries, and starting only once", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, VersionOfApi) {
       val entityName = s"assessment_$suffix"
       val entityId = entityIn(entityName)
       val recordId = java.util.UUID.randomUUID().toString
@@ -184,7 +184,7 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       message(again) should include(DynamicEntityAuditChainAlreadyStarted)
     }
 
-    scenario("the query parameters of the entries are checked", ApiEndpoint3, VersionOfApi) {
+    Scenario("the query parameters of the entries are checked", ApiEndpoint3, VersionOfApi) {
       grantChainRoles()
       val (entityId, _) = auditedEntityWithOneRecord(s"paged_$suffix", java.util.UUID.randomUUID().toString)
       makeGetRequest((chainOf(entityId) / "entries").GET <@ (user1) <<? List("limit" -> "0")).code should equal(400)
@@ -195,9 +195,9 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
     }
   }
 
-  feature("Record writes add entries, and the hashes can be checked without OBP") {
+  Feature("Record writes add entries, and the hashes can be checked without OBP") {
 
-    scenario("create, update and delete each add one entry, linked by hash", ApiEndpoint3, ApiEndpoint4, VersionOfApi) {
+    Scenario("create, update and delete each add one entry, linked by hash", ApiEndpoint3, ApiEndpoint4, VersionOfApi) {
       grantChainRoles()
       val entityName = s"decision_$suffix"
       val firstId = java.util.UUID.randomUUID().toString
@@ -239,7 +239,7 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       (checked \ "last_hash").extract[String] should equal((entries.last \ "hash").extract[String])
     }
 
-    scenario("a record written while the chain is being started gets its entry", ApiEndpoint1, ApiEndpoint4, VersionOfApi) {
+    Scenario("a record written while the chain is being started gets its entry", ApiEndpoint1, ApiEndpoint4, VersionOfApi) {
       grantChainRoles()
       val entityName = s"racing_$suffix"
       val entityId = entityIn(entityName)
@@ -268,7 +268,7 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       withClue(checked) { (checked \ "is_intact").extract[Boolean] should equal(true) }
     }
 
-    scenario("an entity without a chain gets no entries") {
+    Scenario("an entity without a chain gets no entries") {
       val entityName = s"plain_$suffix"
       entityIn(entityName)
       val before = DynamicEntityAuditEntry.count
@@ -277,9 +277,9 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
     }
   }
 
-  feature("The check finds changes made behind OBP-API's back") {
+  Feature("The check finds changes made behind OBP-API's back") {
 
-    scenario("a record changed, added or deleted in the database", ApiEndpoint4, VersionOfApi) {
+    Scenario("a record changed, added or deleted in the database", ApiEndpoint4, VersionOfApi) {
       grantChainRoles()
       val entityName = s"tampered_record_$suffix"
       val recordId = java.util.UUID.randomUUID().toString
@@ -302,7 +302,7 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       problemsIn(check(entityId)).exists(_.contains("it was deleted without going through OBP-API")) should equal(true)
     }
 
-    scenario("an entry changed or removed in the database", ApiEndpoint4, VersionOfApi) {
+    Scenario("an entry changed or removed in the database", ApiEndpoint4, VersionOfApi) {
       grantChainRoles()
       val entityName = s"tampered_entry_$suffix"
       val recordId = java.util.UUID.randomUUID().toString
@@ -332,9 +332,9 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
     }
   }
 
-  feature("A chain cannot be switched off") {
+  Feature("A chain cannot be switched off") {
 
-    scenario("an entity with a chain cannot be deleted or renamed", VersionOfApi) {
+    Scenario("an entity with a chain cannot be deleted or renamed", VersionOfApi) {
       grantChainRoles()
       List(canDeleteDynamicEntityDefinition, canDeleteCascadeDynamicEntityDefinition)
         .foreach(role => Entitlement.entitlement.vend.addEntitlement(SYS, resourceUser1.userId, role.toString))
@@ -368,7 +368,7 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       DynamicEntityAuditChains.hasChain(entityId) should equal(true)
     }
 
-    scenario("a cascade delete does not overwrite a ZZ_BAK_ entity with a chain", VersionOfApi) {
+    Scenario("a cascade delete does not overwrite a ZZ_BAK_ entity with a chain", VersionOfApi) {
       grantChainRoles()
       Entitlement.entitlement.vend.addEntitlement(SYS, resourceUser1.userId, canDeleteCascadeDynamicEntityDefinition.toString)
       val entityName = s"backed_$suffix"
@@ -418,9 +418,9 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
     sealResponse.body
   }
 
-  feature("Each chain is bound to its entity, and the root chain ties the chains together") {
+  Feature("Each chain is bound to its entity, and the root chain ties the chains together") {
 
-    scenario("the root chain's Roles, its entries, and sealing", ApiEndpoint5, ApiEndpoint6, ApiEndpoint7, VersionOfApi) {
+    Scenario("the root chain's Roles, its entries, and sealing", ApiEndpoint5, ApiEndpoint6, ApiEndpoint7, VersionOfApi) {
       grantChainRoles()
       makeGetRequest(root.GET).code should equal(401)
       val refused = makeGetRequest(root.GET <@ (user1))
@@ -466,7 +466,7 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       problemsAbout(checkRoot(includeChains = true), chainId) should equal(Nil)
     }
 
-    scenario("a chain moved to another entity in the database", ApiEndpoint4, ApiEndpoint8, VersionOfApi) {
+    Scenario("a chain moved to another entity in the database", ApiEndpoint4, ApiEndpoint8, VersionOfApi) {
       grantChainRoles()
       grantRootRoles()
       val (_, chainId) = auditedEntityWithOneRecord(s"moved_from_$suffix", java.util.UUID.randomUUID().toString)
@@ -482,7 +482,7 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       problemsAbout(checkRoot(), chainId).exists(_.contains("now names another entity")) should equal(true)
     }
 
-    scenario("a chain rewound consistently in the database", ApiEndpoint8, VersionOfApi) {
+    Scenario("a chain rewound consistently in the database", ApiEndpoint8, VersionOfApi) {
       grantChainRoles()
       grantRootRoles()
       val entityName = s"rewound_$suffix"
@@ -520,7 +520,7 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       problemsAbout(checkRoot(), chainId).exists(_.contains("Entry 2 of the chain")) should equal(true)
     }
 
-    scenario("a whole chain deleted, and a chain added, in the database", ApiEndpoint8, VersionOfApi) {
+    Scenario("a whole chain deleted, and a chain added, in the database", ApiEndpoint8, VersionOfApi) {
       grantChainRoles()
       grantRootRoles()
       val entityName = s"vanished_$suffix"
@@ -544,7 +544,7 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       problemsAbout(checkRoot(), added.chainId).exists(_.contains("is not registered in the root chain")) should equal(true)
     }
 
-    scenario("checking the root chain with include_chains finds problems inside an entity's chain", ApiEndpoint8, VersionOfApi) {
+    Scenario("checking the root chain with include_chains finds problems inside an entity's chain", ApiEndpoint8, VersionOfApi) {
       grantChainRoles()
       grantRootRoles()
       val entityName = s"deep_$suffix"

@@ -42,9 +42,9 @@ class AccountTest extends V200ServerSetup with DefaultUsers with PrivateUser2Acc
   
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Assuring that Get all accounts at all banks works as expected - v2.0.0") {
+  // Feature("Assuring that Get all accounts at all banks works as expected - v2.0.0") {
 
-    // scenario("We create an account and get accounts as anonymous and then as authenticated user - allAccountsAllBanks") {
+    // Scenario("We create an account and get accounts as anonymous and then as authenticated user - allAccountsAllBanks") {
       // Given("The bank")
       // val testBank = testBankId1
       // val accountPutJSON = CreateAccountJSON(resourceUser1.userId, "CURRENT", mockAccountLabel1, AmountOfMoneyJSON121("EUR", "0"))
@@ -90,7 +90,7 @@ class AccountTest extends V200ServerSetup with DefaultUsers with PrivateUser2Acc
       // isPublicAll.forall(_ == false) should equal(true)
     // }
 
-    // scenario("We create an account and get accounts as anonymous and then as authenticated user - allAccountsAtOneBank") {
+    // Scenario("We create an account and get accounts as anonymous and then as authenticated user - allAccountsAtOneBank") {
       // Given("The bank")
       // val testBank = testBankId1
 
@@ -138,7 +138,7 @@ class AccountTest extends V200ServerSetup with DefaultUsers with PrivateUser2Acc
       // isPublicAll.forall(_ == false) should equal(true)
     // }
 
-    // scenario("We create an account, but with wrong format of account_id ") {
+    // Scenario("We create an account, but with wrong format of account_id ") {
       // Given("The bank")
       // val testBank = testBankId1
       // val newAccountIdWithSpaces = "account%20with%20spaces"
@@ -162,8 +162,8 @@ class AccountTest extends V200ServerSetup with DefaultUsers with PrivateUser2Acc
 
   // v2.0.0 createAccount is commented out, so this scenario reads the private accounts the test
   // setup already gives user1 instead of creating one first.
-  feature("Get all accounts at all banks - v2.0.0") {
-    scenario("we get the private accounts of the authenticated user") {
+  Feature("Get all accounts at all banks - v2.0.0") {
+    Scenario("we get the private accounts of the authenticated user") {
       When("We make the authenticated access request")
       val responseGetAll = makeGetRequest((v2_0Request / "accounts").GET <@ (user1))
 
@@ -179,8 +179,8 @@ class AccountTest extends V200ServerSetup with DefaultUsers with PrivateUser2Acc
     }
   }
 
-  feature("Information about the public bank accounts for all banks"){
-    scenario("we get the public bank accounts"){
+  Feature("Information about the public bank accounts for all banks"){
+    Scenario("we get the public bank accounts"){
       accountTestsSpecificDBSetup()
       Given("We will not use an access token")
       When("the request is sent")
@@ -207,9 +207,9 @@ class AccountTest extends V200ServerSetup with DefaultUsers with PrivateUser2Acc
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Create Account refuses an ACCOUNT_ID that already exists - v2.0.0") {
+  // Feature("Create Account refuses an ACCOUNT_ID that already exists - v2.0.0") {
 
-    // scenario("a second User PUTting an existing ACCOUNT_ID gets 409 AccountIdAlreadyExists and does not become a holder") {
+    // Scenario("a second User PUTting an existing ACCOUNT_ID gets 409 AccountIdAlreadyExists and does not become a holder") {
       // val existingAccountId = "EXISTING_ACCOUNT_ID_V200"
       // val createdByUser1 = makePutRequest(
         // (v2_0Request / "banks" / testBankId1.value / "accounts" / existingAccountId).PUT <@ (user1),

@@ -28,7 +28,9 @@ TESOBE (http://www.tesobe.com/)
 package code.api.util
 
 import com.openbankproject.commons.util.optional
-import org.scalatest.{FeatureSpec, Matchers, Tag}
+import org.scalatest.Tag
+import org.scalatest.featurespec.AnyFeatureSpec
+import org.scalatest.matchers.should.Matchers
 
 // Two classes that hold values of each other, each with a field marked @optional.
 case class OptionalCycleFirst(@optional note: String, second: OptionalCycleSecond)
@@ -38,12 +40,12 @@ case class OptionalCycleSecond(@optional label: String, firsts: List[OptionalCyc
  * OptionalFieldSerializer.getOptionals, with no database. It lists the paths of the fields marked
  * @optional in a class and in the classes nested in it.
  */
-class OptionalFieldSerializerTest extends FeatureSpec with Matchers {
+class OptionalFieldSerializerTest extends AnyFeatureSpec with Matchers {
 
   object OptionalFields extends Tag("OptionalFieldSerializer")
 
-  feature("OptionalFieldSerializer.getOptionals") {
-    scenario("gives the same paths for a class however the classes that refer to it were asked about before", OptionalFields) {
+  Feature("OptionalFieldSerializer.getOptionals") {
+    Scenario("gives the same paths for a class however the classes that refer to it were asked about before", OptionalFields) {
       // Asking about the first class walks the second one with the walk cut short at the first.
       // That cut-short result must not become the answer for the second class.
       OptionalFieldSerializer.getOptionals(classOf[OptionalCycleFirst]) should contain theSameElementsAs List("note", "second.label")

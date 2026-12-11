@@ -31,7 +31,6 @@ import org.json4s._
 import code.api.cache.{Redis, RedisLogger}
 
 import java.net.{Socket, SocketException}
-import java.util.UUID.randomUUID
 import java.util.Date
 import code.api.util.{APIUtil, CallContext, CallContextLight, CustomJsonFormats}
 import code.api.{APIFailureNewStyle, Constant}
@@ -44,7 +43,7 @@ import org.json4s.Extraction._
 import com.openbankproject.commons.ExecutionContext.Implicits.global
 import com.openbankproject.commons.model.{AccountBalance, AccountBalances, AccountHeld, AccountId, CoreAccount, Customer, CustomerId, Transaction, TransactionCore, TransactionId}
 import com.openbankproject.commons.util.{JavaReflectUtils, RequiredFieldValidation, RequiredInfo}
-import com.tesobe.CacheKeyFromArguments
+import code.api.cache.CacheKey
 
 import net.liftweb.util.Helpers
 import net.liftweb.util.Helpers.tryo
@@ -137,7 +136,7 @@ object Helper extends Loggable {
   /**
     * Stops the request with `failMsg` and `failCode` when `problem` is true, and lets it go on otherwise.
     * It reads in the direction of the error, so a check needs no `!`:
-    *   _ <- failIf(initiationOf(payment).waitingForPsu, PaymentNeedsPsuAuthorisation, 403, callContext)
+    *   _ <- failIf(initiation.waitingForPsu, PaymentNeedsPsuAuthorisation, 403, callContext)
     * The call context goes with the error, so that the error response fits the request: the message in the
     * caller's language, and signed where the API signs its responses.
     */
@@ -579,13 +578,11 @@ object Helper extends Loggable {
    * @return RequiredInfo
    */
   def getRequiredFieldInfo(clazz: Class[_]): RequiredInfo = {
-    var cacheKey = (randomUUID().toString, randomUUID().toString, randomUUID().toString)
-    CacheKeyFromArguments.buildCacheKey {
-      code.api.cache.Caching.memoizeSyncWithImMemory (Some(cacheKey.toString())) (100000.days) {
+    val cacheKey = CacheKey("code.util.Helper", "getRequiredFieldInfo", clazz)
+    code.api.cache.Caching.memoizeSyncWithImMemory (Some(cacheKey)) (100000.days) {
 
-        RequiredFieldValidation.getRequiredInfo(clazz)
+      RequiredFieldValidation.getRequiredInfo(clazz)
 
-      }
     }
   }
 

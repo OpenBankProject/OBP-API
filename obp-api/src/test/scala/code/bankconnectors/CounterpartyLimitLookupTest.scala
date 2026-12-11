@@ -47,9 +47,9 @@ class CounterpartyLimitLookupTest extends ServerSetupWithTestData with DefaultUs
     }
   }
 
-  feature("Reading the counterparty limit of a payment") {
+  Feature("Reading the counterparty limit of a payment") {
 
-    scenario("The payment is refused when the limit cannot be read", CounterpartyLimitLookup) {
+    Scenario("The payment is refused when the limit cannot be read", CounterpartyLimitLookup) {
       val result = check(Failure("The adapter did not answer"))
       result.isFailure shouldBe true
       And("it is reported as a connector problem, not as a payment over its limit")
@@ -61,11 +61,11 @@ class CounterpartyLimitLookupTest extends ServerSetupWithTestData with DefaultUs
       result.failed.get.getMessage should include("\"failCode\":500")
     }
 
-    scenario("The payment is allowed when no limit is set for the counterparty", CounterpartyLimitLookup) {
+    Scenario("The payment is allowed when no limit is set for the counterparty", CounterpartyLimitLookup) {
       check(Empty) shouldBe scala.util.Success(true)
     }
 
-    scenario("The payment is allowed when the connector does not implement counterparty limits", CounterpartyLimitLookup) {
+    Scenario("The payment is allowed when the connector does not implement counterparty limits", CounterpartyLimitLookup) {
       // Such a connector cannot create a limit either, so no limit can exist.
       check(Failure(NotImplemented + "getCounterpartyLimit")) shouldBe scala.util.Success(true)
     }

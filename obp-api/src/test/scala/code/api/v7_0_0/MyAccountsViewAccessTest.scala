@@ -113,9 +113,9 @@ class MyAccountsViewAccessTest extends ServerSetupWithTestData with DefaultUsers
     Map(RequestHeader.`Consent-JWT` -> consent.jwt) ++ consumerKey
   }
 
-  feature("The my accounts endpoints follow the caller's views") {
+  Feature("The my accounts endpoints follow the caller's views") {
 
-    scenario("GET /my/accounts lists only the caller's accounts, each with only the caller's views", MyAccountsViewAccess) {
+    Scenario("GET /my/accounts lists only the caller's accounts, each with only the caller's views", MyAccountsViewAccess) {
       val accounts = setUpAccounts()
 
       When("U asks for their accounts")
@@ -135,7 +135,7 @@ class MyAccountsViewAccessTest extends ServerSetupWithTestData with DefaultUsers
       viewsOn(accounts.b) shouldBe Set(accounts.customViewId)
     }
 
-    scenario("The routing regex query finds only accounts the caller reaches through the owner view", MyAccountsViewAccess) {
+    Scenario("The routing regex query finds only accounts the caller reaches through the owner view", MyAccountsViewAccess) {
       val accounts = setUpAccounts()
 
       When("U searches with a pattern that matches the routings of A, B and C")
@@ -149,7 +149,7 @@ class MyAccountsViewAccessTest extends ServerSetupWithTestData with DefaultUsers
       compact(render(json)) should not include accounts.c
     }
 
-    scenario("GET /obp/v6.0.0/my/banks/BANK_ID/accounts/ACCOUNT_ID/account needs the owner view", MyAccountsViewAccess) {
+    Scenario("GET /obp/v6.0.0/my/banks/BANK_ID/accounts/ACCOUNT_ID/account needs the owner view", MyAccountsViewAccess) {
       val accounts = setUpAccounts()
       def myAccount(accountId: String) =
         callApi("GET", s"/obp/v6.0.0/my/banks/${accounts.bankId}/accounts/$accountId/account", userU)
@@ -167,7 +167,7 @@ class MyAccountsViewAccessTest extends ServerSetupWithTestData with DefaultUsers
       (jsonB \ "balance") shouldBe org.json4s.JNothing
     }
 
-    scenario("Through a consent that names only A, GET /my/accounts lists only A", MyAccountsViewAccess) {
+    Scenario("Through a consent that names only A, GET /my/accounts lists only A", MyAccountsViewAccess) {
       val accounts = setUpAccounts()
       val headers = consentHeaders(accounts.bankId, accounts.a)
 

@@ -37,9 +37,9 @@ import com.openbankproject.commons.model.ErrorMessage
 
 class ElasticSearchTest extends V200ServerSetup with DefaultUsers {
 
-  feature("Search Metrics and Search Warehouse only accept a plain esType - v2.0.0") {
+  Feature("Search Metrics and Search Warehouse only accept a plain esType - v2.0.0") {
 
-    scenario("We search metrics with an esType that leaves the metrics index") {
+    Scenario("We search metrics with an esType that leaves the metrics index") {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.canSearchMetrics.toString)
       When("esType holds dot segments")
       val request = (v2_0Request / "search" / "metrics" / "esType=..&q=*").GET <@ (user1)
@@ -49,7 +49,7 @@ class ElasticSearchTest extends V200ServerSetup with DefaultUsers {
       response.body.extract[ErrorMessage].message should equal(InvalidElasticSearchType)
     }
 
-    scenario("We search the warehouse with an esType that leaves the allowed indices") {
+    Scenario("We search the warehouse with an esType that leaves the allowed indices") {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.canSearchWarehouse.toString)
       When("esType holds a question mark")
       val request = (v2_0Request / "search" / "warehouse" / "esType=x?y&q=*").GET <@ (user1)

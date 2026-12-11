@@ -44,9 +44,9 @@ class BerlinGroupV13ConsentCounterTest extends BerlinGroupConsentFixtures {
   private def counterOf(consentId: String): Int =
     Consents.consentProvider.vend.getConsentByConsentId(consentId).openOrThrowException("consent must exist").usesSoFarTodayCounter
 
-  feature("spending the daily access counter") {
+  Feature("spending the daily access counter") {
 
-    scenario("a write only succeeds from the value that was read", BerlinGroupV13ConsentCounter) {
+    Scenario("a write only succeeds from the value that was read", BerlinGroupV13ConsentCounter) {
       val consentId = createUnclaimedBerlinGroupConsent().consentId
       val provider = Consents.consentProvider.vend
       val start = counterOf(consentId)
@@ -58,7 +58,7 @@ class BerlinGroupV13ConsentCounterTest extends BerlinGroupConsentFixtures {
       counterOf(consentId) should equal(start + 2)
     }
 
-    scenario("of many requests that read the same value only one wins", BerlinGroupV13ConsentCounter) {
+    Scenario("of many requests that read the same value only one wins", BerlinGroupV13ConsentCounter) {
       val consentId = createUnclaimedBerlinGroupConsent().consentId
       val provider = Consents.consentProvider.vend
       val start = counterOf(consentId)
@@ -82,7 +82,7 @@ class BerlinGroupV13ConsentCounterTest extends BerlinGroupConsentFixtures {
       counterOf(consentId) should equal(start + 1)
     }
 
-    scenario("the first access of a new day is granted once, even when yesterday's count was the same value", BerlinGroupV13ConsentCounter) {
+    Scenario("the first access of a new day is granted once, even when yesterday's count was the same value", BerlinGroupV13ConsentCounter) {
       val consentId = createUnclaimedBerlinGroupConsent().consentId
       val provider = Consents.consentProvider.vend
       // Used once yesterday: today's first access writes 1 over 1, so only the day can tell the writes apart.

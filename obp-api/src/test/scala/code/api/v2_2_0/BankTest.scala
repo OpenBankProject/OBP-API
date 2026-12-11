@@ -49,10 +49,10 @@ class BankTest extends V220ServerSetup with DefaultUsers {
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Assuring that endpoint createBank works as expected - v2.2.0") {
+  // Feature("Assuring that endpoint createBank works as expected - v2.2.0") {
 
     // // An existing BANK_ID is refused, so CanCreateBank cannot overwrite another bank or gain its entitlement admin role
-    // scenario("We try to create a bank with the BANK_ID of an existing bank - Authorized access", ApiEndpoint1, VersionOfApi) {
+    // Scenario("We try to create a bank with the BANK_ID of an existing bank - Authorized access", ApiEndpoint1, VersionOfApi) {
       // Given("A bank that already exists and a user with CanCreateBank")
       // val existingBankId = createBank("testBank0").bankId.value
       // Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.CanCreateBank.toString)
