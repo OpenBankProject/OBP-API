@@ -59,7 +59,7 @@ import com.openbankproject.commons.model._
 import com.openbankproject.commons.model.enums.ChallengeType.OBP_TRANSACTION_REQUEST_CHALLENGE
 import com.openbankproject.commons.model.enums.TransactionRequestTypes._
 import com.openbankproject.commons.model.enums.{TransactionRequestStatus, _}
-import com.tesobe.{CacheKeyFromArguments, CacheKeyOmit}
+import code.api.cache.CacheKey
 import net.liftweb.common._
 import org.json4s.JsonAST.JValue
 import org.json4s.native.Serialization.write
@@ -70,7 +70,6 @@ import net.liftweb.util.Helpers.{now, tryo}
 import net.liftweb.util.StringHelpers
 
 import java.time.{LocalDate, ZoneId}
-import java.util.UUID.randomUUID
 import java.util.{Calendar, Date}
 import scala.collection.immutable.{List, Nil}
 import scala.concurrent.Future
@@ -139,7 +138,14 @@ object LocalMappedConnectorInternal extends MdcLoggable {
       counterparty.otherAccountRoutingAddress == to.other_account_routing_address
   }
 
-  // a payment stays within the limit the view sets for this counterparty, if any
+  /**
+   * A payment stays within the limit the view sets for this counterparty, if any.
+   *
+   * The connector answers with the limit, with Empty when no limit is set, or with a Failure when the
+   * limit could not be read. A failed lookup refuses the payment: it does not tell whether a limit
+   * applies. The one Failure that is read as "no limit" is the connector saying it does not implement
+   * counterparty limits, because such a connector cannot store a limit either.
+   */
   def checkCounterpartyLimit(
     fromAccount: BankAccount,
     viewId: ViewId,
@@ -155,6 +161,14 @@ object LocalMappedConnectorInternal extends MdcLoggable {
         toCounterpartyId,
         callContext
       )
+      _ <- counterpartyLimitBox match {
+        case Failure(msg, _, _) if !msg.startsWith(NotImplemented) =>
+          // The connector's own text may describe its internals, so it is logged and not returned.
+          logger.warn(s"checkCounterpartyLimit: the limit for counterparty $toCounterpartyId on view ${viewId.value} of account " +
+            s"${fromAccount.accountId.value} at bank ${fromAccount.bankId.value} could not be read: $msg")
+          Helper.booleanToFuture(s"$InvalidConnectorResponse The counterparty limit could not be read.", failCode = 500, cc = callContext)(false)
+        case _ => Future.successful(Full(()))
+      }
       result <- if(counterpartyLimitBox.isDefined){
               for{
                 counterpartyLimit <- Future.successful(counterpartyLimitBox.head)
@@ -812,25 +826,14 @@ object LocalMappedConnectorInternal extends MdcLoggable {
     Full(cardList)
   }
 
-  // @CacheKeyOmit on callContext: the rate depends on the bank and the currency pair only, but
-  // CacheKeyFromArguments renders every un-annotated parameter into the key, and CallContext
-  // carries per-request state (startTime, correlationId, url, verb, ipAddress, user). Keying on
-  // it made the key unique per request: the cache could never hit, and every call wrote a fresh
-  // Redis entry that lived out code.fx.exchangeRate.cache.ttl.seconds. The generated connectors
-  // have always annotated their callContext (see ConnectorBuilderUtil); this hand-written site
-  // simply never did.
-  def getCurrentFxRateCached(bankId: BankId, fromCurrencyCode: String, toCurrencyCode: String, @CacheKeyOmit callContext: Option[CallContext]): Box[FXRate] = {
-    /**
-     * Please note that "var cacheKey = (randomUUID().toString, randomUUID().toString, randomUUID().toString)"
-     * is just a temporary value field with UUID values in order to prevent any ambiguity.
-     * The real value will be assigned by Macro during compile time at this line of a code:
-     * https://github.com/OpenBankProject/scala-macros/blob/master/macros/src/main/scala/com/tesobe/CacheKeyFromArgumentsMacro.scala#L49
-     */
-    var cacheKey = (randomUUID().toString, randomUUID().toString, randomUUID().toString)
-    CacheKeyFromArguments.buildCacheKey {
-      Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(TTL seconds) {
-        Connector.connector.vend.getCurrentFxRate(bankId, fromCurrencyCode, toCurrencyCode, callContext)
-      }
+  // The key leaves out callContext: the rate depends on the bank and the currency pair only, and
+  // CallContext carries per-request state (startTime, correlationId, url, verb, ipAddress, user).
+  // Keying on it would make the key unique per request, so the cache could never hit and every
+  // call would write a fresh Redis entry that lived out code.fx.exchangeRate.cache.ttl.seconds.
+  def getCurrentFxRateCached(bankId: BankId, fromCurrencyCode: String, toCurrencyCode: String, callContext: Option[CallContext]): Box[FXRate] = {
+    val cacheKey = CacheKey("code.bankconnectors.LocalMappedConnectorInternal", "getCurrentFxRateCached", bankId, fromCurrencyCode, toCurrencyCode)
+    Caching.memoizeSyncWithProvider(Some(cacheKey))(TTL seconds) {
+      Connector.connector.vend.getCurrentFxRate(bankId, fromCurrencyCode, toCurrencyCode, callContext)
     }
   }
   

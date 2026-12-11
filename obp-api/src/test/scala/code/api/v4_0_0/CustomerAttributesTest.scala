@@ -63,8 +63,8 @@ class CustomerAttributesTest extends V400ServerSetup {
   object ApiEndpoint6 extends Tag(nameOf(Implementations4_0_0.deleteCustomerAttribute))
   
 
-  feature(s"test $ApiEndpoint1 version $VersionOfApi - Unauthorized access") {
-    scenario("We will call the endpoint without user credentials", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $ApiEndpoint1 version $VersionOfApi - Unauthorized access") {
+    Scenario("We will call the endpoint without user credentials", ApiEndpoint1, VersionOfApi) {
       val bankId = randomBankId
       val postCustomerAttributeJsonV400 = SwaggerDefinitionsJSON.customerAttributeJsonV400
       val putCustomerAttributeJsonV400 = SwaggerDefinitionsJSON.customerAttributeJsonV400.copy(name="test")
@@ -79,8 +79,8 @@ class CustomerAttributesTest extends V400ServerSetup {
     }
   }
 
-  feature(s"test $ApiEndpoint1 version $VersionOfApi - authorized access- missing role") {
-    scenario("We will call the endpoint with user credentials", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $ApiEndpoint1 version $VersionOfApi - authorized access- missing role") {
+    Scenario("We will call the endpoint with user credentials", ApiEndpoint1, VersionOfApi) {
       val bankId = randomBankId
       val postCustomerAttributeJsonV400 = SwaggerDefinitionsJSON.customerAttributeJsonV400
       val putCustomerAttributeJsonV400 = SwaggerDefinitionsJSON.customerAttributeJsonV400.copy(name="test")
@@ -95,8 +95,8 @@ class CustomerAttributesTest extends V400ServerSetup {
     }
   }
 
-  feature(s"test $ApiEndpoint1 version $VersionOfApi - authorized access - with role - should be success!") {
-    scenario("We will call the endpoint with user credentials", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $ApiEndpoint1 version $VersionOfApi - authorized access - with role - should be success!") {
+    Scenario("We will call the endpoint with user credentials", ApiEndpoint1, VersionOfApi) {
       When("We make a request v4.0.0")
       val bankId = randomBankId
       val postCustomerAttributeJsonV400 = SwaggerDefinitionsJSON.customerAttributeJsonV400
@@ -120,7 +120,7 @@ class CustomerAttributesTest extends V400ServerSetup {
       responseWithRole.body.extract[CustomerAttributeResponseJsonV300].`type` equals(postCustomerAttributeJsonV400.`type`) should be (true)
     }
 
-    scenario("We will call the endpoint with user role - canCreateCustomerAttributeAtAnyBank", ApiEndpoint1, VersionOfApi) {
+    Scenario("We will call the endpoint with user role - canCreateCustomerAttributeAtAnyBank", ApiEndpoint1, VersionOfApi) {
       When("We make a request v4.0.0")
       val bankId = randomBankId
       val postCustomerAttributeJsonV400 = SwaggerDefinitionsJSON.customerAttributeJsonV400
@@ -145,8 +145,8 @@ class CustomerAttributesTest extends V400ServerSetup {
     }
   }
 
-  feature(s"test $ApiEndpoint2 version $VersionOfApi - Unauthorized access") {
-    scenario("We will call the endpoint without user credentials", ApiEndpoint2, VersionOfApi) {
+  Feature(s"test $ApiEndpoint2 version $VersionOfApi - Unauthorized access") {
+    Scenario("We will call the endpoint without user credentials", ApiEndpoint2, VersionOfApi) {
       val bankId = randomBankId
       val postCustomerAttributeJsonV400 = SwaggerDefinitionsJSON.customerAttributeJsonV400
       val putCustomerAttributeJsonV400 = SwaggerDefinitionsJSON.customerAttributeJsonV400.copy(name="test")
@@ -161,8 +161,8 @@ class CustomerAttributesTest extends V400ServerSetup {
     }
   }
 
-  feature(s"test $ApiEndpoint2 version $VersionOfApi - authorized access- missing role") {
-    scenario("We will call the endpoint with user credentials", ApiEndpoint2, VersionOfApi) {
+  Feature(s"test $ApiEndpoint2 version $VersionOfApi - authorized access- missing role") {
+    Scenario("We will call the endpoint with user credentials", ApiEndpoint2, VersionOfApi) {
       val bankId = randomBankId
       val postCustomerAttributeJsonV400 = SwaggerDefinitionsJSON.customerAttributeJsonV400
       val putCustomerAttributeJsonV400 = SwaggerDefinitionsJSON.customerAttributeJsonV400.copy(name="test")
@@ -177,8 +177,8 @@ class CustomerAttributesTest extends V400ServerSetup {
     }
   }
 
-  feature(s"test $ApiEndpoint2 version $VersionOfApi - authorized access - with role - should be success!") {
-    scenario("We will call the endpoint with user credentials", ApiEndpoint2, VersionOfApi) {
+  Feature(s"test $ApiEndpoint2 version $VersionOfApi - authorized access - with role - should be success!") {
+    Scenario("We will call the endpoint with user credentials", ApiEndpoint2, VersionOfApi) {
       val bankId = randomBankId
       val postCustomerAttributeJsonV400 = SwaggerDefinitionsJSON.customerAttributeJsonV400
       val putCustomerAttributeJsonV400 = SwaggerDefinitionsJSON.customerAttributeJsonV400.copy(name="test")
@@ -203,8 +203,8 @@ class CustomerAttributesTest extends V400ServerSetup {
     }
   }
 
-  feature(s"test $ApiEndpoint2 version $VersionOfApi - authorized access - with role - wrong customerAttributeId") {
-    scenario("We will call the endpoint without user credentials", ApiEndpoint2, VersionOfApi) {
+  Feature(s"test $ApiEndpoint2 version $VersionOfApi - authorized access - with role - wrong customerAttributeId") {
+    Scenario("We will call the endpoint without user credentials", ApiEndpoint2, VersionOfApi) {
       val bankId = randomBankId
       val postCustomerAttributeJsonV400 = SwaggerDefinitionsJSON.customerAttributeJsonV400
       val putCustomerAttributeJsonV400 = SwaggerDefinitionsJSON.customerAttributeJsonV400.copy(name="test")
@@ -228,8 +228,8 @@ class CustomerAttributesTest extends V400ServerSetup {
     }
   }
 
-  feature(s"test $ApiEndpoint2 version $VersionOfApi - authorized access - with role - with customerAttributeId") {
-    scenario("We will call the endpoint with user credentials", ApiEndpoint2, VersionOfApi) {
+  Feature(s"test $ApiEndpoint2 version $VersionOfApi - authorized access - with role - with customerAttributeId") {
+    Scenario("We will call the endpoint with user credentials", ApiEndpoint2, VersionOfApi) {
 
       val bankId = randomBankId
       val postCustomerAttributeJsonV400 = SwaggerDefinitionsJSON.customerAttributeJsonV400
@@ -249,7 +249,7 @@ class CustomerAttributesTest extends V400ServerSetup {
       responseWithId.body.extract[CustomerAttributeResponseJsonV300].value  equals(putCustomerAttributeJsonV400.value) should be (true)
       responseWithId.body.extract[CustomerAttributeResponseJsonV300].`type`  equals(putCustomerAttributeJsonV400.`type`) should be (true)
     }
-    scenario("We will call the endpoint with user credentials -canUpdateCustomerAttributeAtAnyBank ", ApiEndpoint2, VersionOfApi) {
+    Scenario("We will call the endpoint with user credentials -canUpdateCustomerAttributeAtAnyBank ", ApiEndpoint2, VersionOfApi) {
 
       val bankId = randomBankId
       val postCustomerAttributeJsonV400 = SwaggerDefinitionsJSON.customerAttributeJsonV400
@@ -271,8 +271,8 @@ class CustomerAttributesTest extends V400ServerSetup {
     }
   }
 
-    feature(s"test $ApiEndpoint3 version $VersionOfApi - authorized access - with role - wrong customerAttributeId") {
-      scenario("We will call the endpoint without user credentials", ApiEndpoint3, VersionOfApi) {
+    Feature(s"test $ApiEndpoint3 version $VersionOfApi - authorized access - with role - wrong customerAttributeId") {
+      Scenario("We will call the endpoint without user credentials", ApiEndpoint3, VersionOfApi) {
         val bankId = randomBankId
         val postCustomerAttributeJsonV400 = SwaggerDefinitionsJSON.customerAttributeJsonV400
         val putCustomerAttributeJsonV400 = SwaggerDefinitionsJSON.customerAttributeJsonV400.copy(name="test")
@@ -298,8 +298,8 @@ class CustomerAttributesTest extends V400ServerSetup {
       }
     }
 
-    feature(s"test $ApiEndpoint4 version $VersionOfApi - authorized access - with role - with customerAttributeId") {
-      scenario("We will call the endpoint with user credentials", ApiEndpoint4, VersionOfApi) {
+    Feature(s"test $ApiEndpoint4 version $VersionOfApi - authorized access - with role - with customerAttributeId") {
+      Scenario("We will call the endpoint with user credentials", ApiEndpoint4, VersionOfApi) {
 
         val bankId = randomBankId
         val postCustomerAttributeJsonV400 = SwaggerDefinitionsJSON.customerAttributeJsonV400
@@ -319,7 +319,7 @@ class CustomerAttributesTest extends V400ServerSetup {
         responseWithId.body.extract[CustomerAttributeResponseJsonV300].value equals(postCustomerAttributeJsonV400.value) should be (true)
         responseWithId.body.extract[CustomerAttributeResponseJsonV300].`type` equals(postCustomerAttributeJsonV400.`type`) should be (true)
       }
-      scenario("We will call the endpoint with user credentials- canGetCustomerAttributeAtAnyBank", ApiEndpoint4, VersionOfApi) {
+      Scenario("We will call the endpoint with user credentials- canGetCustomerAttributeAtAnyBank", ApiEndpoint4, VersionOfApi) {
 
         val bankId = randomBankId
         val postCustomerAttributeJsonV400 = SwaggerDefinitionsJSON.customerAttributeJsonV400
@@ -339,11 +339,28 @@ class CustomerAttributesTest extends V400ServerSetup {
         responseWithId.body.extract[CustomerAttributeResponseJsonV300].value equals(postCustomerAttributeJsonV400.value) should be (true)
         responseWithId.body.extract[CustomerAttributeResponseJsonV300].`type` equals(postCustomerAttributeJsonV400.`type`) should be (true)
       }
+      Scenario("We will ask for another customer's attribute through this customer's path", ApiEndpoint4, VersionOfApi) {
+        val bankId = randomBankId
+        val customerId = createAndGetCustomerIdViaEndpoint(bankId, resourceUser1.userId)
+        val otherCustomerId = createAndGetCustomerIdViaEndpoint(bankId, resourceUser1.userId)
+
+        Then("we create the Customer Attribute of the other customer")
+        val otherCustomerAttributeId = createAndGetCustomerAttributeIdViaEndpoint(bankId:String, otherCustomerId:String, user1)
+
+        Then("We grant the role to the user1")
+        Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, canGetCustomerAttributeAtOneBank.toString)
+
+        val requestWithId = (v4_0_0_Request / "banks" / bankId / "customers" / customerId / "attributes" / otherCustomerAttributeId).GET <@ (user1)
+        val responseWithId = makeGetRequest(requestWithId)
+        Then("We should get a 404")
+        responseWithId.code should equal(404)
+        responseWithId.body.extract[ErrorMessage].message should equal(CustomerAttributeNotFound)
+      }
     }
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature(s"test $ApiEndpoint5 version $VersionOfApi ") {
-    // scenario("We will call the endpoint with user credentials", ApiEndpoint5, VersionOfApi) {
+  // Feature(s"test $ApiEndpoint5 version $VersionOfApi ") {
+    // Scenario("We will call the endpoint with user credentials", ApiEndpoint5, VersionOfApi) {
 
       // val bankId = randomBankId
       // val postCustomerAttributeJsonV400 = SwaggerDefinitionsJSON.customerAttributeJsonV400
@@ -369,8 +386,8 @@ class CustomerAttributesTest extends V400ServerSetup {
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature(s"test $ApiEndpoint5 version $VersionOfApi test the query parameters") {
-    // scenario("We will call the endpoint with user credentials", ApiEndpoint5, VersionOfApi) {
+  // Feature(s"test $ApiEndpoint5 version $VersionOfApi test the query parameters") {
+    // Scenario("We will call the endpoint with user credentials", ApiEndpoint5, VersionOfApi) {
 
       // val bankId = randomBankId
       // val customerId = createAndGetCustomerIdViaEndpoint(bankId, resourceUser1.userId)
@@ -433,8 +450,8 @@ class CustomerAttributesTest extends V400ServerSetup {
     // }
   // }
   
-  feature(s"test $ApiEndpoint6 version $VersionOfApi will enforce proper entitlements") {
-      scenario("We will call the endpoint", ApiEndpoint6, VersionOfApi) {
+  Feature(s"test $ApiEndpoint6 version $VersionOfApi will enforce proper entitlements") {
+      Scenario("We will call the endpoint", ApiEndpoint6, VersionOfApi) {
         When("We create an attribute for later deletion")
         val bankId = randomBankId
         val putCustomerAttributeJsonV400 = SwaggerDefinitionsJSON.customerAttributeJsonV400.copy(name="test")
@@ -471,7 +488,7 @@ class CustomerAttributesTest extends V400ServerSetup {
 
       }
     
-      scenario("We will call the endpoint- canDeleteCustomerAttributeAtAnyBank", ApiEndpoint6, VersionOfApi) {
+      Scenario("We will call the endpoint- canDeleteCustomerAttributeAtAnyBank", ApiEndpoint6, VersionOfApi) {
         When("We create an attribute for later deletion - canDeleteCustomerAttributeAtAnyBank")
         val bankId = randomBankId
         val putCustomerAttributeJsonV400 = SwaggerDefinitionsJSON.customerAttributeJsonV400.copy(name="test")

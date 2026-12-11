@@ -33,7 +33,7 @@ import code.api.util.CallContext
 import code.api.util.ErrorMessages.{PaymentNeedsPsuAuthorisation, SigningBasketMemberNotFound, SigningBasketMemberStatusInvalid, SigningBasketNotFound}
 import code.signingbaskets.SigningBasketX
 import code.util.Helper.{booleanToFuture, failIf, failUnless}
-import com.openbankproject.commons.model.SigningBasketContent
+import com.openbankproject.commons.model.{SigningBasketContent, TransactionRequest}
 import net.liftweb.common.{Box, Empty}
 
 import scala.concurrent.Future
@@ -44,15 +44,20 @@ object SigningBasketNewStyle {
   import com.openbankproject.commons.ExecutionContext.Implicits.global
 
   /**
-   * The basket, if the caller may address it: only the consumer (TPP) that created it. A basket that does
-   * not exist, one another TPP created, and one created before ownership was recorded all answer the same
-   * way, so the endpoint is not a way to learn which basket ids exist.
+   * The basket, if the caller may address it: the consumer (TPP) that created it, acting for the PSU who
+   * created it. A basket stored before its PSU was recorded is checked on the consumer alone. A basket that
+   * does not exist, one another TPP or another PSU created, and one created before ownership was recorded
+   * all answer the same way, so the endpoint is not a way to learn which basket ids exist.
    */
   def getOwnBasket(basketId: String, callContext: Option[CallContext]): Future[SigningBasketContent] = {
     val callingConsumer = callContext.flatMap(_.consumer.toOption).map(_.consumerId.get)
+    val callingUser = callContext.flatMap(_.user.toOption).map(_.userId)
     Future(SigningBasketX.signingBasketProvider.vend.getSigningBasketByBasketId(basketId).toOption).flatMap { found =>
       booleanToFuture(SigningBasketNotFound, failCode = 403, cc = callContext) {
-        found.exists(content => content.basket.consumerId.isDefined && content.basket.consumerId == callingConsumer)
+        found.exists { content =>
+          content.basket.consumerId.isDefined && content.basket.consumerId == callingConsumer &&
+            content.basket.userId.forall(owner => callingUser.contains(owner))
+        }
       }.map(_ => found.get)
     }
   }
@@ -72,11 +77,21 @@ object SigningBasketNewStyle {
       previous.flatMap(_ => admitPayment(paymentId, callContext))
     }
 
+  /** Refuses payments that a TPP created without a PSU, and payments whose stored record cannot be read. */
+  def refusePaymentsWaitingForPsu(payments: List[TransactionRequest], callContext: Option[CallContext]): Future[Unit] =
+    payments.foldLeft(Future.successful(())) { (previous, payment) =>
+      for {
+        _ <- previous
+        initiation <- Http4sBGv13PIS.readInitiationOf(payment, callContext)
+        _ <- failIf(initiation.waitingForPsu, PaymentNeedsPsuAuthorisation, 403, callContext)
+      } yield ()
+    }
+
   private def admitPayment(paymentId: String, callContext: Option[CallContext]): Future[Unit] =
     Http4sBGv13PIS.getOwnPaymentImpl(paymentId, callContext).transformWith {
       case Success((payment, _)) =>
         for {
-          _ <- failIf(Http4sBGv13PIS.initiationOf(payment).waitingForPsu, PaymentNeedsPsuAuthorisation, 403, callContext)
+          _ <- refusePaymentsWaitingForPsu(List(payment), callContext)
           _ <- failUnless(awaitingScaPaymentStatuses.contains(payment.status), SigningBasketMemberStatusInvalid, 409, callContext)
         } yield ()
       case Failure(_) =>

@@ -31,14 +31,13 @@ import code.api.util.ErrorMessages._
 import code.api.util._
 import code.api.v1_4_0.JSONFactory1_4_0.ResourceDocJson
 import com.openbankproject.commons.model.ListResult
-import com.openbankproject.commons.util.{ApiVersion, JsonAble, JsonUtils, ReflectUtils}
+import com.openbankproject.commons.util.{ApiVersion, JsonAble, JsonUtils}
 import org.json4s.JsonAST.{JArray, JObject, JValue}
 import org.json4s._
 import com.openbankproject.commons.util.JsonAliases._
 import org.json4s.Extraction
 
 import scala.collection.immutable.ListMap
-import scala.reflect.runtime.universe._
 import java.lang.{Boolean => XBoolean, Double => XDouble, Float => XFloat, Integer => XInt, Long => XLong, String => XString}
 import java.math.{BigDecimal => JBigDecimal}
 import java.time.LocalDateTime
@@ -545,7 +544,7 @@ object OpenAPI31JSONFactory extends MdcLoggable {
     }
 
     // Extract schemas from all request/response bodies
-    val schemas = extractSchemas(resourceDocs)
+    val schemas = extractSchemas()
 
     // Create security schemes — descriptions come from the methods defined at the top of this object
     val securitySchemes = Map(
@@ -796,9 +795,9 @@ object OpenAPI31JSONFactory extends MdcLoggable {
   }
 
   /**
-   * Extracts reusable schemas from all resource docs
+   * The reusable schemas of the document. There are none yet: every schema is written inline.
    */
-  private def extractSchemas(resourceDocs: List[ResourceDocJson]): Map[String, SchemaJson] = {
+  private def extractSchemas(): Map[String, SchemaJson] = {
     // This could be enhanced to extract common schemas and create references
     // For now, we'll return an empty map and inline schemas
     Map.empty[String, SchemaJson]

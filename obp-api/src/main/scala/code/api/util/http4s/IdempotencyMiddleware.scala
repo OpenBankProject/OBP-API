@@ -293,7 +293,11 @@ object IdempotencyMiddleware extends MdcLoggable {
     val endpoint = ccOpt
       .flatMap(_.operationId)
       .getOrElse(s"${req.method.name} ${req.uri.path.renderString}")
-    sha256Hex(s"$consumerOrAuth|$endpoint").take(16)
+    // The operation names the endpoint, not the resource: "start an authorisation" is one operationId for
+    // every payment. Without the path, one key and one body sent to two payments answered the second with
+    // the first's response. The user is part of it too, because a TPP acts for many PSUs under one consumer.
+    val onUser = ccOpt.flatMap(_.user.toOption).map(_.userId).getOrElse("")
+    sha256Hex(s"$consumerOrAuth|$onUser|$endpoint|${req.uri.path.renderString}").take(16)
   }
 
   // ── Body hash ──────────────────────────────────────────────────────────

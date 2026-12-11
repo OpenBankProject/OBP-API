@@ -31,10 +31,13 @@ import code.bankconnectors.generator.ConnectorBuilderUtil._
 
 import scala.language.postfixOps
 
+// Rewrites the dynamic regions of RestConnector_vMar2019.scala and of
+// CommonConnectorMessageDocs.scala, which holds the message docs all four connectors share.
 object RestConnectorBuilder extends App {
 
   buildMethods(commonMethodNames,
     "src/main/scala/code/bankconnectors/rest/RestConnector_vMar2019.scala",
     methodName => s"""sendRequest[InBound](getUrl(callContext, "$methodName"), HttpMethods.POST, req, callContext)""")
+  buildSharedMessageDocs()
 }
 

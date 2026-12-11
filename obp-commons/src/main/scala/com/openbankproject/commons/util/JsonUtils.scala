@@ -567,6 +567,9 @@ object JsonUtils {
                 // json4s JArray.\ always wraps in JArray even for single element;
                 // unwrap single-element results when the source element is itself a JArray
                 case JArray(List(single)) if jv.isInstanceOf[JArray] => single
+                // json4s 4 gives JNothing when no item of the inner array has the field. Keep it an empty
+                // array: JNothing is left out when the JSON is written, which would move the items after it.
+                case JNothing if jv.isInstanceOf[JArray] => JArray(Nil)
                 case other => other
               }
             }
@@ -625,6 +628,7 @@ object JsonUtils {
     case v => json.compactRender(v)
   }
 
+  @deprecated("needs scala-reflect, which Scala 3 does not have; match on the JValue or use its class", "1.10.1")
   def getType(jValue: JValue): universe.Type = {
     Objects.requireNonNull(jValue)
     jValue match {

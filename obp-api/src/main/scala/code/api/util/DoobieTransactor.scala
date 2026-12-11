@@ -127,9 +127,20 @@ object DoobieUtil extends MdcLoggable {
    *  the fallback transactor commits at transact end, releasing any lock immediately. */
   def hasRequestScopeConnection: Boolean = currentRequestConnection.isDefined
 
+  private def isOpen(conn: java.sql.Connection): Boolean =
+    try !conn.isClosed catch { case _: java.sql.SQLException => false }
+
   private def currentRequestConnection: Option[java.sql.Connection] = {
-    // 1. Primary: the http4s RequestScopeConnection proxy from Alibaba TTL
-    Option(code.api.util.http4s.RequestScopeConnection.currentProxy.get()).orElse {
+    // 1. Primary: the http4s RequestScopeConnection proxy from Alibaba TTL. A proxy whose connection
+    //    is closed belongs to a request that has ended (a Future it started outlived it); using it
+    //    would fail with "Connection is closed", so such a proxy is skipped, as
+    //    RequestAwareConnectionManager does for Lift Mapper.
+    Option(code.api.util.http4s.RequestScopeConnection.currentProxy.get()).filter { proxy =>
+      val open = isOpen(proxy)
+      // Work that goes on without the request's connection commits on its own: say so, for tracing.
+      if (!open) logger.debug("DoobieUtil: the request's connection is closed; this work runs outside its transaction")
+      open
+    }.orElse {
       // 2. Fallback: Lift Mapper's DB.currentConnection (only Full inside an open DB.use scope)
       DB.currentConnection match {
         case Full(superConn) =>
@@ -216,6 +227,19 @@ object DoobieUtil extends MdcLoggable {
         query.transact(fallbackUpdateTransactor).unsafeRunSync()
     }
   }
+
+  private lazy val ownTransactionTransactor: Transactor[IO] =
+    Transactor.fromDataSource[IO].apply(APIUtil.vendor.HikariDatasource.ownTransactionDs, BlockingIoExecutionContext.ec)
+
+  /**
+   * Run a Doobie update in a transaction of its own, committed when the update returns, even inside an
+   * http4s request scope. Use it only for a short write that has to outlast the request transaction: one
+   * that records something done outside this database, which a rollback of the request would not undo.
+   * Its connection comes from a small pool of its own (see CustomDBVendor.HikariDatasource.ownTransactionDs),
+   * so it does not wait for the main pool while requests hold every connection there.
+   */
+  def runUpdateInOwnTransaction[A](query: ConnectionIO[A]): A =
+    query.transact(ownTransactionTransactor).unsafeRunSync()
 
   /**
    * Check if the database is SQL Server (for syntax differences like TOP vs LIMIT)

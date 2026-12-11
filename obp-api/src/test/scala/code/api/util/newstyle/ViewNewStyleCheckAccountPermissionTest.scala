@@ -53,14 +53,14 @@ class ViewNewStyleCheckAccountPermissionTest extends V510ServerSetup {
     ((json \ "failCode").extract[Int], (json \ "failMsg").extract[String])
   }
 
-  feature("ViewNewStyle.checkAccountPermission") {
+  Feature("ViewNewStyle.checkAccountPermission") {
 
-    scenario("the owner gets a view that has the permission") {
+    Scenario("the owner gets a view that has the permission") {
       val view = check(resourceUser1).get
       view.allowed_actions should contain(CAN_SEE_BANK_ACCOUNT_BALANCE)
     }
 
-    scenario("a user whose only view lacks the permission is refused with 403") {
+    Scenario("a user whose only view lacks the permission is refused with 403") {
       val viewName = s"_nobalance${Random.alphanumeric.take(8).mkString.toLowerCase}"
       val view = Views.views.vend.createCustomView(account, CreateViewJson(
         name = viewName, description = "Used by ViewNewStyleCheckAccountPermissionTest", metadata_view = viewName,
@@ -76,7 +76,7 @@ class ViewNewStyleCheckAccountPermissionTest extends V510ServerSetup {
       message should include(CAN_SEE_BANK_ACCOUNT_BALANCE)
     }
 
-    scenario("a user with no view on the account is refused with 403") {
+    Scenario("a user with no view on the account is refused with 403") {
       Views.views.vend.privateViewsUserCanAccessForAccount(resourceUser3, account) should be(empty)
       val (code, message) = failureOf(check(resourceUser3))
       code should equal(403)

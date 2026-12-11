@@ -31,8 +31,11 @@ import code.api.util.DoobieUtil
 import code.util.Helper.MdcLoggable
 import doobie._
 import doobie.implicits._
-import net.liftweb.common.Box
+import doobie.implicits.javasql._
+import net.liftweb.common.{Box, Failure, Full}
 import net.liftweb.util.Helpers.tryo
+
+import java.sql.{SQLException, Timestamp}
 
 object DoobieTransactionRequestQueries extends MdcLoggable {
 
@@ -71,4 +74,96 @@ object DoobieTransactionRequestQueries extends MdcLoggable {
       DoobieUtil.runUpdate(atomicallyLockTransactionRequest(transReqId))
     }
   }
+
+  /**
+   * Moves a transaction request from one status to another only if it still has the status the caller
+   * read: one conditional update, so of two requests racing for the same move exactly one wins. Full(true)
+   * = this call made the move; Full(false) = the status had already changed; Failure = the update failed.
+   *
+   * This is a guarantee of the mapped store. A connector that keeps transaction requests elsewhere has to
+   * give the same one itself.
+   */
+  def compareAndSetStatus(transReqId: String, from: String, to: String): Box[Boolean] =
+    tryo {
+      DoobieUtil.runUpdate(
+        sql"""UPDATE mappedtransactionrequest SET mstatus = $to
+              WHERE mtransactionrequestid = $transReqId AND mstatus = $from""".update.run
+      ) == 1
+    }
+
+  /**
+   * Claims a payment that the mapped store does not hold for booking, by inserting its row into
+   * payment_booking_claim with the outcome CLAIMED. The unique index on the payment's id lets one insert
+   * succeed; any other finds the row there already. Full(true) = this call claimed the payment;
+   * Full(false) = it had been claimed already; Failure = the insert failed for another reason.
+   *
+   * The insert is committed at once, in a transaction of its own. The payment is booked by a system
+   * outside this database, so a rollback of the request transaction would not undo the booking, and must
+   * not undo the claim either.
+   */
+  def claimPaymentHeldElsewhere(transReqId: String): Box[Boolean] = {
+    val now = new Timestamp(System.currentTimeMillis())
+    val claimed = code.transactionrequests.PaymentBookingClaim.Claimed
+    tryo {
+      DoobieUtil.runUpdateInOwnTransaction(
+        sql"""INSERT INTO payment_booking_claim (transaction_request_id, outcome, createdat, updatedat)
+              VALUES ($transReqId, $claimed, $now, $now)""".update.run
+      ) == 1
+    } match {
+      case Failure(_, Full(error), _) if isUniqueViolation(error) => Full(false)
+      case other => other
+    }
+  }
+
+  /**
+   * Records how booking a payment claimed by claimPaymentHeldElsewhere ended: BOOKED or FAILED, with the
+   * error in `detail`. Committed at once, like the claim. Full(true) = the claim's row was updated.
+   */
+  def recordBookingOutcome(transReqId: String, outcome: String, detail: Option[String]): Box[Boolean] = {
+    val now = new Timestamp(System.currentTimeMillis())
+    val shortDetail = detail.map(fitDetail)
+    tryo {
+      DoobieUtil.runUpdateInOwnTransaction(
+        sql"""UPDATE payment_booking_claim SET outcome = $outcome, detail = $shortDetail, updatedat = $now
+              WHERE transaction_request_id = $transReqId""".update.run
+      ) == 1
+    }
+  }
+
+  /**
+   * `text` cut to fit payment_booking_claim.detail, a column of 2000. Oracle counts that length in bytes
+   * by default, so the text is cut to 2000 bytes of UTF-8, between whole characters.
+   */
+  private[bankconnectors] def fitDetail(text: String): String = {
+    val maxBytes = 2000
+    def utf8Length(codePoint: Int): Int =
+      if (codePoint < 0x80) 1 else if (codePoint < 0x800) 2 else if (codePoint < 0x10000) 3 else 4
+    var end = 0
+    var used = 0
+    var fits = true
+    while (fits && end < text.length) {
+      val codePoint = text.codePointAt(end)
+      if (used + utf8Length(codePoint) <= maxBytes) {
+        used += utf8Length(codePoint)
+        end += Character.charCount(codePoint)
+      } else fits = false
+    }
+    text.substring(0, end)
+  }
+
+  /**
+   * True when `error`, or an error that caused it, is a unique constraint violation. PostgreSQL and H2
+   * report one with SQLSTATE 23505. MySQL, MariaDB, SQL Server and Oracle use the general 23000 for every
+   * integrity constraint violation, so for them the vendor's error code tells a duplicate key apart: 1062
+   * (MySQL, MariaDB), 2627 and 2601 (SQL Server), 1 (Oracle ORA-00001).
+   */
+  private[bankconnectors] def isUniqueViolation(error: Throwable): Boolean =
+    Iterator.iterate(error)(_.getCause).takeWhile(_ != null).take(10).exists {
+      case e: SQLException => e.getSQLState match {
+        case "23505" => true
+        case "23000" => Set(1062, 2627, 2601, 1).contains(e.getErrorCode)
+        case _ => false
+      }
+      case _ => false
+    }
 }

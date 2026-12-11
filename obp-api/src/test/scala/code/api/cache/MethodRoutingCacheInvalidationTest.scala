@@ -29,7 +29,8 @@ package code.api.cache
 
 import java.util.UUID
 
-import org.scalatest.{FlatSpec, Matchers}
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 import code.setup.RedisTestTarget
 
@@ -46,10 +47,10 @@ import scala.concurrent.duration._
  *    "getMethodRoutings" and pattern-deleting it must force the next read to recompute.
  *
  * 2. Self-healing on corrupt entries: overwriting a memoized key's bytes with garbage
- *    must NOT surface a sentinel/ClassCastException on the next read — the codec throws,
- *    scalacache treats the read as a miss, recomputes, and repopulates the key.
+ *    must NOT surface a sentinel/ClassCastException on the next read — the codec reports a
+ *    failure, Redis treats the read as a miss, recomputes, and repopulates the key.
  */
-class MethodRoutingCacheInvalidationTest extends FlatSpec with Matchers {
+class MethodRoutingCacheInvalidationTest extends AnyFlatSpec with Matchers {
 
   private def memoize[A](cacheKey: String, ttl: Duration)(f: => A)(implicit m: Manifest[A]): A =
     Caching.memoizeSyncWithProvider(Some(cacheKey))(ttl)(f)
@@ -88,7 +89,7 @@ class MethodRoutingCacheInvalidationTest extends FlatSpec with Matchers {
     try keys.foreach(k => jedis.set(k.getBytes("UTF-8"), Array[Byte](0x7f, -1, 3, 9, 42, 0, 0x11)))
     finally jedis.close()
 
-    // Corrupt read -> codec throws -> scalacache miss -> exactly one recompute, no sentinel/CCE.
+    // Corrupt read -> the codec returns Left -> Redis.readCached treats it as a miss -> exactly one recompute, no sentinel/CCE.
     memoize(cacheKey, 30.seconds)(compute) shouldBe List("value-2")
     computations shouldBe 2
 

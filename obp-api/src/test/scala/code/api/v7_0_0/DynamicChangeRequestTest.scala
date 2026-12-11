@@ -114,8 +114,8 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
 
   private def str(json: org.json4s.JValue, field: String): String = (json \ field).values.toString
 
-  feature("Maker/checker disabled: today's behaviour is unchanged") {
-    scenario("a v4 create is applied directly, the row is active with no approved hash, and the endpoint runs", VersionOfApi) {
+  Feature("Maker/checker disabled: today's behaviour is unchanged") {
+    Scenario("a v4 create is applied directly, the row is active with no approved hash, and the endpoint runs", VersionOfApi) {
       dynamicCodeOn(); makerRoles()
       val doc = newDoc("off")
       val resp = makePostRequest((v4 / "management" / "dynamic-resource-docs").POST <@ (user1), write(doc))
@@ -125,11 +125,41 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
       Option(row.ApprovedHash.get).getOrElse("") should be("")
       callDynamicEndpoint("off").codeIs(200)
     }
+
+    Scenario("a deactivated Connector Method can be activated again through an approved ACTIVATE request", ApiEndpoint1, ApiEndpoint4, VersionOfApi) {
+      dynamicCodeOn(); setPropsValues("dynamic_code_requires_approval" -> "false"); checkerRoles()
+      grant(resourceUser1.userId, ApiRole.canCreateConnectorMethod, ApiRole.canUpdateConnectorMethod)
+      val body = URLEncoder.encode("Future.successful(Full((null, callContext)))", "UTF-8")
+      val methodId = code.connectormethod.ConnectorMethodProvider.provider.vend
+        .create(code.connectormethod.JsonConnectorMethod(None, "getAtm", body), Some(resourceUser1.userId))
+        .flatMap(m => net.liftweb.common.Box(m.connectorMethodId)).openOrThrowException("connector method not created")
+      MakerChecker.isExecutableConnectorMethod(methodId) should be(true)
+
+      When("the approver deactivates it")
+      makePostRequest((v7 / "management" / "connector-methods" / methodId / "deactivation").POST <@ (user2), """{"comment":"suspected leak"}""").codeIs(200)
+      MakerChecker.isExecutableConnectorMethod(methodId) should be(false)
+
+      When("the maker asks for a CREATE while approval is off")
+      val create = makePostRequest((v7 / "management" / "dynamic-change-requests").POST <@ (user1),
+        """{"target_type":"CONNECTOR_METHOD","operation":"CREATE","proposed_payload":{}}""")
+      Then("it is refused, as only re-activation goes through a request then")
+      create.codeIs(400)
+      create.body.toString should include(DynamicChangeRequestTargetTypeNotManaged.split(":").head)
+
+      When("the maker asks to re-activate it and a second user approves")
+      val activate = makePostRequest((v7 / "management" / "dynamic-change-requests").POST <@ (user1),
+        s"""{"target_type":"CONNECTOR_METHOD","operation":"ACTIVATE","target_id":"$methodId","proposed_payload":{}}""")
+      activate.codeIs(201)
+      makePostRequest((v7 / "management" / "dynamic-change-requests" / str(activate.body, "dynamic_change_request_id") / "approval").POST <@ (user2),
+        s"""{"payload_hash":"${str(activate.body, "payload_hash")}"}""").codeIs(200)
+      Then("it runs again")
+      MakerChecker.isExecutableConnectorMethod(methodId) should be(true)
+    }
   }
 
-  feature("Maker/checker enabled: v4 writes are queued and applied only after a second user approves") {
+  Feature("Maker/checker enabled: v4 writes are queued and applied only after a second user approves") {
 
-    scenario("create is intercepted (202), nothing is stored, and the same user cannot approve", ApiEndpoint3, ApiEndpoint4, VersionOfApi) {
+    Scenario("create is intercepted (202), nothing is stored, and the same user cannot approve", ApiEndpoint3, ApiEndpoint4, VersionOfApi) {
       enableMakerChecker(); makerRoles(); checkerRoles()
       grant(resourceUser1.userId, ApiRole.canApproveDynamicChangeRequest, ApiRole.canGetDynamicChangeRequests)
       val doc = newDoc("same")
@@ -164,7 +194,7 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
       storedDoc(doc.requestUrl) should be(None)
     }
 
-    scenario("a queued create compiles the body without running it", VersionOfApi) {
+    Scenario("a queued create compiles the body without running it", VersionOfApi) {
       enableMakerChecker(); makerRoles()
       val probeKey = s"obp.mc.create.probe.${java.util.UUID.randomUUID()}"
       val doc = newDoc("probe").copy(methodBody = code.api.v6_0_0.ValidateDynamicResourceDocTest.escapingBody(probeKey))
@@ -176,7 +206,7 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
       System.getProperty(probeKey) should be(null)
     }
 
-    scenario("a queued create still refuses a body that does not compile", VersionOfApi) {
+    Scenario("a queued create still refuses a body that does not compile", VersionOfApi) {
       enableMakerChecker(); makerRoles()
       val doc = newDoc("broken").copy(methodBody = URLEncoder.encode("this is not scala", "UTF-8"))
 
@@ -187,7 +217,7 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
       storedDoc(doc.requestUrl) should be(None)
     }
 
-    scenario("a maker cannot approve or reject their own change through one of their own Consents, in either direction", ApiEndpoint4, ApiEndpoint5, VersionOfApi) {
+    Scenario("a maker cannot approve or reject their own change through one of their own Consents, in either direction", ApiEndpoint4, ApiEndpoint5, VersionOfApi) {
       enableMakerChecker()
       grant(resourceUser1.userId, ApiRole.canApproveDynamicChangeRequest, ApiRole.canGetDynamicChangeRequests)
       // a user minted by a Consent that user1 gave, so it acts for user1
@@ -232,7 +262,7 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
       storedDoc(doc2.requestUrl) should be(None)
     }
 
-    scenario("a second user approves by hash: wrong hash fails, right hash applies, the endpoint runs, a second approval fails", ApiEndpoint4, VersionOfApi) {
+    Scenario("a second user approves by hash: wrong hash fails, right hash applies, the endpoint runs, a second approval fails", ApiEndpoint4, VersionOfApi) {
       enableMakerChecker(); makerRoles(); checkerRoles()
       val doc = newDoc("ok")
       val resp = makePostRequest((v4 / "management" / "dynamic-resource-docs").POST <@ (user1), write(doc))
@@ -282,7 +312,7 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
       (prov.body \ "provenance" \ "is_active").values should equal(true)
     }
 
-    scenario("the execution guard holds against direct database edits and deactivation is a single-approver action", ApiEndpoint8, VersionOfApi) {
+    Scenario("the execution guard holds against direct database edits and deactivation is a single-approver action", ApiEndpoint8, VersionOfApi) {
       enableMakerChecker(); makerRoles(); checkerRoles()
       val doc = newDoc("guard")
       val resp = makePostRequest((v4 / "management" / "dynamic-resource-docs").POST <@ (user1), write(doc))
@@ -339,7 +369,7 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
       callDynamicEndpoint("guard").codeIs(200)
     }
 
-    scenario("an approved ABAC rule create or update keeps is_active false when the approved body says so", ApiEndpoint4, VersionOfApi) {
+    Scenario("an approved ABAC rule create or update keeps is_active false when the approved body says so", ApiEndpoint4, VersionOfApi) {
       enableMakerChecker(); checkerRoles()
       def approve(request: code.dynamicchangerequest.DynamicChangeRequestTrait) =
         makePostRequest((v7 / "management" / "dynamic-change-requests" / request.dynamicChangeRequestId / "approval").POST <@ (user2),
@@ -367,7 +397,7 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
       storedRule(ruleId).IsActive.get should be(false)
     }
 
-    scenario("a queued ABAC rule create does not run the maker's rule code before a checker approves it", VersionOfApi) {
+    Scenario("a queued ABAC rule create does not run the maker's rule code before a checker approves it", VersionOfApi) {
       enableMakerChecker()
       grant(resourceUser1.userId, ApiRole.canCreateAbacRule)
       val probe = "mc_abac_rule_ran_before_approval"
@@ -383,7 +413,7 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
       Option(System.getProperty(probe)) should be(None)
     }
 
-    scenario("seeding the approved hash of pre-existing rows runs once per database, not at every boot", VersionOfApi) {
+    Scenario("seeding the approved hash of pre-existing rows runs once per database, not at every boot", VersionOfApi) {
       makerRoles(); checkerRoles()
       val logProvider = code.migration.MigrationScriptLogProvider.migrationScriptLogProvider.vend
       code.migration.MigrationScriptLog.findAll(By(code.migration.MigrationScriptLog.Name, MakerChecker.seedMigrationName)).foreach(_.delete_!)
@@ -416,7 +446,7 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
       callDynamicEndpoint("late").codeIs(404)
     }
 
-    scenario("a Java Dynamic Resource Doc is compiled as Java when its change request is approved", ApiEndpoint4, VersionOfApi) {
+    Scenario("a Java Dynamic Resource Doc is compiled as Java when its change request is approved", ApiEndpoint4, VersionOfApi) {
       enableMakerChecker(); makerRoles(); checkerRoles()
       val javaBody =
         """package code.api.util.dynamic;
@@ -458,7 +488,7 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
       str(call.body, "user_id_from_path") should equal("user-xyz_from_java")
     }
 
-    scenario("the one-off rehash carries over only approvals still valid for the row's body, and keeps pending requests fresh", VersionOfApi) {
+    Scenario("the one-off rehash carries over only approvals still valid for the row's body, and keeps pending requests fresh", VersionOfApi) {
       enableMakerChecker(); makerRoles(); checkerRoles()
       def approve(created: code.setup.APIResponse) =
         makePostRequest((v7 / "management" / "dynamic-change-requests" / str(created.body, "dynamic_change_request_id") / "approval").POST <@ (user2),
@@ -504,7 +534,7 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
       code.migration.MigrationScriptLogProvider.migrationScriptLogProvider.vend.isExecuted(MakerChecker.rehashMigrationName) should be(true)
     }
 
-    scenario("an update is queued with the live hash; rejection needs a comment and leaves the target untouched", ApiEndpoint5, VersionOfApi) {
+    Scenario("an update is queued with the live hash; rejection needs a comment and leaves the target untouched", ApiEndpoint5, VersionOfApi) {
       enableMakerChecker(); makerRoles(); checkerRoles()
       val doc = newDoc("upd")
       val created = makePostRequest((v4 / "management" / "dynamic-resource-docs").POST <@ (user1), write(doc))
@@ -543,7 +573,7 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
       storedDoc(doc.requestUrl) should be(None)
     }
 
-    scenario("only the requestor can withdraw; listings and /my work; roles and auth are enforced", ApiEndpoint1, ApiEndpoint2, ApiEndpoint6, ApiEndpoint7, VersionOfApi) {
+    Scenario("only the requestor can withdraw; listings and /my work; roles and auth are enforced", ApiEndpoint1, ApiEndpoint2, ApiEndpoint6, ApiEndpoint7, VersionOfApi) {
       enableMakerChecker(); makerRoles(); checkerRoles()
       val doc = newDoc("wd")
       val resp = makePostRequest((v4 / "management" / "dynamic-resource-docs").POST <@ (user1), write(doc))

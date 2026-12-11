@@ -1,0 +1,19 @@
+{
+  "accounts":[{
+    "bank_id":"contract-bank",
+    "account_id":"contract-account",
+    "account_routings":[{
+      "scheme":"AccountId",
+      "address":"contract-account"
+    },{
+      "scheme":"IBAN",
+      "address":"DE89370400440532013000"
+    }],
+    "label":"Contract Label",
+    "balances":[{
+      "type":"OpeningBooked",
+      "currency":"EUR",
+      "amount":"1500.00"
+    }]
+  }]
+}

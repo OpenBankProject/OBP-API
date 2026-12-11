@@ -40,11 +40,11 @@
       <version>1.5.34</version>
     </dependency>
     <dependency>
-      <groupId>com.github.OpenBankProject.lift-persistence</groupId>
+      <groupId>com.github.hongwei1.lift-persistence</groupId>
       <artifactId>lift-persistence_${scala.version}</artifactId>
     </dependency>
     <dependency>
-      <groupId>org.json4s</groupId>
+      <groupId>io.github.json4s</groupId>
       <artifactId>json4s-native_${scala.version}</artifactId>
     </dependency>
     <dependency>
@@ -116,35 +116,20 @@
       <version>9.7.0</version>
     </dependency>
     <!-- Pin protobuf-java to override the 3.21.9 pulled in transitively by mysql-connector-j.
-         Fixes CVE-2024-7254 and CVE-2026-0994. -->
+         Fixes CVE-2024-7254 and CVE-2026-0994. 3.25.8 is what scalapb-runtime 0.11.21 is built
+         against, and scripts/regenerate_grpc.sh runs the protoc of the same release. -->
     <dependency>
       <groupId>com.google.protobuf</groupId>
       <artifactId>protobuf-java</artifactId>
-      <version>3.25.5</version>
+      <version>3.25.8</version>
     </dependency>
     <!-- CEL (Common Expression Language), one of the languages ABAC rules can be written in (code.abacrule.AbacCel).
-         The "-proto3" build is the one made for protobuf-java 3.25.5, the version pinned above. Later CEL releases
+         The "-proto3" build is the one made for protobuf-java 3.25, the line pinned above. Later CEL releases
          need protobuf-java 4.x, so moving to one means moving protobuf-java (and checking the gRPC connector) first. -->
     <dependency>
       <groupId>dev.cel</groupId>
       <artifactId>cel</artifactId>
       <version>0.9.1-proto3</version>
-    </dependency>
-    <!-- Pin org.apache.avro:avro to 1.11.4 to override the 1.9.2 pulled in transitively
-         by avro4s 4.1.2. Fixes CVE-2024-47561 (CVSS 9.8 — RCE via schema parsing). -->
-    <dependency>
-      <groupId>org.apache.avro</groupId>
-      <artifactId>avro</artifactId>
-      <version>${apache.avro.version}</version>
-    </dependency>
-    <!-- Pin snappy-java to override older versions pulled in transitively by avro.
-         Fixes CVE-2023-34453, CVE-2023-34454, CVE-2023-34455, CVE-2023-43642,
-         and since 1.1.10.9 GHSA-gwq9-9ffj-mvrv, GHSA-xqrx-qh46-34m7 and
-         GHSA-q233-g92q-qxp6. -->
-    <dependency>
-      <groupId>org.xerial.snappy</groupId>
-      <artifactId>snappy-java</artifactId>
-      <version>1.1.10.9</version>
     </dependency>
     <!-- Pin lz4-java, pulled in by elasticsearch through elasticsearch-lz4.
          The maintained line is the at.yawk.lz4 fork (org.lz4 stopped at 1.8.x).
@@ -260,11 +245,6 @@
       <version>${pekko.version}</version>
     </dependency>
     <dependency>
-      <groupId>com.sksamuel.avro4s</groupId>
-      <artifactId>avro4s-core_${scala.version}</artifactId>
-      <version>${avro4s.version}</version>
-    </dependency>
-    <dependency>
       <groupId>org.apache.commons</groupId>
       <artifactId>commons-compress</artifactId>
       <version>1.26.0</version>
@@ -279,46 +259,34 @@
       <artifactId>chill-bijection_${scala.version}</artifactId>
       <version>0.9.5</version>
     </dependency>
-    <!-- https://mvnrepository.com/artifact/com.github.cb372/scalacache-redis -->
+    <!-- The Redis client and the Guava cache behind code.api.cache.Redis and InMemory, which do
+         their own memoization. Both used to arrive through scalacache, which has no Scala 3 build
+         of its Guava module; jedis stays at the version scalacache brought in. -->
     <dependency>
-      <groupId>com.github.cb372</groupId>
-      <artifactId>scalacache-redis_${scala.version}</artifactId>
-      <version>0.28.0</version>
+      <groupId>redis.clients</groupId>
+      <artifactId>jedis</artifactId>
+      <version>2.10.2</version>
     </dependency>
-    <!-- https://mvnrepository.com/artifact/com.github.cb372/scalacache-guava -->
     <dependency>
-      <groupId>com.github.cb372</groupId>
-      <artifactId>scalacache-guava_${scala.version}</artifactId>
-      <version>0.28.0</version>
+      <groupId>com.google.guava</groupId>
+      <artifactId>guava</artifactId>
     </dependency>
     <dependency>
       <groupId>org.apache.pekko</groupId>
       <artifactId>pekko-slf4j_${scala.version}</artifactId>
       <version>${pekko.version}</version>
     </dependency>
-    <!-- https://mvnrepository.com/artifact/com.github.dwickern/scala-nameof_2.11 -->
+    <!-- 4.0.0 is the first release with a Scala 3 build; 6.0.0 is built against Scala 2.13.18. -->
     <dependency>
       <groupId>com.github.dwickern</groupId>
       <artifactId>scala-nameof_${scala.version}</artifactId>
-      <version>2.0.0</version>
+      <version>6.0.0</version>
     </dependency>
     <!-- https://mvnrepository.com/artifact/com.nimbusds/nimbus-jose-jwt -->
     <dependency>
       <groupId>com.nimbusds</groupId>
       <artifactId>nimbus-jose-jwt</artifactId>
       <version>10.5</version>
-    </dependency>
-    <!-- The macros module, not the aggregate com.github.OpenBankProject:scala-macros. Only
-         com.tesobe.CacheKeyFromArguments and com.tesobe.CacheKeyOmit are used from that project and
-         both live here; the aggregate additionally drags in a core module nothing references. The
-         aggregate is also unusable once this build cross-compiles: v1.0.0-alpha.3's pom hardcoded
-         the _2.12 artifacts, and v1.0.0-alpha.4's lists both _2.12 and _2.13, which would put two
-         Scala versions of the same classes on the classpath. Naming the module directly makes the
-         Scala version follow ${scala.version} like every other Scala dependency here. -->
-    <dependency>
-      <groupId>com.github.OpenBankProject.scala-macros</groupId>
-      <artifactId>macros_${scala.version}</artifactId>
-      <version>v1.0.0-alpha.4</version>
     </dependency>
     <!-- https://mvnrepository.com/artifact/org.scalameta/scalameta -->
     <dependency>
@@ -442,7 +410,7 @@
     <dependency>
       <groupId>com.thesamet.scalapb</groupId>
       <artifactId>scalapb-runtime-grpc_${scala.version}</artifactId>
-      <version>0.9.0</version>
+      <version>0.11.21</version>
     </dependency>
     <dependency>
       <groupId>io.grpc</groupId>
@@ -482,14 +450,6 @@
       <groupId>com.microsoft.sqlserver</groupId>
       <artifactId>mssql-jdbc</artifactId>
       <version>13.4.0.jre${mssql.jre.version}</version>
-    </dependency>
-    <!-- scala-collection-compat provides scala.jdk.CollectionConverters on Scala 2.12
-         (used by code.util.ClassScanUtils). Previously supplied transitively by the
-         JDBC library that was removed during the Doobie migration; declared explicitly now. -->
-    <dependency>
-      <groupId>org.scala-lang.modules</groupId>
-      <artifactId>scala-collection-compat_${scala.version}</artifactId>
-      <version>2.1.2</version>
     </dependency>
 
     <dependency>

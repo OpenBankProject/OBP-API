@@ -48,13 +48,12 @@ import code.views.Views
 import code.webuiprops.MappedWebUiPropsProvider.getWebUiPropsValue
 import com.openbankproject.commons.ExecutionContext.Implicits.global
 import com.openbankproject.commons.model._
-import com.tesobe.CacheKeyFromArguments
+import code.api.cache.CacheKey
 import net.liftweb.common._
 import net.liftweb.mapper._
 import net.liftweb.util._
 import org.apache.commons.lang3.StringUtils
 
-import java.util.UUID.randomUUID
 import scala.concurrent.Future
 import scala.xml.{Elem, NodeSeq, Text}
 
@@ -399,27 +398,19 @@ import code.model.toUserExtended
 
   // Update ResourceUser.LastUsedLocale only once per session in 60 seconds
   def updateComputedLocale(sessionId: String, computedLocale: String): Boolean = {
-    /**
-     * Please note that "var cacheKey = (randomUUID().toString, randomUUID().toString, randomUUID().toString)"
-     * is just a temporary value field with UUID values in order to prevent any ambiguity.
-     * The real value will be assigned by Macro during compile time at this line of a code:
-     * https://github.com/OpenBankProject/scala-macros/blob/master/macros/src/main/scala/com/tesobe/CacheKeyFromArgumentsMacro.scala#L49
-     */
     import scala.concurrent.duration._
     val ttl: Duration = FiniteDuration(60, "second")
-    var cacheKey = (randomUUID().toString, randomUUID().toString, randomUUID().toString)
-    CacheKeyFromArguments.buildCacheKey {
-      Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(ttl) {
-        logger.debug(s"AuthUser.updateComputedLocale(sessionId = $sessionId, computedLocale = $computedLocale)")
-        getCurrentUser.map(_.userPrimaryKey.value) match {
-          case Full(id) =>
-            Users.users.vend.getResourceUserByResourceUserId(id).map {
-              u =>
-                u.LastUsedLocale(computedLocale).save
-                logger.debug(s"ResourceUser.LastUsedLocale is saved for the resource user id: $id")
-            }.isDefined
-          case _ => true// There is no current user
-        }
+    val cacheKey = CacheKey("code.model.dataAccess.AuthUser", "updateComputedLocale", sessionId, computedLocale)
+    Caching.memoizeSyncWithProvider(Some(cacheKey))(ttl) {
+      logger.debug(s"AuthUser.updateComputedLocale(sessionId = $sessionId, computedLocale = $computedLocale)")
+      getCurrentUser.map(_.userPrimaryKey.value) match {
+        case Full(id) =>
+          Users.users.vend.getResourceUserByResourceUserId(id).map {
+            u =>
+              u.LastUsedLocale(computedLocale).save
+              logger.debug(s"ResourceUser.LastUsedLocale is saved for the resource user id: $id")
+          }.isDefined
+        case _ => true// There is no current user
       }
     }
   }
@@ -723,7 +714,8 @@ import code.model.toUserExtended
     * @see [[LoginAttempt.incrementBadLoginAttempts]] for failed attempt tracking
     * @see [[LoginAttempt.resetBadLoginAttempts]] for attempt counter reset
     */
-  def getResourceUserId(username: String, password: String, provider: String): Box[Long] = {
+  // ipAddress is the caller's IP for the per-IP limits; empty applies only the per-account one
+  def getResourceUserId(username: String, password: String, provider: String, ipAddress: String = ""): Box[Long] = {
     // ========================================================================
     // PARAMETER VALIDATION
     // ========================================================================
@@ -750,7 +742,7 @@ import code.model.toUserExtended
     // Disabled by default; controlled via auth.rate_limit.* props.
     // Returns sentinel for 429 translation; never blocks auth on Redis outage.
     // ========================================================================
-    AuthRateLimiter.check(getRemoteIpAddress(), normalizedProvider, username) match {
+    AuthRateLimiter.check(ipAddress, normalizedProvider, username) match {
       case Left(_)  => return Full(rateLimitExceededStateCode)
       case Right(_) => // continue
     }

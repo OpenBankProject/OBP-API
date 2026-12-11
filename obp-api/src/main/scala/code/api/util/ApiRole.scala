@@ -31,7 +31,7 @@ import org.json4s._
 import code.api.dynamic.endpoint.helper.DynamicEndpointHelper
 import code.api.dynamic.entity.helper.DynamicEntityHelper
 import code.util.Helper.MdcLoggable
-import com.openbankproject.commons.util.{JsonAble, ReflectUtils}
+import com.openbankproject.commons.util.{JavaReflectUtils, JsonAble}
 import org.json4s.JsonDSL._
 import org.json4s.{Formats, JsonAST}
 
@@ -538,6 +538,13 @@ object ApiRole extends MdcLoggable{
   case class CanCreateBank (requiresBankId: Boolean = false) extends ApiRole
   lazy val canCreateBank = CanCreateBank()
 
+  // Changing an existing bank: any bank, or only the bank the Role is held at.
+  case class CanUpdateBank (requiresBankId: Boolean = false) extends ApiRole
+  lazy val canUpdateBank = CanUpdateBank()
+
+  case class CanUpdateBankAtOneBank (requiresBankId: Boolean = true) extends ApiRole
+  lazy val canUpdateBankAtOneBank = CanUpdateBankAtOneBank()
+
   case class CanCreateSettlementAccountAtOneBank (requiresBankId: Boolean = true) extends ApiRole
   lazy val canCreateSettlementAccountAtOneBank = CanCreateSettlementAccountAtOneBank()
 
@@ -1006,6 +1013,9 @@ object ApiRole extends MdcLoggable{
 
   case class CanGetCustomViews(requiresBankId: Boolean = false) extends ApiRole
   lazy val canGetCustomViews = CanGetCustomViews()
+  // reads custom views at the one bank the Entitlement names
+  case class CanGetCustomViewsAtOneBank(requiresBankId: Boolean = true) extends ApiRole
+  lazy val canGetCustomViewsAtOneBank = CanGetCustomViewsAtOneBank()
 
   case class CanCreateCustomView(requiresBankId: Boolean = false) extends ApiRole
   lazy val canCreateCustomView = CanCreateCustomView()
@@ -1702,7 +1712,7 @@ object ApiRole extends MdcLoggable{
   }
 
   private val roles = {
-    val list = ReflectUtils.getFieldsNameToValue[ApiRole](this).values.toList
+    val list = JavaReflectUtils.valuesOfType[ApiRole](this).values.toList
     val duplicatedRoleName = list.groupBy(_.toString()).filter(_._2.size > 1).map(_._1)
     assume(duplicatedRoleName.isEmpty, s"Duplicated role: ${duplicatedRoleName.mkString(", ")}")
     list

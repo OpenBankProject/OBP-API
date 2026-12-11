@@ -27,9 +27,10 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.dynamic.entity.projection
 
-import org.scalatest.{FlatSpec, Matchers}
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
-class ProjectionNamingSpec extends FlatSpec with Matchers {
+class ProjectionNamingSpec extends AnyFlatSpec with Matchers {
 
   "ProjectionNaming.tableName" should "be deterministic and length/charset safe" in {
     val a = ProjectionNaming.tableName(None, "ParcelOwnerVerification")

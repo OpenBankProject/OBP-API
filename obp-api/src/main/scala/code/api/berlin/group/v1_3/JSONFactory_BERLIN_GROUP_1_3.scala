@@ -100,7 +100,8 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
   )
   case class CoreAccountJsonV13(
                                  resourceId: String,
-                                 iban: String,
+                                 // None (field left out) when the account has no IBAN routing: an empty string is not an IBAN
+                                 iban: Option[String],
                                  bban: Option[String],
                                  currency: String,
                                  name: Option[String],
@@ -124,7 +125,7 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
 
   case class AccountJsonV13(
                              resourceId: String,
-                             iban: String,
+                             iban: Option[String],
                              currency: String,
                              product: String,
                              cashAccountType: String,
@@ -192,23 +193,24 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
     valueDate: Option[String],
     remittanceInformationUnstructured: Option[String]
   )
+  /** The body of Read Transaction Details: {"transactionsDetails": {...}} (NextGenPSD2 IG 1.3.12, 6.5.5). */
   case class SingleTransactionJsonV13(
-    description: String,
-    value: SingleTransactionValueJsonV13
-  )
-  case class SingleTransactionValueJsonV13(
     transactionsDetails: transactionsDetailsJsonV13
   )
   case class transactionsDetailsJsonV13(
     transactionId: String,
-    creditorName: String,
-    creditorAccount: BgTransactionAccountJson,
-    mandateId: String,
+    // The counterparty: the creditor of an outgoing transaction, the debtor of an incoming one
+    creditorName: Option[String],
+    creditorAccount: Option[BgTransactionAccountJson],
+    debtorName: Option[String],
+    debtorAccount: Option[BgTransactionAccountJson],
+    // Identifies a direct-debit mandate; OBP keeps none on a transaction, so it is left out
+    mandateId: Option[String],
     transactionAmount: AmountOfMoneyV13,
-    bookingDate: String,
-    valueDate: String,
+    bookingDate: Option[String],
+    valueDate: Option[String],
     remittanceInformationUnstructured: String,
-    bankTransactionCode: String,
+    bankTransactionCode: Option[String],
   )
   
   case class CardTransactionJsonV13(
@@ -392,7 +394,7 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
         
         CoreAccountJsonV13(
           resourceId = x.accountId.value,
-          iban = iBan,
+          iban = stringOrNone(iBan.trim),
           bban = None,
           currency = x.currency,
           name = if(APIUtil.getPropsAsBoolValue("BG_v1312_show_account_name", defaultValue = true)) Some(x.name) else None,
@@ -415,7 +417,8 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
     CoreCardAccountsJsonV13(bankAccounts.map {
       x =>
         val (iBan: String, bBan: String) = getIbanAndBban(x)
-        val commonPath = s"${OBP_BERLIN_GROUP_1_3.apiVersion.urlPrefix}/${OBP_BERLIN_GROUP_1_3.version}/accounts/${x.accountId.value}"
+        // links lead to the card account endpoints, not the payment account ones
+        val commonPath = s"${OBP_BERLIN_GROUP_1_3.apiVersion.urlPrefix}/${OBP_BERLIN_GROUP_1_3.version}/card-accounts/${x.accountId.value}"
         val balanceRef = LinkHrefJson(s"/$commonPath/balances")
         val canReadBalances = canReadBalancesAccounts.map(_.accountId.value).contains(x.accountId.value)
         val transactionRef = LinkHrefJson(s"/$commonPath/transactions")
@@ -425,7 +428,7 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
 
         CoreAccountJsonV13(
           resourceId = x.accountId.value,
-          iban = iBan,
+          iban = stringOrNone(iBan.trim),
           bban = None,
           currency = x.currency,
           name = if(APIUtil.getPropsAsBoolValue("BG_v1312_show_account_name", defaultValue = true)) Some(x.name) else None,
@@ -476,7 +479,7 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
 
     val account = AccountJsonV13(
       resourceId = bankAccount.accountId.value,
-      iban = iBan,
+      iban = stringOrNone(iBan.trim),
       currency = bankAccount.currency,
       name = if(APIUtil.getPropsAsBoolValue("BG_v1312_show_account_name", defaultValue = true)) Some(bankAccount.name) else None,
       cashAccountType = cashAccountType,
@@ -519,34 +522,57 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
     ))
   }
   
+  private val IbanShape = "^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$".r
+
+  /**
+   * The value in compact IBAN form (no spaces, upper case) when it has the shape of an IBAN: country code,
+   * check digits, then 11 to 30 letters or digits. The print format ("DE89 3704 ...") is accepted.
+   */
+  private[v1_3] def compactIban(value: String): Option[String] =
+    Option(value).map(_.replaceAll("\\s", "").toUpperCase).filter(IbanShape.pattern.matcher(_).matches())
+
+  /** The creditor and debtor of a transaction, as far as Berlin Group reports them. */
+  private case class TransactionParties(
+    creditorName: Option[String],
+    creditorAccount: Option[BgTransactionAccountJson],
+    debtorName: Option[String],
+    debtorAccount: Option[BgTransactionAccountJson]
+  )
+
+  /**
+   * The counterparty is the creditor of an outgoing transaction and the debtor of an incoming one; the
+   * account itself is neither. The counterparty's account is given only when it has an IBAN. The moderated
+   * iban field holds the counterparty's routing address whatever its scheme, and a view may hide the scheme,
+   * so the value itself must have the shape of an IBAN, and the scheme, when visible, must be IBAN.
+   */
+  private def partiesOf(transaction: ModeratedTransaction): TransactionParties = {
+    val out: Boolean = transaction.amount.exists(_.toString().startsWith("-"))
+    def nonBlank(text: String): Option[String] = Option(text).map(_.trim).filter(_.nonEmpty)
+    val counterparty = transaction.otherBankAccount
+    val counterpartyName = counterparty.map(_.label.display).flatMap(nonBlank)
+    val counterpartyIban: Option[String] = counterparty.flatMap { other =>
+      val schemeAllowsIban = other.accountRoutingScheme.flatMap(nonBlank)
+        .forall(_.equalsIgnoreCase(AccountRoutingScheme.IBAN.toString))
+      if (schemeAllowsIban)
+        other.iban.flatMap(nonBlank).orElse(other.accountRoutingAddress.flatMap(nonBlank)).flatMap(compactIban)
+      else None
+    }
+    val counterpartyAccount = counterpartyIban.map(iban => BgTransactionAccountJson(iban = Some(iban)))
+    if (out) TransactionParties(counterpartyName, counterpartyAccount, None, None)
+    else TransactionParties(None, None, counterpartyName, counterpartyAccount)
+  }
+
   def createTransactionJSON(transaction : ModeratedTransaction) : TransactionJsonV13 = {
     val bookingDate = transaction.startDate.orNull
     val valueDate = if(transaction.finishDate.isDefined) Some(BgSpecValidation.formatToISODate(transaction.finishDate.orNull)) else None
-    
-    val out: Boolean = transaction.amount.get.toString().startsWith("-")
-    val in: Boolean = !out
+    val parties = partiesOf(transaction)
 
-    val isIban = transaction.bankAccount.flatMap(_.accountRoutingScheme.map(_.toUpperCase == "IBAN")).getOrElse(false)
-    // Creditor - when Direction is OUT
-    val creditorName = if(out) transaction.otherBankAccount.map(_.label.display) else None
-    val creditorAccountIban = if(out) {
-      val creditorIban = if(isIban) transaction.otherBankAccount.map(_.iban.getOrElse("")) else Some("")
-      Some(BgTransactionAccountJson(iban = creditorIban))
-    } else None
-
-    // Debtor - when direction is IN
-    val debtorName = if(in) transaction.bankAccount.map(_.label.getOrElse("")) else None
-    val debtorAccountIban = if(in) {
-      val debtorIban  = if(isIban) transaction.bankAccount.map(_.accountRoutingAddress.getOrElse("")) else Some("")
-      Some(BgTransactionAccountJson(iban = debtorIban))
-    } else None
-    
     TransactionJsonV13(
       transactionId = transaction.id.value,
-      creditorName = creditorName,
-      creditorAccount = creditorAccountIban,
-      debtorName = debtorName,
-      debtorAccount = debtorAccountIban,
+      creditorName = parties.creditorName,
+      creditorAccount = parties.creditorAccount,
+      debtorName = parties.debtorName,
+      debtorAccount = parties.debtorAccount,
       transactionAmount = AmountOfMoneyV13(
         transaction.currency.getOrElse(""),
         if(bgRemoveSignOfAmounts)
@@ -561,23 +587,22 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
   }
 
   def createCardTransactionJson(transaction : ModeratedTransaction) : CardTransactionJsonV13 = {
-    val orignalBalnce = transaction.bankAccount.map(_.balance).getOrElse("")
-    val orignalCurrency = transaction.bankAccount.map(_.currency).getOrElse(None).getOrElse("")
-      
     val address = transaction.otherBankAccount.map(_.accountRoutingAddress).getOrElse(None).getOrElse("")
     val scheme: String = transaction.otherBankAccount.map(_.accountRoutingScheme).getOrElse(None).getOrElse("")
 //    val (iban, bban, pan, maskedPan, currency) = extractAccountData(scheme, address)
+    val transactionAmount = AmountOfMoneyV13(transaction.currency.getOrElse(""),
+      if(bgRemoveSignOfAmounts)
+        transaction.amount.get.toString().trim.stripPrefix("-")
+      else
+        transaction.amount.get.toString()
+    )
     CardTransactionJsonV13(
       cardTransactionId = transaction.id.value,
-      transactionAmount = AmountOfMoneyV13(transaction.currency.getOrElse(""),
-        if(bgRemoveSignOfAmounts)
-          transaction.amount.get.toString().trim.stripPrefix("-")
-        else
-          transaction.amount.get.toString()
-      ),
+      transactionAmount = transactionAmount,
       transactionDate = transaction.finishDate.get,
       bookingDate = transaction.startDate.get,
-      originalAmount = AmountOfMoneyV13(orignalCurrency, orignalBalnce),
+      // OBP keeps no separate original amount, so this is the transaction's own
+      originalAmount = transactionAmount,
       maskedPan = "",
       proprietaryBankTransactionCode = "",
       invoiced = true,
@@ -630,31 +655,28 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
     )
   }
 
-  def createTransactionJson(bankAccount: BankAccount, transaction: ModeratedTransaction) : SingleTransactionJsonV13 = {
-    val (iban: String, bban: String) = getIbanAndBban(bankAccount)
-    val creditorAccount = BgTransactionAccountJson(
-      iban = stringOrNone(iban),
-    )
+  def createTransactionJson(transaction: ModeratedTransaction) : SingleTransactionJsonV13 = {
+    val parties = partiesOf(transaction)
     SingleTransactionJsonV13(
-      description = transaction.description.getOrElse(""),
-      value=SingleTransactionValueJsonV13(
-        transactionsDetails = transactionsDetailsJsonV13(
-          transactionId = transaction.id.value,
-          creditorName = transaction.bankAccount.map(_.label).flatten.getOrElse(""),
-          creditorAccount,
-          mandateId =transaction.UUID,
-          transactionAmount=AmountOfMoneyV13(
-            transaction.currency.getOrElse(""),
-            if(bgRemoveSignOfAmounts)
-              transaction.amount.get.toString().trim.stripPrefix("-")
-            else
-              transaction.amount.get.toString()
-          ),
-          bookingDate = transaction.startDate.map(APIUtil.DateWithMsFormat.format(_)).getOrElse(""),
-          valueDate = transaction.finishDate.map(APIUtil.DateWithMsFormat.format(_)).getOrElse(""),
-          remittanceInformationUnstructured = transaction.description.getOrElse(""),
-          bankTransactionCode ="",
-        )
+      transactionsDetails = transactionsDetailsJsonV13(
+        transactionId = transaction.id.value,
+        creditorName = parties.creditorName,
+        creditorAccount = parties.creditorAccount,
+        debtorName = parties.debtorName,
+        debtorAccount = parties.debtorAccount,
+        mandateId = None,
+        transactionAmount=AmountOfMoneyV13(
+          transaction.currency.getOrElse(""),
+          if(bgRemoveSignOfAmounts)
+            transaction.amount.get.toString().trim.stripPrefix("-")
+          else
+            transaction.amount.get.toString()
+        ),
+        // ISO dates, as in the transaction list
+        bookingDate = transaction.startDate.map(BgSpecValidation.formatToISODate),
+        valueDate = transaction.finishDate.map(BgSpecValidation.formatToISODate),
+        remittanceInformationUnstructured = transaction.description.getOrElse(""),
+        bankTransactionCode = None,
       )
     )
   }
@@ -692,18 +714,18 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
 
     getPropsValue("psu_authentication_method") match {
       case Full("redirection") =>
-        val scaRedirectUrlPattern = getPropsValue("psu_authentication_method_sca_redirect_url")
-          .openOr(MissingPropsValueAtThisInstance + "psu_authentication_method_sca_redirect_url")
-        val scaRedirectUrl =
-          if(scaRedirectUrlPattern.contains("PLACEHOLDER"))
-            scaRedirectUrlPattern.replace("PLACEHOLDER", consent.consentId)
+        // Without psu_authentication_method_sca_redirect_url there is no page to send the PSU to, so the link is left out.
+        val scaRedirectUrl = getPropsValue("psu_authentication_method_sca_redirect_url").toOption.filter(_.trim.nonEmpty).map { pattern =>
+          if (pattern.contains("PLACEHOLDER"))
+            pattern.replace("PLACEHOLDER", consent.consentId)
           else
-            s"$scaRedirectUrlPattern/${consent.consentId}"
+            s"$pattern/${consent.consentId}"
+        }
         PostConsentResponseJson(
           consentId = consent.consentId,
           consentStatus = consent.status.toLowerCase(),
           _links = ConsentLinksV13(
-            scaRedirect = Some(Href(s"$scaRedirectUrl")),
+            scaRedirect = scaRedirectUrl.map(Href(_)),
             status = Some(Href(s"/${ConstantsBG.berlinGroupVersion1.apiShortVersion}/consents/${consent.consentId}/status")),
             // TODO Introduce a working link
             // scaStatus = Some(Href(s"/${ConstantsBG.berlinGroupVersion1.apiShortVersion}/consents/${consent.consentId}/authorisations/AUTHORISATIONID")),
@@ -732,9 +754,13 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
     }
 
   }
-  def createPutConsentResponseJson(consent: ConsentTrait) : ScaStatusResponse = {
+  /**
+   * The answer to a consent authorisation's PSU data. scaStatus is the status of that authorisation (e.g.
+   * finalised, failed), not of the consent, which has its own consentStatus and status endpoint.
+   */
+  def createPutConsentResponseJson(consent: ConsentTrait, challenge: ChallengeTrait) : ScaStatusResponse = {
     ScaStatusResponse(
-      scaStatus = consent.status.toLowerCase(),
+      scaStatus = challenge.scaStatus.map(_.toString).getOrElse(""),
       _links = Some(LinksAll(scaStatus = Some(HrefType(Some(s"/${ConstantsBG.berlinGroupVersion1.apiShortVersion}/consents/${consent.consentId}/authorisations")))))
     )
   }

@@ -227,7 +227,8 @@ object DoobieConsentQueries {
     val allInserts = viewInserts ++ entitlementInserts
     if (allInserts.nonEmpty) {
       val combined = allInserts.reduce((a, b) => a.flatMap(_ => b))
-      DoobieUtil.runQuery(combined)
+      // These are writes: outside a request only runUpdate commits them (runQuery never commits).
+      DoobieUtil.runUpdate(combined)
     }
   }
 
@@ -275,4 +276,42 @@ object DoobieConsentQueries {
 
     dataQuery.query[ConsentRow].to[List]
   }
+
+  /**
+   * Sets a Berlin Group consent's daily access counter to `newValue` only if it still holds `expected`.
+   * Answers whether the row was changed, i.e. whether this caller's read of the counter was still current.
+   *
+   * With `startsNewDay` the counter must also still be from an earlier day. Starting a day's count can write
+   * the same value it replaces (yesterday's 1 becomes today's 1), so without this every request that read
+   * yesterday's counter would match; every write stamps today, so only the first of them does. The day is
+   * the server's local day, as checkFrequencyPerDay counts it.
+   */
+  def compareAndSetUsesSoFarToday(consentId: String, expected: Int, newValue: Int, startsNewDay: Boolean): Boolean = {
+    val now = new Timestamp(System.currentTimeMillis())
+    val startOfToday = Timestamp.from(java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant)
+    val fromEarlierDay =
+      if (startsNewDay) fr"AND (musessofartodaycounterupdatedat IS NULL OR musessofartodaycounterupdatedat < $startOfToday)"
+      else Fragment.empty
+    DoobieUtil.runUpdate(
+      (fr"""UPDATE mappedconsent
+            SET musessofartodaycounter = $newValue, musessofartodaycounterupdatedat = $now
+            WHERE mconsentid = $consentId AND musessofartodaycounter = $expected""" ++ fromEarlierDay).update.run
+    ) == 1
+  }
+
+  /**
+   * Locks a consent's row until the request-scoped transaction ends. Requests that each want to
+   * start an authorisation on the same consent take this lock first, so they count the open
+   * authorisations one after another instead of all seeing room for one more.
+   *
+   * Full(true) = row locked; Full(false) = no such consent (the caller's own lookup reports that);
+   * Failure = the lock could not be taken.
+   */
+  def lockConsent(consentId: String): net.liftweb.common.Box[Boolean] =
+    net.liftweb.util.Helpers.tryo {
+      DoobieUtil.runUpdate(
+        (fr"SELECT mconsentid FROM mappedconsent" ++ DoobieUtil.lockHint ++
+          fr"WHERE mconsentid = $consentId" ++ DoobieUtil.forUpdate).query[String].option
+      ).isDefined
+    }
 }

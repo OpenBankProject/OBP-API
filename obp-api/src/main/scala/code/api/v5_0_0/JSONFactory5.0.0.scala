@@ -672,11 +672,14 @@ object JSONFactory500 {
   }
   
   def createContracts(list: List[AccountAttribute]) : Option[List[ContractJsonV500]] = {
-    def getOptionalValue(key: String): Option[String] = {
-      list.filter(_.name == key).map(_.value).headOption
-    }
+    // attributes with no contract apply to every contract of the account
+    val shared = list.filter(_.productInstanceCode.forall(_.trim.isEmpty))
     val grouped: Map[String, List[AccountAttribute]] = list.filter(_.productInstanceCode.isDefined).groupBy(_.productInstanceCode.getOrElse("None"))
-    val result = grouped.filter(i => i._1.trim().isEmpty == false).map(x => 
+    val result = grouped.filter(i => i._1.trim().isEmpty == false).map { x =>
+      // the contract's own value first, else the one shared by all contracts
+      def getOptionalValue(key: String): Option[String] = {
+        (x._2 ++ shared).filter(_.name == key).map(_.value).headOption
+      }
       ContractJsonV500(
         contract_code = x._1, 
         product_code = x._2.map(_.productCode.value).distinct.headOption.getOrElse(""),
@@ -696,7 +699,7 @@ object JSONFactory500 {
         instrument_status_definition = getOptionalValue("instrument_status_definition"),
         is_substituted = getOptionalValue("is_substituted")
       )
-    ).toList
+    }.toList
     Some(result)
   }
   

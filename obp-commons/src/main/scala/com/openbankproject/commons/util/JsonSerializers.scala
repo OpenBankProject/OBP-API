@@ -41,14 +41,13 @@ import net.liftweb.mapper.Mapper
 import net.liftweb.util.StringHelpers
 
 import java.lang.reflect.{Constructor, Modifier, Parameter}
-import scala.reflect.ManifestFactory
-import scala.reflect.runtime.{universe => ru}
+import scala.jdk.CollectionConverters._
+import scala.reflect.{ManifestFactory, NameTransformer}
 
 object JsonSerializers {
 
   object CustomFormats extends DefaultFormats {
     private val defaultFormats =  org.json4s.DefaultFormats
-    val losslessDate = defaultFormats.losslessDate
     val UTC = defaultFormats.UTC
 
     /**
@@ -242,13 +241,9 @@ object FiledRenameSerializer extends Serializer[JsonFieldReName] {
           JObject(newFields)
         }
 
-        val optionalFields: Map[String, JValue] = getAnnotedFields(entityType, ru.typeOf[optional])
-          .map{
-            case (name, tp) if(tp <:< ru.typeOf[Long] || tp <:< ru.typeOf[Int] || tp <:< ru.typeOf[Short] || tp <:< ru.typeOf[Byte] || tp <:< ru.typeOf[Int]) => (name, JInt(0))
-            case (name, tp) if(tp <:< ru.typeOf[Double] || tp <:< ru.typeOf[Float]) => (name, JDouble(0))
-            case (name, tp) if(tp <:< ru.typeOf[Boolean]) => (name, JBool(false))
-            case (name, _) => (name, JNull)
-          }
+        val optionalFields: Map[String, JValue] = optionalParameters(entityType)
+          .map(it => it.getName -> defaultValue(it.getType))
+          .toMap
 
         val addedNullValues: JValue = if(optionalFields.isEmpty) {
           renamedJObject
@@ -276,8 +271,8 @@ object FiledRenameSerializer extends Serializer[JsonFieldReName] {
 
   def serialize(implicit format: Formats): PartialFunction[Any, JValue] = {
     case x: JsonFieldReName => {
-      val ignoreFieldNames = getObjAnnotedFields(x, ru.typeOf[optional])
-      val renamedJFields = ReflectUtils.getConstructorArgs(x)
+      val ignoreFieldNames = optionalParameters(x.getClass).map(_.getName).toSet
+      val renamedJFields = JavaReflectUtils.constructorArgs(x).toMap
         .filter(pair => !ignoreFieldNames.contains(pair._1))
         .map(pair => {
           val paramName = StringHelpers.snakify(pair._1)
@@ -285,7 +280,7 @@ object FiledRenameSerializer extends Serializer[JsonFieldReName] {
           isSomeId(paramValue) match {
             case false => JField(paramName, Extraction.decompose(paramValue))
             case true => {
-              val idValue = ReflectUtils.getConstructorArgs(paramValue).head._2
+              val idValue = JavaReflectUtils.constructorArgs(paramValue.asInstanceOf[AnyRef]).head._2
               JField(paramName, Extraction.decompose(idValue))
             }
           }
@@ -309,38 +304,36 @@ object FiledRenameSerializer extends Serializer[JsonFieldReName] {
   // check given object is some Id, only type name ends with "Id" and have a single param constructor
   private def isSomeId(obj: Any) = obj match {
     case null => false
-    case _ => obj.getClass.getSimpleName.endsWith("Id") && ReflectUtils.getPrimaryConstructor(obj).asMethod.paramLists.headOption.exists(_.size == 1)
+    case _ => obj.getClass.getSimpleName.endsWith("Id") && JavaReflectUtils.primaryConstructor(obj.getClass).exists(_.getParameterCount == 1)
   }
-  private def isSomeIdType(tp: ru.Type) = tp.typeSymbol.name.toString.endsWith("Id") && ReflectUtils.getConstructorParamInfo(tp).size == 1
+  private def isSomeIdType(clazz: Class[_]) =
+    clazz.getSimpleName.endsWith("Id") && !clazz.isInterface && JavaReflectUtils.primaryConstructorParameters(clazz).size == 1
 
   /**
    * extract constructor params those type is some id, and return the field name to the id constructor value name
    * for example:
    * case class Foo(name: String, bankId: BankId(value:String))
-   * getSomeIdFieldInfo(typeOf[Foo]) == Map(("bankId" -> "value"))
+   * getSomeIdFieldInfo(classOf[Foo]) == Map(("bankId" -> "value"))
    * @param clazz to do extract class
    * @return field name to id type single value name
    */
-  private def getSomeIdFieldInfo(clazz: Class[_]) = {
-    val paramNameToType: Map[String, ru.Type] = ReflectUtils.getConstructorInfo(clazz)
-    paramNameToType
-      .filter(nameToType => isSomeIdType(nameToType._2))
-      .map(nameToType => {
-        val (name, paramType) = nameToType
-        val singleParamName = ReflectUtils.getConstructorParamInfo(paramType).head._1
-        (name, singleParamName)
-      }
-      )
-  }
-  private def getAnnotedFields(clazz: Class[_], annotationType: ru.Type): Map[String, ru.Type] = {
-    val symbol  = ReflectUtils.classToSymbol(clazz)
-    ReflectUtils.getPrimaryConstructor(symbol.toType)
-      .paramLists.headOption.getOrElse(Nil)
-      .filter(param =>  param.annotations.exists(_.tree.tpe <:< annotationType))
-      .map(it => (it.name.toString, it.info))
+  private def getSomeIdFieldInfo(clazz: Class[_]): Map[String, String] =
+    JavaReflectUtils.primaryConstructorParameters(clazz)
+      .filter(param => isSomeIdType(param.getType))
+      .map(param => param.getName -> JavaReflectUtils.primaryConstructorParameters(param.getType).head.getName)
       .toMap
+
+  // the primary constructor parameters marked @optional
+  private def optionalParameters(clazz: Class[_]): List[Parameter] =
+    JavaReflectUtils.primaryConstructorParameters(clazz).filter(_.isAnnotationPresent(classOf[optional]))
+
+  // the value a missing @optional field gets: zero for a number, false for a Boolean, null otherwise
+  private def defaultValue(paramType: Class[_]): JValue = paramType match {
+    case java.lang.Long.TYPE | java.lang.Integer.TYPE | java.lang.Short.TYPE | java.lang.Byte.TYPE => JInt(0)
+    case java.lang.Double.TYPE | java.lang.Float.TYPE => JDouble(0)
+    case java.lang.Boolean.TYPE => JBool(false)
+    case _ => JNull
   }
-  private def getObjAnnotedFields(obj: Any, annotationType: ru.Type): Map[String, ru.Type] = getAnnotedFields(obj.getClass, annotationType)
 }
 
 
@@ -523,28 +516,40 @@ object MapperSerializer extends ObpSerializer[Mapper[_]] {
   /**
    * `call by name` method names those defined in Mapper trait.
    */
-  val mapperMethods: Set[String] = ru.typeOf[Mapper[_]].decls.filter(it => it.isMethod && it.asMethod.paramLists.isEmpty).map(_.name.decodedName.toString).toSet
+  val mapperMethods: Set[String] = classOf[Mapper[_]].getDeclaredMethods
+    .filter(it => it.getParameterCount == 0 && !Modifier.isStatic(it.getModifiers))
+    .map(it => NameTransformer.decode(it.getName))
+    .toSet
 
-  private val memo = new Memo[ru.Type, Iterable[ru.MethodSymbol]]
+  private val memo = new Memo[Class[_], List[java.lang.reflect.Method]]
+
+  // the superclasses, Object included, and every interface of a class
+  private def ancestors(clazz: Class[_]): List[Class[_]] = {
+    val direct = Option(clazz.getSuperclass).toList ++ clazz.getInterfaces.toList
+    (direct ++ direct.flatMap(ancestors)).distinct
+  }
+
+  // The methods without a parameter list that a Mapper class writes to override a member of a superclass or trait.
+  private def callByNameMethods(clazz: Class[_]): List[java.lang.reflect.Method] = {
+    val inherited = ancestors(clazz).flatMap(_.getDeclaredMethods.toList).filter(_.getParameterCount == 0).map(_.getName).toSet
+    // a method declared with an empty parameter list, `def isActive(): Boolean`, is not a field
+    val emptyParen = ScalaPickle.emptyParenMethods(clazz).asScala
+    JavaReflectUtils.sourceMethodsAndVals(clazz)
+      .filter(it => it.getParameterCount == 0 && inherited.contains(it.getName) &&
+        !emptyParen.contains(NameTransformer.decode(it.getName)) &&
+        !mapperMethods.contains(NameTransformer.decode(it.getName)))
+  }
 
   override def serialize(implicit format: Formats): PartialFunction[Any, json.JValue] = {
     case x: Mapper[_] =>
-      val tp: ru.Type = ReflectUtils.getType(x)
-      val instanceMirror: ru.InstanceMirror = ReflectUtils.getInstanceMirror(x)
-      val callByNameMethods = memo.memoize(tp) {
-        tp.decls.filter(it => it.isMethod && it.overrides.nonEmpty && it.asMethod.paramLists.isEmpty && !mapperMethods.contains(it.name.decodedName.toString))
-          .map(_.asMethod)
-      }
+      val methods = memo.memoize(x.getClass)(callByNameMethods(x.getClass))
       // mapper object to Map[String, _]
-      val map: Map[String, Any] = callByNameMethods.map(method => {
-        val methodName = method.name.decodedName.toString
-        val value = instanceMirror.reflectMethod(method).apply()
-        methodName -> value
+      val map: Map[String, Any] = methods.map(method => {
+        method.setAccessible(true)
+        NameTransformer.decode(method.getName) -> method.invoke(x)
       }).toMap
       json.Extraction.decompose(map)
   }
 }
 
-@scala.annotation.meta.field
-@scala.annotation.meta.param
-class optional extends scala.annotation.StaticAnnotation
+// The optional annotation is in optional.java.

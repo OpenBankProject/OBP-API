@@ -139,7 +139,7 @@ import code.transaction_types.MappedTransactionType
 import code.transactionattribute.MappedTransactionAttribute
 import code.amqpbroker.AmqpBankBroker
 import code.messageoutbox.{MessageOutbox, MessageOutboxRelay}
-import code.transactionrequests.{MappedTransactionRequest, MappedTransactionRequestTypeCharge, TransactionRequestReasons}
+import code.transactionrequests.{MappedTransactionRequest, MappedTransactionRequestTypeCharge, PaymentBookingClaim, TransactionRequestReasons}
 import code.usercustomerlinks.MappedUserCustomerLink
 import code.customerlinks.CustomerLink
 import code.userlocks.UserLocks
@@ -333,6 +333,13 @@ class Boot extends MdcLoggable {
     // Report which static Glossary Items the database is currently displacing. A developer editing
     // Glossary.scala has no other way to find out that their text is being overridden.
     code.api.util.Glossary.logStaticOverrides()
+
+    // DUMMY's passcode is the fixed "123", which anyone can answer: name every prop that selects it.
+    val dummyScaProps = APIUtil.propsSelectingDummySca()
+    if (dummyScaProps.nonEmpty) {
+      logger.warn(s"DUMMY SCA issues the fixed passcode 123 for: ${dummyScaProps.mkString(", ")}; " +
+        "use only on test/sandbox instances.")
+    }
 
     if (APIUtil.getPropsAsBoolValue("create_system_views_at_boot", true)) {
       // Create system views
@@ -1123,6 +1130,7 @@ object ToSchemify extends MdcLoggable {
     MappedCounterpartyMetadata,
     MappedCounterpartyWhereTag,
     MappedTransactionRequest,
+    PaymentBookingClaim,
     TransactionRequestAttribute,
     AmqpBankBroker,
     MessageOutbox,

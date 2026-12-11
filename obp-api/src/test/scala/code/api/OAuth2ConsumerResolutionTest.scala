@@ -34,7 +34,9 @@ import code.setup.ServerSetup
 import com.nimbusds.jose.crypto.MACSigner
 import com.nimbusds.jose.{JWSAlgorithm, JWSHeader}
 import com.nimbusds.jwt.{JWTClaimsSet, SignedJWT}
-import net.liftweb.common.{Empty, Failure}
+import code.api.util.CallContext
+import net.liftweb.common.{Empty, Failure, Full}
+import org.scalatest.Tag
 import net.liftweb.mapper.By
 
 import java.net.URI
@@ -52,6 +54,8 @@ import java.net.URI
  *    in with that client), falling back to the description; their consumerId derives from azp
  */
 class OAuth2ConsumerResolutionTest extends ServerSetup {
+
+  object OAuth2ConsumerResolution extends Tag("OAuth2ConsumerResolution")
 
   private val googleIssuer = "https://accounts.google.com"
 
@@ -75,9 +79,9 @@ class OAuth2ConsumerResolutionTest extends ServerSetup {
     oidcProvider.getOrCreateConsumer(token, Empty, Some(description))
       .openOrThrowException("getOrCreateConsumer must return a consumer")
 
-  feature("consumer resolution is per (azp, iss) — one Consumer per OAuth client per issuer") {
+  Feature("consumer resolution is per (azp, iss) — one Consumer per OAuth client per issuer") {
 
-    scenario("two different users of the same client resolve to the same consumer") {
+    Scenario("two different users of the same client resolve to the same consumer") {
       val clientId = freshClientId()
       When("two users with different sub claims log in with the same client and issuer")
       val first = resolve(idToken(clientId, googleIssuer, sub = "user-one", name = Some(s"Alice ${APIUtil.generateUUID()}")))
@@ -89,7 +93,7 @@ class OAuth2ConsumerResolutionTest extends ServerSetup {
       second.sub.get should equal("user-one")
     }
 
-    scenario("the same client ID under a different issuer resolves to a different consumer") {
+    Scenario("the same client ID under a different issuer resolves to a different consumer") {
       val clientId = freshClientId()
       When("the same client ID is presented by two different issuers")
       val googleConsumer = resolve(idToken(clientId, googleIssuer, sub = "user-one"))
@@ -109,9 +113,9 @@ class OAuth2ConsumerResolutionTest extends ServerSetup {
     jwt.serialize()
   }
 
-  feature("tokens without an azp claim") {
+  Feature("tokens without an azp claim") {
 
-    scenario("the client_id claim stands in for azp, so repeated calls reuse one consumer") {
+    Scenario("the client_id claim stands in for azp, so repeated calls reuse one consumer") {
       val clientId = APIUtil.generateUUID()
       When("the same client presents two tokens carrying client_id but no azp")
       val first = resolve(clientCredentialsToken(Some(clientId), googleIssuer))
@@ -122,7 +126,7 @@ class OAuth2ConsumerResolutionTest extends ServerSetup {
       Consumer.findAll(By(Consumer.azp, clientId)).size should equal(1)
     }
 
-    scenario("a token with neither azp nor client_id does not auto-create a consumer") {
+    Scenario("a token with neither azp nor client_id does not auto-create a consumer") {
       val before = Consumer.count()
       When("a token identifies no client")
       val result = oidcProvider.getOrCreateConsumer(clientCredentialsToken(None, googleIssuer), Empty, Some("OpenID Connect"))
@@ -130,11 +134,56 @@ class OAuth2ConsumerResolutionTest extends ServerSetup {
       result shouldBe a[Failure]
       Consumer.count() should equal(before)
     }
+
+    Scenario("a token with neither azp nor client_id does not log in", OAuth2ConsumerResolution) {
+      // The access-token and the ID-token path both end in userWithConsumer.
+      val consumer = oidcProvider.getOrCreateConsumer(clientCredentialsToken(None, googleIssuer), Empty, Some("OpenID Connect"))
+      val (user, _) = oidcProvider.userWithConsumer(Empty, consumer, CallContext())
+      user shouldBe a[Failure]
+    }
+
+    Scenario("a token that names its client logs in with that client's consumer", OAuth2ConsumerResolution) {
+      val clientId = freshClientId()
+      val consumer = oidcProvider.getOrCreateConsumer(idToken(clientId, googleIssuer, sub = "user-one"), Empty, Some("OpenID Connect"))
+      val (user, cc) = oidcProvider.userWithConsumer(Empty, consumer, CallContext())
+      user should not be a[Failure]
+      cc.get.consumer.map(_.azp.get) should equal(Full(clientId))
+    }
   }
 
-  feature("auto-created consumer metadata") {
+  /**
+   * A provider whose ID-token signature check always passes, so that applyIdTokenRules runs its
+   * own rules on a test token. The audience, provider and token-binding checks keep their defaults.
+   */
+  private object idTokenProvider extends OAuth2Login.OAuth2Util {
+    override def wellKnownOpenidConfiguration: URI = new URI("https://accounts.google.com/.well-known/openid-configuration")
+    override def validateIdToken(idToken: String): net.liftweb.common.Box[com.nimbusds.openid.connect.sdk.claims.IDTokenClaimsSet] = {
+      val claims = SignedJWT.parse(idToken).getJWTClaimsSet
+      val now = System.currentTimeMillis()
+      Full(new com.nimbusds.openid.connect.sdk.claims.IDTokenClaimsSet(new JWTClaimsSet.Builder(claims)
+        .audience(java.util.Arrays.asList("test-audience"))
+        .issueTime(new java.util.Date(now)).expirationTime(new java.util.Date(now + 60000)).build()))
+    }
+  }
 
-    scenario("the consumer is named from the token's name claim, falling back to the description") {
+  Feature("logging in with an ID token") {
+
+    Scenario("an ID token with neither azp nor client_id is refused", OAuth2ConsumerResolution) {
+      val (user, _) = idTokenProvider.applyIdTokenRules(clientCredentialsToken(None, googleIssuer), CallContext())
+      user shouldBe a[Failure]
+    }
+
+    Scenario("an ID token that names its client logs in with that client's consumer", OAuth2ConsumerResolution) {
+      val clientId = freshClientId()
+      val (user, cc) = idTokenProvider.applyIdTokenRules(idToken(clientId, googleIssuer, sub = "user-" + APIUtil.generateUUID()), CallContext())
+      user should not be a[Failure]
+      cc.get.consumer.map(_.azp.get) should equal(Full(clientId))
+    }
+  }
+
+  Feature("auto-created consumer metadata") {
+
+    Scenario("the consumer is named from the token's name claim, falling back to the description") {
       val namedUser = s"Alice ${APIUtil.generateUUID()}"
       When("the token carries a name claim")
       val named = resolve(idToken(freshClientId(), googleIssuer, sub = "user-one", name = Some(namedUser)))
@@ -146,7 +195,7 @@ class OAuth2ConsumerResolutionTest extends ServerSetup {
       unnamed.name.get should startWith("OpenID Connect")
     }
 
-    scenario("the consumerId is derived from the client ID") {
+    Scenario("the consumerId is derived from the client ID") {
       Given("a google-style (non-UUID) client ID")
       val clientId = freshClientId()
       resolve(idToken(clientId, googleIssuer, sub = "user-one")).consumerId.get should startWith(s"${clientId}_")
@@ -156,9 +205,9 @@ class OAuth2ConsumerResolutionTest extends ServerSetup {
     }
   }
 
-  feature("a pre-registered consumer whose key is the OAuth2 client ID takes priority") {
+  Feature("a pre-registered consumer whose key is the OAuth2 client ID takes priority") {
 
-    scenario("the token resolves to the pre-registered consumer instead of auto-creating one") {
+    Scenario("the token resolves to the pre-registered consumer instead of auto-creating one") {
       val clientId = freshClientId()
       Given("an operator pre-registered a consumer with key = the Google client ID")
       val registered = Consumers.consumers.vend.createConsumer(
@@ -176,7 +225,7 @@ class OAuth2ConsumerResolutionTest extends ServerSetup {
       Consumer.findAll(By(Consumer.azp, clientId)).size should equal(1)
     }
 
-    scenario("a stale auto-created consumer is displaced by the pre-registered one") {
+    Scenario("a stale auto-created consumer is displaced by the pre-registered one") {
       val clientId = freshClientId()
       Given("a consumer was auto-created before the operator registered the client ID")
       val stale = resolve(idToken(clientId, googleIssuer, sub = "user-one"))

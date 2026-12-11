@@ -43,8 +43,7 @@ object Client extends App {
   private val banks: BanksJson400Grpc = obpService.getBanks(Empty.defaultInstance)
   println(banks)
 
-  // Temporarily disabled — see api.proto, ApiProto.scala javaDescriptor filter,
-  // ObpServiceGrpc.scala, and ObpGrpcServer.scala for the matching changes.
+  // Temporarily disabled, like the methods in api.proto (see the note there).
   //
   //// get accounts according bankId and userId
   //private val bankIdUserIdGrpc = BankIdUserIdGrpc("dmo.07.de.de", "0986f84c-78ce-4ce9-a3b7-fa2451acd882")

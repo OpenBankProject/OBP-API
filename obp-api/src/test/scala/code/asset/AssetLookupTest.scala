@@ -32,9 +32,9 @@ class AssetLookupTest extends ServerSetup with RestoresSeededAssetRegistry {
   private def builtInListHolds(code: String): Boolean =
     APIUtil.builtInCurrencyCodes.exists(builtIn => CurrencyCodes.same(builtIn, code))
 
-  feature("Answers from the seeded registry") {
+  Feature("Answers from the seeded registry") {
 
-    scenario("Every code is accepted or rejected as the built-in list does, ignoring letter case, and ADA is now accepted") {
+    Scenario("Every code is accepted or rejected as the built-in list does, ignoring letter case, and ADA is now accepted") {
       seedRegistry()
       val differences = codesToCompare.filter(code => APIUtil.isValidCurrencyISOCode(code) != builtInListHolds(code))
       differences shouldBe Nil
@@ -46,7 +46,7 @@ class AssetLookupTest extends ServerSetup with RestoresSeededAssetRegistry {
       APIUtil.isValidCurrencyISOCode("ada") shouldBe true
     }
 
-    scenario("Every code has the decimal places of the built-in table") {
+    Scenario("Every code has the decimal places of the built-in table") {
       seedRegistry()
       val differences = (codesToCompare :+ "ADA").collect {
         case code if Helper.currencyDecimalPlaces(code) != Helper.builtInCurrencyDecimalPlaces(CurrencyCodes.normalise(code)) =>
@@ -56,14 +56,14 @@ class AssetLookupTest extends ServerSetup with RestoresSeededAssetRegistry {
     }
   }
 
-  feature("The registry is what is read") {
+  Feature("The registry is what is read") {
 
-    scenario("An asset added to the registry is accepted, with the registry's decimal places") {
+    Scenario("An asset added to the registry is accepted, with the registry's decimal places") {
       seedRegistry()
       APIUtil.isValidCurrencyISOCode("TOKENAB") shouldBe false
 
       When("a bank registers a deposit token with 4 decimal places")
-      Assets.createAsset("TOKENAB", AssetTypes.DEPOSIT_TOKEN, "Token AB", 4, Some("bank-a"), AssetStatuses.ACTIVE, "user-1")
+      Assets.createAsset(AssetDefinition("TOKENAB", AssetTypes.DEPOSIT_TOKEN, "Token AB", 4, Some("bank-a"), AssetStatuses.ACTIVE), "user-1")
         .openOrThrowException("the token is created")
 
       Then("the code is accepted at once, with 4 decimal places")
@@ -72,7 +72,7 @@ class AssetLookupTest extends ServerSetup with RestoresSeededAssetRegistry {
       Helper.convertToSmallestCurrencyUnits(BigDecimal("1.2345"), "TOKENAB") shouldBe 12345L
     }
 
-    scenario("With the registry empty, the built-in answers are used") {
+    Scenario("With the registry empty, the built-in answers are used") {
       Asset.bulkDelete_!!()
       AssetLookup.invalidate()
       APIUtil.isValidCurrencyISOCode("EUR") shouldBe true
