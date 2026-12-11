@@ -2,7 +2,8 @@ package code.api
 
 import java.io.File
 
-import org.scalatest.{FeatureSpec, Matchers}
+import org.scalatest.featurespec.AnyFeatureSpec
+import org.scalatest.matchers.should.Matchers
 
 import scala.io.Source
 
@@ -19,7 +20,7 @@ import scala.io.Source
  * is therefore allowed only in a handler named in `allowed`, each with a sentence saying why. An entry
  * that no longer matches any call fails the suite too, so the list only ever shrinks.
  */
-class ViewModerationConventionsTest extends FeatureSpec with Matchers {
+class ViewModerationConventionsTest extends AnyFeatureSpec with Matchers {
 
   // Maven runs the suite from obp-api/, an IDE often from the repository root.
   private val apiRoot: File =

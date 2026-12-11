@@ -29,13 +29,14 @@ package code.api.util
 
 import code.api.util.BerlinGroupError.translateToBerlinGroupError
 import code.api.util.ErrorMessages._
-import org.scalatest.{FlatSpec, Matchers}
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 /**
  * Every refusal a Berlin Group endpoint gives has to carry a code from the NextGenPSD2 list in its
  * tppMessages, not the bare HTTP status.
  */
-class BerlinGroupErrorTest extends FlatSpec with Matchers {
+class BerlinGroupErrorTest extends AnyFlatSpec with Matchers {
 
   "translateToBerlinGroupError" should "give a finished consent's new authorisation STATUS_INVALID" in {
     translateToBerlinGroupError("409", ConsentNotAwaitingAuthorisation) shouldBe "STATUS_INVALID"

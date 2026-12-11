@@ -1,7 +1,8 @@
 package code.bankconnectors.generator
 
 import org.apache.commons.io.FileUtils
-import org.scalatest.{FeatureSpec, Matchers}
+import org.scalatest.featurespec.AnyFeatureSpec
+import org.scalatest.matchers.should.Matchers
 
 import java.io.File
 
@@ -9,7 +10,7 @@ import java.io.File
  * Checks, by reading the source files as text, that the generated message docs live once in
  * CommonConnectorMessageDocs and not again in each connector: no server, no database.
  */
-class ConnectorMethodGeneratorTest extends FeatureSpec with Matchers {
+class ConnectorMethodGeneratorTest extends AnyFeatureSpec with Matchers {
 
   private val start = "//---------------- dynamic start -------------------please don't modify this line"
   private val end   = "//---------------- dynamic end ---------------------please don't modify this line"

@@ -2,7 +2,8 @@ package code.bankconnectors.storedprocedure
 
 import code.api.util.ErrorMessages.AdapterTimeOurError
 import org.h2.tools.SimpleResultSet
-import org.scalatest.{FeatureSpec, Matchers}
+import org.scalatest.featurespec.AnyFeatureSpec
+import org.scalatest.matchers.should.Matchers
 
 import java.sql.{Connection, DriverManager}
 import scala.concurrent.duration._
@@ -31,7 +32,7 @@ object SlowProcedureForTest {
  * Checks that the stored procedure connector gives up on a procedure at its time limit, so the
  * procedure does not keep its database connection: an in-memory H2 database, no server.
  */
-class StoredProcedureTimeoutTest extends FeatureSpec with Matchers {
+class StoredProcedureTimeoutTest extends AnyFeatureSpec with Matchers {
 
   Feature("The stored procedure connector puts a time limit on each call") {
 
