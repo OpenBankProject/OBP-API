@@ -3837,6 +3837,28 @@ trait CommonConnectorMessageDocs {
     adapterImplementation = Some(AdapterImplementation("- Core", 1))
   )
 
+  def confirmPaymentCancellationDoc = MessageDoc(
+    process = "obp.confirmPaymentCancellation",
+    messageFormat = messageFormat,
+    description = "Carry out the cancellation of a payment once the PSU has authorised it. " +
+      "Sent after cancelPaymentV400 asked for an authorisation (startSca) and that authorisation was finalised. " +
+      "data true means the payment is cancelled at the bank; anything else leaves the payment as it was.",
+    outboundTopic = None,
+    inboundTopic = None,
+    exampleOutboundMessage = (
+     OutBoundConfirmPaymentCancellation(outboundAdapterCallContext=MessageDocsSwaggerDefinitions.outboundAdapterCallContext,
+      transactionRequestId=TransactionRequestId(transactionRequestIdExample.value),
+      transactionId=TransactionId(transactionIdExample.value),
+      challengeId=challengeIdExample.value)
+    ),
+    exampleInboundMessage = (
+     InBoundConfirmPaymentCancellation(inboundAdapterCallContext=MessageDocsSwaggerDefinitions.inboundAdapterCallContext,
+      status=MessageDocsSwaggerDefinitions.inboundStatus,
+      data=true)
+    ),
+    adapterImplementation = Some(AdapterImplementation("- Core", 1))
+  )
+
   def getTransactionRequestTypeChargesDoc = MessageDoc(
     process = "obp.getTransactionRequestTypeCharges",
     messageFormat = messageFormat,
