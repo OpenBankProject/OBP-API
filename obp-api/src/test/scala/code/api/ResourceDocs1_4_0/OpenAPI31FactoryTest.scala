@@ -179,6 +179,14 @@ class OpenAPI31FactoryTest extends ServerSetup {
       desc should include("Read the registration instructions at https://portal.example.com/developers/consumer-creation, log in and proceed to https://portal.example.com/consumers/register to register your application and obtain a consumer_key.")
     }
 
+    scenario("introductory_system_documentation.md sends people to the v6.0.0 DirectLogin path only") {
+      // DirectLogin is served versioned only at v6.0.0, so any other version would be a 404
+      val source = scala.io.Source.fromInputStream(getClass.getResourceAsStream("/docs/introductory_system_documentation.md"), "UTF-8")
+      val doc = try source.mkString finally source.close()
+      val versions = """/obp/(v\d+\.\d+\.\d+)/my/logins/direct""".r.findAllMatchIn(doc).map(_.group(1)).toSet
+      versions should equal(Set("v6.0.0"))
+    }
+
     scenario("gatewayLoginDescription uses hostname for API endpoints") {
       val desc = OpenAPI31JSONFactory.gatewayLoginDescription("https://api.example.com")
       desc should include("GET https://api.example.com/obp/v7.0.0/my/banks")

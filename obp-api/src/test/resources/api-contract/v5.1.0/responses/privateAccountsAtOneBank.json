@@ -1,0 +1,21 @@
+{
+  "accounts":[{
+    "id":"contract-account",
+    "label":"Contract Label",
+    "bank_id":"contract-bank",
+    "account_type":"CURRENT",
+    "account_routings":[{
+      "scheme":"AccountId",
+      "address":"contract-account"
+    },{
+      "scheme":"IBAN",
+      "address":"DE89370400440532013000"
+    }],
+    "views":[{
+      "id":"owner",
+      "short_name":"Owner",
+      "description":"owner",
+      "is_public":false
+    }]
+  }]
+}

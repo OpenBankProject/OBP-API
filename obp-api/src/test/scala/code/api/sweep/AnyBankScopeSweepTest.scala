@@ -130,7 +130,7 @@ class AnyBankScopeSweepTest extends ServerSetupWithTestData {
    */
   private val endpointsWhoseBankIdDoesNotNarrow: Set[String] = Set(
     "GET /banks/BANK_ID/accounts/ACCOUNT_ID/views/TARGET_VIEW_ID/users/TARGET_USER_ID/account-access-trace",
-    "GET /banks/BANK_ID/accounts/ACCOUNT_ID/views/VIEW_ID/users-with-access",
+    "GET /banks/BANK_ID/users-with-account-access",
     "GET /management/banks/BANK_ID/dynamic-message-docs",
     "GET /management/system/integrity/banks/BANK_ID/account-currency-check",
     "GET /management/system/integrity/banks/BANK_ID/orphaned-account-check",

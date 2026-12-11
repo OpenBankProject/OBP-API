@@ -263,7 +263,44 @@ class AtmTest extends V510ServerSetup with DefaultUsers {
         Then("We check the atmAttributes")
         AtmAttribute.findAll().length shouldBe(0)
       }
-      
+
+    }
+  }
+
+  feature(s"Test $ApiEndpoint5 only deletes the ATM of the bank in the path - $VersionOfApi") {
+    scenario(s"Two banks have an ATM with the same id", ApiEndpoint5, VersionOfApi) {
+      val sharedAtmId = "shared-atm-id"
+      val bank1 = testBankId1.value
+      val bank2 = testBankId2.value
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.CanCreateAtmAtAnyBank.toString)
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.CanDeleteAtmAtAnyBank.toString)
+      Entitlement.entitlement.vend.addEntitlement(bank1, resourceUser1.userId, ApiRole.CanCreateAtmAttribute.toString)
+      Entitlement.entitlement.vend.addEntitlement(bank2, resourceUser1.userId, ApiRole.CanCreateAtmAttribute.toString)
+
+      When("Both banks create an ATM with the same id, each with an attribute")
+      for (bank <- List(bank1, bank2)) {
+        val responseCreate = makePostRequest((v5_1_0_Request / "banks" / bank / "atms").POST <@ (user1),
+          write(atmJsonV510.copy(bank_id = bank, id = Some(sharedAtmId))))
+        responseCreate.code should equal(201)
+        val responseAttribute = makePostRequest((v5_1_0_Request / "banks" / bank / "atms" / sharedAtmId / "attributes").POST <@ (user1),
+          write(atmAttributeJsonV510.copy(name = s"attribute-of-$bank")))
+        responseAttribute.code should equal(201)
+      }
+
+      When("We delete the ATM of the second bank")
+      val responseDelete = makeDeleteRequest((v5_1_0_Request / "banks" / bank2 / "atms" / sharedAtmId).DELETE <@ (user1))
+      responseDelete.code should equal(204)
+
+      Then("The second bank's ATM is gone")
+      makeGetRequest((v5_1_0_Request / "banks" / bank2 / "atms" / sharedAtmId).GET <@ (user1)).code should equal(404)
+
+      And("The first bank's ATM and its attribute are still there")
+      val responseGet = makeGetRequest((v5_1_0_Request / "banks" / bank1 / "atms" / sharedAtmId).GET <@ (user1))
+      responseGet.code should equal(200)
+      responseGet.body.extract[AtmJsonV510].attributes.get.map(_.name) shouldBe List(s"attribute-of-$bank1")
+
+      makeDeleteRequest((v5_1_0_Request / "banks" / bank1 / "atms" / sharedAtmId).DELETE <@ (user1)).code should equal(204)
+      AtmAttribute.findAll().length shouldBe(0)
     }
   }
 }

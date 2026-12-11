@@ -31,7 +31,7 @@ import code.api.Constant
 import code.api.util.APIUtil.{EmptyBody, ResourceDoc, userAuthenticationMessage}
 import code.api.util.ApiRole.getOrCreateDynamicApiRole
 import code.api.util.ApiTag._
-import code.api.util.ErrorMessages.{InvalidJsonFormat, UnknownError, UserHasMissingRoles, AuthenticatedUserIsRequired, ConsentMyResourcesMissing, InvalidRecordAccessEntry, RecordAccessOrganisationNotFound}
+import code.api.util.ErrorMessages.{InvalidJsonFormat, UnknownError, UserHasMissingRoles, AuthenticatedUserIsRequired, ConsentMyResourcesMissing, InvalidRecordAccessEntry, RecordAccessOrganisationNotFound, RecordAccessOwnOrCreatorEntry, RecordAccessRightNotHeld}
 import code.api.util._
 import com.openbankproject.commons.model.enums.{DynamicEntityFieldType, DynamicEntityOperation}
 import com.openbankproject.commons.util.{ApiVersion, ScannedApiVersion}
@@ -1011,6 +1011,9 @@ object DynamicEntityHelper {
            |
            |Sending an entry for a User or Organisation that already holds access replaces their permissions.
            |
+           |Without the role below, a caller can only give rights they hold on the record themselves, and cannot change
+           |their own entry or that of the User who created the record.
+           |
            |$accessRoleNote
            |
            |${userAuthenticationMessage(true)}
@@ -1023,6 +1026,8 @@ object DynamicEntityHelper {
           InvalidJsonFormat,
           InvalidRecordAccessEntry,
           RecordAccessOrganisationNotFound,
+          RecordAccessOwnOrCreatorEntry,
+          RecordAccessRightNotHeld,
           UnknownError
         ),
         List(apiTag, apiTagDynamicEntity, apiTagDynamic),
@@ -1041,6 +1046,8 @@ object DynamicEntityHelper {
            |The revoke cascades: every grant that User made on this record, and every grant made in turn by
            |those grantees, is removed with it.
            |
+           |Only a holder of the role can revoke the access of the User who created the record.
+           |
            |$accessRoleNote
            |
            |${userAuthenticationMessage(true)}
@@ -1050,6 +1057,7 @@ object DynamicEntityHelper {
         List(
           AuthenticatedUserIsRequired,
           UserHasMissingRoles,
+          RecordAccessOwnOrCreatorEntry,
           UnknownError
         ),
         List(apiTag, apiTagDynamicEntity, apiTagDynamic),
@@ -1466,6 +1474,14 @@ object DynamicEntityInfo {
       case Some(role) => getOrCreateDynamicApiRole(role, true)
       case None => getOrCreateDynamicApiRole(s"CanGetDynamicEntityField_${entityName}__${fieldName}", true)
     }
+
+  // field Roles made for this entity alone; explicit ones may be shared
+  def generatedFieldRoleNames(entity: code.dynamicEntity.DynamicEntityT): List[String] = (
+    entity.writeRestrictedFields.filter(entity.explicitWriteRole(_).isEmpty)
+      .map(f => s"CanWriteDynamicEntityField_${entity.entityName}__$f") ++
+    entity.readRestrictedFields.filter(entity.explicitReadRole(_).isEmpty)
+      .map(f => s"CanGetDynamicEntityField_${entity.entityName}__$f")
+  ).distinct
 
   /**
    * This says whether a caller may see one field of an entity's records. A field declared

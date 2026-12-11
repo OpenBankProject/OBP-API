@@ -41,6 +41,8 @@ import code.scheduler.JobScheduler
 import net.liftweb.mapper.By
 import code.api.Constant.SYSTEM_AUDITOR_VIEW_ID
 import code.views.MapperViews
+import code.api.util.ErrorMessages.{InsufficientAuthorisationToCreateTransactionRequest, PayeeLookupLimitReached}
+import code.payeelookup.{PayeeLookup, PayeeLookups}
 import code.views.system.ViewPermission
 import com.openbankproject.commons.model.ViewId
 import code.routingscheme.RoutingSchemes
@@ -2348,7 +2350,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       statusCode shouldBe 204
 
       And("the row should still exist with status RETIRED")
-      val fetched = RoutingSchemes.routingScheme.vend.getRoutingScheme(scheme)
+      val fetched = RoutingSchemes.routingScheme.vend.getRoutingSchemeIncludingRetired(scheme)
       fetched.map(_.status) shouldBe net.liftweb.common.Full("RETIRED")
     }
   }
@@ -2688,6 +2690,60 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
             case other => fail(s"Expected identifier to be an object {scheme,value,fsp_id}, got: $other")
           }
         case _ => fail("Expected JSON object")
+      }
+    }
+
+    scenario("Return 403 when the view cannot pay from the account", Http4s700RoutesTag) {
+      val bankId = testBankId1.value
+      val accountId = testAccountId0.value
+      // the auditor view can read the account but not pay from it
+      val auditor = MapperViews.getOrCreateSystemView(SYSTEM_AUDITOR_VIEW_ID).openOrThrowException("no auditor view")
+      MapperViews.grantAccessToSystemView(testBankId1, testAccountId0, auditor, resourceUser1)
+      val address = s"2558${(System.currentTimeMillis() % 100000000L).toString.reverse.padTo(8, '0').reverse}"
+      val scheme = seedPayeeForLookup("NOP", address, bankId, accountId)
+      val body = s"""{"identifier":{"scheme":"$scheme","value":"$address"}}"""
+      val headers = Map("DirectLogin" -> s"token=${token1.value}")
+      val (statusCode, json, _) = makeHttpRequestWithBody("POST", s"/obp/v7.0.0/banks/$bankId/accounts/$accountId/$SYSTEM_AUDITOR_VIEW_ID/payees/lookup", body, headers)
+      statusCode shouldBe 403
+      json match {
+        case JObject(fields) =>
+          toFieldMap(fields).get("message") match {
+            case Some(JString(msg)) => msg should include(InsufficientAuthorisationToCreateTransactionRequest)
+            case _ => fail("Expected message field")
+          }
+        case _ => fail("Expected JSON object")
+      }
+    }
+
+    scenario("Return 429 when the user has reached the hourly lookup limit", Http4s700RoutesTag) {
+      val bankId = testBankId1.value
+      val accountId = testAccountId0.value
+      val limit = APIUtil.getPropsAsIntValue("payee_lookup.max_per_user_per_hour", 30)
+      val prefix = s"limit-${randomString(8)}-"
+      (1 to limit).foreach { i =>
+        PayeeLookups.payeeLookup.vend.createPayeeLookup(
+          lookupId = s"$prefix$i", identifierType = "TZ.MSISDN", identifier = "255778300336",
+          fspId = None, networkProvider = None, fullName = "Jane Doe", accountCategory = None,
+          accountType = None, identityType = None, identityValue = None, fromBankId = bankId,
+          fromAccountId = accountId, createdByUserId = resourceUser1.userId, ttlSeconds = 600)
+      }
+      try {
+        val body = """{"identifier":{"scheme":"TZ.MSISDN","value":"255778300336"}}"""
+        val headers = Map("DirectLogin" -> s"token=${token1.value}")
+        val (statusCode, json, _) = makeHttpRequestWithBody("POST", s"/obp/v7.0.0/banks/$bankId/accounts/$accountId/owner/payees/lookup", body, headers)
+        statusCode shouldBe 429
+        json match {
+          case JObject(fields) =>
+            toFieldMap(fields).get("message") match {
+              case Some(JString(msg)) => msg should include(PayeeLookupLimitReached)
+              case _ => fail("Expected message field")
+            }
+          case _ => fail("Expected JSON object")
+        }
+      } finally {
+        // remove the seeded lookups so later scenarios are not limited
+        PayeeLookup.findAll(By(PayeeLookup.CreatedByUserId, resourceUser1.userId))
+          .filter(_.lookupId.startsWith(prefix)).foreach(_.delete_!)
       }
     }
   }
@@ -4232,6 +4288,102 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
           }
         case _ => fail("Expected JSON object")
       }
+    }
+  }
+
+  // A scheme retired with DELETE /routing-schemes/SCHEME is refused as unregistered for payments.
+  feature("Http4s700 a retired routing scheme cannot be used to pay") {
+
+    def retire(scheme: String): Unit =
+      RoutingSchemes.routingScheme.vend.deleteRoutingScheme(scheme) shouldBe net.liftweb.common.Full(true)
+
+    def messageOf(json: org.json4s.JValue): String = json match {
+      case JObject(fields) => toFieldMap(fields).get("message") match {
+        case Some(JString(msg)) => msg
+        case _ => fail("Expected message field")
+      }
+      case _ => fail("Expected JSON object")
+    }
+
+    scenario("Payee Lookup returns 400 for a retired scheme", Http4s700RoutesTag) {
+      val bankId = testBankId1.value
+      val accountId = testAccountId0.value
+      val address = s"RET-${APIUtil.generateUUID().take(8)}"
+      val scheme = seedPayeeForLookup("RPL", address, bankId, accountId)
+      retire(scheme)
+      val body = s"""{"identifier":{"scheme":"$scheme","value":"$address"}}"""
+      val headers = Map("DirectLogin" -> s"token=${token1.value}")
+      val (statusCode, json, _) = makeHttpRequestWithBody("POST", s"/obp/v7.0.0/banks/$bankId/accounts/$accountId/owner/payees/lookup", body, headers)
+      statusCode shouldBe 400
+      messageOf(json) should include(PayeeLookupIdentifierTypeNotRegistered)
+    }
+
+    scenario("MOBILE_WALLET returns 400 for a retired MSISDN scheme", Http4s700RoutesTag) {
+      val bankId = testBankId1.value
+      val accountId = testAccountId0.value
+      val country = "XR"
+      val schemeName = s"$country.MSISDN"
+      RoutingSchemes.routingScheme.vend.getRoutingSchemeIncludingRetired(schemeName) match {
+        case net.liftweb.common.Full(_) => // already registered from a previous run
+        case _ =>
+          RoutingSchemes.routingScheme.vend.createRoutingScheme(
+            scheme = schemeName, country = country, category = "ACCOUNT",
+            addressPattern = "^[0-9]+$", secondaryAddressPattern = None,
+            exampleAddress = "255778300336", description = "Test only",
+            downstreamRails = Nil, status = "ACTIVE", createdByUserId = resourceUser1.userId
+          )
+      }
+      val msisdn = "8" + System.nanoTime().toString.takeRight(11)
+      BankAccountRouting.create
+        .BankId(testBankId2.value)
+        .AccountId(testAccountId1.value)
+        .AccountRoutingScheme(schemeName)
+        .AccountRoutingAddress(msisdn)
+        .saveMe()
+      retire(schemeName)
+      val body = s"""{"to":{"msisdn":"$msisdn"},"value":{"currency":"EUR","amount":"1"},"description":"x","country_code":"$country"}"""
+      val headers = Map("DirectLogin" -> s"token=${token1.value}")
+      val (statusCode, json, _) = makeHttpRequestWithBody("POST", s"/obp/v7.0.0/banks/$bankId/accounts/$accountId/owner/transaction-request-types/MOBILE_WALLET/transaction-requests", body, headers)
+      statusCode shouldBe 400
+      messageOf(json) should include(PayeeLookupIdentifierTypeNotRegistered)
+    }
+
+    scenario("UTILITY returns 400 for a retired biller scheme", Http4s700RoutesTag) {
+      val bankId = testBankId1.value
+      val accountId = testAccountId0.value
+      val meter = s"247${(System.nanoTime() % 100000000L).toString.reverse.padTo(8, '0').reverse}"
+      val scheme = seedUtilityBiller("RUT", "UTILITY", meter, bankId, accountId)
+      retire(scheme)
+      val body = s"""{"to":{"scheme":"$scheme","value":"$meter"},"value":{"currency":"EUR","amount":"1"},"description":"utility"}"""
+      val headers = Map("DirectLogin" -> s"token=${token1.value}")
+      val (statusCode, json, _) = makeHttpRequestWithBody("POST", s"/obp/v7.0.0/banks/$bankId/accounts/$accountId/owner/transaction-request-types/UTILITY/transaction-requests", body, headers)
+      statusCode shouldBe 400
+      messageOf(json) should include(PayeeLookupIdentifierTypeNotRegistered)
+    }
+
+    scenario("BULK records a FAILED payment for a retired scheme", Http4s700RoutesTag) {
+      val bankId = testBankId1.value
+      val accountId = testAccountId0.value
+      val acctCurrency = code.bankconnectors.Connector.connector.vend
+        .getBankAccountLegacy(testBankId1, testAccountId0, None)
+        .map(_._1.currency).openOrThrowException("test account")
+      val address = s"RET-${APIUtil.generateUUID().take(8)}"
+      val scheme = seedPayeeForLookup("RBK", address, bankId, accountId)
+      retire(scheme)
+      val body =
+        s"""{
+           |  "batch_reference": "${freshBatchReference()}",
+           |  "payments": [{"end_to_end_id":"R1","to_account_routing":{"scheme":"$scheme","address":"$address"},"value":{"currency":"$acctCurrency","amount":"1.00"},"description":"retired"}],
+           |  "value": {"currency":"$acctCurrency","amount":"1.00"},
+           |  "description": "retired scheme"
+           |}""".stripMargin
+      val headers = Map("DirectLogin" -> s"token=${token1.value}")
+      val (statusCode, json, _) = makeHttpRequestWithBody("POST", s"/obp/v7.0.0/banks/$bankId/accounts/$accountId/owner/transaction-request-types/BULK/transaction-requests", body, headers)
+      statusCode shouldBe 201
+      val payments = (json \ "payments").children
+      payments should have size 1
+      (payments.head \ "status") shouldBe JString("FAILED")
+      (payments.head \ "failure_reason") shouldBe JString(code.api.util.ErrorMessages.BulkPaymentRoutingSchemeNotRegistered)
     }
   }
 

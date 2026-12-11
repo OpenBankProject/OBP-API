@@ -115,13 +115,31 @@ object ConnectorBuilderUtil {
     * different, because overload method can't compile for different responseExpression parameter.
    */
 
+  // Only the Akka connector uses this; it does not share the docs, so they stay in it
   def generateMethods(connectorMethodNames: List[String], connectorCodePath: String, responseExpression: String,
                       setTopic: Boolean = false, doCache: Boolean = false) =
-    buildMethods(connectorMethodNames, connectorCodePath, _ => responseExpression, setTopic, doCache)
+    buildMethods(connectorMethodNames, connectorCodePath, _ => responseExpression, setTopic, doCache, sharedDocs = false)
 
   def buildMethods(connectorMethodNames: List[String], connectorCodePath: String, connectorMethodToResponse: String => String,
-                   setTopic: Boolean = false, doCache: Boolean = false): Unit = {
+                   setTopic: Boolean = false, doCache: Boolean = false, sharedDocs: Boolean = true): Unit = {
 
+    // The one exception: topics name the connector, so a doc with topics stays in it
+    val docsInConnector = setTopic || !sharedDocs
+    val codeList = generatorsFor(connectorMethodNames).map { it =>
+      if (docsInConnector) it.toCode(connectorMethodToResponse, setTopic, doCache)
+      else it.toConnectorCode(connectorMethodToResponse, doCache)
+    }
+
+    writeDynamicRegion(connectorCodePath, codeList)
+  }
+
+  val sharedMessageDocsPath = "src/main/scala/code/bankconnectors/generator/CommonConnectorMessageDocs.scala"
+
+  // Writes every connector's message docs once, into CommonConnectorMessageDocs
+  def buildSharedMessageDocs(methodNames: List[String] = commonMethodNames): Unit =
+    writeDynamicRegion(sharedMessageDocsPath, generatorsFor(methodNames).map(_.toDocCode()).map("\n" + _))
+
+  private[generator] def generatorsFor(connectorMethodNames: List[String]): Iterable[ConnectorMethodGenerator] = {
      val nameSignature: Iterable[ConnectorMethodGenerator] = ru.typeOf[Connector].decls
       .filter(_.isMethod)
       .filter(it => connectorMethodNames.contains(it.name.toString))
@@ -136,20 +154,24 @@ object ConnectorBuilderUtil {
       val invalidMethodNames = connectorMethodNames.filterNot(generatedMethodsNames.contains(_))
       throw new IllegalArgumentException(s"Some methods not be supported, please check following methods: ${invalidMethodNames.mkString(", \n")}")
     }
+    nameSignature
+  }
 
-    val codeList = nameSignature.map(_.toCode(connectorMethodToResponse, setTopic, doCache))
-
+  // Replaces the code between the dynamic start and end lines of the given file
+  private def writeDynamicRegion(codePath: String, codeList: Iterable[String]): Unit = {
     //  private val types: Iterable[ru.Type] = symbols.map(_.typeSignature)
     //  println(symbols)
     println("-------------------")
     codeList.foreach(println(_))
     println("===================")
 
-    val path = new File(getClass.getResource("").toURI.toString.replaceFirst("target/.*", "").replace("file:", ""), connectorCodePath)
+    val path = new File(getClass.getResource("").toURI.toString.replaceFirst("target/.*", "").replace("file:", ""), codePath)
     val source = FileUtils.readFileToString(path, "utf-8")
     val start = "//---------------- dynamic start -------------------please don't modify this line"
     val end   = "//---------------- dynamic end ---------------------please don't modify this line"
     val placeHolderInSource = s"""(?s)$start.+$end"""
+    if (placeHolderInSource.r.findFirstIn(source).isEmpty)
+      throw new IllegalStateException(s"$codePath has no dynamic start and end lines.")
     val currentTime = APIUtil.DateWithSecondsFormat.format(new Date())
     val insertCode =
       s"""$start
@@ -157,12 +179,13 @@ object ConnectorBuilderUtil {
          |${codeList.mkString}
          |// ---------- created on $currentTime
          |$end """.stripMargin
-    val newSource = source.replaceFirst(placeHolderInSource, insertCode)
+    // quoteReplacement, so a $ in the generated code is not read as a group
+    val newSource = source.replaceFirst(placeHolderInSource, java.util.regex.Matcher.quoteReplacement(insertCode))
     FileUtils.writeStringToFile(path, newSource, "utf-8")
   }
 
 
-  private case class ConnectorMethodGenerator(methodName: String, tp: Type) {
+  private[generator] case class ConnectorMethodGenerator(methodName: String, tp: Type) {
     private[this] def paramAnResult = tp.toString
       .replaceAll("""[.\w]+\.(\w+\.([A-Z]+\b|Value)\b)""", "$1") // two times replaceAll to delete package name, but keep enum type name
       .replaceAll("""([.\w]+\.){2,}(\w+\b)""", "$2")
@@ -192,7 +215,7 @@ object ConnectorBuilderUtil {
       createDocExample(inBoundType).replaceAll("(?m)^(\\S)", "      $1")
     }
 
-    var signature = s"$methodName$paramAnResult"
+    val signature = s"$methodName$paramAnResult"
 
     val hasCallContext = tp.paramLists(0)
       .exists(_.asTerm.info =:= ru.typeOf[Option[CallContext]])
@@ -233,14 +256,42 @@ object ConnectorBuilderUtil {
       """(\w+\.)+(\w+\.Value)|(\w+\.)+(\w+)""", "$2$4"
     )
 
-    def toCode(responseExpression: String => String, setTopic: Boolean = false, doCache: Boolean = false) = {
+    // The doc, the messageDocs line and the method together, for a connector keeping its docs
+    def toCode(responseExpression: String => String, setTopic: Boolean = false, doCache: Boolean = false): String =
+      messageDocsLine + toDocCode(setTopic) + overrideCode(responseExpression, doCache)
+
+    // What goes in a connector whose docs are shared: the messageDocs line and the method
+    def toConnectorCode(responseExpression: String => String, doCache: Boolean = false): String =
+      messageDocsLine + overrideCode(responseExpression, doCache)
+
+    private[this] def messageDocsLine = s"\n  messageDocs += ${methodName}Doc\n"
+
+    // The def <method>Doc = MessageDoc(...) block, the same for every connector without topics
+    def toDocCode(setTopic: Boolean = false): String = {
       val (outBoundTopic, inBoundTopic) =  setTopic match {
         case true =>
           (s"""Some(Topics.createTopicByClassName("$outBoundName").request)""" ,
            s"""Some(Topics.createTopicByClassName("$outBoundName").request)""" )
         case false => (None, None)
       }
+      s"""  def ${methodName}Doc = MessageDoc(
+         |    process = "obp.$methodName",
+         |    messageFormat = messageFormat,
+         |    description = "$description",
+         |    outboundTopic = $outBoundTopic,
+         |    inboundTopic = $inBoundTopic,
+         |    exampleOutboundMessage = (
+         |    $outBoundExample
+         |    ),
+         |    exampleInboundMessage = (
+         |    $inBoundExample
+         |    ),
+         |    adapterImplementation = Some(AdapterImplementation("- Core", 1))
+         |  )
+         |""".stripMargin
+    }
 
+    private[this] def overrideCode(responseExpression: String => String, doCache: Boolean): String = {
       val callContext = if(hasCallContext) {
         ""
       } else {
@@ -254,8 +305,9 @@ object ConnectorBuilderUtil {
           |        response.map(convertToTuple[$inboundDataFieldType](callContext))        """.stripMargin
 
 
+      var methodSignature = signature
       if(doCache && methodName.matches("^(get|check|validate).+")) {
-        signature = signature.replaceFirst("""(\b\S+)\s*:\s*Option\[CallContext\]""", "@CacheKeyOmit callContext: Option[CallContext]")
+        methodSignature = signature.replaceFirst("""(\b\S+)\s*:\s*Option\[CallContext\]""", "@CacheKeyOmit callContext: Option[CallContext]")
         body =
           s"""    /**
              |      * Please note that "var cacheKey = (randomUUID().toString, randomUUID().toString, randomUUID().toString)"
@@ -274,23 +326,7 @@ object ConnectorBuilderUtil {
              |""".stripMargin
       }
       s"""
-         |  messageDocs += ${methodName}Doc
-         |  def ${methodName}Doc = MessageDoc(
-         |    process = "obp.$methodName",
-         |    messageFormat = messageFormat,
-         |    description = "$description",
-         |    outboundTopic = $outBoundTopic,
-         |    inboundTopic = $inBoundTopic,
-         |    exampleOutboundMessage = (
-         |    $outBoundExample
-         |    ),
-         |    exampleInboundMessage = (
-         |    $inBoundExample
-         |    ),
-         |    adapterImplementation = Some(AdapterImplementation("- Core", 1))
-         |  )
-         |
-         |  override def $signature = {
+         |  override def $methodSignature = {
          |    $body
          |  }
           """.stripMargin

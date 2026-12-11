@@ -158,7 +158,8 @@ object GroupMemberships {
     groupIdsOfUser(userId).iterator
       .filterNot(_ == excludeGroupId)
       .flatMap(gid => GroupTrait.group.vend.getGroup(gid).toOption)
-      .find(g => g.listOfRoles.contains(roleName) && grantBankId(g, roleName) == bankId)
+      // a disabled Group grants nothing
+      .find(g => g.isEnabled && g.listOfRoles.contains(roleName) && grantBankId(g, roleName) == bankId)
 }
 
 class GroupMembership extends LongKeyedMapper[GroupMembership] with IdPK with CreatedUpdated {

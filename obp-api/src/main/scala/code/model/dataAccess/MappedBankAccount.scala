@@ -91,9 +91,13 @@ class MappedBankAccount extends BankAccount with LongKeyedMapper[MappedBankAccou
         Nil
     }
   }
+  // Ordered by scheme, so every database returns the routings in the same order. Callers that need
+  // one routing take the first, and the responses list them in this order. An account has at most
+  // one routing per scheme (see the unique index on BankAccountRouting).
   override def accountRoutings: List[AccountRouting] = {
     BankAccountRouting.findAll(By(BankAccountRouting.BankId, this.bankId.value),
-      By(BankAccountRouting.AccountId, this.accountId.value))
+      By(BankAccountRouting.AccountId, this.accountId.value),
+      OrderBy(BankAccountRouting.AccountRoutingScheme, Ascending))
       .map(_.accountRouting)
   }
   override def accountRules: List[AccountRule] = createAccountRule(accountRuleScheme1.get, accountRuleValue1.get) :::

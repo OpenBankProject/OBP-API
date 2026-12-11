@@ -28,6 +28,7 @@ TESOBE (http://www.tesobe.com/)
 package code.api.berlin.group.v1_3
 
 import code.api.Constant.SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_VIEW_ID
+import code.api.berlin.group.v1_3.Http4sBGv13PIS.PaymentCaller
 import code.api.berlin.group.v1_3.JSONFactory_BERLIN_GROUP_1_3.{ErrorMessagesBG, InitiatePaymentResponseJson, StartPaymentAuthorisationJson}
 import code.api.berlin.group.v1_3.model.TransactionStatus
 import code.api.util.APIUtil.OAuth._
@@ -425,32 +426,32 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
     val otherPsu = "other-psu"
 
     scenario("the TPP that initiated it", PaymentRedirect) {
-      Http4sBGv13PIS.mayAddressPayment(tpp, Set(tppUser), Set(tppUser), tpp, waitingForPsu = true, None, None, callerIsScaFrontEnd = false, paymentRecordFound = true) should be(true)
+      Http4sBGv13PIS.mayAddressPayment(tpp, Set(tppUser), waitingForPsu = true, None, PaymentCaller(Set(tppUser), tpp, None, isScaFrontEnd = false), paymentRecordFound = true) should be(true)
     }
     scenario("a second TPP", PaymentRedirect) {
-      Http4sBGv13PIS.mayAddressPayment(tpp, Set(tppUser), Set(tppUser), Some("second"), waitingForPsu = true, None, None, callerIsScaFrontEnd = false, paymentRecordFound = true) should be(false)
+      Http4sBGv13PIS.mayAddressPayment(tpp, Set(tppUser), waitingForPsu = true, None, PaymentCaller(Set(tppUser), Some("second"), None, isScaFrontEnd = false), paymentRecordFound = true) should be(false)
     }
     scenario("the PSU at the declared front end, before and after binding", PaymentRedirect) {
-      Http4sBGv13PIS.mayAddressPayment(tpp, Set(tppUser), Set(psu), frontEnd, waitingForPsu = true, None, Some(psu), callerIsScaFrontEnd = true, paymentRecordFound = true) should be(true)
-      Http4sBGv13PIS.mayAddressPayment(tpp, Set(tppUser, psu), Set(psu), frontEnd, waitingForPsu = true, Some(psu), Some(psu), callerIsScaFrontEnd = true, paymentRecordFound = true) should be(true)
+      Http4sBGv13PIS.mayAddressPayment(tpp, Set(tppUser), waitingForPsu = true, None, PaymentCaller(Set(psu), frontEnd, Some(psu), isScaFrontEnd = true), paymentRecordFound = true) should be(true)
+      Http4sBGv13PIS.mayAddressPayment(tpp, Set(tppUser, psu), waitingForPsu = true, Some(psu), PaymentCaller(Set(psu), frontEnd, Some(psu), isScaFrontEnd = true), paymentRecordFound = true) should be(true)
     }
     scenario("another PSU at the front end once the payment is bound", PaymentRedirect) {
-      Http4sBGv13PIS.mayAddressPayment(tpp, Set(tppUser, psu), Set(otherPsu), frontEnd, waitingForPsu = true, Some(psu), Some(otherPsu), callerIsScaFrontEnd = true, paymentRecordFound = true) should be(false)
+      Http4sBGv13PIS.mayAddressPayment(tpp, Set(tppUser, psu), waitingForPsu = true, Some(psu), PaymentCaller(Set(otherPsu), frontEnd, Some(otherPsu), isScaFrontEnd = true), paymentRecordFound = true) should be(false)
     }
     scenario("the front end without a PSU, or for a payment a PSU initiated", PaymentRedirect) {
-      Http4sBGv13PIS.mayAddressPayment(tpp, Set(tppUser), Set("front-end-own-user"), frontEnd, waitingForPsu = true, None, None, callerIsScaFrontEnd = true, paymentRecordFound = true) should be(false)
-      Http4sBGv13PIS.mayAddressPayment(tpp, Set(psu), Set(otherPsu), frontEnd, waitingForPsu = false, None, Some(otherPsu), callerIsScaFrontEnd = true, paymentRecordFound = true) should be(false)
+      Http4sBGv13PIS.mayAddressPayment(tpp, Set(tppUser), waitingForPsu = true, None, PaymentCaller(Set("front-end-own-user"), frontEnd, None, isScaFrontEnd = true), paymentRecordFound = true) should be(false)
+      Http4sBGv13PIS.mayAddressPayment(tpp, Set(psu), waitingForPsu = false, None, PaymentCaller(Set(otherPsu), frontEnd, Some(otherPsu), isScaFrontEnd = true), paymentRecordFound = true) should be(false)
     }
     scenario("an undeclared consumer with a PSU", PaymentRedirect) {
-      Http4sBGv13PIS.mayAddressPayment(tpp, Set(tppUser), Set(psu), Some("second"), waitingForPsu = true, None, Some(psu), callerIsScaFrontEnd = false, paymentRecordFound = true) should be(false)
+      Http4sBGv13PIS.mayAddressPayment(tpp, Set(tppUser), waitingForPsu = true, None, PaymentCaller(Set(psu), Some("second"), Some(psu), isScaFrontEnd = false), paymentRecordFound = true) should be(false)
     }
     scenario("any TPP, when the payment's stored record cannot be read", PaymentRedirect) {
       // Which TPP initiated the payment is unknown, so no TPP can be told apart from the initiating one.
-      Http4sBGv13PIS.mayAddressPayment(None, Set(tppUser), Set(tppUser), tpp, waitingForPsu = false, None, None, callerIsScaFrontEnd = false, paymentRecordFound = false) should be(false)
-      Http4sBGv13PIS.mayAddressPayment(None, Set(tppUser), Set(tppUser), Some("second"), waitingForPsu = false, None, None, callerIsScaFrontEnd = false, paymentRecordFound = false) should be(false)
+      Http4sBGv13PIS.mayAddressPayment(None, Set(tppUser), waitingForPsu = false, None, PaymentCaller(Set(tppUser), tpp, None, isScaFrontEnd = false), paymentRecordFound = false) should be(false)
+      Http4sBGv13PIS.mayAddressPayment(None, Set(tppUser), waitingForPsu = false, None, PaymentCaller(Set(tppUser), Some("second"), None, isScaFrontEnd = false), paymentRecordFound = false) should be(false)
     }
     scenario("a TPP acting for the same person, for a payment stored before the initiating consumer was recorded", PaymentRedirect) {
-      Http4sBGv13PIS.mayAddressPayment(None, Set(psu), Set(psu), Some("second"), waitingForPsu = false, None, None, callerIsScaFrontEnd = false, paymentRecordFound = true) should be(true)
+      Http4sBGv13PIS.mayAddressPayment(None, Set(psu), waitingForPsu = false, None, PaymentCaller(Set(psu), Some("second"), None, isScaFrontEnd = false), paymentRecordFound = true) should be(true)
     }
   }
 

@@ -139,7 +139,7 @@ import code.transaction_types.MappedTransactionType
 import code.transactionattribute.MappedTransactionAttribute
 import code.amqpbroker.AmqpBankBroker
 import code.messageoutbox.{MessageOutbox, MessageOutboxRelay}
-import code.transactionrequests.{MappedTransactionRequest, MappedTransactionRequestTypeCharge, TransactionRequestReasons}
+import code.transactionrequests.{MappedTransactionRequest, MappedTransactionRequestTypeCharge, PaymentBookingClaim, TransactionRequestReasons}
 import code.usercustomerlinks.MappedUserCustomerLink
 import code.customerlinks.CustomerLink
 import code.userlocks.UserLocks
@@ -1130,6 +1130,7 @@ object ToSchemify extends MdcLoggable {
     MappedCounterpartyMetadata,
     MappedCounterpartyWhereTag,
     MappedTransactionRequest,
+    PaymentBookingClaim,
     TransactionRequestAttribute,
     AmqpBankBroker,
     MessageOutbox,

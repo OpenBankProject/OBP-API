@@ -120,6 +120,7 @@ import com.openbankproject.commons.model.enums.{ChallengeType, SuppliedAnswerTyp
 import com.openbankproject.commons.model.enums.TransactionRequestTypes._
 import com.openbankproject.commons.util.{ApiVersion, ApiVersionStatus, ScannedApiVersion}
 import net.liftweb.common.{Box, Failure, Full}
+import code.transactionrequests.PaymentBooking
 import org.json4s.Formats
 import org.json4s.JsonAST.{JArray, JObject, JValue}
 import org.json4s.JsonDSL._
@@ -1435,8 +1436,11 @@ object Http4s400 {
             val availableViews = Views.views.vend.privateViewsUserCanAccessForAccount(
               user, BankIdAccountId(account.bankId, account.accountId))
             val viewsAvailable = availableViews.map(code.api.v1_2_1.JSONFactory.createViewJSON).sortBy(_.short_name)
-            val tags = code.metadata.tags.Tags.tags.vend.getTagsOnAccount(
-              account.bankId, account.accountId)(view.viewId)
+            // tags only when the view may see them
+            val tags =
+              if (view.allowed_actions.exists(_ == code.api.Constant.CAN_SEE_TAGS))
+                code.metadata.tags.Tags.tags.vend.getTagsOnAccount(account.bankId, account.accountId)(view.viewId)
+              else Nil
             createBankAccountJSON(moderatedAccount, viewsAvailable, accountAttributes, tags)
           }
         }
@@ -2757,8 +2761,9 @@ object Http4s400 {
             _ <- code.util.Helper.booleanToFuture(failMsg = BankNotFound, cc = Some(cc)) {
               postedData.bank_id.isEmpty || BankX(BankId(postedData.bank_id), Some(cc)).map(_._1).isDefined
             }
+            // look up by the Consumer's primary key, the key Scopes are stored under
             _ <- code.util.Helper.booleanToFuture(failMsg = EntitlementAlreadyExists, cc = Some(cc)) {
-              !APIUtil.hasScope(postedData.bank_id, consumerId, role)
+              !APIUtil.hasScope(postedData.bank_id, consumer.id.get.toString, role)
             }
             addedEntitlement <- Future {
               code.scope.Scope.scope.vend.addScope(
@@ -3784,13 +3789,27 @@ object Http4s400 {
           cc = Some(cc)) { isValidated }
         (allAnswered, _) <- NewStyle.function.allChallengesSuccessfullyAnswered(bankId, accountId, transReqId, Some(cc))
         _ <- code.util.Helper.booleanToFuture(s"$NextChallengePending", cc = Some(cc)) { allAnswered }
-        (transReq, _) <- TransactionRequestTypes.withName(transactionRequestTypeStr) match {
+        (book, bookingMethods) = TransactionRequestTypes.withName(transactionRequestTypeStr) match {
           case TRANSFER_TO_PHONE | TRANSFER_TO_ATM | TRANSFER_TO_ACCOUNT =>
-            NewStyle.function.createTransactionAfterChallengeV300(
-              user, fromAccount, transReqId, transactionReqType, Some(cc))
+            (() => NewStyle.function.createTransactionAfterChallengeV300(
+              user, fromAccount, transReqId, transactionReqType, Some(cc)), PaymentBooking.BookingMethodsV300)
           case _ =>
-            NewStyle.function.createTransactionAfterChallengeV210(fromAccount, existingTransactionRequest, Some(cc))
+            (() => NewStyle.function.createTransactionAfterChallengeV210(fromAccount, existingTransactionRequest, Some(cc)),
+              PaymentBooking.BookingMethodsV210)
         }
+        // Answers that complete the same payment must book it once. For a payment in the mapped store,
+        // lockTransactionRequest above makes them wait for each other, and the status check turns the later
+        // ones away, so its status must leave the ones that take an answer (see bookPaymentInMappedStore).
+        // A payment a connector keeps elsewhere has no row to lock, so it is claimed first, and an answer
+        // that finds it claimed gets the error an answer to a booked payment gets.
+        (transReq, _) <- if (PaymentBooking.inMappedStore(transReqId))
+          PaymentBooking.bookPaymentInMappedStore(fromAccount.bankId, transReqId, bookingMethods)(book())
+        else
+          PaymentBooking.bookPaymentHeldElsewhere(transReqId, Some(cc))(book()).map {
+            case Some(booked) => booked
+            case None => unboxFullOrFail(net.liftweb.common.Empty: Box[(TransactionRequest, Option[CallContext])], Some(cc),
+              TransactionRequestStatusNotInitiatedOrPendingOrForwarded, 400)
+          }
       } yield (transReq, Some(cc))
     }
 
@@ -6650,8 +6669,20 @@ object Http4s400 {
       case req @ GET -> `prefixPath` / "banks" / _ / "accounts" / _ / _ / "transaction-requests" / transactionRequestIdStr =>
         EndpointHelpers.withView(req) { (user, account, view, cc) =>
           for {
+            _ <- NewStyle.function.isEnabledTransactionRequests(Some(cc))
+            // only views allowed to show transaction requests
+            _ <- code.util.Helper.booleanToFuture(
+              s"${ViewDoesNotPermitAccess} You need the `${CAN_SEE_TRANSACTION_REQUESTS}` permission on the View(${view.viewId.value})",
+              403, cc = Some(cc)) {
+              view.allowed_actions.exists(_ == CAN_SEE_TRANSACTION_REQUESTS)
+            }
             (transactionRequest, _) <- NewStyle.function.getTransactionRequestImpl(
               TransactionRequestId(transactionRequestIdStr), Some(cc))
+            // only requests that pay from or to the account in the URL
+            _ <- code.util.Helper.booleanToFuture(
+              s"$InvalidTransactionRequestId Current TRANSACTION_REQUEST_ID($transactionRequestIdStr)", 404, cc = Some(cc)) {
+              transactionRequestInvolvesAccount(transactionRequest, account.bankId, account.accountId)
+            }
           } yield code.api.v2_1_0.JSONFactory210.createTransactionRequestWithChargeJSON(transactionRequest)
         }
     }
@@ -6682,9 +6713,13 @@ object Http4s400 {
 
     lazy val getCorrelatedUsersInfoByCustomerId: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "banks" / _ / "customers" / customerIdStr / "correlated-users" =>
-        EndpointHelpers.withUserAndBank(req) { (_, _, cc) =>
+        EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
           for {
             (customer, _) <- NewStyle.function.getCustomerByCustomerId(customerIdStr, Some(cc))
+            // only customers of the bank in the path
+            _ <- code.util.Helper.booleanToFuture(CustomerNotFoundByCustomerId, 404, cc = Some(cc)) {
+              customer.bankId == bank.bankId.value
+            }
             (links, _) <- code.api.util.newstyle.UserCustomerLinkNewStyle
               .getUserCustomerLinks(customerIdStr, Some(cc))
             (users, _) <- NewStyle.function.getUsersByUserIds(links.map(_.userId), Some(cc))
@@ -6942,6 +6977,9 @@ object Http4s400 {
           $BankNotFound,
           $BankAccountNotFound,
           $UserNoPermissionAccessView,
+          TransactionRequestsNotEnabled,
+          ViewDoesNotPermitAccess,
+          InvalidTransactionRequestId,
           GetTransactionRequestsException,
           UnknownError
         ),
@@ -6982,7 +7020,7 @@ object Http4s400 {
         |""",
         EmptyBody,
         customerAndUsersWithAttributesResponseJson,
-        List($AuthenticatedUserIsRequired, $BankNotFound, UnknownError),
+        List($AuthenticatedUserIsRequired, $BankNotFound, CustomerNotFoundByCustomerId, UnknownError),
         List(apiTagCustomer),
         Some(List(canGetCorrelatedUsersInfoAtAnyBank, canGetCorrelatedUsersInfo)),
         http4sPartialFunction = Some(getCorrelatedUsersInfoByCustomerId)

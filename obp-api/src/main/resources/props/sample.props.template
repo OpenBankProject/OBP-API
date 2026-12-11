@@ -44,6 +44,11 @@ connector=star
 # at this interval (in ms), keeping it alive. Recommended: 30000 (30s) when DB/firewall timeout is ~60s.
 #hikari.keepaliveTime=30000
 #hikari.maxLifetime=1800000
+# Size of a second, small pool for short writes that must be committed in a transaction of their own
+# while a request holds a connection of the main pool, such as the booking claim on a payment that a
+# connector keeps outside OBP's database. It is created on first use and has the same settings as the
+# main pool otherwise. Default 2.
+#hikari.ownTransactionPoolSize=2
 
 # Write a warning to the log (and so to the log cache) when a database connection has been out of
 # the pool for longer than this many seconds. The warning names the thread that took it and the
@@ -1638,6 +1643,8 @@ stored_procedure_connector.poolMaxSize=7
 stored_procedure_connector.poolConnectionTimeoutMillis=1000
 stored_procedure_connector.poolValidationQuery=select 1 as one
 stored_procedure_connector.poolFactoryName=commons-dbcp2
+# Seconds a procedure may run before the database cancels it, default is 5 below long_endpoint_timeout
+#stored_procedure_connector.query_timeout_seconds=50
 
 # -----------------------------------------------------------------------
 # Set whether DynamicEntity display name starts with underscore, default is true

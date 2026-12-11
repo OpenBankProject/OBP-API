@@ -96,9 +96,13 @@ object AtmAttributeProvider extends AtmAttributeProviderTrait {
     )
   }
 
-  override def deleteAtmAttributesByAtmId(atmId: AtmId): Future[Box[Boolean]]= Future {
+  override def deleteAtmAttributesByAtmId(bankId: BankId, atmId: AtmId): Future[Box[Boolean]]= Future {
+    // only the attributes of this bank's ATM
     tryo(
-      AtmAttribute.bulkDelete_!!(By(AtmAttribute.AtmId_, atmId.value))
+      AtmAttribute.bulkDelete_!!(
+        By(AtmAttribute.BankId_, bankId.value),
+        By(AtmAttribute.AtmId_, atmId.value)
+      )
     )
   }
 }
