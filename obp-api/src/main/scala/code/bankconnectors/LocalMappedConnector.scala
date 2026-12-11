@@ -635,7 +635,10 @@ object LocalMappedConnector extends Connector with MdcLoggable {
         val value = attributes.toList.flatten.find(_.name == "REQUIRED_CHALLENGE_ANSWERS").map(_.value).getOrElse("1")
         tryo(value.trim.toInt) match {
           case Full(number) if number >= 1 => Full(number)
-          case _ => failure(s"$InvalidConnectorResponse The account attribute REQUIRED_CHALLENGE_ANSWERS is not a whole number of at least 1: $value", 400)
+          case _ =>
+            // The value comes from the connector, so it is logged and not returned.
+            logger.warn(s"requiredChallengeAnswersOf: the account attribute REQUIRED_CHALLENGE_ANSWERS of $account is not a whole number of at least 1: $value")
+            failure(s"$InvalidConnectorResponse The account attribute REQUIRED_CHALLENGE_ANSWERS is not a whole number of at least 1.", 400)
         }
     }
   }
