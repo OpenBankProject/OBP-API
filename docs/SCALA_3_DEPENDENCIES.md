@@ -85,7 +85,7 @@ The second group fails because Java erases the type inside `Option[Int]` while t
 
 Points to weigh:
 
-- 4.1.0-M8 is a milestone. The final releases 4.1.0 and 4.1.1 exist, for `_2.13` and `_3`, but under a new group id, `io.github.json4s` instead of `org.json4s` [central]. The tests above did not cover them.
+- 4.1.0-M8 is a milestone. The final releases 4.1.0 and 4.1.1 exist, for `_2.13` and `_3`, but under a new group id, `io.github.json4s` instead of `org.json4s` [central]. The tests above did not cover them. The library check in [SCALA_3.md](SCALA_3.md) covers 4.1.1.
 - `scala3-staging` puts the Scala 3 compiler on the runtime classpath [test].
 - Some of our case classes are defined inside objects. Before a Scala 3 build, check which of them json4s extracts.
 
@@ -136,7 +136,7 @@ Action: keep the 2.13 build for a first Scala 3 build, and replace chill in the 
 
 `lift-persistence` is our own build of Lift's Mapper, database and utility code [github]. It is built for Scala 2.12 and 2.13 only (`crossScalaVersions` in `build.sbt`) [github]. It uses no Scala 2 macros, but it uses `scala-reflect` (`TypeTag`) in 13 files [github].
 
-SCALA_3.md says Scala 3 can probably use our 2.13 build as it is. The test shows a narrower answer:
+Scala 3 can use only part of our 2.13 build, as the test shows:
 
 - Scala 3 code can call the library. `Box`, `Full`, `openOr`, `tryo` and `randomString` all work from Scala 3 [test].
 - Scala 3 cannot compile a Mapper entity. A five-line entity crashes the Scala 3.3.7 compiler [test]. It reports "An unhandled exception was thrown in the compiler" and an assertion failure on `Mapper[...] & OwnerType`.
