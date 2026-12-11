@@ -205,8 +205,10 @@ object Http4sBGv13PIS extends MdcLoggable {
    * initiator is that TPP's own user, not a person. `authorisingPsu` is the PSU who has since started its
    * authorisation at the ASPSP, if any; until then the on-behalf-of user is the TPP's own user too.
    *
-   * `paymentRecordFound` is false when the stored row could not be read. Then nothing is known about
-   * which TPP initiated the payment, and no TPP is let in as its initiator.
+   * `paymentRecordFound` is false when reading the stored row failed. Then nothing is known about
+   * which TPP initiated the payment, and no TPP is let in as its initiator. A payment with no stored
+   * row at all is not such a case: a connector that keeps its payments outside OBP-API's own table
+   * records no initiating consumer, and the person check alone applies, as for older payments.
    */
   case class PaymentInitiation(consumerId: Option[String], waitingForPsu: Boolean, authorisingPsu: Option[String],
                                paymentRecordFound: Boolean)
@@ -294,18 +296,20 @@ object Http4sBGv13PIS extends MdcLoggable {
   }
 
   def initiationOf(transactionRequest: TransactionRequest): PaymentInitiation = {
-    val stored = scala.util.Try(TransactionRequests.transactionRequestProvider.vend
+    // (the stored row, if there is one; whether the lookup itself worked)
+    val (stored, recordReadable) = scala.util.Try(TransactionRequests.transactionRequestProvider.vend
       .getMappedTransactionRequest(transactionRequest.id)) match {
-      case scala.util.Success(Full(row)) => Some(row)
+      case scala.util.Success(Full(row)) => (Some(row), true)
       case scala.util.Success(net.liftweb.common.Failure(msg, _, _)) =>
         logger.warn(s"initiationOf: the stored payment ${transactionRequest.id.value} could not be read: $msg")
-        None
+        (None, false)
       case scala.util.Success(_) =>
-        logger.warn(s"initiationOf: no stored payment ${transactionRequest.id.value} was found")
-        None
+        // No row: the connector keeps its payments somewhere else, so no initiating consumer was recorded.
+        logger.debug(s"initiationOf: no stored payment ${transactionRequest.id.value} was found")
+        (None, true)
       case scala.util.Failure(e) =>
         logger.warn(s"initiationOf: the stored payment ${transactionRequest.id.value} could not be read", e)
-        None
+        (None, false)
     }
     val consumerId = stored.flatMap(tr => Consent.present(tr.mConsumerId.get))
     val initiator = transactionRequest.user_id.filter(_.nonEmpty)
@@ -316,7 +320,7 @@ object Http4sBGv13PIS extends MdcLoggable {
       user <- code.users.Users.users.vend.getUserByUserId(userId).toOption
     } yield Consent.isConsumersOwnUser(user, Some(consumer))).getOrElse(false)
     val authorisingPsu = if (waitingForPsu) transactionRequest.on_behalf_of_user_id.filter(_.nonEmpty).filterNot(initiator.contains) else None
-    PaymentInitiation(consumerId, waitingForPsu, authorisingPsu, paymentRecordFound = stored.isDefined)
+    PaymentInitiation(consumerId, waitingForPsu, authorisingPsu, paymentRecordFound = recordReadable)
   }
 
   /**
@@ -328,7 +332,7 @@ object Http4sBGv13PIS extends MdcLoggable {
    *    presenting a different one is refused even when it is acting for the same PSU: one TPP's
    *    mandate over a payment is not another's. Payments initiated before the consumer was recorded
    *    carry none, and fall back to the person check alone rather than becoming unaddressable. When
-   *    the payment's stored row cannot be read at all, no TPP gets in this way. The
+   *    reading the payment's stored row fails, no TPP gets in this way. The
    *    person: a payment records the principal that initiated it and, when it was initiated under a
    *    consent, the PSU it was created for; a caller presents the same two, and any overlap is enough.
    *  - The PSU, signed in at the ASPSP's own SCA front end, for a payment a TPP initiated without a PSU
