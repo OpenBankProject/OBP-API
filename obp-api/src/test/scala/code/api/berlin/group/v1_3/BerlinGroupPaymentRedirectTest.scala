@@ -39,7 +39,7 @@ import code.setup.{APIResponse, DefaultUsers}
 import code.token.Tokens
 import code.views.Views
 import com.openbankproject.commons.model.enums.{AccountRoutingScheme, PaymentServiceTypes, TransactionRequestTypes}
-import code.transactionrequests.TransactionRequests
+import code.transactionrequests.{TransactionRequestProvider, TransactionRequests}
 import com.openbankproject.commons.model.{AmountOfMoney, SepaCreditTransfers, TransactionRequestCharge, TransactionRequestId, User, ViewId}
 import net.liftweb.mapper.By
 import net.liftweb.util.Helpers.randomString
@@ -418,6 +418,88 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
     }
   }
 
+  /** `original`, except that `methodName` gives `failure` once it has been called `callsBefore` times. */
+  private def failingOn[T <: AnyRef](provider: Class[T], original: T, methodName: String, callsBefore: Int = 0,
+                                     failure: () => AnyRef = () => net.liftweb.common.Failure("the database is away")): T = {
+    val remaining = new java.util.concurrent.atomic.AtomicInteger(callsBefore)
+    java.lang.reflect.Proxy.newProxyInstance(provider.getClassLoader, Array[Class[_]](provider),
+      (_: Any, method: java.lang.reflect.Method, args: Array[AnyRef]) =>
+        if (method.getName == methodName && remaining.getAndDecrement() <= 0) failure()
+        else try method.invoke(original, (if (args == null) Array.empty[AnyRef] else args): _*)
+        catch { case e: java.lang.reflect.InvocationTargetException => throw e.getCause }
+    ).asInstanceOf[T]
+  }
+
+  Feature("A payment whose stored record cannot be read") {
+
+    // Each request first reads the record to check that the caller may address the payment, then reads it
+    // again to find out whether a PSU has to authorise it. This provider lets `reads` reads through and
+    // then fails, so the second question is the one that gets no answer.
+    def whenRecordFailsAfter[T](reads: Int, failure: () => AnyRef)(body: => T): T = {
+      val original = TransactionRequests.transactionRequestProvider.vend
+      val failing = failingOn(classOf[TransactionRequestProvider], original, "getMappedTransactionRequest", reads, failure)
+      TransactionRequests.transactionRequestProvider.default.set(failing)
+      try body finally TransactionRequests.transactionRequestProvider.default.set(original)
+    }
+
+    val failures: List[(String, () => AnyRef)] = List(
+      "returns a Failure" -> (() => net.liftweb.common.Failure("the database is away")),
+      "throws" -> (() => throw new RuntimeException("the database is away")))
+
+    def expectUnreadable(response: APIResponse): Unit = {
+      response.code should equal(500)
+      tppMessage(response) should startWith(InvalidConnectorResponse)
+      tppMessage(response) should not include "the database is away"
+    }
+
+    failures.foreach { case (how, failure) =>
+      Scenario(s"the TPP is not told whether the payer has the funds, when the read $how", BerlinGroupV1_3, PaymentRedirect) {
+        declareFrontEnd()
+        val (paymentId, _, _, _) = initiateAsTpp()
+        val response = whenRecordFailsAfter(1, failure)(makeGetRequest((payment(paymentId) / "status").GET <@ (application1)))
+        expectUnreadable(response)
+        (response.body \ "fundsAvailable") should equal(JNothing)
+      }
+
+      Scenario(s"the authorisation is not started, when the read $how", BerlinGroupV1_3, PaymentRedirect) {
+        declareFrontEnd()
+        val (paymentId, from, _, _) = initiateAsTpp()
+        mayPayFrom(from, resourceUser1)
+        expectUnreadable(whenRecordFailsAfter(1, failure)(startAuthorisation(paymentId, psuAtFrontEnd)))
+
+        val authorisations = makeGetRequest((payment(paymentId) / "authorisations").GET <@ (psuAtFrontEnd))
+        authorisations.code should equal(200)
+        (authorisations.body \ "authorisationIds").extract[List[String]] should equal(Nil)
+      }
+
+      Scenario(s"the payment is not executed, when the read $how", BerlinGroupV1_3, PaymentRedirect) {
+        declareFrontEnd()
+        val (paymentId, from, _, _) = initiateAsTpp()
+        mayPayFrom(from, resourceUser1)
+        val fromBefore = balanceOf(from)
+        val authorisationId = startAuthorisation(paymentId, psuAtFrontEnd).body.extract[StartPaymentAuthorisationJson].authorisationId
+        expectUnreadable(whenRecordFailsAfter(1, failure)(makePutRequest(
+          (payment(paymentId) / "authorisations" / authorisationId).PUT <@ (psuAtFrontEnd), """{"scaAuthenticationData":"123"}""")))
+        balanceOf(from) should equal(fromBefore)
+      }
+
+      Scenario(s"the payment does not join a signing basket, when the read $how", BerlinGroupV1_3, PaymentRedirect) {
+        declareFrontEnd()
+        setPropsValues("signing_basket_authorisation_enabled" -> "true")
+        val (paymentId, _, _, _) = initiateAsTpp()
+        expectUnreadable(whenRecordFailsAfter(1, failure)(
+          makePostRequest((V1_3_BG / "signing-baskets").POST <@ (application1), s"""{"paymentIds":["$paymentId"]}""")))
+      }
+
+      Scenario(s"the front end is not shown the payment, when the read $how", BerlinGroupV1_3, PaymentRedirect) {
+        declareFrontEnd()
+        val (paymentId, from, _, _) = initiateAsTpp()
+        mayPayFrom(from, resourceUser1)
+        expectUnreadable(whenRecordFailsAfter(1, failure)(makeGetRequest(payment(paymentId).GET <@ (psuAtFrontEnd))))
+      }
+    }
+  }
+
   Feature("Http4sBGv13PIS.mayAddressPayment") {
     val tpp = Some("initiating-consumer")
     val frontEnd = Some("front-end-consumer")
@@ -469,6 +551,29 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
       val unknown = stored.copy(id = TransactionRequestId("unknown-" + randomString(8)))
       Http4sBGv13PIS.initiationOf(unknown).paymentRecordFound should be(true)
       Http4sBGv13PIS.initiationOf(unknown).consumerId should be(None)
+    }
+
+    Scenario("says the record could not be read when the lookup of its consumer or its user fails", PaymentRedirect) {
+      val stored = code.transactionrequests.MappedTransactionRequest.create
+        .mTransactionRequestId(code.api.util.APIUtil.generateUUID())
+        .mType("SEPA_CREDIT_TRANSFERS")
+        .mStatus("RCVD")
+        .mConsumerId(testConsumer.consumerId.get)
+        .saveMe()
+        .toTransactionRequest.get.copy(user_id = Some(resourceUser1.userId))
+      Http4sBGv13PIS.initiationOf(stored).paymentRecordFound should be(true)
+
+      val consumers = code.consumer.Consumers.consumers
+      val realConsumers = consumers.vend
+      consumers.default.set(failingOn(classOf[code.consumer.ConsumersProvider], realConsumers, "getConsumerByConsumerId"))
+      try Http4sBGv13PIS.initiationOf(stored).paymentRecordFound should be(false)
+      finally consumers.default.set(realConsumers)
+
+      val users = code.users.Users.users
+      val realUsers = users.vend
+      users.default.set(failingOn(classOf[code.users.Users], realUsers, "getUserByUserId"))
+      try Http4sBGv13PIS.initiationOf(stored).paymentRecordFound should be(false)
+      finally users.default.set(realUsers)
     }
   }
 }

@@ -136,7 +136,7 @@ object Helper extends Loggable {
   /**
     * Stops the request with `failMsg` and `failCode` when `problem` is true, and lets it go on otherwise.
     * It reads in the direction of the error, so a check needs no `!`:
-    *   _ <- failIf(initiationOf(payment).waitingForPsu, PaymentNeedsPsuAuthorisation, 403, callContext)
+    *   _ <- failIf(initiation.waitingForPsu, PaymentNeedsPsuAuthorisation, 403, callContext)
     * The call context goes with the error, so that the error response fits the request: the message in the
     * caller's language, and signed where the API signs its responses.
     */
