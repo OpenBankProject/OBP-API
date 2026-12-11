@@ -30,6 +30,7 @@ package code.api.berlin.group.v1_3
 import code.api.berlin.group.v1_3.JSONFactory_BERLIN_GROUP_1_3.StartConsentAuthorisationJson
 import code.api.util.APIUtil.OAuth._
 import code.consent.{ConsentStatus, Consents}
+import org.json4s.jvalue2extractable
 import org.scalatest.Tag
 
 import java.time.LocalDate

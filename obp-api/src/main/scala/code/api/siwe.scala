@@ -253,9 +253,9 @@ object SIWE extends MdcLoggable {
 
   /** Get-or-create the OBP user for this wallet, namespaced by chain so SIWE and
    *  DAuth identities (and different chains) never collide. */
-  def getOrCreateUser(chainId: Long, checksumAddress: String): Box[User] = {
+  def getOrCreateUser(chainId: Long, checksumAddress: String, ipAddress: String): Box[User] = {
     val provider = "siwe." + chainId
-    AuthRateLimiter.check(APIUtil.getRemoteIpAddress(), provider, checksumAddress) match {
+    AuthRateLimiter.check(ipAddress, provider, checksumAddress) match {
       case Left(_)  => Failure(ErrorMessages.TooManyRequestsAuth)
       case Right(_) => UserX.getOrCreateDauthResourceUser(provider, checksumAddress)
     }

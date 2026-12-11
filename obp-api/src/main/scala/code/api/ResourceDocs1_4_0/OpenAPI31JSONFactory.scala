@@ -544,7 +544,7 @@ object OpenAPI31JSONFactory extends MdcLoggable {
     }
 
     // Extract schemas from all request/response bodies
-    val schemas = extractSchemas(resourceDocs)
+    val schemas = extractSchemas()
 
     // Create security schemes — descriptions come from the methods defined at the top of this object
     val securitySchemes = Map(
@@ -795,9 +795,9 @@ object OpenAPI31JSONFactory extends MdcLoggable {
   }
 
   /**
-   * Extracts reusable schemas from all resource docs
+   * The reusable schemas of the document. There are none yet: every schema is written inline.
    */
-  private def extractSchemas(resourceDocs: List[ResourceDocJson]): Map[String, SchemaJson] = {
+  private def extractSchemas(): Map[String, SchemaJson] = {
     // This could be enhanced to extract common schemas and create references
     // For now, we'll return an empty map and inline schemas
     Map.empty[String, SchemaJson]

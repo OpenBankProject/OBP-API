@@ -29,7 +29,7 @@ package code.api.v4_0_0
 
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.{CanGetCorrelatedUsersInfo, CanGetCorrelatedUsersInfoAtAnyBank}
-import code.api.util.ErrorMessages.{UserHasMissingRoles, AuthenticatedUserIsRequired}
+import code.api.util.ErrorMessages.{CustomerNotFoundByCustomerId, UserHasMissingRoles, AuthenticatedUserIsRequired}
 import code.api.v4_0_0.Http4s400.Implementations4_0_0
 import code.entitlement.Entitlement
 import com.github.dwickern.macros.NameOf.nameOf
@@ -107,6 +107,20 @@ class CorrelatedUserInfoTest extends V400ServerSetup {
       val customerAndUsersWithAttributesResponseJson = response400.body.extract[CustomerAndUsersWithAttributesResponseJson]
       customerAndUsersWithAttributesResponseJson.customer.bank_id should be (bankId)
       customerAndUsersWithAttributesResponseJson.users.length should be (1)
+    }
+
+    // a Role at one bank must not reach a customer of another bank
+    scenario("We will not get a customer of another bank", ApiEndpoint1, VersionOfApi) {
+      val otherBankId = createBank(code.api.util.APIUtil.generateUUID()).bankId.value
+      val otherCustomerId = createAndGetCustomerIdViaEndpoint(otherBankId, resourceUser1.userId)
+      createUserCustomerLink(otherBankId, resourceUser1.userId, otherCustomerId)
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetCorrelatedUsersInfo.toString)
+      When("We make a request v4.0.0 with the bank in the URL different from the customer's bank")
+      val request400 = (v4_0_0_Request / "banks" / bankId / "customers" / otherCustomerId / "correlated-users").GET <@(user1)
+      val response400 = makeGetRequest(request400)
+      Then("We should get a 404")
+      response400.code should equal(404)
+      response400.body.extract[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
     }
   }
 

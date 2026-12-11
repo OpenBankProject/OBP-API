@@ -34,6 +34,7 @@ import code.api.util.ErrorMessages.{AuthenticatedUserIsRequired, BankNotFound, U
 import code.api.v6_0_0.V600ServerSetup
 import code.entitlement.Entitlement
 import code.group.{GroupMemberships, GroupTrait}
+import code.scope.Scope
 import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
 import org.json4s.JsonDSL._
@@ -57,6 +58,7 @@ class GroupMembershipSyncTest extends V600ServerSetup {
   object SyncUserGroups extends Tag("syncUserGroups")
   object AddEntitlement extends Tag("addEntitlement")
   object DeleteGroup extends Tag("deleteGroup")
+  object UpdateGroup extends Tag("updateGroup")
 
   private def bankId = testBankId1.value
   private def grant(role: ApiRole, bank: String = "") =
@@ -119,6 +121,26 @@ class GroupMembershipSyncTest extends V600ServerSetup {
       val userWithAddOnly = makePostRequest(syncUser(resourceUser2.userId).POST <@ (user1), "")
       userWithAddOnly.code should equal(403)
       message(userWithAddOnly) should startWith(UserHasMissingRoles)
+    }
+
+    scenario("the Roles without the Consumer's Scopes, when Scopes are required", SyncGroupMembers, SyncGroupMember, VersionOfApi) {
+      setPropsValues("require_scopes_for_all_roles" -> "true")
+      grant(canAddUserToGroupAtOneBank, bankId)
+      grant(canRemoveUserFromGroupAtOneBank, bankId)
+      val group = GroupTrait.group.vend.createGroup(Some(bankId), "sync-scopes", "", List(r1), isEnabled = true).openOrThrowException("group")
+
+      Then("the user's Roles alone are refused with 403")
+      val withoutScopes = makePostRequest(sync(group.groupId).POST <@ (user1), "")
+      withoutScopes.code should equal(403)
+      message(withoutScopes) should startWith(UserHasMissingRoles)
+      val oneWithoutScopes = makePostRequest(syncOne(group.groupId, resourceUser2.userId).POST <@ (user1), "")
+      oneWithoutScopes.code should equal(403)
+      message(oneWithoutScopes) should startWith(UserHasMissingRoles)
+
+      Then("with both Roles as Scopes of the Consumer too, the sync goes ahead")
+      Scope.scope.vend.addScope(bankId, testConsumer.id.get.toString, canAddUserToGroupAtOneBank.toString)
+      Scope.scope.vend.addScope(bankId, testConsumer.id.get.toString, canRemoveUserFromGroupAtOneBank.toString)
+      makePostRequest(sync(group.groupId).POST <@ (user1), "").code should equal(200)
     }
 
     scenario("overlapping Groups: membership, sync, and removal", SyncGroupMembers, VersionOfApi) {
@@ -201,6 +223,35 @@ class GroupMembershipSyncTest extends V600ServerSetup {
       roleGroup(d2) should equal(Some(h.groupId))
       Entitlement.entitlement.vend.getEntitlementsByUserId(resourceUser2.userId).toList.flatten
         .flatMap(_.groupId) should not contain f.groupId
+    }
+  }
+
+  // Narrowing or disabling a Group takes back the Roles it no longer grants.
+  feature("Update Group") {
+    scenario("a Role taken out of the Group is revoked, and disabling it revokes the rest", UpdateGroup, VersionOfApi) {
+      grant(canAddUserToGroupAtOneBank, bankId)
+      grant(canUpdateGroupAtOneBank, bankId)
+      val w1 = "CanTestUpdateGroupRole1"
+      val w2 = "CanTestUpdateGroupRole2"
+      val w3 = "CanTestUpdateGroupRole3"
+      val u = GroupTrait.group.vend.createGroup(Some(bankId), "update-U", "", List(w1, w2, w3), isEnabled = true).openOrThrowException("U")
+      val v = GroupTrait.group.vend.createGroup(Some(bankId), "update-V", "", List(w3), isEnabled = true).openOrThrowException("V")
+      val addUser2 = (v6_0_0_Request / "users" / resourceUser2.userId / "group-entitlements").POST <@ (user1)
+      makePostRequest(addUser2, membership(u.groupId)).code should equal(201)
+      makePostRequest(addUser2, membership(v.groupId)).code should equal(201)
+      val put = (v6_0_0_Request / "management" / "groups" / u.groupId).PUT <@ (user1)
+
+      When("w1 is taken out of U")
+      makePutRequest(put, compact(render("list_of_roles" -> List(w2, w3)))).code should equal(200)
+      Then("user2 no longer holds w1, and keeps w2")
+      roleGroup(w1) should equal(None)
+      roleGroup(w2) should equal(Some(u.groupId))
+
+      When("U is disabled")
+      makePutRequest(put, compact(render("is_enabled" -> false))).code should equal(200)
+      Then("w2, which only U granted, is gone, and w3 is kept, now recorded against V")
+      roleGroup(w2) should equal(None)
+      roleGroup(w3) should equal(Some(v.groupId))
     }
   }
 

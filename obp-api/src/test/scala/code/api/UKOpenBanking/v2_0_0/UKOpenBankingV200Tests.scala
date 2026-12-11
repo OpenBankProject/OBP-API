@@ -30,13 +30,14 @@ package code.api.UKOpenBanking.v2_0_0
 import code.api.UKOpenBanking.v2_0_0.JSONFactory_UKOpenBanking_200.{AccountBalancesUKV200, Accounts, TransactionsJsonUKV200}
 import code.api.Constant.{CAN_SEE_BANK_ACCOUNT_BALANCE, CAN_SEE_BANK_ACCOUNT_LABEL, CAN_SEE_TRANSACTION_THIS_BANK_ACCOUNT}
 import code.api.util.APIUtil.OAuth._
+import code.api.util.ErrorMessages.BankAccountNotFound
 import code.setup.{APIResponse, DefaultUsers}
 import code.views.Views
 import com.openbankproject.commons.model.{AccountId, BankAccount, BankIdAccountId, BankIdAccountIdViewId, CreateViewJson}
 import org.json4s.JString
 import net.liftweb.util.Helpers.randomString
 import org.scalatest.Tag
-import org.json4s.jvalue2extractable
+import org.json4s.{jvalue2extractable, jvalue2monadic}
 
 import scala.util.Random
 import org.json4s.jvalue2monadic
@@ -88,6 +89,17 @@ class UKOpenBankingV200Tests extends UKOpenBankingV200ServerSetup with DefaultUs
 
       Then("We should get a 401 ")
       response.code should equal(401)
+    }
+
+    // an account the user cannot see is answered as not found
+    scenario("An account that is not one of the user's gives 404", UKOpenBankingV200)
+    {
+      val requestGetAll = (UKOpenBankingV200Request / "accounts" / "not-an-account-of-user1" ).GET <@(user1)
+      val response: APIResponse = makeGetRequest(requestGetAll)
+
+      Then("We should get a 404 ")
+      response.code should equal(404)
+      (response.body \ "message").extract[String] should startWith(BankAccountNotFound)
     }
   }
 

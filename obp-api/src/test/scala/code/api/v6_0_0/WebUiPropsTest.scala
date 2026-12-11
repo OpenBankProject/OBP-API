@@ -222,6 +222,25 @@ class WebUiPropsTest extends V600ServerSetup {
       webUiProp.name should equal("webui_uppercase_test")
     }
 
+    scenario("PUT WebUiProp - updates a prop whose name has capitals", VersionOfApi, ApiEndpoint2) {
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanCreateWebUiProps.toString)
+      val localeProp = WebUiPropsCommons("webui_put_locale_es_ES", "original value")
+
+      When("We create a locale variant prop with capitals in its name")
+      val requestCreate = (v6_0_0_Request / "management" / "webui_props").POST <@(user1)
+      val responseCreate = makePostRequest(requestCreate, write(localeProp))
+      responseCreate.code should equal(201)
+
+      When("We PUT a new value under the same name")
+      val requestPut = (v6_0_0_Request / "management" / "webui_props" / localeProp.name).PUT <@(user1)
+      val responsePut = makePutRequest(requestPut, """{"value": "updated value"}""")
+      Then("We should get a 200 and the prop keeps its name")
+      responsePut.code should equal(200)
+      responsePut.body.extract[WebUiPropsCommons].name should equal(localeProp.name)
+      val responseGet = makeGetRequest((v6_0_0_Request / "webui-props" / localeProp.name).GET)
+      responseGet.body.extract[WebUiPropsCommons].value should equal("updated value")
+    }
+
     scenario("PUT WebUiProp - dot allowed in name", VersionOfApi, ApiEndpoint2) {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanCreateWebUiProps.toString)
       When("We create a webui prop with dots in name")
@@ -388,6 +407,25 @@ class WebUiPropsTest extends V600ServerSetup {
       val responseDelete = makeDeleteRequest(requestDelete)
       Then("We should get a 204 (lowercase conversion works)")
       responseDelete.code should equal(204)
+    }
+
+    scenario("DELETE WebUiProp - deletes a prop whose name has capitals", VersionOfApi, ApiEndpoint3) {
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanCreateWebUiProps.toString)
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanDeleteWebUiProps.toString)
+      val brandProp = WebUiPropsCommons("webui_delete_brand_FOR_BRAND_MyBank", "brand value")
+
+      When("We create a brand variant prop with capitals in its name")
+      val requestCreate = (v6_0_0_Request / "management" / "webui_props").POST <@(user1)
+      val responseCreate = makePostRequest(requestCreate, write(brandProp))
+      responseCreate.code should equal(201)
+
+      When("We delete it by its name")
+      val requestDelete = (v6_0_0_Request / "management" / "webui_props" / brandProp.name).DELETE <@(user1)
+      val responseDelete = makeDeleteRequest(requestDelete)
+      Then("We should get a 204 and the prop should be gone")
+      responseDelete.code should equal(204)
+      val responseGet = makeGetRequest((v6_0_0_Request / "webui-props" / brandProp.name).GET)
+      responseGet.code should equal(400)
     }
 
     scenario("DELETE WebUiProp - fail without webui_ prefix", VersionOfApi, ApiEndpoint3) {

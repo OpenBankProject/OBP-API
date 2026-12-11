@@ -456,5 +456,61 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
     }
   }
 
+  // ==================== Feature 8: a sharer passes on only what they hold ====================
+
+  feature("Feature 8: a sharer without the role cannot raise their own rights or touch the creator's") {
+    scenario("8.1: a read-only sharee cannot give itself update, change or revoke the creator, or give update", VersionOfApi) {
+      val (createStatus, body) = createSystemEntity(entityRowLevel)
+      createStatus should equal(201)
+      val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
+      try {
+        val recordId = createRecord("guarded record")
+        val accessRequest = (dynamicEntity_Request / "test_rl" / recordId / "access").PUT <@ (user2)
+        Given("user1 shares the record with user2 to read only, so user2 may re-share by default")
+        makePutRequest(
+          (dynamicEntity_Request / "test_rl" / recordId / "access").PUT <@ (user1),
+          write(("user_id" -> resourceUser2.userId) ~ ("can_read" -> true))).code should equal(200)
+
+        When("user2 tries to give itself update")
+        val selfResponse = makePutRequest(accessRequest,
+          write(("user_id" -> resourceUser2.userId) ~ ("can_read" -> true) ~ ("can_update" -> true)))
+        Then("it is 403")
+        selfResponse.code should equal(403)
+        selfResponse.body.toString should include(code.api.util.ErrorMessages.RecordAccessOwnOrCreatorEntry.takeWhile(_ != ':'))
+
+        When("user2 tries to clear the access of user1, who created the record")
+        val creatorResponse = makePutRequest(accessRequest,
+          write(("user_id" -> resourceUser1.userId) ~ ("can_read" -> false) ~ ("can_grant" -> false)))
+        Then("it is 403")
+        creatorResponse.code should equal(403)
+        creatorResponse.body.toString should include(code.api.util.ErrorMessages.RecordAccessOwnOrCreatorEntry.takeWhile(_ != ':'))
+
+        When("user2 tries to revoke user1")
+        val revokeResponse = makeDeleteRequest(
+          (dynamicEntity_Request / "test_rl" / recordId / "access" / resourceUser1.userId).DELETE <@ (user2))
+        Then("it is 403")
+        revokeResponse.code should equal(403)
+        revokeResponse.body.toString should include(code.api.util.ErrorMessages.RecordAccessOwnOrCreatorEntry.takeWhile(_ != ':'))
+
+        When("user2 tries to give user3 update, which user2 does not hold")
+        val rightResponse = makePutRequest(accessRequest,
+          write(("user_id" -> resourceUser3.userId) ~ ("can_read" -> true) ~ ("can_update" -> true)))
+        Then("it is 403")
+        rightResponse.code should equal(403)
+        rightResponse.body.toString should include(code.api.util.ErrorMessages.RecordAccessRightNotHeld.takeWhile(_ != ':'))
+
+        And("user2 may still share read with user3")
+        makePutRequest(accessRequest, write(("user_id" -> resourceUser3.userId) ~ ("can_read" -> true))).code should equal(200)
+
+        Then("user1 still reads and updates the record, and user2 still cannot update it")
+        makeGetRequest((dynamicEntity_Request / "test_rl" / recordId).GET <@ (user1)).code should equal(200)
+        makePutRequest((dynamicEntity_Request / "test_rl" / recordId).PUT <@ (user1), write(("name" -> "still mine"): JValue))
+          .code should equal(200)
+        makePutRequest((dynamicEntity_Request / "test_rl" / recordId).PUT <@ (user2), write(("name" -> "not mine"): JValue))
+          .code should equal(403)
+      } finally deleteSystemEntity(dynamicEntityId)
+    }
+  }
+
   private val code_organisation = code.organisation.Organisations
 }
