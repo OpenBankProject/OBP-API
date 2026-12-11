@@ -32,7 +32,7 @@ import java.util.Date
 
 import cats.implicits._
 import code.api.Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
-import code.api.util.{APIUtil, DoobieUtil}
+import code.api.util.{APIUtil, DBUtil, DoobieUtil}
 import code.users.{UserReference, Users}
 import code.util.Helper.MdcLoggable
 import doobie._
@@ -83,8 +83,10 @@ object DynamicEntityAuditChains extends MdcLoggable {
 
   /** The chain of the entity named `entityName` in the space `bankId` (None for the system space), if it has one. */
   def chainOf(bankId: Option[String], entityName: String): Box[DynamicEntityAuditChain] =
-    box(DoobieUtil.runQuery(DynamicEntityAuditChain.findOneIO(
-      fr"WHERE bank_id = ${spaceOf(bankId)} AND entity_name = ${Option(entityName)}")))
+    box(DoobieUtil.runQuery(chainOfIO(bankId, entityName)))
+
+  private def chainOfIO(bankId: Option[String], entityName: String): ConnectionIO[Option[DynamicEntityAuditChain]] =
+    DynamicEntityAuditChain.findOneIO(fr"WHERE bank_id = ${spaceOf(bankId)} AND entity_name = ${Option(entityName)}")
 
   /** The chain of the Dynamic Entity with this id, if it has one. */
   def chainOfEntity(dynamicEntityId: String): Box[DynamicEntityAuditChain] =
@@ -94,6 +96,21 @@ object DynamicEntityAuditChains extends MdcLoggable {
   def hasChain(dynamicEntityId: String): Boolean =
     Option(dynamicEntityId).exists(id => id.nonEmpty && DoobieUtil.runQuery(
       sql"SELECT COUNT(*) FROM dynamic_entity_audit_chain WHERE dynamic_entity_id = $id".query[Long].unique) > 0)
+
+  /**
+   * This locks the entity's own row until the transaction ends: shared for a record write, exclusive for a start. A start therefore waits for writes in flight to commit before it reads the records, and writes that come later wait for the start to commit and then see its chain. Databases without a shared row lock take an exclusive one for both.
+   */
+  private def lockEntityIO(bankId: Option[String], entityName: String, exclusive: Boolean): ConnectionIO[Unit] = {
+    // the lock as each database writes it: a table hint on SQL Server, a suffix elsewhere
+    val (hint, suffix) =
+      if (DBUtil.isSqlServer) (if (exclusive) "WITH (XLOCK, ROWLOCK)" else "WITH (HOLDLOCK, ROWLOCK)", "")
+      else if (!exclusive && DBUtil.dbUrl.contains("postgresql")) ("", "FOR SHARE")
+      else if (!exclusive && DBUtil.isMySql) ("", "LOCK IN SHARE MODE")
+      else ("", "FOR UPDATE")
+    (Fragment.const(s"SELECT id FROM dynamicentity $hint") ++
+      fr"WHERE bankid = ${spaceOf(bankId)} AND entityname = ${Option(entityName)}" ++
+      Fragment.const(suffix)).query[Long].to[List].void
+  }
 
   /** The SHA-256 of a string's UTF-8 bytes, as 64 lowercase hexadecimal characters. */
   def sha256Hex(text: String): String =
@@ -257,6 +274,8 @@ object DynamicEntityAuditChains extends MdcLoggable {
       val startedBy = writersOf(callerUserId, UserReference.DynamicEntityAuditChain_StartedByUserId)
       val writers = entryWritersOf(callerUserId)
       val program = for {
+        // wait for record writes in flight, and hold back new ones until this commits
+        _ <- lockEntityIO(bankId, entityName, exclusive = true)
         root <- ensureRootIO(startedBy, writers)
         chain <- DynamicEntityAuditChain.insertIO(APIUtil.generateUUID(), spaceOf(bankId), dynamicEntityId, entityName, startedBy)
         _ <- appendIO(chain, OperationStarted, "", None, Some(identityJson(chain)), writers)
@@ -328,19 +347,22 @@ object DynamicEntityAuditChains extends MdcLoggable {
    * A record of the entity was created or updated. Called by the record data provider inside the write, after the record is saved, so the entry is part of the same transaction: if the write rolls back, so does the entry. Does nothing for an entity without a chain.
    */
   def recordSaved(bankId: Option[String], entityName: String, recordId: String, isNew: Boolean, ownerUserId: Option[String],
-                  dataJson: String, callerUserId: Option[String]): Unit =
-    chainOf(bankId, entityName).foreach { chain =>
-      DoobieUtil.runUpdate(appendIO(chain, if (isNew) OperationCreated else OperationUpdated, recordId, ownerUserId, Some(dataJson),
-        entryWritersOf(callerUserId)))
-    }
+                  dataJson: String, callerUserId: Option[String]): Unit = {
+    // a chain being started finishes first, so this write sees it
+    DoobieUtil.runUpdate(lockEntityIO(bankId, entityName, exclusive = false) >> chainOfIO(bankId, entityName).flatMap(_.traverse_ { chain =>
+      appendIO(chain, if (isNew) OperationCreated else OperationUpdated, recordId, ownerUserId, Some(dataJson),
+        entryWritersOf(callerUserId))
+    }))
+  }
 
   /** A record of the entity was deleted, by a caller or, with `byRetention`, by a data retention run. As recordSaved. */
   def recordDeleted(bankId: Option[String], entityName: String, recordId: String, ownerUserId: Option[String],
-                    callerUserId: Option[String], byRetention: Boolean = false): Unit =
-    chainOf(bankId, entityName).foreach { chain =>
-      DoobieUtil.runUpdate(appendIO(chain, if (byRetention) OperationDeletedByRetention else OperationDeleted, recordId, ownerUserId, None,
-        entryWritersOf(callerUserId)))
-    }
+                    callerUserId: Option[String], byRetention: Boolean = false): Unit = {
+    DoobieUtil.runUpdate(lockEntityIO(bankId, entityName, exclusive = false) >> chainOfIO(bankId, entityName).flatMap(_.traverse_ { chain =>
+      appendIO(chain, if (byRetention) OperationDeletedByRetention else OperationDeleted, recordId, ownerUserId, None,
+        entryWritersOf(callerUserId))
+    }))
+  }
 
   private def entriesIO(chainId: String, fromSequence: Long, limit: Int): ConnectionIO[List[DynamicEntityAuditEntry]] =
     DynamicEntityAuditEntry.findIO(fr"WHERE chain_id = ${Option(chainId)} AND sequence >= $fromSequence ORDER BY sequence ASC" ++

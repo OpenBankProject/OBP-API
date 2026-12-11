@@ -960,7 +960,7 @@ object Http4s510 {
         // The caller needs a view on this account that can see balances, else any logged-in user reads any account's balances
         EndpointHelpers.withAccountPermission(req, CAN_SEE_BANK_ACCOUNT_BALANCE) { (_, account, _, cc) =>
           for {
-            (balances, _) <- code.api.util.newstyle.BankAccountBalanceNewStyle.getBankAccountBalances(account.accountId, Some(cc))
+            (balances, _) <- code.api.util.newstyle.BankAccountBalanceNewStyle.getBankAccountBalances(BankIdAccountId(account.bankId, account.accountId), Some(cc))
           } yield JSONFactory510.createBankAccountBalancesJson(balances)
         }
     }

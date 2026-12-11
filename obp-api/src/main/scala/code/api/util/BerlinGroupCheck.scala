@@ -362,8 +362,66 @@ object BerlinGroupCheck extends MdcLoggable {
     withoutPsu
   }
 
+  /**
+   * Whether the request is one the ASPSP's SCA front end makes while a PSU authorises: starting or
+   * updating the authorisation of a consent, a payment or a signing basket (a POST to
+   * .../{resourceId}/authorisations or a PUT to .../{resourceId}/authorisations/{authorisationId}), or
+   * reading or cancelling the payment being authorised (a GET or DELETE of
+   * {payment-service}/{payment-product}/{paymentId}), which the front end shows to the PSU and lets them refuse.
+   */
+  def isScaFrontEndRequest(verb: String, url: String): Boolean = {
+    val prefix = s"/${ConstantsBG.berlinGroupVersion1.urlPrefix}/${ConstantsBG.berlinGroupVersion1.apiShortVersion}/"
+    val path = url.takeWhile(_ != '?').stripSuffix("/")
+    val start = path.indexOf(prefix)
+    def authorisation(rest: List[String]): Boolean = rest match {
+      case Nil => verb.equalsIgnoreCase("POST")
+      case _ :: Nil => verb.equalsIgnoreCase("PUT")
+      case _ => false
+    }
+    start >= 0 && {
+      path.substring(start + prefix.length).split("/").toList match {
+        case ("consents" | "signing-baskets") :: _ :: "authorisations" :: rest => authorisation(rest)
+        case service :: _ :: _ :: "authorisations" :: rest if PaymentServices.contains(service) => authorisation(rest)
+        case service :: _ :: _ :: Nil if PaymentServices.contains(service) =>
+          verb.equalsIgnoreCase("GET") || verb.equalsIgnoreCase("DELETE")
+        case _ => false
+      }
+    }
+  }
+
+  /**
+   * Whether the request comes from the ASPSP's own SCA front end, declared in sca_front_end_consumer_ids,
+   * with a signed-in PSU, and is one of the calls in isScaFrontEndRequest. Under the Redirect approach
+   * the PSU authorises at the ASPSP, so these calls come from the ASPSP's front end and not from a TPP.
+   * The front end holds no TPP certificate and is not the party the TPP headers and the request
+   * signature identify, so those checks are not applied to it. Whether the PSU may address the consent
+   * or the payment is still decided by the endpoint. Every other request from that Consumer, and every
+   * request without a signed-in user, is checked as usual.
+   *
+   * A request that presents a consent (Consent-ID or Consent-JWT) is never a front-end call. Under a
+   * consent OBP-API takes the Consumer from the certificate or Consumer-Key header and the user from
+   * the consent, so the Consumer is only what the caller says it is until the signature proves it.
+   * The front end acts in the PSU's own session and presents no consent.
+   */
+  def isScaFrontEndCall(verb: String, url: String, reqHeaders: List[HTTPParam], forwardResult: (Box[User], Option[CallContext])): Boolean = {
+    val consumer = forwardResult._2.flatMap(_.consumer.toOption)
+    // A signed-in PSU: a person, not the client identity a client-credentials token leaves on the call.
+    forwardResult._1.toOption.exists(user => !Consent.isConsumersOwnUser(user, consumer)) &&
+      !presentsAConsent(reqHeaders) &&
+      isScaFrontEndRequest(verb, url) &&
+      Consent.isScaFrontEnd(consumer.map(_.consumerId))
+  }
+
+  /** Whether any Consent-ID, Consent-Id or Consent-JWT header is present, whatever its value. */
+  private def presentsAConsent(reqHeaders: List[HTTPParam]): Boolean =
+    Seq(RequestHeader.`Consent-ID`, RequestHeader.`Consent-JWT`).exists(RequestHeadersUtil.find(reqHeaders, _).isDefined)
+
   def validate(body: Box[String], verb: String, url: String, reqHeaders: List[HTTPParam], forwardResult: (Box[User], Option[CallContext])): OBPReturnType[Box[User]] = {
-    if(url.contains(ConstantsBG.berlinGroupVersion1.urlPrefix)) {
+    if (url.contains(ConstantsBG.berlinGroupVersion1.urlPrefix) && isScaFrontEndCall(verb, url, reqHeaders, forwardResult)) {
+      // The URL is left out: it carries the consent id or the payment id.
+      logger.debug(s"Berlin Group TPP header and signature checks skipped for a $verb call from the SCA front end")
+      Future(forwardResult)
+    } else if(url.contains(ConstantsBG.berlinGroupVersion1.urlPrefix)) {
       validateHeaders(verb, url, reqHeaders, forwardResult) match {
         case (user, _) if user.isDefined || user == Empty => // All good. Chain another check
           // Verify signed request (Berlin Group)

@@ -32,20 +32,21 @@ import code.api.util.ErrorMessages.BankAccountBalanceNotFoundById
 import code.api.util.{APIUtil, CallContext}
 import code.bankconnectors.Connector
 import com.openbankproject.commons.ExecutionContext.Implicits.global
-import com.openbankproject.commons.model.{AccountId, BalanceId, BankAccountBalanceTrait, BankId}
+import com.openbankproject.commons.model.{AccountId, BalanceId, BankAccountBalanceTrait, BankId, BankIdAccountId}
 
 
 object BankAccountBalanceNewStyle {
 
   def getBankAccountBalances(
-    accountId: AccountId,
+    bankIdAccountId: BankIdAccountId,
     callContext: Option[CallContext]
   ): OBPReturnType[List[BankAccountBalanceTrait]] = {
     Connector.connector.vend.getBankAccountBalancesByAccountId(
-      accountId: AccountId,
+      bankIdAccountId.accountId,
       callContext: Option[CallContext]
     ) map {
-      i => (APIUtil.connectorEmptyResponse(i._1, callContext), i._2)
+      // keep only this bank's balances, as the same account id may exist at other banks
+      i => (APIUtil.connectorEmptyResponse(i._1, callContext).filter(_.bankId == bankIdAccountId.bankId), i._2)
     }
   }
   

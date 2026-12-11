@@ -855,6 +855,36 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
         .flatMap(view => Views.views.vend.grantAccessToSystemView(com.openbankproject.commons.model.BankId(APIUtil.defaultBankId), testAccountId1, view, resourceUser1))
         .openOrThrowException("could not grant the transactions view")
 
+    scenario("dateFrom and dateTo choose the transactions listed, and all of them are listed, not 50", BerlinGroupV1_3, getTransactionList) {
+      grantTransactionsView()
+      // 60 transactions in 2001, a year no other test uses, one day apart from 1 January
+      val firstDay = LocalDate.of(2001, 1, 1)
+      val ids = (0 until 60).map { i =>
+        val day = Date.from(firstDay.plusDays(i).atTime(12, 0).atZone(java.time.ZoneId.systemDefault).toInstant)
+        code.transaction.MappedTransaction.insert(
+          bank = APIUtil.defaultBankId, account = testAccountId1.value, transactionType = "SEPA",
+          amount = 100L, newAccountBalance = 0L, currency = "EUR", tStartDate = day, tFinishDate = day,
+          description = "date range test", status = "COMPLETED"
+        ).transactionId
+      }.toSet
+
+      def bookedIds(params: List[(String, String)]): Set[String] = {
+        val response = makeGetRequest((V1_3_BG / "accounts" / testAccountId1.value / "transactions").GET <@ (user1) <<? (("bookingStatus", "booked") :: params))
+        response.code should equal(200)
+        (response.body \ "transactions" \ "booked").children.map(t => (t \ "transactionId").extract[String]).toSet
+      }
+
+      Then("A range covering all 60 lists all 60 and nothing else")
+      bookedIds(List(("dateFrom", "2001-01-01"), ("dateTo", "2001-12-31"))) should equal(ids)
+      And("dateTo counts its whole day, and the range leaves out the days outside it")
+      bookedIds(List(("dateFrom", "2001-01-11"), ("dateTo", "2001-01-20"))).size should equal(10)
+
+      Then("A dateFrom that is not an ISO date is refused with 400")
+      val response = makeGetRequest((V1_3_BG / "accounts" / testAccountId1.value / "transactions").GET <@ (user1) <<? List(("bookingStatus", "booked"), ("dateFrom", "01.01.2001")))
+      response.code should equal(400)
+      response.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(InvalidDateFormat)
+    }
+
     /** The details of one transaction of testAccountId1, as GET /accounts/ACCOUNT_ID/transactions/TRANSACTIONID answers them. */
     def transactionDetails(transactionId: String): JValue = {
       val response = makeGetRequest((V1_3_BG / "accounts" / testAccountId1.value / "transactions" / transactionId).GET <@ (user1))

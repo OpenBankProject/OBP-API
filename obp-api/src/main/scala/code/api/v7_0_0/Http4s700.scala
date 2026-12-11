@@ -6558,6 +6558,10 @@ object Http4s700 {
             _ <- Helper.booleanToFuture(s"$InvalidApiProductSubscriptionStatusTransition A developer may only set the status to ${ApiProductSubscriptionStatus.Cancelled}.", cc = Some(cc)) {
               putJson.status == ApiProductSubscriptionStatus.Cancelled
             }
+            // only the bank or its billing system may move a suspended subscription on
+            _ <- Helper.booleanToFuture(s"$InvalidApiProductSubscriptionStatusTransition A developer may not cancel a ${ApiProductSubscriptionStatus.Suspended} subscription.", cc = Some(cc)) {
+              subscription.status != ApiProductSubscriptionStatus.Suspended
+            }
             (updated, _) <- NewStyle.function.updateApiProductSubscriptionStatus(apiProductSubscriptionId, ApiProductSubscriptionStatus.Cancelled, putJson.end_date, Some(cc))
             json <- subscriptionWithAttributesJson(updated, cc)
           } yield json
@@ -6574,6 +6578,7 @@ object Http4s700 {
         |
         |No Role is required. The only status a developer may set is `cancelled`; any other value is refused.
         |`cancelled` is terminal: to subscribe again, create a new subscription.
+        |A suspended subscription cannot be cancelled here. Only the bank or its billing system can move it on.
         |
         |See ${Glossary.getGlossaryItemLink("API Product Subscription")}.
         |

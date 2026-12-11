@@ -102,6 +102,15 @@ object DoobieUserCustomerLinkProvider extends UserCustomerLinkProvider {
       case None    => Empty
     }
 
+  override def getUserCustomerLinkByUserCustomerLinkId(userCustomerLinkId: String): Box[UserCustomerLink] =
+    DoobieUtil.runQuery(
+      (selectCols ++ DoobieUtil.firstRowOf(fr"WHERE musercustomerlinkid = $userCustomerLinkId"))
+        .query[(Option[String], Option[String], Option[String], Option[java.sql.Timestamp], Option[Boolean])].option
+    ) match {
+      case Some(r) => Full(rowOf(r))
+      case None    => Empty
+    }
+
   override def getUserCustomerLinksByCustomerId(customerId: String): List[UserCustomerLink] =
     DoobieUtil.runQuery(
       (selectCols ++ fr"WHERE mcustomerid = $customerId")

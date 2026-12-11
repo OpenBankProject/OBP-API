@@ -209,6 +209,30 @@ class MetricsArchiveSchedulerTest extends ServerSetup {
       MappedMetric.count() should equal(1L)
     }
 
+    Scenario("A run started inside a request transaction commits its own work, even if the request rolls back") {
+      val oldRow = seedMetric(daysAgo(800), validUuid())
+
+      Given("a request transaction whose proxy connection is on this thread")
+      val realConn = code.api.util.APIUtil.vendor.HikariDatasource.ds.getConnection()
+      realConn.setAutoCommit(false)
+      val proxy = code.api.util.http4s.RequestScopeConnection.makeProxy(realConn)
+      code.api.util.http4s.RequestScopeConnection.currentProxy.set(proxy)
+      val outcome =
+        try MetricsArchiveScheduler.runOnce()
+        finally {
+          code.api.util.http4s.RequestScopeConnection.currentProxy.remove()
+          realConn.rollback()
+          realConn.close()
+        }
+      outcome shouldBe a[RunCompleted]
+
+      Then("the request's rollback undid none of the run's work")
+      MappedMetric.findByPrimaryKey(oldRow.metricPrimaryKey).isDefined should equal(false)
+      MetricArchive.findByMetricId(oldRow.metricPrimaryKey).isDefined should equal(true)
+      MetricsArchiveRun.count() should equal(1L)
+      JobScheduler.findAllByName(jobName) should equal(Nil)
+    }
+
     Scenario("The run log is capped to the most recent rows (pruneToMostRecent)") {
       (1 to 10).foreach { i =>
         MetricsArchiveRun.recordRun(validUuid(), "test", daysAgo(10 - i), daysAgo(10 - i),

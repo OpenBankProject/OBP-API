@@ -268,15 +268,19 @@ object ResourceDocMiddleware extends MdcLoggable {
     }
 
   /** 504 response emitted when endpointTimeoutMs elapses before the handler completes. */
-  private def endpointTimeoutResponse(req: Request[IO]): IO[Option[Response[IO]]] = IO {
+  private def endpointTimeoutResponse(req: Request[IO]): IO[Option[Response[IO]]] =
+    timeoutResponse(req, endpointTimeoutMs).map(Option(_))
+
+  /** The same 504, for services that serve requests without this middleware. */
+  private[api] def timeoutResponse(req: Request[IO], timeoutMs: Long): IO[Response[IO]] = IO {
     logger.warn(
-      s"[ResourceDocMiddleware] Endpoint timeout after ${endpointTimeoutMs}ms: " +
+      s"[ResourceDocMiddleware] Endpoint timeout after ${timeoutMs}ms: " +
       s"${req.method.name} ${req.uri.renderString}"
     )
-    val body = s"""{"message":"Request timeout: backend service did not respond within ${endpointTimeoutMs}ms."}"""
-    Some(ensureJsonContentType(
+    val body = s"""{"message":"Request timeout: backend service did not respond within ${timeoutMs}ms."}"""
+    ensureJsonContentType(
       Response[IO](org.http4s.Status.GatewayTimeout).withEntity(body.getBytes("UTF-8"))
-    ))
+    )
   }
 
   // withBusinessDBTransaction moved to RequestScopeConnection.withBusinessDBTransaction

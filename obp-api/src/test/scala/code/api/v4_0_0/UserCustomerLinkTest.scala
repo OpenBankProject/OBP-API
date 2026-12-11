@@ -31,10 +31,12 @@ import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.{CanCreateUserCustomerLink, CanDeleteUserCustomerLink, CanGetUserCustomerLink}
-import code.api.util.ErrorMessages.{ApplicationNotIdentified, UserHasMissingRoles, AuthenticatedUserIsRequired}
+import code.api.util.ErrorMessages.{ApplicationNotIdentified, UserHasMissingRoles, AuthenticatedUserIsRequired, UserCustomerLinkNotFound}
 import code.api.v2_0_0.UserCustomerLinksJson
 import code.api.v4_0_0.Http4s400.Implementations4_0_0
 import code.entitlement.Entitlement
+import code.usercustomerlinks.UserCustomerLink
+import java.util.Date
 import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
@@ -195,12 +197,49 @@ class UserCustomerLinkTest extends V400ServerSetup {
       deleteResponse.code should equal(200)
 
       // 2nd Delete User Customer Link call should fail due to already deleted row in a table
-      makeDeleteRequest(deleteRequest).code should equal(400)
+      makeDeleteRequest(deleteRequest).code should equal(404)
 
       // 3rd Get User Customer Link
       makeGetRequest(getRequest).body.extract[UserCustomerLinksJson]
         .user_customer_links.size should equal(initialSize)
 
+    }
+  }
+
+  feature(s"test $ApiEndpoint1 version $VersionOfApi - Only links at the bank in the path") {
+    scenario("A user linked to customers at two banks is looked up at one bank", ApiEndpoint1, VersionOfApi) {
+      val targetUserId = resourceUser2.userId
+      val customerAtBank1 = createAndGetCustomerIdViaEndpoint(testBankId1.value, resourceUser1.userId)
+      val customerAtBank2 = createAndGetCustomerIdViaEndpoint(testBankId2.value, resourceUser1.userId)
+      UserCustomerLink.userCustomerLink.vend.getOCreateUserCustomerLink(targetUserId, customerAtBank1, new Date(), true)
+      UserCustomerLink.userCustomerLink.vend.getOCreateUserCustomerLink(targetUserId, customerAtBank2, new Date(), true)
+      Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, CanGetUserCustomerLink.toString())
+
+      When("We ask bank 1 for the user's links")
+      val request400 = (v4_0_0_Request / "banks" / testBankId1.value / "user_customer_links" / "users" / targetUserId).GET <@(user1)
+      val response400 = makeGetRequest(request400)
+      Then("We should get a 200 with only the link to bank 1's customer")
+      response400.code should equal(200)
+      val customerIds = response400.body.extract[UserCustomerLinksJson].user_customer_links.map(_.customer_id)
+      customerIds should contain(customerAtBank1)
+      customerIds should not contain customerAtBank2
+    }
+  }
+
+  feature(s"test $ApiEndpoint2 version $VersionOfApi - Only links at the bank in the path") {
+    scenario("A link to bank 2's customer is deleted through bank 1", ApiEndpoint2, VersionOfApi) {
+      val customerAtBank2 = createAndGetCustomerIdViaEndpoint(testBankId2.value, resourceUser1.userId)
+      val link = UserCustomerLink.userCustomerLink.vend
+        .getOCreateUserCustomerLink(resourceUser2.userId, customerAtBank2, new Date(), true).openOrThrowException("link")
+      Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, CanDeleteUserCustomerLink.toString())
+
+      When("We delete the link through bank 1")
+      val request400 = (v4_0_0_Request / "banks" / testBankId1.value / "user_customer_links" / link.userCustomerLinkId).DELETE <@(user1)
+      val response400 = makeDeleteRequest(request400)
+      Then("We should get a 404 and the link should still exist")
+      response400.code should equal(404)
+      response400.body.extract[ErrorMessage].message should startWith(UserCustomerLinkNotFound)
+      UserCustomerLink.userCustomerLink.vend.getUserCustomerLinkByUserCustomerLinkId(link.userCustomerLinkId).isDefined should be (true)
     }
   }
 

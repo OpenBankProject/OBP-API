@@ -339,6 +339,23 @@ class CustomerAttributesTest extends V400ServerSetup {
         responseWithId.body.extract[CustomerAttributeResponseJsonV300].value equals(postCustomerAttributeJsonV400.value) should be (true)
         responseWithId.body.extract[CustomerAttributeResponseJsonV300].`type` equals(postCustomerAttributeJsonV400.`type`) should be (true)
       }
+      scenario("We will ask for another customer's attribute through this customer's path", ApiEndpoint4, VersionOfApi) {
+        val bankId = randomBankId
+        val customerId = createAndGetCustomerIdViaEndpoint(bankId, resourceUser1.userId)
+        val otherCustomerId = createAndGetCustomerIdViaEndpoint(bankId, resourceUser1.userId)
+
+        Then("we create the Customer Attribute of the other customer")
+        val otherCustomerAttributeId = createAndGetCustomerAttributeIdViaEndpoint(bankId:String, otherCustomerId:String, user1)
+
+        Then("We grant the role to the user1")
+        Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, canGetCustomerAttributeAtOneBank.toString)
+
+        val requestWithId = (v4_0_0_Request / "banks" / bankId / "customers" / customerId / "attributes" / otherCustomerAttributeId).GET <@ (user1)
+        val responseWithId = makeGetRequest(requestWithId)
+        Then("We should get a 404")
+        responseWithId.code should equal(404)
+        responseWithId.body.extract[ErrorMessage].message should equal(CustomerAttributeNotFound)
+      }
     }
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.

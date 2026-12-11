@@ -68,6 +68,7 @@ object DeleteAccountCascade {
         deleteEntitlements(bankId, accountId) ::
         deleteAccountAccess(bankId, accountId) ::
         deleteAccountHolders(bankId, accountId) ::
+        deleteAccountCreation(bankId, accountId) ::
         deleteCustomViews(bankId, accountId) ::
         deleteAccountAttributes(bankId, accountId) ::
         deleteAccountWebhooks(bankId, accountId) ::
@@ -145,6 +146,10 @@ object DeleteAccountCascade {
   private def deleteAccountHolders(bankId: BankId, accountId: AccountId): Boolean =
     run(sql"""DELETE FROM mapperaccountholders
               WHERE accountbankpermalink = ${bankId.value} AND accountpermalink = ${accountId.value}""")
+  // Who created the account goes with it, so its id can be created again.
+  private def deleteAccountCreation(bankId: BankId, accountId: AccountId): Boolean =
+    run(sql"""DELETE FROM account_creation
+              WHERE bank_id = ${bankId.value} AND account_id = ${accountId.value}""")
   private def deleteAccountRoutings(bankId: BankId, accountId: AccountId): Boolean = {
     DoobieBankAccountRoutingQueries.deleteByBankAccount(bankId, accountId)
     true

@@ -189,15 +189,25 @@ object Http4sRequestAttributes {
      * and rendering the same list, but not nothing.
      */
     private def renderJson[A](result: A)(implicit formats: Formats, cc: CallContext): String = {
+      val startMillis = System.currentTimeMillis()
       val json = Extraction.decompose(result)
       cc.operationId.foreach(operationId => code.telemetry.Telemetry.recordResponseItems(operationId, json))
-      prettyRender(json)
+      val rendered = prettyRender(json)
+      // name the endpoint whose response took long to build
+      val tookMillis = System.currentTimeMillis() - startMillis
+      if (tookMillis > slowRenderMillis)
+        logger.warn(s"renderJson says: building the response of ${cc.operationId.getOrElse(cc.url)} took $tookMillis ms")
+      rendered
     }
 
-    private def toJsonOk[A](result: A)(implicit formats: Formats, cc: CallContext): IO[Response[IO]] = {
-      val jsonString = renderJson(result)
-      Ok(jsonString, jsonContentType).map(withCallContextHeaders)
-    }
+    private val slowRenderMillis = 5000L
+
+    // build the JSON in a fiber of its own, so the time limit can still answer
+    private def renderJsonApart[A](result: A)(implicit formats: Formats, cc: CallContext): IO[String] =
+      IO.blocking(renderJson(result)).start.flatMap(_.joinWithNever)
+
+    private def toJsonOk[A](result: A)(implicit formats: Formats, cc: CallContext): IO[Response[IO]] =
+      renderJsonApart(result).flatMap(jsonString => Ok(jsonString, jsonContentType).map(withCallContextHeaders))
 
     /**
      * Write endpoint metric and log timing after the response is built.
@@ -350,8 +360,8 @@ object Http4sRequestAttributes {
       } yield result
       io.attempt.flatMap {
         case Right(result) =>
-          val jsonString = renderJson(result)
-          Created(jsonString, jsonContentType).map(withCallContextHeaders).flatTap(recordMetric(result, _))
+          renderJsonApart(result).flatMap(jsonString =>
+            Created(jsonString, jsonContentType).map(withCallContextHeaders)).flatTap(recordMetric(result, _))
         case Left(err) => ErrorResponseConverter.toHttp4sResponse(err, cc).flatTap(recordMetric(err.getMessage, _))
       }
     }
@@ -394,8 +404,8 @@ object Http4sRequestAttributes {
         case Right(body) =>
           RequestScopeConnection.fromFuture(f(body, cc)).attempt.flatMap {
             case Right(result) =>
-              val jsonString = renderJson(result)
-              Created(jsonString, jsonContentType).map(withCallContextHeaders).flatTap(recordMetric(result, _))
+              renderJsonApart(result).flatMap(jsonString =>
+                Created(jsonString, jsonContentType).map(withCallContextHeaders)).flatTap(recordMetric(result, _))
             case Left(err) => ErrorResponseConverter.toHttp4sResponse(err, cc).flatTap(recordMetric(err.getMessage, _))
           }
       }
@@ -436,8 +446,8 @@ object Http4sRequestAttributes {
           } yield result
           io.attempt.flatMap {
             case Right(result) =>
-              val jsonString = renderJson(result)
-              Created(jsonString, jsonContentType).map(withCallContextHeaders).flatTap(recordMetric(result, _))
+              renderJsonApart(result).flatMap(jsonString =>
+                Created(jsonString, jsonContentType).map(withCallContextHeaders)).flatTap(recordMetric(result, _))
             case Left(err) => ErrorResponseConverter.toHttp4sResponse(err, cc).flatTap(recordMetric(err.getMessage, _))
           }
       }
@@ -480,8 +490,8 @@ object Http4sRequestAttributes {
           } yield result
           io.attempt.flatMap {
             case Right(result) =>
-              val jsonString = renderJson(result)
-              Created(jsonString, jsonContentType).map(withCallContextHeaders).flatTap(recordMetric(result, _))
+              renderJsonApart(result).flatMap(jsonString =>
+                Created(jsonString, jsonContentType).map(withCallContextHeaders)).flatTap(recordMetric(result, _))
             case Left(err) => ErrorResponseConverter.toHttp4sResponse(err, cc).flatTap(recordMetric(err.getMessage, _))
           }
       }
@@ -530,8 +540,8 @@ object Http4sRequestAttributes {
       } yield result
       io.attempt.flatMap {
         case Right(result) =>
-          val jsonString = renderJson(result)
-          Created(jsonString, jsonContentType).map(withCallContextHeaders).flatTap(recordMetric(result, _))
+          renderJsonApart(result).flatMap(jsonString =>
+            Created(jsonString, jsonContentType).map(withCallContextHeaders)).flatTap(recordMetric(result, _))
         case Left(err) => ErrorResponseConverter.toHttp4sResponse(err, cc).flatTap(recordMetric(err.getMessage, _))
       }
     }
@@ -553,8 +563,8 @@ object Http4sRequestAttributes {
           } yield result
           io.attempt.flatMap {
             case Right(result) =>
-              val jsonString = renderJson(result)
-              Created(jsonString, jsonContentType).map(withCallContextHeaders).flatTap(recordMetric(result, _))
+              renderJsonApart(result).flatMap(jsonString =>
+                Created(jsonString, jsonContentType).map(withCallContextHeaders)).flatTap(recordMetric(result, _))
             case Left(err) => ErrorResponseConverter.toHttp4sResponse(err, cc).flatTap(recordMetric(err.getMessage, _))
           }
       }
@@ -618,8 +628,8 @@ object Http4sRequestAttributes {
       implicit val cc: CallContext = req.callContext
       RequestScopeConnection.fromFuture(f).attempt.flatMap {
         case Right(result) =>
-          val jsonString = renderJson(result)
-          Created(jsonString, jsonContentType).map(withCallContextHeaders).flatTap(recordMetric(result, _))
+          renderJsonApart(result).flatMap(jsonString =>
+            Created(jsonString, jsonContentType).map(withCallContextHeaders)).flatTap(recordMetric(result, _))
         case Left(err) => ErrorResponseConverter.toHttp4sResponse(err, cc).flatTap(recordMetric(err.getMessage, _))
       }
     }
@@ -634,8 +644,7 @@ object Http4sRequestAttributes {
       implicit val cc: CallContext = req.callContext
       RequestScopeConnection.fromFuture(f).attempt.flatMap {
         case Right(result) =>
-          val jsonString = renderJson(result)
-          Created(jsonString, jsonContentType)
+          renderJsonApart(result).flatMap(jsonString => Created(jsonString, jsonContentType))
             .map(response => location(result).fold(response)(path => response.putHeaders(Header.Raw(CIString("Location"), path))))
             .map(withCallContextHeaders).flatTap(recordMetric(result, _))
         case Left(err) => ErrorResponseConverter.toHttp4sResponse(err, cc).flatTap(recordMetric(err.getMessage, _))
@@ -656,9 +665,9 @@ object Http4sRequestAttributes {
       implicit val cc: CallContext = req.callContext
       RequestScopeConnection.fromFuture(f).attempt.flatMap {
         case Right((result, code)) =>
-          val jsonString = renderJson(result)
           val status = Status.fromInt(code).getOrElse(Status.Ok)
-          IO.pure(withCallContextHeaders(Response[IO](status).withEntity(jsonString).withContentType(jsonContentType))).flatTap(recordMetric(result, _))
+          renderJsonApart(result).map(jsonString =>
+            withCallContextHeaders(Response[IO](status).withEntity(jsonString).withContentType(jsonContentType))).flatTap(recordMetric(result, _))
         case Left(err) => ErrorResponseConverter.toHttp4sResponse(err, cc).flatTap(recordMetric(err.getMessage, _))
       }
     }
@@ -678,9 +687,9 @@ object Http4sRequestAttributes {
       io.attempt.flatMap {
         case Right((_, 204)) => NoContent().map(withCallContextHeaders).flatTap(recordMetric("", _))
         case Right((result, code)) =>
-          val jsonString = renderJson(result)
           val status = Status.fromInt(code).getOrElse(Status.Ok)
-          IO.pure(withCallContextHeaders(Response[IO](status).withEntity(jsonString).withContentType(jsonContentType))).flatTap(recordMetric(result, _))
+          renderJsonApart(result).map(jsonString =>
+            withCallContextHeaders(Response[IO](status).withEntity(jsonString).withContentType(jsonContentType))).flatTap(recordMetric(result, _))
         case Left(err) => ErrorResponseConverter.toHttp4sResponse(err, cc).flatTap(recordMetric(err.getMessage, _))
       }
     }

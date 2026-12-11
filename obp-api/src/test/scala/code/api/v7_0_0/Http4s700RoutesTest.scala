@@ -4500,7 +4500,8 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
            |}""".stripMargin
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
       val (statusCode, json, _) = makeHttpRequestWithBody("POST", s"/obp/v7.0.0/banks/$bankId/accounts/$accountId/owner/transaction-request-types/UTILITY/transaction-requests", body, headers)
-      statusCode shouldBe 201
+      // on failure, show the response, which says why the request was refused
+      withClue(org.json4s.native.JsonMethods.compact(org.json4s.native.JsonMethods.render(json))) { statusCode shouldBe 201 }
       val trId = json match {
         case JObject(fields) =>
           val map = toFieldMap(fields)
@@ -4588,7 +4589,8 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
          |}""".stripMargin
     val headers = Map("DirectLogin" -> s"token=${token1.value}")
     val (sc, json, _) = makeHttpRequestWithBody("POST", s"/obp/v7.0.0/banks/$bankId/accounts/$accountId/owner/transaction-request-types/UTILITY/transaction-requests", body, headers)
-    sc shouldBe 201
+    // on failure, show the response, which says why the request was refused
+    withClue(org.json4s.native.JsonMethods.compact(org.json4s.native.JsonMethods.render(json))) { sc shouldBe 201 }
     json match {
       case JObject(fields) => toFieldMap(fields).get("id") match {
         case Some(JString(id)) => id

@@ -497,7 +497,33 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       Then(Expect404ResourceUnknown)
       expectUnknownPayment(responseDelete, nonExistentPaymentId)
     }
-    
+
+    Scenario(s"${cancelPayment.name} Failed Case - Payment product not implemented", BerlinGroupV1_3, PIS, cancelPayment) {
+      val accountsRoutingIban = DoobieBankAccountRoutingQueries.findAllByScheme(AccountRoutingScheme.IBAN.toString)
+      val initiatePaymentJson =
+        s"""{
+           | "debtorAccount": { "iban": "${accountsRoutingIban.head.accountRouting.address}" },
+           | "instructedAmount": { "currency": "EUR", "amount": "10" },
+           | "creditorAccount": { "iban": "${accountsRoutingIban.last.accountRouting.address}" },
+           | "creditorName": "70charname"
+           |}""".stripMargin
+      grantAccountAccess(accountsRoutingIban.head)
+      val requestInitiate = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString).POST <@ (user1)
+      val responseInitiate = makePostRequest(requestInitiate, initiatePaymentJson)
+      responseInitiate.code should equal(201)
+      val paymentId = responseInitiate.body.extract[InitiatePaymentResponseJson].paymentId
+
+      When("Try to cancel that SEPA payment through the instant SEPA product")
+      val requestDelete = (V1_3_BG / PaymentServiceTypes.payments.toString / "instant-sepa-credit-transfers" / paymentId).DELETE <@ (user1)
+      val responseDelete: APIResponse = makeDeleteRequest(requestDelete)
+
+      Then("We should get a 404 naming the payment product")
+      responseDelete.code should equal(404)
+      val errorMessages = responseDelete.body.extract[ErrorMessagesBG]
+      errorMessages.tppMessages.head.text should include("PAYMENT_PRODUCT in the URL.")
+      errorMessages.tppMessages.head.text should include("instant-sepa-credit-transfers")
+    }
+
     Scenario(s"${cancelPayment.name} Failed Case - Cannot Cancel Completed Payment", BerlinGroupV1_3, PIS, cancelPayment) {
       
       val accountsRoutingIban = DoobieBankAccountRoutingQueries.findAllByScheme(AccountRoutingScheme.IBAN.toString)

@@ -77,8 +77,9 @@ object DoobieBankAttributeProvider extends BankAttributeProviderTrait {
     val activeValue = isActive.getOrElse(true)
     bankAttributeId match {
       case Some(id) => Future {
+        // An update never moves an attribute to another bank: the attribute must already be at this one.
         DoobieUtil.runQuery(
-          (selectCols ++ DoobieUtil.firstRowOf(fr"WHERE bankattributeid = $id"))
+          (selectCols ++ DoobieUtil.firstRowOf(fr"WHERE bankattributeid = $id AND bankid_ = ${bankId.value}"))
             .query[(Option[String], Option[String], Option[String], Option[String], Option[String], Option[Boolean])].option
         ) match {
           case Some(_) =>
@@ -86,7 +87,7 @@ object DoobieBankAttributeProvider extends BankAttributeProviderTrait {
               DoobieUtil.runUpdate(
                 sql"""UPDATE bankattribute
                       SET bankid_ = ${bankId.value}, name = ${Option(name)}, type_c = ${attributType.toString}, value = ${Option(value)}, isactive = $activeValue
-                      WHERE bankattributeid = $id"""
+                      WHERE bankattributeid = $id AND bankid_ = ${bankId.value}"""
                   .update.run)
               BankAttributeRow(bankId, id, attributType, name, value, Some(activeValue))
             }

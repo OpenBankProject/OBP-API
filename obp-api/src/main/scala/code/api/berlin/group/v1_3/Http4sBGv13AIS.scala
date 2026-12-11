@@ -38,7 +38,8 @@ import code.api.berlin.group.v1_3.model._
 import code.api.berlin.group.v1_3.{BgSpecValidation, JSONFactory_BERLIN_GROUP_1_3, JvalueCaseClass}
 import code.api.RequestHeader
 import code.api.util.APIUtil
-import code.api.util.APIUtil.{Http4sHandler, Http4sRoute, EmptyBody, ResourceDoc, connectorEmptyResponse, createQueriesByHttpParams, fullBoxOrException, getHttpRequestUrlParam, getSuggestedDefaultScaMethod, mockedDataText, passesPsd2Aisp, unboxFull, unboxFullOrFail}
+import code.api.util.{OBPFromDate, OBPLimit, OBPQueryParam, OBPToDate}
+import code.api.util.APIUtil.{DateWithDayFormat, Http4sHandler, Http4sRoute, EmptyBody, ResourceDoc, connectorEmptyResponse, createQueriesByHttpParams, fullBoxOrException, getHttpRequestUrlParam, getSuggestedDefaultScaMethod, mockedDataText, passesPsd2Aisp, unboxFull, unboxFullOrFail}
 import code.api.util.CallContext
 import code.api.util.ApiTag._
 import code.api.util.CustomJsonFormats
@@ -63,6 +64,9 @@ import org.json4s.Formats
 import org.http4s._
 import org.http4s.dsl.io._
 
+import java.time.format.DateTimeFormatter
+import java.time.{LocalDate, ZoneId}
+import java.util.Date
 import scala.collection.mutable.ArrayBuffer
 import scala.concurrent.Future
 
@@ -93,6 +97,34 @@ object Http4sBGv13AIS extends MdcLoggable {
       // already named. The user id stays in the logs for anyone diagnosing it.
       unboxFullOrFail(_, callContext,
         s"$NoViewReadAccountsBerlinGroup ${viewId.value}. account : ${account.accountId}", 403)
+    }
+  }
+
+  // Transactions from dateFrom to dateTo (whole days), all of them, not a page of 50
+  private def transactionListQueries(cc: CallContext): Future[List[OBPQueryParam]] = {
+    val callContext = Some(cc)
+    def day(name: String): Future[Option[LocalDate]] = getHttpRequestUrlParam(cc.url, name) match {
+      case "" => Future.successful(None)
+      case value => NewStyle.function.tryons(s"$InvalidDateFormat The `$name` date ($value) is invalid. Please use the format: ${DateWithDayFormat.toPattern}.", 400, callContext) {
+        Some(LocalDate.parse(value, DateTimeFormatter.ISO_LOCAL_DATE))
+      }
+    }
+    for {
+      params <- Future { createQueriesByHttpParams(cc.requestHeaders) } map {
+        x => fullBoxOrException(x ~> APIFailureNewStyle(UnknownError, 400, callContext.map(_.toLight)))
+      } map { unboxFull(_) }
+      dateFrom <- day("dateFrom")
+      dateTo <- day("dateTo")
+    } yield {
+      val zone = ZoneId.systemDefault
+      val fromDate = dateFrom.map(d => OBPFromDate(Date.from(d.atStartOfDay(zone).toInstant)))
+      val toDate = dateTo.map(d => OBPToDate(Date.from(d.plusDays(1).atStartOfDay(zone).toInstant.minusMillis(1))))
+      params.filterNot {
+        case _: OBPLimit => true
+        case _: OBPFromDate => fromDate.isDefined
+        case _: OBPToDate => toDate.isDefined
+        case _ => false
+      } ++ fromDate ++ toDate :+ OBPLimit(Int.MaxValue)
     }
   }
 
@@ -263,7 +295,7 @@ object Http4sBGv13AIS extends MdcLoggable {
           (account: BankAccount, callContext) <- NewStyle.function.getBankAccountByAccountId(AccountId(accountId), callContext)
           _ <- checkAccountAccess(ViewId(SYSTEM_READ_BALANCES_BERLIN_GROUP_VIEW_ID), u, account, callContext)
           (accountBalances, callContext) <- code.api.util.newstyle.BankAccountBalanceNewStyle.getBankAccountBalances(
-            AccountId(accountId),
+            BankIdAccountId(account.bankId, account.accountId),
             callContext
           )
         } yield {
@@ -315,7 +347,7 @@ object Http4sBGv13AIS extends MdcLoggable {
           (account: BankAccount, callContext) <- NewStyle.function.getBankAccountByAccountId(AccountId(accountId), callContext)
           _ <- checkAccountAccess(ViewId(SYSTEM_READ_BALANCES_BERLIN_GROUP_VIEW_ID), u, account, callContext)
           (accountBalances, callContext) <- code.api.util.newstyle.BankAccountBalanceNewStyle.getBankAccountBalances(
-            AccountId(accountId),
+            BankIdAccountId(account.bankId, account.accountId),
             callContext
           )
         } yield {
@@ -337,9 +369,7 @@ object Http4sBGv13AIS extends MdcLoggable {
           viewId = ViewId(SYSTEM_READ_TRANSACTIONS_BERLIN_GROUP_VIEW_ID)
           bankIdAccountId = BankIdAccountId(bankAccount.bankId, bankAccount.accountId)
           view <- ViewNewStyle.checkAccountAccessAndGetView(viewId, bankIdAccountId, Full(u), callContext)
-          params <- Future { createQueriesByHttpParams(callContext.get.requestHeaders)} map {
-            x => fullBoxOrException(x ~> APIFailureNewStyle(UnknownError, 400, callContext.map(_.toLight)))
-          } map { unboxFull(_) }
+          params <- transactionListQueries(cc)
           (transactions, callContext) <- code.model.toBankAccountExtended(bankAccount).getModeratedTransactionsFuture(bank, Full(u), view, callContext, params) map {
             x => fullBoxOrException(x ~> APIFailureNewStyle(UnknownError, 400, callContext.map(_.toLight)))
           } map { unboxFull(_) }
@@ -471,9 +501,7 @@ object Http4sBGv13AIS extends MdcLoggable {
           viewId = ViewId(SYSTEM_READ_TRANSACTIONS_BERLIN_GROUP_VIEW_ID)
           bankIdAccountId = BankIdAccountId(bankAccount.bankId, bankAccount.accountId)
           view <- ViewNewStyle.checkAccountAccessAndGetView(viewId, bankIdAccountId, Full(u), callContext)
-          params <- Future { createQueriesByHttpParams(callContext.get.requestHeaders)} map {
-            x => fullBoxOrException(x ~> APIFailureNewStyle(UnknownError, 400, callContext.map(_.toLight)))
-          } map { unboxFull(_) }
+          params <- transactionListQueries(cc)
           bookingStatus = getHttpRequestUrlParam(cc.url, "bookingStatus")
           _ <- booleanToFuture(s"$InvalidUrlParameters bookingStatus parameter must take two one of those values : booked, pending or both!", 400, callContext) {
             bookingStatus match {
@@ -507,7 +535,7 @@ object Http4sBGv13AIS extends MdcLoggable {
           (canReadTransactionsAccounts, callContext) <- NewStyle.function.getAccountCanReadTransactionsOfBerlinGroup(u, callContext)
           _ <- checkAccountAccess(ViewId(SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID), u, account, callContext)
           (accountBalances, callContext) <- code.api.util.newstyle.BankAccountBalanceNewStyle.getBankAccountBalances(
-            AccountId(accountId),
+            BankIdAccountId(account.bankId, account.accountId),
             callContext
           )
         } yield {
@@ -540,7 +568,7 @@ object Http4sBGv13AIS extends MdcLoggable {
             if (withBalance.isEmpty) Some(false) else Some(withBalance.toBoolean)
           }
           (accountBalances, callContext) <- code.api.util.newstyle.BankAccountBalanceNewStyle.getBankAccountBalances(
-            AccountId(accountId),
+            BankIdAccountId(account.bankId, account.accountId),
             callContext
           )
         } yield {
@@ -1304,7 +1332,7 @@ Reads account data from a given card account addressed by "account-id".
                       }
                     }
                   }""")),
-      List(AuthenticatedUserIsRequired, UnknownError),
+      List(AuthenticatedUserIsRequired, InvalidDateFormat, UnknownError),
       ApiTag("Account Information Service (AIS)") :: apiTagBerlinGroupM :: Nil,
       http4sPartialFunction = Some(getCardAccountTransactionList)
     )
@@ -1419,7 +1447,7 @@ The ASPSP might add balance information, if transaction lists without balances a
                       }
                     }
                   }""")),
-      List(AuthenticatedUserIsRequired, UnknownError),
+      List(AuthenticatedUserIsRequired, InvalidDateFormat, UnknownError),
       ApiTag("Account Information Service (AIS)") :: apiTagBerlinGroupM :: Nil,
       http4sPartialFunction = Some(getTransactionList)
     )

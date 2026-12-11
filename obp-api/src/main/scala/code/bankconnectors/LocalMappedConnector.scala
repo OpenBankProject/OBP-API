@@ -5785,21 +5785,25 @@ object LocalMappedConnector extends Connector with MdcLoggable {
       (_, callContext)
     }
 
-    val bankId = BankId(defaultBankId)
+    // the same account id may be held at several banks: read each, tagged with its bank
+    val bankIdsF = Future(MappedBankAccount.findAllByAccountId(accountId.value).map(_.bankId))
 
-    val bankAccountBalancesF = LocalMappedConnector.getBankAccountBalances(BankIdAccountId(bankId, accountId), callContext).map {
-      response =>
-        response._1.map(_.balances.map(balance => BankAccountBalanceTraitCommons(
-          bankId = bankId,
-          accountId = accountId,
-          balanceId = BalanceId(""), // BalanceId is not used in this context, so we can set it to a dummy value.
-          balanceType = balance.balanceType,
-          balanceAmount = BigDecimal(balance.balance.amount),
-          lastChangeDateTime = None,
-          referenceDate = None,
-        )))
-
-    }
+    val bankAccountBalancesF = bankIdsF.flatMap { bankIds =>
+      Future.sequence(bankIds.map { bankId =>
+        LocalMappedConnector.getBankAccountBalances(BankIdAccountId(bankId, accountId), callContext).map {
+          response =>
+            response._1.map(_.balances.map(balance => BankAccountBalanceTraitCommons(
+              bankId = bankId,
+              accountId = accountId,
+              balanceId = BalanceId(""), // BalanceId is not used in this context, so we can set it to a dummy value.
+              balanceType = balance.balanceType,
+              balanceAmount = BigDecimal(balance.balance.amount),
+              lastChangeDateTime = None,
+              referenceDate = None,
+            )))
+        }
+      })
+    }.map(boxes => Box.ListOfBoxes(boxes).toSingleBox("Could not read the account's balances").map(_.flatten))
 
     for {
       balances <- balancesF
