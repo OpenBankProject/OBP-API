@@ -167,6 +167,27 @@ class JSONFactory_BERLIN_GROUP_1_3Test extends FeatureSpec with Matchers with Gi
       JSONFactory_BERLIN_GROUP_1_3.createTransactionJSON(
         incoming(otherAccount("Payer", Some("DE89370400440532013000"), Some("ACCOUNT_NUMBER")))).debtorAccount shouldBe None
     }
+
+    // a card transaction's originalAmount is its own amount, never the balance
+    scenario("createCardTransactionJson gives the transaction's own amount as originalAmount, not the account balance") {
+      val account = new code.model.ModeratedBankAccount(
+        accountId = AccountId("card-account-id"), owners = Some(Set.empty), accountType = Some("CARD"),
+        balance = "98765.43", currency = Some("GBP"), label = None, nationalIdentifier = None, iban = None,
+        number = Some("12345678"), bankName = None, bankId = BankId("test-bank-id"), bankRoutingScheme = None,
+        bankRoutingAddress = None, accountRoutingScheme = None, accountRoutingAddress = None,
+        accountRoutings = Nil, accountRules = Nil)
+      val transaction = new ModeratedTransaction(
+        UUID = "uuid-card", id = TransactionId("card-t-1"), bankAccount = Some(account), otherBankAccount = None,
+        metadata = None, transactionType = None, amount = Some(BigDecimal("12.50")), currency = Some("EUR"),
+        description = Some("Coffee"), startDate = Some(new java.util.Date()), finishDate = Some(new java.util.Date()),
+        balance = "98765.43", status = Some("COMPLETED"))
+
+      val result = JSONFactory_BERLIN_GROUP_1_3.createCardTransactionJson(transaction)
+
+      result.originalAmount shouldBe result.transactionAmount
+      result.originalAmount.currency shouldBe "EUR"
+      result.originalAmount.amount should not include "98765.43"
+    }
   }
 
   feature("createTransactionRequestJson builds the scaRedirect link of a payment initiation") {
@@ -247,6 +268,22 @@ class JSONFactory_BERLIN_GROUP_1_3Test extends FeatureSpec with Matchers with Gi
       compactRender(Extraction.decompose(consentResponse("c1"))) should not include "OBP-00010"
       // The status link does not depend on the redirect page, so it is still given.
       Extraction.decompose(consentResponse("c1")._links) \ "status" \ "href" shouldBe JString(s"/${code.api.berlin.group.ConstantsBG.berlinGroupVersion1.apiShortVersion}/consents/c1/status")
+    }
+  }
+
+  feature("createCardAccountListJson links each card account to the card account endpoints") {
+    scenario("the balances and transactions links point to /card-accounts/ACCOUNT_ID") {
+      val card = BankAccountCommons(
+        accountId = AccountId("card-1"), accountType = "CARD", balance = BigDecimal("0"), currency = "EUR",
+        name = "Card", label = "", number = "", bankId = BankId("bank-1"), lastUpdate = new java.util.Date(),
+        branchId = "", accountRoutings = Nil, accountRules = Nil, accountHolder = "")
+      val readable = List(BankIdAccountId(BankId("bank-1"), AccountId("card-1")))
+      // the user is not used when building the list
+      val links = JSONFactory_BERLIN_GROUP_1_3.createCardAccountListJson(List(card), readable, readable, null)
+        .cardAccounts.head._links
+      val prefix = s"/${OBP_BERLIN_GROUP_1_3.apiVersion.urlPrefix}/${OBP_BERLIN_GROUP_1_3.version}/card-accounts/card-1"
+      links.balances.map(_.href) shouldBe Some(s"$prefix/balances")
+      links.transactions.map(_.href) shouldBe Some(s"$prefix/transactions")
     }
   }
 }
