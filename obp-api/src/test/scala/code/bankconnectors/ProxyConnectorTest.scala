@@ -95,5 +95,13 @@ class ProxyConnectorTest extends ServerSetupWithTestData {
       bankIdsOf(viaProxy) should equal(bankIdsOf(direct))
       bankIdsOf(viaProxy) should not be empty
     }
+
+    scenario("its methods keep the generic return types of Connector", ProxyConnectorTag) {
+      // The star connector reads the return type of the method the routed connector declares, to
+      // know which required fields to check. For a generated proxy that is the proxy's own method,
+      // so it must keep the type arguments: a bare Future would leave nothing to check.
+      val method = proxy.getClass.getMethod("getBanks", classOf[Option[_]])
+      method.getGenericReturnType.getTypeName should equal(classOf[Connector].getMethod("getBanks", classOf[Option[_]]).getGenericReturnType.getTypeName)
+    }
   }
 }
