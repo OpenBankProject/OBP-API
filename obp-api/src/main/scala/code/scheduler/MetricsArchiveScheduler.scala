@@ -111,18 +111,9 @@ object MetricsArchiveScheduler extends MdcLoggable {
    * the timer (every tick) and by the manual trigger endpoint, so a manual run
    * respects exactly the same checks and retention rules as a scheduled one.
    */
-  def runOnce(): RunOutcome = {
+  def runOnce(): RunOutcome =
     // Run on our own connections, so the lock and each move commit at once
-    val requestProxy = RequestScopeConnection.currentProxy.get()
-    val requestAfterCommit = RequestScopeConnection.currentAfterCommit.get()
-    RequestScopeConnection.currentProxy.remove()
-    RequestScopeConnection.currentAfterCommit.remove()
-    try runOnceOutsideRequest()
-    finally {
-      if (requestProxy != null) RequestScopeConnection.currentProxy.set(requestProxy)
-      if (requestAfterCommit != null) RequestScopeConnection.currentAfterCommit.set(requestAfterCommit)
-    }
-  }
+    RequestScopeConnection.outsideRequestTransaction(runOnceOutsideRequest())
 
   private def runOnceOutsideRequest(): RunOutcome = {
     JobScheduler.find(By(JobScheduler.Name, jobName)) match {

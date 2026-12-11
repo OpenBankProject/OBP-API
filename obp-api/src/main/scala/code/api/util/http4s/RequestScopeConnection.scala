@@ -265,15 +265,21 @@ object RequestScopeConnection extends MdcLoggable {
    * work other instances must see before the request ends, such as taking a scheduler lock: a row
    * written in the request's transaction stays invisible until the request commits, and another
    * instance inserting the same lock row waits for that commit instead of being refused.
+   * An `afterCommit` action registered inside `body` runs at once, not when the request commits.
    *
    * Call it inside the Future that does the work, and do not call it from inside a DB.use
    * scope, which would keep the connection that scope already holds.
    */
   def outsideRequestTransaction[A](body: => A): A = {
     val requestConnection = currentProxy.get()
+    val requestAfterCommit = currentAfterCommit.get()
     currentProxy.remove()
+    currentAfterCommit.remove()
     try body
-    finally if (requestConnection != null) currentProxy.set(requestConnection)
+    finally {
+      if (requestConnection != null) currentProxy.set(requestConnection)
+      if (requestAfterCommit != null) currentAfterCommit.set(requestAfterCommit)
+    }
   }
 
   /**

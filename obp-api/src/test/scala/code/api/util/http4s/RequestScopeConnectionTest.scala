@@ -487,6 +487,23 @@ class RequestScopeConnectionTest extends AnyFeatureSpec with Matchers with Given
       RequestScopeConnection.currentProxy.get() shouldBe proxy
     }
 
+    Scenario("An after-commit action registered inside the block runs at once, and the request keeps its own") {
+      Given("A request with a list of actions to run after its commit")
+      val pending = new java.util.concurrent.ConcurrentLinkedQueue[() => Unit]()
+      RequestScopeConnection.currentAfterCommit.set(pending)
+      val ran = new java.util.concurrent.atomic.AtomicBoolean(false)
+
+      When("An action is registered inside the block")
+      RequestScopeConnection.outsideRequestTransaction(RequestScopeConnection.afterCommit(ran.set(true)))
+
+      Then("It has run, and nothing was added to the request's list")
+      ran.get() shouldBe true
+      pending.isEmpty shouldBe true
+
+      And("The request's list is back once the block ends")
+      RequestScopeConnection.currentAfterCommit.get() shouldBe pending
+    }
+
     Scenario("Outside any request the block runs as it is") {
       Given("No proxy in the TTL")
       RequestScopeConnection.currentProxy.set(null)
