@@ -33,7 +33,9 @@ import code.api.util.CallContext
 import code.api.util.http4s.Http4sRequestAttributes.{EndpointHelpers, callContextKey}
 import org.http4s.{Request, Response, Status}
 import org.json4s.{CustomSerializer, DefaultFormats, Formats, JString}
-import org.scalatest.{FeatureSpec, GivenWhenThen, Matchers}
+import org.scalatest.GivenWhenThen
+import org.scalatest.featurespec.AnyFeatureSpec
+import org.scalatest.matchers.should.Matchers
 
 import scala.concurrent.Future
 import scala.concurrent.duration._
@@ -43,7 +45,7 @@ import scala.concurrent.duration._
  * result takes a long time to turn into JSON, so the request, and the database connection it
  * holds, end at the limit and not when the rendering finishes.
  */
-class EndpointHelpersRenderTimeoutTest extends FeatureSpec with Matchers with GivenWhenThen {
+class EndpointHelpersRenderTimeoutTest extends AnyFeatureSpec with Matchers with GivenWhenThen {
 
   case class SlowToRender(name: String)
 

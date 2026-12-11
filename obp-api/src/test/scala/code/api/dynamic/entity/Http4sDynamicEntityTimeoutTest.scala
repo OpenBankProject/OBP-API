@@ -31,7 +31,9 @@ import cats.effect.IO
 import cats.effect.unsafe.IORuntime
 import code.api.util.http4s.RequestScopeConnection
 import org.http4s.{Method, Request, Response, Status, Uri}
-import org.scalatest.{FeatureSpec, GivenWhenThen, Matchers}
+import org.scalatest.GivenWhenThen
+import org.scalatest.featurespec.AnyFeatureSpec
+import org.scalatest.matchers.should.Matchers
 
 import java.util.concurrent.atomic.AtomicBoolean
 import scala.concurrent.duration._
@@ -41,7 +43,7 @@ import scala.concurrent.duration._
  * too long the caller gets a 504 and the call is stopped, so its transaction is rolled back and
  * its database connection goes back to the pool.
  */
-class Http4sDynamicEntityTimeoutTest extends FeatureSpec with Matchers with GivenWhenThen {
+class Http4sDynamicEntityTimeoutTest extends AnyFeatureSpec with Matchers with GivenWhenThen {
 
   implicit val runtime: IORuntime = IORuntime.global
 
