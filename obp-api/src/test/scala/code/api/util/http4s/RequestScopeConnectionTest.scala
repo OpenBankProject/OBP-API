@@ -451,4 +451,69 @@ class RequestScopeConnectionTest extends AnyFeatureSpec with Matchers with Given
       goodRan.get() shouldBe true
     }
   }
+
+  // ─── outsideRequestTransaction ───────────────────────────────────────────────
+
+  Feature("RequestScopeConnection.outsideRequestTransaction — work that must commit on its own") {
+
+    Scenario("Inside the block a connection comes from the pool, not the request proxy") {
+      Given("A request proxy in the TTL and a delegate with its own connection")
+      val proxy = RequestScopeConnection.makeProxy(trackingConn(new ConnectionTracker))
+      RequestScopeConnection.currentProxy.set(proxy)
+      val delegateConn = trackingConn(new ConnectionTracker)
+      val mgr = new RequestAwareConnectionManager(simpleManager(delegateConn))
+
+      When("A connection is asked for inside the block")
+      val inside = RequestScopeConnection.outsideRequestTransaction(mgr.newConnection(DefaultConnectionIdentifier))
+
+      Then("It is the delegate's connection")
+      inside shouldBe Full(delegateConn)
+
+      And("The request proxy is back once the block ends")
+      RequestScopeConnection.currentProxy.get() shouldBe proxy
+      mgr.newConnection(DefaultConnectionIdentifier) shouldBe Full(proxy)
+    }
+
+    Scenario("The request proxy is back even when the block throws") {
+      Given("A request proxy in the TTL")
+      val proxy = RequestScopeConnection.makeProxy(trackingConn(new ConnectionTracker))
+      RequestScopeConnection.currentProxy.set(proxy)
+
+      When("The block throws")
+      an[IllegalStateException] should be thrownBy
+        RequestScopeConnection.outsideRequestTransaction[Unit](throw new IllegalStateException("boom"))
+
+      Then("The proxy is still the thread's request connection")
+      RequestScopeConnection.currentProxy.get() shouldBe proxy
+    }
+
+    Scenario("An after-commit action registered inside the block runs at once, and the request keeps its own") {
+      Given("A request with a list of actions to run after its commit")
+      val pending = new java.util.concurrent.ConcurrentLinkedQueue[() => Unit]()
+      RequestScopeConnection.currentAfterCommit.set(pending)
+      val ran = new java.util.concurrent.atomic.AtomicBoolean(false)
+
+      When("An action is registered inside the block")
+      RequestScopeConnection.outsideRequestTransaction(RequestScopeConnection.afterCommit(ran.set(true)))
+
+      Then("It has run, and nothing was added to the request's list")
+      ran.get() shouldBe true
+      pending.isEmpty shouldBe true
+
+      And("The request's list is back once the block ends")
+      RequestScopeConnection.currentAfterCommit.get() shouldBe pending
+    }
+
+    Scenario("Outside any request the block runs as it is") {
+      Given("No proxy in the TTL")
+      RequestScopeConnection.currentProxy.set(null)
+
+      When("The block runs")
+      val result = RequestScopeConnection.outsideRequestTransaction(RequestScopeConnection.currentProxy.get())
+
+      Then("It saw no proxy, and none is set afterwards")
+      result shouldBe null
+      RequestScopeConnection.currentProxy.get() shouldBe null
+    }
+  }
 }

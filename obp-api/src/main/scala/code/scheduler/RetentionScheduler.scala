@@ -92,16 +92,21 @@ object RetentionScheduler extends MdcLoggable {
         logger.info(s"RetentionScheduler.runOnce skipped: job ${job.JobId.get} started at ${job.createdAt.get} on ${job.ApiInstanceId.get} is in progress")
         false
       case _ =>
-        val job = JobScheduler.create.JobId(generateUUID()).Name(jobName).ApiInstanceId(apiInstanceId).saveMe()
-        try {
-          RetentionPolicy.findAll(By(RetentionPolicy.Enabled, true)).foreach(runPolicy)
-          if (RetentionProps.deleteEnabled) RetentionEngine.deleteAllDueFromArchive()
-        } catch {
-          case NonFatal(e) => logger.error("RetentionScheduler.runOnce failed", e)
-        } finally {
-          JobScheduler.delete_!(job)
+        JobScheduler.tryAcquire(jobName, apiInstanceId, generateUUID()) match {
+          case Full(job) =>
+            try {
+              RetentionPolicy.findAll(By(RetentionPolicy.Enabled, true)).foreach(runPolicy)
+              if (RetentionProps.deleteEnabled) RetentionEngine.deleteAllDueFromArchive()
+            } catch {
+              case NonFatal(e) => logger.error("RetentionScheduler.runOnce failed", e)
+            } finally {
+              JobScheduler.delete_!(job)
+            }
+            true
+          case notTaken =>
+            logger.info(s"RetentionScheduler.runOnce skipped. ${JobScheduler.whyNotAcquired(notTaken)}")
+            false
         }
-        true
     }
 
   private def runPolicy(policy: RetentionPolicy): Unit =
