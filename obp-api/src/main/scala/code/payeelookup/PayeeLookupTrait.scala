@@ -56,6 +56,9 @@ trait PayeeLookupProvider {
 
   /** Returns the lookup if found and not expired. Expired rows are NOT auto-deleted. */
   def getActivePayeeLookup(lookupId: String): Box[PayeeLookupTrait]
+
+  /** How many lookups this user has made since the given time. */
+  def countPayeeLookupsByUserSince(createdByUserId: String, since: java.util.Date): Long
 }
 
 trait PayeeLookupTrait {

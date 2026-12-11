@@ -33,15 +33,17 @@ import code.setup.PropsReset
 import com.openbankproject.commons.model._
 import org.json4s._
 import com.openbankproject.commons.util.JsonAliases._
-import org.scalatest.{FeatureSpec, GivenWhenThen, Matchers}
+import org.scalatest.featurespec.AnyFeatureSpec
+import org.scalatest.GivenWhenThen
+import org.scalatest.matchers.should.Matchers
 
 
-class JSONFactory_BERLIN_GROUP_1_3Test extends FeatureSpec with Matchers with GivenWhenThen with PropsReset {
+class JSONFactory_BERLIN_GROUP_1_3Test extends AnyFeatureSpec with Matchers with GivenWhenThen with PropsReset {
 
     implicit val formats: org.json4s.Formats = CustomJsonFormats.formats
   
-    feature("test createTransactionJSON method") {
-    scenario("createTransactionJSON should return a valid JSON object") {
+    Feature("test createTransactionJSON method") {
+    Scenario("createTransactionJSON should return a valid JSON object") {
       def mockModeratedTransaction(): ModeratedTransaction = {
         val mockThisBankAccount = new code.model.ModeratedBankAccount(
           accountId = AccountId("test-account-id"),
@@ -118,7 +120,7 @@ class JSONFactory_BERLIN_GROUP_1_3Test extends FeatureSpec with Matchers with Gi
       jsonString.contains("debtorAccount") shouldBe false
     }
 
-    scenario("the debtor of an incoming transaction is the counterparty, and only an IBAN is given as its account") {
+    Scenario("the debtor of an incoming transaction is the counterparty, and only an IBAN is given as its account") {
       def otherAccount(label: String, iban: Option[String], scheme: Option[String]) = new code.model.ModeratedOtherBankAccount(
         id = "other-id",
         label = AccountName(label, NoAlias),
@@ -167,9 +169,30 @@ class JSONFactory_BERLIN_GROUP_1_3Test extends FeatureSpec with Matchers with Gi
       JSONFactory_BERLIN_GROUP_1_3.createTransactionJSON(
         incoming(otherAccount("Payer", Some("DE89370400440532013000"), Some("ACCOUNT_NUMBER")))).debtorAccount shouldBe None
     }
+
+    // a card transaction's originalAmount is its own amount, never the balance
+    Scenario("createCardTransactionJson gives the transaction's own amount as originalAmount, not the account balance") {
+      val account = new code.model.ModeratedBankAccount(
+        accountId = AccountId("card-account-id"), owners = Some(Set.empty), accountType = Some("CARD"),
+        balance = "98765.43", currency = Some("GBP"), label = None, nationalIdentifier = None, iban = None,
+        number = Some("12345678"), bankName = None, bankId = BankId("test-bank-id"), bankRoutingScheme = None,
+        bankRoutingAddress = None, accountRoutingScheme = None, accountRoutingAddress = None,
+        accountRoutings = Nil, accountRules = Nil)
+      val transaction = new ModeratedTransaction(
+        UUID = "uuid-card", id = TransactionId("card-t-1"), bankAccount = Some(account), otherBankAccount = None,
+        metadata = None, transactionType = None, amount = Some(BigDecimal("12.50")), currency = Some("EUR"),
+        description = Some("Coffee"), startDate = Some(new java.util.Date()), finishDate = Some(new java.util.Date()),
+        balance = "98765.43", status = Some("COMPLETED"))
+
+      val result = JSONFactory_BERLIN_GROUP_1_3.createCardTransactionJson(transaction)
+
+      result.originalAmount shouldBe result.transactionAmount
+      result.originalAmount.currency shouldBe "EUR"
+      result.originalAmount.amount should not include "98765.43"
+    }
   }
 
-  feature("createTransactionRequestJson builds the scaRedirect link of a payment initiation") {
+  Feature("createTransactionRequestJson builds the scaRedirect link of a payment initiation") {
     def scaRedirectOf(paymentId: String): JValue = {
       val response = JSONFactory_BERLIN_GROUP_1_3.createTransactionRequestJson(
         TransactionRequestBGV1(TransactionRequestId(paymentId), "INITIATED")
@@ -177,27 +200,27 @@ class JSONFactory_BERLIN_GROUP_1_3Test extends FeatureSpec with Matchers with Gi
       Extraction.decompose(response._links) \ "scaRedirect" \ "href"
     }
 
-    scenario("a URL without PLACEHOLDER gets the payment id appended once") {
+    Scenario("a URL without PLACEHOLDER gets the payment id appended once") {
       setPropsValues("psu_make_payment_sca_redirect_url" -> "https://psu.example/pay")
       scaRedirectOf("p1") shouldBe JString("https://psu.example/pay/p1")
     }
 
-    scenario("a URL with PLACEHOLDER gets the payment id in its place and nowhere else") {
+    Scenario("a URL with PLACEHOLDER gets the payment id in its place and nowhere else") {
       setPropsValues("psu_make_payment_sca_redirect_url" -> "https://psu.example/confirm?PAYMENT_ID=PLACEHOLDER")
       scaRedirectOf("p1") shouldBe JString("https://psu.example/confirm?PAYMENT_ID=p1")
     }
 
-    scenario("spaces around psu_make_payment_sca_redirect_url do not reach the link") {
+    Scenario("spaces around psu_make_payment_sca_redirect_url do not reach the link") {
       setPropsValues("psu_make_payment_sca_redirect_url" -> " https://psu.example/pay \t")
       scaRedirectOf("p1") shouldBe JString("https://psu.example/pay/p1")
     }
 
-    scenario("a blank psu_make_payment_sca_redirect_url gives no scaRedirect link") {
+    Scenario("a blank psu_make_payment_sca_redirect_url gives no scaRedirect link") {
       setPropsValues("psu_make_payment_sca_redirect_url" -> "  ")
       scaRedirectOf("p1") shouldBe JNothing
     }
 
-    scenario("without psu_make_payment_sca_redirect_url there is no scaRedirect link and no error text") {
+    Scenario("without psu_make_payment_sca_redirect_url there is no scaRedirect link and no error text") {
       scaRedirectOf("p1") shouldBe JNothing
       compactRender(Extraction.decompose(
         JSONFactory_BERLIN_GROUP_1_3.createTransactionRequestJson(TransactionRequestBGV1(TransactionRequestId("p1"), "INITIATED"))
@@ -205,7 +228,7 @@ class JSONFactory_BERLIN_GROUP_1_3Test extends FeatureSpec with Matchers with Gi
     }
   }
 
-  feature("createPostConsentResponseJson builds the scaRedirect link of a consent under redirection") {
+  Feature("createPostConsentResponseJson builds the scaRedirect link of a consent under redirection") {
     def consentResponse(consentId: String) = {
       val consent = code.consent.MappedConsent.create.mConsentId(consentId).mStatus("received")
       JSONFactory_BERLIN_GROUP_1_3.createPostConsentResponseJson(consent)
@@ -213,40 +236,56 @@ class JSONFactory_BERLIN_GROUP_1_3Test extends FeatureSpec with Matchers with Gi
     def scaRedirectOf(consentId: String): JValue =
       Extraction.decompose(consentResponse(consentId)._links) \ "scaRedirect" \ "href"
 
-    scenario("a URL without PLACEHOLDER gets the consent id appended once") {
+    Scenario("a URL without PLACEHOLDER gets the consent id appended once") {
       setPropsValues(
         "psu_authentication_method" -> "redirection",
         "psu_authentication_method_sca_redirect_url" -> "https://psu.example/consent")
       scaRedirectOf("c1") shouldBe JString("https://psu.example/consent/c1")
     }
 
-    scenario("a URL with PLACEHOLDER gets the consent id in its place and nowhere else") {
+    Scenario("a URL with PLACEHOLDER gets the consent id in its place and nowhere else") {
       setPropsValues(
         "psu_authentication_method" -> "redirection",
         "psu_authentication_method_sca_redirect_url" -> "https://psu.example/confirm?CONSENT_ID=PLACEHOLDER")
       scaRedirectOf("c1") shouldBe JString("https://psu.example/confirm?CONSENT_ID=c1")
     }
 
-    scenario("spaces around psu_authentication_method_sca_redirect_url do not reach the link") {
+    Scenario("spaces around psu_authentication_method_sca_redirect_url do not reach the link") {
       setPropsValues(
         "psu_authentication_method" -> "redirection",
         "psu_authentication_method_sca_redirect_url" -> " https://psu.example/confirm?CONSENT_ID=PLACEHOLDER \t")
       scaRedirectOf("c1") shouldBe JString("https://psu.example/confirm?CONSENT_ID=c1")
     }
 
-    scenario("a blank psu_authentication_method_sca_redirect_url gives no scaRedirect link") {
+    Scenario("a blank psu_authentication_method_sca_redirect_url gives no scaRedirect link") {
       setPropsValues(
         "psu_authentication_method" -> "redirection",
         "psu_authentication_method_sca_redirect_url" -> "  ")
       scaRedirectOf("c1") shouldBe JNothing
     }
 
-    scenario("without psu_authentication_method_sca_redirect_url there is no scaRedirect link and no error text") {
+    Scenario("without psu_authentication_method_sca_redirect_url there is no scaRedirect link and no error text") {
       setPropsValues("psu_authentication_method" -> "redirection")
       scaRedirectOf("c1") shouldBe JNothing
       compactRender(Extraction.decompose(consentResponse("c1"))) should not include "OBP-00010"
       // The status link does not depend on the redirect page, so it is still given.
       Extraction.decompose(consentResponse("c1")._links) \ "status" \ "href" shouldBe JString(s"/${code.api.berlin.group.ConstantsBG.berlinGroupVersion1.apiShortVersion}/consents/c1/status")
+    }
+  }
+
+  Feature("createCardAccountListJson links each card account to the card account endpoints") {
+    Scenario("the balances and transactions links point to /card-accounts/ACCOUNT_ID") {
+      val card = BankAccountCommons(
+        accountId = AccountId("card-1"), accountType = "CARD", balance = BigDecimal("0"), currency = "EUR",
+        name = "Card", label = "", number = "", bankId = BankId("bank-1"), lastUpdate = new java.util.Date(),
+        branchId = "", accountRoutings = Nil, accountRules = Nil, accountHolder = "")
+      val readable = List(BankIdAccountId(BankId("bank-1"), AccountId("card-1")))
+      // the user is not used when building the list
+      val links = JSONFactory_BERLIN_GROUP_1_3.createCardAccountListJson(List(card), readable, readable, null)
+        .cardAccounts.head._links
+      val prefix = s"/${OBP_BERLIN_GROUP_1_3.apiVersion.urlPrefix}/${OBP_BERLIN_GROUP_1_3.version}/card-accounts/card-1"
+      links.balances.map(_.href) shouldBe Some(s"$prefix/balances")
+      links.transactions.map(_.href) shouldBe Some(s"$prefix/transactions")
     }
   }
 }

@@ -28,7 +28,7 @@ TESOBE (http://www.tesobe.com/)
 package code.api.v5_1_0
 import org.json4s._
 import java.util.UUID
-import code.api.Constant.{CAN_ADD_TRANSACTION_REQUEST_TO_BENEFICIARY, CAN_GET_COUNTERPARTY, CAN_SEE_TRANSACTION_REQUESTS, SYSTEM_OWNER_VIEW_ID, VRP_VIEW_ID_PREFIX}
+import code.api.Constant.{CAN_ADD_TRANSACTION_REQUEST_TO_ANY_ACCOUNT, CAN_ADD_TRANSACTION_REQUEST_TO_BENEFICIARY, CAN_GET_COUNTERPARTY, CAN_MANAGE_COUNTERPARTY_LIMITS, CAN_SEE_TRANSACTION_REQUESTS, SYSTEM_OWNER_VIEW_ID, VRP_VIEW_ID_PREFIX}
 import code.views.Views
 import com.openbankproject.commons.model.{AccountId, BankId, BankIdAccountId, CreateViewJson}
 import code.api.util.ErrorMessages._
@@ -104,9 +104,9 @@ class CounterpartyLimitTest extends V510ServerSetup {
     max_number_of_transactions = 2//if I transfer 1, then transfer 2, then transfer 3 --> we can trigger this guard. 
   )
 
-  feature(s"test $ApiEndpoint1,$ApiEndpoint2, $ApiEndpoint3, $ApiEndpoint4,   Authorized access") {
+  Feature(s"test $ApiEndpoint1,$ApiEndpoint2, $ApiEndpoint3, $ApiEndpoint4,   Authorized access") {
     
-    scenario("We will call the endpoint without user credentials", ApiEndpoint1, ApiEndpoint2,ApiEndpoint3,ApiEndpoint4,VersionOfApi) {
+    Scenario("We will call the endpoint without user credentials", ApiEndpoint1, ApiEndpoint2,ApiEndpoint3,ApiEndpoint4,VersionOfApi) {
       val counterparty = createCounterparty(bankId, accountId, accountId, true, UUID.randomUUID.toString); 
       
       When("We make a request v5.1.0")
@@ -143,7 +143,7 @@ class CounterpartyLimitTest extends V510ServerSetup {
       }
     }
     
-    scenario("We will call the endpoint success case", ApiEndpoint1, ApiEndpoint2,ApiEndpoint3,ApiEndpoint4,VersionOfApi) {
+    Scenario("We will call the endpoint success case", ApiEndpoint1, ApiEndpoint2,ApiEndpoint3,ApiEndpoint4,VersionOfApi) {
       val counterparty = createCounterparty(bankId, accountId, accountId, true, UUID.randomUUID.toString);   
       
       When("We make a request v5.1.0")
@@ -207,7 +207,7 @@ class CounterpartyLimitTest extends V510ServerSetup {
       }
     }
     
-    scenario("We will call the endpoint wrong bankId case", ApiEndpoint1, ApiEndpoint2,ApiEndpoint3,ApiEndpoint4,VersionOfApi) {
+    Scenario("We will call the endpoint wrong bankId case", ApiEndpoint1, ApiEndpoint2,ApiEndpoint3,ApiEndpoint4,VersionOfApi) {
       val counterparty = createCounterparty(bankId, accountId, accountId, true, UUID.randomUUID.toString);   
       
       When("We make a request v5.1.0")
@@ -253,7 +253,7 @@ class CounterpartyLimitTest extends V510ServerSetup {
     }
 
     // the holder of a VRP view must not raise, replace or remove its own limits
-    scenario("We will try to change the limits of a VRP view", ApiEndpoint1, ApiEndpoint3, ApiEndpoint4, VersionOfApi) {
+    Scenario("We will try to change the limits of a VRP view", ApiEndpoint1, ApiEndpoint3, ApiEndpoint4, VersionOfApi) {
       Given("a VRP view granted to the user, like the one a VRP consent request makes")
       val vrpViewName = s"${VRP_VIEW_ID_PREFIX}${UUID.randomUUID.toString}".dropRight(5)
       val vrpView = Views.views.vend.createCustomView(
@@ -287,7 +287,54 @@ class CounterpartyLimitTest extends V510ServerSetup {
       }
     }
 
-    scenario("We will create consent properly, and test the counterparty limit - monthly guard", ApiEndpoint1, ApiEndpoint4, VersionOfApi) {
+    // a user whose views of the account cannot manage limits must not change them
+    Scenario("We will try to change the limits of a view without the permission to manage them", ApiEndpoint1, ApiEndpoint3, ApiEndpoint4, VersionOfApi) {
+      Given("a custom view that may pay but not manage limits, granted to user1 and user2")
+      val customViewName = s"_${UUID.randomUUID.toString.replace("-", "")}".take(30)
+      val customView = Views.views.vend.createCustomView(
+        BankIdAccountId(BankId(bankId), AccountId(accountId)),
+        CreateViewJson(
+          name = customViewName,
+          description = customViewName,
+          metadata_view = customViewName,
+          is_public = false,
+          which_alias_to_use = "",
+          hide_metadata_if_alias_used = false,
+          allowed_actions = List(CAN_ADD_TRANSACTION_REQUEST_TO_ANY_ACCOUNT, CAN_GET_COUNTERPARTY)
+        )
+      ).openOrThrowException(attemptedToOpenAnEmptyBox)
+      Views.views.vend.grantAccessToCustomView(customView.uid, resourceUser1)
+      Views.views.vend.grantAccessToCustomView(customView.uid, resourceUser2)
+      val customViewId = customView.viewId.value
+      val counterparty = createCounterparty(bankId, accountId, accountId, true, UUID.randomUUID.toString)
+      val limitsRequest = v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "views" / customViewId / "counterparties" / counterparty.counterpartyId / "limits"
+      val refusal = s"$NoViewPermission $CAN_MANAGE_COUNTERPARTY_LIMITS"
+
+      When("user2, who holds only the custom view, creates a limit on it")
+      val createResponse = makePostRequest(limitsRequest.POST <@ (user2), write(postCounterpartyLimitTestMonthly))
+      Then("the call is refused with 403")
+      createResponse.code should equal(403)
+      createResponse.body.extract[ErrorMessage].message should startWith(refusal)
+
+      When("user1, who holds the owner view as well, sets a limit on the custom view")
+      makePostRequest(limitsRequest.POST <@ (user1), write(postCounterpartyLimitTestMonthly)).code should equal(201)
+
+      Then("user2 can neither raise nor delete that limit")
+      val responses = List(
+        makePutRequest(limitsRequest.PUT <@ (user2), write(putCounterpartyLimitV510)),
+        makeDeleteRequest(limitsRequest.DELETE <@ (user2))
+      )
+      responses.foreach { response =>
+        response.code should equal(403)
+        response.body.extract[ErrorMessage].message should startWith(refusal)
+      }
+      And("the limit is unchanged")
+      val getResponse = makeGetRequest(limitsRequest.GET <@ (user1))
+      getResponse.code should equal(200)
+      getResponse.body.extract[CounterpartyLimitV510].max_single_amount should equal(postCounterpartyLimitTestMonthly.max_single_amount)
+    }
+
+    Scenario("We will create consent properly, and test the counterparty limit - monthly guard", ApiEndpoint1, ApiEndpoint4, VersionOfApi) {
       When(s"We try $ApiEndpoint1 v5.1.0")
       val counterparty = createCounterparty(bankId, accountId, accountId, true, UUID.randomUUID.toString);
 
@@ -349,7 +396,7 @@ class CounterpartyLimitTest extends V510ServerSetup {
 
     }
 
-    scenario("We will create consent properly, and test the counterparty limit - yearly guard", ApiEndpoint1, ApiEndpoint4, VersionOfApi) {
+    Scenario("We will create consent properly, and test the counterparty limit - yearly guard", ApiEndpoint1, ApiEndpoint4, VersionOfApi) {
       When(s"We try $ApiEndpoint1 v5.1.0")
       val counterparty = createCounterparty(bankId, accountId, accountId, true, UUID.randomUUID.toString);
 
@@ -403,7 +450,7 @@ class CounterpartyLimitTest extends V510ServerSetup {
 
     }
 
-    scenario("We will create consent properly, and test the counterparty limit - total guard", ApiEndpoint1, ApiEndpoint4, VersionOfApi) {
+    Scenario("We will create consent properly, and test the counterparty limit - total guard", ApiEndpoint1, ApiEndpoint4, VersionOfApi) {
       When(s"We try $ApiEndpoint1 v5.1.0")
       val counterparty = createCounterparty(bankId, accountId, accountId, true, UUID.randomUUID.toString);
 

@@ -40,12 +40,12 @@ import code.api.util.ErrorMessages._
 import code.api.util.CustomJsonFormats
 import code.api.util.APIUtil.OBPReturnType
 import code.api.RequestHeader
-import code.api.util.{ApiTag, CallContext, Consent, NewStyle, RequestHeadersUtil}
+import code.api.util.{CallContext, Consent, NewStyle, RequestHeadersUtil}
 import code.api.util.http4s.Http4sRequestAttributes.{EndpointHelpers, RequestOps}
 import code.api.util.http4s.{ErrorResponseConverter, RequestScopeConnection}
 import code.bankconnectors.DoobieTransactionRequestQueries
 import code.fx.fx
-import code.transactionrequests.TransactionRequests
+import code.transactionrequests.{PaymentBooking, TransactionRequests}
 import code.util.Helper
 import code.util.Helper.{MdcLoggable, booleanToFuture}
 import com.github.dwickern.macros.NameOf.nameOf
@@ -88,6 +88,19 @@ object Http4sBGv13PIS extends MdcLoggable {
 
   val bgV13Prefix: Path =
     Root / ConstantsBG.berlinGroupVersion1.urlPrefix / ConstantsBG.berlinGroupVersion1.apiShortVersion
+
+  private val CancellationAuthorisations = "cancellation-authorisations"
+
+  // The URL templates of the authorisation endpoints, as their ResourceDocs show them.
+  private val PaymentAuthorisationsPath = "/PAYMENT_SERVICE/PAYMENT_PRODUCT/PAYMENT_ID/authorisations"
+  private val PaymentAuthorisationPath = s"$PaymentAuthorisationsPath/AUTHORISATION_ID"
+  private val CancellationAuthorisationsPath = s"/PAYMENT_SERVICE/PAYMENT_PRODUCT/PAYMENT_ID/$CancellationAuthorisations"
+  private val CancellationAuthorisationPath = s"$CancellationAuthorisationsPath/AUTHORISATION_ID"
+
+  // Example request bodies of the authorisation endpoints: a PSU password, a chosen SCA method and an SCA answer.
+  private val PsuPasswordExample = """{"psuData": {"password": "start12"}}"""
+  private val AuthenticationMethodExample = """{"authenticationMethodId":""}"""
+  private val ScaAnswerExample = """{"scaAuthenticationData":"123"}"""
 
   // ── private helpers (ported from APIMethods_PaymentInitiationServicePISApi) ─
 
@@ -192,8 +205,11 @@ object Http4sBGv13PIS extends MdcLoggable {
    * initiator is that TPP's own user, not a person. `authorisingPsu` is the PSU who has since started its
    * authorisation at the ASPSP, if any; until then the on-behalf-of user is the TPP's own user too.
    *
-   * `paymentRecordFound` is false when the stored row could not be read. Then nothing is known about
-   * which TPP initiated the payment, and no TPP is let in as its initiator.
+   * `paymentRecordFound` is false when reading the stored row, or the consumer or user it names, failed.
+   * Then nothing is known about who initiated the payment, and no TPP is let in as its initiator. A
+   * payment with no stored row at all is not such a case: a connector that keeps its payments outside
+   * OBP-API's own table records no initiating consumer, and the person check alone applies, as for older
+   * payments.
    */
   case class PaymentInitiation(consumerId: Option[String], waitingForPsu: Boolean, authorisingPsu: Option[String],
                                paymentRecordFound: Boolean)
@@ -201,25 +217,34 @@ object Http4sBGv13PIS extends MdcLoggable {
   /** What claiming a payment for booking found. */
   sealed trait BookingClaim
   object BookingClaim {
-    /** This caller moved the payment out of the status it was waiting in, and books it. */
+    /** This caller moved the payment, which the mapped store holds, out of the status it was waiting in, and books it. */
     case object Claimed extends BookingClaim
-    /** The payment had already left that status: another caller claimed it, or it is finished. */
+    /**
+     * The mapped store does not hold the payment: a connector keeps it elsewhere. This caller inserted the
+     * payment's row into the booking claims, and books it.
+     */
+    case object ClaimedOutsideMappedStore extends BookingClaim
+    /** Another caller claimed the payment already, or it is finished. */
     case object TakenAlready extends BookingClaim
-    /** The mapped store does not hold the payment, so it cannot be claimed there: a connector keeps it elsewhere. */
-    case object NotInMappedStore extends BookingClaim
   }
 
   /**
-   * Moves the payment from `awaitingStatus` to PENDING with one conditional update. When nothing was
-   * updated, the mapped store is asked whether it holds the payment at all, so a payment another store
-   * keeps is not mistaken for one that was claimed already.
+   * Claims a payment for booking, so that only one caller books it.
+   *
+   * A payment in the mapped store is claimed by moving it from `awaitingStatus` to PENDING with one
+   * conditional update. When nothing was updated, the mapped store is asked whether it holds the payment
+   * at all. If it does not, a connector keeps the payment elsewhere, where OBP cannot claim it, and it is
+   * claimed in OBP's own database instead (see DoobieTransactionRequestQueries.claimPaymentHeldElsewhere).
    */
   def claimForBooking(paymentId: String, awaitingStatus: String): Box[BookingClaim] =
-    DoobieTransactionRequestQueries.compareAndSetStatus(paymentId, awaitingStatus, PENDING.toString).map {
-      case true => BookingClaim.Claimed
+    DoobieTransactionRequestQueries.compareAndSetStatus(paymentId, awaitingStatus, PENDING.toString).flatMap {
+      case true => Full(BookingClaim.Claimed)
       case false if TransactionRequests.transactionRequestProvider.vend
-        .getMappedTransactionRequest(TransactionRequestId(paymentId)).isDefined => BookingClaim.TakenAlready
-      case false => BookingClaim.NotInMappedStore
+        .getMappedTransactionRequest(TransactionRequestId(paymentId)).isDefined => Full(BookingClaim.TakenAlready)
+      case false => DoobieTransactionRequestQueries.claimPaymentHeldElsewhere(paymentId).map {
+        case true => BookingClaim.ClaimedOutsideMappedStore
+        case false => BookingClaim.TakenAlready
+      }
     }
 
   /** True when the mapped store links a booked transaction to the payment (its transaction ids are set). */
@@ -229,11 +254,17 @@ object Http4sBGv13PIS extends MdcLoggable {
 
   /**
    * Books a payment at most once. Only the caller that claims it (see claimForBooking) books it and marks
-   * it COMPLETED; a caller that finds it claimed already gets false and books nothing. If booking fails
-   * before a transaction was recorded for the payment, it is put back to `awaitingStatus`, so it can still
-   * be authorised; once a transaction is recorded it stays PENDING, so it cannot be booked a second time.
-   * Either way the failure is passed on. A payment the mapped store does not hold is booked without a
-   * claim, as before claims existed: the connector that keeps it has to make booking idempotent itself.
+   * it COMPLETED; a caller that finds it claimed already gets false and books nothing. Either way a failure
+   * to book is passed on.
+   *
+   * When booking a payment in the mapped store fails before a transaction was recorded for it, and the
+   * booking ran in OBP's own database (see PaymentBooking.runsInThisDatabase), the payment is put back to
+   * `awaitingStatus`, so it can still be authorised. Otherwise it stays PENDING, so it cannot be booked a
+   * second time: a transaction was recorded, or a system outside OBP may have moved the money. A failure
+   * that arose in OBP before the booking reached that system is treated the same way, because the error
+   * does not say where it arose.
+   *
+   * A payment a connector keeps elsewhere is booked by PaymentBooking.bookClaimedPaymentHeldElsewhere.
    */
   def bookOnce(fromAccount: BankAccount, payment: TransactionRequest, awaitingStatus: String,
                callContext: Option[CallContext]): Future[Boolean] = {
@@ -244,50 +275,76 @@ object Http4sBGv13PIS extends MdcLoggable {
       }).map(_ => true)
     Future(claimForBooking(paymentId, awaitingStatus)).flatMap {
       case Full(BookingClaim.Claimed) =>
-        // Booking can fail after the money has moved (marking the payment COMPLETED is its last step).
-        // Such a payment must not go back to awaitingStatus, where it could be claimed and booked again.
+        // Booking can fail after the money has moved (marking the payment COMPLETED is its last step,
+        // and a system outside OBP may post the payment and still answer with an error). Such a payment
+        // must not go back to awaitingStatus, where it could be claimed and booked again.
         book().recoverWith { case error =>
           Future {
             if (transactionRecordedFor(payment.id))
               logger.error(s"Booking payment $paymentId failed after its transaction was recorded; it is left ${PENDING.toString}.", error)
+            else if (!PaymentBooking.runsInThisDatabase(fromAccount.bankId))
+              logger.error(s"Booking payment $paymentId failed in a system outside OBP, which may have moved the money; " +
+                s"it is left ${PENDING.toString}. Check with that system before setting it back to $awaitingStatus.", error)
             else
               DoobieTransactionRequestQueries.compareAndSetStatus(paymentId, PENDING.toString, awaitingStatus)
           }.transformWith(_ => Future.failed(error)) // the booking failure is what the caller needs to see
         }
+      case Full(BookingClaim.ClaimedOutsideMappedStore) =>
+        PaymentBooking.bookClaimedPaymentHeldElsewhere(payment.id, callContext)(book())
       case Full(BookingClaim.TakenAlready) => Future.successful(false)
-      case Full(BookingClaim.NotInMappedStore) =>
-        logger.warn(s"Payment $paymentId is not in the mapped transaction request store, so it is booked without a claim. " +
-          "The connector that keeps it has to make booking idempotent itself.")
-        book()
       case other => Future.failed(new RuntimeException(s"$UnknownError Payment $paymentId could not be claimed for booking: $other"))
     }
   }
 
   def initiationOf(transactionRequest: TransactionRequest): PaymentInitiation = {
-    val stored = scala.util.Try(TransactionRequests.transactionRequestProvider.vend
+    // (the stored row, if there is one; whether the lookup itself worked)
+    val (stored, recordReadable) = scala.util.Try(TransactionRequests.transactionRequestProvider.vend
       .getMappedTransactionRequest(transactionRequest.id)) match {
-      case scala.util.Success(Full(row)) => Some(row)
+      case scala.util.Success(Full(row)) => (Some(row), true)
       case scala.util.Success(net.liftweb.common.Failure(msg, _, _)) =>
         logger.warn(s"initiationOf: the stored payment ${transactionRequest.id.value} could not be read: $msg")
-        None
+        (None, false)
       case scala.util.Success(_) =>
-        logger.warn(s"initiationOf: no stored payment ${transactionRequest.id.value} was found")
-        None
+        // No row: the connector keeps its payments somewhere else, so no initiating consumer was recorded.
+        logger.debug(s"initiationOf: no stored payment ${transactionRequest.id.value} was found")
+        (None, true)
       case scala.util.Failure(e) =>
         logger.warn(s"initiationOf: the stored payment ${transactionRequest.id.value} could not be read", e)
-        None
+        (None, false)
     }
     val consumerId = stored.flatMap(tr => Consent.present(tr.mConsumerId.get))
     val initiator = transactionRequest.user_id.filter(_.nonEmpty)
-    val waitingForPsu = (for {
-      initiatedBy <- consumerId
-      userId <- initiator
-      consumer <- code.consumer.Consumers.consumers.vend.getConsumerByConsumerId(initiatedBy).toOption
-      user <- code.users.Users.users.vend.getUserByUserId(userId).toOption
-    } yield Consent.isConsumersOwnUser(user, Some(consumer))).getOrElse(false)
+    val ownUserInitiated = for {
+      initiatedBy <- Box(consumerId)
+      userId <- Box(initiator)
+      consumer <- code.consumer.Consumers.consumers.vend.getConsumerByConsumerId(initiatedBy)
+      user <- code.users.Users.users.vend.getUserByUserId(userId)
+    } yield Consent.isConsumersOwnUser(user, Some(consumer))
+    // Empty means the consumer or the user is not recorded, or no longer exists. A Failure means the lookup
+    // itself failed, which says as little about the initiator as a stored row that cannot be read.
+    val initiatorReadable = ownUserInitiated match {
+      case net.liftweb.common.Failure(msg, _, _) =>
+        logger.warn(s"initiationOf: the initiator of payment ${transactionRequest.id.value} could not be read: $msg")
+        false
+      case _ => true
+    }
+    val waitingForPsu = ownUserInitiated.openOr(false)
     val authorisingPsu = if (waitingForPsu) transactionRequest.on_behalf_of_user_id.filter(_.nonEmpty).filterNot(initiator.contains) else None
-    PaymentInitiation(consumerId, waitingForPsu, authorisingPsu, paymentRecordFound = stored.isDefined)
+    PaymentInitiation(consumerId, waitingForPsu, authorisingPsu, paymentRecordFound = recordReadable && initiatorReadable)
   }
+
+  /**
+   * initiationOf for a request that acts on `waitingForPsu`. When the stored row or its initiator cannot
+   * be read, nothing says whether a PSU still has to authorise the payment, so the request is refused.
+   * Reading that as "no PSU needed" would skip the checks on the PSU's right to pay and on their payment
+   * limit.
+   */
+  def readInitiationOf(transactionRequest: TransactionRequest, callContext: Option[CallContext]): Future[PaymentInitiation] =
+    for {
+      initiation <- Future(initiationOf(transactionRequest))
+      _ <- Helper.failUnless(initiation.paymentRecordFound,
+        s"$InvalidConnectorResponse The payment's stored record could not be read.", 500, callContext)
+    } yield initiation
 
   /**
    * The rule getOwnPaymentImpl applies, kept apart from the lookups so it can be checked on its own.
@@ -298,7 +355,7 @@ object Http4sBGv13PIS extends MdcLoggable {
    *    presenting a different one is refused even when it is acting for the same PSU: one TPP's
    *    mandate over a payment is not another's. Payments initiated before the consumer was recorded
    *    carry none, and fall back to the person check alone rather than becoming unaddressable. When
-   *    the payment's stored row cannot be read at all, no TPP gets in this way. The
+   *    reading the payment's stored row fails, no TPP gets in this way. The
    *    person: a payment records the principal that initiated it and, when it was initiated under a
    *    consent, the PSU it was created for; a caller presents the same two, and any overlap is enough.
    *  - The PSU, signed in at the ASPSP's own SCA front end, for a payment a TPP initiated without a PSU
@@ -311,16 +368,19 @@ object Http4sBGv13PIS extends MdcLoggable {
   def mayAddressPayment(
     initiatedByConsumer: Option[String],
     initiators: Set[String],
-    callers: Set[String],
-    callingConsumer: Option[String],
     waitingForPsu: Boolean,
     authorisingPsu: Option[String],
-    callerPsu: Option[String],
-    callerIsScaFrontEnd: Boolean,
+    caller: PaymentCaller,
     paymentRecordFound: Boolean
   ): Boolean =
-    initiatingTppMayAddress(initiatedByConsumer, initiators, callers, callingConsumer, paymentRecordFound) ||
-      psuAtTheAspspMayAddress(waitingForPsu, authorisingPsu, callerPsu, callerIsScaFrontEnd)
+    initiatingTppMayAddress(initiatedByConsumer, initiators, caller.principals, caller.consumer, paymentRecordFound) ||
+      psuAtTheAspspMayAddress(waitingForPsu, authorisingPsu, caller.psu, caller.isScaFrontEnd)
+
+  /**
+   * The caller, as mayAddressPayment sees it: the principals it presents, its consumer, the PSU it is
+   * signed in as, and whether its consumer is the ASPSP's declared SCA front end.
+   */
+  final case class PaymentCaller(principals: Set[String], consumer: Option[String], psu: Option[String], isScaFrontEnd: Boolean)
 
   /** The first party of mayAddressPayment: the TPP that initiated the payment. */
   def initiatingTppMayAddress(
@@ -539,7 +599,15 @@ object Http4sBGv13PIS extends MdcLoggable {
           transactionRequestTypes <- NewStyle.function.tryons(checkPaymentProductError(paymentProduct), 404, callContext) {
             TransactionRequestTypes.withName(paymentProduct.replaceAll("-", "_").toUpperCase)
           }
+          // only SEPA credit transfers can be cancelled here
+          _ <- Helper.booleanToFuture(checkPaymentProductError(paymentProduct), 404, callContext) {
+            transactionRequestTypes == TransactionRequestTypes.SEPA_CREDIT_TRANSFERS
+          }
           (transactionRequest, _) <- getOwnPaymentImpl(paymentId, callContext)
+          // the payment must be of the product named in the path
+          _ <- Helper.booleanToFuture(checkPaymentProductError(paymentProduct), 404, callContext) {
+            transactionRequest.`type` == transactionRequestTypes.toString
+          }
           transactionRequestBody <- NewStyle.function.tryons(s"${UnknownError} No data for Payment Body ", 400, callContext) {
             transactionRequest.body.to_sepa_credit_transfers.get
           }
@@ -602,7 +670,7 @@ object Http4sBGv13PIS extends MdcLoggable {
 
   // ── GET /{paymentService}/{paymentProduct}/{paymentId}/cancellation-authorisations/{cancellationId} ───
   lazy val getPaymentCancellationScaStatus: Http4sRoute = Http4sRoute {
-    case req @ GET -> `bgV13Prefix` / paymentService / paymentProduct / paymentId / "cancellation-authorisations" / cancellationId =>
+    case req @ GET -> `bgV13Prefix` / paymentService / paymentProduct / paymentId / `CancellationAuthorisations` / cancellationId =>
       EndpointHelpers.executeAndRespond(req) { cc =>
         val callContext = Some(cc)
         for {
@@ -641,7 +709,9 @@ object Http4sBGv13PIS extends MdcLoggable {
           }
           // The ASPSP's SCA front end shows the PSU this payment and then sends them back to the TPP,
           // to the address the TPP gave when it initiated the payment.
-          forFrontEnd = Consent.isScaFrontEnd(cc.consumer.map(_.consumerId.get)) && initiationOf(transactionRequest).waitingForPsu
+          forFrontEnd <- if (Consent.isScaFrontEnd(cc.consumer.map(_.consumerId.get)))
+              readInitiationOf(transactionRequest, callContext).map(_.waitingForPsu)
+            else Future.successful(false)
           redirects <- if (forFrontEnd) tppRedirectLinks(transactionRequest, callContext) else Future.successful(Nil)
         } yield {
           val body = LiftExtraction.decompose(transactionRequestBody) merge
@@ -676,7 +746,7 @@ object Http4sBGv13PIS extends MdcLoggable {
 
   // ── GET /{paymentService}/{paymentProduct}/{paymentId}/cancellation-authorisations ──────────────────
   lazy val getPaymentInitiationCancellationAuthorisationInformation: Http4sRoute = Http4sRoute {
-    case req @ GET -> `bgV13Prefix` / paymentService / paymentProduct / paymentId / "cancellation-authorisations" =>
+    case req @ GET -> `bgV13Prefix` / paymentService / paymentProduct / paymentId / `CancellationAuthorisations` =>
       EndpointHelpers.executeAndRespond(req) { cc =>
         val callContext = Some(cc)
         for {
@@ -755,7 +825,7 @@ object Http4sBGv13PIS extends MdcLoggable {
           fundsAvailable = (fromAccountBalance >= requestChangedCurrencyAmount)
           // A payment initiated by a TPP alone has no PSU yet, so the TPP is not entitled to know what the
           // payer's account holds: the answer would let it probe any IBAN's balance one payment at a time.
-          revealFunds = !initiationOf(transactionRequest).waitingForPsu
+          revealFunds <- readInitiationOf(transactionRequest, callContext).map(!_.waitingForPsu)
           // The funds check only qualifies a payment that has not been executed yet. An executed payment
           // stays executed when the account is later drawn down.
           stillPending = transactionRequestStatus == TransactionStatus.PDNG.code
@@ -824,7 +894,8 @@ object Http4sBGv13PIS extends MdcLoggable {
             // A payment initiated without a PSU is authorised by the PSU it is for, signed in at the
             // ASPSP: they must be able to pay from the account and the amount must be within their
             // payment limit, the challenge goes to them, and the payment is bound to them from here on.
-            _ <- if (initiationOf(payment).waitingForPsu) for {
+            initiation <- readInitiationOf(payment, callContext)
+            _ <- if (initiation.waitingForPsu) for {
               psu <- authorisingPsu(callContext)
               _ <- payerMayInitiate(psu, payment, callContext)
               charge <- payerChargeWithinLimit(psu, payment, callContext)
@@ -865,7 +936,7 @@ object Http4sBGv13PIS extends MdcLoggable {
 
   // ── POST /{paymentService}/{paymentProduct}/{paymentId}/cancellation-authorisations (3 variants) ─
   lazy val startPaymentInitiationCancellationAuthorisationAll: Http4sRoute = Http4sRoute {
-    case req @ POST -> `bgV13Prefix` / paymentService / paymentProduct / paymentId / "cancellation-authorisations" =>
+    case req @ POST -> `bgV13Prefix` / paymentService / paymentProduct / paymentId / `CancellationAuthorisations` =>
       EndpointHelpers.executeFutureCreated(req) {
         val cc          = req.callContext
         val callContext = Some(cc)
@@ -933,7 +1004,7 @@ object Http4sBGv13PIS extends MdcLoggable {
     else TransactionRequestStatus.PENDING
 
   lazy val updatePaymentCancellationPsuDataAll: Http4sRoute = Http4sRoute {
-    case req @ PUT -> `bgV13Prefix` / paymentService / paymentProduct / paymentId / "cancellation-authorisations" / authorisationId =>
+    case req @ PUT -> `bgV13Prefix` / paymentService / paymentProduct / paymentId / `CancellationAuthorisations` / authorisationId =>
       EndpointHelpers.executeAndRespond(req) { cc =>
         val callContext = Some(cc)
         val parsedJson  = scala.util.Try(json.parse(cc.httpBody.getOrElse(""))).getOrElse(json.JNothing)
@@ -1063,7 +1134,8 @@ object Http4sBGv13PIS extends MdcLoggable {
               existingTransactionRequest.status == TransactionStatus.RCVD.code
             }
             // Checked again here, as the PSU's access or limit may have changed since the authorisation started.
-            _ <- if (initiationOf(existingTransactionRequest).waitingForPsu) for {
+            initiation <- readInitiationOf(existingTransactionRequest, callContext)
+            _ <- if (initiation.waitingForPsu) for {
               psu <- authorisingPsu(callContext)
               _ <- payerMayInitiate(psu, existingTransactionRequest, callContext)
               _ <- payerChargeWithinLimit(psu, existingTransactionRequest, callContext)
@@ -1239,8 +1311,8 @@ or * access method is generally applicable, but further authorisation processes 
           startAuthorisation = LinkHrefJson(s"/v1.3/payments/sepa-credit-transfers/1234-wertiq-983/cancellation-authorisations")
         )
       ),
-      List(AuthenticatedUserIsRequired, UnknownError),
-      ApiTag("Payment Initiation Service (PIS)") :: Nil,
+      List(AuthenticatedUserIsRequired, InvalidTransactionRequestType, UnknownError),
+      apiTagPSD2PIS :: Nil,
       http4sPartialFunction = Some(cancelPayment)
     )
 
@@ -1254,7 +1326,7 @@ This method returns the SCA status of a payment initiation's authorisation sub-r
       EmptyBody,
       JvalueCaseClass(json.parse("""{"scaStatus" : "psuAuthenticated"}""")),
       List(AuthenticatedUserIsRequired, UnknownError),
-      ApiTag("Payment Initiation Service (PIS)") :: apiTagBerlinGroupM :: Nil,
+      apiTagPSD2PIS :: apiTagBerlinGroupM :: Nil,
       http4sPartialFunction = Some(getPaymentCancellationScaStatus)
     )
 
@@ -1280,7 +1352,7 @@ Returns the content of a payment object""",
         "transactionStatus":"ACCP"
       }""")),
       List(AuthenticatedUserIsRequired, UnknownError),
-      ApiTag("Payment Initiation Service (PIS)") :: apiTagBerlinGroupM :: Nil,
+      apiTagPSD2PIS :: apiTagBerlinGroupM :: Nil,
       http4sPartialFunction = Some(getPaymentInformation)
     )
 
@@ -1296,7 +1368,7 @@ This function returns an array of hyperlinks to all generated authorisation sub-
       EmptyBody,
       JvalueCaseClass(json.parse("""{"authorisationIds" : ["940948c7-1c86-4d88-977e-e739bf2c1492"]}""")),
       List(AuthenticatedUserIsRequired, UnknownError),
-      ApiTag("Payment Initiation Service (PIS)") :: apiTagBerlinGroupM :: Nil,
+      apiTagPSD2PIS :: apiTagBerlinGroupM :: Nil,
       http4sPartialFunction = Some(getPaymentInitiationAuthorisation)
     )
 
@@ -1310,13 +1382,13 @@ Retrieve a list of all created cancellation authorisation sub-resources.
       EmptyBody,
       JvalueCaseClass(json.parse("""{"cancellationIds" : ["faa3657e-13f0-4feb-a6c3-34bf21a9ae8e"]}""")),
       List(AuthenticatedUserIsRequired, UnknownError),
-      ApiTag("Payment Initiation Service (PIS)") :: apiTagBerlinGroupM :: Nil,
+      apiTagPSD2PIS :: apiTagBerlinGroupM :: Nil,
       http4sPartialFunction = Some(getPaymentInitiationCancellationAuthorisationInformation)
     )
 
     resourceDocs += ResourceDoc(
       implementedInApiVersion, nameOf(getPaymentInitiationScaStatus),
-      "GET", "/PAYMENT_SERVICE/PAYMENT_PRODUCT/PAYMENT_ID/authorisations/AUTHORISATION_ID",
+      "GET", PaymentAuthorisationPath,
       "Read the SCA Status of the payment authorisation",
       s"""${mockedDataText(false)}
 This method returns the SCA status of a payment initiation's authorisation sub-resource.
@@ -1324,7 +1396,7 @@ This method returns the SCA status of a payment initiation's authorisation sub-r
       EmptyBody,
       JvalueCaseClass(json.parse("""{"scaStatus" : "psuAuthenticated"}""")),
       List(AuthenticatedUserIsRequired, UnknownError),
-      ApiTag("Payment Initiation Service (PIS)") :: apiTagBerlinGroupM :: Nil,
+      apiTagPSD2PIS :: apiTagBerlinGroupM :: Nil,
       http4sPartialFunction = Some(getPaymentInitiationScaStatus)
     )
 
@@ -1337,7 +1409,7 @@ Check the transaction status of a payment initiation.""",
       EmptyBody,
       JvalueCaseClass(json.parse(s"""{"transactionStatus": "${TransactionStatus.ACCP.code}"}""")),
       List(AuthenticatedUserIsRequired, UnknownError),
-      ApiTag("Payment Initiation Service (PIS)") :: apiTagBerlinGroupM :: Nil,
+      apiTagPSD2PIS :: apiTagBerlinGroupM :: Nil,
       http4sPartialFunction = Some(getPaymentInitiationStatus)
     )
   }
@@ -1369,7 +1441,7 @@ $generalPaymentSummaryText""",
       initiatePaymentRequestBody,
       initiatePaymentResponseBody,
       List(ApplicationNotIdentified, UnknownError),
-      ApiTag("Payment Initiation Service (PIS)") :: apiTagBerlinGroupM :: Nil,
+      apiTagPSD2PIS :: apiTagBerlinGroupM :: Nil,
       http4sPartialFunction = Some(initiatePayments)
     )
 
@@ -1401,7 +1473,7 @@ $generalPaymentSummaryText""",
         }
       }""")),
       List(ApplicationNotIdentified, UnknownError),
-      ApiTag("Payment Initiation Service (PIS)") :: apiTagBerlinGroupM :: Nil,
+      apiTagPSD2PIS :: apiTagBerlinGroupM :: Nil,
       http4sPartialFunction = Some(initiatePeriodicPayments)
     )
 
@@ -1436,7 +1508,7 @@ $generalPaymentSummaryText""",
         }
       }""")),
       List(ApplicationNotIdentified, UnknownError),
-      ApiTag("Payment Initiation Service (PIS)") :: apiTagBerlinGroupM :: Nil,
+      apiTagPSD2PIS :: apiTagBerlinGroupM :: Nil,
       http4sPartialFunction = Some(initiateBulkPayments)
     )
   }
@@ -1446,40 +1518,40 @@ $generalPaymentSummaryText""",
     resourceDocs += ResourceDoc(
       implementedInApiVersion,
       "startPaymentAuthorisationUpdatePsuAuthentication",
-      "POST", "/PAYMENT_SERVICE/PAYMENT_PRODUCT/PAYMENT_ID/authorisations",
+      "POST", PaymentAuthorisationsPath,
       "Start the authorisation process for a payment initiation (updatePsuAuthentication)",
       generalStartPaymentAuthorisationSummary,
-      JvalueCaseClass(json.parse("""{"psuData": {"password": "start12"}}""")),
+      JvalueCaseClass(json.parse(PsuPasswordExample)),
       startPaymentAuthorisationResponse,
       List(AuthenticatedUserIsRequired, UnknownError),
-      ApiTag("Payment Initiation Service (PIS)") :: apiTagBerlinGroupM :: Nil,
+      apiTagPSD2PIS :: apiTagBerlinGroupM :: Nil,
       http4sPartialFunction = Some(startPaymentAuthorisationAll)
     )
     resourceDocs += ResourceDoc(
       implementedInApiVersion,
       "startPaymentAuthorisationSelectPsuAuthenticationMethod",
-      "POST", "/PAYMENT_SERVICE/PAYMENT_PRODUCT/PAYMENT_ID/authorisations",
+      "POST", PaymentAuthorisationsPath,
       "Start the authorisation process for a payment initiation (selectPsuAuthenticationMethod)",
       generalStartPaymentAuthorisationSummary,
-      JvalueCaseClass(json.parse("""{"authenticationMethodId":""}""")),
+      JvalueCaseClass(json.parse(AuthenticationMethodExample)),
       startPaymentAuthorisationResponse,
       List(AuthenticatedUserIsRequired, UnknownError),
-      ApiTag("Payment Initiation Service (PIS)") :: apiTagBerlinGroupM :: Nil,
+      apiTagPSD2PIS :: apiTagBerlinGroupM :: Nil,
       http4sPartialFunction = Some(startPaymentAuthorisationAll)
     )
     resourceDocs += ResourceDoc(
       implementedInApiVersion,
       "startPaymentAuthorisationTransactionAuthorisation",
-      "POST", "/PAYMENT_SERVICE/PAYMENT_PRODUCT/PAYMENT_ID/authorisations",
+      "POST", PaymentAuthorisationsPath,
       "Start the authorisation process for a payment initiation (transactionAuthorisation)",
       s"""${mockedDataText(false)}
 Create an authorisation sub-resource and start the authorisation process.
 The message might in addition transmit authentication and authorisation related data.
 """,
-      JvalueCaseClass(json.parse("""{"scaAuthenticationData":"123"}""")),
+      JvalueCaseClass(json.parse(ScaAnswerExample)),
       startPaymentAuthorisationResponse,
       List(AuthenticatedUserIsRequired, UnknownError),
-      ApiTag("Payment Initiation Service (PIS)") :: apiTagBerlinGroupM :: Nil,
+      apiTagPSD2PIS :: apiTagBerlinGroupM :: Nil,
       http4sPartialFunction = Some(startPaymentAuthorisationAll)
     )
 
@@ -1487,7 +1559,7 @@ The message might in addition transmit authentication and authorisation related 
     resourceDocs += ResourceDoc(
       implementedInApiVersion,
       "startPaymentInitiationCancellationAuthorisationTransactionAuthorisation",
-      "POST", "/PAYMENT_SERVICE/PAYMENT_PRODUCT/PAYMENT_ID/cancellation-authorisations",
+      "POST", CancellationAuthorisationsPath,
       "Start the authorisation process for the cancellation of the addressed payment (transactionAuthorisation)",
       s"""${mockedDataText(false)}
 Creates an authorisation sub-resource and start the authorisation process of the cancellation of the addressed payment.
@@ -1500,31 +1572,31 @@ Creates an authorisation sub-resource and start the authorisation process of the
         "_links": {"scaStatus": {"href": "/v1.3/payments/qwer3456tzui7890/authorisations/123auth456"}}
       }""")),
       List(AuthenticatedUserIsRequired, UnknownError),
-      ApiTag("Payment Initiation Service (PIS)") :: apiTagBerlinGroupM :: Nil,
+      apiTagPSD2PIS :: apiTagBerlinGroupM :: Nil,
       http4sPartialFunction = Some(startPaymentInitiationCancellationAuthorisationAll)
     )
     resourceDocs += ResourceDoc(
       implementedInApiVersion,
       "startPaymentInitiationCancellationAuthorisationUpdatePsuAuthentication",
-      "POST", "/PAYMENT_SERVICE/PAYMENT_PRODUCT/PAYMENT_ID/cancellation-authorisations",
+      "POST", CancellationAuthorisationsPath,
       "Start the authorisation process for the cancellation of the addressed payment (updatePsuAuthentication)",
       generalStartPaymentInitiationCancellationAuthorisationSummary,
-      JvalueCaseClass(json.parse("""{"psuData": {"password": "start12"}}""")),
+      JvalueCaseClass(json.parse(PsuPasswordExample)),
       startPaymentInitiationCancellationAuthorisationResponse,
       List(AuthenticatedUserIsRequired, UnknownError),
-      ApiTag("Payment Initiation Service (PIS)") :: apiTagBerlinGroupM :: Nil,
+      apiTagPSD2PIS :: apiTagBerlinGroupM :: Nil,
       http4sPartialFunction = Some(startPaymentInitiationCancellationAuthorisationAll)
     )
     resourceDocs += ResourceDoc(
       implementedInApiVersion,
       "startPaymentInitiationCancellationAuthorisationSelectPsuAuthenticationMethod",
-      "POST", "/PAYMENT_SERVICE/PAYMENT_PRODUCT/PAYMENT_ID/cancellation-authorisations",
+      "POST", CancellationAuthorisationsPath,
       "Start the authorisation process for the cancellation of the addressed payment (selectPsuAuthenticationMethod)",
       generalStartPaymentInitiationCancellationAuthorisationSummary,
-      JvalueCaseClass(json.parse("""{"authenticationMethodId":""}""")),
+      JvalueCaseClass(json.parse(AuthenticationMethodExample)),
       startPaymentInitiationCancellationAuthorisationResponse,
       List(AuthenticatedUserIsRequired, UnknownError),
-      ApiTag("Payment Initiation Service (PIS)") :: apiTagBerlinGroupM :: Nil,
+      apiTagPSD2PIS :: apiTagBerlinGroupM :: Nil,
       http4sPartialFunction = Some(startPaymentInitiationCancellationAuthorisationAll)
     )
   }
@@ -1534,25 +1606,25 @@ Creates an authorisation sub-resource and start the authorisation process of the
     resourceDocs += ResourceDoc(
       implementedInApiVersion,
       "updatePaymentCancellationPsuDataTransactionAuthorisation",
-      "PUT", "/PAYMENT_SERVICE/PAYMENT_PRODUCT/PAYMENT_ID/cancellation-authorisations/AUTHORISATION_ID",
+      "PUT", CancellationAuthorisationPath,
       "Update PSU Data for payment initiation cancellation (transactionAuthorisation)",
       s"""${mockedDataText(false)}
 This method updates PSU data on the cancellation authorisation resource if needed.
 """,
-      JvalueCaseClass(json.parse("""{"scaAuthenticationData":"123"}""")),
+      JvalueCaseClass(json.parse(ScaAnswerExample)),
       JvalueCaseClass(json.parse("""{
         "scaStatus":"finalised",
         "psuMessage":"Please check your SMS at a mobile device.",
         "_links":{"scaStatus":"/v1.3/payments/sepa-credit-transfers/PAYMENT_ID/4f4a8b7f-9968-4183-92ab-ca512b396bfc"}
       }""")),
       List(AuthenticatedUserIsRequired, UnknownError),
-      ApiTag("Payment Initiation Service (PIS)") :: apiTagBerlinGroupM :: Nil,
+      apiTagPSD2PIS :: apiTagBerlinGroupM :: Nil,
       http4sPartialFunction = Some(updatePaymentCancellationPsuDataAll)
     )
     resourceDocs += ResourceDoc(
       implementedInApiVersion,
       "updatePaymentCancellationPsuDataUpdatePsuAuthentication",
-      "PUT", "/PAYMENT_SERVICE/PAYMENT_PRODUCT/PAYMENT_ID/cancellation-authorisations/AUTHORISATION_ID",
+      "PUT", CancellationAuthorisationPath,
       "Update PSU Data for payment initiation cancellation (updatePsuAuthentication)",
       generalUpdatePaymentCancellationPsuDataSummary,
       JvalueCaseClass(json.parse("""{"psuData":{"password":"start12"}}""")),
@@ -1561,16 +1633,16 @@ This method updates PSU data on the cancellation authorisation resource if neede
         "_links": {"authoriseTransaction": {"href": "/psd2/v1.3/payments/1234-wertiq-983/authorisations/123auth456"}}
       }""")),
       List(AuthenticatedUserIsRequired, UnknownError),
-      ApiTag("Payment Initiation Service (PIS)") :: apiTagBerlinGroupM :: Nil,
+      apiTagPSD2PIS :: apiTagBerlinGroupM :: Nil,
       http4sPartialFunction = Some(updatePaymentCancellationPsuDataAll)
     )
     resourceDocs += ResourceDoc(
       implementedInApiVersion,
       "updatePaymentCancellationPsuDataSelectPsuAuthenticationMethod",
-      "PUT", "/PAYMENT_SERVICE/PAYMENT_PRODUCT/PAYMENT_ID/cancellation-authorisations/AUTHORISATION_ID",
+      "PUT", CancellationAuthorisationPath,
       "Update PSU Data for payment initiation cancellation (selectPsuAuthenticationMethod)",
       generalUpdatePaymentCancellationPsuDataSummary,
-      JvalueCaseClass(json.parse("""{"authenticationMethodId":""}""")),
+      JvalueCaseClass(json.parse(AuthenticationMethodExample)),
       JvalueCaseClass(json.parse("""{
         "scaStatus": "scaMethodSelected",
         "chosenScaMethod": {"authenticationType": "SMS_OTP", "authenticationMethodId": "myAuthenticationID"},
@@ -1578,13 +1650,13 @@ This method updates PSU data on the cancellation authorisation resource if neede
         "_links": {"authoriseTransaction": {"href": "/psd2/v1.3/payments/1234-wertiq-983/authorisations/123auth456"}}
       }""")),
       List(AuthenticatedUserIsRequired, UnknownError),
-      ApiTag("Payment Initiation Service (PIS)") :: apiTagBerlinGroupM :: Nil,
+      apiTagPSD2PIS :: apiTagBerlinGroupM :: Nil,
       http4sPartialFunction = Some(updatePaymentCancellationPsuDataAll)
     )
     resourceDocs += ResourceDoc(
       implementedInApiVersion,
       "updatePaymentCancellationPsuDataAuthorisationConfirmation",
-      "PUT", "/PAYMENT_SERVICE/PAYMENT_PRODUCT/PAYMENT_ID/cancellation-authorisations/AUTHORISATION_ID",
+      "PUT", CancellationAuthorisationPath,
       "Update PSU Data for payment initiation cancellation (authorisationConfirmation)",
       generalUpdatePaymentCancellationPsuDataSummary,
       JvalueCaseClass(json.parse("""{"confirmationCode":"confirmationCode"}""")),
@@ -1593,7 +1665,7 @@ This method updates PSU data on the cancellation authorisation resource if neede
         "_links":{"status":  {"href":"/v1.3/payments/sepa-credit-transfers/qwer3456tzui7890/status"}}
       }""")),
       List(AuthenticatedUserIsRequired, UnknownError),
-      ApiTag("Payment Initiation Service (PIS)") :: apiTagBerlinGroupM :: Nil,
+      apiTagPSD2PIS :: apiTagBerlinGroupM :: Nil,
       http4sPartialFunction = Some(updatePaymentCancellationPsuDataAll)
     )
 
@@ -1601,41 +1673,41 @@ This method updates PSU data on the cancellation authorisation resource if neede
     resourceDocs += ResourceDoc(
       implementedInApiVersion,
       "updatePaymentPsuDataTransactionAuthorisation",
-      "PUT", "/PAYMENT_SERVICE/PAYMENT_PRODUCT/PAYMENT_ID/authorisations/AUTHORISATION_ID",
+      "PUT", PaymentAuthorisationPath,
       "Update PSU data for payment initiation (transactionAuthorisation)",
       generalUpdatePaymentPsuDataSummary,
-      JvalueCaseClass(json.parse("""{"scaAuthenticationData":"123"}""")),
+      JvalueCaseClass(json.parse(ScaAnswerExample)),
       JvalueCaseClass(json.parse("""{
         "scaStatus": "finalised",
         "psuMessage": "Please check your SMS at a mobile device.",
         "_links": {"scaStatus": {"href":"/v1.3/payments/sepa-credit-transfers/1234-wertiq-983/authorisations/88695566-6642-46d5-9985-0d824624f507"}}
       }""")),
       List(AuthenticatedUserIsRequired, UnknownError),
-      ApiTag("Payment Initiation Service (PIS)") :: apiTagBerlinGroupM :: Nil,
+      apiTagPSD2PIS :: apiTagBerlinGroupM :: Nil,
       http4sPartialFunction = Some(updatePaymentPsuDataAll)
     )
     resourceDocs += ResourceDoc(
       implementedInApiVersion,
       "updatePaymentPsuDataUpdatePsuAuthentication",
-      "PUT", "/PAYMENT_SERVICE/PAYMENT_PRODUCT/PAYMENT_ID/authorisations/AUTHORISATION_ID",
+      "PUT", PaymentAuthorisationPath,
       "Update PSU data for payment initiation (updatePsuAuthentication)",
       generalUpdatePaymentPsuDataSummary,
-      JvalueCaseClass(json.parse("""{"psuData": {"password": "start12"}}""")),
+      JvalueCaseClass(json.parse(PsuPasswordExample)),
       JvalueCaseClass(json.parse("""{
         "scaStatus": "finalised",
         "_links": {"scaStatus": {"href":"/v1.3/payments/sepa-credit-transfers/1234-wertiq-983/authorisations/88695566-6642-46d5-9985-0d824624f507"}}
       }""")),
       List(AuthenticatedUserIsRequired, UnknownError),
-      ApiTag("Payment Initiation Service (PIS)") :: apiTagBerlinGroupM :: Nil,
+      apiTagPSD2PIS :: apiTagBerlinGroupM :: Nil,
       http4sPartialFunction = Some(updatePaymentPsuDataAll)
     )
     resourceDocs += ResourceDoc(
       implementedInApiVersion,
       "updatePaymentPsuDataSelectPsuAuthenticationMethod",
-      "PUT", "/PAYMENT_SERVICE/PAYMENT_PRODUCT/PAYMENT_ID/authorisations/AUTHORISATION_ID",
+      "PUT", PaymentAuthorisationPath,
       "Update PSU data for payment initiation (selectPsuAuthenticationMethod)",
       generalUpdatePaymentPsuDataSummary,
-      JvalueCaseClass(json.parse("""{"authenticationMethodId":""}""")),
+      JvalueCaseClass(json.parse(AuthenticationMethodExample)),
       JvalueCaseClass(json.parse("""{
         "scaStatus": "scaMethodSelected",
         "chosenScaMethod": {"authenticationType": "SMS_OTP", "authenticationMethodId": "myAuthenticationID"},
@@ -1643,13 +1715,13 @@ This method updates PSU data on the cancellation authorisation resource if neede
         "_links": {"authoriseTransaction": {"href": "/psd2/v1.3/payments/1234-wertiq-983/authorisations/123auth456"}}
       }""")),
       List(AuthenticatedUserIsRequired, UnknownError),
-      ApiTag("Payment Initiation Service (PIS)") :: apiTagBerlinGroupM :: Nil,
+      apiTagPSD2PIS :: apiTagBerlinGroupM :: Nil,
       http4sPartialFunction = Some(updatePaymentPsuDataAll)
     )
     resourceDocs += ResourceDoc(
       implementedInApiVersion,
       "updatePaymentPsuDataAuthorisationConfirmation",
-      "PUT", "/PAYMENT_SERVICE/PAYMENT_PRODUCT/PAYMENT_ID/authorisations/AUTHORISATION_ID",
+      "PUT", PaymentAuthorisationPath,
       "Update PSU data for payment initiation (authorisationConfirmation)",
       generalUpdatePaymentPsuDataSummary,
       JvalueCaseClass(json.parse("""{"confirmationCode":"confirmationCode"}""")),
@@ -1658,7 +1730,7 @@ This method updates PSU data on the cancellation authorisation resource if neede
         "_links":{"status":  {"href":"/v1.3/payments/sepa-credit-transfers/qwer3456tzui7890/status"}}
       }""")),
       List(AuthenticatedUserIsRequired, UnknownError),
-      ApiTag("Payment Initiation Service (PIS)") :: apiTagBerlinGroupM :: Nil,
+      apiTagPSD2PIS :: apiTagBerlinGroupM :: Nil,
       http4sPartialFunction = Some(updatePaymentPsuDataAll)
     )
   }

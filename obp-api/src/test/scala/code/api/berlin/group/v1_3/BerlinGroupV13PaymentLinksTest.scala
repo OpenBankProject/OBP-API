@@ -91,9 +91,9 @@ class BerlinGroupV13PaymentLinksTest extends BerlinGroupServerSetupV1_3 with Def
 
   private def hrefOf(link: JValue): String = (link \ "href").extract[String]
 
-  feature("the links of a payment's authorisation") {
+  Feature("the links of a payment's authorisation") {
 
-    scenario("starting an authorisation links to its SCA status under the payment", BerlinGroupV13PaymentLinks) {
+    Scenario("starting an authorisation links to its SCA status under the payment", BerlinGroupV13PaymentLinks) {
       val paymentId = receivedPayment()
       val started = startAuthorisation(paymentId)
       val authorisationId = (started.body \ "authorisationId").extract[String]
@@ -101,7 +101,7 @@ class BerlinGroupV13PaymentLinksTest extends BerlinGroupServerSetupV1_3 with Def
       hrefOf(started.body \ "_links" \ "scaStatus") should equal(s"$Prefix/$paymentId/authorisations/$authorisationId")
     }
 
-    scenario("answering an authorisation links to its SCA status under the payment", BerlinGroupV13PaymentLinks) {
+    Scenario("answering an authorisation links to its SCA status under the payment", BerlinGroupV13PaymentLinks) {
       val paymentId = receivedPayment()
       val authorisationId = (startAuthorisation(paymentId).body \ "authorisationId").extract[String]
 
@@ -112,7 +112,7 @@ class BerlinGroupV13PaymentLinksTest extends BerlinGroupServerSetupV1_3 with Def
       hrefOf(answered.body \ "_links" \ "scaStatus") should equal(s"$Prefix/$paymentId/authorisations/$authorisationId")
     }
 
-    scenario("cancelling a payment that needs an authorisation links to where that authorisation is started", BerlinGroupV13PaymentLinks) {
+    Scenario("cancelling a payment that needs an authorisation links to where that authorisation is started", BerlinGroupV13PaymentLinks) {
       val paymentId = bookedPayment()
 
       val cancelled = makeDeleteRequest(payment(paymentId).DELETE <@ (user1))
@@ -122,9 +122,9 @@ class BerlinGroupV13PaymentLinksTest extends BerlinGroupServerSetupV1_3 with Def
     }
   }
 
-  feature("reading a payment") {
+  Feature("reading a payment") {
 
-    scenario("the list of its authorisations holds their ids", BerlinGroupV13PaymentLinks) {
+    Scenario("the list of its authorisations holds their ids", BerlinGroupV13PaymentLinks) {
       val paymentId = receivedPayment()
       val first = (startAuthorisation(paymentId).body \ "authorisationId").extract[String]
       val second = (startAuthorisation(paymentId).body \ "authorisationId").extract[String]
@@ -135,7 +135,7 @@ class BerlinGroupV13PaymentLinksTest extends BerlinGroupServerSetupV1_3 with Def
       listed.body.extract[AuthorisationJsonV13].authorisationIds should contain theSameElementsAs List(first, second)
     }
 
-    scenario("the payment carries its transaction status", BerlinGroupV13PaymentLinks) {
+    Scenario("the payment carries its transaction status", BerlinGroupV13PaymentLinks) {
       val paymentId = receivedPayment()
 
       val read = makeGetRequest(payment(paymentId).GET <@ (user1))

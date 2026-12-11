@@ -84,9 +84,9 @@ class UserReferenceAttributionPolicyTest extends ServerSetup {
   private lazy val schemaColumnsByClass: Map[String, Set[String]] =
     ToSchemify.models.map(meta => mapperClassName(meta) -> meta.mappedFields.map(_.name).toSet).toMap
 
-  feature("UserReference is a complete map of the user-reference columns in the schema") {
+  Feature("UserReference is a complete map of the user-reference columns in the schema") {
 
-    scenario("every user-reference column in the schema has a policy, or a documented reason not to", UserReferenceTag) {
+    Scenario("every user-reference column in the schema has a policy, or a documented reason not to", UserReferenceTag) {
       val unclaimed = schemaUserReferenceColumns.distinct
         .filterNot(declaredColumns.contains)
         .filterNot(excludedColumns.contains)
@@ -102,7 +102,7 @@ class UserReferenceAttributionPolicyTest extends ServerSetup {
       }
     }
 
-    scenario("every UserReference names a Mapper class that is in the schema", UserReferenceTag) {
+    Scenario("every UserReference names a Mapper class that is in the schema", UserReferenceTag) {
       val unknownClasses = UserReference.all.map(_.mapperClass).distinct
         .filterNot(schemaColumnsByClass.contains)
         .sorted
@@ -117,7 +117,7 @@ class UserReferenceAttributionPolicyTest extends ServerSetup {
       }
     }
 
-    scenario("every UserReference names fields that exist on that Mapper", UserReferenceTag) {
+    Scenario("every UserReference names fields that exist on that Mapper", UserReferenceTag) {
       val unknownFields = for {
         ref <- UserReference.all
         fields <- schemaColumnsByClass.get(ref.mapperClass).toList
@@ -136,7 +136,7 @@ class UserReferenceAttributionPolicyTest extends ServerSetup {
 
     // MappedEntitlement.mUserId is the deliberate case: Entitlement_UserId (UseOnBehalfOfUserId) and
     // Entitlement_UserId_ConsentScope (UseAuthenticatedUserId) name the same column, chosen per createdByProcess.
-    scenario("a column named by more than one UserReference has references that differ by policy", UserReferenceTag) {
+    Scenario("a column named by more than one UserReference has references that differ by policy", UserReferenceTag) {
       val ambiguous = declaredColumns.toList
         .filter { case (_, refs) => refs.size > 1 && refs.map(_.policy).distinct.size == 1 }
         .map { case ((cls, field), refs) => s"  $cls.$field -> ${refs.map(_.name).sorted.mkString(", ")} (all ${refs.head.policy})" }
@@ -151,7 +151,7 @@ class UserReferenceAttributionPolicyTest extends ServerSetup {
       }
     }
 
-    scenario("no column is both given a policy and listed as not-a-user-id", UserReferenceTag) {
+    Scenario("no column is both given a policy and listed as not-a-user-id", UserReferenceTag) {
       val contradictory = declaredColumns.keySet.intersect(excludedColumns).toList
         .map { case (cls, field) => s"  $cls.$field" }.sorted
 
@@ -165,7 +165,7 @@ class UserReferenceAttributionPolicyTest extends ServerSetup {
       }
     }
 
-    scenario("notUserIdColumns only lists columns that exist and that the pattern actually catches", UserReferenceTag) {
+    Scenario("notUserIdColumns only lists columns that exist and that the pattern actually catches", UserReferenceTag) {
       val stale = UserReference.notUserIdColumns.flatMap { case (cls, field, _) =>
         schemaColumnsByClass.get(cls) match {
           case None => Some(s"  $cls.$field -- no such Mapper in ToSchemify.models")

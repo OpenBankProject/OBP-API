@@ -52,13 +52,10 @@ import org.json4s.JsonAST.{JArray, JBool, JNothing, JObject, JValue}
 import net.liftweb.util.StringHelpers
 import code.util.Helper.MdcLoggable
 import com.github.dwickern.macros.NameOf.nameOf
-import com.tesobe.{CacheKeyFromArguments, CacheKeyOmit}
 import org.apache.commons.lang3.StringUtils
-import scalacache.memoization.cacheKeyExclude
 
 import java.util.regex.Pattern
 import java.lang.reflect.Field
-import java.util.UUID.randomUUID
 import scala.concurrent.duration._
 import com.openbankproject.commons.util.JsonAliases.RichJField
 
@@ -902,8 +899,8 @@ object JSONFactory1_4_0 extends MdcLoggable{
     }
 
     // The fields are listed in order of their names, the same order as the required list below.
-    // Going through mapOfFields directly is not enough. The `key = ...` step below would first build a
-    // map keyed by (name, value), and its order follows the hash of each example value. Some of those
+    // Going through mapOfFields directly is not enough: the `key = ...` step below would first build a
+    // map keyed by (name, value), whose order follows the hash of each example value. Some of those
     // values come from the clock, so the order of the fields changed every time the server started.
     val properties = for {
       (name, value) <- mapOfFields.toList.sortBy(_._1)

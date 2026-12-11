@@ -107,9 +107,9 @@ class BerlinGroupV13ErrorMappingTest extends BerlinGroupServerSetupV1_3 with Def
     scala.concurrent.Future.successful((failure, args.last))
   }
 
-  feature("an unknown debtor account in the body of a payment") {
+  Feature("an unknown debtor account in the body of a payment") {
 
-    scenario("is answered with 403 RESOURCE_UNKNOWN", BerlinGroupV13ErrorMapping) {
+    Scenario("is answered with 403 RESOURCE_UNKNOWN", BerlinGroupV13ErrorMapping) {
       val response = paymentFrom(UnknownIban)
 
       withClue(s"body ${response.body}: ") {
@@ -119,7 +119,7 @@ class BerlinGroupV13ErrorMappingTest extends BerlinGroupServerSetupV1_3 with Def
       }
     }
 
-    scenario("is answered with 403 RESOURCE_UNKNOWN and without the core banking system's details when the bank says so", BerlinGroupV13ErrorMapping) {
+    Scenario("is answered with 403 RESOURCE_UNKNOWN and without the core banking system's details when the bank says so", BerlinGroupV13ErrorMapping) {
       // An instance that shows internal errors puts the whole chain into the error message, the core banking
       // system's part included.
       setPropsValues("display_internal_errors" -> "true")
@@ -138,9 +138,9 @@ class BerlinGroupV13ErrorMappingTest extends BerlinGroupServerSetupV1_3 with Def
   private def connectorDown(args: Array[AnyRef]): AnyRef =
     scala.concurrent.Future.successful((net.liftweb.common.Failure("OBP-50000: Unknown Error. The core banking system did not answer."), args.last))
 
-  feature("a connector that cannot answer") {
+  Feature("a connector that cannot answer") {
 
-    scenario("is not reported as an unknown debtor account", BerlinGroupV13ErrorMapping) {
+    Scenario("is not reported as an unknown debtor account", BerlinGroupV13ErrorMapping) {
       val response = withConnectorAnswering("getBankAccountByIban", connectorDown)(paymentFrom(UnknownIban))
 
       withClue(s"body ${response.body}: ") {
@@ -150,7 +150,7 @@ class BerlinGroupV13ErrorMappingTest extends BerlinGroupServerSetupV1_3 with Def
       }
     }
 
-    scenario("is not reported as an unknown transaction", BerlinGroupV13ErrorMapping) {
+    Scenario("is not reported as an unknown transaction", BerlinGroupV13ErrorMapping) {
       grantUserAccessToViewViaEndpoint(APIUtil.defaultBankId, testAccountId1.value, resourceUser1.userId, user1,
         PostViewJsonV400(view_id = Constant.SYSTEM_READ_TRANSACTIONS_BERLIN_GROUP_VIEW_ID, is_system = true))
       val response = withConnectorAnswering("getTransaction", connectorDown)(
@@ -163,7 +163,7 @@ class BerlinGroupV13ErrorMappingTest extends BerlinGroupServerSetupV1_3 with Def
     }
   }
 
-  feature("an unknown transaction in the path") {
+  Feature("an unknown transaction in the path") {
 
     def transactionOf(transactionId: String): APIResponse = {
       grantUserAccessToViewViaEndpoint(APIUtil.defaultBankId, testAccountId1.value, resourceUser1.userId, user1,
@@ -171,7 +171,7 @@ class BerlinGroupV13ErrorMappingTest extends BerlinGroupServerSetupV1_3 with Def
       makeGetRequest((V1_3_BG / "accounts" / testAccountId1.value / "transactions" / transactionId).GET <@ (user1))
     }
 
-    scenario("is answered with 404 RESOURCE_UNKNOWN", BerlinGroupV13ErrorMapping) {
+    Scenario("is answered with 404 RESOURCE_UNKNOWN", BerlinGroupV13ErrorMapping) {
       val response = transactionOf("no-such-transaction")
 
       withClue(s"body ${response.body}: ") {
@@ -181,7 +181,7 @@ class BerlinGroupV13ErrorMappingTest extends BerlinGroupServerSetupV1_3 with Def
       }
     }
 
-    scenario("is answered with 404 RESOURCE_UNKNOWN and without the core banking system's details when the bank says so", BerlinGroupV13ErrorMapping) {
+    Scenario("is answered with 404 RESOURCE_UNKNOWN and without the core banking system's details when the bank says so", BerlinGroupV13ErrorMapping) {
       // An instance that shows internal errors puts the whole chain into the error message, the core banking
       // system's part included.
       setPropsValues("display_internal_errors" -> "true")
@@ -195,9 +195,9 @@ class BerlinGroupV13ErrorMappingTest extends BerlinGroupServerSetupV1_3 with Def
     }
   }
 
-  feature("tppMessages carry Berlin Group codes") {
+  Feature("tppMessages carry Berlin Group codes") {
 
-    scenario("an error with no code of its own is given the Berlin Group code its HTTP status stands for", BerlinGroupV13ErrorMapping) {
+    Scenario("an error with no code of its own is given the Berlin Group code its HTTP status stands for", BerlinGroupV13ErrorMapping) {
       val unmapped = "OBP-99999: an error with no Berlin Group code of its own."
       BerlinGroupError.translateToBerlinGroupError("400", unmapped) should equal("FORMAT_ERROR")
       BerlinGroupError.translateToBerlinGroupError("403", unmapped) should equal("RESOURCE_UNKNOWN")
@@ -207,7 +207,7 @@ class BerlinGroupV13ErrorMappingTest extends BerlinGroupServerSetupV1_3 with Def
       BerlinGroupError.translateToBerlinGroupError("429", unmapped) should equal("ACCESS_EXCEEDED")
     }
 
-    scenario("an error that already has a Berlin Group code keeps it", BerlinGroupV13ErrorMapping) {
+    Scenario("an error that already has a Berlin Group code keeps it", BerlinGroupV13ErrorMapping) {
       BerlinGroupError.translateToBerlinGroupError("401", s"$ConsentNotFound") should not equal "FORMAT_ERROR"
       BerlinGroupError.translateToBerlinGroupError("400", s"$InvalidJsonFormat x") should equal("FORMAT_ERROR")
       BerlinGroupError.translateToBerlinGroupError("403", "OBP-20307: x") should equal("ROLE_INVALID")

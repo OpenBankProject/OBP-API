@@ -406,13 +406,13 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
       }
     }
 
-  feature("Security Tests: permissions, roles, views...") {
+  Feature("Security Tests: permissions, roles, views...") {
 
 
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("No login user", ApiEndpoint1) {}
     } else {
-      scenario("No login user", ApiEndpoint1) {
+      Scenario("No login user", ApiEndpoint1) {
 
         val helper = defaultSetup(ACCOUNT.toString)
 
@@ -434,7 +434,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("No owner view , No CanCreateAnyTransactionRequest role", ApiEndpoint1) {}
     } else {
-      scenario("No owner view, No CanCreateAnyTransactionRequest role", ApiEndpoint1) {
+      Scenario("No owner view, No CanCreateAnyTransactionRequest role", ApiEndpoint1) {
 
         val helper = defaultSetup(ACCOUNT.toString)
 
@@ -455,7 +455,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("No owner view, With CanCreateAnyTransactionRequest role", ApiEndpoint1) {}
     } else {
-      scenario("No owner view, With CanCreateAnyTransactionRequest role", ApiEndpoint1) {
+      Scenario("No owner view, With CanCreateAnyTransactionRequest role", ApiEndpoint1) {
 
         val helper = defaultSetup(ACCOUNT.toString)
 
@@ -476,7 +476,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("Invalid transactionRequestType", ApiEndpoint1) {}
     } else {
-      scenario("Invalid transactionRequestType", ApiEndpoint1) {
+      Scenario("Invalid transactionRequestType", ApiEndpoint1) {
 
         val helper = defaultSetup(ACCOUNT.toString)
 
@@ -499,12 +499,12 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
 
   }
 
-  feature("we can create transaction requests -- ACCOUNT") {
+  Feature("we can create transaction requests -- ACCOUNT") {
 
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("No challenge, No FX (same currencies)", ApiEndpoint1) {}
     } else {
-      scenario("No challenge, No FX (same currencies)", ApiEndpoint1) {
+      Scenario("No challenge, No FX (same currencies)", ApiEndpoint1) {
 
         When("we prepare all the conditions for a normal success -- V400 Create Transaction Request")
         val helper = defaultSetup(ACCOUNT.toString)
@@ -534,7 +534,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("No challenge, With FX ", ApiEndpoint1) {}
     } else {
-      scenario("No challenge, With FX ", ApiEndpoint1) {
+      Scenario("No challenge, With FX ", ApiEndpoint1) {
 
         When("we prepare all the conditions for a normal success -- V400 Create Transaction Request")
         val helper = defaultSetup(ACCOUNT.toString)
@@ -574,7 +574,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("With challenge, No FX", ApiEndpoint1, ApiEndpoint2) {}
     } else {
-      scenario("With challenge, No FX ", ApiEndpoint1, ApiEndpoint2) {
+      Scenario("With challenge, No FX ", ApiEndpoint1, ApiEndpoint2) {
         When("we prepare all the conditions for a normal success -- V400 Create Transaction Request")
         val helper = defaultSetup(ACCOUNT.toString)
         And("We set the special conditions for different currencies")
@@ -616,7 +616,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
         helper.checkBankAccountBalance(true)
       }
 
-      scenario("With challenge, No FX, test the allowed_attempts times ", ApiEndpoint1, ApiEndpoint2) {
+      Scenario("With challenge, No FX, test the allowed_attempts times ", ApiEndpoint1, ApiEndpoint2) {
         When("we prepare all the conditions for a normal success -- V400 Create Transaction Request")
         val helper = defaultSetup(ACCOUNT.toString)
         And("We set the special conditions for different currencies")
@@ -655,7 +655,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("With challenge, With FX ", ApiEndpoint1, ApiEndpoint2) {}
     } else {
-      scenario("With challenge, With FX ", ApiEndpoint1, ApiEndpoint2) {
+      Scenario("With challenge, With FX ", ApiEndpoint1, ApiEndpoint2) {
         When("we prepare all the conditions for a normal success -- V400 Create Transaction Request")
         val helper = defaultSetup(ACCOUNT.toString)
 
@@ -703,12 +703,12 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     }
   }
 
-  feature("a transaction request whose challenge cannot be sent") {
+  Feature("a transaction request whose challenge cannot be sent") {
 
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("is not left waiting for an answer", ApiEndpoint1) {}
     } else {
-      scenario("is not left waiting for an answer", ApiEndpoint1) {
+      Scenario("is not left waiting for an answer", ApiEndpoint1) {
         When("the challenge goes by SMS and no SMS provider is configured")
         setPropsValues("ACCOUNT_OTP_INSTRUCTION_TRANSPORT" -> "SMS")
         val helper = defaultSetup(ACCOUNT.toString)
@@ -731,7 +731,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
         helper.checkBankAccountBalance(false)
       }
 
-      scenario("still goes to the signers who can be reached, when there are enough of them", ApiEndpoint1) {
+      Scenario("still goes to the signers who can be reached, when there are enough of them", ApiEndpoint1) {
         When("two of three signers have an address and two answers are required")
         val helper = setUpSignersByEmail(signers = List(resourceUser2, resourceUser3), reachable = List(resourceUser1, resourceUser2))
 
@@ -743,7 +743,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
         created.challenges.map(_.user_id).toSet should equal(Set(resourceUser1.userId, resourceUser2.userId))
       }
 
-      scenario("is marked FAILED when fewer signers than the answers required can be reached", ApiEndpoint1) {
+      Scenario("is marked FAILED when fewer signers than the answers required can be reached", ApiEndpoint1) {
         When("one of three signers has an address and two answers are required")
         val helper = setUpSignersByEmail(signers = List(resourceUser2, resourceUser3), reachable = List(resourceUser1))
 
@@ -757,11 +757,11 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     }
   }
 
-  feature("a transaction request on an account that needs more answers than it has signers") {
+  Feature("a transaction request on an account that needs more answers than it has signers") {
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("is marked FAILED with the reason", ApiEndpoint1) {}
     } else {
-      scenario("is marked FAILED with the reason", ApiEndpoint1) {
+      Scenario("is marked FAILED with the reason", ApiEndpoint1) {
         When("only the owner may answer, can be reached, and two answers are required")
         val helper = setUpSignersByEmail(signers = Nil, reachable = List(resourceUser1))
 
@@ -801,12 +801,12 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     helper
   }
 
-  feature("we can create transaction requests -- FREE_FORM") {
+  Feature("we can create transaction requests -- FREE_FORM") {
 
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("No challenge, No FX ", ApiEndpoint7) {}
     } else {
-      scenario("No challenge, No FX ", ApiEndpoint7) {
+      Scenario("No challenge, No FX ", ApiEndpoint7) {
 
         When("we prepare all the conditions for a normal success -- V400 Create Transaction Request")
         val helper = defaultSetup(FREE_FORM.toString)
@@ -837,7 +837,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("No challenge, With FX ", ApiEndpoint7) {}
     } else {
-      scenario("No challenge, With FX ", ApiEndpoint7) {
+      Scenario("No challenge, With FX ", ApiEndpoint7) {
 
         When("we prepare all the conditions for a normal success -- V400 Create Transaction Request")
         val helper = defaultSetup(FREE_FORM.toString)
@@ -878,7 +878,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("With challenge, No FX", ApiEndpoint7, ApiEndpoint2) {}
     } else {
-      scenario("With challenge, No FX ", ApiEndpoint7, ApiEndpoint2) {
+      Scenario("With challenge, No FX ", ApiEndpoint7, ApiEndpoint2) {
         When("we prepare all the conditions for a normal success -- V400 Create Transaction Request")
         val helper = defaultSetup(FREE_FORM.toString)
         addEntitlement(helper.bankId.value, resourceUser1.userId, CanCreateAnyTransactionRequest.toString)
@@ -925,7 +925,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("With challenge, With FX ", ApiEndpoint7, ApiEndpoint2) {}
     } else {
-      scenario("With challenge, With FX ", ApiEndpoint7, ApiEndpoint2) {
+      Scenario("With challenge, With FX ", ApiEndpoint7, ApiEndpoint2) {
         When("we prepare all the conditions for a normal success -- V400 Create Transaction Request")
         val helper = defaultSetup(FREE_FORM.toString)
         addEntitlement(helper.bankId.value, resourceUser1.userId, CanCreateAnyTransactionRequest.toString)
@@ -974,12 +974,12 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     }
   }
 
-  feature("we can create transaction requests -- SEPA") {
+  Feature("we can create transaction requests -- SEPA") {
 
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("No challenge, No FX ", ApiEndpoint1) {}
     } else {
-      scenario("No challenge, No FX ", ApiEndpoint1) {
+      Scenario("No challenge, No FX ", ApiEndpoint1) {
 
         When("we prepare all the conditions for a normal success -- V400 Create Transaction Request")
         val helper = defaultSetup(SEPA.toString)
@@ -1009,7 +1009,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("No challenge, With FX ", ApiEndpoint1) {}
     } else {
-      scenario("No challenge, With FX ", ApiEndpoint1) {
+      Scenario("No challenge, With FX ", ApiEndpoint1) {
 
         When("we prepare all the conditions for a normal success -- V400 Create Transaction Request")
         val helper = defaultSetup(SEPA.toString)
@@ -1049,7 +1049,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("With challenge, No FX ", ApiEndpoint1, ApiEndpoint2) {}
     } else {
-      scenario("With challenge, No FX ", ApiEndpoint1, ApiEndpoint2) {
+      Scenario("With challenge, No FX ", ApiEndpoint1, ApiEndpoint2) {
         When("we prepare all the conditions for a normal success -- V400 Create Transaction Request")
         val helper = defaultSetup(SEPA.toString)
         And("We set the special conditions for different currencies")
@@ -1096,7 +1096,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("The maker answers their own challenge on a view without the maker-checker bypass", ApiEndpoint1, ApiEndpoint2) {}
     } else {
-      scenario("The maker answers their own challenge on a view without the maker-checker bypass", ApiEndpoint1, ApiEndpoint2) {
+      Scenario("The maker answers their own challenge on a view without the maker-checker bypass", ApiEndpoint1, ApiEndpoint2) {
         val helper = defaultSetup(SEPA.toString)
         helper.setCurrencyAndAmt("EUR", "EUR", "9000.00")
         helper.bodyValue = AmountOfMoneyJsonV121("EUR", "9000.00")
@@ -1126,7 +1126,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("With challenge, With FX ", ApiEndpoint1) {}
     } else {
-      scenario("With challenge, With FX ", ApiEndpoint1) {
+      Scenario("With challenge, With FX ", ApiEndpoint1) {
         When("we prepare all the conditions for a normal success -- V400 Create Transaction Request")
         val helper = defaultSetup(SEPA.toString)
 
@@ -1174,12 +1174,12 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     }
   }
 
-  feature("we can create transaction requests -- COUNTERPARTY") {
+  Feature("we can create transaction requests -- COUNTERPARTY") {
 
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("No challenge, No FX ", ApiEndpoint1) {}
     } else {
-      scenario("No challenge, No FX ", ApiEndpoint1) {
+      Scenario("No challenge, No FX ", ApiEndpoint1) {
 
         When("we prepare all the conditions for a normal success -- V400 Create Transaction Request")
         val helper = defaultSetup(COUNTERPARTY.toString)
@@ -1209,7 +1209,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("No challenge, With FX ", ApiEndpoint1) {}
     } else {
-      scenario("No challenge, With FX ", ApiEndpoint1) {
+      Scenario("No challenge, With FX ", ApiEndpoint1) {
 
         When("we prepare all the conditions for a normal success -- V400 Create Transaction Request")
         val helper = defaultSetup(COUNTERPARTY.toString)
@@ -1249,7 +1249,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("With challenge, No FX ", ApiEndpoint1) {}
     } else {
-      scenario("With challenge, No FX ", ApiEndpoint1) {
+      Scenario("With challenge, No FX ", ApiEndpoint1) {
         When("we prepare all the conditions for a normal success -- V400 Create Transaction Request")
         val helper = defaultSetup(COUNTERPARTY.toString)
         And("We set the special conditions for different currencies")
@@ -1295,7 +1295,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("With challenge, With FX", ApiEndpoint1) {}
     } else {
-      scenario("With challenge, With FX", ApiEndpoint1) {
+      Scenario("With challenge, With FX", ApiEndpoint1) {
         When("we prepare all the conditions for a normal success -- V400 Create Transaction Request")
         val helper = defaultSetup(COUNTERPARTY.toString)
 
@@ -1345,7 +1345,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("With N challenges, With FX", ApiEndpoint1) {}
     } else {
-      scenario("With N challenges, With FX", ApiEndpoint1) {
+      Scenario("With N challenges, With FX", ApiEndpoint1) {
         When("we prepare all the conditions for a normal success -- V400 Create Transaction Request")
         val helper = defaultSetup(COUNTERPARTY.toString)
 
@@ -1423,13 +1423,13 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
   }
   
   
-  feature(s"we can create transaction requests -- $AGENT_CASH_WITHDRAWAL") {
+  Feature(s"we can create transaction requests -- $AGENT_CASH_WITHDRAWAL") {
 
 
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("No challenge, No FX ", ApiEndpoint11) {}
     } else {
-      scenario("No challenge, No FX ", ApiEndpoint11) {
+      Scenario("No challenge, No FX ", ApiEndpoint11) {
 
         setPropsValues("transactionRequests_supported_types" -> "SEPA,SANDBOX_TAN,FREE_FORM,COUNTERPARTY,ACCOUNT,ACCOUNT_OTP,SIMPLE,CARD,AGENT_CASH_WITHDRAWAL")
         setPropsValues("AGENT_CASH_WITHDRAWAL_OTP_INSTRUCTION_TRANSPORT" -> "DUMMY")
@@ -1462,7 +1462,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("No challenge, With FX ", ApiEndpoint11) {}
     } else {
-      scenario("No challenge, With FX ", ApiEndpoint11) {
+      Scenario("No challenge, With FX ", ApiEndpoint11) {
 
         setPropsValues("transactionRequests_supported_types" -> "SEPA,SANDBOX_TAN,FREE_FORM,COUNTERPARTY,ACCOUNT,ACCOUNT_OTP,SIMPLE,CARD,AGENT_CASH_WITHDRAWAL")
         setPropsValues("AGENT_CASH_WITHDRAWAL_OTP_INSTRUCTION_TRANSPORT" -> "DUMMY")
@@ -1504,7 +1504,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("With challenge, No FX ", ApiEndpoint11) {}
     } else {
-      scenario("With challenge, No FX ", ApiEndpoint11) {
+      Scenario("With challenge, No FX ", ApiEndpoint11) {
 
         setPropsValues("transactionRequests_supported_types" -> "SEPA,SANDBOX_TAN,FREE_FORM,COUNTERPARTY,ACCOUNT,ACCOUNT_OTP,SIMPLE,CARD,AGENT_CASH_WITHDRAWAL")
         setPropsValues("AGENT_CASH_WITHDRAWAL_OTP_INSTRUCTION_TRANSPORT" -> "DUMMY")
@@ -1554,7 +1554,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("With challenge, With FX", ApiEndpoint11) {}
     } else {
-      scenario("With challenge, With FX", ApiEndpoint11) {
+      Scenario("With challenge, With FX", ApiEndpoint11) {
 
         setPropsValues("transactionRequests_supported_types" -> "SEPA,SANDBOX_TAN,FREE_FORM,COUNTERPARTY,ACCOUNT,ACCOUNT_OTP,SIMPLE,CARD,AGENT_CASH_WITHDRAWAL")
         setPropsValues("AGENT_CASH_WITHDRAWAL_OTP_INSTRUCTION_TRANSPORT" -> "DUMMY")
@@ -1608,7 +1608,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("With N challenges, With FX", ApiEndpoint11) {}
     } else {
-      scenario("With N challenges, With FX", ApiEndpoint1) {
+      Scenario("With N challenges, With FX", ApiEndpoint1) {
 
         setPropsValues("transactionRequests_supported_types" -> "SEPA,SANDBOX_TAN,FREE_FORM,COUNTERPARTY,ACCOUNT,ACCOUNT_OTP,SIMPLE,CARD,AGENT_CASH_WITHDRAWAL")
         setPropsValues("AGENT_CASH_WITHDRAWAL_OTP_INSTRUCTION_TRANSPORT" -> "DUMMY")
@@ -1689,12 +1689,12 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
 
   }
 
-  feature("we can create transaction requests -- CARD") {
+  Feature("we can create transaction requests -- CARD") {
 
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("A CARD payee must be a counterparty of the card's account", ApiEndpoint10) {}
     } else {
-      scenario("A CARD payee must be a counterparty of the card's account", ApiEndpoint10) {
+      Scenario("A CARD payee must be a counterparty of the card's account", ApiEndpoint10) {
         setPropsValues("transactionRequests_supported_types" -> "SEPA,SANDBOX_TAN,FREE_FORM,COUNTERPARTY,ACCOUNT,ACCOUNT_OTP,SIMPLE,CARD")
         setPropsValues("CARD_OTP_INSTRUCTION_TRANSPORT" -> "DUMMY")
         val helper = defaultSetup(CARD.toString)
@@ -1718,7 +1718,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("Charging a card needs access to the card's account", ApiEndpoint10) {}
     } else {
-      scenario("Charging a card needs access to the card's account", ApiEndpoint10) {
+      Scenario("Charging a card needs access to the card's account", ApiEndpoint10) {
         setPropsValues("transactionRequests_supported_types" -> "SEPA,SANDBOX_TAN,FREE_FORM,COUNTERPARTY,ACCOUNT,ACCOUNT_OTP,SIMPLE,CARD")
         setPropsValues("CARD_OTP_INSTRUCTION_TRANSPORT" -> "DUMMY")
         val helper = defaultSetup(CARD.toString)
@@ -1737,7 +1737,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("A User with no access to the card's account learns nothing from a wrong card field", ApiEndpoint10) {}
     } else {
-      scenario("A User with no access to the card's account learns nothing from a wrong card field", ApiEndpoint10) {
+      Scenario("A User with no access to the card's account learns nothing from a wrong card field", ApiEndpoint10) {
         setPropsValues("transactionRequests_supported_types" -> "SEPA,SANDBOX_TAN,FREE_FORM,COUNTERPARTY,ACCOUNT,ACCOUNT_OTP,SIMPLE,CARD")
         setPropsValues("CARD_OTP_INSTRUCTION_TRANSPORT" -> "DUMMY")
         val helper = defaultSetup(CARD.toString)
@@ -1757,7 +1757,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("An unknown card number is refused like a card of another User", ApiEndpoint10) {}
     } else {
-      scenario("An unknown card number is refused like a card of another User", ApiEndpoint10) {
+      Scenario("An unknown card number is refused like a card of another User", ApiEndpoint10) {
         setPropsValues("transactionRequests_supported_types" -> "SEPA,SANDBOX_TAN,FREE_FORM,COUNTERPARTY,ACCOUNT,ACCOUNT_OTP,SIMPLE,CARD")
         setPropsValues("CARD_OTP_INSTRUCTION_TRANSPORT" -> "DUMMY")
         val helper = defaultSetup(CARD.toString)
@@ -1776,7 +1776,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("A blocked card cannot pay", ApiEndpoint10) {}
     } else {
-      scenario("A blocked card cannot pay", ApiEndpoint10) {
+      Scenario("A blocked card cannot pay", ApiEndpoint10) {
         setPropsValues("transactionRequests_supported_types" -> "SEPA,SANDBOX_TAN,FREE_FORM,COUNTERPARTY,ACCOUNT,ACCOUNT_OTP,SIMPLE,CARD")
         setPropsValues("CARD_OTP_INSTRUCTION_TRANSPORT" -> "DUMMY")
         val helper = defaultSetup(CARD.toString)
@@ -1800,7 +1800,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("No challenge, No FX ", ApiEndpoint10) {}
     } else {
-      scenario("No challenge, No FX ", ApiEndpoint10) {
+      Scenario("No challenge, No FX ", ApiEndpoint10) {
         setPropsValues("transactionRequests_supported_types" -> "SEPA,SANDBOX_TAN,FREE_FORM,COUNTERPARTY,ACCOUNT,ACCOUNT_OTP,SIMPLE,CARD")
         setPropsValues("CARD_OTP_INSTRUCTION_TRANSPORT" -> "DUMMY")
 
@@ -1832,7 +1832,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("No challenge, With FX ", ApiEndpoint10) {}
     } else {
-      scenario("No challenge, With FX ", ApiEndpoint10) {
+      Scenario("No challenge, With FX ", ApiEndpoint10) {
 
         setPropsValues("transactionRequests_supported_types" -> "SEPA,SANDBOX_TAN,FREE_FORM,COUNTERPARTY,ACCOUNT,ACCOUNT_OTP,SIMPLE,CARD")
         setPropsValues("CARD_OTP_INSTRUCTION_TRANSPORT" -> "DUMMY")
@@ -1875,7 +1875,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("With challenge, No FX ", ApiEndpoint10) {}
     } else {
-      scenario("With challenge, No FX ", ApiEndpoint10) {
+      Scenario("With challenge, No FX ", ApiEndpoint10) {
         setPropsValues("transactionRequests_supported_types" -> "SEPA,SANDBOX_TAN,FREE_FORM,COUNTERPARTY,ACCOUNT,ACCOUNT_OTP,SIMPLE,CARD")
         setPropsValues("CARD_OTP_INSTRUCTION_TRANSPORT" -> "DUMMY")
         
@@ -1924,7 +1924,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("With challenge, With FX", ApiEndpoint10) {}
     } else {
-      scenario("With challenge, With FX", ApiEndpoint10) {
+      Scenario("With challenge, With FX", ApiEndpoint10) {
         setPropsValues("transactionRequests_supported_types" -> "SEPA,SANDBOX_TAN,FREE_FORM,COUNTERPARTY,ACCOUNT,ACCOUNT_OTP,SIMPLE,CARD")
         setPropsValues("CARD_OTP_INSTRUCTION_TRANSPORT" -> "DUMMY")
         
@@ -1977,7 +1977,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("With N challenges, With FX", ApiEndpoint10) {}
     } else {
-      scenario("With N challenges, With FX", ApiEndpoint10) {
+      Scenario("With N challenges, With FX", ApiEndpoint10) {
         setPropsValues("transactionRequests_supported_types" -> "SEPA,SANDBOX_TAN,FREE_FORM,COUNTERPARTY,ACCOUNT,ACCOUNT_OTP,SIMPLE,CARD")
         setPropsValues("CARD_OTP_INSTRUCTION_TRANSPORT" -> "DUMMY")
         
@@ -2057,13 +2057,13 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
 
   }
 
-  feature(s"test $ApiEndpoint3 version $VersionOfApi - Unauthorized access") {
+  Feature(s"test $ApiEndpoint3 version $VersionOfApi - Unauthorized access") {
 
     lazy val bankId = testBankId1.value
     lazy val accountId = testAccountId1.value
     lazy val view = Constant.SYSTEM_OWNER_VIEW_ID
 
-    scenario("We will call the endpoint WITHOUT user credentials", ApiEndpoint1, VersionOfApi) {
+    Scenario("We will call the endpoint WITHOUT user credentials", ApiEndpoint1, VersionOfApi) {
 
       val transactionRequestId = randomTransactionRequestViaEndpoint(bankId, accountId, view, user1).transaction_request_id
 
@@ -2075,7 +2075,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
       response400.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
 
-    scenario("We will call the endpoint WITH user credentials", ApiEndpoint1, VersionOfApi) {
+    Scenario("We will call the endpoint WITH user credentials", ApiEndpoint1, VersionOfApi) {
 
       val transactionRequestId = randomTransactionRequestViaEndpoint(bankId, accountId, view, user1).transaction_request_id
 
@@ -2087,6 +2087,223 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
       response400.body.extract[TransactionRequestWithChargeJSON210].id should equal(transactionRequestId)
     }
 
+    Scenario("We will call the endpoint with the owner view of another account", ApiEndpoint3, VersionOfApi) {
+
+      val transactionRequestId = randomTransactionRequestViaEndpoint(bankId, accountId, view, user1).transaction_request_id
+
+      When("We ask for the transaction request through an account it does not involve")
+      val request400 = (v4_0_0_Request / "banks" / bankId / "accounts"/ testAccountId0.value / view / "transaction-requests" / transactionRequestId).GET <@ (user1)
+      val response400 = makeGetRequest(request400)
+      Then("We should get a 404")
+      response400.code should equal(404)
+      response400.body.extract[ErrorMessage].message should startWith(InvalidTransactionRequestId)
+    }
+
+    Scenario("We will call the endpoint with a view that may not show transaction requests", ApiEndpoint3, VersionOfApi) {
+
+      val transactionRequestId = randomTransactionRequestViaEndpoint(bankId, accountId, view, user1).transaction_request_id
+      val customViewJson = SwaggerDefinitionsJSON.createViewJsonV300.copy(name = "_no_tr", metadata_view = "_no_tr", is_public = false,
+        allowed_actions = List(CAN_SEE_TRANSACTION_THIS_BANK_ACCOUNT)).toCreateViewJson
+      val customView = createViewViaEndpoint(bankId, accountId, customViewJson, user1)
+      grantUserAccessToViewViaEndpoint(bankId, accountId, resourceUser1.userId, user1,
+        PostViewJsonV400(view_id = customView.id, is_system = false))
+
+      When("We ask for the transaction request through that view")
+      val request400 = (v4_0_0_Request / "banks" / bankId / "accounts"/ accountId / customView.id / "transaction-requests" / transactionRequestId).GET <@ (user1)
+      val response400 = makeGetRequest(request400)
+      Then("We should get a 403")
+      response400.code should equal(403)
+      response400.body.extract[ErrorMessage].message should startWith(ViewDoesNotPermitAccess)
+    }
+
   }
-  
+
+  Feature("a payment a connector keeps outside the mapped store, answered by two people at once") {
+
+    if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
+      ignore("the last two of the answers it needs, sent together, book it once", ApiEndpoint1) {}
+    } else {
+      Scenario("the last two of the answers it needs, sent together, book it once", ApiEndpoint1) {
+        val (helper, created, challengeOfUser1, challengeOfUser2, challengeOfUser3) = paymentNeedingTwoOfThreeAnswers()
+
+        // Hand the payment to a connector that keeps it outside the mapped store: the mapped row goes, and
+        // the connector answers for it from here on.
+        val requestId = com.openbankproject.commons.model.TransactionRequestId(created.id)
+        val payment = code.bankconnectors.Connector.connector.vend
+          .getTransactionRequestImpl(requestId, None).map(_._1).openOrThrowException("the payment must be stored")
+        code.transactionrequests.MappedTransactionRequest
+          .find(net.liftweb.mapper.By(code.transactionrequests.MappedTransactionRequest.mTransactionRequestId, created.id))
+          .foreach(_.delete_!)
+        val bookings = new java.util.concurrent.atomic.AtomicInteger(0)
+
+        val responses = withPaymentHeldOutsideMappedStore(payment, bookings) {
+          def answer(challengeId: String, consumerAndToken: Option[(Consumer, Token)]) = scala.concurrent.Future {
+            answerChallenge(helper, created.id, challengeId, consumerAndToken)
+          }(scala.concurrent.ExecutionContext.global)
+          val first = scala.concurrent.Await.result(answer(challengeOfUser1, user1), scala.concurrent.duration.Duration(60, "seconds"))
+          first.body.extract[ErrorMessage].message should include(extractErrorMessageCode(NextChallengePending))
+          val both = List(answer(challengeOfUser2, user2), answer(challengeOfUser3, user3))
+          both.map(scala.concurrent.Await.result(_, scala.concurrent.duration.Duration(60, "seconds")))
+        }
+
+        withClue(s"answers: ${responses.map(r => r.code -> r.body)}: ") {
+          bookings.get() should equal(1)
+          responses.count(_.code == 202) should equal(1)
+        }
+      }
+    }
+  }
+
+  Feature("a payment in the mapped store whose money a system outside OBP moves") {
+
+    if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
+      ignore("when booking it fails, it is marked PENDING and a later answer does not book it again", ApiEndpoint1) {}
+    } else {
+      Scenario("when booking it fails, it is marked PENDING and a later answer does not book it again", ApiEndpoint1) {
+        val (helper, created, challengeOfUser1, challengeOfUser2, challengeOfUser3) = paymentNeedingTwoOfThreeAnswers()
+        val bookings = new java.util.concurrent.atomic.AtomicInteger(0)
+
+        val (completing, later) = withBookingOutsideObp(TransactionRequestId(created.id), bookings, succeeds = false) {
+          answerChallenge(helper, created.id, challengeOfUser1, user1).body.extract[ErrorMessage].message should
+            include(extractErrorMessageCode(NextChallengePending))
+          (answerChallenge(helper, created.id, challengeOfUser2, user2), answerChallenge(helper, created.id, challengeOfUser3, user3))
+        }
+
+        withClue(s"answers: ${List(completing, later).map(r => r.code -> r.body)}: ") {
+          completing.code should equal(400)
+          later.code should equal(400)
+          bookings.get() should equal(1)
+          code.transactionrequests.TransactionRequests.transactionRequestProvider.vend
+            .getTransactionRequest(TransactionRequestId(created.id)).map(_.status) should equal(
+            net.liftweb.common.Full(TransactionRequestStatus.PENDING.toString))
+        }
+      }
+    }
+  }
+
+  Feature("a payment in the mapped store that a system outside OBP books") {
+
+    if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
+      ignore("once booked, it is COMPLETED and a later answer does not book it again", ApiEndpoint1) {}
+    } else {
+      Scenario("once booked, it is COMPLETED and a later answer does not book it again", ApiEndpoint1) {
+        val (helper, created, challengeOfUser1, challengeOfUser2, challengeOfUser3) = paymentNeedingTwoOfThreeAnswers()
+        val bookings = new java.util.concurrent.atomic.AtomicInteger(0)
+
+        val (completing, later) = withBookingOutsideObp(TransactionRequestId(created.id), bookings, succeeds = true) {
+          answerChallenge(helper, created.id, challengeOfUser1, user1).body.extract[ErrorMessage].message should
+            include(extractErrorMessageCode(NextChallengePending))
+          (answerChallenge(helper, created.id, challengeOfUser2, user2), answerChallenge(helper, created.id, challengeOfUser3, user3))
+        }
+
+        withClue(s"answers: ${List(completing, later).map(r => r.code -> r.body)}: ") {
+          completing.code should equal(202)
+          later.code should equal(400)
+          bookings.get() should equal(1)
+          code.transactionrequests.TransactionRequests.transactionRequestProvider.vend
+            .getTransactionRequest(TransactionRequestId(created.id)).map(_.status) should equal(
+            net.liftweb.common.Full(TransactionRequestStatus.COMPLETED.toString))
+        }
+      }
+    }
+  }
+
+  /**
+   * A COUNTERPARTY payment above the challenge threshold on an account that three people may answer for,
+   * two answers required: once one has answered, either of the other two answers completes it. Gives the
+   * setup, the created payment and the challenges of users 1, 2 and 3.
+   */
+  private def paymentNeedingTwoOfThreeAnswers() = {
+    val helper = defaultSetup(COUNTERPARTY.toString)
+    val amt = "30000.00"
+    helper.setCurrencyAndAmt("AED", "INR", amt)
+    helper.bodyValue = AmountOfMoneyJsonV121("AED", amt)
+    helper.transactionRequestBodyCounterparty = helper.transactionRequestBodyCounterparty.copy(value = helper.bodyValue)
+    createAccountAttributeViaEndpoint(helper.bankId.value, helper.accountId1.value, "REQUIRED_CHALLENGE_ANSWERS", "2",
+      "INTEGER", Some(UUID.randomUUID().toString))
+    List(resourceUser2, resourceUser3).foreach { user =>
+      grantUserAccessToViewViaEndpoint(helper.bankId.value, helper.accountId1.value, user.userId, user1,
+        PostViewJsonV400(view_id = Constant.SYSTEM_OWNER_VIEW_ID, is_system = true))
+    }
+    val created = helper.makeCreateTransReqRequestCounterparty.body.extract[TransactionRequestWithChargeJSON400]
+    created.status should equal(TransactionRequestStatus.INITIATED.toString)
+    def challengeOf(user: User) = created.challenges.find(_.user_id == user.userId).map(_.id)
+      .getOrElse(fail(s"no challenge for ${user.name}"))
+    (helper, created, challengeOf(resourceUser1), challengeOf(resourceUser2), challengeOf(resourceUser3))
+  }
+
+  private def answerChallenge(helper: DefaultSetup, paymentId: String, challengeId: String,
+                              consumerAndToken: Option[(Consumer, Token)]): APIResponse = {
+    val request = (v4_0_0_Request / "banks" / helper.bankId.value / "accounts" / helper.accountId1.value /
+      SYSTEM_OWNER_VIEW_ID / "transaction-request-types" / COUNTERPARTY.toString / "transaction-requests" /
+      paymentId / "challenge").POST <@ (consumerAndToken)
+    makePostRequest(request, write(ChallengeAnswerJson400(id = challengeId, answer = "123")))
+  }
+
+  /**
+   * Runs `body` with a connector that books `paymentId` in a system outside OBP, leaving the mapped store
+   * as it is, and passes everything else to the real connector. The booking succeeds, or fails as it can
+   * after the money has moved. `bookings` counts how often the payment was booked.
+   */
+  private def withBookingOutsideObp[A](paymentId: TransactionRequestId, bookings: java.util.concurrent.atomic.AtomicInteger,
+                                      succeeds: Boolean)(body: => A): A = {
+    val original = code.bankconnectors.Connector.connector.vend
+    val handler = new java.lang.reflect.InvocationHandler {
+      override def invoke(proxy: AnyRef, method: java.lang.reflect.Method, args: Array[AnyRef]): AnyRef =
+        (method.getName, Option(args).map(_.toList).getOrElse(Nil)) match {
+          case ("createTransactionAfterChallengeV210", _ :: (request: TransactionRequest) :: cc :: Nil) if request.id == paymentId =>
+            bookings.incrementAndGet()
+            val result: net.liftweb.common.Box[TransactionRequest] =
+              if (succeeds) net.liftweb.common.Full(request.copy(status = TransactionRequestStatus.COMPLETED.toString))
+              else net.liftweb.common.Failure("the core banking system did not answer")
+            scala.concurrent.Future.successful((result, cc))
+          case _ =>
+            try method.invoke(original, Option(args).getOrElse(Array.empty[AnyRef]): _*)
+            catch { case e: java.lang.reflect.InvocationTargetException => throw e.getCause }
+        }
+    }
+    val replacement = java.lang.reflect.Proxy
+      .newProxyInstance(classOf[code.bankconnectors.Connector].getClassLoader, Array(classOf[code.bankconnectors.Connector]), handler)
+      .asInstanceOf[code.bankconnectors.Connector]
+    code.bankconnectors.Connector.connector.default.set(replacement)
+    try body finally code.bankconnectors.Connector.connector.default.set(original)
+  }
+
+  /**
+   * Runs `body` with a connector that keeps `payment` itself, as a stored procedure, REST or RabbitMQ
+   * connector does, and passes everything else to the real connector. Booking the payment takes a
+   * moment, so that answers sent together overlap; `bookings` counts how often it was booked.
+   */
+  private def withPaymentHeldOutsideMappedStore[A](payment: TransactionRequest,
+                                                   bookings: java.util.concurrent.atomic.AtomicInteger)(body: => A): A = {
+    import scala.concurrent.ExecutionContext.Implicits.global
+    val original = code.bankconnectors.Connector.connector.vend
+    val status = new java.util.concurrent.atomic.AtomicReference[String](payment.status)
+    val handler = new java.lang.reflect.InvocationHandler {
+      override def invoke(proxy: AnyRef, method: java.lang.reflect.Method, args: Array[AnyRef]): AnyRef =
+        (method.getName, Option(args).map(_.toList).getOrElse(Nil)) match {
+          case ("getTransactionRequestImpl", (id: com.openbankproject.commons.model.TransactionRequestId) :: cc :: Nil) if id == payment.id =>
+            net.liftweb.common.Full((payment.copy(status = status.get), cc))
+          case ("saveTransactionRequestStatusImpl", (id: com.openbankproject.commons.model.TransactionRequestId) :: (newStatus: String) :: cc :: Nil) if id == payment.id =>
+            status.set(newStatus)
+            scala.concurrent.Future.successful((net.liftweb.common.Full(true), cc))
+          case ("createTransactionAfterChallengeV210", _ :: (request: TransactionRequest) :: cc :: Nil) if request.id == payment.id =>
+            scala.concurrent.Future {
+              bookings.incrementAndGet()
+              Thread.sleep(1000)
+              status.set(TransactionRequestStatus.COMPLETED.toString)
+              (net.liftweb.common.Full(payment.copy(status = status.get)), cc)
+            }
+          case _ =>
+            try method.invoke(original, Option(args).getOrElse(Array.empty[AnyRef]): _*)
+            catch { case e: java.lang.reflect.InvocationTargetException => throw e.getCause }
+        }
+    }
+    val replacement = java.lang.reflect.Proxy
+      .newProxyInstance(classOf[code.bankconnectors.Connector].getClassLoader, Array(classOf[code.bankconnectors.Connector]), handler)
+      .asInstanceOf[code.bankconnectors.Connector]
+    code.bankconnectors.Connector.connector.default.set(replacement)
+    try body finally code.bankconnectors.Connector.connector.default.set(original)
+  }
+
 }

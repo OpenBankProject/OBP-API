@@ -116,7 +116,7 @@ object SIWERoutes {
               consumedAddress = SIWE.consumeNonce(parsed.nonce)
               _ <- booleanToFuture(SiweNonceInvalid, cc = Some(cc)) {
                      consumedAddress.exists(_.equalsIgnoreCase(parsed.address)) }
-              userBox = SIWE.getOrCreateUser(parsed.chainId, SIWE.toChecksum(parsed.address))
+              userBox = SIWE.getOrCreateUser(parsed.chainId, SIWE.toChecksum(parsed.address), cc.ipAddress)
               _ <- booleanToFuture(CannotGetOrCreateUser, cc = Some(cc)) { userBox.isDefined }
               user = userBox.openOrThrowException(CannotGetOrCreateUser)
               tokenBox = SIWE.mintToken(user.userPrimaryKey.value, body.consumer_key)

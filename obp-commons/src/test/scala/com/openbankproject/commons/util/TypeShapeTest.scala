@@ -1,6 +1,7 @@
 package com.openbankproject.commons.util
 
-import org.scalatest.{FlatSpec, Matchers}
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 case class TypeShapeTestFields(
   count: Option[Int],
@@ -29,7 +30,7 @@ object TypeShapeTestHolder {
   case class Nested(id: Option[Long])
 }
 
-class TypeShapeTest extends FlatSpec with Matchers {
+class TypeShapeTest extends AnyFlatSpec with Matchers {
 
   private def shapes(clazz: Class[_], all: Boolean = false) = TypeShape.constructorParameters(clazz, all).toMap
 

@@ -148,9 +148,9 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
       .getTransactionRequestImpl(TransactionRequestId(paymentId), None).map(_._1)
       .openOrThrowException("the payment must be stored").transaction_ids
 
-  feature("an authorised cancellation is carried out by the core banking system") {
+  Feature("an authorised cancellation is carried out by the core banking system") {
 
-    scenario("the connector is asked to cancel the payment once the PSU has authorised it, and the payment is then cancelled", BerlinGroupV13PaymentCancellation) {
+    Scenario("the connector is asked to cancel the payment once the PSU has authorised it, and the payment is then cancelled", BerlinGroupV13PaymentCancellation) {
       val paymentId = bookedPayment()
       val authorisationId = cancellationAuthorisationOf(paymentId)
       val confirmations = scala.collection.mutable.ListBuffer.empty[List[AnyRef]]
@@ -170,7 +170,7 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
       statusOf(paymentId) should equal("CANC")
     }
 
-    scenario("a cancellation the core banking system refuses leaves the payment uncancelled", BerlinGroupV13PaymentCancellation) {
+    Scenario("a cancellation the core banking system refuses leaves the payment uncancelled", BerlinGroupV13PaymentCancellation) {
       val paymentId = bookedPayment()
       val authorisationId = cancellationAuthorisationOf(paymentId)
 
@@ -189,7 +189,7 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
       makeDeleteRequest(payment(paymentId).DELETE <@ (user1)).code should equal(202)
     }
 
-    scenario("two cancellation authorisations answered at the same moment reach the core banking system once", BerlinGroupV13PaymentCancellation) {
+    Scenario("two cancellation authorisations answered at the same moment reach the core banking system once", BerlinGroupV13PaymentCancellation) {
       val paymentId = bookedPayment()
       val first = cancellationAuthorisationOf(paymentId)
       val startedSecond = makePostRequest((payment(paymentId) / "cancellation-authorisations").POST <@ (user1), StartAuthorisationBody)
@@ -216,7 +216,7 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
       statusOf(paymentId) should equal("CANC")
     }
 
-    scenario("a wrong answer that comes in while the bank is cancelling the payment does not undo the cancellation", BerlinGroupV13PaymentCancellation) {
+    Scenario("a wrong answer that comes in while the bank is cancelling the payment does not undo the cancellation", BerlinGroupV13PaymentCancellation) {
       val paymentId = bookedPayment()
       val right = cancellationAuthorisationOf(paymentId)
       val startedWrong = makePostRequest((payment(paymentId) / "cancellation-authorisations").POST <@ (user1), StartAuthorisationBody)
@@ -244,9 +244,9 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
     }
   }
 
-  feature("a failed cancellation authorisation leaves the payment as it was") {
+  Feature("a failed cancellation authorisation leaves the payment as it was") {
 
-    scenario("a booked payment whose cancellation authorisation failed is still booked, and can be cancelled again", BerlinGroupV13PaymentCancellation) {
+    Scenario("a booked payment whose cancellation authorisation failed is still booked, and can be cancelled again", BerlinGroupV13PaymentCancellation) {
       val paymentId = bookedPayment()
       val authorisationId = cancellationAuthorisationOf(paymentId)
 
@@ -261,9 +261,9 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
     }
   }
 
-  feature("a payment whose cancellation is waiting for its authorisation") {
+  Feature("a payment whose cancellation is waiting for its authorisation") {
 
-    scenario("is reported with the Berlin Group status it had before, not with an OBP status", BerlinGroupV13PaymentCancellation) {
+    Scenario("is reported with the Berlin Group status it had before, not with an OBP status", BerlinGroupV13PaymentCancellation) {
       val paymentId = bookedPayment()
       cancellationAuthorisationOf(paymentId)
 
@@ -274,9 +274,9 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
     }
   }
 
-  feature("a payment that did not go through is reported with a Berlin Group status") {
+  Feature("a payment that did not go through is reported with a Berlin Group status") {
 
-    scenario("a rejected or failed payment is reported as RJCT", BerlinGroupV13PaymentCancellation) {
+    Scenario("a rejected or failed payment is reported as RJCT", BerlinGroupV13PaymentCancellation) {
       List("REJECTED", "FAILED").foreach { stored =>
         val paymentId = bookedPayment()
         code.transactionrequests.MappedTransactionRequest

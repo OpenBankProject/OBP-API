@@ -38,7 +38,7 @@ import code.entitlement.Entitlement
 import code.setup.DefaultUsers
 import com.github.dwickern.macros.NameOf.nameOf
 import code.views.Views
-import com.openbankproject.commons.model.{BankIdAccountId, BankIdAccountIdViewId, CreateViewJson, ErrorMessage}
+import com.openbankproject.commons.model.{AccountId, BankIdAccountId, BankIdAccountIdViewId, CreateViewJson, ErrorMessage}
 import com.openbankproject.commons.util.ApiVersion
 import org.json4s.native.Serialization.write
 import org.scalatest.Tag
@@ -69,23 +69,23 @@ class BankAccountBalanceTest extends V510ServerSetup with DefaultUsers {
     (response.body.extract[BankAccountBalanceResponseJsonV510].balance_id)
   }
   
-  feature("Create Bank Account Balance") {
+  Feature("Create Bank Account Balance") {
     
-    scenario("401 Unauthorized", Create, VersionOfApi) {
+    Scenario("401 Unauthorized", Create, VersionOfApi) {
       val request = (v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "balances").POST
       val response = makePostRequest(request, write(bankAccountBalanceRequestJsonV510))
       response.code should equal(401)
       response.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
 
-    scenario("403 Forbidden (no role)", Create, VersionOfApi) {
+    Scenario("403 Forbidden (no role)", Create, VersionOfApi) {
       val request = (v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "balances").POST <@ user1
       val response = makePostRequest(request, write(bankAccountBalanceRequestJsonV510))
       response.code should equal(403)
       response.body.extract[ErrorMessage].message should startWith(ErrorMessages.UserHasMissingRoles + CanCreateBankAccountBalance.toString)
     }
 
-    scenario("201 Success + Field Echo", Create, VersionOfApi) {
+    Scenario("201 Success + Field Echo", Create, VersionOfApi) {
       val entitlement = Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanCreateBankAccountBalance.toString)
       val request = (v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "balances").POST <@ user1
       val response = makePostRequest(request, write(bankAccountBalanceRequestJsonV510))
@@ -98,21 +98,21 @@ class BankAccountBalanceTest extends V510ServerSetup with DefaultUsers {
     }
   }
 
-  feature("Update Bank Account Balance") {
+  Feature("Update Bank Account Balance") {
     
-    scenario("401 Unauthorized", Update, VersionOfApi) {
+    Scenario("401 Unauthorized", Update, VersionOfApi) {
       val request = (v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "balances" / balanceId).PUT
       val response = makePutRequest(request, write(bankAccountBalanceRequestJsonV510))
       response.code should equal(401)
     }
 
-    scenario("403 Forbidden", Update, VersionOfApi) {
+    Scenario("403 Forbidden", Update, VersionOfApi) {
       val request = (v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "balances" / balanceId).PUT <@ user1
       val response = makePutRequest(request, write(bankAccountBalanceRequestJsonV510))
       response.code should equal(403)
     }
 
-    scenario("200 Success", Update, VersionOfApi) {
+    Scenario("200 Success", Update, VersionOfApi) {
       lazy val bankId = testBankId1.value
       lazy val accountId = testAccountId1.value
       lazy val balanceId = createMockBalance(bankId, accountId)
@@ -125,24 +125,24 @@ class BankAccountBalanceTest extends V510ServerSetup with DefaultUsers {
     }
   }
 
-  feature("Delete Bank Account Balance") {
+  Feature("Delete Bank Account Balance") {
     lazy val bankId = testBankId1.value
     lazy val accountId = testAccountId1.value
     lazy val balanceId = createMockBalance(bankId, accountId)
     
-    scenario("401 Unauthorized", Delete, VersionOfApi) {
+    Scenario("401 Unauthorized", Delete, VersionOfApi) {
       val request = (v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "balances" / balanceId).DELETE
       val response = makeDeleteRequest(request)
       response.code should equal(401)
     }
 
-    scenario("403 Forbidden", Delete, VersionOfApi) {
+    Scenario("403 Forbidden", Delete, VersionOfApi) {
       val request = (v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "balances" / balanceId).DELETE <@ user1
       val response = makeDeleteRequest(request)
       response.code should equal(403)
     }
 
-    scenario("204 Success", Delete, VersionOfApi) {
+    Scenario("204 Success", Delete, VersionOfApi) {
       lazy val bankId = testBankId1.value
       lazy val accountId = testAccountId1.value
       lazy val balanceId = createMockBalance(bankId, accountId)
@@ -154,45 +154,68 @@ class BankAccountBalanceTest extends V510ServerSetup with DefaultUsers {
     }
   }
 
-  feature("Get All Bank Account Balances") {
+  Feature("Get All Bank Account Balances") {
     lazy val bankId = testBankId1.value
     lazy val accountId = testAccountId1.value
     lazy val balanceId = createMockBalance(bankId, accountId)
     
-    scenario("401 Unauthorized", GetAll, VersionOfApi) {
+    Scenario("401 Unauthorized", GetAll, VersionOfApi) {
       val request = (v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "balances").GET
       val response = makeGetRequest(request)
       response.code should equal(401)
     }
 
     // user2 has no view on user1's account, so it must not read that account's balances
-    scenario("403 Forbidden (no view that can see balances)", GetAll, VersionOfApi) {
+    Scenario("403 Forbidden (no view that can see balances)", GetAll, VersionOfApi) {
       val request = (v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "balances").GET <@ user2
       val response = makeGetRequest(request)
       response.code should equal(403)
       response.body.extract[ErrorMessage].message should startWith(ErrorMessages.ViewDoesNotPermitAccess)
     }
 
-    scenario("200 Success", GetAll, VersionOfApi) {
+    Scenario("200 Success", GetAll, VersionOfApi) {
       lazy val bankId = testBankId1.value
       lazy val accountId = testAccountId1.value
       val request = (v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "balances").GET <@ user1
       val response = makeGetRequest(request)
       response.code should equal(200)
     }
+
+    // an account held only at a bank other than the default one
+    Scenario("200 Success (account at another bank)", GetAll, VersionOfApi) {
+      val otherBankAccountId = s"balances${Random.alphanumeric.take(8).mkString.toLowerCase}"
+      createAccountRelevantResource(Some(resourceUser1), testBankId2, AccountId(otherBankAccountId), "EUR")
+      val request = (v5_1_0_Request / "banks" / testBankId2.value / "accounts" / otherBankAccountId / "balances").GET <@ user1
+      val response = makeGetRequest(request)
+      withClue(response.body) { response.code should equal(200) }
+      val balances = response.body.extract[BankAccountBalancesJsonV510].balances
+      balances should not be empty
+      balances.map(_.bank_id).distinct should equal(List(testBankId2.value))
+    }
+
+    // the same account id at the default bank has a stored balance, which must not show here
+    Scenario("200 Success (only the balances of the bank in the path)", GetAll, VersionOfApi) {
+      createMockBalance(testBankId1.value, testAccountId1.value)
+      val request = (v5_1_0_Request / "banks" / testBankId2.value / "accounts" / testAccountId1.value / "balances").GET <@ user1
+      val response = makeGetRequest(request)
+      withClue(response.body) { response.code should equal(200) }
+      val balances = response.body.extract[BankAccountBalancesJsonV510].balances
+      balances should not be empty
+      balances.map(_.bank_id).distinct should equal(List(testBankId2.value))
+    }
   }
 
-  feature("Get Bank Account Balance by ID") {
+  Feature("Get Bank Account Balance by ID") {
     lazy val bankId = testBankId1.value
     lazy val accountId = testAccountId1.value
     
-    scenario("401 Unauthorized", GetOne, VersionOfApi) {
+    Scenario("401 Unauthorized", GetOne, VersionOfApi) {
       val request = (v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "balances" / balanceId).GET
       val response = makeGetRequest(request)
       response.code should equal(401)
     }
 
-    scenario("200 Success", GetOne, VersionOfApi) {
+    Scenario("200 Success", GetOne, VersionOfApi) {
       lazy val bankId = testBankId1.value
       lazy val accountId = testAccountId1.value
       lazy val balanceId = createMockBalance(bankId, accountId)
@@ -202,7 +225,7 @@ class BankAccountBalanceTest extends V510ServerSetup with DefaultUsers {
     }
 
     // user2 has no view on user1's account, so it must not read a balance of it
-    scenario("403 Forbidden (no view on the account)", GetOne, VersionOfApi) {
+    Scenario("403 Forbidden (no view on the account)", GetOne, VersionOfApi) {
       val request = (v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "balances" / balanceId).GET <@ user2
       val response = makeGetRequest(request)
       response.code should equal(403)
@@ -210,7 +233,7 @@ class BankAccountBalanceTest extends V510ServerSetup with DefaultUsers {
     }
 
     // user3's only view on the account cannot see balances
-    scenario("403 Forbidden (view without can_see_bank_account_balance)", GetOne, VersionOfApi) {
+    Scenario("403 Forbidden (view without can_see_bank_account_balance)", GetOne, VersionOfApi) {
       val viewName = s"_nobalance${Random.alphanumeric.take(8).mkString.toLowerCase}"
       val view = Views.views.vend.createCustomView(BankIdAccountId(testBankId1, testAccountId1), CreateViewJson(
         name = viewName, description = "Used by BankAccountBalanceTest", metadata_view = viewName,
@@ -225,7 +248,7 @@ class BankAccountBalanceTest extends V510ServerSetup with DefaultUsers {
       response.body.extract[ErrorMessage].message should include(CAN_SEE_BANK_ACCOUNT_BALANCE)
     }
 
-    scenario("404 Not Found (balance of another account)", GetOne, VersionOfApi) {
+    Scenario("404 Not Found (balance of another account)", GetOne, VersionOfApi) {
       val ownBalanceId = createMockBalance(bankId, accountId)
       val own = makeGetRequest((v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "balances" / ownBalanceId).GET <@ user1)
       own.code should equal(200)
@@ -236,13 +259,13 @@ class BankAccountBalanceTest extends V510ServerSetup with DefaultUsers {
     }
   }
 
-  feature("A balance is only changed through its own account") {
+  Feature("A balance is only changed through its own account") {
 
     // Reads a balance through its own account, to show it was left as it was
     def getOwnBalance(balanceId: String) =
       makeGetRequest((v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "balances" / balanceId).GET <@ user1)
 
-    scenario("404 Not Found on update (balance of another account)", Update, VersionOfApi) {
+    Scenario("404 Not Found on update (balance of another account)", Update, VersionOfApi) {
       val ownBalanceId = createMockBalance(bankId, accountId)
       val entitlement = Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanUpdateBankAccountBalance.toString)
       val request = (v5_1_0_Request / "banks" / bankId / "accounts" / otherAccountId / "balances" / ownBalanceId).PUT <@ user1
@@ -255,7 +278,7 @@ class BankAccountBalanceTest extends V510ServerSetup with DefaultUsers {
       (own.body \ "account_id").extract[String] should equal(accountId)
     }
 
-    scenario("404 Not Found on delete (balance of another account)", Delete, VersionOfApi) {
+    Scenario("404 Not Found on delete (balance of another account)", Delete, VersionOfApi) {
       val ownBalanceId = createMockBalance(bankId, accountId)
       val entitlement = Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanDeleteBankAccountBalance.toString)
       val request = (v5_1_0_Request / "banks" / bankId / "accounts" / otherAccountId / "balances" / ownBalanceId).DELETE <@ user1

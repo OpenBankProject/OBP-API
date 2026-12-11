@@ -29,13 +29,12 @@ package code.connectormethod
 
 import code.api.cache.Caching
 import code.api.util.APIUtil
-import com.tesobe.CacheKeyFromArguments
+import code.api.cache.CacheKey
 import net.liftweb.common.{Box, Empty, Full}
 import net.liftweb.mapper._
 import net.liftweb.util.Helpers.tryo
 import net.liftweb.util.Props
 
-import java.util.UUID.randomUUID
 import scala.concurrent.duration.DurationInt
 
 object MappedConnectorMethodProvider extends ConnectorMethodProvider {
@@ -54,19 +53,17 @@ object MappedConnectorMethodProvider extends ConnectorMethodProvider {
   }
 
   override def getByMethodNameWithCache(methodName: String): Box[JsonConnectorMethod] = {
-    var cacheKey = (randomUUID().toString, randomUUID().toString, randomUUID().toString)
-    CacheKeyFromArguments.buildCacheKey {
-      Caching.memoizeSyncWithProvider (Some(cacheKey.toString())) (getConnectorMethodTTL.second) {
-        getByMethodNameWithoutCache(methodName)
-      }}
+    val cacheKey = CacheKey("code.connectormethod.MappedConnectorMethodProvider", "getByMethodNameWithCache", methodName)
+    Caching.memoizeSyncWithProvider (Some(cacheKey)) (getConnectorMethodTTL.second) {
+      getByMethodNameWithoutCache(methodName)
+    }
   }
   override def getAll(): List[JsonConnectorMethod] = {
-    var cacheKey = (randomUUID().toString, randomUUID().toString, randomUUID().toString)
-    CacheKeyFromArguments.buildCacheKey {
-      Caching.memoizeSyncWithProvider (Some(cacheKey.toString())) (getConnectorMethodTTL.second) {
-        ConnectorMethod.findAll()
-          .map(ConnectorMethod.getJsonConnectorMethod)
-      }}
+    val cacheKey = CacheKey("code.connectormethod.MappedConnectorMethodProvider", "getAll")
+    Caching.memoizeSyncWithProvider (Some(cacheKey)) (getConnectorMethodTTL.second) {
+      ConnectorMethod.findAll()
+        .map(ConnectorMethod.getJsonConnectorMethod)
+    }
   }
 
   override def create(entity: JsonConnectorMethod, createdByUserId: Option[String]): Box[JsonConnectorMethod]=

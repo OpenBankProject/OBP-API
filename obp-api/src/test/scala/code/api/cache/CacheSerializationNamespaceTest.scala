@@ -28,8 +28,8 @@ TESOBE (http://www.tesobe.com/)
 package code.api.cache
 
 import code.setup.RedisTestTarget
-import org.scalatest.{FlatSpec, Matchers}
-import scalacache.{CacheConfig, DefaultCacheKeyBuilder}
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 /**
  * Two OBP-API versions must not read each other's cached bytes.
@@ -63,7 +63,7 @@ import scalacache.{CacheConfig, DefaultCacheKeyBuilder}
  * OBP_TEST_REDIS_REQUIRED=true turns that cancel into a failure so CI cannot lose the check
  * silently.
  */
-class CacheSerializationNamespaceTest extends FlatSpec with Matchers {
+class CacheSerializationNamespaceTest extends AnyFlatSpec with Matchers {
 
   /** A stand-in caller key; its value is arbitrary, only its stability across calls matters. */
   private val SampleCallerKey = "code.example.Provider.getAll(Some(bank))"
@@ -73,8 +73,7 @@ class CacheSerializationNamespaceTest extends FlatSpec with Matchers {
   private val CurrentNamespace = "obpser1-scala2.13"
 
   private def keyFor(namespace: String, callerKey: String): String =
-    CacheConfig(cacheKeyBuilder = DefaultCacheKeyBuilder(keyPrefix = Some(namespace)))
-      .cacheKeyBuilder.toCacheKey(Seq(callerKey))
+    Redis.namespacedKey(namespace, callerKey)
 
   "the derived cache key" should "differ between two serialization namespaces" in {
     val a = keyFor("obpser1-scala2.12", SampleCallerKey)

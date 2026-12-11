@@ -28,6 +28,7 @@ package code.api.dynamic.entity
 import cats.data.{Kleisli, OptionT}
 import cats.effect.IO
 import code.DynamicData.{DynamicData, DynamicDataProvider, DynamicDataAccessProvider, DynamicDataAccessPermission, DynamicDataT}
+import code.api.Constant
 import code.api.Constant.PARAM_LOCALE
 import code.api.dynamic.entity.helper.{CommunityEntityName, DynamicEntityHelper, DynamicEntityInfo, DynamicEntitySpace, EntityAccessName, EntityName, EntityOrganisationAccessName, PublicEntityName}
 import code.api.dynamic.entity.query.{FieldSpec, InMemoryQueryExecutor, JoinTargetInfo, QueryParamParser, QueryPlan, QueryPlanner}
@@ -36,7 +37,7 @@ import cats.effect.unsafe.implicits.{global => ioRuntime} // aliased: avoids cla
 import code.api.util.APIUtil._
 import code.api.util.ErrorMessages._
 import code.api.util.http4s.Http4sRequestAttributes.{EndpointHelpers, RequestOps}
-import code.api.util.http4s.{Http4sCallContextBuilder, Http4sRequestAttributes, RequestScopeConnection}
+import code.api.util.http4s.{Http4sCallContextBuilder, Http4sRequestAttributes, RequestScopeConnection, ResourceDocMiddleware}
 import code.api.util.{ApiRole, CallContext, CustomJsonFormats, NewStyle}
 import code.util.Helper
 import code.util.Helper.MdcLoggable
@@ -55,6 +56,7 @@ import org.apache.commons.lang3.StringUtils
 import org.http4s.{HttpRoutes, Method, Request, Response}
 
 import scala.concurrent.Future
+import scala.concurrent.duration.DurationLong
 
 /**
  * Native http4s service for DynamicEntity runtime CRUD (under /obp/dynamic-entity/).
@@ -627,10 +629,17 @@ object Http4sDynamicEntity extends MdcLoggable {
       _ <- Helper.booleanToFuture(RowLevelAccessNotEnabled, 400, cc = callContext2) { isRowLevel(bankId, entityName) }
       _ <- Helper.booleanToFuture(s"$UserHasMissingRoles grant access on this row", 403, cc = callContext2) {
              aclVend.allows(bankId, entityName, id, u.userId, DynamicDataAccessPermission.Grant) ||
-               hasEntitlement(DynamicEntitySpace.bankIdOrSystem(bankId), u.userId, DynamicEntityInfo.canGrantRowAccessRole(entityName, bankId))
+               holdsRowAccessRole(bankId, entityName, u.userId)
            }
     } yield (u, callContext2)
   }
+
+  private def holdsRowAccessRole(bankId: Option[String], entityName: String, userId: String): Boolean =
+    hasEntitlement(DynamicEntitySpace.bankIdOrSystem(bankId), userId, DynamicEntityInfo.canGrantRowAccessRole(entityName, bankId))
+
+  // The creator's row is the only one its holder granted to themselves.
+  private def creatorOf(bankId: Option[String], entityName: String, id: String): Option[String] =
+    aclVend.getAccessForRow(bankId, entityName, id).find(a => a.grantedBy == a.userId).map(_.userId)
 
   private def listRowAccess(req: Request[IO], bankId: Option[String], entityName: String, id: String): IO[Response[IO]] =
     EndpointHelpers.executeAndRespond(req) { cc =>
@@ -656,6 +665,24 @@ object Http4sDynamicEntity extends MdcLoggable {
           .filterNot(organisationId => code.organisation.Organisations.getOrganisation(organisationId).isDefined)
         _ <- Helper.booleanToFuture(s"$RecordAccessOrganisationNotFound Current value: ${unknownOrganisationIds.mkString(", ")}", 404, cc = callContext) {
                unknownOrganisationIds.isEmpty
+             }
+        isRowAccessAdmin = holdsRowAccessRole(bankId, entityName, granter.userId)
+        // without the Role, a sharer leaves their own and the creator's access alone
+        protectedUserIds = (Set(granter.userId) ++ creatorOf(bankId, entityName, id)).filter(_ => !isRowAccessAdmin)
+        _ <- Helper.booleanToFuture(RecordAccessOwnOrCreatorEntry, 403, cc = callContext) {
+               !entries.flatMap(o => strField(o, "user_id")).exists(protectedUserIds.contains)
+             }
+        // without the Role, a sharer can only pass on rights they hold themselves
+        granterHolds = (permission: DynamicDataAccessPermission) =>
+          isRowAccessAdmin || aclVend.allows(bankId, entityName, id, granter.userId, permission)
+        _ <- Helper.booleanToFuture(RecordAccessRightNotHeld, 403, cc = callContext) {
+               entries.forall { o =>
+                 val canGrantDefault = strField(o, "user_id").isDefined
+                 (!boolField(o, "can_read", default = false) || granterHolds(DynamicDataAccessPermission.Read)) &&
+                   (!boolField(o, "can_update", default = false) || granterHolds(DynamicDataAccessPermission.Update)) &&
+                   (!boolField(o, "can_delete", default = false) || granterHolds(DynamicDataAccessPermission.Delete)) &&
+                   (!boolField(o, "can_grant", default = canGrantDefault) || granterHolds(DynamicDataAccessPermission.Grant))
+               }
              }
         _ = entries.foreach { o =>
               (strField(o, "user_id"), strField(o, "organisation_id")) match {
@@ -684,7 +711,11 @@ object Http4sDynamicEntity extends MdcLoggable {
   private def revokeRowAccess(req: Request[IO], bankId: Option[String], entityName: String, id: String, grantUserId: String): IO[Response[IO]] =
     EndpointHelpers.executeAndRespond(req) { cc =>
       for {
-        _ <- rowAccessAuthorise(cc, bankId, entityName, id, DELETE)
+        (revoker, callContext) <- rowAccessAuthorise(cc, bankId, entityName, id, DELETE)
+        // without the Role, nobody can take away the creator's access
+        _ <- Helper.booleanToFuture(RecordAccessOwnOrCreatorEntry, 403, cc = callContext) {
+               !creatorOf(bankId, entityName, id).contains(grantUserId) || holdsRowAccessRole(bankId, entityName, revoker.userId)
+             }
         removed = aclVend.revoke(bankId, entityName, id, grantUserId).getOrElse(0) // cascades to downstream grants (§7)
       } yield (("revoked_count" -> removed): JObject)
     }
@@ -981,12 +1012,18 @@ object Http4sDynamicEntity extends MdcLoggable {
           Http4sCallContextBuilder.fromRequest(req, apiVersion).flatMap { cc =>
             val reqWithCc = req.withAttribute(Http4sRequestAttributes.callContextKey, cc)
             val io = handler(reqWithCc)
-            if (req.method == Method.GET || req.method == Method.HEAD) io
-            else resolveCallerOutsideTheTransaction(cc) *> RequestScopeConnection.withBusinessDBTransaction(io)
+            val work =
+              if (req.method == Method.GET || req.method == Method.HEAD) io
+              else resolveCallerOutsideTheTransaction(cc) *> RequestScopeConnection.withBusinessDBTransaction(io)
+            withinEndpointTimeout(req, Constant.longEndpointTimeoutInMillis)(work)
           }
         }
     }
   }
+
+  /** A call that runs too long gets a 504; stopping it rolls back and frees its connection. */
+  private[entity] def withinEndpointTimeout(req: Request[IO], timeoutMs: Long)(work: IO[Response[IO]]): IO[Response[IO]] =
+    work.timeoutTo(timeoutMs.millis, ResourceDocMiddleware.timeoutResponse(req, timeoutMs))
 
   /**
    * Authenticate the caller before the write transaction opens.

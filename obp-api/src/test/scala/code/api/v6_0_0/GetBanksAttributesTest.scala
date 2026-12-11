@@ -19,8 +19,8 @@ class GetBanksAttributesTest extends V600ServerSetup with DefaultUsers {
   object VersionOfApi extends Tag(ApiVersion.v6_0_0.toString)
   object ApiEndpoint1 extends Tag(nameOf(Implementations6_0_0.getBanks))
 
-  feature(s"$ApiEndpoint1 shows bank attributes - $VersionOfApi") {
-    scenario("An active attribute shows on its bank and an inactive one does not", ApiEndpoint1, VersionOfApi) {
+  Feature(s"$ApiEndpoint1 shows bank attributes - $VersionOfApi") {
+    Scenario("An active attribute shows on its bank and an inactive one does not", ApiEndpoint1, VersionOfApi) {
       val bankId = testBankId1.value
       val entitlement = Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, ApiRole.canCreateBankAttribute.toString)
 

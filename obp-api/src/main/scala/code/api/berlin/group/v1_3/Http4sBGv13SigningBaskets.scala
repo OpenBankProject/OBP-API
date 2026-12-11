@@ -550,8 +550,7 @@ This applies in the following scenarios:
           }
           // A payment initiated without a PSU is booked only through its own authorisation by that PSU, even
           // when it got into a basket before baskets refused it.
-          _ <- failIf(payments.exists(_.exists(payment => Http4sBGv13PIS.initiationOf(payment._1).waitingForPsu)),
-            PaymentNeedsPsuAuthorisation, 403, callContext)
+          _ <- SigningBasketNewStyle.refusePaymentsWaitingForPsu(payments.flatMap(_.toList).map(_._1), callContext)
           (boxedChallenge, _) <- NewStyle.function.validateChallengeAnswerC5(
             ChallengeType.BERLIN_GROUP_SIGNING_BASKETS_CHALLENGE,
             None,

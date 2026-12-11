@@ -31,6 +31,7 @@ import code.api.berlin.group.v1_3.BerlinGroupServerSetupV1_3
 import code.api.berlin.group.v1_3.JSONFactory_BERLIN_GROUP_1_3.ErrorMessagesBG
 import code.api.util.BerlinGroupSigning
 import code.api.util.ErrorMessages.X509PublicKeyCannotVerify
+import org.json4s.jvalue2extractable
 
 import java.nio.charset.StandardCharsets
 import java.security.{KeyPairGenerator, Signature}
@@ -77,14 +78,14 @@ class BerlinGroupSignatureFormatTest extends BerlinGroupServerSetupV1_3 with PSD
       case other => other
     }.toList
 
-  feature("verifySignature answers false for a value that cannot be a signature") {
+  Feature("verifySignature answers false for a value that cannot be a signature") {
     val keyPair = {
       val generator = KeyPairGenerator.getInstance("RSA")
       generator.initialize(2048)
       generator.generateKeyPair()
     }
 
-    scenario("a correct signature verifies") {
+    Scenario("a correct signature verifies") {
       val signer = Signature.getInstance("SHA256withRSA")
       signer.initSign(keyPair.getPrivate)
       signer.update(SigningString.getBytes(StandardCharsets.UTF_8))
@@ -92,15 +93,15 @@ class BerlinGroupSignatureFormatTest extends BerlinGroupServerSetupV1_3 with PSD
       BerlinGroupSigning.verifySignature(SigningString, signature, keyPair.getPublic) should equal(true)
     }
 
-    scenario("a signature of the wrong length, text that is not Base64 and an empty value do not verify") {
+    Scenario("a signature of the wrong length, text that is not Base64 and an empty value do not verify") {
       List(randomBase64(256), randomBase64(252), randomBase64(64), "!!!notbase64!!!", "").foreach { signature =>
         BerlinGroupSigning.verifySignature(SigningString, signature, keyPair.getPublic) should equal(false)
       }
     }
   }
 
-  feature("a malformed signature on a Berlin Group request is SIGNATURE_INVALID") {
-    scenario("a wrong signature of the right length, one of the wrong length, one that is not Base64 and an empty one") {
+  Feature("a malformed signature on a Berlin Group request is SIGNATURE_INVALID") {
+    Scenario("a wrong signature of the right length, one of the wrong length, one that is not Base64 and an empty one") {
       List(randomBase64(256), randomBase64(64), "!!!notbase64!!!", "").foreach { signatureValue =>
         When(s"the consent request is signed with signature value '${signatureValue.take(20)}'")
         val response = makePostRequestAdditionalHeader(

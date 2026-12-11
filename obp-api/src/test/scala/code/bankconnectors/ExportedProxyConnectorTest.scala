@@ -1,6 +1,7 @@
 package code.bankconnectors
 
-import org.scalatest.{FlatSpec, Matchers}
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 import java.lang.reflect.{InvocationHandler, Method}
 
@@ -9,7 +10,7 @@ import java.lang.reflect.{InvocationHandler, Method}
  * The internal and proxy connectors are subclasses that ByteBuddy generates, so their methods must keep the
  * parameter names and generic types of the Connector methods they override.
  */
-class ExportedProxyConnectorTest extends FlatSpec with Matchers {
+class ExportedProxyConnectorTest extends AnyFlatSpec with Matchers {
 
   private val handler: InvocationHandler = (_: AnyRef, _: Method, _: Array[AnyRef]) => null
   private val proxy = ConnectorProxy.create(handler)

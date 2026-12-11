@@ -92,9 +92,9 @@ class DynamicEntityDeleteEntitlementsTest extends ServerSetupWithTestData {
     Entitlement.entitlement.vend.getEntitlementsByUserId(resourceUser2.userId).openOr(Nil)
       .filter(_.roleName == roleName).map(_.bankId).toSet
 
-  feature("Deleting a Dynamic Entity leaves the grants of another space's entity of the same name") {
+  Feature("Deleting a Dynamic Entity leaves the grants of another space's entity of the same name") {
 
-    scenario("an entity named the same at a bank and at SYS: deleting one leaves the other's grants", ApiEndpoint1, VersionOfApi) {
+    Scenario("an entity named the same at a bank and at SYS: deleting one leaves the other's grants", ApiEndpoint1, VersionOfApi) {
       val entityName = newEntityName()
       val readRole = s"CanGetDynamicEntityRecord_$entityName"
       val bank = testBankId1.value
@@ -123,7 +123,7 @@ class DynamicEntityDeleteEntitlementsTest extends ServerSetupWithTestData {
       ApiRole.availableRoles should not contain readRole
     }
 
-    scenario("the Scopes granted to a Consumer go with the entity, in its own space only", ApiEndpoint1, VersionOfApi) {
+    Scenario("the Scopes granted to a Consumer go with the entity, in its own space only", ApiEndpoint1, VersionOfApi) {
       val entityName = newEntityName()
       val readRole = s"CanGetDynamicEntityRecord_$entityName"
       val bank = testBankId1.value
@@ -153,7 +153,7 @@ class DynamicEntityDeleteEntitlementsTest extends ServerSetupWithTestData {
       consumerBanksFor(readRole) shouldBe empty
     }
 
-    scenario("a cascade delete that replaces an earlier ZZ_BAK_ entity removes that entity's grants", ApiEndpoint1, VersionOfApi) {
+    Scenario("a cascade delete that replaces an earlier ZZ_BAK_ entity removes that entity's grants", ApiEndpoint1, VersionOfApi) {
       val entityName = newEntityName()
       val backupName = s"ZZ_BAK_$entityName"
       val backupReadRole = s"CanGetDynamicEntityRecord_$backupName"
@@ -176,6 +176,47 @@ class DynamicEntityDeleteEntitlementsTest extends ServerSetupWithTestData {
       code.dynamicEntity.DynamicEntityProvider.connectorMethodProvider.vend.getByEntityName(Some(bank), backupName)
         .isDefined should equal(true)
       user2BanksFor(backupReadRole) shouldBe empty
+    }
+
+    Scenario("the generated field Roles' grants go with the entity, and an explicit field Role's grants stay", ApiEndpoint1, VersionOfApi) {
+      val entityName = newEntityName()
+      val writeRole = s"CanWriteDynamicEntityField_${entityName}__internal_note"
+      val readRole = s"CanGetDynamicEntityField_${entityName}__secret_note"
+      val sharedRole = "CanWriteSharedField_" + entityName
+      val bank = testBankId1.value
+      val withFieldRoles: JValue =
+        ("entity_name" -> entityName) ~
+        ("has_personal_entity" -> false) ~
+        ("schema" -> parse(
+          s"""{"description": "Entity for the delete-grants test.", "required": ["name"],
+             | "properties": {"name": {"type": "string", "maxLength": 40, "minLength": 1, "example": "Test"},
+             | "internal_note": {"type": "string", "example": "note", "write_role_required": true},
+             | "secret_note": {"type": "string", "example": "hush", "read_role_required": true},
+             | "shared_note": {"type": "string", "example": "shared", "write_role": "$sharedRole"}}}""".stripMargin))
+      def create(): String = {
+        grant(bank, resourceUser1.userId, canCreateDynamicEntityDefinition.toString)
+        val response = makePostRequest(definitionsAt(bank).POST <@ (user1), write(withFieldRoles))
+        response.code should equal(201)
+        (response.body \ "dynamic_entity_id").extract[String]
+      }
+
+      Given(s"$entityName at $bank with restricted fields, and user2 granted their field Roles")
+      val entityId = create()
+      grant(bank, resourceUser2.userId, writeRole)
+      grant(bank, resourceUser2.userId, readRole)
+      grant(bank, resourceUser2.userId, sharedRole)
+
+      When("the entity is deleted and an entity of the same name is created again")
+      cascadeDelete(bank, entityId)
+      ApiRole.availableRoles should not contain writeRole
+      val again = create()
+
+      Then("user2 holds none of the generated field Roles, so cannot write or read those fields of the new entity")
+      user2BanksFor(writeRole) shouldBe empty
+      user2BanksFor(readRole) shouldBe empty
+      And("the explicit Role, which other entities may share, is still held")
+      user2BanksFor(sharedRole) should equal(Set(bank))
+      cascadeDelete(bank, again)
     }
   }
 }

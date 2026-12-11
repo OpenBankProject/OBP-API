@@ -538,6 +538,13 @@ object ApiRole extends MdcLoggable{
   case class CanCreateBank (requiresBankId: Boolean = false) extends ApiRole
   lazy val canCreateBank = CanCreateBank()
 
+  // Changing an existing bank: any bank, or only the bank the Role is held at.
+  case class CanUpdateBank (requiresBankId: Boolean = false) extends ApiRole
+  lazy val canUpdateBank = CanUpdateBank()
+
+  case class CanUpdateBankAtOneBank (requiresBankId: Boolean = true) extends ApiRole
+  lazy val canUpdateBankAtOneBank = CanUpdateBankAtOneBank()
+
   case class CanCreateSettlementAccountAtOneBank (requiresBankId: Boolean = true) extends ApiRole
   lazy val canCreateSettlementAccountAtOneBank = CanCreateSettlementAccountAtOneBank()
 
@@ -1006,6 +1013,9 @@ object ApiRole extends MdcLoggable{
 
   case class CanGetCustomViews(requiresBankId: Boolean = false) extends ApiRole
   lazy val canGetCustomViews = CanGetCustomViews()
+  // reads custom views at the one bank the Entitlement names
+  case class CanGetCustomViewsAtOneBank(requiresBankId: Boolean = true) extends ApiRole
+  lazy val canGetCustomViewsAtOneBank = CanGetCustomViewsAtOneBank()
 
   case class CanCreateCustomView(requiresBankId: Boolean = false) extends ApiRole
   lazy val canCreateCustomView = CanCreateCustomView()

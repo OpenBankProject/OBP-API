@@ -19,6 +19,9 @@ trait CommonConnectorMessageDocs {
   // Each connector sets its own format; the docs are defs, so they read it when called
   def messageFormat: String
 
+  // ConnectorBuilderUtil.buildSharedMessageDocs rewrites the code between these two lines
+//---------------- dynamic start -------------------please don't modify this line
+
   def getAdapterInfoDoc = MessageDoc(
     process = "obp.getAdapterInfo",
     messageFormat = messageFormat,
@@ -6206,4 +6209,6 @@ trait CommonConnectorMessageDocs {
     ),
     adapterImplementation = Some(AdapterImplementation("- Core", 1))
   )
+
+//---------------- dynamic end ---------------------please don't modify this line
 }

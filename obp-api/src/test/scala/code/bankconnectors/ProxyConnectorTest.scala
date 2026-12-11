@@ -61,20 +61,20 @@ class ProxyConnectorTest extends ServerSetupWithTestData {
   private def bankIdsOf(result: Box[(List[Bank], Option[code.api.util.CallContext])]): List[String] =
     result.map(_._1.map(_.bankId.value).sorted).getOrElse(Nil)
 
-  feature("The proxy connector delegates to LocalMappedConnector") {
+  Feature("The proxy connector delegates to LocalMappedConnector") {
 
-    scenario("it is registered under the name proxy and is a distinct instance", ProxyConnectorTag) {
+    Scenario("it is registered under the name proxy and is a distinct instance", ProxyConnectorTag) {
       proxy shouldBe a[Connector]
       // A proxy, not the delegate handed back under another name.
       proxy should not be theSameInstanceAs(LocalMappedConnector)
     }
 
-    scenario("a method that takes no arguments reaches the delegate", ProxyConnectorTag) {
+    Scenario("a method that takes no arguments reaches the delegate", ProxyConnectorTag) {
       // callableMethods has an empty parameter list, so this is the call that receives null args.
       proxy.callableMethods should equal(LocalMappedConnector.callableMethods)
     }
 
-    scenario("a $default$ accessor returns the delegate's default value", ProxyConnectorTag) {
+    Scenario("a $default$ accessor returns the delegate's default value", ProxyConnectorTag) {
       // Synthetic default-argument accessors are also no-argument methods, and the interceptor
       // gives them a branch of their own: their results must be passed through untouched rather
       // than run through the InBound field stripping.
@@ -82,7 +82,7 @@ class ProxyConnectorTest extends ServerSetupWithTestData {
       accessor.invoke(proxy) should equal(None)
     }
 
-    scenario("a method whose result has an InBound DTO is delegated and its payload survives", ProxyConnectorTag) {
+    Scenario("a method whose result has an InBound DTO is delegated and its payload survives", ProxyConnectorTag) {
       // getBanks returns Future[Box[(List[Bank], Option[CallContext])]], so this walks the whole
       // result-unwrapping chain in deleteIgnoreFieldValue: Future, then Full of a tuple. An
       // InBoundGetBanks class exists, so the stripping branch runs rather than the pass-through.
@@ -94,6 +94,14 @@ class ProxyConnectorTest extends ServerSetupWithTestData {
       // results are not required to be equal - but the banks themselves must all still be there.
       bankIdsOf(viaProxy) should equal(bankIdsOf(direct))
       bankIdsOf(viaProxy) should not be empty
+    }
+
+    Scenario("its methods keep the generic return types of Connector", ProxyConnectorTag) {
+      // The star connector reads the return type of the method the routed connector declares, to
+      // know which required fields to check. For a generated proxy that is the proxy's own method,
+      // so it must keep the type arguments: a bare Future would leave nothing to check.
+      val method = proxy.getClass.getMethod("getBanks", classOf[Option[_]])
+      method.getGenericReturnType.getTypeName should equal(classOf[Connector].getMethod("getBanks", classOf[Option[_]]).getGenericReturnType.getTypeName)
     }
   }
 }

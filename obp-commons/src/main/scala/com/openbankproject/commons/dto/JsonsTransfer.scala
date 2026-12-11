@@ -1859,7 +1859,9 @@ case class OutBoundDeleteAtmAttribute(outboundAdapterCallContext: OutboundAdapte
 
 case class InBoundDeleteAtmAttribute(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: Boolean) extends InBoundTrait[Boolean]
 
+// the bank is sent too, so only that bank's ATM attributes are deleted
 case class OutBoundDeleteAtmAttributesByAtmId(outboundAdapterCallContext: OutboundAdapterCallContext,
+  bankId: BankId,
   atmId: AtmId) extends TopicTrait
 
 case class InBoundDeleteAtmAttributesByAtmId(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: Boolean) extends InBoundTrait[Boolean]

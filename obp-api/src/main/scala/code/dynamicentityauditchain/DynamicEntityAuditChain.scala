@@ -31,7 +31,7 @@ import java.security.MessageDigest
 import java.util.Date
 
 import code.api.Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
-import code.api.util.APIUtil
+import code.api.util.{APIUtil, DBUtil}
 import code.users.{UserReference, Users}
 import code.util.Helper.MdcLoggable
 import net.liftweb.common.{Box, Full}
@@ -84,6 +84,22 @@ object DynamicEntityAuditChains extends MdcLoggable {
   /** Whether the Dynamic Entity with this id has a chain. Used to refuse deleting or renaming it. */
   def hasChain(dynamicEntityId: String): Boolean =
     Option(dynamicEntityId).exists(id => id.nonEmpty && DynamicEntityAuditChain.count(By(DynamicEntityAuditChain.DynamicEntityId, id)) > 0)
+
+  /**
+   * This locks the entity's own row until the transaction ends: shared for a record write, exclusive for a start. A start therefore waits for writes in flight to commit before it reads the records, and writes that come later wait for the start to commit and then see its chain. Databases without a shared row lock take an exclusive one for both.
+   */
+  private def lockEntity(bankId: Option[String], entityName: String, exclusive: Boolean): Unit = {
+    val entity = code.dynamicEntity.DynamicEntity
+    val url = DBUtil.dbUrl
+    // the lock as each database writes it: a table hint on SQL Server, a suffix elsewhere
+    val (hint, suffix) =
+      if (DBUtil.isSqlServer) (if (exclusive) "WITH (XLOCK, ROWLOCK)" else "WITH (HOLDLOCK, ROWLOCK)", "")
+      else if (!exclusive && url.contains("postgresql")) ("", "FOR SHARE")
+      else if (!exclusive && (url.contains("mysql") || url.contains("mariadb"))) ("", "LOCK IN SHARE MODE")
+      else ("", "FOR UPDATE")
+    DB.runQuery(s"SELECT ${entity.id._dbColumnNameLC} FROM ${entity.dbTableName} $hint WHERE ${entity.BankId._dbColumnNameLC} = ? AND ${entity.EntityName._dbColumnNameLC} = ? $suffix",
+      List(spaceOf(bankId), entityName))
+  }
 
   /** The SHA-256 of a string's UTF-8 bytes, as 64 lowercase hexadecimal characters. */
   def sha256Hex(text: String): String =
@@ -247,6 +263,8 @@ object DynamicEntityAuditChains extends MdcLoggable {
   def start(bankId: Option[String], dynamicEntityId: String, entityName: String, callerUserId: Option[String]): Box[DynamicEntityAuditChain] =
     tryo {
       DB.use(DefaultConnectionIdentifier) { _ =>
+        // wait for record writes in flight, and hold back new ones until this commits
+        lockEntity(bankId, entityName, exclusive = true)
         val root = ensureRoot(callerUserId)
         val (userId, onBehalfOfUserId) = writersOf(callerUserId, UserReference.DynamicEntityAuditChain_StartedByUserId)
         val chain = DynamicEntityAuditChain.create
@@ -274,7 +292,7 @@ object DynamicEntityAuditChains extends MdcLoggable {
     }
 
   /**
-   * This records in the root chain the last entry of every entity chain that has changed since its last entry was last recorded there. The last entry is read from the entries themselves, not from the chain's row. Afterwards, the root chain's last hash covers every entity chain as it is now, so keeping that one hash outside OBP covers them all. Returns the root chain and how many chains were sealed.
+   * This records in the root chain the last entry of every entity chain that has grown since its last entry was last recorded there. The last entry is read from the entries themselves, not from the chain's row. A chain whose recorded entry is gone or has another hash was rewound or rewritten: it is not sealed, so the root check keeps reporting it. Afterwards, the root chain's last hash covers every entity chain that is intact, so keeping that one hash outside OBP covers them all. Returns the root chain and how many chains were sealed.
    */
   def seal(callerUserId: Option[String]): Box[(DynamicEntityAuditChain, Int)] =
     tryo {
@@ -283,7 +301,12 @@ object DynamicEntityAuditChains extends MdcLoggable {
         val recorded = latestHeads(root.chainId)
         val sealedCount = entityChains.count { chain =>
           lastEntryOf(chain.chainId).toOption.exists { last =>
-            val changed = !recorded.get(chain.chainId).contains((last.Sequence.get, last.Hash.get))
+            // only a longer chain that still holds the entry recorded before
+            val changed = recorded.get(chain.chainId) match {
+              case None => true
+              case Some((sequence, hash)) =>
+                last.Sequence.get > sequence && entryAt(chain.chainId, sequence).toOption.exists(_.Hash.get == hash)
+            }
             if (changed)
               append(root, OperationChainHead, chain.chainId, None, Some(compactJson(List(
                 "chain_id" -> chain.chainId, "last_sequence" -> last.Sequence.get, "last_hash" -> last.Hash.get))), callerUserId)
@@ -315,17 +338,22 @@ object DynamicEntityAuditChains extends MdcLoggable {
    * A record of the entity was created or updated. Called by the record data provider inside the write, after the record is saved, so the entry is part of the same transaction: if the write rolls back, so does the entry. Does nothing for an entity without a chain.
    */
   def recordSaved(bankId: Option[String], entityName: String, recordId: String, isNew: Boolean, ownerUserId: Option[String],
-                  dataJson: String, callerUserId: Option[String]): Unit =
+                  dataJson: String, callerUserId: Option[String]): Unit = {
+    // a chain being started finishes first, so this write sees it
+    lockEntity(bankId, entityName, exclusive = false)
     chainOf(bankId, entityName).foreach { chain =>
       append(chain, if (isNew) OperationCreated else OperationUpdated, recordId, ownerUserId, Some(dataJson), callerUserId)
     }
+  }
 
   /** A record of the entity was deleted, by a caller or, with `byRetention`, by a data retention run. As recordSaved. */
   def recordDeleted(bankId: Option[String], entityName: String, recordId: String, ownerUserId: Option[String],
-                    callerUserId: Option[String], byRetention: Boolean = false): Unit =
+                    callerUserId: Option[String], byRetention: Boolean = false): Unit = {
+    lockEntity(bankId, entityName, exclusive = false)
     chainOf(bankId, entityName).foreach { chain =>
       append(chain, if (byRetention) OperationDeletedByRetention else OperationDeleted, recordId, ownerUserId, None, callerUserId)
     }
+  }
 
   /** Up to `limit` entries of a chain, from the sequence number `fromSequence` on, in order. */
   def entries(chainId: String, fromSequence: Long, limit: Int): List[DynamicEntityAuditEntry] =
@@ -461,15 +489,23 @@ object DynamicEntityAuditChains extends MdcLoggable {
   /**
    * This checks the root chain: its own entries, as checkEntries describes, and then every entity chain against what the root chain recorded about it.
    *
-   * Each chain registered in the root chain must still exist, still name the same entity, and still have the same first entry. Its entry at the last sequence number recorded for it must still have the hash recorded. Each entity chain that exists must be registered. This finds a chain deleted, moved, started again, rewound or rewritten, and a chain added, without going through OBP-API.
+   * Each chain registered in the root chain must still exist, still name the same entity, and still have the same first entry. Its entry at each last sequence number recorded for it, by its registration and by every seal since, must still have the hash recorded, and no seal may record a lower sequence number than one before it. Each entity chain that exists must be registered. This finds a chain deleted, moved, started again, rewound or rewritten, and a chain added, without going through OBP-API.
    *
    * With `includeChains`, each entity chain is also checked in full, as check describes, and its problems are listed with its chain id.
    */
   def checkRoot(root: DynamicEntityAuditChain, includeChains: Boolean): CheckResult = {
     val problems = new Problems
-    // What the root chain recorded about each entity chain: its identity and first hash, and its last recorded entry.
+    // What the root chain recorded about each entity chain: its identity and first hash, and every last entry recorded.
     val registered = mutable.LinkedHashMap[String, (Map[String, String], Long)]()
-    val heads = mutable.HashMap[String, (Long, String, Long)]()
+    val heads = mutable.HashMap[String, mutable.ArrayBuffer[(Long, String, Long)]]()
+    // a chain only grows, so each recorded last entry is at least the one before
+    def recordHead(chainId: String, head: (Long, String), rootSequence: Long): Unit = {
+      val recordedHeads = heads.getOrElseUpdate(chainId, mutable.ArrayBuffer())
+      recordedHeads.lastOption.filter(_._1 > head._1).foreach { case (earlier, _, _) =>
+        problems.found(Some(rootSequence), Some(chainId), s"This entry records entry ${head._1} as the last of the chain, but entry $earlier was recorded before: the chain was rewound.")
+      }
+      recordedHeads += ((head._1, head._2, rootSequence))
+    }
     val (entriesChecked, lastSequence, lastHash) = checkEntries(root, problems, { entry =>
       val sequence = entry.Sequence.get
       if (sequence == 0L && (entry.Operation.get != OperationStarted || Option(entry.DataJson.get).getOrElse("") != RootIdentityJson))
@@ -482,13 +518,13 @@ object DynamicEntityAuditChains extends MdcLoggable {
             if (registered.contains(chainId))
               problems.found(Some(sequence), Some(chainId), "This chain is registered a second time: it was started again without going through OBP-API.")
             registered(chainId) = (data, sequence)
-            headOf.foreach { case (headSequence, headHash) => heads(chainId) = (headSequence, headHash, sequence) }
+            headOf.foreach(recordHead(chainId, _, sequence))
           }
         case OperationChainHead =>
           data.get("chain_id").foreach { chainId =>
             if (!registered.contains(chainId))
               problems.found(Some(sequence), Some(chainId), "This entry records the last entry of a chain that was never registered.")
-            headOf.foreach { case (headSequence, headHash) => heads(chainId) = (headSequence, headHash, sequence) }
+            headOf.foreach(recordHead(chainId, _, sequence))
           }
         case _ =>
       }
@@ -505,7 +541,8 @@ object DynamicEntityAuditChains extends MdcLoggable {
           if (!sameEntity) problems.found(Some(sequence), Some(chainId), s"The chain of ${data.getOrElse("entity_name", "")} now names another entity: it was moved without going through OBP-API.")
           if (!entryAt(chainId, 0L).toOption.exists(first => data.get("started_hash").contains(first.Hash.get)))
             problems.found(Some(sequence), Some(chainId), s"The first entry of the chain of ${chain.entityName} is not the one registered here: the chain was rewritten from the start.")
-          heads.get(chainId).foreach { case (headSequence, headHash, rootSequence) =>
+          // every last entry ever recorded must still be in the chain, not only the newest
+          heads.get(chainId).toList.flatten.foreach { case (headSequence, headHash, rootSequence) =>
             if (!entryAt(chainId, headSequence).toOption.exists(_.Hash.get == headHash))
               problems.found(Some(rootSequence), Some(chainId), s"Entry $headSequence of the chain of ${chain.entityName} is no longer the one recorded here: the chain was rewound or rewritten.")
           }

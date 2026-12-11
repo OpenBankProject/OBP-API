@@ -2704,8 +2704,8 @@ Clients send the Google id_token as the Bearer value. Google access tokens are n
 **Implementation:**
 
 ```bash
-# Direct Login
-POST /obp/v5.1.0/my/logins/direct
+# Direct Login (from v6.0.0; the unversioned path is kept only for older apps)
+POST /obp/v6.0.0/my/logins/direct
 Content-Type: application/json
 DirectLogin: username=user@example.com,
             password=secret,
@@ -3849,7 +3849,7 @@ GET /obp/v5.1.0/resource-docs/UKv3.1/swagger
 
 ```bash
 # 1. Authenticate
-POST /obp/v5.1.0/my/logins/direct
+POST /obp/v6.0.0/my/logins/direct
 DirectLogin: username=user@example.com,password=pwd,consumer_key=KEY
 
 # 2. Get available banks
@@ -5268,7 +5268,7 @@ GET  /obp/v5.1.0/database/info                 # Database info
 **Authentication:**
 
 ```
-POST /obp/v5.1.0/my/logins/direct              # Direct login
+POST /obp/v6.0.0/my/logins/direct              # Direct login
 GET  /obp/v5.1.0/users/current                 # Current user
 GET  /obp/v5.1.0/my/spaces                     # User banks
 ```

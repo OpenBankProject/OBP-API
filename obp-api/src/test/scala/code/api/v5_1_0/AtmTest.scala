@@ -70,8 +70,8 @@ class AtmTest extends V510ServerSetup with DefaultUsers {
 
   lazy val bankId = randomBankId
 
-  feature(s"Test$ApiEndpoint1 test the error cases - $VersionOfApi") {
-    scenario(s"We try to consume endpoint $ApiEndpoint1 - Anonymous access", ApiEndpoint1, VersionOfApi) {
+  Feature(s"Test$ApiEndpoint1 test the error cases - $VersionOfApi") {
+    Scenario(s"We try to consume endpoint $ApiEndpoint1 - Anonymous access", ApiEndpoint1, VersionOfApi) {
       When("We make the request")
       val requestGet = (v5_1_0_Request / "banks" / bankId / "atms").POST
       val responseGet = makePostRequest(requestGet, write(atmJsonV510))
@@ -81,7 +81,7 @@ class AtmTest extends V510ServerSetup with DefaultUsers {
       responseGet.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
 
-    scenario(s"We try to consume endpoint $ApiEndpoint1 without proper role - Authorized access", ApiEndpoint1, VersionOfApi) {
+    Scenario(s"We try to consume endpoint $ApiEndpoint1 without proper role - Authorized access", ApiEndpoint1, VersionOfApi) {
       When("We make the request")
       val requestGet = (v5_1_0_Request / "banks" / bankId / "atms").POST <@ (user1)
       val responseGet = makePostRequest(requestGet, write(atmJsonV510))
@@ -95,8 +95,8 @@ class AtmTest extends V510ServerSetup with DefaultUsers {
   }
 
 
-  feature(s"Test$ApiEndpoint2 test the error cases - $VersionOfApi") {
-    scenario(s"We try to consume endpoint $ApiEndpoint2 - Anonymous access", ApiEndpoint2, VersionOfApi) {
+  Feature(s"Test$ApiEndpoint2 test the error cases - $VersionOfApi") {
+    Scenario(s"We try to consume endpoint $ApiEndpoint2 - Anonymous access", ApiEndpoint2, VersionOfApi) {
       When("We make the request")
       val requestGet = (v5_1_0_Request / "banks" / bankId / "atms" / "atmId" ).PUT
       val responseGet = makePutRequest(requestGet, write(atmJsonV510))
@@ -105,7 +105,7 @@ class AtmTest extends V510ServerSetup with DefaultUsers {
       responseGet.code should equal(401)
       responseGet.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
-    scenario(s"We try to consume endpoint $ApiEndpoint2 without proper role - Authorized access", ApiEndpoint2, VersionOfApi) {
+    Scenario(s"We try to consume endpoint $ApiEndpoint2 without proper role - Authorized access", ApiEndpoint2, VersionOfApi) {
       When("We make the request")
       val requestGet = (v5_1_0_Request / "banks" / bankId / "atms" / "atmId" ).PUT <@ (user1)
       val responseGet = makePutRequest(requestGet, write(atmJsonV510))
@@ -116,7 +116,7 @@ class AtmTest extends V510ServerSetup with DefaultUsers {
       responseGet.body.extract[ErrorMessage].message contains (canUpdateAtmAtAnyBank.toString()) shouldBe (true)
       responseGet.body.extract[ErrorMessage].message contains (canUpdateAtm.toString()) shouldBe (true)
     }
-    scenario(s"We try to consume endpoint $ApiEndpoint2 with proper role but invalid ATM - Authorized access", ApiEndpoint2, VersionOfApi) {
+    Scenario(s"We try to consume endpoint $ApiEndpoint2 with proper role but invalid ATM - Authorized access", ApiEndpoint2, VersionOfApi) {
       When("We make the request")
       val entitlement = Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.CanUpdateAtmAtAnyBank.toString)
       val requestGet = (v5_1_0_Request / "banks" / bankId / "atms" / "atmId-invalid" ).PUT <@ (user1)
@@ -130,8 +130,8 @@ class AtmTest extends V510ServerSetup with DefaultUsers {
     }
   }
 
-  feature(s"Test$ApiEndpoint3 test the error cases - $VersionOfApi") {
-    scenario(s"We try to consume endpoint $ApiEndpoint3 - Anonymous access", ApiEndpoint3, VersionOfApi) {
+  Feature(s"Test$ApiEndpoint3 test the error cases - $VersionOfApi") {
+    Scenario(s"We try to consume endpoint $ApiEndpoint3 - Anonymous access", ApiEndpoint3, VersionOfApi) {
       When("We make the request")
       val request = (v5_1_0_Request / "banks" / bankId / "atms").GET
       val response = makeGetRequest(request)
@@ -140,8 +140,8 @@ class AtmTest extends V510ServerSetup with DefaultUsers {
     }
   }
 
-  feature(s"Test$ApiEndpoint5 test the error cases - $VersionOfApi") {
-    scenario(s"We try to consume endpoint $ApiEndpoint5 - Anonymous access", ApiEndpoint5, VersionOfApi) {
+  Feature(s"Test$ApiEndpoint5 test the error cases - $VersionOfApi") {
+    Scenario(s"We try to consume endpoint $ApiEndpoint5 - Anonymous access", ApiEndpoint5, VersionOfApi) {
       When("We make the request")
       val requestDelete = (v5_1_0_Request / "banks" / bankId / "atms"/ "amtId").DELETE
       val responseDelete = makeDeleteRequest(requestDelete)
@@ -151,7 +151,7 @@ class AtmTest extends V510ServerSetup with DefaultUsers {
       responseDelete.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
 
-    scenario(s"We try to consume endpoint $ApiEndpoint5 without proper role - Authorized access", ApiEndpoint5, VersionOfApi) {
+    Scenario(s"We try to consume endpoint $ApiEndpoint5 without proper role - Authorized access", ApiEndpoint5, VersionOfApi) {
       When("We make the request")
       val requestDelete = (v5_1_0_Request / "banks" / bankId / "atms"/"atm1").DELETE <@ (user1)
       val responseDelete = makeDeleteRequest(requestDelete)
@@ -164,8 +164,8 @@ class AtmTest extends V510ServerSetup with DefaultUsers {
     }
   }
   
-  feature(s"Test$ApiEndpoint1 $ApiEndpoint2  $ApiEndpoint3  $ApiEndpoint4 $ApiEndpoint5 - $VersionOfApi") {
-    scenario(s"Test the CUR methods", ApiEndpoint1, VersionOfApi) {
+  Feature(s"Test$ApiEndpoint1 $ApiEndpoint2  $ApiEndpoint3  $ApiEndpoint4 $ApiEndpoint5 - $VersionOfApi") {
+    Scenario(s"Test the CUR methods", ApiEndpoint1, VersionOfApi) {
       When("We make the CREATE ATMs")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.CanCreateAtmAtAnyBank.toString)
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.CanDeleteAtmAtAnyBank.toString)
@@ -263,7 +263,44 @@ class AtmTest extends V510ServerSetup with DefaultUsers {
         Then("We check the atmAttributes")
         AtmAttribute.findAll().length shouldBe(0)
       }
-      
+
+    }
+  }
+
+  Feature(s"Test $ApiEndpoint5 only deletes the ATM of the bank in the path - $VersionOfApi") {
+    Scenario(s"Two banks have an ATM with the same id", ApiEndpoint5, VersionOfApi) {
+      val sharedAtmId = "shared-atm-id"
+      val bank1 = testBankId1.value
+      val bank2 = testBankId2.value
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.CanCreateAtmAtAnyBank.toString)
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.CanDeleteAtmAtAnyBank.toString)
+      Entitlement.entitlement.vend.addEntitlement(bank1, resourceUser1.userId, ApiRole.CanCreateAtmAttribute.toString)
+      Entitlement.entitlement.vend.addEntitlement(bank2, resourceUser1.userId, ApiRole.CanCreateAtmAttribute.toString)
+
+      When("Both banks create an ATM with the same id, each with an attribute")
+      for (bank <- List(bank1, bank2)) {
+        val responseCreate = makePostRequest((v5_1_0_Request / "banks" / bank / "atms").POST <@ (user1),
+          write(atmJsonV510.copy(bank_id = bank, id = Some(sharedAtmId))))
+        responseCreate.code should equal(201)
+        val responseAttribute = makePostRequest((v5_1_0_Request / "banks" / bank / "atms" / sharedAtmId / "attributes").POST <@ (user1),
+          write(atmAttributeJsonV510.copy(name = s"attribute-of-$bank")))
+        responseAttribute.code should equal(201)
+      }
+
+      When("We delete the ATM of the second bank")
+      val responseDelete = makeDeleteRequest((v5_1_0_Request / "banks" / bank2 / "atms" / sharedAtmId).DELETE <@ (user1))
+      responseDelete.code should equal(204)
+
+      Then("The second bank's ATM is gone")
+      makeGetRequest((v5_1_0_Request / "banks" / bank2 / "atms" / sharedAtmId).GET <@ (user1)).code should equal(404)
+
+      And("The first bank's ATM and its attribute are still there")
+      val responseGet = makeGetRequest((v5_1_0_Request / "banks" / bank1 / "atms" / sharedAtmId).GET <@ (user1))
+      responseGet.code should equal(200)
+      responseGet.body.extract[AtmJsonV510].attributes.get.map(_.name) shouldBe List(s"attribute-of-$bank1")
+
+      makeDeleteRequest((v5_1_0_Request / "banks" / bank1 / "atms" / sharedAtmId).DELETE <@ (user1)).code should equal(204)
+      AtmAttribute.findAll().length shouldBe(0)
     }
   }
 }
