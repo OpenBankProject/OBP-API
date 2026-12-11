@@ -3561,6 +3561,8 @@ object Glossary extends MdcLoggable  {
 |
 |If any check fails, OBP returns an appropriate error message (OBP-20251 through OBP-20256, or OBP-20108 for a TPP redirect URI) with HTTP status 400.
 |
+|These checks are for requests from a TPP. They are not applied to some calls from the ASPSP's own SCA front end, a Consumer listed in `sca_front_end_consumer_ids`. The calls are those it makes for a signed-in PSU on a consent, a payment or a signing basket. They are a POST to `.../{resourceId}/authorisations` and a PUT to `.../{resourceId}/authorisations/{authorisationId}`. A GET or DELETE of the payment being authorised counts too. Under the Redirect approach the PSU authorises at the ASPSP, so these calls come from the front end, which holds no TPP certificate. Whether the PSU may address the consent or the payment is still checked by the endpoint. A call that presents a consent in a `Consent-ID` or `Consent-JWT` header is always checked. Under a consent, the Consumer is taken from the certificate or `Consumer-Key` header. A call made with the front end's own client-credentials token, with no PSU, is checked too. Every other request from that Consumer is checked as usual.
+|
  """)
 
 
