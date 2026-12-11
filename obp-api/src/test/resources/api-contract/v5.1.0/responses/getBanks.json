@@ -1,0 +1,17 @@
+{
+  "banks":[{
+    "id":"contract-bank",
+    "short_name":"Contract Bank",
+    "full_name":"Contract Test Bank",
+    "logo":"https://contract-bank.example.com/logo.png",
+    "website":"https://contract-bank.example.com",
+    "bank_routings":[{
+      "scheme":"OBP",
+      "address":"contract-bank"
+    },{
+      "scheme":"BIC",
+      "address":"CTBKDEFF"
+    }],
+    "attributes":[]
+  }]
+}

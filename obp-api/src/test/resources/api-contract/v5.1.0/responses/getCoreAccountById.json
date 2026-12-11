@@ -1,0 +1,19 @@
+{
+  "id":"contract-account",
+  "bank_id":"contract-bank",
+  "label":"Contract Label",
+  "number":"123456789",
+  "product_code":"CURRENT",
+  "balance":{
+    "currency":"EUR",
+    "amount":"1500.00"
+  },
+  "account_routings":[{
+    "scheme":"AccountId",
+    "address":"contract-account"
+  },{
+    "scheme":"IBAN",
+    "address":"DE89370400440532013000"
+  }],
+  "views_basic":["owner"]
+}

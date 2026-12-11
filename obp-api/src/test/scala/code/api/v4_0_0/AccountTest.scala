@@ -28,6 +28,7 @@ TESOBE (http://www.tesobe.com/)
 package code.api.v4_0_0
 
 import org.json4s._
+import code.api.Constant
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON.accountAttributeJson
 import code.api.util.APIUtil.OAuth._
@@ -40,7 +41,7 @@ import code.api.v4_0_0.Http4s400.Implementations4_0_0
 import code.entitlement.Entitlement
 import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.model.enums.AccountRoutingScheme
-import com.openbankproject.commons.model.{AccountRoutingJsonV121, AmountOfMoneyJsonV121, ErrorMessage}
+import com.openbankproject.commons.model.{AccountId, AccountRoutingJsonV121, AmountOfMoneyJsonV121, BankId, ErrorMessage, ViewId}
 import com.openbankproject.commons.util.ApiVersion
 import net.liftweb.common.Box
 import org.json4s.native.Serialization.write
@@ -107,6 +108,37 @@ class AccountTest extends V400ServerSetup {
       val moderatedAccountJSON400 = response.body.extract[ModeratedAccountJSON400]
       moderatedAccountJSON400.account_attributes.length == 0 should be (true)
       moderatedAccountJSON400.views_available.length >= 1 should be (true)
+    }
+
+    Scenario("A view without can_see_tags gets no account tags, even when it shares the owner's metadata", VersionOfApi, ApiEndpoint2) {
+      val bankId = randomBankId
+      val bankAccount = randomPrivateAccountViaEndpoint(bankId)
+      val tagText = "tag-only-for-the-owner"
+      code.metadata.tags.Tags.tags.vend.addTagOnAccount(BankId(bankId), AccountId(bankAccount.id))(
+        resourceUser1.userPrimaryKey, ViewId(Constant.SYSTEM_OWNER_VIEW_ID), tagText, new java.util.Date())
+
+      Given("A custom view that reads the owner's metadata but may not see tags")
+      val noTagsView = createViewViaEndpoint(bankId, bankAccount.id,
+        SwaggerDefinitionsJSON.createViewJsonV300.copy(
+          name = "_no_tags", metadata_view = Constant.SYSTEM_OWNER_VIEW_ID, is_public = false,
+          allowed_actions = SwaggerDefinitionsJSON.createViewJsonV300.allowed_actions.filterNot(_ == Constant.CAN_SEE_TAGS)
+        ).toCreateViewJson, user1)
+      grantUserAccessToViewViaEndpoint(bankId, bankAccount.id, resourceUser2.userId, user1,
+        PostViewJsonV400(view_id = noTagsView.id, is_system = false))
+
+      When("The owner asks through the owner view")
+      val ownerResponse = makeGetRequest(
+        (v4_0_0_Request / "banks" / bankId / "accounts" / bankAccount.id / Constant.SYSTEM_OWNER_VIEW_ID / "account").GET <@ (user1))
+      Then("The tag is there")
+      ownerResponse.code should equal(200)
+      ownerResponse.body.extract[ModeratedAccountJSON400].tags.map(_.value) should contain(tagText)
+
+      When("Another user asks through the custom view")
+      val response = makeGetRequest(
+        (v4_0_0_Request / "banks" / bankId / "accounts" / bankAccount.id / noTagsView.id / "account").GET <@ (user2))
+      Then("We get a 200 with no tags")
+      response.code should equal(200)
+      response.body.extract[ModeratedAccountJSON400].tags shouldBe empty
     }
   }
 

@@ -125,6 +125,36 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
       Option(row.ApprovedHash.get).getOrElse("") should be("")
       callDynamicEndpoint("off").codeIs(200)
     }
+
+    Scenario("a deactivated Connector Method can be activated again through an approved ACTIVATE request", ApiEndpoint1, ApiEndpoint4, VersionOfApi) {
+      dynamicCodeOn(); setPropsValues("dynamic_code_requires_approval" -> "false"); checkerRoles()
+      grant(resourceUser1.userId, ApiRole.canCreateConnectorMethod, ApiRole.canUpdateConnectorMethod)
+      val body = URLEncoder.encode("Future.successful(Full((null, callContext)))", "UTF-8")
+      val methodId = code.connectormethod.ConnectorMethodProvider.provider.vend
+        .create(code.connectormethod.JsonConnectorMethod(None, "getAtm", body), Some(resourceUser1.userId))
+        .flatMap(m => net.liftweb.common.Box(m.connectorMethodId)).openOrThrowException("connector method not created")
+      MakerChecker.isExecutableConnectorMethod(methodId) should be(true)
+
+      When("the approver deactivates it")
+      makePostRequest((v7 / "management" / "connector-methods" / methodId / "deactivation").POST <@ (user2), """{"comment":"suspected leak"}""").codeIs(200)
+      MakerChecker.isExecutableConnectorMethod(methodId) should be(false)
+
+      When("the maker asks for a CREATE while approval is off")
+      val create = makePostRequest((v7 / "management" / "dynamic-change-requests").POST <@ (user1),
+        """{"target_type":"CONNECTOR_METHOD","operation":"CREATE","proposed_payload":{}}""")
+      Then("it is refused, as only re-activation goes through a request then")
+      create.codeIs(400)
+      create.body.toString should include(DynamicChangeRequestTargetTypeNotManaged.split(":").head)
+
+      When("the maker asks to re-activate it and a second user approves")
+      val activate = makePostRequest((v7 / "management" / "dynamic-change-requests").POST <@ (user1),
+        s"""{"target_type":"CONNECTOR_METHOD","operation":"ACTIVATE","target_id":"$methodId","proposed_payload":{}}""")
+      activate.codeIs(201)
+      makePostRequest((v7 / "management" / "dynamic-change-requests" / str(activate.body, "dynamic_change_request_id") / "approval").POST <@ (user2),
+        s"""{"payload_hash":"${str(activate.body, "payload_hash")}"}""").codeIs(200)
+      Then("it runs again")
+      MakerChecker.isExecutableConnectorMethod(methodId) should be(true)
+    }
   }
 
   Feature("Maker/checker enabled: v4 writes are queued and applied only after a second user approves") {

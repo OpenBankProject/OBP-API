@@ -35,7 +35,7 @@ import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON.createViewJsonV300
 import code.api.util.APIUtil.OAuth._
 import code.api.util.{APIUtil, ApiRole}
 import code.api.util.ApiRole.CanDeleteAccountCascade
-import code.api.util.ErrorMessages.{UserHasMissingRoles, AuthenticatedUserIsRequired}
+import code.api.util.ErrorMessages.{BankAccountNotFound, UserHasMissingRoles, AuthenticatedUserIsRequired}
 import code.api.v3_1_0.CreateAccountResponseJsonV310
 import code.api.v4_0_0.Http4s400.Implementations4_0_0
 import code.cardattribute.MappedCardAttribute
@@ -318,6 +318,32 @@ class DeleteAccountCascadeTest extends V400ServerSetup {
 
       And("The other bank's account owner keeps the entitlement")
       otherOwnerEntitlements should equal(1L)
+    }
+  }
+
+  Feature(s"test $ApiEndpoint1 version $VersionOfApi - account of another bank") {
+    Scenario("A UUID ACCOUNT_ID of another bank is not found at the BANK_ID in the path, and is kept", ApiEndpoint1, VersionOfApi) {
+      Given("An account with a UUID ACCOUNT_ID at one bank, and the Role at another bank only")
+      val bankId = BankId(randomString(10))
+      val otherBankId = BankId(randomString(10))
+      createBank(bankId.value)
+      createBank(otherBankId.value)
+      val accountId = AccountId(APIUtil.generateUUID())
+      createAccountRelevantResource(Some(resourceUser1), otherBankId, accountId, "EUR")
+      Entitlement.entitlement.vend.addEntitlement(bankId.value, resourceUser1.userId, ApiRole.canDeleteAccountCascade.toString)
+
+      When("We delete that account through the BANK_ID of the bank where we have the Role")
+      val request = (v4_0_0_Request / "management" / "cascading" / "banks" / bankId.value /
+        "accounts" / accountId.value).DELETE <@ (user1)
+      val response = makeDeleteRequest(request)
+
+      Then("We should get a 404 and the account is still there")
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should startWith(BankAccountNotFound)
+      MappedBankAccount.find(
+        By(MappedBankAccount.bank, otherBankId.value),
+        By(MappedBankAccount.theAccountId, accountId.value)
+      ).isDefined should equal(true)
     }
   }
 

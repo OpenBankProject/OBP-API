@@ -74,6 +74,26 @@ class JSONFactory1_4_0TypedBodyTest extends AnyFeatureSpec
     }
   }
 
+  Feature("The order of the fields in a schema") {
+
+    Scenario("The fields are listed in order of their names, whatever their example values are") {
+      When("schemas are made from examples whose values have different hashes")
+      def propertyNames(example: FieldOrderExample): List[String] = {
+        val schema = parse(JSONFactory1_4_0.translateEntity(example, false))
+        (schema \ "properties") match {
+          case JObject(fields) => fields.map(_._1)
+          case other => fail(s"The schema has no properties object: $other")
+        }
+      }
+      val names = (1 to 20).toList.map { i =>
+        propertyNames(FieldOrderExample(zulu = s"z$i", alpha = new java.util.Date(i * 1000L), mike = i % 2 == 0, bravo = i))
+      }
+
+      Then("every schema lists the same fields in alphabetical order")
+      names.distinct shouldBe List(List("alpha", "bravo", "mike", "zulu"))
+    }
+  }
+
   Feature("Empty example values") {
 
     Scenario("An empty object or a null in the example puts no limit on the field") {
@@ -118,3 +138,5 @@ class JSONFactory1_4_0TypedBodyTest extends AnyFeatureSpec
 case class JvalueCaseClassHolder(inner: JvalueCaseClass)
 case class TypedBodyItem(id: String, note: Option[String])
 case class TypedBodyExample(bank_id: String, full_name: Option[String], logo: Option[String], items: List[TypedBodyItem])
+// The fields are declared out of alphabetical order, and alpha holds a Date, whose hash changes with its value.
+case class FieldOrderExample(zulu: String, alpha: java.util.Date, mike: Boolean, bravo: Int)

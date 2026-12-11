@@ -308,6 +308,9 @@ object Http4s700DynamicEntityDefinitions {
     s"""Copy a Dynamic Entity definition and all its records to a new entity in the same space, named with a
        |`_BAK` suffix (`_BAK2`, `_BAK3` and so on when that name is taken).
        |
+       |Only shared records are copied: personal records, the ones made through the `/my` endpoints, are not.
+       |On an entity with row-level access, each copy keeps the access list of its record.
+       |
        |The caller needs the entity's `CanGetDynamicEntityRecord_<entity_name>` Role as well, since the copy reads
        |every record, and is granted the same Role on the backup.
        |

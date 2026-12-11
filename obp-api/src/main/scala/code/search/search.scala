@@ -197,6 +197,10 @@ class elasticsearch extends MdcLoggable {
     esUrl
   }
 
+  // esType goes into the URL path, so it must be a plain name
+  def hasValidEsType(queryString: String): Boolean =
+    getParameters(queryString).get("esType").forall(_.matches("[A-Za-z0-9_-]*"))
+
   private def getParameters(queryString: String): Map[String, String] = {
     queryString.split('&').map { str =>
       val pair = str.split('=')

@@ -297,7 +297,16 @@ object MappedMetrics extends APIMetrics with MdcLoggable{
     }
     // he optional variables:
     val consumerId = queryParams.collect { case OBPConsumerId(value) => By(MappedMetric.consumerId, value)}.headOption
-    val bankId = queryParams.collect { case OBPBankId(value) => Like(MappedMetric.url, s"%banks/$value%") }.headOption
+    // only URLs whose /banks/ segment is exactly this bank id, wildcards escaped
+    val bankId = queryParams.collect { case OBPBankId(value) =>
+      val segment = "%/banks/" + value.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+      val column = MappedMetric.url.dbColumnName
+      BySql[MappedMetric](
+        s"($column LIKE ? ESCAPE '!' OR $column LIKE ? ESCAPE '!' OR $column LIKE ? ESCAPE '!')",
+        IHaveValidatedThisSQL("developer", "2026-12-07"),
+        segment, segment + "/%", segment + "?%"
+      )
+    }.headOption
     val userId = queryParams.collect { case OBPUserId(value) => By(MappedMetric.userId, value) }.headOption
     val userIds = queryParams.collect { case OBPUserIds(values) => net.liftweb.mapper.ByList(MappedMetric.userId, values) }.headOption
     val url = queryParams.collect { case OBPUrl(value) => By(MappedMetric.url, value) }.headOption

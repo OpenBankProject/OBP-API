@@ -474,6 +474,21 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       withClue(check(entityId)) { (check(entityId) \ "is_intact").extract[Boolean] should equal(true) }
       And("the root chain finds it, because it recorded the entry that is gone")
       problemsAbout(checkRoot(), chainId).exists(_.contains("the chain was rewound or rewritten")) should equal(true)
+
+      When("the root chain is sealed after the rewind")
+      seal()
+      Then("the rewound chain is not sealed, and the root chain still finds it")
+      val heads = (makeGetRequest((root / "entries").GET <@ (user1) <<? List("chain_id" -> chainId)).body \ "entries").children
+      heads.map(entry => (entry \ "data" \ "last_sequence").extract[Long]) should equal(List(1L, 2L))
+      problemsAbout(checkRoot(), chainId).exists(_.contains("the chain was rewound or rewritten")) should equal(true)
+
+      When("the rewound chain grows past the entry recorded before")
+      update(entityName, recordId, "again")
+      update(entityName, recordId, "and again")
+      seal()
+      Then("it is still not sealed, and the root chain still finds the entry recorded before is not the one there now")
+      (makeGetRequest((root / "entries").GET <@ (user1) <<? List("chain_id" -> chainId)).body \ "entries").children.size should equal(2)
+      problemsAbout(checkRoot(), chainId).exists(_.contains("Entry 2 of the chain")) should equal(true)
     }
 
     Scenario("a whole chain deleted, and a chain added, in the database", ApiEndpoint8, VersionOfApi) {

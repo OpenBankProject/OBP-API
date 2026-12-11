@@ -229,6 +229,22 @@ class ScopesTest extends V400ServerSetup {
       val errorMessage = result.body.extract[ErrorMessage].message
       errorMessage contains BankNotFound should be (true)
     }
+    Scenario("We will try to add the same scope twice to a consumer", ApiEndpoint2, VersionOfApi) {
+      // a Role no other scenario grants to this Consumer
+      val json = SwaggerDefinitionsJSON.createScopeJson.copy(bank_id = "", role_name = ApiRole.canGetConfig.toString)
+      try {
+        addScope(testConsumer.consumerId.get, json).code should equal(201)
+        val result = addScope(testConsumer.consumerId.get, json)
+        result.code should equal(400)
+        result.body.extract[ErrorMessage].message contains EntitlementAlreadyExists should be (true)
+        Scope.scope.vend.getScopesByConsumerId(testConsumer.id.get.toString).openOrThrowException("scopes")
+          .count(_.roleName == ApiRole.canGetConfig.toString) should equal(1)
+      } finally {
+        Scope.scope.vend.getScopesByConsumerId(testConsumer.id.get.toString).openOrThrowException("scopes")
+          .filter(_.roleName == ApiRole.canGetConfig.toString)
+          .foreach(s => Scope.scope.vend.deleteScope(net.liftweb.common.Full(s)))
+      }
+    }
   }
   
 }

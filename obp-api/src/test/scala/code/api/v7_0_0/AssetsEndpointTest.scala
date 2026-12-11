@@ -33,7 +33,7 @@ import code.api.util.ErrorMessages.{AssetAlreadyExists, AssetChainIdentityAlread
   UserHasMissingRoles}
 import code.api.util.APIUtil
 import code.api.v6_0_0.V600ServerSetup
-import code.asset.{Asset, AssetSeed, AssetStatuses, AssetTypes, Assets, RestoresSeededAssetRegistry}
+import code.asset.{Asset, AssetDefinition, AssetSeed, AssetStatuses, AssetTypes, Assets, RestoresSeededAssetRegistry}
 import code.bankconnectors.Connector
 import code.entitlement.Entitlement
 import com.openbankproject.commons.model.ErrorMessage
@@ -81,7 +81,7 @@ class AssetsEndpointTest extends V600ServerSetup with RestoresSeededAssetRegistr
   /** Registers a token issued by bank-a and records it on Cardano mainnet, as the write endpoints will later. */
   private val tokenChainAssetId = "f0ff48bbb7bbe9d59a40f1ce90e9e9d0ff5002ec48f232b49ca0fb9a.545a424f4e443239"
   private def registerCardanoToken(): Unit = {
-    Assets.createAsset("TZBOND29", AssetTypes.DEBT_SECURITY, "Example 2029 Note", 0, Some("bank-a"), AssetStatuses.ACTIVE, "user-1")
+    Assets.createAsset(AssetDefinition("TZBOND29", AssetTypes.DEBT_SECURITY, "Example 2029 Note", 0, Some("bank-a"), AssetStatuses.ACTIVE), "user-1")
       .openOrThrowException("the token is created")
     Asset.find(By(Asset.AssetCode, "TZBOND29")).openOrThrowException("the token exists")
       .ChainScheme("CARDANO_MAINNET").ChainAssetId(tokenChainAssetId).saveMe()
@@ -192,6 +192,19 @@ class AssetsEndpointTest extends V600ServerSetup with RestoresSeededAssetRegistr
       response.code should equal(404)
       response.body.extract[ErrorMessage].message should startWith(AssetNotFoundByChainIdentity)
     }
+
+    Scenario("no public read tells who created a bank's asset, or when", ApiEndpoint, VersionOfApi) {
+      seedRegistry()
+      registerCardanoToken()
+      val list = makeGetRequest(assets.GET <<? List("issuer_bank_id" -> "bank-a"))
+      val one = makeGetRequest((assets / "TZBOND29").GET)
+      val byChain = makeGetRequest((assets / "chain" / "CARDANO_MAINNET" / tokenChainAssetId).GET)
+      List(list.code, one.code, byChain.code) should equal(List(200, 200, 200))
+      val bodies = (list.body \ "assets").children ++ List(one.body, byChain.body)
+      bodies.size should equal(3)
+      for (body <- bodies; field <- List("created_by_user_id", "created_at", "updated_at"))
+        (body \ field) should equal(JNothing)
+    }
   }
 
   Feature(s"Create Asset - POST /obp/v7.0.0/banks/BANK_ID/assets - $VersionOfApi") {
@@ -235,6 +248,8 @@ class AssetsEndpointTest extends V600ServerSetup with RestoresSeededAssetRegistr
       (response.body \ "issuer_bank_id") should equal(JString(bankId))
       (response.body \ "status") should equal(JString(AssetStatuses.ACTIVE))
       (response.body \ "created_by_user_id") should equal(JString(resourceUser1.userId))
+      (response.body \ "created_at") should not equal(JNothing)
+      (response.body \ "updated_at") should not equal(JNothing)
 
       makeGetRequest((assets / "BANKBOND30").GET).code should equal(200)
       APIUtil.isValidCurrencyISOCode("BANKBOND30") shouldBe true
