@@ -217,10 +217,6 @@ object DoobieUtil extends MdcLoggable {
     }
   }
 
-  /** Runs an update on a connection of its own and commits it at once, outside any request transaction. */
-  def runUpdateCommitted[A](query: ConnectionIO[A]): A =
-    query.transact(fallbackUpdateTransactor).unsafeRunSync()
-
   /**
    * Check if the database is SQL Server (for syntax differences like TOP vs LIMIT)
    */

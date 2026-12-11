@@ -28,7 +28,6 @@ TESOBE (http://www.tesobe.com/)
 package code.bankconnectors
 
 import code.api.util.DoobieUtil
-import code.transactionrequests.TransactionRequestClaim
 import code.util.Helper.MdcLoggable
 import doobie._
 import doobie.implicits._
@@ -78,8 +77,8 @@ object DoobieTransactionRequestQueries extends MdcLoggable {
    * read: one conditional update, so of two requests racing for the same move exactly one wins. Full(true)
    * = this call made the move; Full(false) = the status had already changed; Failure = the update failed.
    *
-   * This is a guarantee of the mapped store. A transaction request kept elsewhere is claimed with
-   * claimTransactionRequest instead.
+   * This is a guarantee of the mapped store. A connector that keeps transaction requests elsewhere has to
+   * give the same one itself.
    */
   def compareAndSetStatus(transReqId: String, from: String, to: String): Box[Boolean] =
     tryo {
@@ -87,30 +86,5 @@ object DoobieTransactionRequestQueries extends MdcLoggable {
         sql"""UPDATE mappedtransactionrequest SET mstatus = $to
               WHERE mtransactionrequestid = $transReqId AND mstatus = $from""".update.run
       ) == 1
-    }
-
-  private def claimTable = Fragment.const(TransactionRequestClaim.dbTableName)
-  private def claimColumn = Fragment.const(TransactionRequestClaim.TransactionRequestId.dbColumnName)
-
-  /**
-   * Claims a transaction request for execution in OBP-API's own claim table, whoever stores it. The claim
-   * is committed at once, so other requests see it straight away. Full(true) = this call holds the claim;
-   * Full(false) = another caller claimed it already; Failure = the insert failed for another reason.
-   */
-  def claimTransactionRequest(transReqId: String): Box[Boolean] =
-    tryo {
-      try DoobieUtil.runUpdateCommitted(
-        (fr"INSERT INTO" ++ claimTable ++ fr"(" ++ claimColumn ++ fr") VALUES ($transReqId)").update.run) == 1
-      catch {
-        // a duplicate key: SQL states of class 23 are integrity constraint violations
-        case e: java.sql.SQLException if Option(e.getSQLState).exists(_.startsWith("23")) => false
-      }
-    }
-
-  /** Gives up a claim, so the transaction request can be claimed and executed again. */
-  def releaseTransactionRequestClaim(transReqId: String): Box[Int] =
-    tryo {
-      DoobieUtil.runUpdateCommitted(
-        (fr"DELETE FROM" ++ claimTable ++ fr"WHERE" ++ claimColumn ++ fr"= $transReqId").update.run)
     }
 }
