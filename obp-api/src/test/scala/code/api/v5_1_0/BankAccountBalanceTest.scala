@@ -38,7 +38,7 @@ import code.entitlement.Entitlement
 import code.setup.DefaultUsers
 import com.github.dwickern.macros.NameOf.nameOf
 import code.views.Views
-import com.openbankproject.commons.model.{BankIdAccountId, BankIdAccountIdViewId, CreateViewJson, ErrorMessage}
+import com.openbankproject.commons.model.{AccountId, BankIdAccountId, BankIdAccountIdViewId, CreateViewJson, ErrorMessage}
 import com.openbankproject.commons.util.ApiVersion
 import org.json4s.native.Serialization.write
 import org.scalatest.Tag
@@ -179,6 +179,29 @@ class BankAccountBalanceTest extends V510ServerSetup with DefaultUsers {
       val request = (v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "balances").GET <@ user1
       val response = makeGetRequest(request)
       response.code should equal(200)
+    }
+
+    // an account held only at a bank other than the default one
+    Scenario("200 Success (account at another bank)", GetAll, VersionOfApi) {
+      val otherBankAccountId = s"balances${Random.alphanumeric.take(8).mkString.toLowerCase}"
+      createAccountRelevantResource(Some(resourceUser1), testBankId2, AccountId(otherBankAccountId), "EUR")
+      val request = (v5_1_0_Request / "banks" / testBankId2.value / "accounts" / otherBankAccountId / "balances").GET <@ user1
+      val response = makeGetRequest(request)
+      withClue(response.body) { response.code should equal(200) }
+      val balances = response.body.extract[BankAccountBalancesJsonV510].balances
+      balances should not be empty
+      balances.map(_.bank_id).distinct should equal(List(testBankId2.value))
+    }
+
+    // the same account id at the default bank has a stored balance, which must not show here
+    Scenario("200 Success (only the balances of the bank in the path)", GetAll, VersionOfApi) {
+      createMockBalance(testBankId1.value, testAccountId1.value)
+      val request = (v5_1_0_Request / "banks" / testBankId2.value / "accounts" / testAccountId1.value / "balances").GET <@ user1
+      val response = makeGetRequest(request)
+      withClue(response.body) { response.code should equal(200) }
+      val balances = response.body.extract[BankAccountBalancesJsonV510].balances
+      balances should not be empty
+      balances.map(_.bank_id).distinct should equal(List(testBankId2.value))
     }
   }
 

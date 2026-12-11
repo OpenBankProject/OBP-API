@@ -28,6 +28,7 @@ TESOBE (http://www.tesobe.com/)
 package code.api.v4_0_0
 
 import org.json4s._
+import code.accountcreation.AccountCreation
 import code.accountholders.MapperAccountHolders
 import code.api.Constant
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
@@ -38,6 +39,7 @@ import code.api.util.ApiRole.CanDeleteAccountCascade
 import code.api.util.ErrorMessages.{BankAccountNotFound, UserHasMissingRoles, AuthenticatedUserIsRequired}
 import code.api.v3_1_0.CreateAccountResponseJsonV310
 import code.api.v4_0_0.Http4s400.Implementations4_0_0
+import code.api.v7_0_0.JSONFactory700
 import code.cardattribute.MappedCardAttribute
 import code.cards.MappedPhysicalCard
 import code.entitlement.{Entitlement, MappedEntitlement}
@@ -183,6 +185,29 @@ class DeleteAccountCascadeTest extends V400ServerSetup {
       attributesOf(List(otherTransactionRequestId)).size should equal(1)
       And("The double-entry book row is gone for the receiving account as well, since it was one row for both sides")
       doubleEntryBookTransactionsOfAccount(paymentsBankId, toAccountId) shouldBe empty
+    }
+    Scenario("An account deleted by the cascade can be created again with its id through v7.0.0 Create Account (PUT)", ApiEndpoint1, VersionOfApi) {
+      Given("An account created with v7.0.0 Create Account (PUT), which records who created it")
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, ApiRole.canCreateAccount.toString)
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, ApiRole.canDeleteAccountCascade.toString)
+      val accountId = APIUtil.generateUUID()
+      val createBody = write(JSONFactory700.CreateAccountRequestJsonV700(
+        user_id = Some(resourceUser1.userId), label = "Re-created", product_code = "CURRENT",
+        balance = AmountOfMoneyJsonV121("EUR", "0"), branch_id = None, account_routings = None))
+      val putRequest = (baseRequest / "obp" / "v7.0.0" / "banks" / bankId / "accounts" / accountId).PUT <@ (user1)
+      makePutRequest(putRequest, createBody).code should equal(201)
+      AccountCreation.findAll(By(AccountCreation.BankId, bankId), By(AccountCreation.AccountId, accountId)).size should equal(1)
+
+      When("We delete it with the cascade")
+      val deleteRequest = (v4_0_0_Request / "management" / "cascading" / "banks" / bankId /
+        "accounts" / accountId).DELETE <@ (user1)
+      makeDeleteRequest(deleteRequest).code should equal(200)
+
+      Then("Its creation record is gone, and the same id can be created again")
+      AccountCreation.findAll(By(AccountCreation.BankId, bankId), By(AccountCreation.AccountId, accountId)) shouldBe empty
+      // The cascade also removes the holder's entitlements at the bank, so the Role is granted again.
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, ApiRole.canCreateAccount.toString)
+      makePutRequest(putRequest, createBody).code should equal(201)
     }
   }
 

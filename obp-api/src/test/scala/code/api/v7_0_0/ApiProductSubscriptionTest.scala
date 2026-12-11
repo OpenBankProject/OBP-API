@@ -192,6 +192,23 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
       again.api_product_subscription_id should not equal created.api_product_subscription_id
     }
 
+    Scenario("The owner may not cancel a suspended subscription to subscribe again", ApiEndpoint1, ApiEndpoint4, ApiEndpoint8, VersionOfApi) {
+      val code = newProductCode()
+      createProduct(code)
+      val created = subscribed(code, consumerId1, user1)
+      grant(resourceUser2.userId, bankId, CanUpdateApiProductSubscriptionStatusAtOneBank.toString)
+      When("the bank suspends user1's subscription")
+      putStatus(created.api_product_subscription_id, "suspended", user2).code should equal(200)
+      Then("user1 cannot cancel it")
+      val cancel = putMyStatus(created.api_product_subscription_id, "cancelled", user1)
+      cancel.code should equal(400)
+      errorOf(cancel) should startWith(InvalidApiProductSubscriptionStatusTransition)
+      And("it stays suspended, so subscribing again is refused")
+      makeGetRequest((v7 / "my" / "api-product-subscriptions" / created.api_product_subscription_id).GET <@ (user1))
+        .body.extract[ApiProductSubscriptionJsonV700].status should equal("suspended")
+      subscribe(code, consumerId1, user1).code should equal(409)
+    }
+
     Scenario("consumer_id is required and must exist; anonymous is 401", ApiEndpoint1, VersionOfApi) {
       val code = newProductCode()
       createProduct(code)

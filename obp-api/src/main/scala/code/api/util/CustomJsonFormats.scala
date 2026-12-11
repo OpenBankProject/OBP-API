@@ -134,15 +134,16 @@ object OptionalFieldSerializer extends ObpSerializer[AnyRef] {
    * of the field data.
    * A field is marked when its constructor parameter or the field itself carries the annotation.
    */
-  def getOptionals(clazz: Class[_]): List[String] = optionals(clazz, Set.empty)
+  def getOptionals(clazz: Class[_]): List[String] = memo.memoize(clazz)(optionals(clazz, Set.empty))
 
   // `path` holds the classes already being walked above this one, so a class that holds a value of
-  // its own class is not walked again.
+  // its own class is not walked again. Only the result for a class asked about directly is
+  // memoized: a nested result may have been cut short where it met one of the classes in `path`.
   private def optionals(clazz: Class[_], path: Set[Class[_]]): List[String] = {
     if(!ReflectUtils.isObpClass(clazz) || path.contains(clazz)) {
       return Nil
     }
-    memo.memoize(clazz){
+    {
       val optionalParameterNames = JavaReflectUtils.primaryConstructorParameters(clazz)
         .filter(_.isAnnotationPresent(classOf[optional])).map(_.getName).toSet
       val fields: List[Field] = clazz.getDeclaredFields.toList

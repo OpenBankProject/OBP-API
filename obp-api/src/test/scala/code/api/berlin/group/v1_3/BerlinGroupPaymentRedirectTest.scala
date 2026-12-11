@@ -456,7 +456,7 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
   }
 
   Feature("Http4sBGv13PIS.initiationOf") {
-    Scenario("says whether the payment's stored record was found", PaymentRedirect) {
+    Scenario("says whether the payment's stored record could be read", PaymentRedirect) {
       val stored = code.transactionrequests.MappedTransactionRequest.create
         .mTransactionRequestId(code.api.util.APIUtil.generateUUID())
         .mType("SEPA_CREDIT_TRANSFERS")
@@ -464,8 +464,10 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
         .saveMe()
         .toTransactionRequest.get
       Http4sBGv13PIS.initiationOf(stored).paymentRecordFound should be(true)
+      // A payment with no row of its own, as under a connector that keeps payments elsewhere, records no
+      // initiating consumer: the person check alone applies, rather than every TPP being refused.
       val unknown = stored.copy(id = TransactionRequestId("unknown-" + randomString(8)))
-      Http4sBGv13PIS.initiationOf(unknown).paymentRecordFound should be(false)
+      Http4sBGv13PIS.initiationOf(unknown).paymentRecordFound should be(true)
       Http4sBGv13PIS.initiationOf(unknown).consumerId should be(None)
     }
   }

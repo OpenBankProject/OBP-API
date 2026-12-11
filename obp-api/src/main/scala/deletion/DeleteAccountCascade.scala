@@ -28,6 +28,7 @@ TESOBE (http://www.tesobe.com/)
 package deletion
 
 import code.accountattribute.MappedAccountAttribute
+import code.accountcreation.AccountCreation
 import code.accountholders.MapperAccountHolders
 import code.api.APIFailureNewStyle
 import code.api.util.APIUtil.fullBoxOrException
@@ -73,6 +74,7 @@ object DeleteAccountCascade {
         deleteEntitlements(bankId, accountId) ::
         deleteAccountAccess(bankId, accountId) ::
         deleteAccountHolders(bankId, accountId) ::
+        deleteAccountCreation(bankId, accountId) ::
         deleteCustomViews(bankId, accountId) ::
         deleteAccountAttributes(bankId, accountId) ::
         deleteAccountWebhooks(bankId, accountId) ::
@@ -164,6 +166,13 @@ object DeleteAccountCascade {
     MapperAccountHolders.bulkDelete_!!(
       By(MapperAccountHolders.accountBankPermalink, bankId.value),
       By(MapperAccountHolders.accountPermalink, accountId.value)
+    )
+  }
+  // Who created the account goes with it, so its id can be created again.
+  private def deleteAccountCreation(bankId: BankId, accountId: AccountId): Boolean = {
+    AccountCreation.bulkDelete_!!(
+      By(AccountCreation.BankId, bankId.value),
+      By(AccountCreation.AccountId, accountId.value)
     )
   }
   private def deleteAccountRoutings(bankId: BankId, accountId: AccountId): Boolean = {

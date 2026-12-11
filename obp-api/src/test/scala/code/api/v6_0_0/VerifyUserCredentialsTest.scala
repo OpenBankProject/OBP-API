@@ -237,6 +237,34 @@ class VerifyUserCredentialsTest extends V600ServerSetup with DefaultUsers {
       response.body.extract[ErrorMessage].message should include("OBP-20004")
     }
 
+    Scenario("The per-account login rate limit refuses verification with 429", ApiEndpoint, VersionOfApi) {
+      Given("the login rate limit in enforce mode, with a per-account limit of one a minute")
+      setPropsValues(
+        "auth.rate_limit.enabled" -> "true",
+        "auth.rate_limit.mode" -> "enforce",
+        "auth.rate_limit.per_user.per_minute" -> "1"
+      )
+      val addedEntitlement = Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanVerifyUserCredentials.toString)
+
+      When("the same unknown account is verified twice")
+      // a fresh username, so no other scenario's attempts count towards the limit
+      val postJson = Map(
+        "username" -> ("ratelimit_" + randomString(10).toLowerCase),
+        "password" -> testPassword,
+        "provider" -> Constant.localIdentityProvider
+      )
+      val request = (v6_0_0_Request / "users" / "verify-credentials").POST <@ (user1)
+      val responses = try {
+        (1 to 2).map(_ => makePostRequest(request, write(postJson)))
+      } finally {
+        Entitlement.entitlement.vend.deleteEntitlement(addedEntitlement)
+      }
+
+      Then("the second attempt is refused with 429 and the rate-limit message")
+      responses.last.code should equal(429)
+      responses.last.body.extract[ErrorMessage].message should equal(ErrorMessages.TooManyRequestsAuth)
+    }
+
     Scenario("Fail to verify with mismatched provider", ApiEndpoint, VersionOfApi) {
       // Add the required entitlement
       val addedEntitlement = Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanVerifyUserCredentials.toString)
