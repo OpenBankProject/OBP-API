@@ -29,7 +29,7 @@ package code.api.v6_0_0
 
 import org.json4s._
 import code.api.util.APIUtil.OAuth._
-import code.api.util.ApiRole.{CanCreateCustomView, CanGetCustomViews}
+import code.api.util.ApiRole.{CanCreateCustomView, CanGetCustomViews, CanGetCustomViewsAtOneBank}
 import code.api.util.ErrorMessages
 import code.api.util.ErrorMessages.{InvalidCustomViewFormat, InvalidJsonFormat, UserHasMissingRoles}
 import code.api.v6_0_0.Http4s600.Implementations6_0_0
@@ -366,7 +366,25 @@ class CustomViewsTest extends V600ServerSetup with DefaultUsers {
       val response = makeGetRequest(request)
       Then("We should get a 403 - Missing Required Role")
       response.code should equal(403)
-      response.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanGetCustomViews)
+      response.body.extract[ErrorMessage].message should equal(
+        UserHasMissingRoles + CanGetCustomViews + " or " + CanGetCustomViewsAtOneBank)
+    }
+
+    // the bank scoped Role works at its own bank and nowhere else
+    scenario("We try to get a custom view by id with the Role at one bank only", ApiEndpoint3, VersionOfApi) {
+      When("We grant CanGetCustomViewsAtOneBank to user1 at the second test bank")
+      Entitlement.entitlement.vend.addEntitlement(testBankId2.value, resourceUser1.userId, CanGetCustomViewsAtOneBank.toString)
+      val path = v6_0_0_Request / "management" / "banks" / testBankId1.value / "accounts" / testAccountId1.value / "views" / "owner"
+      val refused = makeGetRequest(path.GET <@ (user1))
+      Then("A request at the first test bank is refused with 403")
+      refused.code should equal(403)
+      refused.body.extract[ErrorMessage].message should include(UserHasMissingRoles)
+
+      When("We grant the same Role to user1 at the first test bank")
+      Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, CanGetCustomViewsAtOneBank.toString)
+      val allowed = makeGetRequest(path.GET <@ (user1))
+      Then("The Role check no longer refuses the request")
+      allowed.code should not equal(403)
     }
   }
 }

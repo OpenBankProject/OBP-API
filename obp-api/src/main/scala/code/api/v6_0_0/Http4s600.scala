@@ -14037,8 +14037,8 @@ object Http4s600 {
           UnknownError
         ),
         List(apiTagView, apiTagSystemView),
-        // only users with the Role to read custom views may call this
-        Some(List(canGetCustomViews)),
+        // the Role to read custom views everywhere, or at the bank in the path
+        Some(List(canGetCustomViews, canGetCustomViewsAtOneBank)),
         http4sPartialFunction = Some(getCustomViewById)
       )
       resourceDocs += ResourceDoc(
