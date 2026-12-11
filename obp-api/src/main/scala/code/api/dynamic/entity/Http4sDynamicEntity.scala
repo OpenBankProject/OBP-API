@@ -28,6 +28,7 @@ package code.api.dynamic.entity
 import cats.data.{Kleisli, OptionT}
 import cats.effect.IO
 import code.DynamicData.{DynamicData, DynamicDataProvider, DynamicDataAccessProvider, DynamicDataAccessPermission, DynamicDataT}
+import code.api.Constant
 import code.api.Constant.PARAM_LOCALE
 import code.api.dynamic.entity.helper.{CommunityEntityName, DynamicEntityHelper, DynamicEntityInfo, DynamicEntitySpace, EntityAccessName, EntityName, EntityOrganisationAccessName, PublicEntityName}
 import code.api.dynamic.entity.query.{FieldSpec, InMemoryQueryExecutor, JoinTargetInfo, QueryParamParser, QueryPlan, QueryPlanner}
@@ -36,7 +37,7 @@ import cats.effect.unsafe.implicits.{global => ioRuntime} // aliased: avoids cla
 import code.api.util.APIUtil._
 import code.api.util.ErrorMessages._
 import code.api.util.http4s.Http4sRequestAttributes.{EndpointHelpers, RequestOps}
-import code.api.util.http4s.{Http4sCallContextBuilder, Http4sRequestAttributes, RequestScopeConnection}
+import code.api.util.http4s.{Http4sCallContextBuilder, Http4sRequestAttributes, RequestScopeConnection, ResourceDocMiddleware}
 import code.api.util.{ApiRole, CallContext, CustomJsonFormats, NewStyle}
 import code.util.Helper
 import code.util.Helper.MdcLoggable
@@ -55,6 +56,7 @@ import org.apache.commons.lang3.StringUtils
 import org.http4s.{HttpRoutes, Method, Request, Response}
 
 import scala.concurrent.Future
+import scala.concurrent.duration.DurationLong
 
 /**
  * Native http4s service for DynamicEntity runtime CRUD (under /obp/dynamic-entity/).
@@ -1010,12 +1012,18 @@ object Http4sDynamicEntity extends MdcLoggable {
           Http4sCallContextBuilder.fromRequest(req, apiVersion).flatMap { cc =>
             val reqWithCc = req.withAttribute(Http4sRequestAttributes.callContextKey, cc)
             val io = handler(reqWithCc)
-            if (req.method == Method.GET || req.method == Method.HEAD) io
-            else resolveCallerOutsideTheTransaction(cc) *> RequestScopeConnection.withBusinessDBTransaction(io)
+            val work =
+              if (req.method == Method.GET || req.method == Method.HEAD) io
+              else resolveCallerOutsideTheTransaction(cc) *> RequestScopeConnection.withBusinessDBTransaction(io)
+            withinEndpointTimeout(req, Constant.longEndpointTimeoutInMillis)(work)
           }
         }
     }
   }
+
+  /** A call that runs too long gets a 504; stopping it rolls back and frees its connection. */
+  private[entity] def withinEndpointTimeout(req: Request[IO], timeoutMs: Long)(work: IO[Response[IO]]): IO[Response[IO]] =
+    work.timeoutTo(timeoutMs.millis, ResourceDocMiddleware.timeoutResponse(req, timeoutMs))
 
   /**
    * Authenticate the caller before the write transaction opens.

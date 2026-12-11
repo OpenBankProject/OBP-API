@@ -913,6 +913,14 @@
   "field_mismatches": [
     {
       "version": "v6_0_0",
+      "endpoint": "verifyUserCredentials",
+      "field": "errorResponseBodies",
+      "reason": "Added UserEmailNotValidated and TooManyRequestsAuth, which the endpoint returns for an unvalidated email and a login rate-limit trip",
+      "lift_digest": "eb825f9987e8057cf71da13dcc238fedffd4a895f50801148195a0cb3c2acedd",
+      "http4s_digest": "bdcf188349ad9ce2300904b6356826b42853eb8d358533080345a1650b9fa343"
+    },
+    {
+      "version": "v6_0_0",
       "endpoint": "getCoreAccountByIdV600",
       "field": "errorResponseBodies",
       "reason": "Added UserNoOwnerView: the endpoint answers 403 with it when the caller has no owner view on the account.",
@@ -950,6 +958,14 @@
       "reason": "Added CustomerNotFoundByCustomerId: the endpoint now returns 404 when the customer belongs to a bank other than BANK_ID.",
       "lift_digest": "1f515b9e687cc3f95779ec7f6cf6fc4fc0339742f96b35e9b61439b5cfbc383a",
       "http4s_digest": "45cdfcd0d5f7213206022ee5c46265027d1e4582aae61fa8bde1cceb88764486"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getCustomerByCustomerId",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerNotFoundByCustomerId: the endpoint now returns 404 when the customer belongs to a bank other than BANK_ID.",
+      "lift_digest": "947b8194c217daf2ad1ec178d0dc2bac0c4ea09cbf2af4750c95ee1503d4c962",
+      "http4s_digest": "2ee72db3e0980650c618fbeb0fc17c5b5f3897b0eddac60ace3ba84007c0fc62"
     },
     {
       "version": "v6_0_0",
@@ -1001,6 +1017,14 @@
     },
     {
       "version": "v4_0_0",
+      "endpoint": "updateBankAttribute",
+      "field": "errorResponseBodies",
+      "reason": "Added BankAttributeNotFound: the endpoint now returns 404 when the attribute belongs to another bank than the one in the path.",
+      "lift_digest": "f0e3fc093d8749570c7520dabdb672bbb7a6f84d2f03fa9c138762e8c976981a",
+      "http4s_digest": "4e654381b12329d5db77cbb35db5fbc71e695a4809d712ac5b0addb4cf540512"
+    },
+    {
+      "version": "v4_0_0",
       "endpoint": "getTransactionRequest",
       "field": "errorResponseBodies",
       "reason": "Added TransactionRequestsNotEnabled, ViewDoesNotPermitAccess and InvalidTransactionRequestId: the endpoint checks that transaction requests are on, that the view may show them, and that the request involves the account in the URL",
@@ -1014,6 +1038,14 @@
       "reason": "Added CustomerNotFoundByCustomerId: the endpoint now returns 404 when the customer is not at the bank in the path",
       "lift_digest": "8ffb72b0f6f2bd94179e19b1bd970a051ad05b0f6bf0050671b0e87026f74da4",
       "http4s_digest": "319f8130c400323b89b848296525bbbcb116047cf9014b33de97afdf09d05edb"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "getCustomerAttributeById",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerAttributeNotFound: the attribute must belong to the customer and bank in the path",
+      "lift_digest": "4a6bcd1dcace0d920f1d80476f4f604aa8beb71464f5b95d98ba1f1809ad2c74",
+      "http4s_digest": "d1f524cadf8decd778d9409f87d69a495d02e574b4764421777a17da86696913"
     },
     {
       "version": "v4_0_0",
@@ -1086,6 +1118,62 @@
       "reason": "Added ApiCollectionNotFound and ApiCollectionEndpointNotFound: the collection must be the caller's and the endpoint must be in it, else any user deletes endpoints from another user's collection",
       "lift_digest": "d70bf075f3595bea6dcb3581b21a21b49717cc52e5b327a7978e126132667fb4",
       "http4s_digest": "b5eb1f8977a5966b9b435c6a52b30ca7a7eed51efaaaa6bab5b63b213c03f931"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "deleteTransactionAttributeDefinition",
+      "field": "errorResponseBodies",
+      "reason": "Added AttributeNotFound: a definition of another bank is refused with 404, as if it did not exist.",
+      "lift_digest": "8ffb72b0f6f2bd94179e19b1bd970a051ad05b0f6bf0050671b0e87026f74da4",
+      "http4s_digest": "118e199cc37bce5d159d7e5a5dd1ebdfe15d91718e2ed1bdb85f7af9f1e955a4"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "deleteCustomerAttributeDefinition",
+      "field": "errorResponseBodies",
+      "reason": "Added AttributeNotFound: a definition of another bank is refused with 404, as if it did not exist.",
+      "lift_digest": "8ffb72b0f6f2bd94179e19b1bd970a051ad05b0f6bf0050671b0e87026f74da4",
+      "http4s_digest": "118e199cc37bce5d159d7e5a5dd1ebdfe15d91718e2ed1bdb85f7af9f1e955a4"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "deleteAccountAttributeDefinition",
+      "field": "errorResponseBodies",
+      "reason": "Added AttributeNotFound: a definition of another bank is refused with 404, as if it did not exist.",
+      "lift_digest": "8ffb72b0f6f2bd94179e19b1bd970a051ad05b0f6bf0050671b0e87026f74da4",
+      "http4s_digest": "118e199cc37bce5d159d7e5a5dd1ebdfe15d91718e2ed1bdb85f7af9f1e955a4"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "deleteProductAttributeDefinition",
+      "field": "errorResponseBodies",
+      "reason": "Added AttributeNotFound: a definition of another bank is refused with 404, as if it did not exist.",
+      "lift_digest": "8ffb72b0f6f2bd94179e19b1bd970a051ad05b0f6bf0050671b0e87026f74da4",
+      "http4s_digest": "118e199cc37bce5d159d7e5a5dd1ebdfe15d91718e2ed1bdb85f7af9f1e955a4"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "deleteCardAttributeDefinition",
+      "field": "errorResponseBodies",
+      "reason": "Added AttributeNotFound: a definition of another bank is refused with 404, as if it did not exist.",
+      "lift_digest": "8ffb72b0f6f2bd94179e19b1bd970a051ad05b0f6bf0050671b0e87026f74da4",
+      "http4s_digest": "118e199cc37bce5d159d7e5a5dd1ebdfe15d91718e2ed1bdb85f7af9f1e955a4"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "deleteTransactionRequestAttributeDefinition",
+      "field": "errorResponseBodies",
+      "reason": "Added AttributeNotFound: a definition of another bank is refused with 404, as if it did not exist.",
+      "lift_digest": "8ffb72b0f6f2bd94179e19b1bd970a051ad05b0f6bf0050671b0e87026f74da4",
+      "http4s_digest": "118e199cc37bce5d159d7e5a5dd1ebdfe15d91718e2ed1bdb85f7af9f1e955a4"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "deleteUserCustomerLink",
+      "field": "errorResponseBodies",
+      "reason": "Added UserCustomerLinkNotFound and CustomerNotFoundByCustomerId: the endpoint now deletes only a link to a customer of the bank in the path",
+      "lift_digest": "539a3f33f0d6ea0276b6e3f0171b796a54a6fa2ac67753776dc74c63f7599b3d",
+      "http4s_digest": "5dc00f3ffc0cc2cf698f369a09c66f69e459805c2fb6cf7ecb511f099810f168"
     },
     {
       "version": "v4_0_0",

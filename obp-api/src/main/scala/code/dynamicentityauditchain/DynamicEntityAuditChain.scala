@@ -31,7 +31,7 @@ import java.security.MessageDigest
 import java.util.Date
 
 import code.api.Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
-import code.api.util.APIUtil
+import code.api.util.{APIUtil, DBUtil}
 import code.users.{UserReference, Users}
 import code.util.Helper.MdcLoggable
 import net.liftweb.common.{Box, Full}
@@ -84,6 +84,22 @@ object DynamicEntityAuditChains extends MdcLoggable {
   /** Whether the Dynamic Entity with this id has a chain. Used to refuse deleting or renaming it. */
   def hasChain(dynamicEntityId: String): Boolean =
     Option(dynamicEntityId).exists(id => id.nonEmpty && DynamicEntityAuditChain.count(By(DynamicEntityAuditChain.DynamicEntityId, id)) > 0)
+
+  /**
+   * This locks the entity's own row until the transaction ends: shared for a record write, exclusive for a start. A start therefore waits for writes in flight to commit before it reads the records, and writes that come later wait for the start to commit and then see its chain. Databases without a shared row lock take an exclusive one for both.
+   */
+  private def lockEntity(bankId: Option[String], entityName: String, exclusive: Boolean): Unit = {
+    val entity = code.dynamicEntity.DynamicEntity
+    val url = DBUtil.dbUrl
+    // the lock as each database writes it: a table hint on SQL Server, a suffix elsewhere
+    val (hint, suffix) =
+      if (DBUtil.isSqlServer) (if (exclusive) "WITH (XLOCK, ROWLOCK)" else "WITH (HOLDLOCK, ROWLOCK)", "")
+      else if (!exclusive && url.contains("postgresql")) ("", "FOR SHARE")
+      else if (!exclusive && (url.contains("mysql") || url.contains("mariadb"))) ("", "LOCK IN SHARE MODE")
+      else ("", "FOR UPDATE")
+    DB.runQuery(s"SELECT ${entity.id._dbColumnNameLC} FROM ${entity.dbTableName} $hint WHERE ${entity.BankId._dbColumnNameLC} = ? AND ${entity.EntityName._dbColumnNameLC} = ? $suffix",
+      List(spaceOf(bankId), entityName))
+  }
 
   /** The SHA-256 of a string's UTF-8 bytes, as 64 lowercase hexadecimal characters. */
   def sha256Hex(text: String): String =
@@ -247,6 +263,8 @@ object DynamicEntityAuditChains extends MdcLoggable {
   def start(bankId: Option[String], dynamicEntityId: String, entityName: String, callerUserId: Option[String]): Box[DynamicEntityAuditChain] =
     tryo {
       DB.use(DefaultConnectionIdentifier) { _ =>
+        // wait for record writes in flight, and hold back new ones until this commits
+        lockEntity(bankId, entityName, exclusive = true)
         val root = ensureRoot(callerUserId)
         val (userId, onBehalfOfUserId) = writersOf(callerUserId, UserReference.DynamicEntityAuditChain_StartedByUserId)
         val chain = DynamicEntityAuditChain.create
@@ -320,17 +338,22 @@ object DynamicEntityAuditChains extends MdcLoggable {
    * A record of the entity was created or updated. Called by the record data provider inside the write, after the record is saved, so the entry is part of the same transaction: if the write rolls back, so does the entry. Does nothing for an entity without a chain.
    */
   def recordSaved(bankId: Option[String], entityName: String, recordId: String, isNew: Boolean, ownerUserId: Option[String],
-                  dataJson: String, callerUserId: Option[String]): Unit =
+                  dataJson: String, callerUserId: Option[String]): Unit = {
+    // a chain being started finishes first, so this write sees it
+    lockEntity(bankId, entityName, exclusive = false)
     chainOf(bankId, entityName).foreach { chain =>
       append(chain, if (isNew) OperationCreated else OperationUpdated, recordId, ownerUserId, Some(dataJson), callerUserId)
     }
+  }
 
   /** A record of the entity was deleted, by a caller or, with `byRetention`, by a data retention run. As recordSaved. */
   def recordDeleted(bankId: Option[String], entityName: String, recordId: String, ownerUserId: Option[String],
-                    callerUserId: Option[String], byRetention: Boolean = false): Unit =
+                    callerUserId: Option[String], byRetention: Boolean = false): Unit = {
+    lockEntity(bankId, entityName, exclusive = false)
     chainOf(bankId, entityName).foreach { chain =>
       append(chain, if (byRetention) OperationDeletedByRetention else OperationDeleted, recordId, ownerUserId, None, callerUserId)
     }
+  }
 
   /** Up to `limit` entries of a chain, from the sequence number `fromSequence` on, in order. */
   def entries(chainId: String, fromSequence: Long, limit: Int): List[DynamicEntityAuditEntry] =

@@ -239,6 +239,35 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       (checked \ "last_hash").extract[String] should equal((entries.last \ "hash").extract[String])
     }
 
+    scenario("a record written while the chain is being started gets its entry", ApiEndpoint1, ApiEndpoint4, VersionOfApi) {
+      grantChainRoles()
+      val entityName = s"racing_$suffix"
+      val entityId = entityIn(entityName)
+      val firstId = java.util.UUID.randomUUID().toString
+      save(entityName, firstId, "pending")
+      val secondId = java.util.UUID.randomUUID().toString
+      var writeFailed: Option[Throwable] = None
+      val writer = new Thread(() =>
+        try net.liftweb.db.DB.use(net.liftweb.util.DefaultConnectionIdentifier) { _ => save(entityName, secondId, "pass") }
+        catch { case e: Throwable => writeFailed = Some(e) })
+
+      When("a record is written in its own transaction while the start has not yet committed")
+      net.liftweb.db.DB.use(net.liftweb.util.DefaultConnectionIdentifier) { _ =>
+        DynamicEntityAuditChains.start(None, entityId, entityName, Some(resourceUser1.userId)).openOrThrowException("start the chain")
+        writer.start()
+        Thread.sleep(300)
+      }
+      writer.join(10000)
+      writeFailed should equal(None)
+
+      Then("the record has its own entry after the records that existed, and the check finds nothing wrong")
+      val entries = entriesOf(entityId)
+      entries.map(entry => (entry \ "operation").extract[String]) should equal(List("STARTED", "EXISTING", "CREATED"))
+      entries.drop(1).map(entry => (entry \ "record_id").extract[String]) should equal(List(firstId, secondId))
+      val checked = check(entityId)
+      withClue(checked) { (checked \ "is_intact").extract[Boolean] should equal(true) }
+    }
+
     scenario("an entity without a chain gets no entries") {
       val entityName = s"plain_$suffix"
       entityIn(entityName)

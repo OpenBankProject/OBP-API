@@ -176,6 +176,25 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
       And("error should mention date format")
       response.body.extract[ErrorMessage].message should include("YYYY-MM-DD")
     }
+
+    scenario("We will refuse a customer number already used at the bank", ApiEndpoint1, VersionOfApi) {
+      Given("A retail customer with a known customer number exists at the bank")
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanCreateCustomer.toString)
+      val postJson = PostRetailCustomerJsonV600(
+        legal_name = "Duplicate Retail",
+        customer_number = Some("v600-duplicate-retail"),
+        mobile_phone_number = "+44 07972 444 878"
+      )
+      val request = (v6_0_0_Request / "banks" / bankId / "retail-customers").POST <@ (user1)
+      makePostRequest(request, write(postJson)).code should equal(201)
+
+      When("We create another retail customer with the same customer number")
+      val response = makePostRequest(request, write(postJson))
+      Then("We should get a 409")
+      response.code should equal(409)
+      And("error should be " + CustomerNumberAlreadyExists)
+      response.body.extract[ErrorMessage].message should equal(CustomerNumberAlreadyExists)
+    }
   }
 
   feature(s"$ApiEndpoint2 - Get Retail Customers at Bank $VersionOfApi") {
@@ -321,6 +340,25 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
       response.code should equal(400)
       And("error should mention invalid customer type")
       response.body.extract[ErrorMessage].message should include("customer_type")
+    }
+
+    scenario("We will refuse a customer number already used at the bank", ApiEndpoint3, VersionOfApi) {
+      Given("A corporate customer with a known customer number exists at the bank")
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanCreateCustomer.toString)
+      val postJson = PostCorporateCustomerJsonV600(
+        legal_name = "Duplicate Corp",
+        customer_number = Some("v600-duplicate-corporate"),
+        mobile_phone_number = "+44 020 7946 0962"
+      )
+      val request = (v6_0_0_Request / "banks" / bankId / "corporate-customers").POST <@ (user1)
+      makePostRequest(request, write(postJson)).code should equal(201)
+
+      When("We create another corporate customer with the same customer number")
+      val response = makePostRequest(request, write(postJson))
+      Then("We should get a 409")
+      response.code should equal(409)
+      And("error should be " + CustomerNumberAlreadyExists)
+      response.body.extract[ErrorMessage].message should equal(CustomerNumberAlreadyExists)
     }
   }
 
