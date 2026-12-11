@@ -23,14 +23,15 @@
          Without the pin, Maven picks scala-library 2.13 from the other dependencies and the run
          fails with NoClassDefFoundError: scala/deriving/Mirror$Product. -->
     <scala3.stdlib.version>2.13.18</scala3.stdlib.version>
-    <!-- The versions OBP-API's pom uses on develop. -->
-    <lift.group>com.github.OpenBankProject.lift-persistence</lift.group>
+    <!-- The versions OBP-API's pom uses on develop. The macros module is the exception: OBP-API
+         stopped using it in December 2026, and the check stays as a record of why. -->
+    <lift.group>com.github.hongwei1.lift-persistence</lift.group>
     <lift.binary>2.13</lift.binary>
-    <lift.version>v1.0.5</lift.version>
-    <json4s.version>3.6.12</json4s.version>
-    <!-- 2.13 as in OBP-API. -Djson4s.binary=3 -Djson4s.version=4.0.7 tries json4s's own Scala 3 build,
-         which fails like the 2.13 one. -Djson4s.binary=3 -Djson4s.version=4.1.0-M8 with
-         -Pscala3,json4s-staging tries the milestone that works. -->
+    <lift.version>v1.0.10</lift.version>
+    <json4s.group>io.github.json4s</json4s.group>
+    <json4s.version>4.1.1</json4s.version>
+    <!-- 2.13 as in OBP-API. -Djson4s.binary=3 with -Pscala3,json4s-staging tries json4s's own
+         Scala 3 build, which works. Versions before 4.1.0 also need -Djson4s.group=org.json4s. -->
     <json4s.binary>2.13</json4s.binary>
     <macros.version>v1.0.0-alpha.4</macros.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -77,7 +78,7 @@
       </dependencies>
     </profile>
     <profile>
-      <!-- json4s 4.1.0-M8 for Scala 3 reads Option[Int] and friends through the Scala 3 compiler
+      <!-- json4s 4.1 for Scala 3 reads Option[Int] and friends through the Scala 3 compiler
            at run time (scala.quoted.staging), which it does not declare as a dependency. -->
       <id>json4s-staging</id>
       <dependencies>
@@ -93,15 +94,14 @@
   <dependencies>
     <!-- By default every Scala library here is the _2.13 build, as in OBP-API. Scala 3 reads 2.13
          class files. lift.binary and json4s.binary switch a library to its Scala 3 build. -->
-    <!-- -Dlift.group=com.github.hongwei1.lift-persistence -Dlift.binary=3 -Dlift.version=v1.0.10
-         tries the Scala 3 build on the hongwei1 fork (not merged into OpenBankProject). -->
+    <!-- -Dlift.binary=3 tries the Scala 3 build. Both builds come from the hongwei1 fork. -->
     <dependency>
       <groupId>${lift.group}</groupId>
       <artifactId>lift-persistence_${lift.binary}</artifactId>
       <version>${lift.version}</version>
     </dependency>
     <dependency>
-      <groupId>org.json4s</groupId>
+      <groupId>${json4s.group}</groupId>
       <artifactId>json4s-native_${json4s.binary}</artifactId>
       <version>${json4s.version}</version>
     </dependency>

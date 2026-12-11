@@ -3,7 +3,7 @@ package check
 import com.tesobe.CacheKeyFromArguments
 
 object Main {
-  // The way OBP-API uses the macro (see MappedMetrics): a placeholder `cacheKey` var that the
+  // The way OBP-API used the macro until December 2026: a placeholder `cacheKey` var that the
   // macro overwrites, at compile time, with a key built from the enclosing method's arguments.
   def lookup(bankId: String, limit: Int): String = {
     var cacheKey = (java.util.UUID.randomUUID().toString, "", "")

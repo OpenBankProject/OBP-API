@@ -3,7 +3,7 @@ package check
 import org.json4s._
 import org.json4s.native.JsonMethods._
 
-// One field type per case class, to find which ones json4s 3.6 can extract under Scala 3.
+// One field type per case class, to find which ones json4s can extract under Scala 3.
 case class Inner(x: Int)
 case class PString(name: String)
 case class PInt(n: Int)
