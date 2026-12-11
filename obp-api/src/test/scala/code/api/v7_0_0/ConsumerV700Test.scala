@@ -65,14 +65,14 @@ class ConsumerV700Test extends V600ServerSetup {
     (created.consumer_id, created.consumer_key)
   }
 
-  feature(s"Consumer responses without the key, version $VersionOfApi") {
-    scenario("A user without the Role cannot get a Consumer", GetConsumer, VersionOfApi) {
+  Feature(s"Consumer responses without the key, version $VersionOfApi") {
+    Scenario("A user without the Role cannot get a Consumer", GetConsumer, VersionOfApi) {
       val response = makeGetRequest((v7_0_0_Request / "management" / "consumers" / testConsumer.consumerId.get).GET <@ (user1))
       response.code should equal(403)
       response.body.toString should include(canGetConsumers.toString)
     }
 
-    scenario("Get Consumer has no consumer_key in v7.0.0 and a redacted one in v6.0.0", GetConsumer, VersionOfApi) {
+    Scenario("Get Consumer has no consumer_key in v7.0.0 and a redacted one in v6.0.0", GetConsumer, VersionOfApi) {
       val (consumerId, consumerKey) = createConsumerAsUser1()
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canGetConsumers.toString)
 
@@ -88,7 +88,7 @@ class ConsumerV700Test extends V600ServerSetup {
       v6.body.toString should not include(consumerKey)
     }
 
-    scenario("The four updates change the field and answer without consumer_key",
+    Scenario("The four updates change the field and answer without consumer_key",
       UpdateConsumerName, UpdateConsumerRedirectURL, UpdateConsumerLogoURL, UpdateConsumerCertificate, VersionOfApi) {
       val (consumerId, consumerKey) = createConsumerAsUser1()
       List(canUpdateConsumerName, canUpdateConsumerRedirectUrl, canUpdateConsumerLogoUrl, canUpdateConsumerCertificate)
@@ -117,7 +117,7 @@ class ConsumerV700Test extends V600ServerSetup {
       }
     }
 
-    scenario("A disabled Consumer stays disabled after its redirect URL changes", UpdateConsumerRedirectURL, VersionOfApi) {
+    Scenario("A disabled Consumer stays disabled after its redirect URL changes", UpdateConsumerRedirectURL, VersionOfApi) {
       val (consumerId, _) = createConsumerAsUser1()
       val consumer = code.consumer.Consumers.consumers.vend.getConsumerByConsumerId(consumerId).openOrThrowException("the test consumer is gone")
       code.consumer.Consumers.consumers.vend.updateConsumer(consumer.id.get, isActive = Some(false))
@@ -131,7 +131,7 @@ class ConsumerV700Test extends V600ServerSetup {
         .openOrThrowException("the test consumer is gone").isActive.get should equal(false)
     }
 
-    scenario("The v5.1.0 updates keep the field but redact the key", UpdateConsumerName, VersionOfApi) {
+    Scenario("The v5.1.0 updates keep the field but redact the key", UpdateConsumerName, VersionOfApi) {
       val (consumerId, consumerKey) = createConsumerAsUser1()
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canUpdateConsumerName.toString)
       val response = makePutRequest((v5_1_0_Request / "management" / "consumers" / consumerId / "consumer" / "name").PUT <@ (user1),

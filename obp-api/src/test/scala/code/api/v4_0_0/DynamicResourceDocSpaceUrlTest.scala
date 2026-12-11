@@ -63,8 +63,8 @@ class DynamicResourceDocSpaceUrlTest extends V400ServerSetup {
       (response.body \ "names" \ "name") match { case JArray(values) => values; case single => List(single) }
     }
 
-  feature("A Dynamic Resource Doc is served under the space it belongs to") {
-    scenario("system and bank docs at the same URL answer under their own space; the URL without a space works only while it is unambiguous") {
+  Feature("A Dynamic Resource Doc is served under the space it belongs to") {
+    Scenario("system and bank docs at the same URL answer under their own space; the URL without a space works only while it is unambiguous") {
       spaceWithRecord(None, "system space")
       spaceWithRecord(Some(bankA), "bank A")
       spaceWithRecord(Some(bankB), "bank B")
@@ -98,7 +98,7 @@ class DynamicResourceDocSpaceUrlTest extends V400ServerSetup {
         s"$DynamicResourceDocUrlAmbiguous${List("SYS", bankA, bankB).sorted.mkString(", ")}."
     }
 
-    scenario("a URL is unique within a space: the same verb and URL cannot be created twice in one space") {
+    Scenario("a URL is unique within a space: the same verb and URL cannot be created twice in one space") {
       val url = s"/space_url_unique_$sfx"
       def create(space: Option[String]) = DynamicResourceDocProvider.provider.vend.getByVerbAndUrl(space, "GET", url).isEmpty
       queryDocAt(None, url)
@@ -120,7 +120,7 @@ class DynamicResourceDocSpaceUrlTest extends V400ServerSetup {
         programmingLang = "Query"), Some(owner)).isDefined shouldBe false
     }
 
-    scenario("a bank-level doc alone still answers at the URL without a space, as it did before") {
+    Scenario("a bank-level doc alone still answers at the URL without a space, as it did before") {
       val onlyBank = s"/space_url_only_bank_$sfx/names"
       spaceWithRecord(Some(bankB), "bank B")
       DynamicResourceDocProvider.provider.vend.create(Some(bankB), SwaggerDefinitionsJSON.jsonDynamicResourceDoc.copy(

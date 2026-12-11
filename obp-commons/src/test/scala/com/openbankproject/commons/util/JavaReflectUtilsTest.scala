@@ -28,7 +28,8 @@ TESOBE (http://www.tesobe.com/)
 package com.openbankproject.commons.util
 
 import net.liftweb.common.Full
-import org.scalatest.{FlatSpec, Matchers}
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 import scala.jdk.CollectionConverters._
 
@@ -124,7 +125,7 @@ class JavaReflectUtilsTestMembers extends JavaReflectUtilsTestMembersTrait {
   protected def hidden: String = "hidden"
 }
 
-class JavaReflectUtilsTest extends FlatSpec with Matchers {
+class JavaReflectUtilsTest extends AnyFlatSpec with Matchers {
 
   private val testObject = JavaReflectUtilsTestObject
 

@@ -49,8 +49,8 @@ class MetricsTopConsumersTest extends V310ServerSetup {
 
   private val oneDayInMillis = 24L * 60 * 60 * 1000
 
-  feature(s"test $ApiEndpoint1 version $VersionOfApi - Filters") {
-    scenario("Traffic is counted for its consumer, and filters match their values exactly", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $ApiEndpoint1 version $VersionOfApi - Filters") {
+    Scenario("Traffic is counted for its consumer, and filters match their values exactly", ApiEndpoint1, VersionOfApi) {
       setPropsValues("write_metrics" -> "true")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanReadMetrics.toString)
       // The traffic is on v5.1.0 /banks, whose metric rows record that url, as in the other

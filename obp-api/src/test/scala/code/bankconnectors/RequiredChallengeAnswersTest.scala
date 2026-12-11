@@ -42,9 +42,9 @@ class RequiredChallengeAnswersTest extends ServerSetup {
     case _ => None
   }
 
-  feature("Reading the number of answers a payment's challenge needs") {
+  Feature("Reading the number of answers a payment's challenge needs") {
 
-    scenario("the error says which request it belongs to", RequiredChallengeAnswers) {
+    Scenario("the error says which request it belongs to", RequiredChallengeAnswers) {
       val callContext = CallContext(url = "/obp/v5.1.0/required-challenge-answers-test")
       val result = Connector.connector.doWith(connectorAnswering(Failure("The adapter did not answer"))) {
         Try(Await.result(LocalMappedConnector.allChallengesSuccessfullyAnswered(
@@ -54,21 +54,21 @@ class RequiredChallengeAnswersTest extends ServerSetup {
     }
 
 
-    scenario("the account's attribute decides", RequiredChallengeAnswers) {
+    Scenario("the account's attribute decides", RequiredChallengeAnswers) {
       LocalMappedConnector.requiredChallengeAnswersOf(Full(List(attribute("REQUIRED_CHALLENGE_ANSWERS", "3")))) shouldBe Full(3)
     }
 
-    scenario("one answer when the account does not set the attribute", RequiredChallengeAnswers) {
+    Scenario("one answer when the account does not set the attribute", RequiredChallengeAnswers) {
       LocalMappedConnector.requiredChallengeAnswersOf(Full(List(attribute("OTHER", "3")))) shouldBe Full(1)
       LocalMappedConnector.requiredChallengeAnswersOf(Full(Nil)) shouldBe Full(1)
       LocalMappedConnector.requiredChallengeAnswersOf(Empty) shouldBe Full(1)
     }
 
-    scenario("one answer when the connector does not implement account attributes", RequiredChallengeAnswers) {
+    Scenario("one answer when the connector does not implement account attributes", RequiredChallengeAnswers) {
       LocalMappedConnector.requiredChallengeAnswersOf(Failure(NotImplemented + "getAccountAttributesByAccount")) shouldBe Full(1)
     }
 
-    scenario("no number when the attributes cannot be read", RequiredChallengeAnswers) {
+    Scenario("no number when the attributes cannot be read", RequiredChallengeAnswers) {
       val result = LocalMappedConnector.requiredChallengeAnswersOf(Failure("The adapter did not answer"))
       result shouldBe a[Failure]
       result.asInstanceOf[Failure].msg should include(InvalidConnectorResponse)
@@ -78,19 +78,19 @@ class RequiredChallengeAnswersTest extends ServerSetup {
       failCodeOf(result) shouldBe Some(500)
     }
 
-    scenario("no number when the attribute is not a number", RequiredChallengeAnswers) {
+    Scenario("no number when the attribute is not a number", RequiredChallengeAnswers) {
       val result = LocalMappedConnector.requiredChallengeAnswersOf(Full(List(attribute("REQUIRED_CHALLENGE_ANSWERS", "two"))))
       result shouldBe a[Failure]
       failCodeOf(result) shouldBe Some(400)
     }
 
-    scenario("no number when the attribute is below one", RequiredChallengeAnswers) {
+    Scenario("no number when the attribute is below one", RequiredChallengeAnswers) {
       // Zero would let a payment through with no answer at all.
       LocalMappedConnector.requiredChallengeAnswersOf(Full(List(attribute("REQUIRED_CHALLENGE_ANSWERS", "0")))) shouldBe a[Failure]
       LocalMappedConnector.requiredChallengeAnswersOf(Full(List(attribute("REQUIRED_CHALLENGE_ANSWERS", "-2")))) shouldBe a[Failure]
     }
 
-    scenario("a payment's challenges do not count as answered when the attributes cannot be read", RequiredChallengeAnswers) {
+    Scenario("a payment's challenges do not count as answered when the attributes cannot be read", RequiredChallengeAnswers) {
       val result = Connector.connector.doWith(connectorAnswering(Failure("The adapter did not answer"))) {
         Try(Await.result(LocalMappedConnector.allChallengesSuccessfullyAnswered(
           bankId, accountId, TransactionRequestId("transaction-request-x"), None), 30.seconds))

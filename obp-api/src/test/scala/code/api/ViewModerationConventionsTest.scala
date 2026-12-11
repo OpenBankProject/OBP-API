@@ -2,7 +2,8 @@ package code.api
 
 import java.io.File
 
-import org.scalatest.{FeatureSpec, Matchers}
+import org.scalatest.featurespec.AnyFeatureSpec
+import org.scalatest.matchers.should.Matchers
 
 import scala.io.Source
 
@@ -19,7 +20,7 @@ import scala.io.Source
  * is therefore allowed only in a handler named in `allowed`, each with a sentence saying why. An entry
  * that no longer matches any call fails the suite too, so the list only ever shrinks.
  */
-class ViewModerationConventionsTest extends FeatureSpec with Matchers {
+class ViewModerationConventionsTest extends AnyFeatureSpec with Matchers {
 
   // Maven runs the suite from obp-api/, an IDE often from the repository root.
   private val apiRoot: File =
@@ -115,9 +116,9 @@ class ViewModerationConventionsTest extends FeatureSpec with Matchers {
     violations(apiRoot.toPath.relativize(file.toPath).toString, read(file))
   }.sortBy(v => (v.file, v.line))
 
-  feature("Account data in v5.1.0 and later passes through the caller's view") {
+  Feature("Account data in v5.1.0 and later passes through the caller's view") {
 
-    scenario("The scan recognises a direct read and passes one through the view") {
+    Scenario("The scan recognises a direct read and passes one through the view") {
       violations("F.scala", "lazy val getT: Http4sRoute = Http4sRoute {\n  NewStyle.function.getTransactionAttributes(b, t, cc)") shouldBe
         List(Violation("F.scala", 2, "getT", TransactionAttributes))
       violations("F.scala", "NewStyle.function.getModeratedTransactionAttributes(b, t, v, cc)") shouldBe Nil
@@ -133,7 +134,7 @@ class ViewModerationConventionsTest extends FeatureSpec with Matchers {
       violations("F.scala", "NewStyle.function.getModeratedAccountAttributesByAccount(b, a, v, cc)") shouldBe Nil
     }
 
-    scenario("No v5.1.0 or later endpoint reads account data without the view, beyond the allowed list") {
+    Scenario("No v5.1.0 or later endpoint reads account data without the view, beyond the allowed list") {
       withClue("the scan must be reading v5.1.0, v6.0.0 and v7.0.0: ") {
         versionFolders.map(_.getName) should contain allOf ("v5_1_0", "v6_0_0", "v7_0_0")
       }
@@ -143,7 +144,7 @@ class ViewModerationConventionsTest extends FeatureSpec with Matchers {
       }
     }
 
-    scenario("Every entry in the allowed list still matches a call, so the list stays short") {
+    Scenario("Every entry in the allowed list still matches a call, so the list stays short") {
       val stale = allowed.filterNot(a => found.exists(v => v.file == a.file && v.handler == a.handler && v.rule == a.rule))
         .map(a => s"${a.file}, ${a.handler}, no longer calls ${a.rule.name}, so delete its entry from the allowed list.")
       withClue(stale.mkString("\n") + "\n") {

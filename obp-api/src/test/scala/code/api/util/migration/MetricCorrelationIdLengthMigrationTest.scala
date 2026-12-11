@@ -106,9 +106,9 @@ class MetricCorrelationIdLengthMigrationTest extends ServerSetup {
     execute(s"CREATE INDEX $index ON $metricTable ($column)")
   }
 
-  feature("Widening metric.correlationid works on a schema that indexes the column") {
+  Feature("Widening metric.correlationid works on a schema that indexes the column") {
 
-    scenario("on the schema the current model creates, the migration succeeds and changes nothing", MetricCorrelationIdLength) {
+    Scenario("on the schema the current model creates, the migration succeeds and changes nothing", MetricCorrelationIdLength) {
       assume(!isH2, "the migration's ALTER statement targets Postgres and SQL Server")
       val run = APIUtil.generateUUID().take(8)
 
@@ -131,7 +131,7 @@ class MetricCorrelationIdLengthMigrationTest extends ServerSetup {
       }
     }
 
-    scenario("on SQL Server, a narrower column from an older build is widened and its index kept", MetricCorrelationIdLength) {
+    Scenario("on SQL Server, a narrower column from an older build is widened and its index kept", MetricCorrelationIdLength) {
       assume(isSqlServer, "the older shape is rebuilt with SQL Server statements")
       val run = APIUtil.generateUUID().take(8)
 

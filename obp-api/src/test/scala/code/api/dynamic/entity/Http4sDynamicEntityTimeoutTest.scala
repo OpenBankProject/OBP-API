@@ -31,7 +31,9 @@ import cats.effect.IO
 import cats.effect.unsafe.IORuntime
 import code.api.util.http4s.RequestScopeConnection
 import org.http4s.{Method, Request, Response, Status, Uri}
-import org.scalatest.{FeatureSpec, GivenWhenThen, Matchers}
+import org.scalatest.GivenWhenThen
+import org.scalatest.featurespec.AnyFeatureSpec
+import org.scalatest.matchers.should.Matchers
 
 import java.util.concurrent.atomic.AtomicBoolean
 import scala.concurrent.duration._
@@ -41,13 +43,13 @@ import scala.concurrent.duration._
  * too long the caller gets a 504 and the call is stopped, so its transaction is rolled back and
  * its database connection goes back to the pool.
  */
-class Http4sDynamicEntityTimeoutTest extends FeatureSpec with Matchers with GivenWhenThen {
+class Http4sDynamicEntityTimeoutTest extends AnyFeatureSpec with Matchers with GivenWhenThen {
 
   implicit val runtime: IORuntime = IORuntime.global
 
-  feature("Dynamic Entity calls are held to the endpoint timeout") {
+  Feature("Dynamic Entity calls are held to the endpoint timeout") {
 
-    scenario("A write that runs past the timeout gets a 504 and its transaction is stopped") {
+    Scenario("A write that runs past the timeout gets a 504 and its transaction is stopped") {
       Given("A dynamic-entity POST whose handler would run for an hour inside its transaction")
       val cancelled = new AtomicBoolean(false)
       val handler: IO[Response[IO]] =
@@ -70,7 +72,7 @@ class Http4sDynamicEntityTimeoutTest extends FeatureSpec with Matchers with Give
       cancelled.get() shouldBe true
     }
 
-    scenario("A call that finishes in time keeps its own response") {
+    Scenario("A call that finishes in time keeps its own response") {
       Given("A dynamic-entity GET that answers at once")
       val req = Request[IO](Method.GET, Uri.unsafeFromString("/obp/dynamic-entity/FooBar"))
 

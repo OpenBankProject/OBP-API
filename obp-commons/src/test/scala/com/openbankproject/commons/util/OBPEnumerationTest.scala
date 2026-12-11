@@ -30,6 +30,8 @@ package com.openbankproject.commons.util
 import com.openbankproject.commons.util.Color.Color
 import com.openbankproject.commons.util.Shape.Shape
 import org.scalatest._
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 import scala.reflect.runtime.universe._
 
@@ -55,7 +57,7 @@ object OBPEnumTag extends Tag("OBPEnumeration")
  * just for demonstrate what problem of scala enumeration, so here just set to ignore
  */
 @Ignore
-class ScalaEnumerationTest extends FlatSpec with Matchers {
+class ScalaEnumerationTest extends AnyFlatSpec with Matchers {
 
   it should "legal to create two overloaded methods with parameter Shape and Color" taggedAs(OBPEnumTag) in {
     // if remove the comment of process method, will can't compile
@@ -120,7 +122,7 @@ object OBPColor extends OBPEnumeration[OBPColor]{
   override val values: List[OBPColor] = List(Red, Green, Other)
 }
 
-class OBPEnumerationTest extends FlatSpec with Matchers {
+class OBPEnumerationTest extends AnyFlatSpec with Matchers {
   it should "legal to create two overloaded methods with parameter OBPShape and OBPColor" taggedAs(OBPEnumTag) in {
     // first bad: can't overload for different enumeration
     object OverloadTest{

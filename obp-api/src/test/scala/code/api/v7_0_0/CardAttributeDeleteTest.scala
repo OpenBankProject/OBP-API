@@ -79,14 +79,14 @@ class CardAttributeDeleteTest extends ServerSetupWithTestData {
   private def attributeExists(attributeId: String): Boolean =
     MappedCardAttribute.find(By(MappedCardAttribute.mCardAttributeId, attributeId)).isDefined
 
-  feature("Delete Card Attribute") {
-    scenario("Without a logged-in user", ApiEndpoint, VersionOfApi) {
+  Feature("Delete Card Attribute") {
+    Scenario("Without a logged-in user", ApiEndpoint, VersionOfApi) {
       val response = makeDeleteRequest(attributeUrl("any-card-id", "any-attribute-id").DELETE)
       response.code should equal(401)
       response.body.extract[ErrorMessage].message should startWith(AuthenticatedUserIsRequired)
     }
 
-    scenario("Without the role", ApiEndpoint, VersionOfApi) {
+    Scenario("Without the role", ApiEndpoint, VersionOfApi) {
       val cardId = addCard()
       val attributeId = addAttribute(cardId, "TAX_NUMBER")
       val response = makeDeleteRequest(attributeUrl(cardId, attributeId).DELETE <@ (user2))
@@ -95,7 +95,7 @@ class CardAttributeDeleteTest extends ServerSetupWithTestData {
       attributeExists(attributeId) should equal(true)
     }
 
-    scenario("With the role the attribute is deleted and the card's other attributes are kept", ApiEndpoint, VersionOfApi) {
+    Scenario("With the role the attribute is deleted and the card's other attributes are kept", ApiEndpoint, VersionOfApi) {
       val cardId = addCard()
       val attributeId = addAttribute(cardId, "TAX_NUMBER")
       val otherAttributeId = addAttribute(cardId, "SEGMENT")
@@ -108,7 +108,7 @@ class CardAttributeDeleteTest extends ServerSetupWithTestData {
       attributeExists(otherAttributeId) should equal(true)
     }
 
-    scenario("An unknown attribute answers 404", ApiEndpoint, VersionOfApi) {
+    Scenario("An unknown attribute answers 404", ApiEndpoint, VersionOfApi) {
       val cardId = addCard()
       Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, ApiRole.canDeleteCardsForBank.toString)
 
@@ -118,7 +118,7 @@ class CardAttributeDeleteTest extends ServerSetupWithTestData {
       response.body.extract[ErrorMessage].message should startWith(CardAttributeNotFound)
     }
 
-    scenario("An attribute of another card is not deleted through this card", ApiEndpoint, VersionOfApi) {
+    Scenario("An attribute of another card is not deleted through this card", ApiEndpoint, VersionOfApi) {
       val cardId = addCard()
       val otherCardId = addCard()
       val otherAttributeId = addAttribute(otherCardId, "TAX_NUMBER")
@@ -131,7 +131,7 @@ class CardAttributeDeleteTest extends ServerSetupWithTestData {
       attributeExists(otherAttributeId) should equal(true)
     }
 
-    scenario("An attribute held for another bank is not deleted through this bank", ApiEndpoint, VersionOfApi) {
+    Scenario("An attribute held for another bank is not deleted through this bank", ApiEndpoint, VersionOfApi) {
       val cardId = addCard()
       val attributeId = addAttribute(cardId, "TAX_NUMBER", bankId = testBankId2.value)
       Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, ApiRole.canDeleteCardsForBank.toString)
@@ -143,7 +143,7 @@ class CardAttributeDeleteTest extends ServerSetupWithTestData {
       attributeExists(attributeId) should equal(true)
     }
 
-    scenario("The role at another bank does not allow it", ApiEndpoint, VersionOfApi) {
+    Scenario("The role at another bank does not allow it", ApiEndpoint, VersionOfApi) {
       val cardId = addCard()
       val attributeId = addAttribute(cardId, "TAX_NUMBER")
       Entitlement.entitlement.vend.addEntitlement(testBankId2.value, resourceUser1.userId, ApiRole.canDeleteCardsForBank.toString)
@@ -155,7 +155,7 @@ class CardAttributeDeleteTest extends ServerSetupWithTestData {
       attributeExists(attributeId) should equal(true)
     }
 
-    scenario("The delete goes to the connector the method is routed to", ApiEndpoint, VersionOfApi) {
+    Scenario("The delete goes to the connector the method is routed to", ApiEndpoint, VersionOfApi) {
       val cardId = addCard()
       val attributeId = addAttribute(cardId, "TAX_NUMBER")
       Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, ApiRole.canDeleteCardsForBank.toString)

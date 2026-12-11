@@ -142,8 +142,8 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
 
   def errorOf(response: code.setup.APIResponse): String = response.body.extract[ErrorMessage].message
 
-  feature("Create subscription: developer self-service, /my endpoints, cancel") {
-    scenario("Own consumer, open product: active at once, then list, get, cancel, re-subscribe", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, ApiEndpoint4, VersionOfApi) {
+  Feature("Create subscription: developer self-service, /my endpoints, cancel") {
+    Scenario("Own consumer, open product: active at once, then list, get, cancel, re-subscribe", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, ApiEndpoint4, VersionOfApi) {
       val code = newProductCode()
       createProduct(code)
 
@@ -192,7 +192,7 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
       again.api_product_subscription_id should not equal created.api_product_subscription_id
     }
 
-    scenario("The owner may not cancel a suspended subscription to subscribe again", ApiEndpoint1, ApiEndpoint4, ApiEndpoint8, VersionOfApi) {
+    Scenario("The owner may not cancel a suspended subscription to subscribe again", ApiEndpoint1, ApiEndpoint4, ApiEndpoint8, VersionOfApi) {
       val code = newProductCode()
       createProduct(code)
       val created = subscribed(code, consumerId1, user1)
@@ -209,7 +209,7 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
       subscribe(code, consumerId1, user1).code should equal(409)
     }
 
-    scenario("consumer_id is required and must exist; anonymous is 401", ApiEndpoint1, VersionOfApi) {
+    Scenario("consumer_id is required and must exist; anonymous is 401", ApiEndpoint1, VersionOfApi) {
       val code = newProductCode()
       createProduct(code)
       subscribe(code, "", user1).code should equal(400)
@@ -223,7 +223,7 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
       errorOf(noProduct) should startWith(ApiProductNotFound)
     }
 
-    scenario("Someone else's consumer needs the create role; the bank enrols a partner's consumer", ApiEndpoint1, VersionOfApi) {
+    Scenario("Someone else's consumer needs the create role; the bank enrols a partner's consumer", ApiEndpoint1, VersionOfApi) {
       val code = newProductCode()
       createProduct(code)
       When("user1 tries to subscribe consumer2, which user2 created, without the role")
@@ -239,7 +239,7 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
       enrolled.created_by_user_id should equal(resourceUser1.userId)
     }
 
-    scenario("SELF_SUBSCRIBE=false closes a product to self-service; the role at the product's bank reopens it", ApiEndpoint1, VersionOfApi) {
+    Scenario("SELF_SUBSCRIBE=false closes a product to self-service; the role at the product's bank reopens it", ApiEndpoint1, VersionOfApi) {
       val code = newProductCode()
       createProduct(code)
       setProductAttribute(code, "SELF_SUBSCRIBE", "false")
@@ -255,8 +255,8 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
     }
   }
 
-  feature("Status machine via /management, BILLING_SYSTEM=manual") {
-    scenario("requested until a bank admin activates; every transition; invalid ones refused", ApiEndpoint8, VersionOfApi) {
+  Feature("Status machine via /management, BILLING_SYSTEM=manual") {
+    Scenario("requested until a bank admin activates; every transition; invalid ones refused", ApiEndpoint8, VersionOfApi) {
       val code = newProductCode()
       createProduct(code)
       setProductAttribute(code, "BILLING_SYSTEM", "manual")
@@ -304,8 +304,8 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
     }
   }
 
-  feature("Management reads") {
-    scenario("by product, by id, and by consumer filtered to the banks where the role is held", ApiEndpoint5, ApiEndpoint6, ApiEndpoint7, VersionOfApi) {
+  Feature("Management reads") {
+    Scenario("by product, by id, and by consumer filtered to the banks where the role is held", ApiEndpoint5, ApiEndpoint6, ApiEndpoint7, VersionOfApi) {
       val code = newProductCode()
       createProduct(code)
       val created = subscribed(code, consumerId1, user1)
@@ -349,8 +349,8 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
     }
   }
 
-  feature("Attributes and delete") {
-    scenario("create, list, update, delete attributes; the owner sees them; delete the subscription", ApiEndpoint9, ApiEndpoint10, ApiEndpoint11, ApiEndpoint12, ApiEndpoint13, VersionOfApi) {
+  Feature("Attributes and delete") {
+    Scenario("create, list, update, delete attributes; the owner sees them; delete the subscription", ApiEndpoint9, ApiEndpoint10, ApiEndpoint11, ApiEndpoint12, ApiEndpoint13, VersionOfApi) {
       val code = newProductCode()
       createProduct(code)
       val created = subscribed(code, consumerId1, user1)
@@ -430,8 +430,8 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
 
   def callAsUser3() = makeGetRequest((v6 / "users" / "current").GET <@ (user3))
 
-  feature("Enforcement: active applies limits and scopes, suspended blocks, cancelled releases") {
-    scenario("Full life cycle on a partner consumer enrolled by the bank", ApiEndpoint1, ApiEndpoint8, VersionOfApi) {
+  Feature("Enforcement: active applies limits and scopes, suspended blocks, cancelled releases") {
+    Scenario("Full life cycle on a partner consumer enrolled by the bank", ApiEndpoint1, ApiEndpoint8, VersionOfApi) {
       Given("A product with limits 10/100 and a collection whose endpoint requires CanCreateApiProduct, BILLING_SYSTEM=manual")
       val code = newProductCode()
       createProduct(code, Some(createCollectionRequiring("OBPv6.0.0-createApiProduct")))
@@ -507,7 +507,7 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
       callAsUser3().code should equal(200)
     }
 
-    scenario("Self-service activation applies limits at once; a product without limits or collection grants nothing; manual limits are summed and survive cancel", ApiEndpoint1, ApiEndpoint4, VersionOfApi) {
+    Scenario("Self-service activation applies limits at once; a product without limits or collection grants nothing; manual limits are summed and survive cancel", ApiEndpoint1, ApiEndpoint4, VersionOfApi) {
       Given("A consumer of user1 that already has a manual rate limit row of 5 per second")
       grant(resourceUser2.userId, "", CanCreateRateLimits.toString)
       val manual = makePostRequest((v6 / "management" / "consumers" / consumerId1 / "consumer" / "rate-limits").POST <@ (user2),

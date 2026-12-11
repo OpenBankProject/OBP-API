@@ -92,9 +92,9 @@ class DynamicEntityDeleteEntitlementsTest extends ServerSetupWithTestData {
     Entitlement.entitlement.vend.getEntitlementsByUserId(resourceUser2.userId).openOr(Nil)
       .filter(_.roleName == roleName).map(_.bankId).toSet
 
-  feature("Deleting a Dynamic Entity leaves the grants of another space's entity of the same name") {
+  Feature("Deleting a Dynamic Entity leaves the grants of another space's entity of the same name") {
 
-    scenario("an entity named the same at a bank and at SYS: deleting one leaves the other's grants", ApiEndpoint1, VersionOfApi) {
+    Scenario("an entity named the same at a bank and at SYS: deleting one leaves the other's grants", ApiEndpoint1, VersionOfApi) {
       val entityName = newEntityName()
       val readRole = s"CanGetDynamicEntityRecord_$entityName"
       val bank = testBankId1.value
@@ -123,7 +123,7 @@ class DynamicEntityDeleteEntitlementsTest extends ServerSetupWithTestData {
       ApiRole.availableRoles should not contain readRole
     }
 
-    scenario("the Scopes granted to a Consumer go with the entity, in its own space only", ApiEndpoint1, VersionOfApi) {
+    Scenario("the Scopes granted to a Consumer go with the entity, in its own space only", ApiEndpoint1, VersionOfApi) {
       val entityName = newEntityName()
       val readRole = s"CanGetDynamicEntityRecord_$entityName"
       val bank = testBankId1.value
@@ -153,7 +153,7 @@ class DynamicEntityDeleteEntitlementsTest extends ServerSetupWithTestData {
       consumerBanksFor(readRole) shouldBe empty
     }
 
-    scenario("a cascade delete that replaces an earlier ZZ_BAK_ entity removes that entity's grants", ApiEndpoint1, VersionOfApi) {
+    Scenario("a cascade delete that replaces an earlier ZZ_BAK_ entity removes that entity's grants", ApiEndpoint1, VersionOfApi) {
       val entityName = newEntityName()
       val backupName = s"ZZ_BAK_$entityName"
       val backupReadRole = s"CanGetDynamicEntityRecord_$backupName"
@@ -178,7 +178,7 @@ class DynamicEntityDeleteEntitlementsTest extends ServerSetupWithTestData {
       user2BanksFor(backupReadRole) shouldBe empty
     }
 
-    scenario("the generated field Roles' grants go with the entity, and an explicit field Role's grants stay", ApiEndpoint1, VersionOfApi) {
+    Scenario("the generated field Roles' grants go with the entity, and an explicit field Role's grants stay", ApiEndpoint1, VersionOfApi) {
       val entityName = newEntityName()
       val writeRole = s"CanWriteDynamicEntityField_${entityName}__internal_note"
       val readRole = s"CanGetDynamicEntityField_${entityName}__secret_note"

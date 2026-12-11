@@ -140,9 +140,9 @@ class ConsentReferenceIdUpgradeTest extends ServerSetup {
     }
   }
 
-  feature("A database from before consents had their own reference id can be upgraded") {
+  Feature("A database from before consents had their own reference id can be upgraded") {
 
-    scenario("existing consents get distinct reference ids and the unique index is created", ConsentReferenceIdUpgrade) {
+    Scenario("existing consents get distinct reference ids and the unique index is created", ConsentReferenceIdUpgrade) {
       val run = APIUtil.generateUUID().take(8)
       dropTableIfExists(consentBackup)
       dropTableIfExists(consentItemBackup)

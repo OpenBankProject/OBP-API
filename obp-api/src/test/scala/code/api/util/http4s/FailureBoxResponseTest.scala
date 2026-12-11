@@ -48,28 +48,28 @@ class FailureBoxResponseTest extends ServerSetup {
   private def thrown(version: String)(message: String): (Int, String) =
     read(EndpointHelpers.executeAndRespond(request(version))(_ => Future.failed(new RuntimeException(message))).unsafeRunSync())
 
-  feature("A handler that returns a Failure Box as its value") {
+  Feature("A handler that returns a Failure Box as its value") {
 
-    scenario("gets the error of its message, as if it had thrown it", FailureBoxResponse) {
+    Scenario("gets the error of its message, as if it had thrown it", FailureBoxResponse) {
       val (code, message) = respond("v5.1.0")(Failure(BankNotFound))
       code shouldBe 400
       message should startWith("OBP-30001")
       (code, message) shouldBe thrown("v5.1.0")(BankNotFound)
     }
 
-    scenario("gets the status its APIFailureNewStyle sets", FailureBoxResponse) {
+    Scenario("gets the status its APIFailureNewStyle sets", FailureBoxResponse) {
       val (code, message) = respond("v5.1.0")(ParamFailure(BankNotFound, APIFailureNewStyle(BankNotFound, 404)))
       code shouldBe 404
       message should startWith("OBP-30001")
     }
 
-    scenario("gets the status of its message on each version, as a thrown error does", FailureBoxResponse) {
+    Scenario("gets the status of its message on each version, as a thrown error does", FailureBoxResponse) {
       val roleMessage = s"$UserHasMissingRoles CanGetAnyUser"
       respond("v5.1.0")(Failure(roleMessage))._1 shouldBe thrown("v5.1.0")(roleMessage)._1
       respond("v2.0.0")(Failure(roleMessage))._1 shouldBe thrown("v2.0.0")(roleMessage)._1
     }
 
-    scenario("hides a message that is not an OBP error, as a thrown Failure does", FailureBoxResponse) {
+    Scenario("hides a message that is not an OBP error, as a thrown Failure does", FailureBoxResponse) {
       val failure = Failure("the adapter did not answer")
       val (code, message) = respond("v5.1.0")(failure)
       message should startWith(AnUnspecifiedOrInternalErrorOccurred)
@@ -78,14 +78,14 @@ class FailureBoxResponseTest extends ServerSetup {
         _ => Future(APIUtil.fullBoxOrException(failure))(scala.concurrent.ExecutionContext.global)).unsafeRunSync())
     }
 
-    scenario("is not answered 201 by a create helper", FailureBoxResponse) {
+    Scenario("is not answered 201 by a create helper", FailureBoxResponse) {
       val (code, message) = read(EndpointHelpers.executeFutureCreated(request("v5.1.0"))(
         Future.successful(Failure(BankNotFound))).unsafeRunSync())
       code shouldBe 400
       message should startWith("OBP-30001")
     }
 
-    scenario("is not answered 201 with a Location header by the create helper that adds one", FailureBoxResponse) {
+    Scenario("is not answered 201 with a Location header by the create helper that adds one", FailureBoxResponse) {
       val response = EndpointHelpers.executeFutureCreatedAt(request("v5.1.0"))(
         Future.successful(Failure(BankNotFound): net.liftweb.common.Box[String]))(_ => Some("/somewhere")).unsafeRunSync()
       response.headers.get(org.typelevel.ci.CIString("Location")) shouldBe None
@@ -94,7 +94,7 @@ class FailureBoxResponseTest extends ServerSetup {
       message should startWith("OBP-30001")
     }
 
-    scenario("is not answered with the status a helper was given", FailureBoxResponse) {
+    Scenario("is not answered with the status a helper was given", FailureBoxResponse) {
       val (code, message) = read(EndpointHelpers.executeFutureWithStatus(request("v5.1.0"))(
         Future.successful((Failure(BankNotFound), 201))).unsafeRunSync())
       code shouldBe 400
@@ -102,9 +102,9 @@ class FailureBoxResponseTest extends ServerSetup {
     }
   }
 
-  feature("A handler that returns a value that is not a Failure") {
+  Feature("A handler that returns a value that is not a Failure") {
 
-    scenario("is answered 200 with the value", FailureBoxResponse) {
+    Scenario("is answered 200 with the value", FailureBoxResponse) {
       respond("v5.1.0")(Map("bank_id" -> "a-bank"))._1 shouldBe 200
       respond("v5.1.0")(Full(Map("bank_id" -> "a-bank")))._1 shouldBe 200
     }

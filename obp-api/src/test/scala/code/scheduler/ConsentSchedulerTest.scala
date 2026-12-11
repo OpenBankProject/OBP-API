@@ -62,16 +62,16 @@ class ConsentSchedulerTest extends ServerSetup {
   private def statusOf(consentId: String): String =
     MappedConsent.find(By(MappedConsent.mConsentId, consentId)).map(_.mStatus.get).openOr("missing")
 
-  feature("Rejecting OBP consents that stay INITIATED") {
+  Feature("Rejecting OBP consents that stay INITIATED") {
 
-    scenario("An OBP consent INITIATED for longer than the limit is rejected, with a note saying why") {
+    Scenario("An OBP consent INITIATED for longer than the limit is rejected, with a note saying why") {
       val id = consent(ConsentStatus.INITIATED, ApiStandards.obp.toString, hoursAgo = 7)
       ConsentScheduler.unfinishedObpConsents(sixHours)
       statusOf(id) shouldBe ConsentStatus.REJECTED.toString
       MappedConsent.find(By(MappedConsent.mConsentId, id)).map(_.mNote.get).openOr("") should include("not accepted within 21600 seconds")
     }
 
-    scenario("A recent INITIATED consent, one already ACCEPTED and one of another standard are left alone") {
+    Scenario("A recent INITIATED consent, one already ACCEPTED and one of another standard are left alone") {
       val recent = consent(ConsentStatus.INITIATED, ApiStandards.obp.toString, hoursAgo = 1)
       val accepted = consent(ConsentStatus.ACCEPTED, ApiStandards.obp.toString, hoursAgo = 7)
       val otherStandard = consent(ConsentStatus.INITIATED, "BG", hoursAgo = 7)
