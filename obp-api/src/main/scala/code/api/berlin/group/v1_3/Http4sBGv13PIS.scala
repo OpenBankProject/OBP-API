@@ -205,10 +205,11 @@ object Http4sBGv13PIS extends MdcLoggable {
    * initiator is that TPP's own user, not a person. `authorisingPsu` is the PSU who has since started its
    * authorisation at the ASPSP, if any; until then the on-behalf-of user is the TPP's own user too.
    *
-   * `paymentRecordFound` is false when reading the stored row failed. Then nothing is known about
-   * which TPP initiated the payment, and no TPP is let in as its initiator. A payment with no stored
-   * row at all is not such a case: a connector that keeps its payments outside OBP-API's own table
-   * records no initiating consumer, and the person check alone applies, as for older payments.
+   * `paymentRecordFound` is false when reading the stored row, or the consumer or user it names, failed.
+   * Then nothing is known about who initiated the payment, and no TPP is let in as its initiator. A
+   * payment with no stored row at all is not such a case: a connector that keeps its payments outside
+   * OBP-API's own table records no initiating consumer, and the person check alone applies, as for older
+   * payments.
    */
   case class PaymentInitiation(consumerId: Option[String], waitingForPsu: Boolean, authorisingPsu: Option[String],
                                paymentRecordFound: Boolean)
@@ -313,15 +314,37 @@ object Http4sBGv13PIS extends MdcLoggable {
     }
     val consumerId = stored.flatMap(tr => Consent.present(tr.mConsumerId.get))
     val initiator = transactionRequest.user_id.filter(_.nonEmpty)
-    val waitingForPsu = (for {
-      initiatedBy <- consumerId
-      userId <- initiator
-      consumer <- code.consumer.Consumers.consumers.vend.getConsumerByConsumerId(initiatedBy).toOption
-      user <- code.users.Users.users.vend.getUserByUserId(userId).toOption
-    } yield Consent.isConsumersOwnUser(user, Some(consumer))).getOrElse(false)
+    val ownUserInitiated = for {
+      initiatedBy <- Box(consumerId)
+      userId <- Box(initiator)
+      consumer <- code.consumer.Consumers.consumers.vend.getConsumerByConsumerId(initiatedBy)
+      user <- code.users.Users.users.vend.getUserByUserId(userId)
+    } yield Consent.isConsumersOwnUser(user, Some(consumer))
+    // Empty means the consumer or the user is not recorded, or no longer exists. A Failure means the lookup
+    // itself failed, which says as little about the initiator as a stored row that cannot be read.
+    val initiatorReadable = ownUserInitiated match {
+      case net.liftweb.common.Failure(msg, _, _) =>
+        logger.warn(s"initiationOf: the initiator of payment ${transactionRequest.id.value} could not be read: $msg")
+        false
+      case _ => true
+    }
+    val waitingForPsu = ownUserInitiated.openOr(false)
     val authorisingPsu = if (waitingForPsu) transactionRequest.on_behalf_of_user_id.filter(_.nonEmpty).filterNot(initiator.contains) else None
-    PaymentInitiation(consumerId, waitingForPsu, authorisingPsu, paymentRecordFound = recordReadable)
+    PaymentInitiation(consumerId, waitingForPsu, authorisingPsu, paymentRecordFound = recordReadable && initiatorReadable)
   }
+
+  /**
+   * initiationOf for a request that acts on `waitingForPsu`. When the stored row or its initiator cannot
+   * be read, nothing says whether a PSU still has to authorise the payment, so the request is refused.
+   * Reading that as "no PSU needed" would skip the checks on the PSU's right to pay and on their payment
+   * limit.
+   */
+  def readInitiationOf(transactionRequest: TransactionRequest, callContext: Option[CallContext]): Future[PaymentInitiation] =
+    for {
+      initiation <- Future(initiationOf(transactionRequest))
+      _ <- Helper.failUnless(initiation.paymentRecordFound,
+        s"$InvalidConnectorResponse The payment's stored record could not be read.", 500, callContext)
+    } yield initiation
 
   /**
    * The rule getOwnPaymentImpl applies, kept apart from the lookups so it can be checked on its own.
@@ -681,7 +704,9 @@ object Http4sBGv13PIS extends MdcLoggable {
           }
           // The ASPSP's SCA front end shows the PSU this payment and then sends them back to the TPP,
           // to the address the TPP gave when it initiated the payment.
-          forFrontEnd = Consent.isScaFrontEnd(cc.consumer.map(_.consumerId.get)) && initiationOf(transactionRequest).waitingForPsu
+          forFrontEnd <- if (Consent.isScaFrontEnd(cc.consumer.map(_.consumerId.get)))
+              readInitiationOf(transactionRequest, callContext).map(_.waitingForPsu)
+            else Future.successful(false)
           redirects <- if (forFrontEnd) tppRedirectLinks(transactionRequest, callContext) else Future.successful(Nil)
         } yield {
           val body = LiftExtraction.decompose(transactionRequestBody)
@@ -796,7 +821,7 @@ object Http4sBGv13PIS extends MdcLoggable {
           fundsAvailable = (fromAccountBalance >= requestChangedCurrencyAmount)
           // A payment initiated by a TPP alone has no PSU yet, so the TPP is not entitled to know what the
           // payer's account holds: the answer would let it probe any IBAN's balance one payment at a time.
-          revealFunds = !initiationOf(transactionRequest).waitingForPsu
+          revealFunds <- readInitiationOf(transactionRequest, callContext).map(!_.waitingForPsu)
           // The funds check only qualifies a payment that has not been executed yet. An executed payment
           // stays executed when the account is later drawn down.
           stillPending = transactionRequestStatus == TransactionStatus.PDNG.code
@@ -865,7 +890,8 @@ object Http4sBGv13PIS extends MdcLoggable {
             // A payment initiated without a PSU is authorised by the PSU it is for, signed in at the
             // ASPSP: they must be able to pay from the account and the amount must be within their
             // payment limit, the challenge goes to them, and the payment is bound to them from here on.
-            _ <- if (initiationOf(payment).waitingForPsu) for {
+            initiation <- readInitiationOf(payment, callContext)
+            _ <- if (initiation.waitingForPsu) for {
               psu <- authorisingPsu(callContext)
               _ <- payerMayInitiate(psu, payment, callContext)
               charge <- payerChargeWithinLimit(psu, payment, callContext)
@@ -1061,7 +1087,8 @@ object Http4sBGv13PIS extends MdcLoggable {
               existingTransactionRequest.status == TransactionStatus.RCVD.code
             }
             // Checked again here, as the PSU's access or limit may have changed since the authorisation started.
-            _ <- if (initiationOf(existingTransactionRequest).waitingForPsu) for {
+            initiation <- readInitiationOf(existingTransactionRequest, callContext)
+            _ <- if (initiation.waitingForPsu) for {
               psu <- authorisingPsu(callContext)
               _ <- payerMayInitiate(psu, existingTransactionRequest, callContext)
               _ <- payerChargeWithinLimit(psu, existingTransactionRequest, callContext)
