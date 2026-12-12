@@ -504,6 +504,17 @@ object Http4sBGv13PIS extends MdcLoggable {
   }
 
   /**
+   * Locks the payment for the rest of the request and then reads it. A request that changes a payment's status
+   * because of the status it has uses this: until it ends, no other request can book or cancel the payment.
+   */
+  private def lockOwnPayment(paymentId: String, callContext: Option[CallContext]): OBPReturnType[TransactionRequest] =
+    for {
+      _ <- Helper.booleanToFuture(s"$UnknownError ${BgOpenAuthorisations.LockFailed}", 500, callContext)(
+        BgOpenAuthorisations.lockPayment(paymentId))
+      locked <- getOwnPaymentImpl(paymentId, callContext)
+    } yield locked
+
+  /**
    * Shared business logic for all three initiate-payment variants (payments / periodic-payments /
    * bulk-payments). Mirrors `initiatePaymentImplementation` from the Lift builder; auth is handled
    * by middleware (the error list names ApplicationNotIdentified), so no inline applicationAccess call.
@@ -620,7 +631,9 @@ object Http4sBGv13PIS extends MdcLoggable {
           (ibanChecker, _) <- NewStyle.function.validateAndCheckIbanNumber(toAccountIban, callContext)
           _ <- Helper.booleanToFuture(invalidIban, cc = callContext) { ibanChecker.isValid == true }
           (_, _) <- NewStyle.function.getToBankAccountByIban(toAccountIban, callContext)
-          currentStatus = transactionRequest.status.toUpperCase()
+          // Another request may be booking or cancelling the payment, so its status is read under the lock.
+          (lockedPayment, _) <- lockOwnPayment(paymentId, callContext)
+          currentStatus = lockedPayment.status.toUpperCase()
           mappedStatus  = mapTransactionStatus(currentStatus)
           (canBeCancelled, _, startSca) <- transactionRequestTypes match {
             case TransactionRequestTypes.SEPA_CREDIT_TRANSFERS =>
@@ -630,7 +643,7 @@ object Http4sBGv13PIS extends MdcLoggable {
                     (true, callContext, Some(false))
                   }
                 case TransactionStatus.ACCP.code | "COMPLETED" | TransactionStatus.PDNG.code | "PENDING" =>
-                  NewStyle.function.cancelPaymentV400(TransactionId(transactionRequest.transaction_ids), callContext) flatMap { x =>
+                  NewStyle.function.cancelPaymentV400(TransactionId(lockedPayment.transaction_ids), callContext) flatMap { x =>
                     x._1 match {
                       case CancelPayment(true, Some(startSca)) if startSca =>
                         NewStyle.function.saveTransactionRequestStatusImpl(transactionRequest.id, CANCELLATION_PENDING.toString, callContext) map { _ =>
@@ -1054,9 +1067,7 @@ object Http4sBGv13PIS extends MdcLoggable {
               // payment is put back as it was before its cancellation was asked for.
               case Some(status) if status == StrongCustomerAuthenticationStatus.finalised =>
                 for {
-                  _ <- Helper.booleanToFuture(s"$UnknownError ${BgOpenAuthorisations.LockFailed}", 500, callContext)(
-                    BgOpenAuthorisations.lockPayment(paymentId))
-                  (current, _) <- getOwnPaymentImpl(paymentId, callContext)
+                  (current, _) <- lockOwnPayment(paymentId, callContext)
                   _ <- Helper.booleanToFuture(failMsg = CannotUpdatePSUDataCancellation, cc = callContext) {
                     cancellableStatuses.contains(current.status)
                   }
@@ -1078,9 +1089,7 @@ object Http4sBGv13PIS extends MdcLoggable {
               case Some(status) if status == StrongCustomerAuthenticationStatus.failed &&
                 existingTransactionRequest.status == TransactionRequestStatus.CANCELLATION_PENDING.toString =>
                 for {
-                  _ <- Helper.booleanToFuture(s"$UnknownError ${BgOpenAuthorisations.LockFailed}", 500, callContext)(
-                    BgOpenAuthorisations.lockPayment(paymentId))
-                  (current, _) <- getOwnPaymentImpl(paymentId, callContext)
+                  (current, _) <- lockOwnPayment(paymentId, callContext)
                   restored <-
                     if (current.status == TransactionRequestStatus.CANCELLATION_PENDING.toString)
                       NewStyle.function.saveTransactionRequestStatusImpl(current.id,
