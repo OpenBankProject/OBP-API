@@ -1784,7 +1784,10 @@ object Consent extends MdcLoggable {
         val held: List[BankIdAccountId] = AccountHolders.accountHolders.vend.getAccountsHeldByUser(psu).toList
         val heldAccounts: Future[Box[List[BankAccount]]] =
           if (held.isEmpty) Future.successful(Full(Nil))
-          else Connector.connector.vend.getBankAccounts(held, callContext).map(_._1)
+          else
+            // The consent's row may be locked by this request, so what follows has to stay on its connection.
+            com.openbankproject.commons.ExecutionContext.keepThreadLocals(
+              Connector.connector.vend.getBankAccounts(held, callContext)).map(_._1)
         heldAccounts.map(_.flatMap { accounts =>
           val heldSet = held.toSet
           val heldWithIban: List[ConsentView] = accounts

@@ -86,6 +86,38 @@ class BerlinGroupV13ConsentLifecycleTest extends BerlinGroupConsentFixtures {
       statusOf(consentId) should equal(ConsentStatus.terminatedByTpp.toString)
     }
 
+    Scenario("a consent the TPP terminates while its authorisation is being answered stays terminated", BerlinGroupV13ConsentLifecycle) {
+      setPropsValues("suggested_default_sca_method" -> "DUMMY")
+      val consentId = createUnclaimedBerlinGroupConsent().consentId
+      val started = makePostRequest((V1_3_BG / "consents" / consentId / "authorisations").POST <@ (user1), EmptyScaAuthenticationData)
+      started.code should equal(201)
+      val authorisationId = started.body.extract[StartConsentAuthorisationJson].authorisationId
+
+      val termination = code.api.util.APIUtil.vendor.HikariDatasource.ds.getConnection()
+      import scala.concurrent.ExecutionContext.Implicits.global
+      val answered = try {
+        termination.setAutoCommit(false)
+        val terminate = termination.prepareStatement("UPDATE mappedconsent SET mstatus = ? WHERE mconsentid = ?")
+        terminate.setString(1, ConsentStatus.terminatedByTpp.toString)
+        terminate.setString(2, consentId)
+        terminate.executeUpdate() should equal(1)
+        terminate.close()
+        val answering = scala.concurrent.Future(
+          makePutRequest((V1_3_BG / "consents" / consentId / "authorisations" / authorisationId).PUT <@ (user1),
+            """{"scaAuthenticationData":"123"}"""))
+        // Long enough for the answer to have reached the consent, short of H2's lock timeout.
+        Thread.sleep(700)
+        termination.commit()
+        scala.concurrent.Await.result(answering, scala.concurrent.duration.Duration(60, "s"))
+      } finally {
+        termination.rollback()
+        termination.close()
+      }
+
+      withClue(s"body ${answered.body}: ")(answered.code should equal(409))
+      statusOf(consentId) should equal(ConsentStatus.terminatedByTpp.toString)
+    }
+
     Scenario("starting an authorisation on a terminated consent is refused", BerlinGroupV13ConsentLifecycle) {
       setPropsValues("suggested_default_sca_method" -> "DUMMY")
       val consentId = createUnclaimedBerlinGroupConsent().consentId
