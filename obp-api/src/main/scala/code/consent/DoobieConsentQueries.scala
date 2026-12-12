@@ -305,13 +305,13 @@ object DoobieConsentQueries {
    * authorisations one after another instead of all seeing room for one more.
    *
    * Full(true) = row locked; Full(false) = no such consent (the caller's own lookup reports that);
-   * Failure = the lock could not be taken.
+   * Failure = the lock could not be taken within `maxWaitSeconds`.
    */
-  def lockConsent(consentId: String): net.liftweb.common.Box[Boolean] =
+  def lockConsent(consentId: String, maxWaitSeconds: Int): net.liftweb.common.Box[Boolean] =
     net.liftweb.util.Helpers.tryo {
-      DoobieUtil.runUpdate(
-        (fr"SELECT mconsentid FROM mappedconsent" ++ DoobieUtil.lockHint ++
-          fr"WHERE mconsentid = $consentId" ++ DoobieUtil.forUpdate).query[String].option
+      DoobieUtil.runUpdate(DoobieUtil.lockWithin[String](
+        fr"SELECT mconsentid FROM mappedconsent" ++ DoobieUtil.lockHint ++
+          fr"WHERE mconsentid = $consentId" ++ DoobieUtil.forUpdate, maxWaitSeconds)
       ).isDefined
     }
 }

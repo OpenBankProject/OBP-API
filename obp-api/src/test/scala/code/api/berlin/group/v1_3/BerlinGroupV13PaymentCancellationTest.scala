@@ -216,6 +216,25 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
       }
     }
 
+    Scenario("an answer for a payment another request keeps locked is told to try again", BerlinGroupV13PaymentCancellation) {
+      val paymentId = bookedPayment()
+      val authorisationId = cancellationAuthorisationOf(paymentId)
+      val holder = code.api.util.APIUtil.vendor.HikariDatasource.ds.getConnection()
+      val whileLocked = try {
+        holder.setAutoCommit(false)
+        val lock = holder.prepareStatement("UPDATE mappedtransactionrequest SET mstatus = mstatus WHERE mtransactionrequestid = ?")
+        lock.setString(1, paymentId)
+        lock.executeUpdate() should equal(1)
+        answerCancellation(paymentId, authorisationId)
+      } finally { holder.rollback(); holder.close() }
+
+      withClue(s"body ${whileLocked.body}: ") {
+        whileLocked.code should equal(500)
+        whileLocked.body.toString should include(BgOpenAuthorisations.LockFailed)
+      }
+      answerCancellation(paymentId, authorisationId).code should equal(200)
+    }
+
     Scenario("an adapter that cannot carry out cancellations has refused it, because the bank was never asked", BerlinGroupV13PaymentCancellation) {
       val neverAsked: List[(String, net.liftweb.common.Box[Boolean])] = List(
         "the adapter's database has no such procedure" ->

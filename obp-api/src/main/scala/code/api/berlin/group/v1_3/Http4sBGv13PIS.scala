@@ -510,11 +510,15 @@ object Http4sBGv13PIS extends MdcLoggable {
    *
    * A payment that a connector keeps elsewhere has no row here to lock, so its status is read again before it is
    * changed.
+   *
+   * The lock comes before the check that the caller may address the payment, because the first read can decide what
+   * the rest of the transaction sees (MySQL, REPEATABLE READ): a read made before the lock could hide what the request
+   * holding it has just committed.
    */
   private def lockOwnPayment(paymentId: String, callContext: Option[CallContext]): OBPReturnType[TransactionRequest] =
     for {
-      _ <- Helper.booleanToFuture(s"$UnknownError ${BgOpenAuthorisations.LockFailed}", 500, callContext)(
-        BgOpenAuthorisations.lockPayment(paymentId))
+      hasLock <- BgOpenAuthorisations.lockPayment(paymentId)
+      _ <- Helper.booleanToFuture(s"$UnknownError ${BgOpenAuthorisations.LockFailed}", 500, callContext)(hasLock)
       locked <- getOwnPaymentImpl(paymentId, callContext)
     } yield locked
 

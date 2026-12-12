@@ -27,13 +27,15 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.berlin.group.v1_3
 
-import code.api.util.APIUtil
+import code.api.util.{APIUtil, BlockingIoExecutionContext}
 import code.bankconnectors.DoobieTransactionRequestQueries
 import code.consent.DoobieConsentQueries
 import code.signingbaskets.DoobieSigningBasketQueries
 import code.transactionChallenge.MappedExpectedChallengeAnswer
 import com.openbankproject.commons.model.ChallengeTrait
 import com.openbankproject.commons.model.enums.StrongCustomerAuthenticationStatus
+
+import scala.concurrent.Future
 
 /**
  * The cap on how many authorisations a consent, a payment or a signing basket may have open at once.
@@ -81,17 +83,32 @@ object BgOpenAuthorisations {
     challenges.count(isOpen(_, now)) < MaxOpenPerResource
   }
 
+  /**
+   * How long a request waits for a row that another request has locked. The other request can hold it while it waits
+   * for the bank, so this is well below the endpoint timeout: the caller is told to try again instead.
+   */
+  val MaxLockWaitSeconds = 10
+
+  /**
+   * Waiting for a lock blocks its thread. It must not be a thread of the pool the request holding the lock needs to
+   * go on, or enough waiters stop that request and none of them ever gets the lock.
+   */
+  private def waitForLock(lock: => Boolean): Future[Boolean] = Future(lock)(BlockingIoExecutionContext.requestEc)
+
   /** Locks the consent's row for the rest of the request; false only when the lock could not be taken. */
-  def lockConsent(consentId: String): Boolean =
-    DoobieConsentQueries.lockConsent(consentId).isDefined
+  def lockConsent(consentId: String): Future[Boolean] =
+    waitForLock(DoobieConsentQueries.lockConsent(consentId, MaxLockWaitSeconds).isDefined)
 
   /** Locks the payment's row for the rest of the request; false only when the lock could not be taken. */
-  def lockPayment(paymentId: String): Boolean =
-    DoobieTransactionRequestQueries.lockTransactionRequest(paymentId).isDefined
+  def lockPayment(paymentId: String): Future[Boolean] = lockPayments(List(paymentId))
+
+  /** Locks these payments' rows one after another, always in the same order; false when one could not be locked. */
+  def lockPayments(paymentIds: List[String]): Future[Boolean] = waitForLock(paymentIds.sorted.forall(id =>
+    DoobieTransactionRequestQueries.lockTransactionRequest(id, Some(MaxLockWaitSeconds)).isDefined))
 
   /** Locks the signing basket's row for the rest of the request; false only when the lock could not be taken. */
-  def lockSigningBasket(basketId: String): Boolean =
-    DoobieSigningBasketQueries.lockSigningBasket(basketId).isDefined
+  def lockSigningBasket(basketId: String): Future[Boolean] =
+    waitForLock(DoobieSigningBasketQueries.lockSigningBasket(basketId, MaxLockWaitSeconds).isDefined)
 
   val LockFailed = "Another request is using the same payment, consent or signing basket. Try the request again."
 }
