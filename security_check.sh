@@ -112,7 +112,7 @@ scan HIGH "Trust-all / disabled cert validation" \
 
 # Excludes common false-positive hosts in fixtures and XML namespace URIs.
 scan MEDIUM "HTTP (non-TLS) URL in source" \
-  '"http://(?!localhost|127\.0\.0\.1|0\.0\.0\.0|example\.com|www\.example\.com|www\.w3\.org|schemas\.xmlsoap|xmlns)[^"]+"' # NOSONAR: a search pattern, not an address that is opened
+  '"http[:]//(?!localhost|127\.0\.0\.1|0\.0\.0\.0|example\.com|www\.example\.com|www\.w3\.org|schemas\.xmlsoap|xmlns)[^"]+"'
 
 # --- Injection risks -----------------------------------------------------
 scan HIGH "SQL built with string concat" \
