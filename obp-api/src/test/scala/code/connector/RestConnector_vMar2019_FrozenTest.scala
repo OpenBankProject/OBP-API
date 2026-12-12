@@ -130,9 +130,12 @@ object RestConnector_vMar2019_FrozenUtil {
     .toList.filterNot(_ == "dynamicEndpointProcess")
 
   // typeNameToFieldsInfo sturcture is: (typeFullName, Map(fieldName->fieldTypeName))
-  val typeNameToFieldsInfo: Map[String, Map[String, String]] = {
-    val outBoundNames = connectorMethodNames.map(it => s"com.openbankproject.commons.dto.OutBound${it.capitalize}")
-    val inBoundNames = connectorMethodNames.map(it => s"com.openbankproject.commons.dto.InBound${it.capitalize}")
+  val typeNameToFieldsInfo: Map[String, Map[String, String]] = fieldsOfMessages(connectorMethodNames)
+
+  /** The messages of these connector methods and the classes inside them, each with its fields and their types. */
+  def fieldsOfMessages(methodNames: List[String]): Map[String, Map[String, String]] = {
+    val outBoundNames = methodNames.map(it => s"com.openbankproject.commons.dto.OutBound${it.capitalize}")
+    val inBoundNames = methodNames.map(it => s"com.openbankproject.commons.dto.InBound${it.capitalize}")
     val outBoundInboundNames: List[String] = outBoundNames ::: inBoundNames
 
     val outBoundInBoundTypes: List[Type] = outBoundInboundNames.map(ReflectUtils.getTypeByName(_))

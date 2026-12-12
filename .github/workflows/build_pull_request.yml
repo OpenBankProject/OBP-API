@@ -248,6 +248,13 @@ jobs:
               code.api.v4_0_0.JsonSchemaValidationPublicPropTrueTest
               code.api.v4_0_0.AuthenticationTypeValidationPublicPropTrueTest
               code.api.v4_0_0.CascadeDeleteDisabledTest
+          - shard: 11
+            name: "stored procedure connector on SQL Server"
+            # The only shard that calls stored procedures. Its SQL Server is for the connector; OBP-API itself
+            # uses H2. The other shards cancel this suite, because no connector is configured there.
+            database: sqlserver
+            test_filter: >-
+              code.bankconnectors.storedprocedure.StoredProcedureConnectorSqlServerTest
 
     services:
       redis:
@@ -266,7 +273,7 @@ jobs:
       - name: Set up the test database
         uses: ./.github/actions/setup-test-database
         with:
-          database: ${{ inputs.database }}
+          database: ${{ matrix.database || inputs.database }}
           pr-labels: ${{ toJson(github.event.pull_request.labels.*.name) }}
           commit-message: ${{ github.event.head_commit.message }}
 
@@ -319,7 +326,7 @@ jobs:
              obp-api/src/main/resources/props/production.default.props
           echo connector=star > obp-api/src/main/resources/props/test.default.props
 
-          if [ -n "$TEST_DB_URL" ]; then
+          if [ -n "$TEST_DB_URL" ] && [ "${{ matrix.shard }}" != "11" ]; then
             echo "Configuring $TEST_DB connection properties..."
             echo "db.driver=$TEST_DB_DRIVER" >> obp-api/src/main/resources/props/test.default.props
             echo "db.url=$TEST_DB_URL" >> obp-api/src/main/resources/props/test.default.props
@@ -462,6 +469,16 @@ jobs:
             # The cascade-delete routes are fixed when the API objects initialise; off here only.
             export OBP_ALLOW_CASCADE_DELETE="false"
             EXTRA_MVN_ARGS="-DtagsToInclude=PropGatedPublicEndpoint -Dtest.tagsToExclude="
+          fi
+
+          # Shard 11: the connector calls procedures in the SQL Server the database step started.
+          if [ "${{ matrix.shard }}" = "11" ]; then
+            export OBP_STORED_PROCEDURE_CONNECTOR_DRIVER="$TEST_DB_DRIVER"
+            export OBP_STORED_PROCEDURE_CONNECTOR_URL="$TEST_DB_URL"
+            export OBP_STORED_PROCEDURE_CONNECTOR_USER="sa"
+            SA_PASSWORD="${TEST_DB_URL#*password=}"
+            export OBP_STORED_PROCEDURE_CONNECTOR_PASSWORD="${SA_PASSWORD%%;*}"
+            export OBP_TEST_SQLSERVER_REQUIRED="true"
           fi
 
           # `mvn process-resources scalatest:test` — run process-resources (copies the
