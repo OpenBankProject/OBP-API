@@ -727,15 +727,15 @@ object Helper extends Loggable {
   }
 
 
-  def createIndexIfNotExists(dbDriver: String, tableName: String, index: String) = {
+  def createUniqueIndexIfNotExists(dbDriver: String, tableName: String, index: String) = {
     if (dbDriver.contains("com.microsoft.sqlserver.jdbc.SQLServerDriver"))
       s"""
          |IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = '$index' AND object_id = OBJECT_ID('$tableName'))
          |BEGIN
-         |    CREATE INDEX $index on $tableName(${index.split("_").drop(1).mkString(",")});
+         |    CREATE UNIQUE INDEX $index on $tableName(${index.split("_").drop(1).mkString(",")});
          |END""".stripMargin
     else
-      s"CREATE INDEX IF NOT EXISTS $index on $tableName(${index.split("_").drop(1).mkString(",")});"
+      s"CREATE UNIQUE INDEX IF NOT EXISTS $index on $tableName(${index.split("_").drop(1).mkString(",")});"
   }
 
 

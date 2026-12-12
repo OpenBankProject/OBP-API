@@ -54,6 +54,7 @@ SCHEMA_CHANGELOGS = [
     CHANGELOG_DIR / "db.changelog-develop-merge-8.yaml",
     CHANGELOG_DIR / "db.changelog-mysql.yaml",
     CHANGELOG_DIR / "db.changelog-oracle.yaml",
+    CHANGELOG_DIR / "db.changelog-sqlserver.yaml",
 ]
 
 # Changelogs the master includes that are deliberately not checked here, each with its reason.
@@ -157,6 +158,11 @@ def main():
             # A rename is safe to skip only when the old name is gone, which only the catalogue can say.
             if "onFail: MARK_RAN" not in body or not re.search(r"^\s*- sqlCheck:$", body, re.M):
                 problems.append(f"{cs_id}: renameColumn needs an onFail: MARK_RAN sqlCheck that finds the old name")
+            continue
+        if sql_index and "DROP_EXISTING = ON" in body:
+            # Replacing an index needs it to be there, in the shape that has to change.
+            if "onFail: MARK_RAN" not in body or not re.search(r"^\s*- sqlCheck:$", body, re.M):
+                problems.append(f"{cs_id}: replacing an index needs an onFail: MARK_RAN sqlCheck that finds the old one")
             continue
         statements = re.findall(r"^\s*sql: (.+)$", body, re.M)
         if statements and all(re.match(r"""['"]?UPDATE \S+ SET (\S+) = .+ WHERE \1 IS NULL['"]?$""", one) for one in statements):

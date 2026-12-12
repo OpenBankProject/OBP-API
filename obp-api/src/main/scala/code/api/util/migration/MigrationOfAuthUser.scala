@@ -46,8 +46,8 @@ object MigrationOfAuthUser {
 
   /**
    * All five columns already as wide as this migration makes them, which they are on any table the changelog
-   * built. Re-running the SQL Server arm there is not a no-op: it drops the unique index on (username, provider)
-   * and recreates it as a plain one, so two users could then share a username at one provider.
+   * built. Re-running the SQL Server arm there would drop the unique index on (username, provider) and build it
+   * again for nothing.
    */
   private def alreadyWide: Boolean =
     List("username", "provider", "firstname", "lastname", "email")
@@ -78,7 +78,7 @@ object MigrationOfAuthUser {
                     |ALTER TABLE authuser ALTER COLUMN lastname nvarchar(100);
                     |ALTER TABLE authuser ALTER COLUMN email nvarchar(100);
                     |
-                    |${Helper.createIndexIfNotExists(dbDriver,"authUser", "authuser_username_provider")}
+                    |${Helper.createUniqueIndexIfNotExists(dbDriver,"authUser", "authuser_username_provider")}
                     |""".stripMargin
               case _ =>
                 () =>

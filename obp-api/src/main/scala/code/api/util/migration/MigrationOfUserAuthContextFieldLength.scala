@@ -51,8 +51,8 @@ object MigrationOfUserAuthContextFieldLength {
 
   /**
    * Both columns already as wide as this migration makes them, which they are on any table the changelog built.
-   * Re-running the SQL Server arm there is not a no-op: it drops the changelog's unique index, recreates it as a
-   * plain one, and turns the NVARCHAR columns back into VARCHAR.
+   * Re-running the SQL Server arm there would drop the changelog's unique index and build it again, and change
+   * the type of the columns, for nothing.
    */
   private def alreadyWide: Boolean =
     List("mkey", "mvalue").forall(column => DbFunction.columnMaxLength(tableName, column).exists(_ >= 4000))
@@ -79,7 +79,7 @@ object MigrationOfUserAuthContextFieldLength {
                     |ALTER TABLE MappedUserAuthContext ALTER COLUMN mKey nvarchar(4000);
                     |ALTER TABLE MappedUserAuthContext ALTER COLUMN mValue nvarchar(4000);
                     |
-                    |${Helper.createIndexIfNotExists(dbDriver, "mappeduserauthcontext", "mappeduserauthcontext_muserid_mkey_createdat")}
+                    |${Helper.createUniqueIndexIfNotExists(dbDriver, "mappeduserauthcontext", "mappeduserauthcontext_muserid_mkey_createdat")}
                     |
                     |""".stripMargin
               case _ =>

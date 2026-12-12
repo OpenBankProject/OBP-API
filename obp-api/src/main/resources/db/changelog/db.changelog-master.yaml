@@ -269,6 +269,9 @@ databaseChangeLog:
   # Oracle's own corrections; see that file.
   - include:
       file: db/changelog/db.changelog-oracle.yaml
+  # SQL Server's own corrections; see that file.
+  - include:
+      file: db/changelog/db.changelog-sqlserver.yaml
   - include:
       file: db/changelog/db.changelog-oidc-views.yaml
   - include:
