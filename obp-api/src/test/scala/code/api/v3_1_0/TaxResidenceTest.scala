@@ -154,8 +154,8 @@ class TaxResidenceTest extends V310ServerSetup {
   }
 
   // The Create endpoint adds a tax residence only to a customer at the bank in the path
-  feature("Create Tax Residence v3.1.0 stays within the bank in the path") {
-    scenario("A customer at another bank than the one in the path is not found", ApiEndpoint1, VersionOfApi) {
+  Feature("Create Tax Residence v3.1.0 stays within the bank in the path") {
+    Scenario("A customer at another bank than the one in the path is not found", ApiEndpoint1, VersionOfApi) {
       val bankA = testBankId1.value
       val bankB = testBankId2.value
       Entitlement.entitlement.vend.addEntitlement(bankA, resourceUser1.userId, CanCreateTaxResidence.toString)
@@ -199,8 +199,8 @@ class TaxResidenceTest extends V310ServerSetup {
   }
 
   // The Get endpoint reads the tax residences only of a customer at the bank in the path
-  feature("Get Tax Residences v3.1.0 stays within the bank in the path") {
-    scenario("A customer at another bank than the one in the path is not found", ApiEndpoint2, VersionOfApi) {
+  Feature("Get Tax Residences v3.1.0 stays within the bank in the path") {
+    Scenario("A customer at another bank than the one in the path is not found", ApiEndpoint2, VersionOfApi) {
       val bankA = testBankId1.value
       val bankB = testBankId2.value
       Entitlement.entitlement.vend.addEntitlement(bankA, resourceUser1.userId, CanGetTaxResidence.toString)
@@ -244,7 +244,7 @@ class TaxResidenceTest extends V310ServerSetup {
   }
 
   // The Delete endpoint deletes only a tax residence of the customer in the path, at the bank in the path
-  feature("Delete Tax Residence v3.1.0 stays within the bank and customer in the path") {
+  Feature("Delete Tax Residence v3.1.0 stays within the bank and customer in the path") {
     // Creates a customer at the bank with a tax residence, and returns (customer id, tax residence id)
     def customerWithTaxResidence(bank: String): (String, String) = {
       Entitlement.entitlement.vend.addEntitlement(bank, resourceUser1.userId, CanCreateCustomer.toString)
@@ -256,7 +256,7 @@ class TaxResidenceTest extends V310ServerSetup {
       taxResidence.code should equal(201)
       (customerId, taxResidence.body.extract[TaxResidenceV310].tax_residence_id)
     }
-    scenario("A customer at another bank than the one in the path is not found", ApiEndpoint3, VersionOfApi) {
+    Scenario("A customer at another bank than the one in the path is not found", ApiEndpoint3, VersionOfApi) {
       val bankA = testBankId1.value
       val bankB = testBankId2.value
       val (customerAtB, taxResidenceAtB) = customerWithTaxResidence(bankB)
@@ -269,7 +269,7 @@ class TaxResidenceTest extends V310ServerSetup {
       And("error should be " + CustomerNotFoundByCustomerId)
       response310.body.extract[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
     }
-    scenario("A tax residence of another customer than the one in the path is not found", ApiEndpoint3, VersionOfApi) {
+    Scenario("A tax residence of another customer than the one in the path is not found", ApiEndpoint3, VersionOfApi) {
       val bankA = testBankId1.value
       val bankB = testBankId2.value
       val (customerAtA, _) = customerWithTaxResidence(bankA)

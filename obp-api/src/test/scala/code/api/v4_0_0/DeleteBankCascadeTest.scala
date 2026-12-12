@@ -170,7 +170,7 @@ class DeleteBankCascadeTest extends V400ServerSetup {
       val responseBody = response.body.extract[CustomersMinimalJsonV400]
       responseBody.customers.length equals 0
     }
-    scenario("We delete a bank whose accounts have paid by transaction requests", ApiEndpoint1, VersionOfApi) {
+    Scenario("We delete a bank whose accounts have paid by transaction requests", ApiEndpoint1, VersionOfApi) {
       val bankId = createBank(APIUtil.generateUUID()).bankId.value
       val (fromAccountId, toAccountId, transactionRequestIds) = createPaymentsForDeleteCascade(bankId)
       doubleEntryBookTransactionsOfAccount(bankId, fromAccountId) should not be empty
@@ -189,7 +189,7 @@ class DeleteBankCascadeTest extends V400ServerSetup {
       transactionRequestsAfter shouldBe empty
       challengesAfter shouldBe empty
     }
-    scenario("We delete a bank that has dynamic entities, their records and a ZZ_BAK_ copy", ApiEndpoint1, VersionOfApi) {
+    Scenario("We delete a bank that has dynamic entities, their records and a ZZ_BAK_ copy", ApiEndpoint1, VersionOfApi) {
       val bankId = createBank(APIUtil.generateUUID()).bankId.value
       val otherBankId = createBank(APIUtil.generateUUID()).bankId.value
       val owner = "bank-cascade-owner"
@@ -226,7 +226,7 @@ class DeleteBankCascadeTest extends V400ServerSetup {
       recordsAt(otherBankId) should have size 1
     }
 
-    scenario("We delete a bank whose id is the one that marks the system space", ApiEndpoint1, VersionOfApi) {
+    Scenario("We delete a bank whose id is the one that marks the system space", ApiEndpoint1, VersionOfApi) {
       val bankId = createBank(Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID).bankId.value
       val name = s"System${APIUtil.generateUUID().take(8).replace("-", "")}"
       // A system level definition and record, which are stored under that same marker.
@@ -251,7 +251,7 @@ class DeleteBankCascadeTest extends V400ServerSetup {
       systemRecords should have size 1
     }
 
-    scenario("We delete a bank that has records whose definition is already gone", ApiEndpoint1, VersionOfApi) {
+    Scenario("We delete a bank that has records whose definition is already gone", ApiEndpoint1, VersionOfApi) {
       val bankId = createBank(APIUtil.generateUUID()).bankId.value
       val otherBankId = createBank(APIUtil.generateUUID()).bankId.value
       // A definition can be deleted while personal records of it remain (its delete checks for community
@@ -281,7 +281,7 @@ class DeleteBankCascadeTest extends V400ServerSetup {
       accessRowsAt(otherBankId) should have size 1
     }
 
-    scenario("We delete a bank whose accounts have holders", ApiEndpoint1, VersionOfApi) {
+    Scenario("We delete a bank whose accounts have holders", ApiEndpoint1, VersionOfApi) {
       val bankId = createBank(APIUtil.generateUUID()).bankId.value
       val accountId = createAccountViaEndpoint(bankId, addAccountJson, user1).account_id
       def accountHolders = MapperAccountHolders.findAll()

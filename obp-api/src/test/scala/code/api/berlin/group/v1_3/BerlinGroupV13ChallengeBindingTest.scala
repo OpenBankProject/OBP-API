@@ -113,9 +113,9 @@ class BerlinGroupV13ChallengeBindingTest extends BerlinGroupConsentFixtures {
     (response.body \ "transactionStatus").extract[String]
   }
 
-  feature("a challenge only answers for the resource it was raised for") {
+  Feature("a challenge only answers for the resource it was raised for") {
 
-    scenario("a challenge raised for one payment cannot authorise another payment", BerlinGroupV13ChallengeBinding) {
+    Scenario("a challenge raised for one payment cannot authorise another payment", BerlinGroupV13ChallengeBinding) {
       setPropsValues("suggested_default_sca_method" -> "DUMMY")
       Given("two payments of one PSU, each waiting for SCA, and a challenge raised only for the second")
       val paymentA = lodgePayment()
@@ -137,7 +137,7 @@ class BerlinGroupV13ChallengeBindingTest extends BerlinGroupConsentFixtures {
       paymentStatusOf(paymentA) should equal("RCVD")
     }
 
-    scenario("a challenge raised for a consent cannot authorise a payment", BerlinGroupV13ChallengeBinding) {
+    Scenario("a challenge raised for a consent cannot authorise a payment", BerlinGroupV13ChallengeBinding) {
       setPropsValues("suggested_default_sca_method" -> "DUMMY")
       Given("a payment waiting for SCA and a challenge raised on one of the PSU's consents")
       val payment = lodgePayment()
@@ -159,7 +159,7 @@ class BerlinGroupV13ChallengeBindingTest extends BerlinGroupConsentFixtures {
       paymentStatusOf(payment) should equal("RCVD")
     }
 
-    scenario("the SCA status of one payment's authorisation is not readable through another payment", BerlinGroupV13ChallengeBinding) {
+    Scenario("the SCA status of one payment's authorisation is not readable through another payment", BerlinGroupV13ChallengeBinding) {
       setPropsValues("suggested_default_sca_method" -> "DUMMY")
       val paymentA = lodgePayment()
       val paymentB = lodgePayment()
@@ -170,7 +170,7 @@ class BerlinGroupV13ChallengeBindingTest extends BerlinGroupConsentFixtures {
       response.code should (be >= 400 and be < 500)
     }
 
-    scenario("the SCA status of one consent's authorisation is not readable through another consent", BerlinGroupV13ChallengeBinding) {
+    Scenario("the SCA status of one consent's authorisation is not readable through another consent", BerlinGroupV13ChallengeBinding) {
       setPropsValues("suggested_default_sca_method" -> "DUMMY")
       val consentA = createUnclaimedBerlinGroupConsent().consentId
       val consentB = createUnclaimedBerlinGroupConsent().consentId
@@ -181,7 +181,7 @@ class BerlinGroupV13ChallengeBindingTest extends BerlinGroupConsentFixtures {
       response.code should (be >= 400 and be < 500)
     }
 
-    scenario("a consent cannot be given an unbounded number of challenges", BerlinGroupV13ChallengeBinding) {
+    Scenario("a consent cannot be given an unbounded number of challenges", BerlinGroupV13ChallengeBinding) {
       setPropsValues("suggested_default_sca_method" -> "DUMMY")
       val consentId = createUnclaimedBerlinGroupConsent().consentId
 
@@ -194,7 +194,7 @@ class BerlinGroupV13ChallengeBindingTest extends BerlinGroupConsentFixtures {
         .openOrThrowException(ChallengeLookup).size should be <= 10
     }
 
-    scenario("authorisations started at the same moment do not go past the cap", BerlinGroupV13ChallengeBinding) {
+    Scenario("authorisations started at the same moment do not go past the cap", BerlinGroupV13ChallengeBinding) {
       setPropsValues("suggested_default_sca_method" -> "DUMMY")
       val consentId = createUnclaimedBerlinGroupConsent().consentId
       val payment = lodgePayment()
@@ -214,9 +214,9 @@ class BerlinGroupV13ChallengeBindingTest extends BerlinGroupConsentFixtures {
     }
   }
 
-  feature("authorising a payment and authorising its cancellation are different things") {
+  Feature("authorising a payment and authorising its cancellation are different things") {
 
-    scenario("the code a PSU was sent to authorise a payment does not cancel it", BerlinGroupV13ChallengeBinding) {
+    Scenario("the code a PSU was sent to authorise a payment does not cancel it", BerlinGroupV13ChallengeBinding) {
       setPropsValues("suggested_default_sca_method" -> "DUMMY")
       Given("a payment executed through one authorisation, with a second one started and left unanswered")
       val payment = lodgePayment()
@@ -238,7 +238,7 @@ class BerlinGroupV13ChallengeBindingTest extends BerlinGroupConsentFixtures {
       paymentStatusOf(payment) should equal(executedStatus)
     }
 
-    scenario("the SCA status of an initiation authorisation is not readable as a cancellation authorisation", BerlinGroupV13ChallengeBinding) {
+    Scenario("the SCA status of an initiation authorisation is not readable as a cancellation authorisation", BerlinGroupV13ChallengeBinding) {
       setPropsValues("suggested_default_sca_method" -> "DUMMY")
       val payment = lodgePayment()
       val initiationAuthorisation = startPaymentAuthorisation(payment)
@@ -249,7 +249,7 @@ class BerlinGroupV13ChallengeBindingTest extends BerlinGroupConsentFixtures {
       response.code should (be >= 400 and be < 500)
     }
 
-    scenario("the initiation authorisations of a payment do not list as cancellation authorisations", BerlinGroupV13ChallengeBinding) {
+    Scenario("the initiation authorisations of a payment do not list as cancellation authorisations", BerlinGroupV13ChallengeBinding) {
       setPropsValues("suggested_default_sca_method" -> "DUMMY")
       val payment = lodgePayment()
       val initiationAuthorisation = startPaymentAuthorisation(payment)
@@ -261,7 +261,7 @@ class BerlinGroupV13ChallengeBindingTest extends BerlinGroupConsentFixtures {
     }
   }
 
-  feature("authorisations nobody can answer any more do not hold the cap") {
+  Feature("authorisations nobody can answer any more do not hold the cap") {
 
     /** Moves every challenge given to before the challenge TTL, as if it had been abandoned. */
     def abandon(challenges: List[MappedExpectedChallengeAnswer]): Unit = {
@@ -272,7 +272,7 @@ class BerlinGroupV13ChallengeBindingTest extends BerlinGroupConsentFixtures {
         sql"UPDATE expectedchallengeanswer SET createdat = $longAgo WHERE challengeid = ${Option(challenge.challengeId)}".update.run))
     }
 
-    scenario("a consent whose earlier authorisations expired can be authorised again", BerlinGroupV13ChallengeBinding) {
+    Scenario("a consent whose earlier authorisations expired can be authorised again", BerlinGroupV13ChallengeBinding) {
       setPropsValues("suggested_default_sca_method" -> "DUMMY")
       Given("a consent on which the PSU started and abandoned ten authorisations")
       val consentId = createUnclaimedBerlinGroupConsent().consentId
@@ -287,7 +287,7 @@ class BerlinGroupV13ChallengeBindingTest extends BerlinGroupConsentFixtures {
       response.code should equal(201)
     }
 
-    scenario("a payment whose earlier authorisations expired can be authorised again", BerlinGroupV13ChallengeBinding) {
+    Scenario("a payment whose earlier authorisations expired can be authorised again", BerlinGroupV13ChallengeBinding) {
       setPropsValues("suggested_default_sca_method" -> "DUMMY")
       Given("a payment on which the PSU started and abandoned ten authorisations")
       val payment = lodgePayment()

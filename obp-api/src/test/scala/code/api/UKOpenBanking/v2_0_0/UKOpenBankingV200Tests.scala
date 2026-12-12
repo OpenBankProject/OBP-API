@@ -87,7 +87,7 @@ class UKOpenBankingV200Tests extends UKOpenBankingV200ServerSetup with DefaultUs
     }
 
     // an account the user cannot see is answered as not found
-    scenario("An account that is not one of the user's gives 404", UKOpenBankingV200) {
+    Scenario("An account that is not one of the user's gives 404", UKOpenBankingV200) {
       val requestGetAll = (UKOpenBankingV200Request / "accounts" / "not-an-account-of-user1" ).GET <@(user1)
       val response: APIResponse = makeGetRequest(requestGetAll)
 
@@ -139,7 +139,7 @@ class UKOpenBankingV200Tests extends UKOpenBankingV200ServerSetup with DefaultUs
     }
 
     // An account seen only through a view without the balance permission is left out
-    scenario("Only accounts whose view may see the balance are listed", UKOpenBankingV200) {
+    Scenario("Only accounts whose view may see the balance are listed", UKOpenBankingV200) {
       Given("user3 can see the balance of one account and only the label of another")
       val viewName = s"_balance${Random.alphanumeric.take(8).mkString.toLowerCase}"
       grantCustomViewToUser3(testAccountId0, viewName, List(CAN_SEE_TRANSACTION_THIS_BANK_ACCOUNT, CAN_SEE_BANK_ACCOUNT_BALANCE))
@@ -225,8 +225,8 @@ class UKOpenBankingV200Tests extends UKOpenBankingV200ServerSetup with DefaultUs
     try body finally code.bankconnectors.Connector.connector.default.set(original)
   }
 
-  feature("the UKOpenBankingV200 account lists hold only the accounts the user may see") {
-    scenario("an account the connector adds to its answer is not listed", UKOpenBankingV200) {
+  Feature("the UKOpenBankingV200 account lists hold only the accounts the user may see") {
+    Scenario("an account the connector adds to its answer is not listed", UKOpenBankingV200) {
       val unreadable = createAccountRelevantResource(None, testBankId1, AccountId("uk-unreadable-" + randomString(8)), "EUR")
       withConnectorAlsoReturning(unreadable) {
         List("accounts", "balances").foreach { path =>

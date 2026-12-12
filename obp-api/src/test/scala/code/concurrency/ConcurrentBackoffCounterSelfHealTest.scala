@@ -112,8 +112,8 @@ class ConcurrentBackoffCounterSelfHealTest extends AnyFlatSpec with Matchers wit
     val serviceNameOk = s"__conc_backoff_ok_${UUID.randomUUID.toString.take(8)}"
     val serviceNameFail = s"__conc_backoff_fail_${UUID.randomUUID.toString.take(8)}"
 
-    val okResult = Try(Await.result(FutureUtil.futureWithLimits(Future.successful("ok"), serviceNameOk, reaperTimeoutMillis = 5000), 5.seconds))
-    val failResult = Try(Await.result(FutureUtil.futureWithLimits(Future.failed[String](new RuntimeException("boom")), serviceNameFail, reaperTimeoutMillis = 5000), 5.seconds))
+    val okResult = Try(Await.result(FutureUtil.futureWithLimits(Future.successful("ok"), serviceNameOk, reaperTimeoutMillis = 60000), 5.seconds))
+    val failResult = Try(Await.result(FutureUtil.futureWithLimits(Future.failed[String](new RuntimeException("boom")), serviceNameFail, reaperTimeoutMillis = 60000), 5.seconds))
 
     okResult shouldBe Success("ok")
     failResult match {
@@ -121,13 +121,12 @@ class ConcurrentBackoffCounterSelfHealTest extends AnyFlatSpec with Matchers wit
       case Success(_) => fail("expected the failed Future to propagate its failure")
     }
 
-    eventually {
-      withClue(s"openFuturesCount(ok)=${openFuturesCount(serviceNameOk)}: ") {
+    // The counter goes down in a callback that can still be waiting to run when Await returns
+    eventually(timeout(5.seconds), interval(20.millis)) {
+      withClue("openFuturesCount(ok): ") {
         openFuturesCount(serviceNameOk) shouldBe 0
       }
-    }
-    eventually {
-      withClue(s"openFuturesCount(fail)=${openFuturesCount(serviceNameFail)}: ") {
+      withClue("openFuturesCount(fail): ") {
         openFuturesCount(serviceNameFail) shouldBe 0
       }
     }

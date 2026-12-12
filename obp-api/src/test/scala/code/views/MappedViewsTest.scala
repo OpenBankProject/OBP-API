@@ -314,11 +314,11 @@ class MappedViewsTest extends ServerSetup with DefaultUsers{
   
   
 
-  feature("the opt-in Berlin Group system views at boot") {
+  Feature("the opt-in Berlin Group system views at boot") {
     def permissionsOf(viewId: String): Option[Set[String]] =
       ViewDefinition.findSystemView(viewId).toOption.map(_.allowed_actions.toSet)
 
-    scenario("one that already exists is kept current although additional_system_views does not list it") {
+    Scenario("one that already exists is kept current although additional_system_views does not list it") {
       Given("InitiatePaymentsBerlinGroup, created by a refresh of the mapped connector, carrying an older permission set")
       val view = MapperViews.getOrCreateSystemView(Constant.SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_VIEW_ID)
         .openOrThrowException("the view should be created")
@@ -332,7 +332,7 @@ class MappedViewsTest extends ServerSetup with DefaultUsers{
         Some(Constant.SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_PERMISSION.toSet))
     }
 
-    scenario("one that already exists keeps its permissions when reconciling at boot is turned off") {
+    Scenario("one that already exists keeps its permissions when reconciling at boot is turned off") {
       setPropsValues("system_views.reconcile_permissions_at_boot" -> "false")
       val view = MapperViews.getOrCreateSystemView(Constant.SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_VIEW_ID)
         .openOrThrowException("the view should be created")
@@ -344,7 +344,7 @@ class MappedViewsTest extends ServerSetup with DefaultUsers{
         Some(Constant.SYSTEM_VIEW_PERMISSION_COMMON.toSet))
     }
 
-    scenario("one that does not exist is created only when additional_system_views lists it") {
+    Scenario("one that does not exist is created only when additional_system_views lists it") {
       MapperViews.ensureOptInSystemViewsUpToDate(Empty)
       permissionsOf(Constant.SYSTEM_READ_TRANSACTIONS_BERLIN_GROUP_VIEW_ID) should equal(None)
 

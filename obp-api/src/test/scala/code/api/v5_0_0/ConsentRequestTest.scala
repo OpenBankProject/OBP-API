@@ -285,7 +285,7 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset with EnvVarOver
 
   }
 
-  feature("The consent challenge is sent before Create Consent By CONSENT_REQUEST_ID answers v5.0.0") {
+  Feature("The consent challenge is sent before Create Consent By CONSENT_REQUEST_ID answers v5.0.0") {
     // The PSU needs the challenge to accept the consent. When it was sent from a Future the request did not wait
     // for, it could run after the request's database connection was closed and never be sent at all.
     def challengeMailTo(recipient: String) = CommonsEmailWrapper.testModeSentMail.filter(mail =>
@@ -306,7 +306,7 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset with EnvVarOver
       (consentRequestId, makePostRequest(createConsentUrl(consentRequestId), write("")))
     }
 
-    scenario("EMAIL: the challenge goes to the email address of the consent request", ApiEndpoint1, ApiEndpoint3, VersionOfApi) {
+    Scenario("EMAIL: the challenge goes to the email address of the consent request", ApiEndpoint1, ApiEndpoint3, VersionOfApi) {
       When("We create a consent with an EMAIL challenge")
       val (_, response) = createConsent(createConsentByConsentRequestIdEmail)
       response.code should equal(201)
@@ -314,7 +314,7 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset with EnvVarOver
       challengeMailTo(postConsentRequestJson.email.head).size should equal(1)
     }
 
-    scenario("IMPLICIT: the challenge goes to the email address of the user", ApiEndpoint1, ApiEndpoint3, VersionOfApi) {
+    Scenario("IMPLICIT: the challenge goes to the email address of the user", ApiEndpoint1, ApiEndpoint3, VersionOfApi) {
       When("We create a consent with an IMPLICIT challenge")
       val (_, response) = createConsent(createConsentByConsentRequestIdImplicit)
       response.code should equal(201)
@@ -322,7 +322,7 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset with EnvVarOver
       challengeMailTo(resourceUser1.emailAddress).size should equal(1)
     }
 
-    scenario("EMAIL without an email address: no consent that no one could answer", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, VersionOfApi) {
+    Scenario("EMAIL without an email address: no consent that no one could answer", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, VersionOfApi) {
       When("We create a consent with an EMAIL challenge from a consent request that names no email address")
       val (consentRequestId, response) =
         createConsent(createConsentByConsentRequestIdEmail, postConsentRequestJson.copy(email = None), sendDelayMillis = 0)
@@ -337,7 +337,7 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset with EnvVarOver
       getConsent.body.extract[ErrorMessage].message should equal(ConsentRequestNotFound)
     }
 
-    scenario("A send that throws before it starts: the consent is rejected as well", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, VersionOfApi) {
+    Scenario("A send that throws before it starts: the consent is rejected as well", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, VersionOfApi) {
       When("We create a consent with an EMAIL challenge while the SMTP settings cannot be read")
       // Outside mail test mode the mapped connector reads the SMTP settings before it builds its Future, so a bad
       // port throws at once rather than failing a Future. No SMTP connection is attempted.
@@ -357,7 +357,7 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset with EnvVarOver
       }
     }
 
-    scenario("SMS that cannot be sent: the consent is rejected rather than left waiting for an answer", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, VersionOfApi) {
+    Scenario("SMS that cannot be sent: the consent is rejected rather than left waiting for an answer", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, VersionOfApi) {
       // With an SMS provider configured this would send a real message; the scenario needs none.
       assume(APIUtil.getPropsValue("sca_phone_api_key").isEmpty, "sca_phone_api_key is set, so an SMS would be sent")
       When("We create a consent with an SMS challenge on an instance with no SMS provider configured")

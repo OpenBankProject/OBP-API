@@ -229,7 +229,7 @@ class ScopesTest extends V400ServerSetup {
       val errorMessage = result.body.extract[ErrorMessage].message
       errorMessage contains BankNotFound should be (true)
     }
-    scenario("We will try to add the same scope twice to a consumer", ApiEndpoint2, VersionOfApi) {
+    Scenario("We will try to add the same scope twice to a consumer", ApiEndpoint2, VersionOfApi) {
       // a Role no other scenario grants to this Consumer
       val json = SwaggerDefinitionsJSON.createScopeJson.copy(bank_id = "", role_name = ApiRole.canGetConfig.toString)
       try {

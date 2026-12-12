@@ -27,7 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.DynamicEndpoint
 
-import code.api.cache.Caching
+import code.api.cache.{CacheKey, Caching}
 import code.api.dynamic.endpoint.helper.DynamicEndpointHelper
 import code.api.util.{APIUtil, CustomJsonFormats, DoobieUtil}
 import doobie._
@@ -152,8 +152,8 @@ object MappedDynamicEndpointProvider extends DynamicEndpointProvider with Custom
     DynamicEndpoint.find(dynamicEndpointId, bankId)
 
   override def getAll(bankId: Option[String]): List[DynamicEndpointT] = {
-    val cacheKey = ("code.dynamicEndpoint.MappedDynamicEndpointProvider", "getAll", List(bankId).mkString("_"))
-    Caching.memoizeSyncWithProvider (Some(cacheKey.toString())) (dynamicEndpointTTL.second) {
+    val cacheKey = CacheKey("code.dynamicEndpoint.MappedDynamicEndpointProvider", "getAll", bankId)
+    Caching.memoizeSyncWithProvider (Some(cacheKey)) (dynamicEndpointTTL.second) {
       DynamicEndpoint.findAll(bankId)
     }
   }

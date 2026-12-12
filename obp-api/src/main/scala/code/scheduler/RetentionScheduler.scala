@@ -31,6 +31,7 @@ import java.util.concurrent.TimeUnit
 
 import code.actorsystem.ObpActorSystem
 import code.api.Constant
+import code.api.util.APIUtil.generateUUID
 import code.retention.Retention.{ModeExecute, StatusPending}
 import code.retention.{RetentionEngine, RetentionPolicy, RetentionProps, RetentionRun}
 import code.util.Helper.MdcLoggable
@@ -90,16 +91,21 @@ object RetentionScheduler extends MdcLoggable {
         logger.info(s"RetentionScheduler.runOnce skipped: job ${job.jobId} started at ${job.createdAt} on ${job.apiInstanceId} is in progress")
         false
       case _ =>
-        val job = JobScheduler.createJob(jobName, apiInstanceId)
-        try {
-          RetentionPolicy.findAllEnabled().foreach(runPolicy)
-          if (RetentionProps.deleteEnabled) RetentionEngine.deleteAllDueFromArchive()
-        } catch {
-          case NonFatal(e) => logger.error("RetentionScheduler.runOnce failed", e)
-        } finally {
-          JobScheduler.delete(job)
+        JobScheduler.tryAcquire(jobName, apiInstanceId, generateUUID()) match {
+          case Full(job) =>
+            try {
+              RetentionPolicy.findAllEnabled().foreach(runPolicy)
+              if (RetentionProps.deleteEnabled) RetentionEngine.deleteAllDueFromArchive()
+            } catch {
+              case NonFatal(e) => logger.error("RetentionScheduler.runOnce failed", e)
+            } finally {
+              JobScheduler.delete(job)
+            }
+            true
+          case notTaken =>
+            logger.info(s"RetentionScheduler.runOnce skipped. ${JobScheduler.whyNotAcquired(notTaken)}")
+            false
         }
-        true
     }
 
   private def runPolicy(policy: RetentionPolicy): Unit =

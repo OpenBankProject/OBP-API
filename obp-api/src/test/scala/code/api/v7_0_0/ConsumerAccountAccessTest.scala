@@ -122,9 +122,9 @@ class ConsumerAccountAccessTest extends V600ServerSetup {
     ConsumerAccountAccesses.consumerAccountAccessProvider.vend.getByAccount(bankId, accountId).openOr(Nil)
       .foreach(a => ConsumerAccountAccesses.consumerAccountAccessProvider.vend.revoke(a.consumerAccountAccessId))
 
-  feature("Consumer account access") {
+  Feature("Consumer account access") {
 
-    scenario("an application acting as itself initiates a payment through a view granted to its Consumer, until it is revoked",
+    Scenario("an application acting as itself initiates a payment through a view granted to its Consumer, until it is revoked",
       ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, ApiEndpoint4, VersionOfApi) {
       setPropsValues("open_corridor_enabled" -> "true")
       revokeAll()
@@ -174,7 +174,7 @@ class ConsumerAccountAccessTest extends V600ServerSetup {
       makePostRequest(promise(viewId).POST <@ (application1), promiseBody).code should equal(403)
     }
 
-    scenario("a person calling through the Consumer does not get the Consumer's access", ApiEndpoint4, VersionOfApi) {
+    Scenario("a person calling through the Consumer does not get the Consumer's access", ApiEndpoint4, VersionOfApi) {
       setPropsValues("open_corridor_enabled" -> "true")
       revokeAll()
       val viewId = createPaymentInitiationView()
@@ -188,7 +188,7 @@ class ConsumerAccountAccessTest extends V600ServerSetup {
       } finally revokeAll()
     }
 
-    scenario("the grant does not count on an endpoint that does not admit an application", ApiEndpoint2, VersionOfApi) {
+    Scenario("the grant does not count on an endpoint that does not admit an application", ApiEndpoint2, VersionOfApi) {
       revokeAll()
       val viewId = createPaymentInitiationView()
       makePostRequest(access(Manage).POST <@ (user1), grantBody(testConsumer.consumerId, viewId)).code should equal(201)
@@ -200,7 +200,7 @@ class ConsumerAccountAccessTest extends V600ServerSetup {
       } finally revokeAll()
     }
 
-    scenario("the owner view, an unknown Consumer, a caller without access and an anonymous caller are refused",
+    Scenario("the owner view, an unknown Consumer, a caller without access and an anonymous caller are refused",
       ApiEndpoint1, VersionOfApi) {
       revokeAll()
       val viewId = createPaymentInitiationView()

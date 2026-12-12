@@ -136,19 +136,11 @@ object ConnectorBuilderUtil {
   def buildMethods(connectorMethodNames: List[String], connectorCodePath: String, connectorMethodToResponse: String => String,
                    setTopic: Boolean = false, doCache: Boolean = false, sharedDocs: Boolean = true): Unit = {
 
-    // The cache key the generated code writes must name the connector object it will live in
-    // (the macro that used to build the key read the enclosing class symbol at compile time).
-    // connectorCodePath already points at that file, so the fully qualified name is derivable.
-    val connectorClassName = connectorCodePath
-      .replaceFirst("^src/main/scala/", "")
-      .replaceFirst("\\.scala$", "")
-      .replace('/', '.')
-
     // The one exception: topics name the connector, so a doc with topics stays in it
     val docsInConnector = setTopic || !sharedDocs
     val codeList = generatorsFor(connectorMethodNames).map { it =>
-      if (docsInConnector) it.toCode(connectorMethodToResponse, setTopic, doCache, connectorClassName)
-      else it.toConnectorCode(connectorMethodToResponse, doCache, connectorClassName)
+      if (docsInConnector) it.toCode(connectorMethodToResponse, setTopic, doCache)
+      else it.toConnectorCode(connectorMethodToResponse, doCache)
     }
 
     writeDynamicRegion(connectorCodePath, codeList)
@@ -247,7 +239,10 @@ object ConnectorBuilderUtil {
       case list:List[String] => list.mkString(", ")
     }
 
-    // for cache
+    // for cache: the arguments the cache key is built from, which leave out the CallContext
+    private[this] val cacheKeyArguments = parametersWithoutCallContext
+      .map(it => ", " + quoted(it._1)).mkString
+
     private[this] val cacheMethodName = if(resultType.startsWith("Box[")) "memoizeSyncWithProvider" else "memoizeWithProvider"
 
     private[this] val timeoutFieldName = uncapitalize(methodName.replaceFirst("^[a-z]+", "")) + "TTL"
@@ -264,24 +259,13 @@ object ConnectorBuilderUtil {
       .flatMap(_.collectFirst { case ("data", tp) => typeText(tp) })
       .getOrElse(throw new IllegalArgumentException(s"$inBoundName has no data parameter"))
 
-    /**
-     * The arguments that make up a generated method's cache key: every parameter except
-     * callContext, which the macro-era template excluded with @CacheKeyOmit. Kept separate
-     * from parametersNamesString, which rewrites queryParams into the outbound adapter's
-     * limit/offset/from/to quadruple and is about the WIRE message, not the key.
-     */
-    private[this] val cacheKeyArgsString = parametersWithoutCallContext
-      .map(it => quoted(it._1))
-      .mkString(", ")
-
     // The doc, the messageDocs line and the method together, for a connector keeping its docs
-    def toCode(responseExpression: String => String, setTopic: Boolean = false, doCache: Boolean = false,
-               connectorClassName: String = ""): String =
-      messageDocsLine + toDocCode(setTopic) + overrideCode(responseExpression, doCache, connectorClassName)
+    def toCode(responseExpression: String => String, setTopic: Boolean = false, doCache: Boolean = false): String =
+      messageDocsLine + toDocCode(setTopic) + overrideCode(responseExpression, doCache)
 
     // What goes in a connector whose docs are shared: the messageDocs line and the method
-    def toConnectorCode(responseExpression: String => String, doCache: Boolean = false, connectorClassName: String = ""): String =
-      messageDocsLine + overrideCode(responseExpression, doCache, connectorClassName)
+    def toConnectorCode(responseExpression: String => String, doCache: Boolean = false): String =
+      messageDocsLine + overrideCode(responseExpression, doCache)
 
     private[this] def messageDocsLine = s"\n  messageDocs += ${methodName}Doc\n"
 
@@ -310,7 +294,7 @@ object ConnectorBuilderUtil {
          |""".stripMargin
     }
 
-    private[this] def overrideCode(responseExpression: String => String, doCache: Boolean, connectorClassName: String): String = {
+    private[this] def overrideCode(responseExpression: String => String, doCache: Boolean): String = {
       val callContext = if(hasCallContext) {
         ""
       } else {
@@ -326,17 +310,12 @@ object ConnectorBuilderUtil {
 
       if(doCache && methodName.matches("^(get|check|validate).+")) {
         body =
-          s"""    // Cache key: (enclosing class, method, arguments joined by "_") - the shape the
-             |    // com.tesobe.CacheKeyFromArguments macro used to generate, now written out. callContext
-             |    // is deliberately absent from the key (it carries per-request identity that would make
-             |    // every call a miss); every other argument IS part of it, because an argument dropped
-             |    // from a cache key serves one caller's data to the next.
-             |    val cacheKey = ("$connectorClassName", "$methodName", List($cacheKeyArgsString).mkString("_"))
-             |    Caching.${cacheMethodName}(Some(cacheKey.toString()))($cacheTimeout seconds) {
+          s"""    val cacheKey = code.api.cache.CacheKey(getClass.getName.stripSuffix("$$"), "$methodName"$cacheKeyArguments)
+             |    Caching.${cacheMethodName}(Some(cacheKey))($cacheTimeout seconds) {
              |
-             |    ${body.replaceAll("(?m)^ ", "     ")}
+             |    ${body.replaceAll("(?m)^ ", "   ")}
              |
-             |        }
+             |    }
              |""".stripMargin
       }
       s"""
@@ -378,6 +357,7 @@ object ConnectorBuilderUtil {
       "makePaymentv210",
       "makePaymentV400",
       "cancelPaymentV400",
+      "confirmPaymentCancellation",
       "createTransactionRequestv210",
       "getTransactionRequests210",
       "getTransactionRequestImpl",

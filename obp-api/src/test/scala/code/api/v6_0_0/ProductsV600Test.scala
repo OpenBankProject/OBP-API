@@ -43,10 +43,10 @@ class ProductsV600Test extends V600ServerSetup with DefaultUsers {
   object VersionOfApi extends Tag(ApiVersion.v6_0_0.toString)
   object ApiEndpoint1 extends Tag(nameOf(Implementations6_0_0.getProductsV600))
 
-  feature(s"Assuring that endpoint getProductsV600 honours apiOptions.getProductsIsPublic - $VersionOfApi") {
+  Feature(s"Assuring that endpoint getProductsV600 honours apiOptions.getProductsIsPublic - $VersionOfApi") {
 
     // with apiOptions.getProductsIsPublic=false the product list refuses anonymous callers with 401; the prop is read once at startup, so this JVM sees only one branch
-    scenario("We get the products without user credentials", ApiEndpoint1, VersionOfApi) {
+    Scenario("We get the products without user credentials", ApiEndpoint1, VersionOfApi) {
       When("We get the products with no authentication")
       val request = (v6_0_0_Request / "banks" / testBankId1.value / "products").GET
       val response = makeGetRequest(request)
@@ -62,7 +62,7 @@ class ProductsV600Test extends V600ServerSetup with DefaultUsers {
     }
 
     // a logged-in caller gets the product list whatever the prop says
-    scenario("We get the products with user credentials", ApiEndpoint1, VersionOfApi) {
+    Scenario("We get the products with user credentials", ApiEndpoint1, VersionOfApi) {
       When("We get the products as user1")
       val request = (v6_0_0_Request / "banks" / testBankId1.value / "products").GET <@ (user1)
       val response = makeGetRequest(request)

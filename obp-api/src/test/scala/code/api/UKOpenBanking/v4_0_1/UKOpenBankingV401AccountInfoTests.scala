@@ -556,7 +556,7 @@ class UKOpenBankingV401AccountInfoTests extends UKOpenBankingV401ServerSetup {
   // An OBP consent revoked through the OBP revoke endpoints is REVOKED, a status the UK authorise
   // endpoints accept for re-authentication. Both endpoints refuse it by its standard, so its owner
   // cannot turn it back to AUTHORISED.
-  feature("UKOB v4.0.1 the authorise endpoints act on UK consents only") {
+  Feature("UKOB v4.0.1 the authorise endpoints act on UK consents only") {
     import code.api.util.Consent
     // A revoked OBP consent bound to resourceUser1, so only the standard check stands in the way.
     def revokedObpConsent(): String = {
@@ -565,13 +565,13 @@ class UKOpenBankingV401AccountInfoTests extends UKOpenBankingV401ServerSetup {
       Consents.consentProvider.vend.updateConsentStatus(consentId, ConsentStatus.REVOKED)
       consentId
     }
-    scenario("challenge-start on a revoked OBP consent of the caller -> 403 ConsentDoesNotMatchStandard", UKOpenBankingV401AccountInfo) {
+    Scenario("challenge-start on a revoked OBP consent of the caller -> 403 ConsentDoesNotMatchStandard", UKOpenBankingV401AccountInfo) {
       val consentId = revokedObpConsent()
       val response = makePostRequest(scaChallengeRequest(consentId) <@ (user1), "")
       response.code should equal(403)
       response.body.extract[ErrorMessage].message should include(ConsentDoesNotMatchStandard)
     }
-    scenario("authorise on a revoked OBP consent of the caller -> 403 ConsentDoesNotMatchStandard, consent stays REVOKED", UKOpenBankingV401AccountInfo) {
+    Scenario("authorise on a revoked OBP consent of the caller -> 403 ConsentDoesNotMatchStandard, consent stays REVOKED", UKOpenBankingV401AccountInfo) {
       val consentId = revokedObpConsent()
       val response = makePostRequest(authoriseRequest(consentId) <@ (user1),
         s"""{"account_ids":["$acc"],"challenge_id":"any","answer":"123"}""")

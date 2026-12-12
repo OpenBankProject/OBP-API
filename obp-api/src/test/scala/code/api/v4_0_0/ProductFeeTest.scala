@@ -259,7 +259,7 @@ class ProductFeeTest extends V400ServerSetup {
 
     }
 
-    scenario("We will call Get Product Fees without a user", ApiEndpoint3, VersionOfApi) {
+    Scenario("We will call Get Product Fees without a user", ApiEndpoint3, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement(testBankId, resourceUser1.userId, CanCreateProduct.toString)
       val product: ProductJsonV400 = createProduct(code = "ANONYMOUS_FEES_CODE", json = parentPutProductJsonV400)
       When("We get the fees with no login")
@@ -277,7 +277,7 @@ class ProductFeeTest extends V400ServerSetup {
       }
     }
 
-    scenario("We will call the Update endpoint with a fee of another bank or another product", ApiEndpoint4, VersionOfApi) {
+    Scenario("We will call the Update endpoint with a fee of another bank or another product", ApiEndpoint4, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement(testBankId, resourceUser1.userId, CanCreateProduct.toString)
       Entitlement.entitlement.vend.addEntitlement(testBankId, resourceUser1.userId, CanUpdateProductFee.toString)
       val product: ProductJsonV400 = createProduct(code = "PRODUCT_CODE", json = parentPutProductJsonV400)
@@ -308,7 +308,7 @@ class ProductFeeTest extends V400ServerSetup {
       }
     }
 
-    scenario("We will call the Delete endpoint with a fee of another bank or another product", ApiEndpoint5, VersionOfApi) {
+    Scenario("We will call the Delete endpoint with a fee of another bank or another product", ApiEndpoint5, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement(testBankId, resourceUser1.userId, CanCreateProduct.toString)
       Entitlement.entitlement.vend.addEntitlement(testBankId, resourceUser1.userId, CanDeleteProductFee.toString)
       val product: ProductJsonV400 = createProduct(code = "PRODUCT_CODE", json = parentPutProductJsonV400)

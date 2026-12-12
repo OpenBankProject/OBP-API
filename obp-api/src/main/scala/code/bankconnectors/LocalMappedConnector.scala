@@ -97,6 +97,7 @@ import com.openbankproject.commons.model.enums.StrongCustomerAuthentication.SCA
 import com.openbankproject.commons.model.enums.StrongCustomerAuthenticationStatus.SCAStatus
 import com.openbankproject.commons.model.enums.TransactionRequestTypes._
 import com.openbankproject.commons.model.enums.{TransactionRequestStatus, _}
+import code.api.cache.CacheKey
 import com.tesobe.model.UpdateBankAccount
 import com.twilio.Twilio
 import com.twilio.`type`.PhoneNumber
@@ -859,8 +860,8 @@ object LocalMappedConnector extends Connector with MdcLoggable {
 
     def getTransactionsCached(bankId: BankId, accountId: AccountId, optionalParams: TransactionQuery): Box[List[Transaction]]
     = {
-      val cacheKey = ("code.bankconnectors.LocalMappedConnector", "getTransactionsCached", List(bankId, accountId, optionalParams).mkString("_"))
-      Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(getTransactionsTTL millisecond) {
+      val cacheKey = TransactionsCacheKeys.transactions(bankId, accountId, optionalParams)
+      Caching.memoizeSyncWithProvider(Some(cacheKey))(getTransactionsTTL millisecond) {
 
         //logger.info("Cache miss getTransactionsCached")
 
@@ -883,8 +884,8 @@ object LocalMappedConnector extends Connector with MdcLoggable {
 
     def getTransactionsCached(bankId: BankId, accountId: AccountId, optionalParams: TransactionQuery): Box[List[TransactionCore]]
     = {
-      val cacheKey = ("code.bankconnectors.LocalMappedConnector", "getTransactionsCached", List(bankId, accountId, optionalParams).mkString("_"))
-      Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(getTransactionsTTL millisecond) {
+      val cacheKey = TransactionsCacheKeys.transactionsCore(bankId, accountId, optionalParams)
+      Caching.memoizeSyncWithProvider(Some(cacheKey))(getTransactionsTTL millisecond) {
 
         //logger.info("Cache miss getTransactionsCached")
 
@@ -2650,6 +2651,15 @@ object LocalMappedConnector extends Connector with MdcLoggable {
     }
     
     (Full(CancelPayment(canBeCancelled = true, startSca = startSca)), callContext)
+  }
+
+  // The mapped store keeps the payment's status in the transaction request, which the caller marks CANCELLED
+  // once this answers. There is nothing else to undo here, so it only checks that the payment exists.
+  override def confirmPaymentCancellation(transactionRequestId: TransactionRequestId,
+                                          transactionId: TransactionId,
+                                          challengeId: String,
+                                          callContext: Option[CallContext]): OBPReturnType[Box[Boolean]] = Future {
+    (TransactionRequests.transactionRequestProvider.vend.getTransactionRequest(transactionRequestId).map(_ => true), callContext)
   }
   
   override def saveTransactionRequestStatusImpl(transactionRequestId: TransactionRequestId, status: String, callContext: Option[CallContext]): OBPReturnType[Box[Boolean]] = 
@@ -6580,4 +6590,17 @@ object LocalMappedConnector extends Connector with MdcLoggable {
     }
   }
 
+}
+
+/**
+ * The cache keys of the transactions of an account. LocalMappedConnector caches them in two
+ * shapes, Transaction and TransactionCore, so each shape has its own key: a shared key would hand
+ * one shape to a caller expecting the other. The Transaction key keeps the shape it always had.
+ */
+private[code] object TransactionsCacheKeys {
+  def transactions(bankId: BankId, accountId: AccountId, optionalParams: TransactionQuery): String =
+    CacheKey("code.bankconnectors.LocalMappedConnector", "getTransactionsCached", bankId, accountId, optionalParams)
+
+  def transactionsCore(bankId: BankId, accountId: AccountId, optionalParams: TransactionQuery): String =
+    CacheKey("code.bankconnectors.LocalMappedConnector", "getTransactionsCoreCached", bankId, accountId, optionalParams)
 }

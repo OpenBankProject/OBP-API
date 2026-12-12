@@ -54,9 +54,9 @@ class ConsentsDisabledTest extends V510ServerSetup {
   private lazy val body = write(SwaggerDefinitionsJSON.postConsentImplicitJsonV310.copy(entitlements = Nil, views = Nil,
     consumer_id = Some(testConsumer.consumerId)))
 
-  feature(s"Creating a consent while consents are not allowed - $VersionOfApi") {
+  Feature(s"Creating a consent while consents are not allowed - $VersionOfApi") {
 
-    scenario("v5.1.0 and v6.0.0 Create Consent (IMPLICIT) are refused with OBP-35007 and store nothing", CreateConsent, VersionOfApi) {
+    Scenario("v5.1.0 and v6.0.0 Create Consent (IMPLICIT) are refused with OBP-35007 and store nothing", CreateConsent, VersionOfApi) {
       setPropsValues("consents.allowed" -> "false")
       val before = MappedConsent.count()
       for (version <- List("v5.1.0", "v6.0.0")) {
@@ -68,7 +68,7 @@ class ConsentsDisabledTest extends V510ServerSetup {
       MappedConsent.count() should equal(before)
     }
 
-    scenario("With consents allowed the same request gets past the switch", CreateConsent, VersionOfApi) {
+    Scenario("With consents allowed the same request gets past the switch", CreateConsent, VersionOfApi) {
       setPropsValues("consents.allowed" -> "true")
       val request = (v5_1_0_Request / "my" / "consents" / "IMPLICIT").POST <@ (user1)
       val response = makePostRequest(request, body, consumerKeyHeader)

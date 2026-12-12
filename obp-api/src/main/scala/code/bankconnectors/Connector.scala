@@ -1051,6 +1051,20 @@ trait Connector extends MdcLoggable {
                         callContext: Option[CallContext]): OBPReturnType[Box[CancelPayment]] = Future {
     (Failure(setUnimplementedError(nameOf(cancelPaymentV400 _))), callContext)
   }
+
+  /**
+   * Carries out the cancellation of a payment whose cancellation the PSU has just authorised.
+   *
+   * cancelPaymentV400 only says whether a payment can be cancelled and whether the PSU has to authorise that.
+   * When they have to, this is called once the authorisation is finalised, with the challenge that authorised it.
+   * Full(true) means the payment is cancelled at the bank; anything else leaves it as it was.
+   */
+  def confirmPaymentCancellation(transactionRequestId: TransactionRequestId,
+                                 transactionId: TransactionId,
+                                 challengeId: String,
+                                 callContext: Option[CallContext]): OBPReturnType[Box[Boolean]] = Future {
+    (Failure(setUnimplementedError(nameOf(confirmPaymentCancellation _))), callContext)
+  }
   
   /**
     * get transaction request type charges

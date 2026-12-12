@@ -153,8 +153,8 @@ class UserAttributesTest extends V400ServerSetup {
     }
   }
   // Another user's attribute id must be refused as not found, not updated and reassigned to the caller
-  feature(s"test $ApiEndpoint3 version $VersionOfApi - another user's attribute") {
-    scenario("We will update an attribute of another user", ApiEndpoint1, ApiEndpoint3, VersionOfApi) {
+  Feature(s"test $ApiEndpoint3 version $VersionOfApi - another user's attribute") {
+    Scenario("We will update an attribute of another user", ApiEndpoint1, ApiEndpoint3, VersionOfApi) {
       When("user1 creates a personal attribute")
       val request400 = (v4_0_0_Request / "my" / "user" / "attributes").POST <@ (user1)
       val response400 = makePostRequest(request400, write(postUserAttributeJsonV400))

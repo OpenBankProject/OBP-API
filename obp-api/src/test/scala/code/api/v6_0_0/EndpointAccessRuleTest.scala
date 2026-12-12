@@ -59,9 +59,9 @@ class EndpointAccessRuleTest extends V600ServerSetup {
   private def allowed(userId: String, c: code.model.Consumer): Boolean =
     handleAccessControlRegardingEntitlementsAndScopes("", userId, consumerPk(c), List(role))
 
-  feature("The error list says who may call") {
+  Feature("The error list says who may call") {
 
-    scenario("a consent endpoint needs an identified application but no user", VersionOfApi) {
+    Scenario("a consent endpoint needs an identified application but no user", VersionOfApi) {
       val docs = ResourceDoc.getResourceDocs(List(buildOperationId(code.api.berlin.group.ConstantsBG.berlinGroupVersion1, "createConsent")))
       docs should not be empty
       docs.foreach { doc =>
@@ -71,7 +71,7 @@ class EndpointAccessRuleTest extends V600ServerSetup {
       }
     }
 
-    scenario("an endpoint with Roles needs a user", VersionOfApi) {
+    Scenario("an endpoint with Roles needs a user", VersionOfApi) {
       val docs = ResourceDoc.getResourceDocs(List(buildOperationId(ApiVersion.v6_0_0, "verifyUserCredentials")))
       docs should not be empty
       docs.foreach { doc =>
@@ -80,20 +80,20 @@ class EndpointAccessRuleTest extends V600ServerSetup {
       }
     }
 
-    scenario("a public endpoint needs neither", VersionOfApi) {
+    Scenario("a public endpoint needs neither", VersionOfApi) {
       val docs = ResourceDoc.getResourceDocs(List(buildOperationId(ApiVersion.v6_0_0, "root")))
       docs should not be empty
       docs.foreach(_.requiresApplicationButNotUser shouldBe false)
     }
   }
 
-  feature("Where a Role comes from") {
+  Feature("Where a Role comes from") {
 
-    scenario("no Role needed: always allowed", VersionOfApi) {
+    Scenario("no Role needed: always allowed", VersionOfApi) {
       handleAccessControlRegardingEntitlementsAndScopes("", "", "", Nil) shouldBe true
     }
 
-    scenario("a Platform App acting as itself is allowed on its Scope, and only on its Scope", VersionOfApi) {
+    Scenario("a Platform App acting as itself is allowed on its Scope, and only on its Scope", VersionOfApi) {
       ensurePlatformApp(testConsumer2)
       val appUser = ownUserId(testConsumer2)
       allowed(appUser, testConsumer2) shouldBe false
@@ -101,7 +101,7 @@ class EndpointAccessRuleTest extends V600ServerSetup {
       allowed(appUser, testConsumer2) shouldBe true
     }
 
-    scenario("a Consumer that is not a Platform App does not get its Scope", VersionOfApi) {
+    Scenario("a Consumer that is not a Platform App does not get its Scope", VersionOfApi) {
       val appUser = ownUserId(testConsumer2)
       PlatformApps.platformAppProvider.vend.deletePlatformApp(testConsumer2.consumerId)
       Scope.scope.vend.addScope("", consumerPk(testConsumer2), role.toString)
@@ -109,7 +109,7 @@ class EndpointAccessRuleTest extends V600ServerSetup {
       ensurePlatformApp(testConsumer2)
     }
 
-    scenario("a person needs their own Entitlement, not the Scope of the Consumer they call through", VersionOfApi) {
+    Scenario("a person needs their own Entitlement, not the Scope of the Consumer they call through", VersionOfApi) {
       ensurePlatformApp(testConsumer2)
       Scope.scope.vend.addScope("", consumerPk(testConsumer2), role.toString)
       allowed(resourceUser2.userId, testConsumer2) shouldBe false

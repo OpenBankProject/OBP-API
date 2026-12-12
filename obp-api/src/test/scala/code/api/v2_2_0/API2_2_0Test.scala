@@ -149,8 +149,8 @@ class API2_2_0Test extends V220ServerSetup with DefaultUsers {
 /************************ the tests ************************/
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("base line URL works"){
-    // scenario("we get the api information", API2_2, APIInfo) {
+  // Feature("base line URL works"){
+    // Scenario("we get the api information", API2_2, APIInfo) {
       // Given("We will not use an access token")
       // When("the request is sent")
       // val reply = getAPIInfo
@@ -194,8 +194,8 @@ class API2_2_0Test extends V220ServerSetup with DefaultUsers {
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature(s"$ApiEndpoint1 -Get Views for Account. - v2.2.0"){
-    // scenario("We will get the list of the available views on a bank account", API2_2, ApiEndpoint1) {
+  // Feature(s"$ApiEndpoint1 -Get Views for Account. - v2.2.0"){
+    // Scenario("We will get the list of the available views on a bank account", API2_2, ApiEndpoint1) {
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccountId = randomPrivateAccountId(bankId)
@@ -206,7 +206,7 @@ class API2_2_0Test extends V220ServerSetup with DefaultUsers {
       // reply.body.extract[ViewsJSONV220]
     // }
 
-    // scenario("We will not get the list of the available views on a bank account due to missing token", API2_2, ApiEndpoint1) {
+    // Scenario("We will not get the list of the available views on a bank account due to missing token", API2_2, ApiEndpoint1) {
       // Given("We will not use an access token")
       // val bankId = randomBank
       // val bankAccountId = randomPrivateAccountId(bankId)
@@ -218,7 +218,7 @@ class API2_2_0Test extends V220ServerSetup with DefaultUsers {
       // reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
     // }
 
-    // scenario("We will not get the list of the available views on a bank account due to insufficient privileges", API2_2, ApiEndpoint1) {
+    // Scenario("We will not get the list of the available views on a bank account due to insufficient privileges", API2_2, ApiEndpoint1) {
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccountId = randomPrivateAccountId(bankId)
@@ -232,8 +232,8 @@ class API2_2_0Test extends V220ServerSetup with DefaultUsers {
   // }
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature(s"$ApiEndpoint2 -Create a view on a bank account - v2.2.0"){
-    // scenario("we will create a view on a bank account", API2_2, ApiEndpoint2) {
+  // Feature(s"$ApiEndpoint2 -Create a view on a bank account - v2.2.0"){
+    // Scenario("we will create a view on a bank account", API2_2, ApiEndpoint2) {
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccountId = randomPrivateAccountId(bankId)
@@ -249,7 +249,7 @@ class API2_2_0Test extends V220ServerSetup with DefaultUsers {
       // viewsBefore.size should equal (viewsAfter.size -1)
     // }
 
-    // scenario("We will not create a view on a bank account due to missing token", API2_2, ApiEndpoint2) {
+    // Scenario("We will not create a view on a bank account due to missing token", API2_2, ApiEndpoint2) {
       // Given("We will not use an access token")
       // val bankId = randomBank
       // val bankAccountId = randomPrivateAccountId(bankId)
@@ -262,7 +262,7 @@ class API2_2_0Test extends V220ServerSetup with DefaultUsers {
       // reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
     // }
 
-    // scenario("We will not create a view on a bank account due to insufficient privileges", API2_2, ApiEndpoint2) {
+    // Scenario("We will not create a view on a bank account due to insufficient privileges", API2_2, ApiEndpoint2) {
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccountId = randomPrivateAccountId(bankId)
@@ -275,7 +275,7 @@ class API2_2_0Test extends V220ServerSetup with DefaultUsers {
       // reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
     // }
 
-    // scenario("We will not create a view because the bank account does not exist", API2_2, ApiEndpoint2) {
+    // Scenario("We will not create a view because the bank account does not exist", API2_2, ApiEndpoint2) {
       // Given("We will use an access token")
       // val bankId = randomBank
       // val view = randomView(true, "")
@@ -287,7 +287,7 @@ class API2_2_0Test extends V220ServerSetup with DefaultUsers {
       // reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
     // }
 
-    // scenario("We will not create a view because the view already exists", API2_2, ApiEndpoint2) {
+    // Scenario("We will not create a view because the view already exists", API2_2, ApiEndpoint2) {
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccountId = randomPrivateAccountId(bankId)
@@ -302,7 +302,7 @@ class API2_2_0Test extends V220ServerSetup with DefaultUsers {
     // }
 
     // // the new view may only get actions the caller already has on one of their views of the account
-    // scenario("We will not create a view with an action that none of the caller's views has", API2_2, ApiEndpoint2) {
+    // Scenario("We will not create a view with an action that none of the caller's views has", API2_2, ApiEndpoint2) {
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccountId = randomPrivateAccountId(bankId)
@@ -315,7 +315,7 @@ class API2_2_0Test extends V220ServerSetup with DefaultUsers {
       // reply.body.extract[ErrorMessage].message should startWith (code.api.util.ErrorMessages.SourceViewHasLessPermission)
     // }
 
-    // scenario("can not create the System View") {
+    // Scenario("can not create the System View") {
       // Given("The BANK_ID, ACCOUNT_ID, Login user, views")
       // val bankId = randomBankId
       // val bankAccountId = randomPrivateAccountId(bankId)
@@ -329,7 +329,7 @@ class API2_2_0Test extends V220ServerSetup with DefaultUsers {
   // }
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature(s"$ApiEndpoint3 -Update a view on a bank account - v2.2.0") {
+  // Feature(s"$ApiEndpoint3 -Update a view on a bank account - v2.2.0") {
 
     // val updatedViewDescription = "aloha"
     // val updatedAliasToUse = "public"
@@ -356,7 +356,7 @@ class API2_2_0Test extends V220ServerSetup with DefaultUsers {
       // )
     // }
 
-    // scenario("we will update a view on a bank account", API2_2, ApiEndpoint3) {
+    // Scenario("we will update a view on a bank account", API2_2, ApiEndpoint3) {
       // Given("A view exists")
       // val bankId = randomBank
       // val bankAccountId = randomPrivateAccountId(bankId)
@@ -386,7 +386,7 @@ class API2_2_0Test extends V220ServerSetup with DefaultUsers {
       // updatedView.hide_metadata_if_alias_used should equal(true)
     // }
 
-    // scenario("we will not update a view that doesn't exist", API2_2, ApiEndpoint3) {
+    // Scenario("we will not update a view that doesn't exist", API2_2, ApiEndpoint3) {
       // val bankId = randomBank
       // val bankAccountId = randomPrivateAccountId(bankId)
 
@@ -403,7 +403,7 @@ class API2_2_0Test extends V220ServerSetup with DefaultUsers {
       // reply.code should equal(400)
     // }
 
-    // scenario("We will not update a view on a bank account due to missing token", API2_2, ApiEndpoint3) {
+    // Scenario("We will not update a view on a bank account due to missing token", API2_2, ApiEndpoint3) {
       // Given("A view exists")
       // val bankId = randomBank
       // val bankAccountId = randomPrivateAccountId(bankId)
@@ -421,7 +421,7 @@ class API2_2_0Test extends V220ServerSetup with DefaultUsers {
       // reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
     // }
 
-    // scenario("we will not update a view on a bank account due to insufficient privileges", API2_2, ApiEndpoint3) {
+    // Scenario("we will not update a view on a bank account due to insufficient privileges", API2_2, ApiEndpoint3) {
       // Given("A view exists")
       // val bankId = randomBank
       // val bankAccountId = randomPrivateAccountId(bankId)
@@ -440,7 +440,7 @@ class API2_2_0Test extends V220ServerSetup with DefaultUsers {
     // }
 
     // // the view may only get actions the caller already has on one of their views of the account
-    // scenario("we will not give a view an action that none of the caller's views has", API2_2, ApiEndpoint3) {
+    // Scenario("we will not give a view an action that none of the caller's views has", API2_2, ApiEndpoint3) {
       // Given("A view exists")
       // val bankId = randomBank
       // val bankAccountId = randomPrivateAccountId(bankId)
@@ -457,7 +457,7 @@ class API2_2_0Test extends V220ServerSetup with DefaultUsers {
       // reply.body.extract[ErrorMessage].message should startWith (code.api.util.ErrorMessages.SourceViewHasLessPermission)
     // }
 
-    // scenario("we can not update a System view on a bank account") {
+    // Scenario("we can not update a System view on a bank account") {
       // val bankId = randomBankId
       // val bankAccountId = randomPrivateAccountId(bankId)
     

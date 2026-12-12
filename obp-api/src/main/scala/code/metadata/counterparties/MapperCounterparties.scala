@@ -27,7 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.metadata.counterparties
 
-import code.api.cache.Caching
+import code.api.cache.{CacheKey, Caching}
 import code.api.util.{APIUtil, DoobieUtil}
 import code.users.Users
 import code.util.Helper.MdcLoggable
@@ -52,8 +52,8 @@ object MapperCounterparties extends Counterparties with MdcLoggable {
   val MetadataTTL = 0 // getSecondsCache("getOrCreateMetadata")
 
   override def getOrCreateMetadata(bankId: BankId, accountId: AccountId, counterpartyId: String, counterpartyName:String): Box[CounterpartyMetadata] = {
-    val cacheKey = ("code.metadata.counterparties.MapperCounterparties", "getOrCreateMetadata", List(bankId, accountId, counterpartyId, counterpartyName).mkString("_"))
-    Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(MetadataTTL.second) {
+    val cacheKey = CacheKey("code.metadata.counterparties.MapperCounterparties", "getOrCreateMetadata", bankId, accountId, counterpartyId, counterpartyName)
+    Caching.memoizeSyncWithProvider(Some(cacheKey))(MetadataTTL.second) {
 
       /**
         * Generates a new alias name that is guaranteed not to collide with any existing public alias names

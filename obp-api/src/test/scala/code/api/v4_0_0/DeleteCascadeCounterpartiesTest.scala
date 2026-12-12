@@ -124,8 +124,8 @@ class DeleteCascadeCounterpartiesTest extends V400ServerSetup {
   private val untouched =
     Map("counterparty" -> 1L, "bespoke" -> 1L, "metadata" -> 1L, "attribute" -> 1L, "limit" -> 1L, "location" -> 2L)
 
-  feature(s"test $ApiEndpoint1 version $VersionOfApi - counterparties") {
-    scenario("Deleting an account deletes its own counterparties and leaves other accounts' counterparties alone", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $ApiEndpoint1 version $VersionOfApi - counterparties") {
+    Scenario("Deleting an account deletes its own counterparties and leaves other accounts' counterparties alone", ApiEndpoint1, VersionOfApi) {
       Given("Two banks that each have an account with the same ACCOUNT_ID, plus a second account in the first bank")
       val bankId = BankId(randomString(10))
       val otherBankId = BankId(randomString(10))
@@ -163,8 +163,8 @@ class DeleteCascadeCounterpartiesTest extends V400ServerSetup {
     }
   }
 
-  feature(s"test $ApiEndpoint2 version $VersionOfApi - counterparties") {
-    scenario("Deleting a bank deletes the counterparties of all its accounts and leaves other banks alone", ApiEndpoint2, VersionOfApi) {
+  Feature(s"test $ApiEndpoint2 version $VersionOfApi - counterparties") {
+    Scenario("Deleting a bank deletes the counterparties of all its accounts and leaves other banks alone", ApiEndpoint2, VersionOfApi) {
       Given("A bank with two accounts, and another bank with an account that has the same ACCOUNT_ID")
       val bankId = BankId(randomString(10))
       val otherBankId = BankId(randomString(10))

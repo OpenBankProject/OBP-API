@@ -111,19 +111,19 @@ class FilesTest extends V600ServerSetup {
     ()
   }
 
-  feature(s"Create File - POST /banks/BANK_ID/files - $VersionOfApi") {
+  Feature(s"Create File - POST /banks/BANK_ID/files - $VersionOfApi") {
 
-    scenario("Anonymous access fails with 401", Files, VersionOfApi) {
+    Scenario("Anonymous access fails with 401", Files, VersionOfApi) {
       makePostRequest(files().POST, body()).code should equal(401)
     }
 
-    scenario("A user without CanCreateFileAtOneBank gets 403", Files, VersionOfApi) {
+    Scenario("A user without CanCreateFileAtOneBank gets 403", Files, VersionOfApi) {
       val response = makePostRequest(files().POST <@ (user2), body())
       response.code should equal(403)
       message(response) should include(CanCreateFileAtOneBank.toString)
     }
 
-    scenario("A user with CanCreateFileAtOneBank stores a file and owns it", Files, VersionOfApi) {
+    Scenario("A user with CanCreateFileAtOneBank stores a file and owns it", Files, VersionOfApi) {
       val file = uploaded()
       file.bank_id should equal(bankId)
       file.file_name should equal("photo.png")
@@ -134,24 +134,24 @@ class FilesTest extends V600ServerSetup {
       file.owner_user_id should equal(resourceUser1.userId)
     }
 
-    scenario("In a self-service bank a file stored with the Role starts pending: the Role vouches for nothing there", Files, VersionOfApi) {
+    Scenario("In a self-service bank a file stored with the Role starts pending: the Role vouches for nothing there", Files, VersionOfApi) {
       uploaded().scan_status should equal("clean")
       SelfServiceBank.record(bankId, resourceUser1.userId)
       try uploaded().scan_status should equal("pending")
       finally forgetSelfServiceBank(bankId)
     }
 
-    scenario("The Role at another bank does not cover this bank, and there is no any-bank Role", Files, VersionOfApi) {
+    Scenario("The Role at another bank does not cover this bank, and there is no any-bank Role", Files, VersionOfApi) {
       withEntitlements(canCreate(bank = SYS)) {
         makePostRequest(files().POST <@ (user1), body()).code should equal(403)
       }
     }
 
-    scenario("The Role at SYS lets a user store a file in the system space", Files, VersionOfApi) {
+    Scenario("The Role at SYS lets a user store a file in the system space", Files, VersionOfApi) {
       uploaded(bank = SYS).bank_id should equal(SYS)
     }
 
-    scenario("is_public needs CanCreatePublicFileAtOneBank as well", Files, VersionOfApi) {
+    Scenario("is_public needs CanCreatePublicFileAtOneBank as well", Files, VersionOfApi) {
       withEntitlements(canCreate()) {
         val response = makePostRequest(files().POST <@ (user1), body(isPublic = Some(true)))
         response.code should equal(403)
@@ -160,7 +160,7 @@ class FilesTest extends V600ServerSetup {
       uploaded(isPublic = true).is_public should equal(true)
     }
 
-    scenario("Uploads that fail the checks get 400", Files, VersionOfApi) {
+    Scenario("Uploads that fail the checks get 400", Files, VersionOfApi) {
       withEntitlements(canCreate()) {
         def post(json: String) = makePostRequest(files().POST <@ (user1), json)
 
@@ -181,7 +181,7 @@ class FilesTest extends V600ServerSetup {
       }
     }
 
-    scenario("A file larger than files.max_size_in_bytes gets 400", Files, VersionOfApi) {
+    Scenario("A file larger than files.max_size_in_bytes gets 400", Files, VersionOfApi) {
       setPropsValues("files.max_size_in_bytes" -> "10")
       withEntitlements(canCreate()) {
         val response = makePostRequest(files().POST <@ (user1), body())
@@ -190,7 +190,7 @@ class FilesTest extends V600ServerSetup {
       }
     }
 
-    scenario("files.allowed_media_types can narrow the list but never extend it", Files, VersionOfApi) {
+    Scenario("files.allowed_media_types can narrow the list but never extend it", Files, VersionOfApi) {
       setPropsValues("files.allowed_media_types" -> "application/pdf,text/html")
       withEntitlements(canCreate()) {
         message(makePostRequest(files().POST <@ (user1), body())) should include(FileMediaTypeNotAllowed)
@@ -200,7 +200,7 @@ class FilesTest extends V600ServerSetup {
       }
     }
 
-    scenario("A Consumer holding the Role as a Scope stores a file as itself, owned by its own User", Files, VersionOfApi) {
+    Scenario("A Consumer holding the Role as a Scope stores a file as itself, owned by its own User", Files, VersionOfApi) {
       val scope = Scope.scope.vend.addScope(bankId, testConsumer2.id.toString, CanCreateFileAtOneBank.toString)
       try {
         makePostRequest(files().POST <@ (user2), body()).code should equal(403)
@@ -213,9 +213,9 @@ class FilesTest extends V600ServerSetup {
     }
   }
 
-  feature(s"Reading a file - Get File, Get File Content, Get My Files - $VersionOfApi") {
+  Feature(s"Reading a file - Get File, Get File Content, Get My Files - $VersionOfApi") {
 
-    scenario("The owner reads it; another user only with CanGetFileAtOneBank or access", Files, VersionOfApi) {
+    Scenario("The owner reads it; another user only with CanGetFileAtOneBank or access", Files, VersionOfApi) {
       val file = uploaded()
       val one = files() / file.file_id
 
@@ -239,13 +239,13 @@ class FilesTest extends V600ServerSetup {
       makeGetRequest(one.GET <@ (user2)).code should equal(403)
     }
 
-    scenario("A file of another space is not found", Files, VersionOfApi) {
+    Scenario("A file of another space is not found", Files, VersionOfApi) {
       val file = uploaded()
       makeGetRequest((files(SYS) / file.file_id).GET <@ (user1)).code should equal(404)
       message(makeGetRequest((files() / "no-such-file").GET <@ (user1))) should include(FileNotFound)
     }
 
-    scenario("Get File Content returns the bytes with the file's headers", Files, VersionOfApi) {
+    Scenario("Get File Content returns the bytes with the file's headers", Files, VersionOfApi) {
       val file = uploaded()
       val (code, bytes, headers) = rawGet(files() / file.file_id / "content" <@ (user1))
       code should equal(200)
@@ -263,16 +263,16 @@ class FilesTest extends V600ServerSetup {
       rawGet(files() / file.file_id / "content" <@ (user2))._1 should equal(403)
     }
 
-    scenario("Get My Files lists the files a user owns", Files, VersionOfApi) {
+    Scenario("Get My Files lists the files a user owns", Files, VersionOfApi) {
       val file = uploaded()
       makeGetRequest((v7_0_0_Request / "banks" / bankId / "my" / "files").GET <@ (user1))
         .body.extract[FilesJsonV700].files.map(_.file_id) should contain(file.file_id)
     }
   }
 
-  feature(s"Get Files of a Space - GET /management/banks/BANK_ID/files - $VersionOfApi") {
+  Feature(s"Get Files of a Space - GET /management/banks/BANK_ID/files - $VersionOfApi") {
 
-    scenario("Lists every file of the space, newest first, for a holder of CanGetFileAtOneBank only", Files, VersionOfApi) {
+    Scenario("Lists every file of the space, newest first, for a holder of CanGetFileAtOneBank only", Files, VersionOfApi) {
       val older = uploaded()
       val newer = uploaded()
       val request = v7_0_0_Request / "management" / "banks" / bankId / "files"
@@ -298,9 +298,9 @@ class FilesTest extends V600ServerSetup {
     }
   }
 
-  feature(s"Public files - $VersionOfApi") {
+  Feature(s"Public files - $VersionOfApi") {
 
-    scenario("A public file is served without logging in, and says nothing of who stored it", Files, VersionOfApi) {
+    Scenario("A public file is served without logging in, and says nothing of who stored it", Files, VersionOfApi) {
       val file = uploaded(isPublic = true, bytes = pdfBytes, mediaType = "application/pdf")
 
       val metadata = makeGetRequest((publicFiles() / file.file_id).GET)
@@ -315,14 +315,14 @@ class FilesTest extends V600ServerSetup {
       headers.get("Cache-Control") should equal("public, max-age=3600")
     }
 
-    scenario("A file that is not public is not found on the public endpoints, even for its owner", Files, VersionOfApi) {
+    Scenario("A file that is not public is not found on the public endpoints, even for its owner", Files, VersionOfApi) {
       val file = uploaded()
       message(makeGetRequest((publicFiles() / file.file_id).GET)) should include(FileNotFound)
       makeGetRequest((publicFiles() / file.file_id).GET <@ (user1)).code should equal(404)
       rawGet(publicFiles() / file.file_id / "content")._1 should equal(404)
     }
 
-    scenario("Update File Is Public needs CanCreatePublicFileAtOneBank, and withdraws a file from the public endpoints", Files, VersionOfApi) {
+    Scenario("Update File Is Public needs CanCreatePublicFileAtOneBank, and withdraws a file from the public endpoints", Files, VersionOfApi) {
       val file = uploaded(isPublic = true)
       val isPublic = files() / file.file_id / "is-public"
 
@@ -339,9 +339,9 @@ class FilesTest extends V600ServerSetup {
     }
   }
 
-  feature(s"Attachments and access - $VersionOfApi") {
+  Feature(s"Attachments and access - $VersionOfApi") {
 
-    scenario("The owner attaches a file to a record once; readers see it on the record", Files, VersionOfApi) {
+    Scenario("The owner attaches a file to a record once; readers see it on the record", Files, VersionOfApi) {
       val privateFile = uploaded()
       val publicFile = uploaded(isPublic = true)
       val record = PostFileAttachmentJsonV700("customer", s"customer-${java.util.UUID.randomUUID()}")
@@ -371,7 +371,7 @@ class FilesTest extends V600ServerSetup {
       message(makeDeleteRequest(detach.DELETE <@ (user1))) should include(FileAttachmentNotFound)
     }
 
-    scenario("Only the owner gives and takes access", Files, VersionOfApi) {
+    Scenario("Only the owner gives and takes access", Files, VersionOfApi) {
       val file = uploaded()
       val access = files() / file.file_id / "access"
 

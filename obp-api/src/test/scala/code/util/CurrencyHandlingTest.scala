@@ -73,20 +73,20 @@ class CurrencyHandlingTest extends AnyFeatureSpec with Matchers with GivenWhenTh
     "BIF", "CLP", "DJF", "GNF", "ISK", "KMF", "PYG", "RWF", "UGX", "UYI", "VND", "VUV", "XAF", "XOF", "XPF"
   )
 
-  feature("Which currency codes APIUtil.isValidCurrencyISOCode accepts") {
+  Feature("Which currency codes APIUtil.isValidCurrencyISOCode accepts") {
 
-    scenario("Every code in the XML file, plus XBT, is accepted") {
+    Scenario("Every code in the XML file, plus XBT, is accepted") {
       val rejected = acceptedCodes.filterNot(APIUtil.isValidCurrencyISOCode)
       rejected shouldBe Nil
     }
 
-    scenario("The XML file holds exactly the codes listed in this test") {
+    Scenario("The XML file holds exactly the codes listed in this test") {
       val codesReadFromFile = (APIUtil.CurrencyIsoCodeFromXmlFile \ "CcyTbl" \ "CcyNtry" \ "Ccy")
         .map(_.text.trim).filter(_.nonEmpty).distinct.sorted.toList
       codesReadFromFile shouldBe codesInXmlFile.sorted
     }
 
-    scenario("Values that are not currency codes are rejected") {
+    Scenario("Values that are not currency codes are rejected") {
       APIUtil.isValidCurrencyISOCode("") shouldBe false
       APIUtil.isValidCurrencyISOCode("EUR USD") shouldBe false
       APIUtil.isValidCurrencyISOCode("978") shouldBe false // EUR's ISO numeric code
@@ -94,14 +94,14 @@ class CurrencyHandlingTest extends AnyFeatureSpec with Matchers with GivenWhenTh
       APIUtil.isValidCurrencyISOCode("MRO") shouldBe false // replaced by MRU in ISO 4217
     }
 
-    scenario("Currency codes are accepted in any letter case") {
+    Scenario("Currency codes are accepted in any letter case") {
       List("eur", "Eur", "xbt", "eth", "ADA", "LOVELACE", "WEI").filterNot(APIUtil.isValidCurrencyISOCode) shouldBe Nil
     }
   }
 
-  feature("How many decimal places Helper.currencyDecimalPlaces gives each code") {
+  Feature("How many decimal places Helper.currencyDecimalPlaces gives each code") {
 
-    scenario("ISO currencies get their ISO 4217 minor units") {
+    Scenario("ISO currencies get their ISO 4217 minor units") {
       Given(s"the ${isoMinorUnits.size} ISO currencies in the file with a numeric minor unit, less the known defects")
       val mismatches = isoMinorUnits.toList.sorted.collect {
         case (code, expected) if !codesWithWrongDecimalPlaces.contains(code) && Helper.currencyDecimalPlaces(code) != expected =>
@@ -110,7 +110,7 @@ class CurrencyHandlingTest extends AnyFeatureSpec with Matchers with GivenWhenTh
       mismatches shouldBe Nil
     }
 
-    scenario("Known defects: these ISO currencies should also get their ISO 4217 minor units") {
+    Scenario("Known defects: these ISO currencies should also get their ISO 4217 minor units") {
       pendingUntilFixed {
         val mismatches = codesWithWrongDecimalPlaces.toList.sorted.collect {
           case code if Helper.currencyDecimalPlaces(code) != isoMinorUnits(code) =>
@@ -120,15 +120,15 @@ class CurrencyHandlingTest extends AnyFeatureSpec with Matchers with GivenWhenTh
       }
     }
 
-    scenario("The decimal places of a code do not depend on its letter case") {
+    Scenario("The decimal places of a code do not depend on its letter case") {
       Helper.currencyDecimalPlaces("jpy") shouldBe 0
       Helper.currencyDecimalPlaces("kwd") shouldBe 3
     }
   }
 
-  feature("How Helper.convertToSmallestCurrencyUnits turns an amount into the stored Long") {
+  Feature("How Helper.convertToSmallestCurrencyUnits turns an amount into the stored Long") {
 
-    scenario("Amounts within the currency's precision convert exactly") {
+    Scenario("Amounts within the currency's precision convert exactly") {
       Helper.convertToSmallestCurrencyUnits(BigDecimal("12.45"), "EUR") shouldBe 1245L
       Helper.convertToSmallestCurrencyUnits(BigDecimal("9034"), "JPY") shouldBe 9034L
       Helper.convertToSmallestCurrencyUnits(BigDecimal("1.234"), "KWD") shouldBe 1234L
@@ -136,12 +136,12 @@ class CurrencyHandlingTest extends AnyFeatureSpec with Matchers with GivenWhenTh
       Helper.convertToSmallestCurrencyUnits(BigDecimal("-12.45"), "EUR") shouldBe -1245L
     }
 
-    scenario("The largest and smallest amounts that fit in a Long convert exactly") {
+    Scenario("The largest and smallest amounts that fit in a Long convert exactly") {
       Helper.convertToSmallestCurrencyUnits(BigDecimal("92233720368547758.07"), "EUR") shouldBe Long.MaxValue
       Helper.convertToSmallestCurrencyUnits(BigDecimal("-92233720368547758.08"), "EUR") shouldBe Long.MinValue
     }
 
-    scenario("An amount too large for a Long is refused, not wrapped around") {
+    Scenario("An amount too large for a Long is refused, not wrapped around") {
       Given("10^17 EUR, which is 10^19 cents, more than Long.MaxValue (about 9.22 x 10^18)")
       an[IllegalArgumentException] should be thrownBy
         Helper.convertToSmallestCurrencyUnits(BigDecimal("100000000000000000"), "EUR")
@@ -154,9 +154,9 @@ class CurrencyHandlingTest extends AnyFeatureSpec with Matchers with GivenWhenTh
     }
   }
 
-  feature("How Helper.smallestCurrencyUnitToBigDecimal turns the stored Long back into an amount") {
+  Feature("How Helper.smallestCurrencyUnitToBigDecimal turns the stored Long back into an amount") {
 
-    scenario("The scale of the result is the currency's decimal places") {
+    Scenario("The scale of the result is the currency's decimal places") {
       val euros = Helper.smallestCurrencyUnitToBigDecimal(1245L, "EUR")
       euros shouldBe BigDecimal("12.45")
       euros.scale shouldBe 2
@@ -172,7 +172,7 @@ class CurrencyHandlingTest extends AnyFeatureSpec with Matchers with GivenWhenTh
       Helper.smallestCurrencyUnitToBigDecimal(-1245L, "EUR") shouldBe BigDecimal("-12.45")
     }
 
-    scenario("Converting an amount within the currency's precision to minor units and back is lossless") {
+    Scenario("Converting an amount within the currency's precision to minor units and back is lossless") {
       List(("12.45", "EUR"), ("-0.01", "EUR"), ("99999.99", "EUR"), ("9034", "JPY"), ("1.234", "KWD")).foreach {
         case (amount, code) =>
           val stored = Helper.convertToSmallestCurrencyUnits(BigDecimal(amount), code)
@@ -180,7 +180,7 @@ class CurrencyHandlingTest extends AnyFeatureSpec with Matchers with GivenWhenTh
       }
     }
 
-    scenario("The same stored value means a different amount for each precision") {
+    Scenario("The same stored value means a different amount for each precision") {
       Given("1000 minor units, which is why a precision change needs a data migration")
       Helper.smallestCurrencyUnitToBigDecimal(1000L, "EUR") shouldBe BigDecimal("10.00")
       Helper.smallestCurrencyUnitToBigDecimal(1000L, "KWD") shouldBe BigDecimal("1.000")

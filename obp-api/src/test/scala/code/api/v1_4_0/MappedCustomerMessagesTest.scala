@@ -120,7 +120,7 @@ class MappedCustomerMessagesTest extends V140ServerSetup with DefaultUsers {
     }
 
     // without the role, a logged-in user cannot put messages in a customer's inbox
-    scenario("Adding a message without CanCreateCustomerMessage") {
+    Scenario("Adding a message without CanCreateCustomerMessage") {
       When("A user without the role adds a message")
       val request = (v1_4Request / "banks" / testBankId1.value / "customer" / "some-customer-id" / "messages").POST <@ user2
       val response = makePostRequest(request, write(AddCustomerMessageJson("some message", "some department", "some person")))
@@ -130,7 +130,7 @@ class MappedCustomerMessagesTest extends V140ServerSetup with DefaultUsers {
     }
 
     // a customer of another bank is treated as not found, so nothing is told about other banks' customers
-    scenario("Adding a message to a customer of another bank") {
+    Scenario("Adding a message to a customer of another bank") {
       val customerId = createCustomerAtBank1()
       Entitlement.entitlement.vend.addEntitlement(testBankId2.value, resourceUser1.userId, ApiRole.CanCreateCustomerMessage.toString)
 

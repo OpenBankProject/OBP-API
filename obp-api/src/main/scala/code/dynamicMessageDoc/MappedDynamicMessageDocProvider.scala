@@ -27,7 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.dynamicMessageDoc
 
-import code.api.cache.Caching
+import code.api.cache.{CacheKey, Caching}
 import code.api.util.APIUtil
 import code.util.Helper
 import net.liftweb.common.{Box, Empty, Full}
@@ -50,8 +50,8 @@ object MappedDynamicMessageDocProvider extends DynamicMessageDocProvider {
     DynamicMessageDoc.findByProcess(bankId, process).map(DynamicMessageDoc.getJsonDynamicMessageDoc)
 
   override def getAll(bankId: Option[String]): List[JsonDynamicMessageDoc] = {
-    val cacheKey = ("code.dynamicMessageDoc.MappedDynamicMessageDocProvider", "getAll", List(bankId).mkString("_"))
-    Caching.memoizeSyncWithProvider (Some(cacheKey.toString())) (getDynamicMessageDocTTL.second) {
+    val cacheKey = CacheKey("code.dynamicMessageDoc.MappedDynamicMessageDocProvider", "getAll", bankId)
+    Caching.memoizeSyncWithProvider (Some(cacheKey)) (getDynamicMessageDocTTL.second) {
       DynamicMessageDoc.findAll(bankId).map(DynamicMessageDoc.getJsonDynamicMessageDoc)
     }
   }

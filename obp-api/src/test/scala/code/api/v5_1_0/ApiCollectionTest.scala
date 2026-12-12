@@ -160,8 +160,8 @@ class ApiCollectionTest extends V510ServerSetup {
     }
   }
 
-  feature(s"test $ApiEndpoint3 version $VersionOfApi - another user's collection") {
-    scenario("We will try to update the API Collection of another user", ApiEndpoint3, VersionOfApi) {
+  Feature(s"test $ApiEndpoint3 version $VersionOfApi - another user's collection") {
+    Scenario("We will try to update the API Collection of another user", ApiEndpoint3, VersionOfApi) {
       // user1 owns the collection
       val requestPost510 = (v5_1_0_Request / "my" / "api-collections").POST <@ (user1)
       val postApiCollectionJson = SwaggerDefinitionsJSON.postApiCollectionJson400.copy(api_collection_name = "owned-by-user1")

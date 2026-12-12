@@ -133,7 +133,7 @@ class CustomerOverviewTest extends V500ServerSetup {
       infoPost.legal_name should equal(legalName)
       infoPost.mobile_phone_number should equal(mobileNumber)
     }
-    scenario(s"We will call the endpoint $ApiEndpoint1 and check the balance of the customer's account", ApiEndpoint1, VersionOfApi) {
+    Scenario(s"We will call the endpoint $ApiEndpoint1 and check the balance of the customer's account", ApiEndpoint1, VersionOfApi) {
       val customer: CustomerJsonV310 = createCustomerEndpointV500(bankId, "Evelin Doe", "+44 123 456")
       val account = createAccountOfCustomer(customer.customer_number)
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetCustomerOverview.toString)
@@ -147,7 +147,7 @@ class CustomerOverviewTest extends V500ServerSetup {
       accounts.head.balance.currency should equal("EUR")
       accounts.head.balance.amount should equal(account.balance.toString())
     }
-    scenario(s"We will call the endpoint $ApiEndpoint1 and check each contract shows its own terms", ApiEndpoint1, VersionOfApi) {
+    Scenario(s"We will call the endpoint $ApiEndpoint1 and check each contract shows its own terms", ApiEndpoint1, VersionOfApi) {
       val customer: CustomerJsonV310 = createCustomerEndpointV500(bankId, "Evelin Doe", "+44 123 456")
       val account = createAccountOfCustomer(customer.customer_number)
       // two contracts with their own interest rate, and a branch code for both
@@ -223,7 +223,7 @@ class CustomerOverviewTest extends V500ServerSetup {
       infoPost.legal_name should equal(legalName)
       infoPost.mobile_phone_number should equal(mobileNumber)
     }
-    scenario(s"We will call the endpoint $ApiEndpoint2 and check the balance of the customer's account", ApiEndpoint2, VersionOfApi) {
+    Scenario(s"We will call the endpoint $ApiEndpoint2 and check the balance of the customer's account", ApiEndpoint2, VersionOfApi) {
       val customer: CustomerJsonV310 = createCustomerEndpointV500(bankId, "Evelin Doe", "+44 123 456")
       val account = createAccountOfCustomer(customer.customer_number)
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetCustomerOverviewFlat.toString)

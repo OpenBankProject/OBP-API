@@ -122,14 +122,14 @@ class VerifyOidcClientTest extends V600ServerSetup with DefaultUsers {
       response.body
     }
 
-    scenario("The client's own secret is accepted", ApiEndpoint, VersionOfApi) {
+    Scenario("The client's own secret is accepted", ApiEndpoint, VersionOfApi) {
       When("We verify a registered client with its own secret")
       val body = verifyRegisteredClient(secret => secret)
       Then("The client is valid")
       (body \ "valid").extract[Boolean] should equal(true)
     }
 
-    scenario("A wrong secret of the same length is refused", ApiEndpoint, VersionOfApi) {
+    Scenario("A wrong secret of the same length is refused", ApiEndpoint, VersionOfApi) {
       When("We verify a registered client with a secret that differs only in its last character")
       val body = verifyRegisteredClient(secret => secret.dropRight(1) + (if (secret.last == 'a') "b" else "a"))
       Then("The client is not valid")

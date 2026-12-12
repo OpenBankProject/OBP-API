@@ -27,7 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.dynamic.entity.helper
 
-// ScalaTest 3.2 split these: FlatSpec/Matchers moved to the flatspec/matchers packages.
+// ScalaTest 3.2 split these: AnyFlatSpec/Matchers moved to the flatspec/matchers packages.
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 

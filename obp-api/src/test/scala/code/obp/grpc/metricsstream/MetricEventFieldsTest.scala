@@ -33,20 +33,20 @@ class MetricEventFieldsTest extends ServerSetup {
     domainApiUrl = "/carbon-registry/v1/activity?limit=10"
   )
 
-  feature("MetricEvent fields 19 to 23") {
+  Feature("MetricEvent fields 19 to 23") {
 
-    scenario("the descriptor names them with the numbers the proto file gives them") {
+    Scenario("the descriptor names them with the numbers the proto file gives them") {
       val descriptor = MetricsStreamProto.javaDescriptor.findMessageTypeByName("MetricEvent")
       newFields.foreach { case (number, name) =>
         descriptor.findFieldByNumber(number).getName shouldBe name
       }
     }
 
-    scenario("they survive a round trip through the wire format") {
+    Scenario("they survive a round trip through the wire format") {
       MetricEvent.parseFrom(event.toByteArray) shouldBe event
     }
 
-    scenario("getFieldByNumber returns each of them") {
+    Scenario("getFieldByNumber returns each of them") {
       event.getFieldByNumber(19) shouldBe "203.0.113.9, 10.0.0.2, 10.0.0.3"
       event.getFieldByNumber(20) shouldBe "OAuth2"
       event.getFieldByNumber(21) shouldBe "forwarded"
@@ -54,7 +54,7 @@ class MetricEventFieldsTest extends ServerSetup {
       event.getFieldByNumber(23) shouldBe "/carbon-registry/v1/activity?limit=10"
     }
 
-    scenario("the published JSON payload is read into them") {
+    Scenario("the published JSON payload is read into them") {
       val payload = parse(
         """{"url":"/obp/v6.0.0/banks","source_ip":"203.0.113.9","forwarded_for":"203.0.113.9, 10.0.0.2",
           |"auth_type":"Consent","certificate_trust":"direct","certificate_trust_detail":"",

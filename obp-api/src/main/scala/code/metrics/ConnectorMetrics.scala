@@ -29,7 +29,7 @@ package code.metrics
 
 import java.util.Date
 
-import code.api.cache.Caching
+import code.api.cache.{CacheKey, Caching}
 import code.api.util._
 import doobie._
 import doobie.implicits._
@@ -140,9 +140,9 @@ object ConnectorMetrics extends ConnectorMetricsProvider {
   }
 
   override def getAllConnectorMetrics(queryParams: List[OBPQueryParam]): List[MappedConnectorMetric] = {
-    val cacheKey = ("code.metrics.ConnectorMetrics", "getAllConnectorMetrics", List(queryParams).mkString("_"))
+    val cacheKey = CacheKey("code.metrics.ConnectorMetrics", "getAllConnectorMetrics", queryParams)
     // the TTL is in seconds, as the prop name says, so newly written connector metrics show up after seconds, not days
-    Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(cachedAllConnectorMetrics.seconds) {
+    Caching.memoizeSyncWithProvider(Some(cacheKey))(cachedAllConnectorMetrics.seconds) {
       MappedConnectorMetric.findAllFiltered(queryParams)
     }
   }

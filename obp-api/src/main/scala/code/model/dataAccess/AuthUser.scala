@@ -29,7 +29,7 @@ package code.model.dataAccess
 import code.UserRefreshes.UserRefreshes
 import code.accountholders.AccountHolders
 import code.api._
-import code.api.cache.Caching
+import code.api.cache.{CacheKey, Caching}
 import code.api.dynamic.endpoint.helper.DynamicEndpointHelper
 import code.api.util.APIUtil._
 import code.api.util.CommonsEmailWrapper._
@@ -58,7 +58,6 @@ import net.liftweb.util.Helpers.tryo
 import org.mindrot.jbcrypt.BCrypt
 import org.apache.commons.lang3.StringUtils
 
-import java.util.UUID.randomUUID
 import scala.concurrent.Future
 import scala.xml.{Elem, NodeSeq, Text}
 
@@ -506,16 +505,10 @@ import net.liftweb.util.Helpers._
 
   // Update ResourceUser.LastUsedLocale only once per session in 60 seconds
   def updateComputedLocale(sessionId: String, computedLocale: String): Boolean = {
-    /**
-     * Please note that "var cacheKey = (randomUUID().toString, randomUUID().toString, randomUUID().toString)"
-     * is just a temporary value field with UUID values in order to prevent any ambiguity.
-     * The real value will be assigned by Macro during compile time at this line of a code:
-     * https://github.com/OpenBankProject/scala-macros/blob/master/macros/src/main/scala/com/tesobe/CacheKeyFromArgumentsMacro.scala#L49
-     */
     import scala.concurrent.duration._
     val ttl: Duration = FiniteDuration(60, "second")
-    val cacheKey = ("code.model.dataAccess.AuthUser", "updateComputedLocale", List(sessionId, computedLocale).mkString("_"))
-    Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(ttl) {
+    val cacheKey = CacheKey("code.model.dataAccess.AuthUser", "updateComputedLocale", sessionId, computedLocale)
+    Caching.memoizeSyncWithProvider(Some(cacheKey))(ttl) {
       logger.debug(s"AuthUser.updateComputedLocale(sessionId = $sessionId, computedLocale = $computedLocale)")
       getCurrentUser.map(_.userPrimaryKey.value) match {
         case Full(id) =>

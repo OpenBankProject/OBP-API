@@ -177,7 +177,7 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
       response.body.extract[ErrorMessage].message should include("YYYY-MM-DD")
     }
 
-    scenario("We will refuse a customer number already used at the bank", ApiEndpoint1, VersionOfApi) {
+    Scenario("We will refuse a customer number already used at the bank", ApiEndpoint1, VersionOfApi) {
       Given("A retail customer with a known customer number exists at the bank")
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanCreateCustomer.toString)
       val postJson = PostRetailCustomerJsonV600(
@@ -342,7 +342,7 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
       response.body.extract[ErrorMessage].message should include("customer_type")
     }
 
-    scenario("We will refuse a customer number already used at the bank", ApiEndpoint3, VersionOfApi) {
+    Scenario("We will refuse a customer number already used at the bank", ApiEndpoint3, VersionOfApi) {
       Given("A corporate customer with a known customer number exists at the bank")
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanCreateCustomer.toString)
       val postJson = PostCorporateCustomerJsonV600(
@@ -519,7 +519,7 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
       subsidiaries.customers.length should equal(0)
     }
 
-    scenario("We will not get the subsidiaries of a customer of another bank", ApiEndpoint6, VersionOfApi) {
+    Scenario("We will not get the subsidiaries of a customer of another bank", ApiEndpoint6, VersionOfApi) {
       Given("A corporate customer at bank 1 and the role at bank 2")
       val customer = createTestCorporateCustomer("Other Bank Parent Corp", Some("CORPORATE"))
       Entitlement.entitlement.vend.addEntitlement(testBankId2.value, resourceUser1.userId, CanGetCustomersAtOneBank.toString)
@@ -532,9 +532,9 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
     }
   }
 
-  feature(s"$ApiEndpoint7 - Get Retail Customer by CUSTOMER_ID $VersionOfApi") {
+  Feature(s"$ApiEndpoint7 - Get Retail Customer by CUSTOMER_ID $VersionOfApi") {
 
-    scenario("We will get a retail customer of the bank in the path", ApiEndpoint7, VersionOfApi) {
+    Scenario("We will get a retail customer of the bank in the path", ApiEndpoint7, VersionOfApi) {
       val customer = createTestRetailCustomer("Retail Customer by Id")
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetCustomersAtOneBank.toString)
       val request = (v6_0_0_Request / "banks" / bankId / "retail-customers" / customer.customer_id).GET <@ (user1)
@@ -542,7 +542,7 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
       response.code should equal(200)
     }
 
-    scenario("We will not get a retail customer of another bank", ApiEndpoint7, VersionOfApi) {
+    Scenario("We will not get a retail customer of another bank", ApiEndpoint7, VersionOfApi) {
       Given("A retail customer at bank 1 and the role at bank 2")
       val customer = createTestRetailCustomer("Other Bank Retail Customer")
       Entitlement.entitlement.vend.addEntitlement(testBankId2.value, resourceUser1.userId, CanGetCustomersAtOneBank.toString)
@@ -555,9 +555,9 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
     }
   }
 
-  feature(s"$ApiEndpoint8 - Get Corporate Customer by CUSTOMER_ID $VersionOfApi") {
+  Feature(s"$ApiEndpoint8 - Get Corporate Customer by CUSTOMER_ID $VersionOfApi") {
 
-    scenario("We will get a corporate customer of the bank in the path", ApiEndpoint8, VersionOfApi) {
+    Scenario("We will get a corporate customer of the bank in the path", ApiEndpoint8, VersionOfApi) {
       val customer = createTestCorporateCustomer("Corporate Customer by Id", Some("CORPORATE"))
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetCustomersAtOneBank.toString)
       val request = (v6_0_0_Request / "banks" / bankId / "corporate-customers" / customer.customer_id).GET <@ (user1)
@@ -565,7 +565,7 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
       response.code should equal(200)
     }
 
-    scenario("We will not get a corporate customer of another bank", ApiEndpoint8, VersionOfApi) {
+    Scenario("We will not get a corporate customer of another bank", ApiEndpoint8, VersionOfApi) {
       Given("A corporate customer at bank 1 and the role at bank 2")
       val customer = createTestCorporateCustomer("Other Bank Corp", Some("CORPORATE"))
       Entitlement.entitlement.vend.addEntitlement(testBankId2.value, resourceUser1.userId, CanGetCustomersAtOneBank.toString)

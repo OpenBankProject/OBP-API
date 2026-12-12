@@ -222,7 +222,7 @@ class WebUiPropsTest extends V600ServerSetup {
       webUiProp.name should equal("webui_uppercase_test")
     }
 
-    scenario("PUT WebUiProp - updates a prop whose name has capitals", VersionOfApi, ApiEndpoint2) {
+    Scenario("PUT WebUiProp - updates a prop whose name has capitals", VersionOfApi, ApiEndpoint2) {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanCreateWebUiProps.toString)
       val localeProp = WebUiPropsCommons("webui_put_locale_es_ES", "original value")
 
@@ -241,7 +241,7 @@ class WebUiPropsTest extends V600ServerSetup {
       responseGet.body.extract[WebUiPropsCommons].value should equal("updated value")
     }
 
-    scenario("PUT WebUiProp - dot allowed in name", VersionOfApi, ApiEndpoint2) {
+    Scenario("PUT WebUiProp - dot allowed in name", VersionOfApi, ApiEndpoint2) {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanCreateWebUiProps.toString)
       When("We create a webui prop with dots in name")
       val putValue = """{"value": "https://api.v1.example.com"}"""
@@ -409,7 +409,7 @@ class WebUiPropsTest extends V600ServerSetup {
       responseDelete.code should equal(204)
     }
 
-    scenario("DELETE WebUiProp - deletes a prop whose name has capitals", VersionOfApi, ApiEndpoint3) {
+    Scenario("DELETE WebUiProp - deletes a prop whose name has capitals", VersionOfApi, ApiEndpoint3) {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanCreateWebUiProps.toString)
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanDeleteWebUiProps.toString)
       val brandProp = WebUiPropsCommons("webui_delete_brand_FOR_BRAND_MyBank", "brand value")
@@ -428,7 +428,7 @@ class WebUiPropsTest extends V600ServerSetup {
       responseGet.code should equal(400)
     }
 
-    scenario("DELETE WebUiProp - fail without webui_ prefix", VersionOfApi, ApiEndpoint3) {
+    Scenario("DELETE WebUiProp - fail without webui_ prefix", VersionOfApi, ApiEndpoint3) {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanDeleteWebUiProps.toString)
       When("We try to delete with invalid name")
       val requestDelete = (v6_0_0_Request / "management" / "webui_props" / "invalid_name").DELETE <@(user1)

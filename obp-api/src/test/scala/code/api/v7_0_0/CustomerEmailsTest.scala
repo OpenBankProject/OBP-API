@@ -92,9 +92,9 @@ class CustomerEmailsTest extends V600ServerSetup {
     ()
   }
 
-  feature(s"Send Email to Customer - POST /banks/BANK_ID/customers/CUSTOMER_ID/emails - $VersionOfApi") {
+  Feature(s"Send Email to Customer - POST /banks/BANK_ID/customers/CUSTOMER_ID/emails - $VersionOfApi") {
 
-    scenario("Customers of a self-service bank are not emailed", CustomerEmails, VersionOfApi) {
+    Scenario("Customers of a self-service bank are not emailed", CustomerEmails, VersionOfApi) {
       enable()
       val (customerId, _) = customer()
       SelfServiceBank.record(bankId, resourceUser1.userId)
@@ -104,7 +104,7 @@ class CustomerEmailsTest extends V600ServerSetup {
       message(response) should include(CustomerEmailsNotInSelfServiceBank)
     }
 
-    scenario("It needs the Role", CustomerEmails, VersionOfApi) {
+    Scenario("It needs the Role", CustomerEmails, VersionOfApi) {
       enable()
       val (customerId, _) = customer()
       val response = makePostRequest(emails(customerId).POST <@ (user1), body())
@@ -112,7 +112,7 @@ class CustomerEmailsTest extends V600ServerSetup {
       message(response) should include(UserHasMissingRoles)
     }
 
-    scenario("It queues the email in the outbox, to the Customer's address, without returning it", CustomerEmails, VersionOfApi) {
+    Scenario("It queues the email in the outbox, to the Customer's address, without returning it", CustomerEmails, VersionOfApi) {
       enable()
       val (customerId, address) = customer()
       val response = withRole { makePostRequest(emails(customerId).POST <@ (user1), body()) }
@@ -134,7 +134,7 @@ class CustomerEmailsTest extends V600ServerSetup {
       row.metadataJson should include("app:1")
     }
 
-    scenario("Only the space's own Customers are emailed", CustomerEmails, VersionOfApi) {
+    Scenario("Only the space's own Customers are emailed", CustomerEmails, VersionOfApi) {
       enable()
       val (otherBanksCustomer, _) = customer(bank = testBankId2.value)
       withRole {
@@ -143,7 +143,7 @@ class CustomerEmailsTest extends V600ServerSetup {
       }
     }
 
-    scenario("A Customer without a usable address, and a subject over more than one line, are refused", CustomerEmails, VersionOfApi) {
+    Scenario("A Customer without a usable address, and a subject over more than one line, are refused", CustomerEmails, VersionOfApi) {
       enable()
       val (noAddress, _) = customer(email = Some(""))
       val (customerId, _) = customer()
@@ -155,7 +155,7 @@ class CustomerEmailsTest extends V600ServerSetup {
       }
     }
 
-    scenario("At most customer_emails.max_per_customer_per_day emails are queued for a Customer", CustomerEmails, VersionOfApi) {
+    Scenario("At most customer_emails.max_per_customer_per_day emails are queued for a Customer", CustomerEmails, VersionOfApi) {
       enable("customer_emails.max_per_customer_per_day" -> "2")
       val (customerId, _) = customer()
       val codes = withRole { (1 to 3).map(_ => makePostRequest(emails(customerId).POST <@ (user1), body()).code) }

@@ -2595,12 +2595,12 @@ class DynamicEndpointsTest extends V400ServerSetup {
     }
   }
 
-  feature(s"test $ApiEndpoint9 and $ApiEndpoint8 version $VersionOfApi - the host of a bank level dynamic endpoint") {
+  Feature(s"test $ApiEndpoint9 and $ApiEndpoint8 version $VersionOfApi - the host of a bank level dynamic endpoint") {
     // paths of their own, so endpoints made by other scenarios do not clash
     def swaggerWith(host: String, pathPrefix: String) =
       postDynamicEndpointSwagger.replace("\"obp_mock\"", s"\"$host\"").replace("\"/accounts", s"\"/$pathPrefix-accounts")
 
-    scenario(s"$ApiEndpoint9 refuses a host in this instance's own network", ApiEndpoint9, VersionOfApi) {
+    Scenario(s"$ApiEndpoint9 refuses a host in this instance's own network", ApiEndpoint9, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, canCreateBankLevelDynamicEndpoint.toString)
       val request = (v4_0_0_Request / "management" / "banks" / testBankId1.value / "dynamic-endpoints").POST <@ (user1)
       val response = makePostRequest(request, swaggerWith("169.254.169.254", "host-check-create"))
@@ -2609,7 +2609,7 @@ class DynamicEndpointsTest extends V400ServerSetup {
       response.body.extract[ErrorMessage].message contains (InvalidBankLevelDynamicEndpointHost) should be (true)
     }
 
-    scenario(s"Updating the host of a bank level dynamic endpoint refuses a host in this instance's own network", ApiEndpoint9, VersionOfApi) {
+    Scenario(s"Updating the host of a bank level dynamic endpoint refuses a host in this instance's own network", ApiEndpoint9, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, canCreateBankLevelDynamicEndpoint.toString)
       Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, canUpdateBankLevelDynamicEndpoint.toString)
       val request = (v4_0_0_Request / "management" / "banks" / testBankId1.value / "dynamic-endpoints").POST <@ (user1)
@@ -2624,7 +2624,7 @@ class DynamicEndpointsTest extends V400ServerSetup {
       responsePut.body.extract[ErrorMessage].message contains (InvalidBankLevelDynamicEndpointHost) should be (true)
     }
 
-    scenario(s"$ApiEndpoint8 does not forward a bank level endpoint's call to a host in this instance's own network", ApiEndpoint8, VersionOfApi) {
+    Scenario(s"$ApiEndpoint8 does not forward a bank level endpoint's call to a host in this instance's own network", ApiEndpoint8, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, canCreateBankLevelDynamicEndpoint.toString)
       val request = (v4_0_0_Request / "management" / "banks" / testBankId1.value / "dynamic-endpoints").POST <@ (user1)
       val responseCreate = makePostRequest(request, swaggerWith("obp_mock", "host-check-call"))
@@ -2641,7 +2641,7 @@ class DynamicEndpointsTest extends V400ServerSetup {
       response.body.extract[ErrorMessage].message contains (InvalidBankLevelDynamicEndpointHost) should be (true)
     }
 
-    scenario(s"$ApiEndpoint8 does not forward a call whose endpoint path contains obp_mock to a host in this instance's own network", ApiEndpoint8, VersionOfApi) {
+    Scenario(s"$ApiEndpoint8 does not forward a call whose endpoint path contains obp_mock to a host in this instance's own network", ApiEndpoint8, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, canCreateBankLevelDynamicEndpoint.toString)
       val request = (v4_0_0_Request / "management" / "banks" / testBankId1.value / "dynamic-endpoints").POST <@ (user1)
       val responseCreate = makePostRequest(request, swaggerWith("obp_mock", "host-check-obp_mock"))

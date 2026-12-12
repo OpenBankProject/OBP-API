@@ -102,8 +102,8 @@ class ChallengeRecipientTest extends ServerSetupWithTestData with PropsReset wit
     CommonsEmailWrapper.clearTestModeSentMail()
   }
 
-  feature("The passcode of an EMAIL challenge") {
-    scenario("goes to the e-mail address of the linked customer") {
+  Feature("The passcode of an EMAIL challenge") {
+    Scenario("goes to the e-mail address of the linked customer") {
       startMailTestMode()
       val user = createUser("user-address@example.com")
       linkCustomer(user, "customer-address@example.com")
@@ -113,7 +113,7 @@ class ChallengeRecipientTest extends ServerSetupWithTestData with PropsReset wit
       challengeMails.map(_.to) should equal(List(List("customer-address@example.com")))
     }
 
-    scenario("goes to the user's own address when no customer is linked") {
+    Scenario("goes to the user's own address when no customer is linked") {
       startMailTestMode()
       val user = createLocalUser("user-address@example.com", validated = true)
 
@@ -122,7 +122,7 @@ class ChallengeRecipientTest extends ServerSetupWithTestData with PropsReset wit
       challengeMails.map(_.to) should equal(List(List("user-address@example.com")))
     }
 
-    scenario("goes to the user's own address when the linked customer has no e-mail address") {
+    Scenario("goes to the user's own address when the linked customer has no e-mail address") {
       startMailTestMode()
       val user = createLocalUser("user-address@example.com", validated = true)
       linkCustomer(user, null)
@@ -132,7 +132,7 @@ class ChallengeRecipientTest extends ServerSetupWithTestData with PropsReset wit
       challengeMails.map(_.to) should equal(List(List("user-address@example.com")))
     }
 
-    scenario("does not go to a user's own address that has not been validated") {
+    Scenario("does not go to a user's own address that has not been validated") {
       startMailTestMode()
       val user = createLocalUser("unvalidated-address@example.com", validated = false)
 
@@ -141,7 +141,7 @@ class ChallengeRecipientTest extends ServerSetupWithTestData with PropsReset wit
       challengeMails shouldBe empty
     }
 
-    scenario("does not go to the address of a user who did not sign up here") {
+    Scenario("does not go to the address of a user who did not sign up here") {
       startMailTestMode()
       val user = createUser("external-address@example.com")
 
@@ -150,7 +150,7 @@ class ChallengeRecipientTest extends ServerSetupWithTestData with PropsReset wit
       challengeMails shouldBe empty
     }
 
-    scenario("is not saved when the e-mail cannot be sent") {
+    Scenario("is not saved when the e-mail cannot be sent") {
       // An SMTP port nothing listens on: the send fails at once. OBP_MAIL_TEST_MODE, which
       // run_tests_parallel.sh sets, outranks the prop, so it is switched off for the scenario as well.
       withEnvOverride("OBP_MAIL_TEST_MODE" -> "false") {
@@ -170,7 +170,7 @@ class ChallengeRecipientTest extends ServerSetupWithTestData with PropsReset wit
       }
     }
 
-    scenario("goes once to an address that two linked customers share") {
+    Scenario("goes once to an address that two linked customers share") {
       startMailTestMode()
       val user = createUser("user-address@example.com")
       linkCustomer(user, "shared-address@example.com")
@@ -181,7 +181,7 @@ class ChallengeRecipientTest extends ServerSetupWithTestData with PropsReset wit
       challengeMails.map(_.to) should equal(List(List("shared-address@example.com")))
     }
 
-    scenario("is not created when there is no address to send it to") {
+    Scenario("is not created when there is no address to send it to") {
       startMailTestMode()
       val user = createLocalUser("", validated = true)
 
@@ -191,14 +191,14 @@ class ChallengeRecipientTest extends ServerSetupWithTestData with PropsReset wit
     }
   }
 
-  feature("The passcode of an SMS challenge") {
-    scenario("is not created when no customer with a phone number is linked") {
+  Feature("The passcode of an SMS challenge") {
+    Scenario("is not created when no customer with a phone number is linked") {
       val user = createUser("user-address@example.com")
 
       failureMessage(createChallenge(user, StrongCustomerAuthentication.SMS)) should startWith(ChallengeRecipientNotFound)
     }
 
-    scenario("is not saved when the message cannot be sent") {
+    Scenario("is not saved when the message cannot be sent") {
       // No SMS provider is configured in the tests, so the send fails.
       val user = createUser("user-address@example.com")
       linkCustomer(user, "customer-address@example.com", mobileNumber = "+49 170 0000001")

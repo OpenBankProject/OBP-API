@@ -509,7 +509,7 @@ object Redis extends MdcLoggable {
   // ---------------------------------------------------------------------------------------
   // Memoize layer. scalacache used to provide this; it is dead upstream (no Scala 3 release
   // since a 2021 milestone), so the same contract is implemented directly on the pool above.
-  // Three things are deliberately byte-compatible with what scalacache 0.28 produced, because
+  // Three things are deliberately compatible with what scalacache 0.28 did, because
   // live Redis entries and external tooling depend on them - CacheKeyFormatTest pins all three:
   //
   //   1. The stored KEY. scalacache's memoization macro derived it from the enclosing wrapper
@@ -518,7 +518,7 @@ object Redis extends MdcLoggable {
   //      (S-2: rate limiting is a security control) and NewStyle's "*getMethodRoutings*"
   //      pattern invalidation both address keys inside this envelope, so a format change would
   //      silently detach them.
-  //   2. The VALUE bytes: chill/Kryo, unchanged.
+  //   2. The VALUE encoding: Kryo. Its version is part of serializationNamespace below.
   //   3. The failure semantics: any cache-layer error - unreachable Redis, corrupt bytes, a
   //      class-shape change across a redeploy - is a MISS: recompute from the source block,
   //      try to rewrite the key, self-heal on the next call. Never a sentinel value (the
@@ -583,14 +583,18 @@ object Redis extends MdcLoggable {
     s"obpser$manual-scala$scalaBinary"
   }
 
-  /** The namespace and the caller key are joined here and nowhere else, so a test can exercise
-   *  the real composition with a namespace of its own rather than re-implementing it. */
-  private[cache] def composeMemoKey(namespace: String, callerKey: String): String = namespace + callerKey
+  /** `key` under `namespace`, separated by a colon. Every memoized entry is stored this way. */
+  private[cache] def namespacedKey(namespace: String, key: String): String = s"$namespace:$key"
 
-  private[cache] def redisMemoKey(wrapperMethod: String, cacheKey: Option[String], excludedParamLists: Int): String =
-    composeMemoKey(
-      serializationNamespace,
-      s"code.api.cache.Redis.$wrapperMethod($cacheKey)" + ("()" * excludedParamLists))
+  /**
+   * The key a value is stored under. After the namespace it keeps the shape the scalacache memoize
+   * macro used to derive, the wrapper method's full name followed by its parameter lists, so
+   * existing invalidation patterns such as "*getMethodRoutings*" keep matching (CacheKeyFormatTest).
+   */
+  private[cache] def syncKey(cacheKey: Option[String]): String =
+    namespacedKey(serializationNamespace, s"code.api.cache.Redis.memoizeSyncWithRedis($cacheKey)()()()")
+  private[cache] def asyncKey(cacheKey: Option[String]): String =
+    namespacedKey(serializationNamespace, s"code.api.cache.Redis.memoizeWithRedis($cacheKey)()()()")
 
   // Kryo with Scala serializers (collections, case objects, Option, Enumeration), from
   // scala-kryo-serialization. Like chill before it, it writes the class name with each value, so
@@ -641,7 +645,7 @@ object Redis extends MdcLoggable {
     }
 
   def memoizeSyncWithRedis[A](cacheKey: Option[String])(ttl: Duration)(f: => A)(implicit m: Manifest[A]): A = {
-    val key = redisMemoKey("memoizeSyncWithRedis", cacheKey, 3)
+    val key = syncKey(cacheKey)
     cacheGet[A](key) match {
       case Some(v) => v
       case None =>
@@ -652,7 +656,7 @@ object Redis extends MdcLoggable {
   }
 
   def memoizeWithRedis[A](cacheKey: Option[String])(ttl: Duration)(f: => Future[A])(implicit m: Manifest[A]): Future[A] = {
-    val key = redisMemoKey("memoizeWithRedis", cacheKey, 3)
+    val key = asyncKey(cacheKey)
     // The read runs on the pool's thread, not the caller's, matching scalacache's Future mode;
     // a failed read is a miss (cacheGet already swallows), and only a miss evaluates f.
     Future(cacheGet[A](key)).flatMap {

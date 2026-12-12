@@ -128,7 +128,7 @@ class SettlementAccountTest extends V400ServerSetup {
       account2.account_routings should be (createSettlementAccountOtherUser.account_routings)
     }
 
-    scenario("We try to create a settlement account that already exists", CreateSettlementAccountEndpoint, VersionOfApi) {
+    Scenario("We try to create a settlement account that already exists", CreateSettlementAccountEndpoint, VersionOfApi) {
       Given("A settlement account created by user1")
       val paymentSystem = "DUP" + Random.alphanumeric.take(8).mkString.toUpperCase
       val body = SwaggerDefinitionsJSON.settlementAccountRequestJson

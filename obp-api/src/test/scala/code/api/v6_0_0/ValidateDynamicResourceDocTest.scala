@@ -26,8 +26,8 @@ class ValidateDynamicResourceDocTest extends V600ServerSetup {
       programmingLang = programmingLang
     )
 
-  feature("Validate Dynamic Resource Doc rejects an unsupported programming_lang") {
-    scenario("An unsupported programming_lang is rejected, not silently validated as Scala") {
+  Feature("Validate Dynamic Resource Doc rejects an unsupported programming_lang") {
+    Scenario("An unsupported programming_lang is rejected, not silently validated as Scala") {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.canCreateDynamicResourceDoc.toString)
 
       val resp = makePostRequest(validateRequest, write(docWith("Python")))
@@ -37,7 +37,7 @@ class ValidateDynamicResourceDocTest extends V600ServerSetup {
       resp.body.toString should include("OBP-40049")
     }
 
-    scenario("programming_lang \"Scala\" is accepted (baseline, unaffected by the language check)") {
+    Scenario("programming_lang \"Scala\" is accepted (baseline, unaffected by the language check)") {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.canCreateDynamicResourceDoc.toString)
 
       val resp = makePostRequest(validateRequest, write(docWith("Scala")))
@@ -47,7 +47,7 @@ class ValidateDynamicResourceDocTest extends V600ServerSetup {
       (resp.body \ "valid").values should equal(true)
     }
 
-    scenario("programming_lang \"Java\" is accepted (baseline, unaffected by the language check)") {
+    Scenario("programming_lang \"Java\" is accepted (baseline, unaffected by the language check)") {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.canCreateDynamicResourceDoc.toString)
 
       val javaBody =
@@ -81,8 +81,8 @@ class ValidateDynamicResourceDocTest extends V600ServerSetup {
     }
   }
 
-  feature("Validate Dynamic Resource Doc does not run the body while changes need approval") {
-    scenario("statements placed outside the endpoint are compiled but not run") {
+  Feature("Validate Dynamic Resource Doc does not run the body while changes need approval") {
+    Scenario("statements placed outside the endpoint are compiled but not run") {
       setPropsValues("allow_user_generated_scala_code" -> "true", "dynamic_code_requires_approval" -> "true")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.canCreateDynamicResourceDoc.toString)
       val probeKey = s"obp.validate.probe.${java.util.UUID.randomUUID()}"

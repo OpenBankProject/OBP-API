@@ -40,9 +40,9 @@ class RootAndBanksTest extends V500ServerSetup {
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature(s"V500 public read endpoints - $VersionOfApi") {
+  // Feature(s"V500 public read endpoints - $VersionOfApi") {
 
-    // scenario("GET /root returns API info", VersionOfApi) {
+    // Scenario("GET /root returns API info", VersionOfApi) {
       // val request = (v5_0_0_Request / "root").GET
       // val response = makeGetRequest(request)
       // response.code should equal(200)
@@ -53,7 +53,7 @@ class RootAndBanksTest extends V500ServerSetup {
       // apiInfo.connector.nonEmpty shouldBe true
     // }
 
-    // scenario("GET /banks returns banks list", VersionOfApi) {
+    // Scenario("GET /banks returns banks list", VersionOfApi) {
       // val request = (v5_0_0_Request / "banks").GET
       // val response = makeGetRequest(request)
       // response.code should equal(200)

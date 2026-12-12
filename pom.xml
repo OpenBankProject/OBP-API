@@ -19,8 +19,15 @@
     <liquibase.version>4.29.1</liquibase.version>
     <pekko.version>1.1.5</pekko.version>
     <pekko-http.version>1.1.0</pekko-http.version>
-    <!-- lift-persistence from hongwei1/lift-persistence: from v1.0.8 that fork also publishes a
-         Scala 3 build (lift-persistence_3), which OpenBankProject/lift-persistence does not yet. -->
+    <!-- lift-persistence from github.com/hongwei1/lift-persistence (groupId
+         com.github.hongwei1.lift-persistence, built by JitPack). v1.0.10 is published for Scala
+         2.13 and Scala 3, and is the tag on the fork's main branch after its Scala 3 pull request
+         was merged. OpenBankProject/lift-persistence stops at v1.0.5, which has no Scala 3 build.
+         Besides the Scala 3 cross-build, v1.0.10 carries Mapper changes made after v1.0.5 that
+         also apply on 2.13: BaseKeyedMapper is a self-type,
+         ManyToMany save and delete go through super, MappedDecimal has a new constructor, and
+         Schemifier matches foreign keys differently. Suspect this pin first if Mapper behaviour
+         changes. -->
     <lift.version>v1.0.10</lift.version>
     <http4s.version>0.23.37</http4s.version>
     <!-- Common plugin settings -->
@@ -108,16 +115,13 @@
 
     The two that remain are load-bearing: git-OpenBankProject serves OBP's own published artifacts,
     and jitpack.io serves the pinned lift-persistence build.
+
+    Central is listed first, ahead of both. Maven asks repositories in the order they are declared
+    and only falls back to the built-in central after them. JitPack answers any com.github.* request
+    by building that GitHub repository itself, so a library such as com.github.dwickern:scala-nameof
+    came back from JitPack as an empty jar instead of the real one from Central.
   -->
   <repositories>
-    <!-- Central declared explicitly so it is searched BEFORE the repos below.
-         Maven otherwise appends the super-POM's central entry after pom-declared
-         repositories, which lets jitpack shadow every legitimate com.github.*
-         groupId on Central: jitpack maps the coordinate to a GitHub repo, builds
-         it, and answers with an sbt aggregate pom whose submodules then 401 -
-         observed with com.github.dwickern:scala-nameof_2.13:4.1.0. With central
-         first, jitpack is only consulted for what Central does not have
-         (lift-persistence, OpenBankProject scala-macros). -->
     <repository>
       <id>central</id>
       <url>https://repo.maven.apache.org/maven2</url>
@@ -206,18 +210,12 @@
         <artifactId>lift-persistence_${scala.version}</artifactId>
         <version>${lift.version}</version>
       </dependency>
+      <!-- json4s moved to the io.github.json4s group id from 4.1.0, and publishes _2.13 and _3.
+           The JSON it writes is the same as 3.6.12 wrote, except that the hex digits of a \uXXXX
+           escape are now upper case (\u201C, not \u201c). Both decode to the same string. -->
       <dependency>
         <groupId>io.github.json4s</groupId>
         <artifactId>json4s-native_${scala.version}</artifactId>
-        <!-- org.json4s:json4s-native_3:4.1.0-M8 (the version this comment used to pin) still
-             throws "Can't find ScalaSig for class ..." extracting a Scala-3-compiled case class,
-             scala3-staging on the classpath or not - measured directly against obp-api's own
-             CallContextLight. The project moved to the io.github.json4s groupId after M8
-             (org.json4s's last publish there is 2024-11-07); 4.1.1 under the new groupId is the
-             first stable (non-milestone) release downstream of that move and is what actually
-             round-trips a Scala-3-compiled case class - measured the same way. Bumped ahead of
-             the flip so the 3632 extract call sites are validated by the full suite on 2.13 at
-             the same version the flip will use; the flip itself only swaps the suffix to _3. -->
         <version>4.1.1</version>
       </dependency>
       <!-- https://mvnrepository.com/artifact/org.apache.commons/commons-lang3 -->
@@ -241,14 +239,6 @@
       <dependency>
         <groupId>org.scalatest</groupId>
         <artifactId>scalatest_${scala.version}</artifactId>
-        <!-- 3.2.20, not 3.0.8: 3.0.8 has no Scala 3 build, so the flip cannot carry it. The
-             upgrade is done here on 2.13, ahead of the flip, because on 2.13 the suite still
-             runs - bundling a test-framework migration into the flip would leave both
-             unverifiable until every Scala 3 compile error was also fixed.
-             3.2.x moved the style traits into per-style packages and removed the old names:
-             org.scalatest.FlatSpec -> flatspec.AnyFlatSpec, FeatureSpec ->
-             featurespec.AnyFeatureSpec, Matchers -> matchers.should.Matchers, and
-             AnyFeatureSpec capitalises its DSL (feature/scenario -> Feature/Scenario). -->
         <version>3.2.20</version>
         <scope>test</scope>
       </dependency>

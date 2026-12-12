@@ -70,8 +70,8 @@ class GroupMembershipRequestTest extends V600ServerSetup {
   private def user2Roles =
     Entitlement.entitlement.vend.getEntitlementsByUserId(resourceUser2.userId).toList.flatten.filter(_.bankId == bankId).map(_.roleName)
 
-  feature("Get Groups") {
-    scenario("a logged in user sees the enabled Groups, so they can ask to join one", CreateRequest, VersionOfApi) {
+  Feature("Get Groups") {
+    Scenario("a logged in user sees the enabled Groups, so they can ask to join one", CreateRequest, VersionOfApi) {
       val enabled = group("groups-enabled", List("CanGetCustomer"))
       val disabled = group("groups-disabled", Nil, enabled = false)
       makeGetRequest((v7 / "groups").GET).code should equal(401)
@@ -83,8 +83,8 @@ class GroupMembershipRequestTest extends V600ServerSetup {
     }
   }
 
-  feature("Create Group Membership Request") {
-    scenario("a user asks once, sees the request, and cannot ask again while it waits", CreateRequest, VersionOfApi) {
+  Feature("Create Group Membership Request") {
+    Scenario("a user asks once, sees the request, and cannot ask again while it waits", CreateRequest, VersionOfApi) {
       val g = group("request-ask", List("CanGetCustomersAtOneBank"))
       val anonymous = makePostRequest(mine.POST, ask(g.groupId))
       anonymous.code should equal(401)
@@ -106,7 +106,7 @@ class GroupMembershipRequestTest extends V600ServerSetup {
       (listed.body \ "group_membership_requests").children.map(r => (r \ "group_id").extract[String]) should contain(g.groupId)
     }
 
-    scenario("an unknown Group, a disabled Group, and a Group the user is already in", CreateRequest, VersionOfApi) {
+    Scenario("an unknown Group, a disabled Group, and a Group the user is already in", CreateRequest, VersionOfApi) {
       makePostRequest(mine.POST <@ (user2), ask("no-such-group")).code should equal(404)
       val disabled = makePostRequest(mine.POST <@ (user2), ask(group("request-disabled", Nil, enabled = false).groupId))
       disabled.code should equal(400)
@@ -118,7 +118,7 @@ class GroupMembershipRequestTest extends V600ServerSetup {
       message(already) should equal(UserAlreadyInGroup)
     }
 
-    scenario("a waiting request can be withdrawn, but only by the user who made it", CreateRequest, VersionOfApi) {
+    Scenario("a waiting request can be withdrawn, but only by the user who made it", CreateRequest, VersionOfApi) {
       val requestId = (makePostRequest(mine.POST <@ (user2), ask(group("request-withdraw", Nil).groupId)).body \ "group_membership_request_id").extract[String]
       makeDeleteRequest((mine / requestId).DELETE <@ (user1)).code should equal(404)
       makeDeleteRequest((mine / requestId).DELETE <@ (user2)).code should equal(204)
@@ -126,8 +126,8 @@ class GroupMembershipRequestTest extends V600ServerSetup {
     }
   }
 
-  feature("Answer a Group Membership Request") {
-    scenario("only someone who may add users to the Group sees and answers it", AnswerRequest, VersionOfApi) {
+  Feature("Answer a Group Membership Request") {
+    Scenario("only someone who may add users to the Group sees and answers it", AnswerRequest, VersionOfApi) {
       val g = group("request-roles", List("CanGetCustomersAtOneBank"))
       val requestId = (makePostRequest(mine.POST <@ (user2), ask(g.groupId)).body \ "group_membership_request_id").extract[String]
 
@@ -146,7 +146,7 @@ class GroupMembershipRequestTest extends V600ServerSetup {
       (waiting.body \ "group_membership_requests").children.map(r => (r \ "group_membership_request_id").extract[String]) should equal(List(requestId))
     }
 
-    scenario("approving adds the user to the Group with its Roles, and is done once", AnswerRequest, VersionOfApi) {
+    Scenario("approving adds the user to the Group with its Roles, and is done once", AnswerRequest, VersionOfApi) {
       grant(canAddUserToGroupAtOneBank, bankId)
       val g = group("request-approve", List("CanCreateCustomer", "CanGetCustomer"))
       val requestId = (makePostRequest(mine.POST <@ (user2), ask(g.groupId)).body \ "group_membership_request_id").extract[String]
@@ -165,7 +165,7 @@ class GroupMembershipRequestTest extends V600ServerSetup {
       makeDeleteRequest((mine / requestId).DELETE <@ (user2)).code should equal(400)
     }
 
-    scenario("rejecting needs a comment, and nobody answers their own request", AnswerRequest, VersionOfApi) {
+    Scenario("rejecting needs a comment, and nobody answers their own request", AnswerRequest, VersionOfApi) {
       grant(canAddUserToGroupAtOneBank, bankId)
       grant(canAddUserToGroupAtOneBank, bankId, resourceUser2.userId)
       val g = group("request-reject", List("CanGetCustomersAtOneBank"))
@@ -187,7 +187,7 @@ class GroupMembershipRequestTest extends V600ServerSetup {
         .map(r => (r \ "checker_comment").extract[String]) should equal(Some("Staff only."))
     }
 
-    scenario("adding the user to the Group directly approves their waiting request", AnswerRequest, VersionOfApi) {
+    Scenario("adding the user to the Group directly approves their waiting request", AnswerRequest, VersionOfApi) {
       val g = group("request-direct", List("CanGetCustomer"))
       val requestId = (makePostRequest(mine.POST <@ (user2), ask(g.groupId)).body \ "group_membership_request_id").extract[String]
       GroupMemberships.addUser(g, resourceUser2.userId, resourceUser1.userId)
@@ -196,7 +196,7 @@ class GroupMembershipRequestTest extends V600ServerSetup {
         .map(r => (r \ "status").extract[String]) should equal(Some("APPROVED"))
     }
 
-    scenario("Approve adds the user before it answers, so the approver's comment is the answer", AnswerRequest, VersionOfApi) {
+    Scenario("Approve adds the user before it answers, so the approver's comment is the answer", AnswerRequest, VersionOfApi) {
       val g = group("request-approve-order", List("CanGetCustomer"))
       val requestId = (makePostRequest(mine.POST <@ (user2), ask(g.groupId)).body \ "group_membership_request_id").extract[String]
       // Adding the user for Approve leaves the waiting request to Approve to answer
@@ -206,8 +206,8 @@ class GroupMembershipRequestTest extends V600ServerSetup {
     }
   }
 
-  feature("Delete Group (v6.0.0) removes the Group's memberships and requests") {
-    scenario("after the delete, nobody is a member of the Group and none of its requests is left", AnswerRequest, VersionOfApi) {
+  Feature("Delete Group (v6.0.0) removes the Group's memberships and requests") {
+    Scenario("after the delete, nobody is a member of the Group and none of its requests is left", AnswerRequest, VersionOfApi) {
       grant(canDeleteGroupAtOneBank, bankId)
       val g = group("request-delete-group", List("CanGetSocialMediaHandles"))
       GroupMemberships.addUser(g, resourceUser2.userId, resourceUser1.userId)
@@ -222,8 +222,8 @@ class GroupMembershipRequestTest extends V600ServerSetup {
     }
   }
 
-  feature("Groups in SYS, the system space") {
-    scenario("CanAddUserToGroupAtOneBank at SYS answers requests for a SYS Group, and its system Roles work", AnswerRequest, VersionOfApi) {
+  Feature("Groups in SYS, the system space") {
+    Scenario("CanAddUserToGroupAtOneBank at SYS answers requests for a SYS Group, and its system Roles work", AnswerRequest, VersionOfApi) {
       val sys = DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
       ApiRole.availableRoles should not contain "CanAddUserToGroupAtAllBanks"
       val g = GroupTrait.group.vend.createGroup(Some(sys), "sys-group", "", List(canGetAnyUser.toString, "CanGetCustomer"), isEnabled = true)
@@ -244,7 +244,7 @@ class GroupMembershipRequestTest extends V600ServerSetup {
       Entitlement.entitlement.vend.getEntitlement(sys, resourceUser2.userId, canGetAnyUser.toString).isDefined should be(false)
     }
 
-    scenario("v6.0.0 Add User to Group needs CanAddUserToGroupAtOneBank at SYS for a system level Group", AnswerRequest, VersionOfApi) {
+    Scenario("v6.0.0 Add User to Group needs CanAddUserToGroupAtOneBank at SYS for a system level Group", AnswerRequest, VersionOfApi) {
       val v6Add = (baseRequest / "obp" / "v6.0.0" / "users" / resourceUser2.userId / "group-entitlements").POST <@ (user3)
       val noBank = GroupTrait.group.vend.createGroup(None, "no-bank-group", "", List("CanGetCustomer"), isEnabled = true)
         .openOrThrowException("no-bank-group")
@@ -257,7 +257,7 @@ class GroupMembershipRequestTest extends V600ServerSetup {
       GroupMemberships.groupIdsOfUser(resourceUser2.userId) should contain(noBank.groupId)
     }
 
-    scenario("v6.0.0 Group management needs each Group Role at SYS for a SYS Group, and there are no AllBanks Roles", AnswerRequest, VersionOfApi) {
+    Scenario("v6.0.0 Group management needs each Group Role at SYS for a SYS Group, and there are no AllBanks Roles", AnswerRequest, VersionOfApi) {
       val sys = DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
       val v6 = baseRequest / "obp" / "v6.0.0"
       val groups = v6 / "management" / "groups"

@@ -168,9 +168,9 @@ class UKConsentClientTokenTest extends UKOpenBankingV401ServerSetup {
   private def refusal(result: Either[String, Any]): String =
     result.fold(identity, accepted => fail(s"expected a refusal, got $accepted"))
 
-  feature("A UK consent read with the TPP's own client-credentials token") {
+  Feature("A UK consent read with the TPP's own client-credentials token") {
 
-    scenario("the consent's own client is accepted even though its Consumer key is not its client id", UKConsentClientToken) {
+    Scenario("the consent's own client is accepted even though its Consumer key is not its client id", UKConsentClientToken) {
       useTestIdentityProvider()
       val clientId = "tpp-" + randomString(10).toLowerCase
       val tpp = consumerFor(clientId, realm)
@@ -183,7 +183,7 @@ class UKConsentClientTokenTest extends UKOpenBankingV401ServerSetup {
       callContext.flatMap(_.consenter).map(_.userId) shouldBe Full(resourceUser1.userId)
     }
 
-    scenario("another TPP's client token is refused for this consent", UKConsentClientToken) {
+    Scenario("another TPP's client token is refused for this consent", UKConsentClientToken) {
       useTestIdentityProvider()
       val clientId = "tpp-" + randomString(10).toLowerCase
       val otherClientId = "tpp-" + randomString(10).toLowerCase
@@ -194,7 +194,7 @@ class UKConsentClientTokenTest extends UKOpenBankingV401ServerSetup {
       refusal(read(consentId, Some(token(realm, otherClientId)), Some(clientId))) should include(ErrorMessages.ConsentDoesNotMatchConsumer)
     }
 
-    scenario("the same client id at another issuer is a different TPP", UKConsentClientToken) {
+    Scenario("the same client id at another issuer is a different TPP", UKConsentClientToken) {
       useTestIdentityProvider()
       val clientId = "tpp-" + randomString(10).toLowerCase
       val consentId = authorisedConsentOf(consumerFor(clientId, realm))
@@ -204,7 +204,7 @@ class UKConsentClientTokenTest extends UKOpenBankingV401ServerSetup {
       read(consentId, Some(token(realm, clientId)), None).isRight shouldBe true
     }
 
-    scenario("a token issued to a person proves no TPP: it is ignored, as before, and Consumer-Key decides", UKConsentClientToken) {
+    Scenario("a token issued to a person proves no TPP: it is ignored, as before, and Consumer-Key decides", UKConsentClientToken) {
       useTestIdentityProvider()
       val consentId = authorisedConsentOf(testConsumer)
       val persons = token(realm, testConsumer.key, person = Some(resourceUser1Name))
@@ -214,7 +214,7 @@ class UKConsentClientTokenTest extends UKOpenBankingV401ServerSetup {
       read(consentId, Some(persons), Some("not-a-key")).isLeft shouldBe true
     }
 
-    scenario("an expired token is refused", UKConsentClientToken) {
+    Scenario("an expired token is refused", UKConsentClientToken) {
       useTestIdentityProvider()
       val clientId = "tpp-" + randomString(10).toLowerCase
       val consentId = authorisedConsentOf(consumerFor(clientId, realm))
@@ -222,7 +222,7 @@ class UKConsentClientTokenTest extends UKOpenBankingV401ServerSetup {
       read(consentId, Some(token(realm, clientId, expiresInSeconds = -120)), Some(clientId)).isLeft shouldBe true
     }
 
-    scenario("without a token, Consumer-Key still decides as before", UKConsentClientToken) {
+    Scenario("without a token, Consumer-Key still decides as before", UKConsentClientToken) {
       useTestIdentityProvider()
       val clientId = "tpp-" + randomString(10).toLowerCase
       val consentId = authorisedConsentOf(consumerFor(clientId, realm))

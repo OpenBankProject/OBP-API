@@ -59,8 +59,8 @@ class AccountBalanceTest extends V400ServerSetup {
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature(s"test $ApiEndpoint1 and $ApiEndpoint2 version $VersionOfApi - Authorized access") {
-    // scenario("We will call the endpoint with user credentials", VersionOfApi, ApiEndpoint1, ApiEndpoint2) {
+  // Feature(s"test $ApiEndpoint1 and $ApiEndpoint2 version $VersionOfApi - Authorized access") {
+    // Scenario("We will call the endpoint with user credentials", VersionOfApi, ApiEndpoint1, ApiEndpoint2) {
       // val requestGetAccountBalances = (v4_0_0_Request / "banks" / bankAccount.bank_id / "accounts" / bankAccount.id / "balances").GET <@ (user1)
       // val responseGetAccountBalances = makeGetRequest(requestGetAccountBalances)
       // Then("We should get a 200")
@@ -71,7 +71,7 @@ class AccountBalanceTest extends V400ServerSetup {
       // Then("We should get a 200")
       // responseGetAccountsBalances.code should equal(200)
     // }
-    // scenario("We will call the endpoint with user2 who has no account access ", VersionOfApi, ApiEndpoint1, ApiEndpoint2) {
+    // Scenario("We will call the endpoint with user2 who has no account access ", VersionOfApi, ApiEndpoint1, ApiEndpoint2) {
       // val requestGetAccountBalances = (v4_0_0_Request / "banks" / bankAccount.bank_id / "accounts" / bankAccount.id / "balances").GET <@ (user2)
       // val responseGetAccountBalances = makeGetRequest(requestGetAccountBalances)
       // Then("We should get a 200")
@@ -109,8 +109,8 @@ class AccountBalanceTest extends V400ServerSetup {
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature(s"test $ApiEndpoint1 and $ApiEndpoint2 version $VersionOfApi - balances follow the user's view permissions") {
-    // scenario("A custom view without the balance permission does not show the balance, even when the same view id allows it on another account",
+  // Feature(s"test $ApiEndpoint1 and $ApiEndpoint2 version $VersionOfApi - balances follow the user's view permissions") {
+    // Scenario("A custom view without the balance permission does not show the balance, even when the same view id allows it on another account",
       // VersionOfApi, ApiEndpoint1, ApiEndpoint2) {
       // val accounts = getPrivateAccountsViaEndpoint(bankId, user1).body.extract[BasicAccountsJSON].accounts
       // accounts.length should be >= 2

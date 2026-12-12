@@ -406,9 +406,9 @@ class OnBehalfOfOwnershipSweepTest extends ServerSetupWithTestData with DefaultU
 
   // ── scenarios ──────────────────────────────────────────────────────────────
 
-  feature("What a consent user creates is owned by the human it acts for") {
+  Feature("What a consent user creates is owned by the human it acts for") {
 
-    scenario("every UseOnBehalfOfUserId and Reject reference is wired, or listed as not yet wired", OnBehalfOfOwnership) {
+    Scenario("every UseOnBehalfOfUserId and Reject reference is wired, or listed as not yet wired", OnBehalfOfOwnership) {
       val inScope = UserReference.all
         .filter(ref => ref.policy == AttributionPolicy.UseOnBehalfOfUserId || ref.policy == AttributionPolicy.Reject)
 
@@ -442,7 +442,7 @@ class OnBehalfOfOwnershipSweepTest extends ServerSetupWithTestData with DefaultU
     // UserReferenceAttributionPolicyTest already refuses two references on one column with the SAME
     // policy. This is the other half of that: where they differ, the leak scan cannot read the
     // column as a whole and has to be told the discriminator the provider uses.
-    scenario("the leak scan knows how to split every column shared by two policies", OnBehalfOfOwnership) {
+    Scenario("the leak scan knows how to split every column shared by two policies", OnBehalfOfOwnership) {
       val unsplit = sharedColumns.filterNot { case (_, refs) =>
         refs.exists(ref => sharedColumnDiscriminator.contains(ref.name))
       }.map { case (column, refs) => s"  $column -> ${refs.map(r => s"${r.name} (${r.policy})").sorted.mkString(", ")}" }
@@ -458,7 +458,7 @@ class OnBehalfOfOwnershipSweepTest extends ServerSetupWithTestData with DefaultU
       }
     }
 
-    scenario("an account created by a consent user is held by the human, and strands nothing", OnBehalfOfOwnership) {
+    Scenario("an account created by a consent user is held by the human, and strands nothing", OnBehalfOfOwnership) {
       val headers   = consentUserHeaders(List(bankId -> "CanCreateAccount"))
       val agentId   = currentUserIdOf(headers)
       val agentKey  = primaryKeyOf(agentId)
@@ -513,7 +513,7 @@ class OnBehalfOfOwnershipSweepTest extends ServerSetupWithTestData with DefaultU
     }
 
     // Without this, the scenario above passes just as happily when the scan reads nothing at all.
-    scenario("the scan detects a row that IS owned by the consent user", OnBehalfOfOwnership) {
+    Scenario("the scan detects a row that IS owned by the consent user", OnBehalfOfOwnership) {
       val headers  = consentUserHeaders(Nil)
       val agentId  = currentUserIdOf(headers)
       val agentKey = primaryKeyOf(agentId)

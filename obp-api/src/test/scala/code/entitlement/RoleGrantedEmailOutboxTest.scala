@@ -47,9 +47,9 @@ class RoleGrantedEmailOutboxTest extends ServerSetup with DefaultUsers {
     setPropsValues("mail.api.consumer.registered.sender.address" -> "noreply@example.com", "mail.test.mode" -> "true")
   }
 
-  feature("Role granted emails are queued in the message outbox") {
+  Feature("Role granted emails are queued in the message outbox") {
 
-    scenario("a grant queues one email, which the relay sends") {
+    Scenario("a grant queues one email, which the relay sends") {
       val bankId = testBankId1.value
       val entitlement = Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser2.userId, canCreateCustomer.toString)
         .openOrThrowException("grant")
@@ -69,7 +69,7 @@ class RoleGrantedEmailOutboxTest extends ServerSetup with DefaultUsers {
       sent.head.attempts should equal(1)
     }
 
-    scenario("a row can be claimed for delivery once") {
+    Scenario("a row can be claimed for delivery once") {
       val entitlement = Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser2.userId, canCreateAccount.toString)
         .openOrThrowException("grant")
       val read = emailRowsFor(entitlement.entitlementId).head
@@ -78,7 +78,7 @@ class RoleGrantedEmailOutboxTest extends ServerSetup with DefaultUsers {
       MessageOutbox.claimForDelivery(read) should equal(false)
     }
 
-    scenario("a grant that is rolled back queues no email") {
+    Scenario("a grant that is rolled back queues no email") {
       val role = "CanGetCustomersAtOneBank"
       intercept[RuntimeException] {
         DB.use(DefaultConnectionIdentifier) { _ =>

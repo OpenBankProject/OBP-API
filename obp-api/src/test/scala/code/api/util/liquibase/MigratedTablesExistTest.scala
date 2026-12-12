@@ -324,7 +324,9 @@ class MigratedTablesExistTest extends ServerSetup {
     "MAPPEDCOMMENT" -> "MAPPEDCOMMENT_APIID",
     "MAPPEDTAG" -> "MAPPEDTAG_TAGID",
     "MAPPEDTRANSACTIONIMAGE" -> "MAPPEDTRANSACTIONIMAGE_IMAGEID",
-    "CONSENT_ITEM" -> "CONSENT_ITEM_CONSENT_ITEM_ID"
+    "CONSENT_ITEM" -> "CONSENT_ITEM_CONSENT_ITEM_ID",
+    // The scheduler lock: one row for each job name.
+    "JOBSCHEDULER" -> "JOBSCHEDULER_NAME"
   )
 
   /**

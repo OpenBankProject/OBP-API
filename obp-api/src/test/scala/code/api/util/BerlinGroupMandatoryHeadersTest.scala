@@ -184,9 +184,9 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
 
   // ─── TPP redirect URI rules ──────────────────────────────────────────────
 
-  feature("BG TPP redirect URIs must meet the redirect URL rules") {
+  Feature("BG TPP redirect URIs must meet the redirect URL rules") {
 
-    scenario("A javascript: TPP-Redirect-URI is rejected", MandatoryHeaders) {
+    Scenario("A javascript: TPP-Redirect-URI is rejected", MandatoryHeaders) {
       val result = callValidate(bgConsentUrl, verb = "POST", headers = Map(
         "X-Request-ID" -> UUID.randomUUID().toString,
         "TPP-Redirect-URI" -> "javascript:alert(1)"
@@ -196,7 +196,7 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
       result.asInstanceOf[Failure].msg should include("TPP-Redirect-URI")
     }
 
-    scenario("A plain-http public TPP-Nok-Redirect-URI is rejected, on any Berlin Group request", MandatoryHeaders) {
+    Scenario("A plain-http public TPP-Nok-Redirect-URI is rejected, on any Berlin Group request", MandatoryHeaders) {
       val result = callValidate(bgUrl, headers = Map(
         "X-Request-ID" -> UUID.randomUUID().toString,
         "TPP-Nok-Redirect-URI" -> "http://tpp.example.com/nok"
@@ -206,7 +206,7 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
       result.asInstanceOf[Failure].msg should include("TPP-Nok-Redirect-URI")
     }
 
-    scenario("https and reverse-domain app scheme TPP redirect URIs are accepted", MandatoryHeaders) {
+    Scenario("https and reverse-domain app scheme TPP redirect URIs are accepted", MandatoryHeaders) {
       val result = callValidate(bgConsentUrl, verb = "POST", headers = Map(
         "X-Request-ID" -> UUID.randomUUID().toString,
         "TPP-Redirect-URI" -> "com.example.tppapp://redirect",
@@ -379,29 +379,29 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
     "sca_front_end_consumer_ids" -> testConsumer.consumerId
   )
 
-  feature("BG TPP checks are not applied to the SCA front end's calls") {
+  Feature("BG TPP checks are not applied to the SCA front end's calls") {
 
-    scenario("The front end starts and updates a consent authorisation without TPP headers", MandatoryHeaders) {
+    Scenario("The front end starts and updates a consent authorisation without TPP headers", MandatoryHeaders) {
       setPropsValues(frontEndProps: _*)
       callValidate(s"$bgConsentUrl/$consentId/authorisations", "POST", Map.empty, frontEnd) shouldBe net.liftweb.common.Full(resourceUser1)
       callValidate(s"$bgConsentUrl/$consentId/authorisations/$authorisationId", "PUT", Map.empty, frontEnd) shouldBe net.liftweb.common.Full(resourceUser1)
     }
 
-    scenario("The front end starts and updates a payment authorisation without TPP headers", MandatoryHeaders) {
+    Scenario("The front end starts and updates a payment authorisation without TPP headers", MandatoryHeaders) {
       setPropsValues(frontEndProps: _*)
       val payment = s"/berlin-group/v1.3/payments/sepa-credit-transfers/$paymentId"
       callValidate(s"$payment/authorisations", "POST", Map.empty, frontEnd) shouldBe net.liftweb.common.Full(resourceUser1)
       callValidate(s"$payment/authorisations/$authorisationId", "PUT", Map.empty, frontEnd) shouldBe net.liftweb.common.Full(resourceUser1)
     }
 
-    scenario("The front end reads and cancels the payment being authorised without TPP headers", MandatoryHeaders) {
+    Scenario("The front end reads and cancels the payment being authorised without TPP headers", MandatoryHeaders) {
       setPropsValues(frontEndProps: _*)
       val payment = s"/berlin-group/v1.3/payments/sepa-credit-transfers/$paymentId"
       callValidate(payment, "GET", Map.empty, frontEnd) shouldBe net.liftweb.common.Full(resourceUser1)
       callValidate(payment, "DELETE", Map.empty, frontEnd) shouldBe net.liftweb.common.Full(resourceUser1)
     }
 
-    scenario("The front end's other Berlin Group requests are still checked", MandatoryHeaders) {
+    Scenario("The front end's other Berlin Group requests are still checked", MandatoryHeaders) {
       setPropsValues(frontEndProps: _*)
       val created = callValidate(bgConsentUrl, "POST", Map.empty, frontEnd)
       created shouldBe a[Failure]
@@ -417,7 +417,7 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
       accounts.asInstanceOf[Failure].msg should include("OBP-20251")
     }
 
-    scenario("An authorisation call without a signed-in user is still checked", MandatoryHeaders) {
+    Scenario("An authorisation call without a signed-in user is still checked", MandatoryHeaders) {
       setPropsValues(frontEndProps: _*)
       val noUser = (net.liftweb.common.Empty, frontEnd._2)
       val result = callValidate(s"$bgConsentUrl/$consentId/authorisations", "POST", Map.empty, noUser)
@@ -425,14 +425,14 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
       result.asInstanceOf[Failure].msg should include("OBP-20251")
     }
 
-    scenario("An authorisation call from a Consumer that is not declared is still checked", MandatoryHeaders) {
+    Scenario("An authorisation call from a Consumer that is not declared is still checked", MandatoryHeaders) {
       setPropsValues(frontEndProps: _*)
       val result = callValidate(s"$bgConsentUrl/$consentId/authorisations", "POST", Map.empty, signedIn(testConsumer2))
       result shouldBe a[Failure]
       result.asInstanceOf[Failure].msg should include("OBP-20251")
     }
 
-    scenario("A front-end call made under the front end's own client identity, without a PSU, is still checked", MandatoryHeaders) {
+    Scenario("A front-end call made under the front end's own client identity, without a PSU, is still checked", MandatoryHeaders) {
       setPropsValues(frontEndProps: _*)
       // What a client-credentials token leaves on the call: a user named after the Consumer's key.
       val ownIdentity = code.model.UserX.createResourceUser(
@@ -455,7 +455,7 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
       }
     }
 
-    scenario("A front-end call that presents a consent is still checked", MandatoryHeaders) {
+    Scenario("A front-end call that presents a consent is still checked", MandatoryHeaders) {
       // Under a consent OBP-API takes the Consumer from the certificate or Consumer-Key header, which
       // anyone can send, so only the signature would prove the caller is the front end.
       setPropsValues(frontEndProps: _*)
@@ -473,7 +473,7 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
       }
     }
 
-    scenario("With no front end declared, the authorisation calls are checked", MandatoryHeaders) {
+    Scenario("With no front end declared, the authorisation calls are checked", MandatoryHeaders) {
       setPropsValues(
         "berlin_group_mandatory_headers" -> allDefaultHeaders,
         "sca_front_end_consumer_ids" -> ""
@@ -484,9 +484,9 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
     }
   }
 
-  feature("BG SCA front-end calls are recognised by path and verb") {
+  Feature("BG SCA front-end calls are recognised by path and verb") {
 
-    scenario("Only authorisation calls and a GET or DELETE of a payment are SCA front-end calls", MandatoryHeaders) {
+    Scenario("Only authorisation calls and a GET or DELETE of a payment are SCA front-end calls", MandatoryHeaders) {
       val consent = s"$bgConsentUrl/$consentId"
       val payment = s"/berlin-group/v1.3/payments/sepa-credit-transfers/$paymentId"
       BerlinGroupCheck.isScaFrontEndRequest("POST", s"$consent/authorisations") shouldBe true

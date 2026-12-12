@@ -164,9 +164,9 @@ class ObpConsentClientTokenTest extends ServerSetup with DefaultUsers {
   private def refusal(result: Either[String, Any]): String =
     result.fold(identity, accepted => fail(s"expected a refusal, got $accepted"))
 
-  feature("An OBP consent read with the TPP's own client-credentials token") {
+  Feature("An OBP consent read with the TPP's own client-credentials token") {
 
-    scenario("the consent's own client is accepted even though its Consumer key is not its client id", ObpConsentClientToken) {
+    Scenario("the consent's own client is accepted even though its Consumer key is not its client id", ObpConsentClientToken) {
       useTestIdentityProvider()
       val clientId = "tpp-" + randomString(10).toLowerCase
       val tpp = consumerFor(clientId, realm)
@@ -178,7 +178,7 @@ class ObpConsentClientTokenTest extends ServerSetup with DefaultUsers {
       callContext.flatMap(_.consumer).map(_.consumerId) shouldBe Full(tpp.consumerId)
     }
 
-    scenario("another TPP's client token is refused for this consent", ObpConsentClientToken) {
+    Scenario("another TPP's client token is refused for this consent", ObpConsentClientToken) {
       useTestIdentityProvider()
       val clientId = "tpp-" + randomString(10).toLowerCase
       val otherClientId = "tpp-" + randomString(10).toLowerCase
@@ -189,7 +189,7 @@ class ObpConsentClientTokenTest extends ServerSetup with DefaultUsers {
       refusal(read(consentId, Some(token(realm, otherClientId)), Some(clientId))) should include(ErrorMessages.ConsentNotFound)
     }
 
-    scenario("the same client id at another issuer is a different TPP", ObpConsentClientToken) {
+    Scenario("the same client id at another issuer is a different TPP", ObpConsentClientToken) {
       useTestIdentityProvider()
       val clientId = "tpp-" + randomString(10).toLowerCase
       val consentId = acceptedConsentOf(consumerFor(clientId, realm))
@@ -199,7 +199,7 @@ class ObpConsentClientTokenTest extends ServerSetup with DefaultUsers {
       read(consentId, Some(token(realm, clientId)), None).isRight shouldBe true
     }
 
-    scenario("a token issued to a person proves no TPP: it is ignored, as before, and Consumer-Key decides", ObpConsentClientToken) {
+    Scenario("a token issued to a person proves no TPP: it is ignored, as before, and Consumer-Key decides", ObpConsentClientToken) {
       useTestIdentityProvider()
       val clientId = "tpp-" + randomString(10).toLowerCase
       val tpp = consumerFor(clientId, realm)
@@ -211,7 +211,7 @@ class ObpConsentClientTokenTest extends ServerSetup with DefaultUsers {
       read(consentId, Some(persons), Some("not-a-key")).isLeft shouldBe true
     }
 
-    scenario("a client token does not stand in for the certificate this instance checks a consent's TPP by", ObpConsentClientToken) {
+    Scenario("a client token does not stand in for the certificate this instance checks a consent's TPP by", ObpConsentClientToken) {
       useTestIdentityProvider()
       setPropsValues("consumer_validation_method_for_consent" -> "CONSUMER_CERTIFICATE")
       val clientId = "tpp-" + randomString(10).toLowerCase
@@ -220,7 +220,7 @@ class ObpConsentClientTokenTest extends ServerSetup with DefaultUsers {
       read(consentId, Some(token(realm, clientId)), None).isLeft shouldBe true
     }
 
-    scenario("an expired token is refused", ObpConsentClientToken) {
+    Scenario("an expired token is refused", ObpConsentClientToken) {
       useTestIdentityProvider()
       val clientId = "tpp-" + randomString(10).toLowerCase
       val consentId = acceptedConsentOf(consumerFor(clientId, realm))
@@ -228,7 +228,7 @@ class ObpConsentClientTokenTest extends ServerSetup with DefaultUsers {
       read(consentId, Some(token(realm, clientId, expiresInSeconds = -120)), Some(clientId)).isLeft shouldBe true
     }
 
-    scenario("without a token, Consumer-Key still decides as before", ObpConsentClientToken) {
+    Scenario("without a token, Consumer-Key still decides as before", ObpConsentClientToken) {
       useTestIdentityProvider()
       val clientId = "tpp-" + randomString(10).toLowerCase
       val tpp = consumerFor(clientId, realm)

@@ -263,7 +263,7 @@ class SignalChannelsGrpcTest extends ServerSetupWithTestData {
       code.api.cache.RedisMessaging.deleteChannel(channelName)
     }
 
-    scenario("Subscribe still streams after Redis drops the bus's subscriber connection", GrpcSignal) {
+    Scenario("Subscribe still streams after Redis drops the bus's subscriber connection", GrpcSignal) {
       if (!redisReachable) cancel("Redis is not reachable from this test JVM")
       SignalEventBus.isRunning should equal(true)
       val channelName = s"grpc-reconnect-${java.util.UUID.randomUUID().toString.take(8)}"

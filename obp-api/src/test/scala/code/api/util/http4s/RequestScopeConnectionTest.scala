@@ -45,6 +45,7 @@ import org.scalatest.matchers.should.Matchers
  *   - RequestScopeConnection.makeProxy  — lifecycle methods are no-ops
  *   - RequestAwareConnectionManager     — proxy vs. delegate selection
  *   - RequestScopeConnection.fromFuture — TTL propagation to Future workers
+ *   - ExecutionContext.keepThreadLocals — the request's connection kept across a foreign thread
  *   - RequestScopeConnection.afterCommit — actions held until the transaction succeeds
  *
  * All tests use JDK dynamic proxy to build trackable mock Connections; no
@@ -380,6 +381,69 @@ class RequestScopeConnectionTest extends AnyFeatureSpec with Matchers with Given
     }
   }
 
+  // ─── ExecutionContext.keepThreadLocals ───────────────────────────────────────
+
+  Feature("ExecutionContext.keepThreadLocals — the work after a call answered elsewhere keeps the request") {
+
+    Scenario("Work after a call answered on a thread outside the OBP ExecutionContext keeps the proxy") {
+      Given("A request proxy, and a call that a thread of a client library answers")
+      val proxy = RequestScopeConnection.makeProxy(trackingConn(new ConnectionTracker))
+      val call = scala.concurrent.Promise[Unit]()
+      val waiting = new java.util.concurrent.CountDownLatch(2)
+      def observedAfter(keep: Future[Unit] => Future[Unit]): IO[Connection] =
+        RequestScopeConnection.fromFuture {
+          val observed = keep(call.future).map(_ => Thread.sleep(20)).map(_ => RequestScopeConnection.currentProxy.get())
+          waiting.countDown()
+          observed
+        }
+
+      When("The call is answered while the request waits for it")
+      val (kept, lost) = (for {
+        _ <- RequestScopeConnection.requestProxyLocal.set(Some(proxy))
+        kept <- observedAfter(com.openbankproject.commons.ExecutionContext.keepThreadLocals(_)).start
+        lost <- observedAfter(identity).start
+        _ <- IO.blocking(waiting.await())
+        seenByClient <- IO.async_[Connection] { done =>
+          val client = new Thread(() => {
+            call.success(())
+            done(Right(RequestScopeConnection.currentProxy.get()))
+          })
+          client.start()
+        }
+        _ = withClue("the client's own thread was left with the request's proxy: ") { seenByClient shouldBe null }
+        k <- kept.joinWithNever
+        l <- lost.joinWithNever
+      } yield (k, l)).unsafeRunSync()
+
+      Then("The work after it sees the request's proxy only when the thread locals were kept")
+      kept shouldBe theSameInstanceAs(proxy)
+      lost shouldBe null
+    }
+
+    Scenario("The completing thread is left as it was") {
+      Given("A thread that works for another request")
+      val proxy = RequestScopeConnection.makeProxy(trackingConn(new ConnectionTracker))
+      val otherProxy = RequestScopeConnection.makeProxy(trackingConn(new ConnectionTracker))
+      val promise = scala.concurrent.Promise[String]()
+      RequestScopeConnection.currentProxy.set(proxy)
+      val kept = com.openbankproject.commons.ExecutionContext.keepThreadLocals(promise.future)
+
+      When("That thread completes the future")
+      RequestScopeConnection.currentProxy.set(otherProxy)
+      promise.success("answer")
+
+      Then("It still has its own request's connection, and the answer is passed on")
+      RequestScopeConnection.currentProxy.get() should be theSameInstanceAs otherProxy
+      scala.concurrent.Await.result(kept, scala.concurrent.duration.Duration(5, "seconds")) shouldBe "answer"
+    }
+
+    Scenario("A failed call stays failed") {
+      val failure = new IllegalStateException("the core banking system refused")
+      val kept = com.openbankproject.commons.ExecutionContext.keepThreadLocals(Future.failed[String](failure))
+      scala.concurrent.Await.ready(kept, scala.concurrent.duration.Duration(5, "seconds")).value.get.failed.get shouldBe failure
+    }
+  }
+
   // ─── RequestScopeConnection.afterCommit ──────────────────────────────────────
 
   // These routes make no database call, so withBusinessDBTransaction borrows no connection and
@@ -449,6 +513,71 @@ class RequestScopeConnectionTest extends AnyFeatureSpec with Matchers with Given
       Then("The response is the route's and the good action ran")
       response.status shouldBe org.http4s.Status.Ok
       goodRan.get() shouldBe true
+    }
+  }
+
+  // ─── outsideRequestTransaction ───────────────────────────────────────────────
+
+  Feature("RequestScopeConnection.outsideRequestTransaction — work that must commit on its own") {
+
+    Scenario("Inside the block a connection comes from the pool, not the request proxy") {
+      Given("A request proxy in the TTL and a delegate with its own connection")
+      val proxy = RequestScopeConnection.makeProxy(trackingConn(new ConnectionTracker))
+      RequestScopeConnection.currentProxy.set(proxy)
+      val delegateConn = trackingConn(new ConnectionTracker)
+      val mgr = new RequestAwareConnectionManager(simpleManager(delegateConn))
+
+      When("A connection is asked for inside the block")
+      val inside = RequestScopeConnection.outsideRequestTransaction(mgr.newConnection(DefaultConnectionIdentifier))
+
+      Then("It is the delegate's connection")
+      inside shouldBe Full(delegateConn)
+
+      And("The request proxy is back once the block ends")
+      RequestScopeConnection.currentProxy.get() shouldBe proxy
+      mgr.newConnection(DefaultConnectionIdentifier) shouldBe Full(proxy)
+    }
+
+    Scenario("The request proxy is back even when the block throws") {
+      Given("A request proxy in the TTL")
+      val proxy = RequestScopeConnection.makeProxy(trackingConn(new ConnectionTracker))
+      RequestScopeConnection.currentProxy.set(proxy)
+
+      When("The block throws")
+      an[IllegalStateException] should be thrownBy
+        RequestScopeConnection.outsideRequestTransaction[Unit](throw new IllegalStateException("boom"))
+
+      Then("The proxy is still the thread's request connection")
+      RequestScopeConnection.currentProxy.get() shouldBe proxy
+    }
+
+    Scenario("An after-commit action registered inside the block runs at once, and the request keeps its own") {
+      Given("A request with a list of actions to run after its commit")
+      val pending = new java.util.concurrent.ConcurrentLinkedQueue[() => Unit]()
+      RequestScopeConnection.currentAfterCommit.set(pending)
+      val ran = new java.util.concurrent.atomic.AtomicBoolean(false)
+
+      When("An action is registered inside the block")
+      RequestScopeConnection.outsideRequestTransaction(RequestScopeConnection.afterCommit(ran.set(true)))
+
+      Then("It has run, and nothing was added to the request's list")
+      ran.get() shouldBe true
+      pending.isEmpty shouldBe true
+
+      And("The request's list is back once the block ends")
+      RequestScopeConnection.currentAfterCommit.get() shouldBe pending
+    }
+
+    Scenario("Outside any request the block runs as it is") {
+      Given("No proxy in the TTL")
+      RequestScopeConnection.currentProxy.set(null)
+
+      When("The block runs")
+      val result = RequestScopeConnection.outsideRequestTransaction(RequestScopeConnection.currentProxy.get())
+
+      Then("It saw no proxy, and none is set afterwards")
+      result shouldBe null
+      RequestScopeConnection.currentProxy.get() shouldBe null
     }
   }
 }

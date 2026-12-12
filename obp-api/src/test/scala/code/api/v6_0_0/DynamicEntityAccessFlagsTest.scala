@@ -183,7 +183,7 @@ class DynamicEntityAccessFlagsTest extends V600ServerSetup {
       }
     }
 
-    scenario("1.3: /my/ PUT and PATCH docs list no role, as the endpoints need none", VersionOfApi) {
+    Scenario("1.3: /my/ PUT and PATCH docs list no role, as the endpoints need none", VersionOfApi) {
       val (code, body) = createSystemEntity(entityDefault)
       code should equal(201)
       val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]

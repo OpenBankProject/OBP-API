@@ -111,7 +111,7 @@ class CorrelatedUserInfoTest extends V400ServerSetup {
     }
 
     // a Role at one bank must not reach a customer of another bank
-    scenario("We will not get a customer of another bank", ApiEndpoint1, VersionOfApi) {
+    Scenario("We will not get a customer of another bank", ApiEndpoint1, VersionOfApi) {
       val otherBankId = createBank(code.api.util.APIUtil.generateUUID()).bankId.value
       val otherCustomerId = createAndGetCustomerIdViaEndpoint(otherBankId, resourceUser1.userId)
       createUserCustomerLink(otherBankId, resourceUser1.userId, otherCustomerId)
@@ -154,7 +154,7 @@ class CorrelatedUserInfoTest extends V400ServerSetup {
     }
 
     // another user linked to the same customer must not see the caller's co-user's personal attributes
-    scenario("We will not get other users' personal attributes", ApiEndpoint2, VersionOfApi) {
+    Scenario("We will not get other users' personal attributes", ApiEndpoint2, VersionOfApi) {
       val customerId = createAndGetCustomerIdViaEndpoint(bankId, resourceUser1.userId)
       createUserCustomerLink(bankId, resourceUser1.userId, customerId)
       createUserCustomerLink(bankId, resourceUser2.userId, customerId)

@@ -1654,6 +1654,25 @@ class ServerCallback(val ch: Channel) extends DeliverCallback with MdcLoggable{
             data = null
           ))
         }
+      } else if (obpMessageId.contains("confirm_payment_cancellation")) {
+        val outBound = json.parse(message).extract[OutBoundConfirmPaymentCancellation]
+        val obpMappedResponse = code.bankconnectors.LocalMappedConnector.confirmPaymentCancellation(outBound.transactionRequestId,outBound.transactionId,outBound.challengeId,None).map(_._1.head)
+
+        obpMappedResponse.map(response => InBoundConfirmPaymentCancellation(
+          inboundAdapterCallContext = InboundAdapterCallContext(
+            correlationId = outBound.outboundAdapterCallContext.correlationId
+          ),
+          status = Status("", Nil),
+          data = response
+        )).recoverWith {
+          case e: Exception => Future(InBoundConfirmPaymentCancellation(
+            inboundAdapterCallContext = InboundAdapterCallContext(
+              correlationId = outBound.outboundAdapterCallContext.correlationId
+            ),
+            status = Status(e.getMessage, Nil),
+            data = false
+          ))
+        }
       } else if (obpMessageId.contains("get_transaction_request_type_charges")) {
         val outBound = json.parse(message).extract[OutBoundGetTransactionRequestTypeCharges]
         val obpMappedResponse = code.bankconnectors.LocalMappedConnector.getTransactionRequestTypeCharges(outBound.bankId,outBound.accountId,outBound.viewId,outBound.transactionRequestTypes,None).map(_._1.head)

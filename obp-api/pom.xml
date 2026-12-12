@@ -134,14 +134,15 @@
       <version>9.7.0</version>
     </dependency>
     <!-- Pin protobuf-java to override the 3.21.9 pulled in transitively by mysql-connector-j.
-         Fixes CVE-2024-7254 and CVE-2026-0994. -->
+         Fixes CVE-2024-7254 and CVE-2026-0994. 3.25.8 is what scalapb-runtime 0.11.21 is built
+         against, and scripts/regenerate_grpc.sh runs the protoc of the same release. -->
     <dependency>
       <groupId>com.google.protobuf</groupId>
       <artifactId>protobuf-java</artifactId>
-      <version>3.25.5</version>
+      <version>3.25.8</version>
     </dependency>
     <!-- CEL (Common Expression Language), one of the languages ABAC rules can be written in (code.abacrule.AbacCel).
-         The "-proto3" build is the one made for protobuf-java 3.25.5, the version pinned above. Later CEL releases
+         The "-proto3" build is the one made for protobuf-java 3.25, the line pinned above. Later CEL releases
          need protobuf-java 4.x, so moving to one means moving protobuf-java (and checking the gRPC connector) first. -->
     <dependency>
       <groupId>dev.cel</groupId>
@@ -301,14 +302,11 @@
       <artifactId>pekko-slf4j_${scala.version}</artifactId>
       <version>${pekko.version}</version>
     </dependency>
-    <!-- https://mvnrepository.com/artifact/com.github.dwickern/scala-nameof_2.11 -->
+    <!-- 4.0.0 is the first release with a Scala 3 build; 6.0.0 is built against Scala 2.13.18. -->
     <dependency>
       <groupId>com.github.dwickern</groupId>
       <artifactId>scala-nameof_${scala.version}</artifactId>
-      <!-- 4.x publishes _3 (inline-based) alongside _2.13 (macro) - the flip swaps the
-           suffix only. nameOf feeds ResourceDoc partialFunctionName/operation_id, so the
-           contract surface diff is the change detector for its 3326 call sites. -->
-      <version>4.1.0</version>
+      <version>6.0.0</version>
     </dependency>
     <!-- https://mvnrepository.com/artifact/com.nimbusds/nimbus-jose-jwt -->
     <dependency>
@@ -431,11 +429,7 @@
     <dependency>
       <groupId>com.thesamet.scalapb</groupId>
       <artifactId>scalapb-runtime-grpc_${scala.version}</artifactId>
-      <!-- 0.11 is the first line publishing _3 artifacts (the Scala 3 flip swaps the
-           suffix only). 0.11.17 exactly because scripts/regenerate_grpc.sh fetches the
-           scalapbc zip from GitHub releases, which stop at 0.11.17; generated code and
-           runtime must be the same version. -->
-      <version>0.11.17</version>
+      <version>0.11.21</version>
     </dependency>
     <dependency>
       <groupId>io.grpc</groupId>
@@ -495,15 +489,6 @@
       <groupId>com.microsoft.sqlserver</groupId>
       <artifactId>mssql-jdbc</artifactId>
       <version>13.4.0.jre${mssql.jre.version}</version>
-    </dependency>
-    <!-- scala-collection-compat provides scala.jdk.CollectionConverters on Scala 2.12
-         (used by code.util.ClassScanUtils). Previously supplied transitively by the
-         JDBC library that was removed during the Doobie migration; declared explicitly now.
-         2.12.0, not 2.1.2: the _3 line only starts at 2.12.0. -->
-    <dependency>
-      <groupId>org.scala-lang.modules</groupId>
-      <artifactId>scala-collection-compat_${scala.version}</artifactId>
-      <version>2.12.0</version>
     </dependency>
 
     <dependency>

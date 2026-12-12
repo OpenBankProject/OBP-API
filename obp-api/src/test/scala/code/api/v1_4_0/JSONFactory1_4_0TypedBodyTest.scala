@@ -51,9 +51,9 @@ class JSONFactory1_4_0TypedBodyTest extends AnyFeatureSpec
     """{"Data": {"AccountId": "22289", "Amount": 10.5}, "Links": {"Self": "https://example.com"}}"""
   ))
 
-  feature("The schema of an example body written as JSON text") {
+  Feature("The schema of an example body written as JSON text") {
 
-    scenario("The schema describes the JSON, not the wrapper") {
+    Scenario("The schema describes the JSON, not the wrapper") {
       When("a schema is made from the wrapped body")
       val schema = JSONFactory1_4_0.createTypedBody(body)
 
@@ -64,7 +64,7 @@ class JSONFactory1_4_0TypedBodyTest extends AnyFeatureSpec
       (schema \ "properties" \ "Links" \ "properties" \ "Self" \ "type").extract[String] shouldBe "string"
     }
 
-    scenario("A wrapped body inside another body is described by its JSON too") {
+    Scenario("A wrapped body inside another body is described by its JSON too") {
       When("a schema is made from a case class holding a wrapped body")
       val schema = parse(JSONFactory1_4_0.translateEntity(JvalueCaseClassHolder(body), false))
 
@@ -74,9 +74,9 @@ class JSONFactory1_4_0TypedBodyTest extends AnyFeatureSpec
     }
   }
 
-  feature("The order of the fields in a schema") {
+  Feature("The order of the fields in a schema") {
 
-    scenario("The fields are listed in order of their names, whatever their example values are") {
+    Scenario("The fields are listed in order of their names, whatever their example values are") {
       When("schemas are made from examples whose values have different hashes")
       def propertyNames(example: FieldOrderExample): List[String] = {
         val schema = parse(JSONFactory1_4_0.translateEntity(example, false))
@@ -94,9 +94,9 @@ class JSONFactory1_4_0TypedBodyTest extends AnyFeatureSpec
     }
   }
 
-  feature("Empty example values") {
+  Feature("Empty example values") {
 
-    scenario("An empty object or a null in the example puts no limit on the field") {
+    Scenario("An empty object or a null in the example puts no limit on the field") {
       When("a schema is made from an example with an empty object and a null")
       val schema = JSONFactory1_4_0.createTypedBody(JvalueCaseClass(parse(
         """{"Meta": {"FirstAvailableDateTime": {}, "LastAvailableDateTime": null, "TotalPages": 1}}"""
@@ -109,9 +109,9 @@ class JSONFactory1_4_0TypedBodyTest extends AnyFeatureSpec
     }
   }
 
-  feature("Required fields") {
+  Feature("Required fields") {
 
-    scenario("A field of a Scala class is required unless it is an Option") {
+    Scenario("A field of a Scala class is required unless it is an Option") {
       When("a schema is made from a case class with plain and optional fields")
       val schema = JSONFactory1_4_0.createTypedBody(
         TypedBodyExample("gh.29.uk", Some("A bank"), None, List(TypedBodyItem("1", None))))
@@ -124,7 +124,7 @@ class JSONFactory1_4_0TypedBodyTest extends AnyFeatureSpec
       (schema \ "properties" \ "items" \ "items" \ "required").extract[List[String]] shouldBe List("id")
     }
 
-    scenario("No field of an example written as JSON text is required") {
+    Scenario("No field of an example written as JSON text is required") {
       When("a schema is made from a wrapped body")
       val schema = JSONFactory1_4_0.createTypedBody(body)
 

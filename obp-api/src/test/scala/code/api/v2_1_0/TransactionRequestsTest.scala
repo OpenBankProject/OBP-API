@@ -321,13 +321,13 @@ class TransactionRequestsTest extends V210ServerSetup with DefaultUsers {
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Security Tests: permissions, roles, views...") {
+  // Feature("Security Tests: permissions, roles, views...") {
 
 
     // if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       // ignore("No login user", TransactionRequest) {}
     // } else {
-      // scenario("No login user", TransactionRequest) {
+      // Scenario("No login user", TransactionRequest) {
 
         // val helper = defaultSetup()
 
@@ -349,7 +349,7 @@ class TransactionRequestsTest extends V210ServerSetup with DefaultUsers {
     // if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       // ignore("No owner view , No CanCreateAnyTransactionRequest role", TransactionRequest) {}
     // } else {
-      // scenario("No owner view, No CanCreateAnyTransactionRequest role", TransactionRequest) {
+      // Scenario("No owner view, No CanCreateAnyTransactionRequest role", TransactionRequest) {
 
         // val helper = defaultSetup()
 
@@ -370,7 +370,7 @@ class TransactionRequestsTest extends V210ServerSetup with DefaultUsers {
     // if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       // ignore("No owner view, With CanCreateAnyTransactionRequest role", TransactionRequest) {}
     // } else {
-      // scenario("No owner view, With CanCreateAnyTransactionRequest role", TransactionRequest) {
+      // Scenario("No owner view, With CanCreateAnyTransactionRequest role", TransactionRequest) {
 
         // val helper = defaultSetup()
 
@@ -391,7 +391,7 @@ class TransactionRequestsTest extends V210ServerSetup with DefaultUsers {
     // if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       // ignore("Invalid transactionRequestType", TransactionRequest) {}
     // } else {
-      // scenario("Invalid transactionRequestType", TransactionRequest) {
+      // Scenario("Invalid transactionRequestType", TransactionRequest) {
 
         // val helper = defaultSetup()
 
@@ -416,12 +416,12 @@ class TransactionRequestsTest extends V210ServerSetup with DefaultUsers {
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("we can create transaction requests -- SANDBOX_TAN") {
+  // Feature("we can create transaction requests -- SANDBOX_TAN") {
 
     // if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       // ignore("No challenge, No FX (same currencies)", TransactionRequest) {}
     // } else {
-      // scenario("No challenge, No FX (same currencies)", TransactionRequest) {
+      // Scenario("No challenge, No FX (same currencies)", TransactionRequest) {
 
         // When("we prepare all the conditions for a normal success -- V210 Create Transaction Request")
         // val helper = defaultSetup()
@@ -451,7 +451,7 @@ class TransactionRequestsTest extends V210ServerSetup with DefaultUsers {
     // if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       // ignore("No challenge, With FX ", TransactionRequest) {}
     // } else {
-      // scenario("No challenge, With FX ", TransactionRequest) {
+      // Scenario("No challenge, With FX ", TransactionRequest) {
 
         // When("we prepare all the conditions for a normal success -- V210 Create Transaction Request")
         // val helper = defaultSetup()
@@ -491,7 +491,7 @@ class TransactionRequestsTest extends V210ServerSetup with DefaultUsers {
     // if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       // ignore("With challenge, No FX", TransactionRequest) {}
     // } else {
-      // scenario("With challenge, No FX ", TransactionRequest) {
+      // Scenario("With challenge, No FX ", TransactionRequest) {
         // When("we prepare all the conditions for a normal success -- V210 Create Transaction Request")
         // val helper = defaultSetup()
         // And("We set the special conditions for different currencies")
@@ -537,7 +537,7 @@ class TransactionRequestsTest extends V210ServerSetup with DefaultUsers {
     // if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       // ignore("With challenge, With FX ", TransactionRequest) {}
     // } else {
-      // scenario("With challenge, With FX ", TransactionRequest) {
+      // Scenario("With challenge, With FX ", TransactionRequest) {
         // When("we prepare all the conditions for a normal success -- V210 Create Transaction Request")
         // val helper = defaultSetup()
 
@@ -587,12 +587,12 @@ class TransactionRequestsTest extends V210ServerSetup with DefaultUsers {
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("we can create transaction requests -- FREE_FORM") {
+  // Feature("we can create transaction requests -- FREE_FORM") {
 
     // if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       // ignore("No challenge, No FX ", TransactionRequest) {}
     // } else {
-      // scenario("No challenge, No FX ", TransactionRequest) {
+      // Scenario("No challenge, No FX ", TransactionRequest) {
 
         // When("we prepare all the conditions for a normal success -- V210 Create Transaction Request")
         // val helper = defaultSetup(FREE_FORM.toString)
@@ -622,7 +622,7 @@ class TransactionRequestsTest extends V210ServerSetup with DefaultUsers {
     // if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       // ignore("No challenge, With FX ", TransactionRequest) {}
     // } else {
-      // scenario("No challenge, With FX ", TransactionRequest) {
+      // Scenario("No challenge, With FX ", TransactionRequest) {
 
         // When("we prepare all the conditions for a normal success -- V210 Create Transaction Request")
         // val helper = defaultSetup(FREE_FORM.toString)
@@ -662,7 +662,7 @@ class TransactionRequestsTest extends V210ServerSetup with DefaultUsers {
     // if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       // ignore("With challenge, No FX", TransactionRequest) {}
     // } else {
-      // scenario("With challenge, No FX ", TransactionRequest) {
+      // Scenario("With challenge, No FX ", TransactionRequest) {
         // When("we prepare all the conditions for a normal success -- V210 Create Transaction Request")
         // val helper = defaultSetup(FREE_FORM.toString)
         // And("We set the special conditions for different currencies")
@@ -708,7 +708,7 @@ class TransactionRequestsTest extends V210ServerSetup with DefaultUsers {
     // if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       // ignore("With challenge, With FX ", TransactionRequest) {}
     // } else {
-      // scenario("With challenge, With FX ", TransactionRequest) {
+      // Scenario("With challenge, With FX ", TransactionRequest) {
         // When("we prepare all the conditions for a normal success -- V210 Create Transaction Request")
         // val helper = defaultSetup(FREE_FORM.toString)
 
@@ -758,12 +758,12 @@ class TransactionRequestsTest extends V210ServerSetup with DefaultUsers {
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("we can create transaction requests -- SEPA") {
+  // Feature("we can create transaction requests -- SEPA") {
 
     // if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       // ignore("No challenge, No FX ", TransactionRequest) {}
     // } else {
-      // scenario("No challenge, No FX ", TransactionRequest) {
+      // Scenario("No challenge, No FX ", TransactionRequest) {
 
         // When("we prepare all the conditions for a normal success -- V210 Create Transaction Request")
         // val helper = defaultSetup(SEPA.toString)
@@ -793,7 +793,7 @@ class TransactionRequestsTest extends V210ServerSetup with DefaultUsers {
     // if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       // ignore("No challenge, With FX ", TransactionRequest) {}
     // } else {
-      // scenario("No challenge, With FX ", TransactionRequest) {
+      // Scenario("No challenge, With FX ", TransactionRequest) {
 
         // When("we prepare all the conditions for a normal success -- V210 Create Transaction Request")
         // val helper = defaultSetup(SEPA.toString)
@@ -833,7 +833,7 @@ class TransactionRequestsTest extends V210ServerSetup with DefaultUsers {
     // if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       // ignore("With challenge, No FX ", TransactionRequest) {}
     // } else {
-      // scenario("With challenge, No FX ", TransactionRequest) {
+      // Scenario("With challenge, No FX ", TransactionRequest) {
         // When("we prepare all the conditions for a normal success -- V210 Create Transaction Request")
         // val helper = defaultSetup(SEPA.toString)
         // And("We set the special conditions for different currencies")
@@ -879,7 +879,7 @@ class TransactionRequestsTest extends V210ServerSetup with DefaultUsers {
     // if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       // ignore("With challenge, With FX ", TransactionRequest) {}
     // } else {
-      // scenario("With challenge, With FX ", TransactionRequest) {
+      // Scenario("With challenge, With FX ", TransactionRequest) {
         // When("we prepare all the conditions for a normal success -- V210 Create Transaction Request")
         // val helper = defaultSetup(SEPA.toString)
 
@@ -929,7 +929,7 @@ class TransactionRequestsTest extends V210ServerSetup with DefaultUsers {
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Answer Transaction Request Challenge -- SEPA: account and maker-checker checks") {
+  // Feature("Answer Transaction Request Challenge -- SEPA: account and maker-checker checks") {
 
     // // Creates a SEPA request with a challenge from accountId1 and returns its id and challenge id
     // def createSepaRequestWithChallenge(helper: DefaultSetup): (String, String) = {
@@ -944,7 +944,7 @@ class TransactionRequestsTest extends V210ServerSetup with DefaultUsers {
     // if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       // ignore("Answering a request through an account it does not pay from", TransactionRequest) {}
     // } else {
-      // scenario("Answering a request through an account it does not pay from", TransactionRequest) {
+      // Scenario("Answering a request through an account it does not pay from", TransactionRequest) {
         // val helper = defaultSetup(SEPA.toString)
         // val (transRequestId, challengeId) = createSepaRequestWithChallenge(helper)
 
@@ -963,7 +963,7 @@ class TransactionRequestsTest extends V210ServerSetup with DefaultUsers {
     // if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       // ignore("The maker answers their own challenge on a view without the maker-checker bypass", TransactionRequest) {}
     // } else {
-      // scenario("The maker answers their own challenge on a view without the maker-checker bypass", TransactionRequest) {
+      // Scenario("The maker answers their own challenge on a view without the maker-checker bypass", TransactionRequest) {
         // val helper = defaultSetup(SEPA.toString)
         // val (transRequestId, challengeId) = createSepaRequestWithChallenge(helper)
 
@@ -988,12 +988,12 @@ class TransactionRequestsTest extends V210ServerSetup with DefaultUsers {
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("we can create transaction requests -- COUNTERPARTY") {
+  // Feature("we can create transaction requests -- COUNTERPARTY") {
 
     // if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       // ignore("No challenge, No FX ", TransactionRequest) {}
     // } else {
-      // scenario("No challenge, No FX ", TransactionRequest) {
+      // Scenario("No challenge, No FX ", TransactionRequest) {
 
         // When("we prepare all the conditions for a normal success -- V210 Create Transaction Request")
         // val helper = defaultSetup(COUNTERPARTY.toString)
@@ -1023,7 +1023,7 @@ class TransactionRequestsTest extends V210ServerSetup with DefaultUsers {
     // if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       // ignore("No challenge, With FX ", TransactionRequest) {}
     // } else {
-      // scenario("No challenge, With FX ", TransactionRequest) {
+      // Scenario("No challenge, With FX ", TransactionRequest) {
 
         // When("we prepare all the conditions for a normal success -- V210 Create Transaction Request")
         // val helper = defaultSetup(COUNTERPARTY.toString)
@@ -1063,7 +1063,7 @@ class TransactionRequestsTest extends V210ServerSetup with DefaultUsers {
     // if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       // ignore("With challenge, No FX ", TransactionRequest) {}
     // } else {
-      // scenario("With challenge, No FX ", TransactionRequest) {
+      // Scenario("With challenge, No FX ", TransactionRequest) {
         // When("we prepare all the conditions for a normal success -- V210 Create Transaction Request")
         // val helper = defaultSetup(COUNTERPARTY.toString)
         // And("We set the special conditions for different currencies")
@@ -1109,7 +1109,7 @@ class TransactionRequestsTest extends V210ServerSetup with DefaultUsers {
     // if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       // ignore("With challenge, With FX", TransactionRequest) {}
     // } else {
-      // scenario("With challenge, With FX", TransactionRequest) {
+      // Scenario("With challenge, With FX", TransactionRequest) {
         // When("we prepare all the conditions for a normal success -- V210 Create Transaction Request")
         // val helper = defaultSetup(COUNTERPARTY.toString)
 

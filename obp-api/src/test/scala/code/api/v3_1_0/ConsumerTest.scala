@@ -53,9 +53,9 @@ class ConsumerTest extends V310ServerSetup {
   object ApiEndpoint3 extends Tag("getConsumers")
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Get Consumer by CONSUMER_ID - v3.1.0")
+  // Feature("Get Consumer by CONSUMER_ID - v3.1.0")
   // {
-    // scenario("We will Get Consumer by CONSUMER_ID without a proper Role " + canGetConsumers, ApiEndpoint1, VersionOfApi) {
+    // Scenario("We will Get Consumer by CONSUMER_ID without a proper Role " + canGetConsumers, ApiEndpoint1, VersionOfApi) {
       // When("We make a request v3.1.0 without a Role " + canGetConsumers)
       // val request310 = (v3_1_0_Request / "management" / "consumers" / "non existing CONSUMER_ID").GET <@(user1)
       // val response310 = makeGetRequest(request310)
@@ -64,7 +64,7 @@ class ConsumerTest extends V310ServerSetup {
       // And("error should be " + UserHasMissingRoles + CanGetConsumers)
       // response310.body.extract[ErrorMessage].message should equal (UserHasMissingRoles + CanGetConsumers)
     // }
-    // scenario("We will Get Consumer by CONSUMER_ID with a proper Role " + canGetConsumers, ApiEndpoint1, VersionOfApi) {
+    // Scenario("We will Get Consumer by CONSUMER_ID with a proper Role " + canGetConsumers, ApiEndpoint1, VersionOfApi) {
       // Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetConsumers.toString)
       // When("We make a request v3.1.0")
       // val consumerId = "non existing CONSUMER_ID"
@@ -98,9 +98,9 @@ class ConsumerTest extends V310ServerSetup {
   }
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Get Consumers - v3.1.0")
+  // Feature("Get Consumers - v3.1.0")
   // {
-    // scenario("We will Get Consumers - User NOT logged in", ApiEndpoint3, VersionOfApi) {
+    // Scenario("We will Get Consumers - User NOT logged in", ApiEndpoint3, VersionOfApi) {
       // When("We make a request v3.1.0")
       // val request310 = (v3_1_0_Request / "management" / "consumers").GET
       // val response310 = makeGetRequest(request310)
@@ -109,7 +109,7 @@ class ConsumerTest extends V310ServerSetup {
       // And("error should be " + AuthenticatedUserIsRequired)
       // response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     // }
-    // scenario("We will Get Consumers without a proper Role " + canGetConsumers, ApiEndpoint3, VersionOfApi) {
+    // Scenario("We will Get Consumers without a proper Role " + canGetConsumers, ApiEndpoint3, VersionOfApi) {
       // When("We make a request v3.1.0 without a Role " + canGetConsumers)
       // val request310 = (v3_1_0_Request / "management" / "consumers").GET <@(user1)
       // val response310 = makeGetRequest(request310)
@@ -118,7 +118,7 @@ class ConsumerTest extends V310ServerSetup {
       // And("error should be " + UserHasMissingRoles + CanGetConsumers)
       // response310.body.extract[ErrorMessage].message should equal (UserHasMissingRoles + CanGetConsumers)
     // }
-    // scenario("We will Get Consumers with a proper Role " + canGetConsumers, ApiEndpoint3, VersionOfApi) {
+    // Scenario("We will Get Consumers with a proper Role " + canGetConsumers, ApiEndpoint3, VersionOfApi) {
       // Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetConsumers.toString)
       // When("We make a request v3.1.0")
       // val request310 = (v3_1_0_Request / "management" / "consumers").GET <@(user1)

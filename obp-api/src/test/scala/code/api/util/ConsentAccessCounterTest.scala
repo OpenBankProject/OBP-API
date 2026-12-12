@@ -48,42 +48,42 @@ class ConsentAccessCounterTest extends AnyFeatureSpec with Matchers {
   private def spend(start: Int, cas: (Int, Int) => Box[Boolean], reload: () => Box[Int]) =
     ConsentAccessCounter.spend[Int](start, allowance, identity, cas, reload)
 
-  feature("spending one access of a consent's daily allowance") {
+  Feature("spending one access of a consent's daily allowance") {
 
-    scenario("an access with room in the allowance is spent", ConsentAccessCounterTag) {
+    Scenario("an access with room in the allowance is spent", ConsentAccessCounterTag) {
       var stored = 1
       val outcome = spend(stored, (expected, next) => { if (stored == expected) { stored = next; Full(true) } else Full(false) }, () => Full(stored))
       outcome shouldBe ConsentAccessCounter.Spent
       stored shouldBe 2
     }
 
-    scenario("an access with the allowance used up is refused as such", ConsentAccessCounterTag) {
+    Scenario("an access with the allowance used up is refused as such", ConsentAccessCounterTag) {
       spend(limit, (_, _) => Full(true), () => Full(limit)) shouldBe ConsentAccessCounter.AllowanceUsedUp
     }
 
-    scenario("a counter that moved underneath is re-read and the access spent on the fresh value", ConsentAccessCounterTag) {
+    Scenario("a counter that moved underneath is re-read and the access spent on the fresh value", ConsentAccessCounterTag) {
       var stored = 2
       val outcome = spend(1, (expected, next) => { if (stored == expected) { stored = next; Full(true) } else Full(false) }, () => Full(stored))
       outcome shouldBe ConsentAccessCounter.Spent
       stored shouldBe 3
     }
 
-    scenario("another request using up the allowance in between is reported as the allowance being used up", ConsentAccessCounterTag) {
+    Scenario("another request using up the allowance in between is reported as the allowance being used up", ConsentAccessCounterTag) {
       spend(limit - 1, (_, _) => Full(false), () => Full(limit)) shouldBe ConsentAccessCounter.AllowanceUsedUp
     }
 
-    scenario("a counter that keeps moving until the attempts run out is reported as not recorded, not as the allowance used up", ConsentAccessCounterTag) {
+    Scenario("a counter that keeps moving until the attempts run out is reported as not recorded, not as the allowance used up", ConsentAccessCounterTag) {
       var calls = 0
       val outcome = spend(0, (_, _) => { calls += 1; Full(false) }, () => Full(0))
       outcome shouldBe ConsentAccessCounter.NotRecorded
       calls shouldBe ConsentAccessCounter.MaxAttempts
     }
 
-    scenario("a counter that cannot be written is reported as not recorded", ConsentAccessCounterTag) {
+    Scenario("a counter that cannot be written is reported as not recorded", ConsentAccessCounterTag) {
       spend(0, (_, _) => Failure("database unavailable"), () => Empty) shouldBe ConsentAccessCounter.NotRecorded
     }
 
-    scenario("a consent that cannot be re-read is reported as not recorded", ConsentAccessCounterTag) {
+    Scenario("a consent that cannot be re-read is reported as not recorded", ConsentAccessCounterTag) {
       spend(0, (_, _) => Full(false), () => Empty) shouldBe ConsentAccessCounter.NotRecorded
     }
   }

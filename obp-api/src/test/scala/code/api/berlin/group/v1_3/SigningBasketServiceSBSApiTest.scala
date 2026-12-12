@@ -232,8 +232,8 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
     Some(consumer, Token(token.key, token.secret))
   }
 
-  feature(s"test the BG v1.3 - ${createSigningBasket.name}") {
-    scenario("Failed Case - Unauthenticated Access", BerlinGroupV1_3, SBS, createSigningBasket) {
+  Feature(s"test the BG v1.3 - ${createSigningBasket.name}") {
+    Scenario("Failed Case - Unauthenticated Access", BerlinGroupV1_3, SBS, createSigningBasket) {
       val postJson =
         s"""{
            |  "consentIds": [
@@ -505,7 +505,7 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
       expectRefusal(postBasket(s"""{"paymentIds":${idList(List(payment, payment))}}"""), 400, "FORMAT_ERROR", "duplicate payment id")
     }
 
-    scenario("C7: POST authorisations refuses the body variants it does not support instead of discarding them (L3653)", BerlinGroupV1_3, SBS, startSigningBasketAuthorisation) {
+    Scenario("C7: POST authorisations refuses the body variants it does not support instead of discarding them (L3653)", BerlinGroupV1_3, SBS, startSigningBasketAuthorisation) {
       enableBasketAuthorisation()
       val basketId = createBasket(List(initiatePayment()))
       expectRefusal(startAuthorisation(basketId, body = """{"psuData":{"password":"secret"}}"""), 400, "SERVICE_INVALID", "updatePsuAuthentication")
@@ -513,7 +513,7 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
       withClue("neither refused request minted a challenge: ") { storedChallengeCount(basketId) should equal(0) }
     }
 
-    scenario("C7: POST authorisations accepts the two variants it supports (L3653)", BerlinGroupV1_3, SBS, startSigningBasketAuthorisation) {
+    Scenario("C7: POST authorisations accepts the two variants it supports (L3653)", BerlinGroupV1_3, SBS, startSigningBasketAuthorisation) {
       enableBasketAuthorisation()
       val basketId = createBasket(List(initiatePayment()))
       startAuthorisation(basketId, body = "{}").code should equal(201)
@@ -664,8 +664,8 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
     }
   }
 
-  feature("BG v1.3 signing baskets - a basket belongs to the PSU who created it") {
-    scenario("a second PSU of the same TPP is refused on every operation, and nothing about the basket changes", BerlinGroupV1_3, SBS, getSigningBasket, getSigningBasketStatus, deleteSigningBasket, getSigningBasketAuthorisation, startSigningBasketAuthorisation, getSigningBasketScaStatus, updateSigningBasketPsuData) {
+  Feature("BG v1.3 signing baskets - a basket belongs to the PSU who created it") {
+    Scenario("a second PSU of the same TPP is refused on every operation, and nothing about the basket changes", BerlinGroupV1_3, SBS, getSigningBasket, getSigningBasketStatus, deleteSigningBasket, getSigningBasketAuthorisation, startSigningBasketAuthorisation, getSigningBasketScaStatus, updateSigningBasketPsuData) {
       val started = startedBasket()
       val challengesBefore = storedChallengeCount(started.basketId)
       val other = otherPsuUnderSameConsumer
@@ -689,7 +689,7 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
       makeGetRequest((basketUrl(started.basketId) / "status").GET <@ (user1)).code should equal(200)
     }
 
-    scenario("answering a basket books only payments the caller may still authorise", BerlinGroupV1_3, SBS, updateSigningBasketPsuData) {
+    Scenario("answering a basket books only payments the caller may still authorise", BerlinGroupV1_3, SBS, updateSigningBasketPsuData) {
       enableBasketAuthorisation()
       // A basket whose member was never admitted by this caller: a payment another TPP initiated, put into a
       // basket of user1's TPP directly, as a basket stored before members were checked could be.
@@ -708,8 +708,8 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
     }
   }
 
-  feature("BG v1.3 signing baskets - a basket only takes members the caller may authorise") {
-    scenario("S5: consents cannot be put in a basket yet, and no basket is left behind", BerlinGroupV1_3, SBS, createSigningBasket) {
+  Feature("BG v1.3 signing baskets - a basket only takes members the caller may authorise") {
+    Scenario("S5: consents cannot be put in a basket yet, and no basket is left behind", BerlinGroupV1_3, SBS, createSigningBasket) {
       val basketsBefore = storedBasketCount()
       expectRefusal(postBasket(s"""{"consentIds":${idList(List("123qwert456789"))}}"""), 400, "SERVICE_INVALID", "a basket of a consent")
       expectRefusal(postBasket(s"""{"paymentIds":${idList(List(initiatePayment()))},"consentIds":${idList(List("123qwert456789"))}}"""), 400, "SERVICE_INVALID", "a basket of a payment and a consent")
@@ -780,7 +780,7 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
       }
     }
 
-    scenario("D9: a basket cannot be authorised, or have an authorisation started, unless the instance enables it", BerlinGroupV1_3, SBS, updateSigningBasketPsuData) {
+    Scenario("D9: a basket cannot be authorised, or have an authorisation started, unless the instance enables it", BerlinGroupV1_3, SBS, updateSigningBasketPsuData) {
       setPropsValues("suggested_default_sca_method" -> "DUMMY") // signing_basket_authorisation_enabled is left at its default
       val payment = initiatePayment()
       val basketId = createBasket(List(payment))
@@ -917,6 +917,21 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
           storedPaymentStatus(first) should equal(awaitingSca)
           storedBasketStatus(basketId) should equal(Some("RCVD"))
         }
+      }
+    }
+
+    Scenario("a basket has at most ten authorisations open at once, as payments and consents do", BerlinGroupV1_3, SBS, startSigningBasketAuthorisation) {
+      enableBasketAuthorisation()
+      val basketId = createBasket(List(initiatePayment(), initiatePayment()))
+      (1 to BgOpenAuthorisations.MaxOpenPerResource).foreach { n =>
+        withClue(s"authorisation $n: ") { startAuthorisation(basketId).code should equal(201) }
+      }
+
+      val oneTooMany = startAuthorisation(basketId)
+
+      withClue(s"every start sends the PSU a code, so they cannot be started without limit: ${oneTooMany.body}: ") {
+        oneTooMany.code should equal(409)
+        oneTooMany.body.toString should include(TooManyOpenAuthorisations.take(9))
       }
     }
 

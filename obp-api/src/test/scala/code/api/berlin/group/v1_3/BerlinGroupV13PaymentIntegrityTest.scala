@@ -95,9 +95,9 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
   private def statusAs(paymentId: String, as: Option[(Consumer, Token)]): APIResponse =
     makeGetRequest((V1_3_BG / payments / sepa / paymentId / "status").GET <@ (as))
 
-  feature("a TPP without a PSU learns nothing about the payer's account") {
+  Feature("a TPP without a PSU learns nothing about the payer's account") {
 
-    scenario("the status of a payment lodged by the TPP alone does not say whether the account holds the amount", BerlinGroupV13PaymentIntegrity) {
+    Scenario("the status of a payment lodged by the TPP alone does not say whether the account holds the amount", BerlinGroupV13PaymentIntegrity) {
       val from = ibanAccounts.head
       val to = ibanAccounts.last
       val lodge = makePostRequest((V1_3_BG / payments / sepa).POST <@ (application1), paymentBody(from, to, "2001"),
@@ -114,24 +114,24 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
     }
   }
 
-  feature("the amount of a payment is a plain decimal") {
+  Feature("the amount of a payment is a plain decimal") {
 
-    scenario("more than three decimals is refused", BerlinGroupV13PaymentIntegrity) {
+    Scenario("more than three decimals is refused", BerlinGroupV13PaymentIntegrity) {
       initiateAsPsu("10.12345").code should (be >= 400 and be < 500)
     }
 
-    scenario("exponent notation is refused", BerlinGroupV13PaymentIntegrity) {
+    Scenario("exponent notation is refused", BerlinGroupV13PaymentIntegrity) {
       initiateAsPsu("1e2").code should (be >= 400 and be < 500)
     }
 
-    scenario("more than fourteen integer digits is refused", BerlinGroupV13PaymentIntegrity) {
+    Scenario("more than fourteen integer digits is refused", BerlinGroupV13PaymentIntegrity) {
       initiateAsPsu("123456789012345").code should (be >= 400 and be < 500)
     }
   }
 
-  feature("a product that is not implemented is refused cleanly") {
+  Feature("a product that is not implemented is refused cleanly") {
 
-    scenario("instant SEPA credit transfers answer with a 4xx", BerlinGroupV13PaymentIntegrity) {
+    Scenario("instant SEPA credit transfers answer with a 4xx", BerlinGroupV13PaymentIntegrity) {
       val response = initiateAsPsu("10", product = "instant-sepa-credit-transfers")
       withClue(s"body ${response.body}: ") {
         response.code should (be >= 400 and be < 500)
@@ -139,9 +139,9 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
     }
   }
 
-  feature("an executed payment stays executed") {
+  Feature("an executed payment stays executed") {
 
-    scenario("draining the account afterwards does not turn the payment back into received", BerlinGroupV13PaymentIntegrity) {
+    Scenario("draining the account afterwards does not turn the payment back into received", BerlinGroupV13PaymentIntegrity) {
       setPropsValues("suggested_default_sca_method" -> "DUMMY")
       val lodged = initiateAsPsu("10")
       lodged.code should equal(201)
@@ -158,9 +158,9 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
     }
   }
 
-  feature("one answered challenge books one payment") {
+  Feature("one answered challenge books one payment") {
 
-    scenario("the same answer sent twice at once moves the money once", BerlinGroupV13PaymentIntegrity) {
+    Scenario("the same answer sent twice at once moves the money once", BerlinGroupV13PaymentIntegrity) {
       setPropsValues("suggested_default_sca_method" -> "DUMMY")
       val lodged = initiateAsPsu("2001")
       lodged.code should equal(201)
@@ -181,7 +181,7 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
       }
     }
 
-    scenario("two authorisations of one payment answered at once book it once", BerlinGroupV13PaymentIntegrity) {
+    Scenario("two authorisations of one payment answered at once book it once", BerlinGroupV13PaymentIntegrity) {
       setPropsValues("suggested_default_sca_method" -> "DUMMY")
       val debited = ibanAccounts.head
       (1 to 5).foreach { round =>
@@ -212,9 +212,9 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
     }
   }
 
-  feature("a payment is claimed for booking where the mapped store holds it") {
+  Feature("a payment is claimed for booking where the mapped store holds it") {
 
-    scenario("a payment in the mapped store is claimed once, and one held elsewhere is not mistaken for a claimed one", BerlinGroupV13PaymentIntegrity) {
+    Scenario("a payment in the mapped store is claimed once, and one held elsewhere is not mistaken for a claimed one", BerlinGroupV13PaymentIntegrity) {
       import Http4sBGv13PIS.BookingClaim
       val lodged = initiateAsPsu("2001")
       lodged.code should equal(201)
@@ -250,9 +250,9 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
     try body finally code.bankconnectors.Connector.connector.default.set(original)
   }
 
-  feature("a payment whose booking failed part way is not booked again") {
+  Feature("a payment whose booking failed part way is not booked again") {
 
-    scenario("when marking the booked payment completed fails, it cannot be claimed and booked a second time", BerlinGroupV13PaymentIntegrity) {
+    Scenario("when marking the booked payment completed fails, it cannot be claimed and booked a second time", BerlinGroupV13PaymentIntegrity) {
       import Http4sBGv13PIS.BookingClaim
       val lodged = initiateAsPsu("2001")
       lodged.code should equal(201)
@@ -297,9 +297,9 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
     try body finally code.bankconnectors.Connector.connector.default.set(original)
   }
 
-  feature("a payment in the mapped store whose money a system outside OBP moves") {
+  Feature("a payment in the mapped store whose money a system outside OBP moves") {
 
-    scenario("when booking it fails, it stays PENDING and is not booked again", BerlinGroupV13PaymentIntegrity) {
+    Scenario("when booking it fails, it stays PENDING and is not booked again", BerlinGroupV13PaymentIntegrity) {
       import Http4sBGv13PIS.BookingClaim
       val lodged = initiateAsPsu("2002")
       lodged.code should equal(201)
@@ -319,7 +319,7 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
       }
     }
 
-    scenario("booking runs in OBP's database only when the connector, or the routing of both booking methods, is mapped", BerlinGroupV13PaymentIntegrity) {
+    Scenario("booking runs in OBP's database only when the connector, or the routing of both booking methods, is mapped", BerlinGroupV13PaymentIntegrity) {
       import code.methodrouting.{MethodRoutingCommons, MethodRoutingProvider}
       val bankId = ibanAccounts.head.bankId
       code.transactionrequests.PaymentBooking.runsInThisDatabase(bankId) should equal(true)
@@ -337,7 +337,7 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
       code.transactionrequests.PaymentBooking.runsInThisDatabase(bankId) should equal(true)
     }
 
-    scenario("for a payment booked by another method, the routing of that method decides", BerlinGroupV13PaymentIntegrity) {
+    Scenario("for a payment booked by another method, the routing of that method decides", BerlinGroupV13PaymentIntegrity) {
       import code.methodrouting.{MethodRoutingCommons, MethodRoutingProvider}
       val bankId = ibanAccounts.head.bankId
       val transferBooking = List("createTransactionAfterChallengev300")
@@ -357,9 +357,9 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
     code.api.util.DoobieUtil.runQuery(
       sql"SELECT outcome FROM payment_booking_claim WHERE transaction_request_id = $paymentId".query[String].option)
 
-  feature("a claim on a payment held elsewhere while every request holds a connection") {
+  Feature("a claim on a payment held elsewhere while every request holds a connection") {
 
-    scenario("the claim is written without waiting for the request connection pool", BerlinGroupV13PaymentIntegrity) {
+    Scenario("the claim is written without waiting for the request connection pool", BerlinGroupV13PaymentIntegrity) {
       // Each request holds a connection of the main pool for its whole transaction. Take every connection
       // that is left, as many concurrent requests would, and claim a payment as one of them would.
       val pool = code.api.util.APIUtil.vendor.HikariDatasource.ds
@@ -374,9 +374,9 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
     }
   }
 
-  feature("a request cancelled while a system outside OBP books the payment") {
+  Feature("a request cancelled while a system outside OBP books the payment") {
 
-    scenario("the payment stays claimed: the request transaction is not rolled back under the booking", BerlinGroupV13PaymentIntegrity) {
+    Scenario("the payment stays claimed: the request transaction is not rolled back under the booking", BerlinGroupV13PaymentIntegrity) {
       import Http4sBGv13PIS.BookingClaim
       import cats.effect.IO
       import cats.effect.unsafe.implicits.global
@@ -391,7 +391,7 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
       val debited = accountOf(ibanAccounts.head)
       val bookings = new java.util.concurrent.atomic.AtomicInteger(0)
 
-      withSlowPaymentCallOutsideObp(bookings) {
+      withPaymentsMadeOverRest(bookings, answerAfter = 2.seconds, transactionId = None) {
         // As ResourceDocMiddleware runs an answer: in a request transaction, with the error turned into a
         // response as executeAndRespond does. The request is cancelled while the booking is still running,
         // as the endpoint timeout or a client that hangs up does. The claim (RCVD to PENDING) is written in
@@ -401,13 +401,17 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
             .attempt.map(_ => Response[IO](Status.Ok))
         )
         val fiber = request.start.unsafeRunSync()
-        Thread.sleep(500)
-        fiber.cancel.unsafeRunSync()
-        withClue("awaiting the booking could be cancelled, so the request transaction holding the claim was not committed: ") {
-          fiber.join.unsafeRunSync().isSuccess should equal(true)
+        val deadline = System.currentTimeMillis() + 30000
+        while (bookings.get() == 0 && System.currentTimeMillis() < deadline) Thread.sleep(50)
+        // Cancelling waits until the booking has ended, so it is bounded here: a booking that waits for the
+        // lock its own request holds would never end.
+        val ended = (fiber.cancel *> fiber.join).unsafeRunTimed(60.seconds)
+        withClue("the booking never ended, because it waits on another connection for the row its own request has locked: ") {
+          ended.isDefined should equal(true)
         }
-        val deadline = System.currentTimeMillis() + 10000
-        while (bookings.get() == 0 && System.currentTimeMillis() < deadline) Thread.sleep(100)
+        withClue("awaiting the booking could be cancelled, so the request transaction holding the claim was not committed: ") {
+          ended.exists(_.isSuccess) should equal(true)
+        }
         bookings.get() should equal(1)
       }
 
@@ -417,21 +421,165 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
     }
   }
 
+  Feature("a payment in the mapped store that the REST connector books") {
+
+    Scenario("the answer books it once and marks it COMPLETED", BerlinGroupV13PaymentIntegrity) {
+      setPropsValues("suggested_default_sca_method" -> "DUMMY")
+      val lodged = initiateAsPsu("2004")
+      lodged.code should equal(201)
+      val paymentId = lodged.body.extract[InitiatePaymentResponseJson].paymentId
+      val authorisations = V1_3_BG / payments / sepa / paymentId / "authorisations"
+      val started = makePostRequest(authorisations.POST <@ (user1), StartAuthorisationBody)
+      started.code should equal(201)
+      val authorisationId = started.body.extract[StartPaymentAuthorisationJson].authorisationId
+      val bookings = new java.util.concurrent.atomic.AtomicInteger(0)
+      val transactionId = java.util.UUID.randomUUID().toString
+
+      val answered = withPaymentsMadeOverRest(bookings, answerAfter = 100.millis, transactionId = Some(transactionId)) {
+        makePutRequest((authorisations / authorisationId).PUT <@ (user1), CorrectAnswerBody)
+      }
+
+      bookings.get() should equal(1)
+      withClue("the REST connector answers on a thread of its own, and the work after it left the request's connection: ") {
+        withClue(s"${answered.body}: ")(answered.code should equal(200))
+        val stored = code.transactionrequests.TransactionRequests.transactionRequestProvider.vend
+          .getMappedTransactionRequest(TransactionRequestId(paymentId)).openOrThrowException("the payment must be stored")
+        stored.status should equal("COMPLETED")
+        stored.transactionIds should equal(transactionId)
+      }
+    }
+  }
+
+  Feature("a payment booked by a connector that answers on a thread outside the request") {
+
+    /** Books a payment with `book` in a request transaction and gives the status the payment has afterwards. */
+    def statusAfterBooking(amount: String, outside: PaymentsMadeOutside = OverGrpc)(book: (MappedBankAccount, TransactionRequest) => scala.concurrent.Future[Any]): String = {
+      import cats.effect.IO
+      import cats.effect.unsafe.implicits.global
+      import code.api.util.http4s.RequestScopeConnection
+      import org.http4s.{Response, Status}
+      val lodged = initiateAsPsu(amount)
+      lodged.code should equal(201)
+      val paymentId = TransactionRequestId(lodged.body.extract[InitiatePaymentResponseJson].paymentId)
+      def stored: TransactionRequest = code.bankconnectors.Connector.connector.vend
+        .getTransactionRequestImpl(paymentId, None).map(_._1).openOrThrowException("the payment must be stored")
+      val payment = stored
+      val debited = accountOf(ibanAccounts.head)
+
+      val answered = outside.around {
+        RequestScopeConnection.withBusinessDBTransaction(
+          RequestScopeConnection.fromFuture(book(debited, payment)).map(_ => Response[IO](Status.Ok))
+        ).attempt.unsafeRunTimed(30.seconds)
+      }
+
+      withClue("the request waited for a lock that only it holds: ") { answered shouldBe defined }
+      withClue(s"booking failed with ${answered.flatMap(_.left.toOption)}: ") { answered.exists(_.isRight) should equal(true) }
+      stored.status
+    }
+
+    Scenario("a Berlin Group payment is booked and marked completed", BerlinGroupV13PaymentIntegrity) {
+      statusAfterBooking("2004") { (debited, payment) =>
+        Http4sBGv13PIS.bookOnce(debited, payment, "RCVD", None)
+      } should equal("COMPLETED")
+    }
+
+    Scenario("the work after booking a Berlin Group payment stays in the request without the star connector", BerlinGroupV13PaymentIntegrity) {
+      import code.api.util.http4s.RequestScopeConnection.currentProxy
+      import com.openbankproject.commons.ExecutionContext.Implicits.global
+      @volatile var connectionAfterBooking: Option[java.sql.Connection] = None
+      // The connector keeps the final status itself, so OBP's own row stays as the claim left it.
+      statusAfterBooking("2006", WithoutStar) { (debited, payment) =>
+        Http4sBGv13PIS.bookOnce(debited, payment, "RCVD", None).map { booked =>
+          connectionAfterBooking = Option(currentProxy.get())
+          booked
+        }
+      } should equal("PENDING")
+      withClue("the work after the booking lost the request's connection: ") {
+        connectionAfterBooking.isDefined should equal(true)
+      }
+    }
+
+    /** Books a payment the way v4.0.0 does, in a request that has locked the payment's row. */
+    def bookWithRowLocked(debited: MappedBankAccount, payment: TransactionRequest): scala.concurrent.Future[Any] = {
+      import code.api.util.NewStyle
+      import code.bankconnectors.DoobieTransactionRequestQueries
+      import code.transactionrequests.PaymentBooking
+      import com.openbankproject.commons.ExecutionContext.Implicits.global
+      scala.concurrent.Future(DoobieTransactionRequestQueries.lockTransactionRequest(payment.id.value)).flatMap { _ =>
+        PaymentBooking.bookPaymentInMappedStore(debited.bankId, payment.id, PaymentBooking.BookingMethodsV210) {
+          NewStyle.function.createTransactionAfterChallengeV210(debited, payment, None)
+        }
+      }
+    }
+
+    Scenario("a payment whose row the request has locked is booked and marked completed", BerlinGroupV13PaymentIntegrity) {
+      statusAfterBooking("2005")(bookWithRowLocked) should equal("COMPLETED")
+    }
+
+    Scenario("a payment whose row the request has locked is booked and marked completed without the star connector", BerlinGroupV13PaymentIntegrity) {
+      statusAfterBooking("2007", WithoutStar)(bookWithRowLocked) should equal("COMPLETED")
+    }
+  }
+
   /**
-   * Runs `body` with a connector whose request to move money (makePaymentv210) takes two seconds and then
-   * fails, as a core banking system outside OBP that is slow to answer. `bookings` counts the requests.
+   * Runs `body` with makePaymentv210 routed to the gRPC connector, and a gRPC server that accepts every
+   * payment. The connector answers on a thread that knows nothing of the request, as RabbitMQ's does.
    */
-  private def withSlowPaymentCallOutsideObp[A](bookings: java.util.concurrent.atomic.AtomicInteger)(body: => A): A = {
-    import scala.concurrent.ExecutionContext.Implicits.global
+  private def withPaymentCallRoutedToGrpc[A](body: => A): A = {
+    import code.bankconnectors.grpc.GrpcUtils
+    import code.bankconnectors.grpc.api.{ObpConnectorRequest, ObpConnectorResponse, ObpConnectorServiceGrpc}
+    import code.methodrouting.{MethodRoutingCommons, MethodRoutingProvider}
+    import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder
+
+    val acceptEveryPayment = new ObpConnectorServiceGrpc.ObpConnectorService {
+      override def processObpRequest(request: ObpConnectorRequest): scala.concurrent.Future[ObpConnectorResponse] =
+        scala.concurrent.Future.successful(ObpConnectorResponse(
+          s"""{"inboundAdapterCallContext":{"correlationId":""},"status":{"errorCode":"","backendMessages":[]},
+             |"data":{"value":"${java.util.UUID.randomUUID()}"}}""".stripMargin))
+    }
+    val server = NettyServerBuilder.forPort(GrpcUtils.port)
+      .addService(ObpConnectorServiceGrpc.bindService(acceptEveryPayment, scala.concurrent.ExecutionContext.global))
+      .build().start()
+    try {
+      val routing = MethodRoutingProvider.connectorMethodProvider.vend.createOrUpdate(
+        MethodRoutingCommons("makePaymentv210", "grpc_vFeb2026", isBankIdExactMatch = false, Some(".*"))
+      ).openOrThrowException("the method routing must be stored")
+      try body finally MethodRoutingProvider.connectorMethodProvider.vend.delete(routing.methodRoutingId.get)
+    } finally server.shutdownNow()
+  }
+
+  /** Where requests to move money go while a test runs. */
+  private sealed trait PaymentsMadeOutside { def around[A](body: => A): A }
+  private case object OverGrpc extends PaymentsMadeOutside {
+    def around[A](body: => A): A = withPaymentCallRoutedToGrpc(body)
+  }
+  private case object WithoutStar extends PaymentsMadeOutside {
+    def around[A](body: => A): A = withPaymentsMadeWithoutStar(body)
+  }
+
+  /**
+   * Runs `body` with a connector that is not the star connector, as when the `connector` prop names RabbitMQ
+   * or gRPC. A system outside OBP then books the whole payment and keeps its status. It accepts every payment
+   * and answers on a thread of its own.
+   */
+  private def withPaymentsMadeWithoutStar[A](body: => A): A = {
     val original = code.bankconnectors.Connector.connector.vend
     val handler = new java.lang.reflect.InvocationHandler {
       override def invoke(proxy: AnyRef, method: java.lang.reflect.Method, args: Array[AnyRef]): AnyRef =
-        if (method.getName == "makePaymentv210")
-          scala.concurrent.Future {
-            Thread.sleep(2000)
-            bookings.incrementAndGet()
-            (net.liftweb.common.Failure("the core banking system answered too late"), args.last)
+        if (method.getName == "createTransactionAfterChallengeV210" || method.getName == "saveTransactionRequestStatusImpl") {
+          val accepted = args(1) match {
+            case payment: TransactionRequest => payment.copy(status = "COMPLETED")
+            case _ => true
           }
+          val answer = scala.concurrent.Promise[(Any, Any)]()
+          val client = new Thread(() => {
+            Thread.sleep(100)
+            answer.success((Full(accepted), args.last))
+            ()
+          })
+          client.start()
+          answer.future
+        }
         else
           try method.invoke(original, Option(args).getOrElse(Array.empty[AnyRef]): _*)
           catch { case e: java.lang.reflect.InvocationTargetException => throw e.getCause }
@@ -441,6 +589,44 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
       .asInstanceOf[code.bankconnectors.Connector]
     code.bankconnectors.Connector.connector.default.set(replacement)
     try body finally code.bankconnectors.Connector.connector.default.set(original)
+  }
+
+  /**
+   * Runs `body` while requests to move money (makePaymentv210) are routed to the REST connector, which calls
+   * a core banking system outside OBP. That system answers after `answerAfter`: with `transactionId` when
+   * there is one, otherwise with an error. `bookings` counts the requests it got.
+   *
+   * The REST connector answers on a thread of its HTTP client, which knows nothing of the OBP request, as
+   * the RabbitMQ and gRPC connectors do on theirs.
+   */
+  private def withPaymentsMadeOverRest[A](bookings: java.util.concurrent.atomic.AtomicInteger, answerAfter: FiniteDuration,
+                                          transactionId: Option[String])(body: => A): A = {
+    import code.methodrouting.{MethodRoutingCommons, MethodRoutingParam, MethodRoutingProvider}
+    val coreBankingSystem = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0)
+    coreBankingSystem.createContext("/makePaymentv210", exchange => {
+      exchange.getRequestBody.readAllBytes()
+      bookings.incrementAndGet()
+      Thread.sleep(answerAfter.toMillis)
+      val (code, answer) = transactionId match {
+        case Some(id) => (200,
+          s"""{"inboundAdapterCallContext":{"correlationId":"1"},"status":{"errorCode":"","backendMessages":[]},"data":{"value":"$id"}}""")
+        case None => (500, """{"code":500,"message":"the core banking system answered too late"}""")
+      }
+      val bytes = answer.getBytes("UTF-8")
+      exchange.getResponseHeaders.add("Content-Type", "application/json")
+      exchange.sendResponseHeaders(code, bytes.length)
+      exchange.getResponseBody.write(bytes)
+      exchange.close()
+    })
+    coreBankingSystem.start()
+    try {
+      val url = s"http://127.0.0.1:${coreBankingSystem.getAddress.getPort}/makePaymentv210"
+      val routing = MethodRoutingProvider.connectorMethodProvider.vend.createOrUpdate(
+        MethodRoutingCommons("makePaymentv210", "rest_vMar2019", isBankIdExactMatch = false, Some(".*"),
+          List(MethodRoutingParam("url", url)))
+      ).openOrThrowException("the method routing must be stored")
+      try body finally MethodRoutingProvider.connectorMethodProvider.vend.delete(routing.methodRoutingId.get)
+    } finally coreBankingSystem.stop(0)
   }
 
   /**
@@ -503,9 +689,9 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
     new PaymentHeldElsewhere(stored.copy(id = TransactionRequestId(java.util.UUID.randomUUID().toString)), failBooking, failStatusChange)
   }
 
-  feature("a payment a connector keeps outside the mapped store is booked once") {
+  Feature("a payment a connector keeps outside the mapped store is booked once") {
 
-    scenario("two answers that arrive together book it once", BerlinGroupV13PaymentIntegrity) {
+    Scenario("two answers that arrive together book it once", BerlinGroupV13PaymentIntegrity) {
       val held = lodgedPaymentHeldElsewhere()
       val debited = accountOf(ibanAccounts.head)
 
@@ -522,7 +708,7 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
       bookingOutcome(held.payment.id.value) should equal(Some("BOOKED"))
     }
 
-    scenario("when booking it fails, it is marked PENDING and never booked again", BerlinGroupV13PaymentIntegrity) {
+    Scenario("when booking it fails, it is marked PENDING and never booked again", BerlinGroupV13PaymentIntegrity) {
       val held = lodgedPaymentHeldElsewhere(failBooking = true)
       val debited = accountOf(ibanAccounts.head)
 
@@ -541,7 +727,7 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
       bookingOutcome(held.payment.id.value) should equal(Some("FAILED"))
     }
 
-    scenario("when booking it fails and its status cannot be changed either, the booking failure is passed on", BerlinGroupV13PaymentIntegrity) {
+    Scenario("when booking it fails and its status cannot be changed either, the booking failure is passed on", BerlinGroupV13PaymentIntegrity) {
       val held = lodgedPaymentHeldElsewhere(failBooking = true, failStatusChange = true)
       val debited = accountOf(ibanAccounts.head)
 
@@ -561,9 +747,9 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
     }
   }
 
-  feature("the Embedded approach's steps are refused, not answered with an example") {
+  Feature("the Embedded approach's steps are refused, not answered with an example") {
 
-    scenario("an Embedded step on a real payment's authorisation is refused and changes nothing", BerlinGroupV13PaymentIntegrity) {
+    Scenario("an Embedded step on a real payment's authorisation is refused and changes nothing", BerlinGroupV13PaymentIntegrity) {
       setPropsValues("suggested_default_sca_method" -> "DUMMY")
       val debited = ibanAccounts.head
       val lodged = initiateAsPsu("2001")

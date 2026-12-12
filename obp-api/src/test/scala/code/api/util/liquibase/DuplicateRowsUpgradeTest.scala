@@ -30,7 +30,8 @@ class DuplicateRowsUpgradeTest extends ServerSetup {
     Case("dedup-mappedcomment", "mappedcomment", "mappedcomment_apiid", List("apiid"), None),
     Case("dedup-mappedtag", "mappedtag", "mappedtag_tagid", List("tagid"), None),
     Case("dedup-mappedtransactionimage", "mappedtransactionimage", "mappedtransactionimage_imageid", List("imageid"), None),
-    Case("dedup-consent_item", "consent_item", "consent_item_consent_item_id", List("consent_item_id"), None)
+    Case("dedup-consent_item", "consent_item", "consent_item_consent_item_id", List("consent_item_id"), None),
+    Case("dedup-jobscheduler", "jobscheduler", "jobscheduler_name", List("name"), Some("jobid"))
   )
 
   private val resourceUsers =

@@ -637,7 +637,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       (fixtureAccount \ "metadata") shouldBe JNothing
     }
 
-    scenario("Show only the attributes of this bank's account when another bank has an account with the same id", Http4s700RoutesTag) {
+    Scenario("Show only the attributes of this bank's account when another bank has an account with the same id", Http4s700RoutesTag) {
       Given("testAccount0 exists at two banks, each with its own attribute")
       addEntitlement(testBankId1.value, resourceUser1.userId, canGetAccountDirectoryAtOneBank.toString)
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
@@ -2708,7 +2708,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 403 when the view cannot pay from the account", Http4s700RoutesTag) {
+    Scenario("Return 403 when the view cannot pay from the account", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val accountId = testAccountId0.value
       // the auditor view can read the account but not pay from it
@@ -2730,7 +2730,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 429 when the user has reached the hourly lookup limit", Http4s700RoutesTag) {
+    Scenario("Return 429 when the user has reached the hourly lookup limit", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val accountId = testAccountId0.value
       val limit = APIUtil.getPropsAsIntValue("payee_lookup.max_per_user_per_hour", 30)
@@ -2826,7 +2826,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
     }
 
     // A negative amount is refused with 400 NotPositiveAmount, so a payer cannot pull money out of a wallet it names by phone number.
-    scenario("Return 400 NotPositiveAmount when value.amount is negative", Http4s700RoutesTag) {
+    Scenario("Return 400 NotPositiveAmount when value.amount is negative", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val accountId = testAccountId0.value
       // Register XN.MSISDN and route a fresh MSISDN to a wallet at the other bank, so the destination resolves.
@@ -4003,7 +4003,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("A net below the currency's minimum settlement amount is not settled; its promises carry over to a later settle", Http4s700RoutesTag) {
+    Scenario("A net below the currency's minimum settlement amount is not settled; its promises carry over to a later settle", Http4s700RoutesTag) {
       setPropsValues("open_corridor_enabled" -> "true")
       addEntitlement(testBankId1.value, resourceUser1.userId, canSettleOpenCorridor.toString)
       addEntitlement(testBankId1.value, resourceUser1.userId, canAttachOpenCorridorPromise.toString)
@@ -4296,7 +4296,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
   }
 
   // A scheme retired with DELETE /routing-schemes/SCHEME is refused as unregistered for payments.
-  feature("Http4s700 a retired routing scheme cannot be used to pay") {
+  Feature("Http4s700 a retired routing scheme cannot be used to pay") {
 
     def retire(scheme: String): Unit =
       RoutingSchemes.routingScheme.vend.deleteRoutingScheme(scheme) shouldBe net.liftweb.common.Full(true)
@@ -4309,7 +4309,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       case _ => fail("Expected JSON object")
     }
 
-    scenario("Payee Lookup returns 400 for a retired scheme", Http4s700RoutesTag) {
+    Scenario("Payee Lookup returns 400 for a retired scheme", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val accountId = testAccountId0.value
       val address = s"RET-${APIUtil.generateUUID().take(8)}"
@@ -4322,7 +4322,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       messageOf(json) should include(PayeeLookupIdentifierTypeNotRegistered)
     }
 
-    scenario("MOBILE_WALLET returns 400 for a retired MSISDN scheme", Http4s700RoutesTag) {
+    Scenario("MOBILE_WALLET returns 400 for a retired MSISDN scheme", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val accountId = testAccountId0.value
       val country = "XR"
@@ -4347,7 +4347,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       messageOf(json) should include(PayeeLookupIdentifierTypeNotRegistered)
     }
 
-    scenario("UTILITY returns 400 for a retired biller scheme", Http4s700RoutesTag) {
+    Scenario("UTILITY returns 400 for a retired biller scheme", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val accountId = testAccountId0.value
       val meter = s"247${(System.nanoTime() % 100000000L).toString.reverse.padTo(8, '0').reverse}"
@@ -4360,7 +4360,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       messageOf(json) should include(PayeeLookupIdentifierTypeNotRegistered)
     }
 
-    scenario("BULK records a FAILED payment for a retired scheme", Http4s700RoutesTag) {
+    Scenario("BULK records a FAILED payment for a retired scheme", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val accountId = testAccountId0.value
       val acctCurrency = code.bankconnectors.Connector.connector.vend
@@ -4553,16 +4553,16 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 400 when callback_url points at a private or link-local address", Http4s700RoutesTag) {
+    Scenario("Return 400 when callback_url points at a private or link-local address", Http4s700RoutesTag) {
       utilityCallbackRefused("https://169.254.169.254/latest/meta-data")
       utilityCallbackRefused("https://127.0.0.1:8080/obp/v7.0.0/root")
     }
 
-    scenario("Return 400 when callback_url uses plain http", Http4s700RoutesTag) {
+    Scenario("Return 400 when callback_url uses plain http", Http4s700RoutesTag) {
       utilityCallbackRefused("http://example.com/utility/callback")
     }
 
-    scenario("Return 400 when callback_url's host is not in utility_payment.callback_allowed_hosts", Http4s700RoutesTag) {
+    Scenario("Return 400 when callback_url's host is not in utility_payment.callback_allowed_hosts", Http4s700RoutesTag) {
       setPropsValues("utility_payment.callback_allowed_hosts" -> "callbacks.biller.example.com")
       utilityCallbackRefused("https://example.com/utility/callback")
     }

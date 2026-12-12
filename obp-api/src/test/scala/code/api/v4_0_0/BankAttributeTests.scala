@@ -109,7 +109,7 @@ class BankAttributeTests extends V400ServerSetup with DefaultUsers {
       responseGet.code should equal(403)
       responseGet.body.extract[ErrorMessage].message should startWith(UserHasMissingRoles + CanUpdateBankAttribute)
     }
-    scenario(s"We try to update an attribute of another bank through $ApiEndpoint2", ApiEndpoint2, VersionOfApi) {
+    Scenario(s"We try to update an attribute of another bank through $ApiEndpoint2", ApiEndpoint2, VersionOfApi) {
       Given("An attribute at one bank, and the update Role at another bank")
       val otherBankId = if (bankId == testBankId1.value) testBankId2.value else testBankId1.value
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanCreateBankAttribute.toString)

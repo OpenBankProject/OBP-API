@@ -55,16 +55,16 @@ class CurrentConsumerScopesTest extends V600ServerSetup {
 
   private def scopesPath = v7_0_0_Request / "consumers" / "current" / "scopes"
 
-  feature(s"test $ApiEndpoint1 version $VersionOfApi") {
+  Feature(s"test $ApiEndpoint1 version $VersionOfApi") {
 
-    scenario("Without any credentials the application cannot be identified", ApiEndpoint1, VersionOfApi) {
+    Scenario("Without any credentials the application cannot be identified", ApiEndpoint1, VersionOfApi) {
       val response = makeGetRequest(scopesPath.GET)
       Then("We should get a 401")
       response.code should equal(401)
       response.body.extract[ErrorMessage].message should equal(ApplicationNotIdentified)
     }
 
-    scenario("A caller sees the Scopes of the Consumer they called with, and only those", ApiEndpoint1, VersionOfApi) {
+    Scenario("A caller sees the Scopes of the Consumer they called with, and only those", ApiEndpoint1, VersionOfApi) {
       Given("testConsumer2 holds a Scope at SYS")
       val granted = Scope.scope.vend.addScope(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, testConsumer2.id.toString,
         canGetDynamicEntityDefinitions.toString)
@@ -88,9 +88,9 @@ class CurrentConsumerScopesTest extends V600ServerSetup {
     }
   }
 
-  feature(s"test $ApiEndpoint2 version $VersionOfApi") {
+  Feature(s"test $ApiEndpoint2 version $VersionOfApi") {
 
-    scenario("A Scope can be granted at SYS, once, by a caller holding CanCreateScopeAtAnyBank", ApiEndpoint2, VersionOfApi) {
+    Scenario("A Scope can be granted at SYS, once, by a caller holding CanCreateScopeAtAnyBank", ApiEndpoint2, VersionOfApi) {
       val path = v7_0_0_Request / "consumers" / testConsumer2.consumerId / "scopes"
       val body = compact(render(("bank_id" -> DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID) ~ ("role_name" -> canGetDynamicEntityDefinitions.toString)))
       def existing = Scope.scope.vend.getScope(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, testConsumer2.id.toString,

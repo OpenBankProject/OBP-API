@@ -1117,8 +1117,8 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
 /************************ the tests ************************/
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("base line URL works"){
-    // scenario("we get the api information", API1_2_1, APIInfo){
+  // Feature("base line URL works"){
+    // Scenario("we get the api information", API1_2_1, APIInfo){
       // Given("We will not use an access token")
       // When("the request is sent")
       // val reply = getAPIInfo
@@ -1132,8 +1132,8 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Information about the hosted banks"){
-    // scenario("we get the hosted banks information", API1_2_1, GetHostedBanks){
+  // Feature("Information about the hosted banks"){
+    // Scenario("we get the hosted banks information", API1_2_1, GetHostedBanks){
       // Given("We will not use an access token")
       // When("the request is sent")
       // val reply = getBanksInfo
@@ -1148,8 +1148,8 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Information about one hosted bank"){
-    // scenario("we get the hosted bank information", API1_2_1, GetHostedBank){
+  // Feature("Information about one hosted bank"){
+    // Scenario("we get the hosted bank information", API1_2_1, GetHostedBank){
       // Given("We will not use an access token")
       // When("the request is sent")
       // val reply = getBankInfo(randomBank)
@@ -1159,7 +1159,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // bankInfo.id.nonEmpty should equal (true)
     // }
 
-    // scenario("we don't get the hosted bank information", API1_2_1, GetHostedBank){
+    // Scenario("we don't get the hosted bank information", API1_2_1, GetHostedBank){
       // Given("We will not use an access token and request a random bankId")
       // When("the request is sent")
       // val reply = getBankInfo(randomString(10))
@@ -1217,8 +1217,8 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Information about all the bank accounts for all banks"){
-// //    scenario("we get only the public bank accounts", API1_2, GetBankAccountsForAllBanks) {
+  // Feature("Information about all the bank accounts for all banks"){
+// //    Scenario("we get only the public bank accounts", API1_2, GetBankAccountsForAllBanks) {
 // //      accountTestsSpecificDBSetup()
 // //      Given("We will not use an access token")
 // //      When("the request is sent")
@@ -1242,7 +1242,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
 // //      And("There are no duplicate accounts")
 // //      assertNoDuplicateAccounts(publicAccountsInfo)
 // //    }
-    // scenario("we get the bank accounts the user has access to", API1_2_1, GetBankAccountsForAllBanks){
+    // Scenario("we get the bank accounts the user has access to", API1_2_1, GetBankAccountsForAllBanks){
       // accountTestsSpecificDBSetup()
       // Given("We will use an access token")
       // When("the request is sent")
@@ -1272,8 +1272,8 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Information about the public bank accounts for all banks"){
-    // scenario("we get the public bank accounts", API1_2_1, GetPublicBankAccountsForAllBanks){
+  // Feature("Information about the public bank accounts for all banks"){
+    // Scenario("we get the public bank accounts", API1_2_1, GetPublicBankAccountsForAllBanks){
       // accountTestsSpecificDBSetup()
       // Given("We will not use an access token")
       // When("the request is sent")
@@ -1337,8 +1337,8 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Information about all the bank accounts for a single bank"){
-// //    scenario("we get only the public bank accounts", API1_2, GetBankAccounts) {
+  // Feature("Information about all the bank accounts for a single bank"){
+// //    Scenario("we get only the public bank accounts", API1_2, GetBankAccounts) {
 // //      accountTestsSpecificDBSetup()
 // //      Given("We will not use an access token")
 // //      When("the request is sent")
@@ -1362,7 +1362,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
 // //      And("There are no duplicate accounts")
 // //      assertNoDuplicateAccounts(publicAccountsInfo)
 // //    }
-    // scenario("we get the bank accounts the user have access to", API1_2_1, GetBankAccounts){
+    // Scenario("we get the bank accounts the user have access to", API1_2_1, GetBankAccounts){
       // accountTestsSpecificDBSetup()
       // Given("We will use an access token")
       // When("the request is sent")
@@ -1393,8 +1393,8 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Information about the public bank accounts for a single bank"){
-    // scenario("we get the public bank accounts", API1_2_1, GetPublicBankAccounts){
+  // Feature("Information about the public bank accounts for a single bank"){
+    // Scenario("we get the public bank accounts", API1_2_1, GetPublicBankAccounts){
       // accountTestsSpecificDBSetup()
       // Given("We will not use an access token")
       // When("the request is sent")
@@ -1422,8 +1422,8 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Information about the private bank accounts for a single bank"){
-    // scenario("we get the private bank accounts", API1_2_1, GetPrivateBankAccounts){
+  // Feature("Information about the private bank accounts for a single bank"){
+    // Scenario("we get the private bank accounts", API1_2_1, GetPrivateBankAccounts){
       // accountTestsSpecificDBSetup()
       // Given("We will use an access token")
       // When("the request is sent")
@@ -1446,7 +1446,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // And("There are no duplicate accounts")
       // assertNoDuplicateAccounts(privateAccountsInfo)
     // }
-    // scenario("we don't get the private bank accounts", API1_2_1, GetPrivateBankAccounts){
+    // Scenario("we don't get the private bank accounts", API1_2_1, GetPrivateBankAccounts){
       // accountTestsSpecificDBSetup()
       // Given("We will not use an access token")
       // When("the request is sent")
@@ -1460,9 +1460,9 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Information about a bank account"){
+  // Feature("Information about a bank account"){
     // //For now, can not get the public accounts from this endpoint: accountById - v121
-// //    scenario("we get data without using an access token", API1_2, GetBankAccount) {
+// //    Scenario("we get data without using an access token", API1_2, GetBankAccount) {
 // //      Given("We will not use an access token")
 // //      val bankId = randomBank
 // //      val bankAccount : AccountJSON = randomPublicAccount(bankId)
@@ -1479,7 +1479,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
 // //      publicAccountDetails.views_available.nonEmpty should equal (true)
 // //    }
 
-    // scenario("we get data by using an access token", API1_2_1, GetBankAccount){
+    // Scenario("we get data by using an access token", API1_2_1, GetBankAccount){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -1499,8 +1499,8 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("List of the views of specific bank account"){
-    // scenario("We will get the list of the available views on a bank account", API1_2_1, GetViews){
+  // Feature("List of the views of specific bank account"){
+    // Scenario("We will get the list of the available views on a bank account", API1_2_1, GetViews){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -1511,7 +1511,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // reply.body.extract[ViewsJSONV121]
     // }
 
-    // scenario("We will not get the list of the available views on a bank account due to missing token", API1_2_1, GetViews){
+    // Scenario("We will not get the list of the available views on a bank account due to missing token", API1_2_1, GetViews){
       // Given("We will not use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -1523,7 +1523,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
     // }
 
-    // scenario("We will not get the list of the available views on a bank account due to insufficient privileges", API1_2_1, GetViews){
+    // Scenario("We will not get the list of the available views on a bank account due to insufficient privileges", API1_2_1, GetViews){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -1537,8 +1537,8 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
   // }
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Create a view on a bank account"){
-    // scenario("we will create a view on a bank account", API1_2_1, PostView){
+  // Feature("Create a view on a bank account"){
+    // Scenario("we will create a view on a bank account", API1_2_1, PostView){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -1554,7 +1554,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // viewsBefore.size should equal (viewsAfter.size -1)
     // }
 
-    // scenario("We will not create a view on a bank account due to missing token", API1_2_1, PostView){
+    // Scenario("We will not create a view on a bank account due to missing token", API1_2_1, PostView){
       // Given("We will not use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -1567,7 +1567,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
     // }
 
-    // scenario("We will not create a view on a bank account due to insufficient privileges", API1_2_1, PostView){
+    // Scenario("We will not create a view on a bank account due to insufficient privileges", API1_2_1, PostView){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -1580,7 +1580,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
     // }
 
-    // scenario("We will not create a view because the bank account does not exist", API1_2_1, PostView){
+    // Scenario("We will not create a view because the bank account does not exist", API1_2_1, PostView){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val view = randomView(true, "")
@@ -1592,7 +1592,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
     // }
 
-    // scenario("We will not create a view because the view already exists", API1_2_1, PostView){
+    // Scenario("We will not create a view because the view already exists", API1_2_1, PostView){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -1607,7 +1607,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
     // }
 
     // // a new view may only get actions the caller has on one of their views
-    // scenario("We will not create a view with an action that none of the caller's views has", API1_2_1, PostView){
+    // Scenario("We will not create a view with an action that none of the caller's views has", API1_2_1, PostView){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -1620,7 +1620,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // reply.body.extract[ErrorMessage].message should startWith (code.api.util.ErrorMessages.SourceViewHasLessPermission)
     // }
 
-    // scenario("we are not allowed to create a view with an empty name") {
+    // Scenario("we are not allowed to create a view with an empty name") {
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -1642,7 +1642,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
     // }
   
-    // scenario("can not create the System View") {
+    // Scenario("can not create the System View") {
       // Given("The BANK_ID, ACCOUNT_ID, Login user, views")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -1665,7 +1665,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Update a view on a bank account") {
+  // Feature("Update a view on a bank account") {
 
     // val updatedViewDescription = "aloha"
     // val updatedAliasToUse = "public"
@@ -1692,7 +1692,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // )
     // }
 
-    // scenario("we will update a view on a bank account", API1_2_1, PutView){
+    // Scenario("we will update a view on a bank account", API1_2_1, PutView){
       // Given("A view exists")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -1722,7 +1722,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // updatedView.hide_metadata_if_alias_used should equal(true)
     // }
 
-    // scenario("we will not update a view that doesn't exist", API1_2_1, PutView){
+    // Scenario("we will not update a view that doesn't exist", API1_2_1, PutView){
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
 
@@ -1740,7 +1740,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // reply.body.extract[ErrorMessage].message should equal (ViewNotFound)
     // }
 
-    // scenario("We will not update a view on a bank account due to missing token", API1_2_1, PutView){
+    // Scenario("We will not update a view on a bank account due to missing token", API1_2_1, PutView){
       // Given("A view exists")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -1758,7 +1758,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
     // }
 
-    // scenario("we will not update a view on a bank account due to insufficient privileges", API1_2_1, PutView){
+    // Scenario("we will not update a view on a bank account due to insufficient privileges", API1_2_1, PutView){
       // Given("A view exists")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -1777,7 +1777,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
     // }
 
     // // the view may only get actions the caller already has on one of their views of the account
-    // scenario("we will not give a view an action that none of the caller's views has", API1_2_1, PutView){
+    // Scenario("we will not give a view an action that none of the caller's views has", API1_2_1, PutView){
       // Given("A view exists")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -1794,7 +1794,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // reply.body.extract[ErrorMessage].message should startWith (code.api.util.ErrorMessages.SourceViewHasLessPermission)
     // }
 
-    // scenario("we can not update a System view on a bank account") {
+    // Scenario("we can not update a System view on a bank account") {
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
     
@@ -1907,8 +1907,8 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Information about the permissions of a specific bank account"){
-    // scenario("we will get one bank account permissions by using an access token", API1_2_1, GetPermissions){
+  // Feature("Information about the permissions of a specific bank account"){
+    // Scenario("we will get one bank account permissions by using an access token", API1_2_1, GetPermissions){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -1941,7 +1941,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // }
     // }
 
-    // scenario("we will not get one bank account permissions", API1_2_1, GetPermissions){
+    // Scenario("we will not get one bank account permissions", API1_2_1, GetPermissions){
       // Given("We will not use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -1953,7 +1953,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
     // }
 
-    // scenario("we will not get one bank account permissions by using an other access token", API1_2_1, GetPermissions){
+    // Scenario("we will not get one bank account permissions by using an other access token", API1_2_1, GetPermissions){
       // Given("We will use an access token, but that does not grant owner view")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -1968,8 +1968,8 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Information about the permissions of a specific user on a specific bank account"){
-    // scenario("we will get the permissions by using an access token", API1_2_1, GetPermission){
+  // Feature("Information about the permissions of a specific user on a specific bank account"){
+    // Scenario("we will get the permissions by using an access token", API1_2_1, GetPermission){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -1984,7 +1984,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // viewsInfo.views.foreach(v => v.id.nonEmpty should equal (true))
     // }
 
-    // scenario("we will not get the permissions of a specific user", API1_2_1, GetPermission){
+    // Scenario("we will not get the permissions of a specific user", API1_2_1, GetPermission){
       // Given("We will not use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -1998,7 +1998,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
     // }
 
-    // scenario("we will not get the permissions of a random user", API1_2_1, GetPermission){
+    // Scenario("we will not get the permissions of a random user", API1_2_1, GetPermission){
       // Given("We will use an access token with random user id")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -2395,8 +2395,8 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("We get the list of the other bank accounts linked with a bank account"){
-    // scenario("we will get the other bank accounts of a bank account", API1_2_1, GetCounterparties){
+  // Feature("We get the list of the other bank accounts linked with a bank account"){
+    // Scenario("we will get the other bank accounts of a bank account", API1_2_1, GetCounterparties){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -2411,7 +2411,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // )
     // }
 
-    // scenario("we will not get the other bank accounts of a bank account due to missing view access ", API1_2_1, GetCounterparties){
+    // Scenario("we will not get the other bank accounts of a bank account due to missing view access ", API1_2_1, GetCounterparties){
       // Given("We will not use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -2423,7 +2423,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // reply.body.extract[ErrorMessage].message contains ("OBP-20017") shouldBe (true)
     // }
 
-    // scenario("we will not get the other bank accounts of a bank account because the user does not have enough privileges", API1_2_1, GetCounterparties){
+    // Scenario("we will not get the other bank accounts of a bank account because the user does not have enough privileges", API1_2_1, GetCounterparties){
       // Given("We will use an access token ")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -2435,7 +2435,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // reply.body.extract[ErrorMessage].message contains ("OBP-20017") shouldBe (true)
     // }
 
-    // scenario("we will not get the other bank accounts of a bank account because the view does not exist", API1_2_1, GetCounterparties){
+    // Scenario("we will not get the other bank accounts of a bank account because the view does not exist", API1_2_1, GetCounterparties){
       // Given("We will use an access token ")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -2450,8 +2450,8 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("We get one specific other bank account among the other accounts "){
-    // scenario("we will get one random other bank account of a bank account", API1_2_1, GetCounterparty){
+  // Feature("We get one specific other bank account among the other accounts "){
+    // Scenario("we will get one random other bank account of a bank account", API1_2_1, GetCounterparty){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -2466,7 +2466,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // accountJson.id.nonEmpty should equal (true)
     // }
 
-    // scenario("we will not get one random other bank account of a bank account due to a missing token", API1_2_1, GetCounterparty){
+    // Scenario("we will not get one random other bank account of a bank account due to a missing token", API1_2_1, GetCounterparty){
       // Given("We will not use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -2480,7 +2480,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // reply.body.extract[ErrorMessage].message contains ("OBP-20001") shouldBe (true)
     // }
 
-    // scenario("we will not get one random other bank account of a bank account because the user does not have enough privileges", API1_2_1, GetCounterparty){
+    // Scenario("we will not get one random other bank account of a bank account because the user does not have enough privileges", API1_2_1, GetCounterparty){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -2494,7 +2494,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // reply.body.extract[ErrorMessage].message contains ("OBP-20017") shouldBe (true)
     // }
 
-    // scenario("we will not get one random other bank account of a bank account because the view does not exist", API1_2_1, GetCounterparty){
+    // Scenario("we will not get one random other bank account of a bank account because the view does not exist", API1_2_1, GetCounterparty){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -2507,7 +2507,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // reply.body.extract[ErrorMessage].message contains ("OBP-20017") shouldBe (true)
     // }
 
-    // scenario("we will not get one random other bank account of a bank account because the account does not exist", API1_2_1, GetCounterparty){
+    // Scenario("we will not get one random other bank account of a bank account because the account does not exist", API1_2_1, GetCounterparty){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -4532,8 +4532,8 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Information about all the transaction"){
-    // scenario("we get all the transactions of one random (private) bank account", API1_2_1, GetTransactions){
+  // Feature("Information about all the transaction"){
+    // Scenario("we get all the transactions of one random (private) bank account", API1_2_1, GetTransactions){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -4545,7 +4545,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // val transactions = reply.body.extract[TransactionsJSON]
     // }
 
-    // scenario("we do not get transactions of one random bank account, because the account doesn't exist", API1_2_1, GetTransactions){
+    // Scenario("we do not get transactions of one random bank account, because the account doesn't exist", API1_2_1, GetTransactions){
       // Given("We will use an access token")
       // When("the request is sent")
       // val bankId = randomBank
@@ -4554,7 +4554,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // reply.code should equal (400)
     // }
 
-    // scenario("we do not get transactions of one random bank account, because the view doesn't exist", API1_2_1, GetTransactions){
+    // Scenario("we do not get transactions of one random bank account, because the view doesn't exist", API1_2_1, GetTransactions){
       // Given("We will use an access token")
       // When("the request is sent")
       // val bankId = randomBank
@@ -4567,13 +4567,13 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("transactions with params"){
+  // Feature("transactions with params"){
     // import java.util.{Calendar, Date}
 
     // val defaultFormat = APIUtil.DateWithMsFormat
     // val rollbackFormat = APIUtil.DateWithMsRollbackFormat
 
-    // scenario("we don't get transactions due to wrong value for obp_sort_direction parameter", API1_2_1, GetTransactions, GetTransactionsWithParams){
+    // Scenario("we don't get transactions due to wrong value for obp_sort_direction parameter", API1_2_1, GetTransactions, GetTransactionsWithParams){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -4584,7 +4584,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // Then("we should get a 400 code")
       // reply.code should equal (400)
     // }
-    // scenario("we get all the transactions sorted by ASC", API1_2_1, GetTransactions, GetTransactionsWithParams){
+    // Scenario("we get all the transactions sorted by ASC", API1_2_1, GetTransactions, GetTransactionsWithParams){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -4601,7 +4601,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // val transaction2 = transactions.transactions(1)
       // transaction1.details.completed.before(transaction2.details.completed) should equal(true)
     // }
-    // scenario("we get all the transactions sorted by asc", API1_2_1, GetTransactions, GetTransactionsWithParams){
+    // Scenario("we get all the transactions sorted by asc", API1_2_1, GetTransactions, GetTransactionsWithParams){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -4618,7 +4618,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // val transaction2 = transactions.transactions(1)
       // transaction1.details.completed.before(transaction2.details.completed) should equal(true)
     // }
-    // scenario("we get all the transactions sorted by DESC", API1_2_1, GetTransactions, GetTransactionsWithParams){
+    // Scenario("we get all the transactions sorted by DESC", API1_2_1, GetTransactions, GetTransactionsWithParams){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -4635,7 +4635,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // val transaction2 = transactions.transactions(1)
       // transaction1.details.completed.before(transaction2.details.completed) should equal(false)
     // }
-    // scenario("we get all the transactions sorted by desc", API1_2_1, GetTransactions, GetTransactionsWithParams){
+    // Scenario("we get all the transactions sorted by desc", API1_2_1, GetTransactions, GetTransactionsWithParams){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -4653,7 +4653,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // transaction1.details.completed.before(transaction2.details.completed) should equal(false)
 
     // }
-    // scenario("we don't get transactions due to wrong value (not a number) for obp_limit parameter", API1_2_1, GetTransactions, GetTransactionsWithParams){
+    // Scenario("we don't get transactions due to wrong value (not a number) for obp_limit parameter", API1_2_1, GetTransactions, GetTransactionsWithParams){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -4664,7 +4664,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // Then("we should get a 400 code")
       // reply.code should equal (400)
     // }
-    // scenario("we don't get transactions due to wrong value (0) for obp_limit parameter", API1_2_1, GetTransactions, GetTransactionsWithParams){
+    // Scenario("we don't get transactions due to wrong value (0) for obp_limit parameter", API1_2_1, GetTransactions, GetTransactionsWithParams){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -4675,7 +4675,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // Then("we should get a 400 code")
       // reply.code should equal (400)
     // }
-    // scenario("we don't get transactions due to wrong value (-100) for obp_limit parameter", API1_2_1, GetTransactions, GetTransactionsWithParams){
+    // Scenario("we don't get transactions due to wrong value (-100) for obp_limit parameter", API1_2_1, GetTransactions, GetTransactionsWithParams){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -4686,7 +4686,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // Then("we should get a 400 code")
       // reply.code should equal (400)
     // }
-    // scenario("we get only 5 transactions due to the obp_limit parameter value", API1_2_1, GetTransactions, GetTransactionsWithParams){
+    // Scenario("we get only 5 transactions due to the obp_limit parameter value", API1_2_1, GetTransactions, GetTransactionsWithParams){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -4700,7 +4700,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // And("transactions size should be equal to 5")
       // transactions.transactions.size should equal (5)
     // }
-    // scenario("we don't get transactions due to wrong value for obp_from_date parameter", API1_2_1, GetTransactions, GetTransactionsWithParams){
+    // Scenario("we don't get transactions due to wrong value for obp_from_date parameter", API1_2_1, GetTransactions, GetTransactionsWithParams){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -4711,7 +4711,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // Then("we should get a 400 code")
       // reply.code should equal (400)
     // }
-    // scenario("we get transactions from a previous date with the right format", API1_2_1, GetTransactions, GetTransactionsWithParams){
+    // Scenario("we get transactions from a previous date with the right format", API1_2_1, GetTransactions, GetTransactionsWithParams){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -4731,7 +4731,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // val transactions = reply.body.extract[TransactionsJSON]
       // transactions.transactions.size should not equal (0)
     // }
-    // scenario("we get transactions from a previous date (obp_from_date) with the fallback format", API1_2_1, GetTransactions, GetTransactionsWithParams){
+    // Scenario("we get transactions from a previous date (obp_from_date) with the fallback format", API1_2_1, GetTransactions, GetTransactionsWithParams){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -4751,7 +4751,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // val transactions = reply.body.extract[TransactionsJSON]
       // transactions.transactions.size should not equal (0)
     // }
-    // scenario("we don't get transactions from a date in the future", API1_2_1, GetTransactions, GetTransactionsWithParams){
+    // Scenario("we don't get transactions from a date in the future", API1_2_1, GetTransactions, GetTransactionsWithParams){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -4771,7 +4771,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // val transactions = reply.body.extract[TransactionsJSON]
       // transactions.transactions.size should equal (0)
     // }
-    // scenario("we don't get transactions due to wrong value for obp_to_date parameter", API1_2_1, GetTransactions, GetTransactionsWithParams){
+    // Scenario("we don't get transactions due to wrong value for obp_to_date parameter", API1_2_1, GetTransactions, GetTransactionsWithParams){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -4782,7 +4782,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // Then("we should get a 400 code")
       // reply.code should equal (400)
     // }
-    // scenario("we get transactions from a previous (obp_to_date) date with the right format", API1_2_1, GetTransactions, GetTransactionsWithParams){
+    // Scenario("we get transactions from a previous (obp_to_date) date with the right format", API1_2_1, GetTransactions, GetTransactionsWithParams){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -4798,7 +4798,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // val transactions = reply.body.extract[TransactionsJSON]
       // transactions.transactions.size should not equal (0)
     // }
-    // scenario("we get transactions from a previous date with the fallback format", API1_2_1, GetTransactions, GetTransactionsWithParams){
+    // Scenario("we get transactions from a previous date with the fallback format", API1_2_1, GetTransactions, GetTransactionsWithParams){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -4814,7 +4814,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // val transactions = reply.body.extract[TransactionsJSON]
       // transactions.transactions.size should not equal (0)
     // }
-    // scenario("we don't get transactions from a date in the past", API1_2_1, GetTransactions, GetTransactionsWithParams){
+    // Scenario("we don't get transactions from a date in the past", API1_2_1, GetTransactions, GetTransactionsWithParams){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -4834,7 +4834,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // val transactions = reply.body.extract[TransactionsJSON]
       // transactions.transactions.size should equal (0)
     // }
-    // scenario("we don't get transactions due to wrong value (not a number) for obp_offset parameter", API1_2_1, GetTransactions, GetTransactionsWithParams){
+    // Scenario("we don't get transactions due to wrong value (not a number) for obp_offset parameter", API1_2_1, GetTransactions, GetTransactionsWithParams){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -4845,7 +4845,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // Then("we should get a 400 code")
       // reply.code should equal (400)
     // }
-    // scenario("we don't get transactions due to the (2000) for obp_offset parameter", API1_2_1, GetTransactions, GetTransactionsWithParams){
+    // Scenario("we don't get transactions due to the (2000) for obp_offset parameter", API1_2_1, GetTransactions, GetTransactionsWithParams){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -4859,7 +4859,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // val transactions = reply.body.extract[TransactionsJSON]
       // transactions.transactions.size should equal (0)
     // }
-    // scenario("we don't get transactions due to wrong value (-100) for obp_offset parameter", API1_2_1, GetTransactions, GetTransactionsWithParams){
+    // Scenario("we don't get transactions due to wrong value (-100) for obp_offset parameter", API1_2_1, GetTransactions, GetTransactionsWithParams){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -4870,7 +4870,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // Then("we should get a 400 code")
       // reply.code should equal (400)
     // }
-    // scenario("we get only 5 transactions due to the obp_offset parameter value", API1_2_1, GetTransactions, GetTransactionsWithParams){
+    // Scenario("we get only 5 transactions due to the obp_offset parameter value", API1_2_1, GetTransactions, GetTransactionsWithParams){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -4888,8 +4888,8 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Information about a transaction"){
-    // scenario("we get transaction data by using an access token", API1_2_1, GetTransaction){
+  // Feature("Information about a transaction"){
+    // Scenario("we get transaction data by using an access token", API1_2_1, GetTransaction){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -4902,7 +4902,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // reply.body.extract[TransactionJSON]
     // }
 
-    // scenario("we will not get transaction data due to a missing token", API1_2_1, GetTransaction){
+    // Scenario("we will not get transaction data due to a missing token", API1_2_1, GetTransaction){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -4914,7 +4914,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // reply.code should equal (400)
     // }
 
-    // scenario("we will not get transaction data because user does not have enough privileges", API1_2_1, GetTransaction){
+    // Scenario("we will not get transaction data because user does not have enough privileges", API1_2_1, GetTransaction){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -4926,7 +4926,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // reply.code should equal (400)
     // }
 
-    // scenario("we will not get transaction data because the account does not exist", API1_2_1, GetTransaction){
+    // Scenario("we will not get transaction data because the account does not exist", API1_2_1, GetTransaction){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -4938,7 +4938,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // reply.code should equal (400)
     // }
 
-    // scenario("we will not get transaction data because the view does not exist", API1_2_1, GetTransaction){
+    // Scenario("we will not get transaction data because the view does not exist", API1_2_1, GetTransaction){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -4950,7 +4950,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // reply.code should equal (400)
     // }
 
-    // scenario("we will not get transaction data because the transaction does not exist", API1_2_1, GetTransaction){
+    // Scenario("we will not get transaction data because the transaction does not exist", API1_2_1, GetTransaction){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -6814,8 +6814,8 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("We Update Account Label"){
-    // scenario("we will the update label for one random account", API1_2_1, UpdateAccountLabel){
+  // Feature("We Update Account Label"){
+    // Scenario("we will the update label for one random account", API1_2_1, UpdateAccountLabel){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)
@@ -6835,7 +6835,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       // And("some fields should not be empty")
       // privateAccountDetails.label should equal (randomLabel)
     // }
-    // scenario("we will not the update label for one random account due to a missing token", API1_2_1, UpdateAccountLabel){
+    // Scenario("we will not the update label for one random account due to a missing token", API1_2_1, UpdateAccountLabel){
       // Given("We will use an access token")
       // val bankId = randomBank
       // val bankAccount : AccountJSON = randomPrivateAccount(bankId)

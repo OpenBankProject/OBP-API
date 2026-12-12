@@ -127,7 +127,7 @@ object Functions {
         /**
          * 2.13 removes TraversableLike, SeqLike, GenSetLike and CanBuildFrom outright, so this had
          * to be rebuilt rather than renamed. It is now written against the collection type itself
-         * plus scala.collection.Factory.
+         * plus scala.collection.Factory, which 2.13 has natively.
          *
          * The result type also narrows: CanBuildFrom[Repr, A, That] allowed the result to be a
          * different kind of collection from the source, and none of the call sites ever used that -

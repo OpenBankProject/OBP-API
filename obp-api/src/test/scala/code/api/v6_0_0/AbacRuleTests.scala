@@ -191,7 +191,7 @@ class AbacRuleTests extends V600ServerSetup with DefaultUsers {
       result.result should equal(false)
     }
 
-    scenario("A rule changed in the database by another node runs its new code here", ApiEndpoint1, VersionOfApi) {
+    Scenario("A rule changed in the database by another node runs its new code here", ApiEndpoint1, VersionOfApi) {
       val ruleId = createAbacRuleViaApi("changed-elsewhere-test", s"""authenticatedUser.emailAddress == "${resourceUser1.emailAddress}"""")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canExecuteAbacRule.toString)
       val request = (v6_0_0_Request / "management" / "abac-rules" / ruleId / "execute").POST <@ (user1)
@@ -366,7 +366,7 @@ class AbacRuleTests extends V600ServerSetup with DefaultUsers {
       (response.body \ "details" \ "error_type").extract[String] should equal("PermissivenessError")
     }
 
-    scenario("Validating a rule while a checker must approve rules never runs its code", ApiEndpoint3, VersionOfApi) {
+    Scenario("Validating a rule while a checker must approve rules never runs its code", ApiEndpoint3, VersionOfApi) {
       setPropsValues("allow_user_generated_scala_code" -> "true", "dynamic_code_requires_approval" -> "true")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canCreateAbacRule.toString)
       System.clearProperty("abac.ran")
@@ -428,7 +428,7 @@ class AbacRuleTests extends V600ServerSetup with DefaultUsers {
 
   // ==================== Error Codes of Rejected Rule Code ====================
 
-  feature(s"Creating or updating a rule with invalid code answers the error validate reports - $VersionOfApi") {
+  Feature(s"Creating or updating a rule with invalid code answers the error validate reports - $VersionOfApi") {
 
     // Each kind of invalid rule code, with the error the validate endpoint must classify it as.
     val invalidRuleCodes = List(
@@ -450,7 +450,7 @@ class AbacRuleTests extends V600ServerSetup with DefaultUsers {
     }
 
     invalidRuleCodes.foreach { case (kind, ruleCode, expectedError) =>
-      scenario(s"Creating a rule with a $kind error", ApiEndpoint3, VersionOfApi) {
+      Scenario(s"Creating a rule with a $kind error", ApiEndpoint3, VersionOfApi) {
         Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canCreateAbacRule.toString)
         val expectedCode = validatedCode(ruleCode)
         withClue(s"validate classifies the $kind error: ") { expectedCode should equal(obpCode(expectedError)) }
@@ -462,7 +462,7 @@ class AbacRuleTests extends V600ServerSetup with DefaultUsers {
         response.body.extract[ErrorMessage].message should startWith(expectedCode)
       }
 
-      scenario(s"Updating a rule with a $kind error", ApiEndpoint4, VersionOfApi) {
+      Scenario(s"Updating a rule with a $kind error", ApiEndpoint4, VersionOfApi) {
         Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canUpdateAbacRule.toString)
         val ruleId = createAbacRuleViaApi(s"to-update-$kind", "false")
         val expectedCode = validatedCode(ruleCode)
@@ -479,11 +479,11 @@ class AbacRuleTests extends V600ServerSetup with DefaultUsers {
 
   // ==================== Rules Written in CEL ====================
 
-  feature(s"ABAC rules can be written in CEL - $VersionOfApi") {
+  Feature(s"ABAC rules can be written in CEL - $VersionOfApi") {
 
     def obpCode(message: String): String = "OBP-\\d+".r.findFirstIn(message).getOrElse(message)
 
-    scenario("A CEL rule is created, reported as CEL and executed", ApiEndpoint3, VersionOfApi) {
+    Scenario("A CEL rule is created, reported as CEL and executed", ApiEndpoint3, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canCreateAbacRule.toString)
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canExecuteAbacRule.toString)
       val createJson = CreateAbacRuleJsonV600(
@@ -510,7 +510,7 @@ class AbacRuleTests extends V600ServerSetup with DefaultUsers {
       user2Response.body.extract[AbacRuleResultJsonV600].result should equal(false)
     }
 
-    scenario("A rule saved without rule_language is reported as Scala", ApiEndpoint3, VersionOfApi) {
+    Scenario("A rule saved without rule_language is reported as Scala", ApiEndpoint3, VersionOfApi) {
       val ruleId = createAbacRuleViaApi("scala-by-default", "false")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, code.api.util.ApiRole.canGetAbacRule.toString)
       val response = makeGetRequest((v6_0_0_Request / "management" / "abac-rules" / ruleId).GET <@ (user1))
@@ -518,7 +518,7 @@ class AbacRuleTests extends V600ServerSetup with DefaultUsers {
       (response.body \ "rule_language").extract[String] should equal("scala")
     }
 
-    scenario("Updating a CEL rule without rule_language keeps it a CEL rule", ApiEndpoint4, VersionOfApi) {
+    Scenario("Updating a CEL rule without rule_language keeps it a CEL rule", ApiEndpoint4, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canUpdateAbacRule.toString)
       val ruleId = createAbacRuleViaApi("cel-to-update", "account != null && account.balance < 0", ruleLanguage = Some("cel"))
       val response = makePutRequest((v6_0_0_Request / "management" / "abac-rules" / ruleId).PUT <@ (user1),
@@ -528,7 +528,7 @@ class AbacRuleTests extends V600ServerSetup with DefaultUsers {
       (response.body \ "rule_language").extract[String] should equal("cel")
     }
 
-    scenario("An unknown rule language is refused", ApiEndpoint3, VersionOfApi) {
+    Scenario("An unknown rule language is refused", ApiEndpoint3, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canCreateAbacRule.toString)
       val createJson = CreateAbacRuleJsonV600("unknown-language", "false", "Should be rejected", "account-access", is_active = true, rule_language = Some("javascript"))
       val response = makePostRequest((v6_0_0_Request / "management" / "abac-rules").POST <@ (user1), write(createJson))
@@ -546,7 +546,7 @@ class AbacRuleTests extends V600ServerSetup with DefaultUsers {
     )
 
     invalidCelRuleCodes.foreach { case (kind, ruleCode, expectedError) =>
-      scenario(s"Validating and creating a CEL rule with a $kind error", ApiEndpoint3, VersionOfApi) {
+      Scenario(s"Validating and creating a CEL rule with a $kind error", ApiEndpoint3, VersionOfApi) {
         Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canCreateAbacRule.toString)
         val validateResponse = makePostRequest((v6_0_0_Request / "management" / "abac-rules" / "validate").POST <@ (user1),
           write(ValidateAbacRuleJsonV600(rule_code = ruleCode, rule_language = Some("cel"))))
@@ -562,7 +562,7 @@ class AbacRuleTests extends V600ServerSetup with DefaultUsers {
       }
     }
 
-    scenario("A valid CEL rule validates", ApiEndpoint3, VersionOfApi) {
+    Scenario("A valid CEL rule validates", ApiEndpoint3, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canCreateAbacRule.toString)
       val response = makePostRequest((v6_0_0_Request / "management" / "abac-rules" / "validate").POST <@ (user1),
         write(ValidateAbacRuleJsonV600(rule_code = "account != null && account.balance < 0", rule_language = Some("cel"))))

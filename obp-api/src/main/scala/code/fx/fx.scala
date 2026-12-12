@@ -32,6 +32,7 @@ import code.api.util.{APIUtil, CallContext, CustomJsonFormats}
 import code.bankconnectors.LocalMappedConnectorInternal
 import code.util.Helper.MdcLoggable
 import com.openbankproject.commons.model.BankId
+import code.api.cache.CacheKey
 import org.json4s._
 import com.openbankproject.commons.util.JsonAliases._
 
@@ -82,8 +83,8 @@ object fx extends MdcLoggable {
   
   
   def getFallbackExchangeRateCached(fromCurrency: String, toCurrency: String): Option[Double] = {
-    val cacheKey = ("code.fx.fx", "getFallbackExchangeRateCached", List(fromCurrency, toCurrency).mkString("_"))
-    Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(TTL.seconds) {
+    val cacheKey = CacheKey("code.fx.fx", "getFallbackExchangeRateCached", fromCurrency, toCurrency)
+    Caching.memoizeSyncWithProvider(Some(cacheKey))(TTL.seconds) {
       getFallbackExchangeRate(fromCurrency, toCurrency)
     }
   }

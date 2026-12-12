@@ -229,7 +229,7 @@ class DirectLoginTest extends ServerSetup with BeforeAndAfter {
       assertResponse(response, ErrorMessages.InvalidConsumerKey)
     }
 
-    scenario("The per-IP login rate limit refuses DirectLogin once the caller's IP is over it") {
+    Scenario("The per-IP login rate limit refuses DirectLogin once the caller's IP is over it") {
       Given("the login rate limit in enforce mode, with a low per-IP limit and a high per-account one")
       setPropsValues(
         "auth.rate_limit.enabled" -> "true",
@@ -252,7 +252,7 @@ class DirectLoginTest extends ServerSetup with BeforeAndAfter {
       assertResponse(responses.last, ErrorMessages.TooManyRequestsAuth)
     }
 
-    scenario("DirectLogin is refused, on both paths, when allow_direct_login is false") {
+    Scenario("DirectLogin is refused, on both paths, when allow_direct_login is false") {
       Given("an instance where DirectLogin is turned off")
       setPropsValues("allow_direct_login" -> "false")
 

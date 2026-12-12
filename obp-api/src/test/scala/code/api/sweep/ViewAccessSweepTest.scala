@@ -225,10 +225,10 @@ class ViewAccessSweepTest extends ServerSetupWithTestData with DefaultUsers with
     Map(RequestHeader.`Consent-JWT` -> consent.jwt) ++ consumerKeyHeader
   }
 
-  feature("Every account endpoint refuses a user with no view on the account") {
+  Feature("Every account endpoint refuses a user with no view on the account") {
 
     byVersion.keys.toList.sorted.foreach { version =>
-      scenario(s"$version -- a user with no view gets no account data", ViewAccessSweep) {
+      Scenario(s"$version -- a user with no view gets no account data", ViewAccessSweep) {
         // Disabled endpoints answer 404, which would pass here while testing nothing.
         setPropsValues("api_disabled_endpoints" -> "[]", "api_enabled_endpoints" -> "[]")
         val docs = byVersion(version)
@@ -254,7 +254,7 @@ class ViewAccessSweepTest extends ServerSetupWithTestData with DefaultUsers with
       }
     }
 
-    scenario("every exception names an endpoint that still exists", ViewAccessSweep) {
+    Scenario("every exception names an endpoint that still exists", ViewAccessSweep) {
       val unknown = (expectedAccess.keySet ++ consentExpectedAccess.keySet) -- EndpointCatalog.all.map(_.operationId).toSet
       withClue(s"these operation ids are not in the registry, so their entry excuses nothing and " +
                s"should be deleted: ${unknown.mkString(", ")}. ") {
@@ -263,10 +263,10 @@ class ViewAccessSweepTest extends ServerSetupWithTestData with DefaultUsers with
     }
   }
 
-  feature("Every account endpoint refuses a consent's user an account the consent does not name") {
+  Feature("Every account endpoint refuses a consent's user an account the consent does not name") {
 
     consentByVersion.keys.toList.sorted.foreach { version =>
-      scenario(s"$version -- a consent on account A gets no data of account B", ViewAccessSweep) {
+      Scenario(s"$version -- a consent on account A gets no data of account B", ViewAccessSweep) {
         // Disabled endpoints answer 404, which would pass here while testing nothing.
         setPropsValues("api_disabled_endpoints" -> "[]", "api_enabled_endpoints" -> "[]")
         val docs = consentByVersion(version)

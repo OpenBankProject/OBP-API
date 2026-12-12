@@ -43,49 +43,49 @@ class NubanTest extends AnyFeatureSpec with Matchers with GivenWhenThen {
   private def bankWith(routings: List[BankRoutingJson]) =
     BankCommons(BankId("ng-bank"), "NGB", "Nigerian Bank", "", "", "", "", "", "", routings)
 
-  feature("The check digit") {
+  Feature("The check digit") {
 
-    scenario("The CBN's worked example: bank 011, serial 000001457 gives 0000014579", NubanRules) {
+    Scenario("The CBN's worked example: bank 011, serial 000001457 gives 0000014579", NubanRules) {
       Nuban.checkDigit("000011", "000001457") should equal(9)
       Nuban.nubanOf("000011", "000001457") should equal("0000014579")
     }
 
-    scenario("A three digit bank code gives the same NUBAN as its six digit institution code", NubanRules) {
+    Scenario("A three digit bank code gives the same NUBAN as its six digit institution code", NubanRules) {
       Nuban.institutionCodeOf("011") should equal(Some("000011"))
       Nuban.isValid("011", "0000014579") should equal(true)
       Nuban.isValid("000011", "0000014579") should equal(true)
     }
 
-    scenario("A five digit code of another financial institution gets a 9 in front", NubanRules) {
+    Scenario("A five digit code of another financial institution gets a 9 in front", NubanRules) {
       Nuban.institutionCodeOf("50547") should equal(Some("950547"))
       val nuban = Nuban.nubanOf("950547", "123456789")
       Nuban.isValid("50547", nuban) should equal(true)
       Nuban.isValid("950547", nuban) should equal(true)
     }
 
-    scenario("A sum that is a multiple of ten gives the check digit 0, not 10", NubanRules) {
+    Scenario("A sum that is a multiple of ten gives the check digit 0, not 10", NubanRules) {
       // 000000 then 000000000: every digit is 0, so the sum is 0.
       Nuban.checkDigit("000000", "000000000") should equal(0)
       // 000000 then 000000010: the 8th serial digit has weight 7, giving 7, so the check digit is 3.
       Nuban.checkDigit("000000", "000000010") should equal(3)
     }
 
-    scenario("Every other last digit is refused", NubanRules) {
+    Scenario("Every other last digit is refused", NubanRules) {
       (0 to 9).filterNot(_ == 9).foreach(digit => Nuban.isValid("011", "000001457" + digit) should equal(false))
     }
 
-    scenario("A NUBAN that is right for one bank is wrong for another", NubanRules) {
+    Scenario("A NUBAN that is right for one bank is wrong for another", NubanRules) {
       Nuban.isValid("011", "0000014579") should equal(true)
       Nuban.isValid("058", "0000014579") should equal(false)
     }
 
-    scenario("Anything but ten digits is refused, and so is a bank code of the wrong length", NubanRules) {
+    Scenario("Anything but ten digits is refused, and so is a bank code of the wrong length", NubanRules) {
       List("", "000001457", "00000145790", "00000145 9", "A000014579", null).foreach(nuban => Nuban.isValid("011", nuban) should equal(false))
       List("", "01", "0111", "011111A", null).foreach(code => Nuban.institutionCodeOf(code) should equal(None))
       Nuban.isValid("0111", "0000014579") should equal(false)
     }
 
-    scenario("A random NUBAN is always valid at its bank", NubanRules) {
+    Scenario("A random NUBAN is always valid at its bank", NubanRules) {
       (1 to 200).foreach { _ =>
         val nuban = Nuban.randomNuban("000011")
         nuban should fullyMatch regex "[0-9]{10}"
@@ -94,28 +94,28 @@ class NubanTest extends AnyFeatureSpec with Matchers with GivenWhenThen {
     }
   }
 
-  feature("Scheme names") {
+  Feature("Scheme names") {
 
-    scenario("NG.NUBAN and NUBAN name a NUBAN in any letter case, and are not account number schemes", NubanRules) {
+    Scenario("NG.NUBAN and NUBAN name a NUBAN in any letter case, and are not account number schemes", NubanRules) {
       List("NG.NUBAN", "ng.nuban", "NUBAN", "Nuban", "NG_NUBAN").foreach(scheme => Nuban.isNubanScheme(scheme) should equal(true))
       List("ACCOUNT_NUMBER", "IBAN", "NG.BANK_CODE", "", null).foreach(scheme => Nuban.isNubanScheme(scheme) should equal(false))
       RoutingRules.isAccountNumberScheme("NG.NUBAN") should equal(false)
     }
   }
 
-  feature("The bank's CBN code") {
+  Feature("The bank's CBN code") {
 
-    scenario("Taken from the bank's NG.BANK_CODE routing", NubanRules) {
+    Scenario("Taken from the bank's NG.BANK_CODE routing", NubanRules) {
       Nuban.bankCodeOf(bankWith(List(BankRoutingJson("BIC", "ABCDNGLA"), BankRoutingJson("NG.BANK_CODE", "011")))) should equal(Right("011"))
     }
 
-    scenario("Missing, two different codes, or a code of the wrong length: no NUBAN can be worked out", NubanRules) {
+    Scenario("Missing, two different codes, or a code of the wrong length: no NUBAN can be worked out", NubanRules) {
       Nuban.bankCodeOf(bankWith(List(BankRoutingJson("BIC", "ABCDNGLA")))).isLeft should equal(true)
       Nuban.bankCodeOf(bankWith(List(BankRoutingJson("NG.BANK_CODE", "011"), BankRoutingJson("NG.BANK_CODE", "058")))).isLeft should equal(true)
       Nuban.bankCodeOf(bankWith(List(BankRoutingJson("NG.BANK_CODE", "0111")))).isLeft should equal(true)
     }
 
-    scenario("The same code in the routing list and the single routing pair is one code", NubanRules) {
+    Scenario("The same code in the routing list and the single routing pair is one code", NubanRules) {
       val bank = bankWith(List(BankRoutingJson("NG.BANK_CODE", "011"))).copy(bankRoutingScheme = "NG.BANK_CODE", bankRoutingAddress = "011")
       Nuban.bankCodeOf(bank) should equal(Right("011"))
     }

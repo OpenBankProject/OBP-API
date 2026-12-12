@@ -127,7 +127,7 @@ class TransactionTest extends V310ServerSetup {
       response310.body.extract[TransactionRequestWithChargeJSONs210]
     }
     // an attribute is shown on a view only when its Attribute Definition lists that view
-    scenario("We will Get Transaction by Id - only attributes defined as seen on the view are returned", ApiEndpoint4, VersionOfApi) {
+    Scenario("We will Get Transaction by Id - only attributes defined as seen on the view are returned", ApiEndpoint4, VersionOfApi) {
       val bankId = randomBankId
       val bankAccount = randomPrivateAccount(bankId)
       val transaction = randomTransaction(bankId, bankAccount.id, SYSTEM_OWNER_VIEW_ID)

@@ -50,6 +50,8 @@ EXPECTED = [
     "delete from mappedtransactionimage where id in ( select id from ( select id, row_number() over (partition by imageid order by id asc) as rn from mappedtransactionimage where imageid is not null ) tmp where rn > 1 )",
     # V116: consent_item
     "delete from consent_item where id in ( select id from ( select id, row_number() over (partition by consent_item_id order by id asc) as rn from consent_item where consent_item_id is not null ) tmp where rn > 1 )",
+    # develop's unique index on the scheduler lock's name: jobscheduler
+    "delete from jobscheduler where id in ( select id from ( select id, row_number() over (partition by name order by id asc) as rn from jobscheduler where name is not null ) tmp where rn > 1 )",
 ]
 
 

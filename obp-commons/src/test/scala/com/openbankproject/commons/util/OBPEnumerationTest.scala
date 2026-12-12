@@ -30,6 +30,8 @@ package com.openbankproject.commons.util
 import com.openbankproject.commons.util.Color.Color
 import com.openbankproject.commons.util.Shape.Shape
 import org.scalatest._
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 
 import org.scalatest.Tag

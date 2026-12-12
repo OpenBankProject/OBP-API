@@ -27,7 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.webuiprops
 
-import code.api.cache.Caching
+import code.api.cache.{CacheKey, Caching}
 import code.api.util.APIUtil.{activeBrand, generateUUID, writeMetricEndpointTiming}
 import code.api.util.{APIUtil, DoobieUtil, ErrorMessages, I18NUtil}
 import doobie._
@@ -92,8 +92,8 @@ object MappedWebUiPropsProvider extends WebUiPropsProvider {
   // 4) Get default value
   override def getWebUiPropsValue(requestedPropertyName: String, defaultValue: String, language: String = I18NUtil.currentLocale().toString()): String = writeMetricEndpointTiming {
     import scala.concurrent.duration._
-    val cacheKey = ("code.webuiprops.MappedWebUiPropsProvider", "getWebUiPropsValue", List(requestedPropertyName, defaultValue, language).mkString("_"))
-    Caching.memoizeSyncWithImMemory(Some(cacheKey.toString()))(webUiPropsTTL.second) {
+    val cacheKey = CacheKey("code.webuiprops.MappedWebUiPropsProvider", "getWebUiPropsValue", requestedPropertyName, defaultValue, language)
+    Caching.memoizeSyncWithImMemory(Some(cacheKey))(webUiPropsTTL.second) {
       // If we have an active brand, construct a target property name to look for.
       val brandSpecificPropertyName = activeBrand() match {
         case Some(brand) => s"${requestedPropertyName}_FOR_BRAND_${brand}"

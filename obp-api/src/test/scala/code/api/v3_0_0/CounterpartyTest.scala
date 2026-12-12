@@ -80,8 +80,8 @@ class CounterpartyTest extends V300ServerSetup {
     }
   }
 
-  feature("Get Other Account by Id only returns counterparties of the account in the URL - V300") {
-    scenario("A counterparty of the account in the URL is returned", VersionOfApi, ApiEndpoint2) {
+  Feature("Get Other Account by Id only returns counterparties of the account in the URL - V300") {
+    Scenario("A counterparty of the account in the URL is returned", VersionOfApi, ApiEndpoint2) {
       Given("A counterparty that belongs to the account in the URL")
       val bankId = randomBankId
       val accountId = randomPrivateAccountId(bankId)
@@ -97,7 +97,7 @@ class CounterpartyTest extends V300ServerSetup {
       response.body.extract[OtherAccountJsonV300].id should equal(counterparty.counterpartyId)
     }
 
-    scenario("A counterparty of a different account is not found", VersionOfApi, ApiEndpoint2) {
+    Scenario("A counterparty of a different account is not found", VersionOfApi, ApiEndpoint2) {
       Given("A counterparty that belongs to a different account than the one in the URL")
       val bankId = randomBankId
       val accountIds = getPrivateAccounts(bankId, user1).body.extract[BasicAccountsJSON].accounts.map(_.id)

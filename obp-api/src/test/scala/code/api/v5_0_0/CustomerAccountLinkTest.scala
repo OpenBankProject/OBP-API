@@ -260,7 +260,7 @@ class CustomerAccountLinkTest extends V500ServerSetup with DefaultUsers {
     }
 
     // the link belongs to the bank in the URL, whatever bank_id the body names
-    scenario("We create a link with a different bank_id in the body", ApiEndpoint1, ApiEndpoint5, VersionOfApi) {
+    Scenario("We create a link with a different bank_id in the body", ApiEndpoint1, ApiEndpoint5, VersionOfApi) {
       val testBankId = randomBankId
       val testAccountId = testAccountId1
       val customerId = createAndGetCustomerIdViaEndpoint(testBankId, user1)

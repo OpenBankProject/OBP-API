@@ -32,7 +32,6 @@ import code.api.cache.{Redis, RedisLogger}
 
 import java.net.{Socket, SocketException, URL}
 import java.net.{Socket, SocketException}
-import java.util.UUID.randomUUID
 import java.util.Date
 import code.api.util.{APIUtil, CallContext, CallContextLight, CustomJsonFormats}
 import code.api.{APIFailureNewStyle, Constant}
@@ -45,6 +44,7 @@ import org.json4s.Extraction._
 import com.openbankproject.commons.ExecutionContext.Implicits.global
 import com.openbankproject.commons.model.{AccountBalance, AccountBalances, AccountHeld, AccountId, CoreAccount, Customer, CustomerId, Transaction, TransactionCore, TransactionId}
 import com.openbankproject.commons.util.{JavaReflectUtils, RequiredFieldValidation, RequiredInfo}
+import code.api.cache.CacheKey
 
 import net.liftweb.util.Helpers
 import net.liftweb.util.Helpers.tryo
@@ -581,8 +581,8 @@ object Helper extends Loggable {
    * @return RequiredInfo
    */
   def getRequiredFieldInfo(clazz: Class[_]): RequiredInfo = {
-    val cacheKey = ("code.util.Helper", "getRequiredFieldInfo", List(clazz).mkString("_"))
-    code.api.cache.Caching.memoizeSyncWithImMemory (Some(cacheKey.toString())) (100000.days) {
+    val cacheKey = CacheKey("code.util.Helper", "getRequiredFieldInfo", clazz)
+    code.api.cache.Caching.memoizeSyncWithImMemory (Some(cacheKey)) (100000.days) {
 
       RequiredFieldValidation.getRequiredInfo(clazz)
 

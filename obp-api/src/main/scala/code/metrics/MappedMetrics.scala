@@ -31,7 +31,7 @@ import java.sql.{PreparedStatement, Timestamp}
 import java.text.SimpleDateFormat
 import java.util.{Date, TimeZone}
 
-import code.api.cache.Caching
+import code.api.cache.{CacheKey, Caching}
 import code.api.util.APIUtil.generateUUID
 import code.api.util._
 import code.model.MappedConsumersProvider
@@ -224,10 +224,10 @@ object MappedMetrics extends APIMetrics with MdcLoggable{
 
   // TODO Cache this as long as fromDate and toDate are in the past (before now)
   override def getAllMetrics(queryParams: List[OBPQueryParam]): List[APIMetric] = {
-    val cacheKey = ("code.metrics.MappedMetrics", "getAllMetrics", List(queryParams).mkString("_"))
-      val cacheTTL = determineMetricsCacheTTL(queryParams)
-      Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(cacheTTL.seconds){
-        MappedMetric.findAll(getQueryParams(queryParams))
+    val cacheKey = CacheKey("code.metrics.MappedMetrics", "getAllMetrics", queryParams)
+    val cacheTTL = determineMetricsCacheTTL(queryParams)
+    Caching.memoizeSyncWithProvider(Some(cacheKey))(cacheTTL.seconds){
+      MappedMetric.findAll(getQueryParams(queryParams))
     }
   }
 
@@ -279,10 +279,10 @@ object MappedMetrics extends APIMetrics with MdcLoggable{
 
   def getAllAggregateMetricsBox(queryParams: List[OBPQueryParam], isNewVersion: Boolean): Box[List[AggregateMetrics]] = {
     logger.info(s"getAllAggregateMetricsBox called with ${queryParams.length} query params, isNewVersion=$isNewVersion")
-    val cacheKey = ("code.metrics.MappedMetrics", "getAllAggregateMetricsBox", List(queryParams, isNewVersion).mkString("_"))
+    val cacheKey = CacheKey("code.metrics.MappedMetrics", "getAllAggregateMetricsBox", queryParams, isNewVersion)
     val cacheTTL = determineMetricsCacheTTL(queryParams)
     logger.debug(s"getAllAggregateMetricsBox cache key: $cacheKey, TTL: $cacheTTL seconds")
-    Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(cacheTTL.seconds){
+    Caching.memoizeSyncWithProvider(Some(cacheKey))(cacheTTL.seconds){
       logger.info(s"getAllAggregateMetricsBox - CACHE MISS - Executing database query for aggregate metrics")
       val startTime = System.currentTimeMillis()
       val fromDate = queryParams.collect { case OBPFromDate(value) => value }.headOption
@@ -317,9 +317,9 @@ object MappedMetrics extends APIMetrics with MdcLoggable{
   // Smart caching applied - uses determineMetricsCacheTTL based on query date range
   // Uses Doobie for type-safe database queries with proper JDBC type handling (including SQL Server NVARCHAR)
   override def getTopApisFuture(queryParams: List[OBPQueryParam]): Future[Box[List[TopApi]]] = Future{
-  val cacheKey = ("code.metrics.MappedMetrics", "getTopApisFuture", List(queryParams).mkString("_"))
+  val cacheKey = CacheKey("code.metrics.MappedMetrics", "getTopApisFuture", queryParams)
   val cacheTTL = determineMetricsCacheTTL(queryParams)
-  Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(cacheTTL.seconds){
+  Caching.memoizeSyncWithProvider(Some(cacheKey))(cacheTTL.seconds){
     {
       val fromDate = queryParams.collect { case OBPFromDate(value) => value }.headOption
       val toDate = queryParams.collect { case OBPToDate(value) => value }.headOption
@@ -342,12 +342,9 @@ object MappedMetrics extends APIMetrics with MdcLoggable{
   // Smart caching applied - uses determineMetricsCacheTTL based on query date range
   // Groups by metric.consumerid — see DoobieMetricsQueries.buildTopConsumersByConsumerIdQuery.
   override def getTopConsumersByConsumerIdFuture(queryParams: List[OBPQueryParam]): Future[Box[List[TopConsumer]]] = Future{
-  // Key built by hand, like every other cache site in this file: CacheKeyFromArguments is a macro
-  // whose rendering depends on the enclosing signature, and binding its result to a val silently
-  // empties the argument segment (every caller then shares one entry).
-  val cacheKey = ("code.metrics.MappedMetrics", "getTopConsumersByConsumerIdFuture", List(queryParams).mkString("_"))
+  val cacheKey = CacheKey("code.metrics.MappedMetrics", "getTopConsumersByConsumerIdFuture", queryParams)
   val cacheTTL = determineMetricsCacheTTL(queryParams)
-  Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(cacheTTL.seconds){
+  Caching.memoizeSyncWithProvider(Some(cacheKey))(cacheTTL.seconds){
     {
       val fromDate = queryParams.collect { case OBPFromDate(value) => value }.headOption
       val toDate = queryParams.collect { case OBPToDate(value) => value }.headOption
@@ -390,12 +387,9 @@ object MappedMetrics extends APIMetrics with MdcLoggable{
   // Smart caching applied - uses determineMetricsCacheTTL based on query date range
   // Groups by the on-behalf-of-resolved user — see DoobieMetricsQueries.buildTopUsersQuery.
   override def getTopUsersFuture(queryParams: List[OBPQueryParam]): Future[Box[List[TopUser]]] = Future{
-  // Key built by hand, like every other cache site in this file: CacheKeyFromArguments is a macro
-  // whose rendering depends on the enclosing signature, and binding its result to a val silently
-  // empties the argument segment (every caller then shares one entry).
-  val cacheKey = ("code.metrics.MappedMetrics", "getTopUsersFuture", List(queryParams).mkString("_"))
+  val cacheKey = CacheKey("code.metrics.MappedMetrics", "getTopUsersFuture", queryParams)
   val cacheTTL = determineMetricsCacheTTL(queryParams)
-  Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(cacheTTL.seconds){
+  Caching.memoizeSyncWithProvider(Some(cacheKey))(cacheTTL.seconds){
     {
       val fromDate = queryParams.collect { case OBPFromDate(value) => value }.headOption
       val toDate = queryParams.collect { case OBPToDate(value) => value }.headOption
@@ -442,9 +436,9 @@ object MappedMetrics extends APIMetrics with MdcLoggable{
 
   // Smart caching applied - uses determineMetricsCacheTTL based on query date range
   override def getTopConsumersFuture(queryParams: List[OBPQueryParam]): Future[Box[List[TopConsumer]]] = Future {
-  val cacheKey = ("code.metrics.MappedMetrics", "getTopConsumersFuture", List(queryParams).mkString("_"))
+  val cacheKey = CacheKey("code.metrics.MappedMetrics", "getTopConsumersFuture", queryParams)
   val cacheTTL = determineMetricsCacheTTL(queryParams)
-  Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(cacheTTL.seconds){
+  Caching.memoizeSyncWithProvider(Some(cacheKey))(cacheTTL.seconds){
   
       // Built by DoobieMetricsQueries with every filter value as a bound parameter; see
       // getAllAggregateMetricsBox.

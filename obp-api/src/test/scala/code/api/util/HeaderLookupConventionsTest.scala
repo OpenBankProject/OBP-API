@@ -50,9 +50,9 @@ class HeaderLookupConventionsTest extends AnyFeatureSpec with Matchers {
     try source.mkString finally source.close()
   }
 
-  feature("Request headers are looked up through RequestHeadersUtil") {
+  Feature("Request headers are looked up through RequestHeadersUtil") {
 
-    scenario("The scan recognises a direct lookup and passes one through the helper") {
+    Scenario("The scan recognises a direct lookup and passes one through the helper") {
       directLookups("""requestHeaders.find(_.name == "Consent-JWT")""") shouldBe List(1)
       directLookups("""reqHeaders.exists(_.name.equalsIgnoreCase(DAuthHeaderKey))""") shouldBe List(1)
       directLookups("val raw = requestHeaders\n  .find(_.name.toLowerCase() == name.toLowerCase())") shouldBe List(2)
@@ -65,7 +65,7 @@ class HeaderLookupConventionsTest extends AnyFeatureSpec with Matchers {
       directLookups("""attributes.find(_.name == "CERTIFICATE_CA_NAME")""") shouldBe Nil
     }
 
-    scenario("No main source compares a request header name itself") {
+    Scenario("No main source compares a request header name itself") {
       val files = scalaFiles(sourceRoot).filterNot(_.getName == "RequestHeadersUtil.scala")
       withClue("the scan must be reading the main sources: ") { files.size should be > 1000 }
       val found = files.flatMap { file =>

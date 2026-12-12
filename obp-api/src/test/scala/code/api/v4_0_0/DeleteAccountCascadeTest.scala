@@ -170,7 +170,7 @@ class DeleteAccountCascadeTest extends V400ServerSetup {
       When("We try to delete one more time")
       makeDeleteRequest(request400).code should equal(404)
     }
-    scenario("We delete an account that has paid by transaction requests", ApiEndpoint1, VersionOfApi) {
+    Scenario("We delete an account that has paid by transaction requests", ApiEndpoint1, VersionOfApi) {
       val paymentsBankId = createBank(APIUtil.generateUUID()).bankId.value
       val (fromAccountId, toAccountId, transactionRequestIds) = createPaymentsForDeleteCascade(paymentsBankId)
       doubleEntryBookTransactionsOfAccount(paymentsBankId, fromAccountId) should not be empty
@@ -234,8 +234,8 @@ class DeleteAccountCascadeTest extends V400ServerSetup {
     }
   }
 
-  feature(s"test $ApiEndpoint1 version $VersionOfApi - cards") {
-    scenario("Deleting an account keeps the cards of an account with the same ACCOUNT_ID at another bank", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $ApiEndpoint1 version $VersionOfApi - cards") {
+    Scenario("Deleting an account keeps the cards of an account with the same ACCOUNT_ID at another bank", ApiEndpoint1, VersionOfApi) {
       Given("Two banks that each have an account with the same ACCOUNT_ID, each with a card")
       val bankId = BankId(randomString(10))
       val otherBankId = BankId(randomString(10))
@@ -269,8 +269,8 @@ class DeleteAccountCascadeTest extends V400ServerSetup {
     }
   }
 
-  feature(s"test $ApiEndpoint1 version $VersionOfApi - card attributes") {
-    scenario("Deleting an account deletes the attributes of its cards and keeps those of the same ACCOUNT_ID at another bank", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $ApiEndpoint1 version $VersionOfApi - card attributes") {
+    Scenario("Deleting an account deletes the attributes of its cards and keeps those of the same ACCOUNT_ID at another bank", ApiEndpoint1, VersionOfApi) {
       Given("Two banks that each have an account with the same ACCOUNT_ID, each with a card that has an attribute")
       val bankId = BankId(randomString(10))
       val otherBankId = BankId(randomString(10))
@@ -308,8 +308,8 @@ class DeleteAccountCascadeTest extends V400ServerSetup {
     }
   }
 
-  feature(s"test $ApiEndpoint1 version $VersionOfApi - entitlements") {
-    scenario("Deleting an account keeps the entitlements of users who only use an account with the same ACCOUNT_ID at another bank", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $ApiEndpoint1 version $VersionOfApi - entitlements") {
+    Scenario("Deleting an account keeps the entitlements of users who only use an account with the same ACCOUNT_ID at another bank", ApiEndpoint1, VersionOfApi) {
       Given("Two banks that each have an account with the same ACCOUNT_ID, owned by different users")
       val bankId = BankId(randomString(10))
       val otherBankId = BankId(randomString(10))
@@ -339,8 +339,8 @@ class DeleteAccountCascadeTest extends V400ServerSetup {
     }
   }
 
-  feature(s"test $ApiEndpoint1 version $VersionOfApi - account of another bank") {
-    scenario("A UUID ACCOUNT_ID of another bank is not found at the BANK_ID in the path, and is kept", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $ApiEndpoint1 version $VersionOfApi - account of another bank") {
+    Scenario("A UUID ACCOUNT_ID of another bank is not found at the BANK_ID in the path, and is kept", ApiEndpoint1, VersionOfApi) {
       Given("An account with a UUID ACCOUNT_ID at one bank, and the Role at another bank only")
       val bankId = BankId(randomString(10))
       val otherBankId = BankId(randomString(10))
@@ -369,8 +369,8 @@ class DeleteAccountCascadeTest extends V400ServerSetup {
   private def accountAccess(bankId: String, accountId: String): List[AccountAccess] =
     AccountAccess.findAllByBankIdAccountId(BankId(bankId), AccountId(accountId))
 
-  feature(s"test $ApiEndpoint1 version $VersionOfApi - account holders") {
-    scenario("Deleting an account removes its holders, so a later refresh of the former holder grants no views on it", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $ApiEndpoint1 version $VersionOfApi - account holders") {
+    Scenario("Deleting an account removes its holders, so a later refresh of the former holder grants no views on it", ApiEndpoint1, VersionOfApi) {
       Given("An account created through the API, which makes the user its holder and grants the user its system views")
       val bankId = createBank(APIUtil.generateUUID()).bankId.value
       val deletedAccountId = createAccountViaEndpoint(bankId, addAccountJson, user1).account_id
@@ -399,7 +399,7 @@ class DeleteAccountCascadeTest extends V400ServerSetup {
       accountAccess(bankId, deletedAccountId) shouldBe empty
     }
 
-    scenario("Deleting an account keeps the holders of an account with the same ACCOUNT_ID at another bank", ApiEndpoint1, VersionOfApi) {
+    Scenario("Deleting an account keeps the holders of an account with the same ACCOUNT_ID at another bank", ApiEndpoint1, VersionOfApi) {
       Given("Two banks that each have an account with the same ACCOUNT_ID, held by the same user")
       val bankId = BankId(randomString(10))
       val otherBankId = BankId(randomString(10))

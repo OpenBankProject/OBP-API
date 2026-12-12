@@ -182,7 +182,7 @@ class BankAccountBalanceTest extends V510ServerSetup with DefaultUsers {
     }
 
     // an account held only at a bank other than the default one
-    scenario("200 Success (account at another bank)", GetAll, VersionOfApi) {
+    Scenario("200 Success (account at another bank)", GetAll, VersionOfApi) {
       val otherBankAccountId = s"balances${Random.alphanumeric.take(8).mkString.toLowerCase}"
       createAccountRelevantResource(Some(resourceUser1), testBankId2, AccountId(otherBankAccountId), "EUR")
       val request = (v5_1_0_Request / "banks" / testBankId2.value / "accounts" / otherBankAccountId / "balances").GET <@ user1
@@ -194,7 +194,7 @@ class BankAccountBalanceTest extends V510ServerSetup with DefaultUsers {
     }
 
     // the same account id at the default bank has a stored balance, which must not show here
-    scenario("200 Success (only the balances of the bank in the path)", GetAll, VersionOfApi) {
+    Scenario("200 Success (only the balances of the bank in the path)", GetAll, VersionOfApi) {
       createMockBalance(testBankId1.value, testAccountId1.value)
       val request = (v5_1_0_Request / "banks" / testBankId2.value / "accounts" / testAccountId1.value / "balances").GET <@ user1
       val response = makeGetRequest(request)
@@ -225,7 +225,7 @@ class BankAccountBalanceTest extends V510ServerSetup with DefaultUsers {
     }
 
     // user2 has no view on user1's account, so it must not read a balance of it
-    scenario("403 Forbidden (no view on the account)", GetOne, VersionOfApi) {
+    Scenario("403 Forbidden (no view on the account)", GetOne, VersionOfApi) {
       val request = (v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "balances" / balanceId).GET <@ user2
       val response = makeGetRequest(request)
       response.code should equal(403)
@@ -233,7 +233,7 @@ class BankAccountBalanceTest extends V510ServerSetup with DefaultUsers {
     }
 
     // user3's only view on the account cannot see balances
-    scenario("403 Forbidden (view without can_see_bank_account_balance)", GetOne, VersionOfApi) {
+    Scenario("403 Forbidden (view without can_see_bank_account_balance)", GetOne, VersionOfApi) {
       val viewName = s"_nobalance${Random.alphanumeric.take(8).mkString.toLowerCase}"
       val view = Views.views.vend.createCustomView(BankIdAccountId(testBankId1, testAccountId1), CreateViewJson(
         name = viewName, description = "Used by BankAccountBalanceTest", metadata_view = viewName,
@@ -248,7 +248,7 @@ class BankAccountBalanceTest extends V510ServerSetup with DefaultUsers {
       response.body.extract[ErrorMessage].message should include(CAN_SEE_BANK_ACCOUNT_BALANCE)
     }
 
-    scenario("404 Not Found (balance of another account)", GetOne, VersionOfApi) {
+    Scenario("404 Not Found (balance of another account)", GetOne, VersionOfApi) {
       val ownBalanceId = createMockBalance(bankId, accountId)
       val own = makeGetRequest((v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "balances" / ownBalanceId).GET <@ user1)
       own.code should equal(200)
@@ -259,13 +259,13 @@ class BankAccountBalanceTest extends V510ServerSetup with DefaultUsers {
     }
   }
 
-  feature("A balance is only changed through its own account") {
+  Feature("A balance is only changed through its own account") {
 
     // Reads a balance through its own account, to show it was left as it was
     def getOwnBalance(balanceId: String) =
       makeGetRequest((v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "balances" / balanceId).GET <@ user1)
 
-    scenario("404 Not Found on update (balance of another account)", Update, VersionOfApi) {
+    Scenario("404 Not Found on update (balance of another account)", Update, VersionOfApi) {
       val ownBalanceId = createMockBalance(bankId, accountId)
       val entitlement = Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanUpdateBankAccountBalance.toString)
       val request = (v5_1_0_Request / "banks" / bankId / "accounts" / otherAccountId / "balances" / ownBalanceId).PUT <@ user1
@@ -278,7 +278,7 @@ class BankAccountBalanceTest extends V510ServerSetup with DefaultUsers {
       (own.body \ "account_id").extract[String] should equal(accountId)
     }
 
-    scenario("404 Not Found on delete (balance of another account)", Delete, VersionOfApi) {
+    Scenario("404 Not Found on delete (balance of another account)", Delete, VersionOfApi) {
       val ownBalanceId = createMockBalance(bankId, accountId)
       val entitlement = Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanDeleteBankAccountBalance.toString)
       val request = (v5_1_0_Request / "banks" / bankId / "accounts" / otherAccountId / "balances" / ownBalanceId).DELETE <@ user1

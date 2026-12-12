@@ -143,10 +143,10 @@ class CardAttributeTest extends V310ServerSetup with DefaultUsers {
   }
 
   // a logged-in user with no card role at the bank must not write or overwrite that bank's card attributes
-  feature("Card attributes need a card role at the bank") {
+  Feature("Card attributes need a card role at the bank") {
     val cardAttributeJson = CardAttributeJson("TAX_NUMBER", "STRING", "123")
 
-    scenario("Create Card Attribute without CanCreateCardsForBank", ApiEndpointDeleteCardForBank, VersionOfApi) {
+    Scenario("Create Card Attribute without CanCreateCardsForBank", ApiEndpointDeleteCardForBank, VersionOfApi) {
       When("user2, who has no role at the bank, posts a card attribute")
       val request = (v3_1_0_Request / "management" / "banks" / testBankId1.value / "cards" / "any-card-id" / "attribute").POST <@ (user2)
       val response = makePostRequest(request, write(cardAttributeJson))
@@ -155,7 +155,7 @@ class CardAttributeTest extends V310ServerSetup with DefaultUsers {
       response.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + ApiRole.canCreateCardsForBank)
     }
 
-    scenario("Update Card Attribute without CanUpdateCardsForBank", VersionOfApi) {
+    Scenario("Update Card Attribute without CanUpdateCardsForBank", VersionOfApi) {
       When("user2, who has no role at the bank, puts a card attribute")
       val request = (v3_1_0_Request / "management" / "banks" / testBankId1.value / "cards" / "any-card-id" / "attributes" / "any-attribute-id").PUT <@ (user2)
       val response = makePutRequest(request, write(cardAttributeJson))
@@ -165,8 +165,8 @@ class CardAttributeTest extends V310ServerSetup with DefaultUsers {
     }
   }
 
-  feature("Deleting a card deletes its attributes") {
-    scenario("Delete Card removes the attributes of the card", ApiEndpointDeleteCardForBank, VersionOfApi) {
+  Feature("Deleting a card deletes its attributes") {
+    Scenario("Delete Card removes the attributes of the card", ApiEndpointDeleteCardForBank, VersionOfApi) {
       Given("a card with an attribute")
       val account = MappedBankAccount.find(testBankId1.value, testAccountId1.value)
         .openOrThrowException("test account not found")

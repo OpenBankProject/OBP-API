@@ -34,9 +34,9 @@ object SlowProcedureForTest {
  */
 class StoredProcedureTimeoutTest extends AnyFeatureSpec with Matchers {
 
-  feature("The stored procedure connector puts a time limit on each call") {
+  Feature("The stored procedure connector puts a time limit on each call") {
 
-    scenario("A procedure that runs past the limit is cancelled and reported as an adapter timeout") {
+    Scenario("A procedure that runs past the limit is cancelled and reported as an adapter timeout") {
       val conn = DriverManager.getConnection("jdbc:h2:mem:sp_timeout_test")
       try {
         conn.createStatement().execute(

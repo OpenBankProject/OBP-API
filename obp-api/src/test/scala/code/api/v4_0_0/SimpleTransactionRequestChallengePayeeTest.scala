@@ -170,13 +170,13 @@ class SimpleTransactionRequestChallengePayeeTest extends V400ServerSetup {
     }
   }
 
-  feature("Answering a SIMPLE transaction request's challenge pays the payee the payer named") {
+  Feature("Answering a SIMPLE transaction request's challenge pays the payee the payer named") {
 
-    scenario("A new request: the counterparty resolved at creation is paid", VersionOfApi, SimpleChallengePayeeTag) {
+    Scenario("A new request: the counterparty resolved at creation is paid", VersionOfApi, SimpleChallengePayeeTag) {
       payWithChallenge(forgetRecordedCounterparty = false)
     }
 
-    scenario("A request created before the counterparty was recorded: its routing is resolved among the paying account's counterparties",
+    Scenario("A request created before the counterparty was recorded: its routing is resolved among the paying account's counterparties",
       VersionOfApi, SimpleChallengePayeeTag) {
       payWithChallenge(forgetRecordedCounterparty = true)
     }

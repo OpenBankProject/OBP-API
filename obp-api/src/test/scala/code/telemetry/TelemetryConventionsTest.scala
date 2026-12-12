@@ -64,9 +64,9 @@ class TelemetryConventionsTest extends ServerSetupWithTestData {
     "user_id", "username", "consumer_id", "consent_id", "consent_reference_id", "account_id",
     "transaction_id", "customer_id", "bank_id", "url", "path", "correlation_id", "api_instance_id")
 
-  feature("Hand-written counters and unregistered caches do not grow") {
+  Feature("Hand-written counters and unregistered caches do not grow") {
 
-    scenario("No new AtomicLong counter outside code.telemetry", TelemetryConventions) {
+    Scenario("No new AtomicLong counter outside code.telemetry", TelemetryConventions) {
       val found = scalaFilesOutsideTelemetry
         .map(file => relative(file) -> occurrences(read(file), "AtomicLong("))
         .filter(_._2 > 0).toMap
@@ -82,7 +82,7 @@ class TelemetryConventionsTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Every Guava cache is registered with Telemetry", TelemetryConventions) {
+    Scenario("Every Guava cache is registered with Telemetry", TelemetryConventions) {
       val unregistered = scalaFilesOutsideTelemetry.map(file => relative(file) -> read(file)).filter { case (_, text) =>
         occurrences(text, "CacheBuilder.newBuilder") > occurrences(text, "Telemetry.monitorCache(")
       }.map(_._1)
@@ -93,9 +93,9 @@ class TelemetryConventionsTest extends ServerSetupWithTestData {
     }
   }
 
-  feature("What the running server registered follows the naming and tag rules") {
+  Feature("What the running server registered follows the naming and tag rules") {
 
-    scenario("Every meter is either OBP-API's own (obp.api.) or a standard family", TelemetryConventions) {
+    Scenario("Every meter is either OBP-API's own (obp.api.) or a standard family", TelemetryConventions) {
       val offenders = Telemetry.registry.getMeters.asScala.map(_.getId.getName).toSet
         .filterNot(name => name.startsWith(Telemetry.OwnPrefix) || standardPrefixes.exists(p => name.startsWith(p)))
       withClue(s"These meters are neither obp.api.* nor standard (${standardPrefixes.mkString(", ")}).\n" +
@@ -104,7 +104,7 @@ class TelemetryConventionsTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("No series carries an identifier of a person or a record", TelemetryConventions) {
+    Scenario("No series carries an identifier of a person or a record", TelemetryConventions) {
       val offenders = Telemetry.registry.getMeters.asScala.map(_.getId)
         .filterNot(_.getName == "obp.api.instance.info") // names the instance once, by design
         .flatMap(id => id.getTags.asScala.map(_.getKey).filter(forbiddenTagKeys.contains).map(key => s"${id.getName} [$key]"))

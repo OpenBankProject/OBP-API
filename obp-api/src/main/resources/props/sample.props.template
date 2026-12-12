@@ -427,6 +427,13 @@ db.url=jdbc:h2:./lift_proto.db;NON_KEYWORDS=VALUE;DB_CLOSE_ON_EXIT=FALSE
 ## IMPORTANT: hostname is also used as fallback for local_provider_name - do not change unless necessary
 hostname=http://127.0.0.1
 
+## The id of this running OBP-API process, written to API Metrics, the Redis log and the scheduler
+## lock rows. Unless it ends in "final", a new UUID is appended at every start, so each start has
+## its own id. An id ending in "final" is used as it is: give every replica a different one, because
+## at start-up a scheduler deletes all the lock rows carrying its own id, including the lock of a
+## job another replica with the same id is running.
+#api_instance_id=obp_node_1_final
+
 # Used as the base URL for password reset and email validation links sent via email.
 # Set this to your frontend/portal URL so that emails contain the correct link.
 portal_external_url=http://localhost:5174

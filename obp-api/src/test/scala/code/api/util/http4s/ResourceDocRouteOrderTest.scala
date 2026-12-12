@@ -67,9 +67,9 @@ class ResourceDocRouteOrderTest extends AnyFeatureSpec with Matchers with GivenW
       http4sPartialFunction = handler
     )
 
-  feature("ResourceDocMatcher.orderByRoutes - the docs in the order their routes are tried") {
+  Feature("ResourceDocMatcher.orderByRoutes - the docs in the order their routes are tried") {
 
-    scenario("Docs follow the route chain, whatever order they were registered in", ResourceDocRouteOrderTag) {
+    Scenario("Docs follow the route chain, whatever order they were registered in", ResourceDocRouteOrderTag) {
       val (a, b, c) = (route("a"), route("b"), route("c"))
       val registered = List(doc("c", Some(c)), doc("a", Some(a)), doc("b", Some(b)))
 
@@ -78,7 +78,7 @@ class ResourceDocRouteOrderTest extends AnyFeatureSpec with Matchers with GivenW
       ordered.map(_.partialFunctionName) shouldBe List("a", "b", "c")
     }
 
-    scenario("Docs that share a route stay together, in registration order", ResourceDocRouteOrderTag) {
+    Scenario("Docs that share a route stay together, in registration order", ResourceDocRouteOrderTag) {
       val (a, b) = (route("a"), route("b"))
       val registered = List(doc("b1", Some(b)), doc("a", Some(a)), doc("b2", Some(b)))
 
@@ -87,7 +87,7 @@ class ResourceDocRouteOrderTest extends AnyFeatureSpec with Matchers with GivenW
       ordered.map(_.partialFunctionName) shouldBe List("a", "b1", "b2")
     }
 
-    scenario("An alias of a route is the same route", ResourceDocRouteOrderTag) {
+    Scenario("An alias of a route is the same route", ResourceDocRouteOrderTag) {
       val (a, b) = (route("a"), route("b"))
       val aliasOfB: Http4sRoute = b
       val registered = List(doc("viaAlias", Some(aliasOfB)), doc("a", Some(a)))
@@ -97,7 +97,7 @@ class ResourceDocRouteOrderTest extends AnyFeatureSpec with Matchers with GivenW
       ordered.map(_.partialFunctionName) shouldBe List("a", "viaAlias")
     }
 
-    scenario("A doc whose route is deliberately outside the chain is left out", ResourceDocRouteOrderTag) {
+    Scenario("A doc whose route is deliberately outside the chain is left out", ResourceDocRouteOrderTag) {
       val (a, outside) = (route("a"), route("outside"))
       val registered = List(doc("outside", Some(outside)), doc("a", Some(a)))
 
@@ -106,7 +106,7 @@ class ResourceDocRouteOrderTest extends AnyFeatureSpec with Matchers with GivenW
       ordered.map(_.partialFunctionName) shouldBe List("a")
     }
 
-    scenario("A doc whose route is missing from the chain is an error naming the doc", ResourceDocRouteOrderTag) {
+    Scenario("A doc whose route is missing from the chain is an error naming the doc", ResourceDocRouteOrderTag) {
       val (a, forgotten) = (route("a"), route("forgotten"))
       val registered = List(doc("a", Some(a)), doc("forgotten", Some(forgotten)))
 
@@ -116,7 +116,7 @@ class ResourceDocRouteOrderTest extends AnyFeatureSpec with Matchers with GivenW
       thrown.getMessage should not include "(GET /a)"
     }
 
-    scenario("A doc with no route documents an endpoint served elsewhere and is left out", ResourceDocRouteOrderTag) {
+    Scenario("A doc with no route documents an endpoint served elsewhere and is left out", ResourceDocRouteOrderTag) {
       val a = route("a")
       val registered = List(doc("noRoute", None), doc("a", Some(a)))
 
@@ -126,9 +126,9 @@ class ResourceDocRouteOrderTest extends AnyFeatureSpec with Matchers with GivenW
     }
   }
 
-  feature("Http4sRoute.chain - the first route that serves a request answers it") {
+  Feature("Http4sRoute.chain - the first route that serves a request answers it") {
 
-    scenario("Routes are tried in the order given", ResourceDocRouteOrderTag) {
+    Scenario("Routes are tried in the order given", ResourceDocRouteOrderTag) {
       import cats.effect.unsafe.implicits.global
       val first = Http4sRoute { case GET -> Root / "x" => IO.pure(Response[IO](Status.Ok)) }
       val second = Http4sRoute { case GET -> Root / "x" => IO.pure(Response[IO](Status.Accepted)) }
@@ -138,7 +138,7 @@ class ResourceDocRouteOrderTest extends AnyFeatureSpec with Matchers with GivenW
       Http4sRoute.chain(List(second, first)).run(req).value.unsafeRunSync().map(_.status) shouldBe Some(Status.Accepted)
     }
 
-    scenario("A request no route serves is not answered", ResourceDocRouteOrderTag) {
+    Scenario("A request no route serves is not answered", ResourceDocRouteOrderTag) {
       import cats.effect.unsafe.implicits.global
       val only = Http4sRoute { case GET -> Root / "x" => IO.pure(Response[IO]()) }
       val req = Request[IO](Method.GET, Uri.unsafeFromString("/y"))

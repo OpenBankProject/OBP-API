@@ -358,9 +358,9 @@ class CustomViewsTest extends V600ServerSetup with DefaultUsers {
     }
   }
 
-  feature(s"Test GET /management/banks/BANK_ID/accounts/ACCOUNT_ID/views/VIEW_ID endpoint - $VersionOfApi") {
+  Feature(s"Test GET /management/banks/BANK_ID/accounts/ACCOUNT_ID/views/VIEW_ID endpoint - $VersionOfApi") {
 
-    scenario("We try to get a custom view by id without proper role - Authorized access", ApiEndpoint3, VersionOfApi) {
+    Scenario("We try to get a custom view by id without proper role - Authorized access", ApiEndpoint3, VersionOfApi) {
       When("We make the request as user1 without the CanGetCustomViews role")
       val request = (v6_0_0_Request / "management" / "banks" / testBankId1.value / "accounts" / testAccountId1.value / "views" / "owner").GET <@ (user1)
       val response = makeGetRequest(request)
@@ -371,7 +371,7 @@ class CustomViewsTest extends V600ServerSetup with DefaultUsers {
     }
 
     // the bank scoped Role works at its own bank and nowhere else
-    scenario("We try to get a custom view by id with the Role at one bank only", ApiEndpoint3, VersionOfApi) {
+    Scenario("We try to get a custom view by id with the Role at one bank only", ApiEndpoint3, VersionOfApi) {
       When("We grant CanGetCustomViewsAtOneBank to user1 at the second test bank")
       Entitlement.entitlement.vend.addEntitlement(testBankId2.value, resourceUser1.userId, CanGetCustomViewsAtOneBank.toString)
       val path = v6_0_0_Request / "management" / "banks" / testBankId1.value / "accounts" / testAccountId1.value / "views" / "owner"

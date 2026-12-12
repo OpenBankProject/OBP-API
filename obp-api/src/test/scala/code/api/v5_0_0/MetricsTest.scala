@@ -99,7 +99,7 @@ class MetricsTest extends V500ServerSetup {
       response400.code should equal(200)
       response400.body.extract[MetricsJson]
     }
-    scenario("We ask for another bank's metrics with a bank_id query parameter", ApiEndpoint1, VersionOfApi) {
+    Scenario("We ask for another bank's metrics with a bank_id query parameter", ApiEndpoint1, VersionOfApi) {
       Given("A call made at another bank, and the Role at this bank only")
       val otherBankId = testBankId2.value
       val appName = "metrics-at-bank-other-bank-test"
@@ -117,7 +117,7 @@ class MetricsTest extends V500ServerSetup {
       response.code should equal(200)
       response.body.extract[MetricsJson].metrics.filter(_.url.contains(s"banks/$otherBankId")) should be (Nil)
     }
-    scenario("We do not get metrics of a bank whose id starts with the bank in the path", ApiEndpoint1, VersionOfApi) {
+    Scenario("We do not get metrics of a bank whose id starts with the bank in the path", ApiEndpoint1, VersionOfApi) {
       Given("A call at this bank and a call at a bank whose id starts with this bank's id")
       val appName = "metrics-at-bank-prefix-test"
       def save(url: String) = APIMetrics.apiMetrics.vend.saveMetric(
@@ -136,7 +136,7 @@ class MetricsTest extends V500ServerSetup {
       response.code should equal(200)
       response.body.extract[MetricsJson].metrics.map(_.url) should equal(List(s"/obp/v5.0.0/banks/$bankId/accounts"))
     }
-    scenario("An underscore in the bank id matches only an underscore", ApiEndpoint1, VersionOfApi) {
+    Scenario("An underscore in the bank id matches only an underscore", ApiEndpoint1, VersionOfApi) {
       Given("Calls at bank abc and calls at bank a_c")
       val appName = "metrics-at-bank-underscore-test"
       def save(url: String) = APIMetrics.apiMetrics.vend.saveMetric(

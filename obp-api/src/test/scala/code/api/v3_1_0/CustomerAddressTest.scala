@@ -190,7 +190,7 @@ class CustomerAddressTest extends V310ServerSetup {
   }
 
   // The Update endpoint changes an address only of the customer in the path, and only at the bank in the path
-  feature("Update Customer Address v3.1.0 stays within the bank and the customer in the path") {
+  Feature("Update Customer Address v3.1.0 stays within the bank and the customer in the path") {
     val bankA = testBankId1.value
     val bankB = testBankId2.value
 
@@ -205,7 +205,7 @@ class CustomerAddressTest extends V310ServerSetup {
       (customerId, address.body.extract[CustomerAddressJsonV310].customer_address_id)
     }
 
-    scenario("A customer at another bank than the one in the path is not found", ApiEndpoint4, VersionOfApi) {
+    Scenario("A customer at another bank than the one in the path is not found", ApiEndpoint4, VersionOfApi) {
       for (bank <- List(bankA, bankB); role <- List(CanCreateCustomer, CanCreateCustomerAddress))
         Entitlement.entitlement.vend.addEntitlement(bank, resourceUser1.userId, role.toString)
       val (customerAtB, addressAtB) = customerWithAddress(bankB)
@@ -218,7 +218,7 @@ class CustomerAddressTest extends V310ServerSetup {
       response310.body.extract[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
     }
 
-    scenario("An address of another customer than the one in the path is not found", ApiEndpoint4, VersionOfApi) {
+    Scenario("An address of another customer than the one in the path is not found", ApiEndpoint4, VersionOfApi) {
       for (role <- List(CanCreateCustomer, CanCreateCustomerAddress))
         Entitlement.entitlement.vend.addEntitlement(bankA, resourceUser1.userId, role.toString)
       val (customer1, _) = customerWithAddress(bankA)
@@ -233,7 +233,7 @@ class CustomerAddressTest extends V310ServerSetup {
     }
 
     // The update stores the posted status and the posted state, each in its own field
-    scenario("The posted status is stored as the status, not the state", ApiEndpoint4, VersionOfApi) {
+    Scenario("The posted status is stored as the status, not the state", ApiEndpoint4, VersionOfApi) {
       for (role <- List(CanCreateCustomer, CanCreateCustomerAddress))
         Entitlement.entitlement.vend.addEntitlement(bankA, resourceUser1.userId, role.toString)
       val (customerId, addressId) = customerWithAddress(bankA)
@@ -250,7 +250,7 @@ class CustomerAddressTest extends V310ServerSetup {
   }
 
   // The Delete endpoint deletes an address only of the customer in the path, and only at the bank in the path
-  feature("Delete Customer Address v3.1.0 stays within the bank and the customer in the path") {
+  Feature("Delete Customer Address v3.1.0 stays within the bank and the customer in the path") {
     val bankA = testBankId1.value
     val bankB = testBankId2.value
 
@@ -265,7 +265,7 @@ class CustomerAddressTest extends V310ServerSetup {
       (customerId, address.body.extract[CustomerAddressJsonV310].customer_address_id)
     }
 
-    scenario("A customer at another bank than the one in the path is not found", ApiEndpoint3, VersionOfApi) {
+    Scenario("A customer at another bank than the one in the path is not found", ApiEndpoint3, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement(bankA, resourceUser1.userId, CanDeleteCustomerAddress.toString)
       for (role <- List(CanCreateCustomer, CanCreateCustomerAddress))
         Entitlement.entitlement.vend.addEntitlement(bankB, resourceUser1.userId, role.toString)
@@ -279,7 +279,7 @@ class CustomerAddressTest extends V310ServerSetup {
       response310.body.extract[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
     }
 
-    scenario("An address of another customer than the one in the path is not found", ApiEndpoint3, VersionOfApi) {
+    Scenario("An address of another customer than the one in the path is not found", ApiEndpoint3, VersionOfApi) {
       for (role <- List(CanCreateCustomer, CanCreateCustomerAddress, CanDeleteCustomerAddress))
         Entitlement.entitlement.vend.addEntitlement(bankA, resourceUser1.userId, role.toString)
       val (customer1, _) = customerWithAddress(bankA)
@@ -295,8 +295,8 @@ class CustomerAddressTest extends V310ServerSetup {
   }
 
   // The Create endpoint adds an address only to a customer at the bank in the path
-  feature("Create Customer Address v3.1.0 stays within the bank in the path") {
-    scenario("A customer at another bank than the one in the path is not found", ApiEndpoint1, VersionOfApi) {
+  Feature("Create Customer Address v3.1.0 stays within the bank in the path") {
+    Scenario("A customer at another bank than the one in the path is not found", ApiEndpoint1, VersionOfApi) {
       val bankA = testBankId1.value
       val bankB = testBankId2.value
       Entitlement.entitlement.vend.addEntitlement(bankA, resourceUser1.userId, CanCreateCustomerAddress.toString)
@@ -315,8 +315,8 @@ class CustomerAddressTest extends V310ServerSetup {
   }
 
   // The Get endpoint reads addresses only of a customer at the bank in the path
-  feature("Get Customer Addresses v3.1.0 stays within the bank in the path") {
-    scenario("A customer at another bank than the one in the path is not found", ApiEndpoint2, VersionOfApi) {
+  Feature("Get Customer Addresses v3.1.0 stays within the bank in the path") {
+    Scenario("A customer at another bank than the one in the path is not found", ApiEndpoint2, VersionOfApi) {
       val bankA = testBankId1.value
       val bankB = testBankId2.value
       Entitlement.entitlement.vend.addEntitlement(bankA, resourceUser1.userId, CanGetCustomerAddress.toString)

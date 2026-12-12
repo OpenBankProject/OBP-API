@@ -172,7 +172,7 @@ class AccountAttributeTest extends V310ServerSetup {
       errorMessage contains (canUpdateAccountAttribute.toString()) should be (true)
     }
     // a role at one bank must not let the caller overwrite (and move) an attribute of another bank's account
-    scenario("We will call the Update endpoint with an attribute of another bank", ApiEndpoint2, VersionOfApi) {
+    Scenario("We will call the Update endpoint with an attribute of another bank", ApiEndpoint2, VersionOfApi) {
       val productCode = APIUtil.generateUUID()
       createProduct(bankId = testBankId1.value, code = productCode, json = parentPostPutProductJsonV310)
       createProduct(bankId = testBankId2.value, code = productCode, json = parentPostPutProductJsonV310)

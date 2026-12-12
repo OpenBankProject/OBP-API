@@ -30,12 +30,13 @@ package code.api.berlin.group.v1_3
 import code.api.util.APIUtil
 import code.bankconnectors.DoobieTransactionRequestQueries
 import code.consent.DoobieConsentQueries
+import code.signingbaskets.DoobieSigningBasketQueries
 import code.transactionChallenge.MappedExpectedChallengeAnswer
 import com.openbankproject.commons.model.ChallengeTrait
 import com.openbankproject.commons.model.enums.StrongCustomerAuthenticationStatus
 
 /**
- * The cap on how many authorisations a consent or a payment may have open at once.
+ * The cap on how many authorisations a consent, a payment or a signing basket may have open at once.
  *
  * Every authorisation started sends the PSU a code out of band, so the number open at a time is
  * capped. An authorisation stops counting once nobody can complete it any more: it was answered
@@ -48,7 +49,7 @@ import com.openbankproject.commons.model.enums.StrongCustomerAuthenticationStatu
  */
 object BgOpenAuthorisations {
 
-  /** Most authorisations a consent or a payment may have open at once. */
+  /** Most authorisations a consent, a payment or a signing basket may have open at once. */
   val MaxOpenPerResource = 10
 
   private val settledScaStatuses = Set(
@@ -87,6 +88,10 @@ object BgOpenAuthorisations {
   /** Locks the payment's row for the rest of the request; false only when the lock could not be taken. */
   def lockPayment(paymentId: String): Boolean =
     DoobieTransactionRequestQueries.lockTransactionRequest(paymentId).isDefined
+
+  /** Locks the signing basket's row for the rest of the request; false only when the lock could not be taken. */
+  def lockSigningBasket(basketId: String): Boolean =
+    DoobieSigningBasketQueries.lockSigningBasket(basketId).isDefined
 
   val LockFailed = "The authorisations already started could not be counted. Try the request again."
 }

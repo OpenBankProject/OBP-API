@@ -54,7 +54,7 @@ class EntitlementTests extends V200ServerSetup with DefaultUsers {
 
     // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
     // Commented out: this scenario only exercises an endpoint that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-    // scenario("We try to get entitlements without login - getEntitlements") {
+    // Scenario("We try to get entitlements without login - getEntitlements") {
       // When("We make the request")
       // val requestGet = (v2_0Request / "users" / resourceUser1.userId / "entitlements").GET
       // val responseGet = makeGetRequest(requestGet)
@@ -67,7 +67,7 @@ class EntitlementTests extends V200ServerSetup with DefaultUsers {
 
     // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
     // Commented out: this scenario only exercises an endpoint that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-    // scenario("We try to get entitlements without roles - getEntitlements") {
+    // Scenario("We try to get entitlements without roles - getEntitlements") {
       // When("We make the request")
       // val requestGet = (v2_0Request / "users" / resourceUser1.userId / "entitlements").GET <@ (user1)
       // val responseGet = makeGetRequest(requestGet)
@@ -79,7 +79,7 @@ class EntitlementTests extends V200ServerSetup with DefaultUsers {
 
     // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
     // Commented out: this scenario only exercises an endpoint that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-    // scenario("We try to get entitlements with roles - getEntitlements") {
+    // Scenario("We try to get entitlements with roles - getEntitlements") {
       // When("We add required entitlement")
       // Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.CanGetEntitlementsForAnyUserAtAnyBank.toString)
       // And("We make the request")
@@ -158,7 +158,7 @@ class EntitlementTests extends V200ServerSetup with DefaultUsers {
     // SYS is the system space of Dynamic Entities, where their Roles are granted although no Bank has
     // that id. API Manager accepts an Entitlement Request by calling this endpoint at v6.0.0, which
     // cascades to this v2.0.0 handler, so it has to accept SYS as v7.0.0 does.
-    scenario("We try to create entitlement - addEntitlement at SYS, the system space of Dynamic Entities") {
+    Scenario("We try to create entitlement - addEntitlement at SYS, the system space of Dynamic Entities") {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.canCreateEntitlementAtAnyBank.toString)
       val requestBody = SwaggerDefinitionsJSON.createEntitlementJSON.copy(
         bank_id = code.api.Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, role_name = ApiRole.canGetDynamicEntityDefinitions.toString)

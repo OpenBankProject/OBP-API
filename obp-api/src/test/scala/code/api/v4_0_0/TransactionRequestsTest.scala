@@ -1096,7 +1096,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("The maker answers their own challenge on a view without the maker-checker bypass", ApiEndpoint1, ApiEndpoint2) {}
     } else {
-      scenario("The maker answers their own challenge on a view without the maker-checker bypass", ApiEndpoint1, ApiEndpoint2) {
+      Scenario("The maker answers their own challenge on a view without the maker-checker bypass", ApiEndpoint1, ApiEndpoint2) {
         val helper = defaultSetup(SEPA.toString)
         helper.setCurrencyAndAmt("EUR", "EUR", "9000.00")
         helper.bodyValue = AmountOfMoneyJsonV121("EUR", "9000.00")
@@ -1776,7 +1776,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("A blocked card cannot pay", ApiEndpoint10) {}
     } else {
-      scenario("A blocked card cannot pay", ApiEndpoint10) {
+      Scenario("A blocked card cannot pay", ApiEndpoint10) {
         setPropsValues("transactionRequests_supported_types" -> "SEPA,SANDBOX_TAN,FREE_FORM,COUNTERPARTY,ACCOUNT,ACCOUNT_OTP,SIMPLE,CARD")
         setPropsValues("CARD_OTP_INSTRUCTION_TRANSPORT" -> "DUMMY")
         val helper = defaultSetup(CARD.toString)
@@ -2088,7 +2088,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
       response400.body.extract[TransactionRequestWithChargeJSON210].id should equal(transactionRequestId)
     }
 
-    scenario("We will call the endpoint with the owner view of another account", ApiEndpoint3, VersionOfApi) {
+    Scenario("We will call the endpoint with the owner view of another account", ApiEndpoint3, VersionOfApi) {
 
       val transactionRequestId = randomTransactionRequestViaEndpoint(bankId, accountId, view, user1).transaction_request_id
 
@@ -2100,7 +2100,7 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
       response400.body.extract[ErrorMessage].message should startWith(InvalidTransactionRequestId)
     }
 
-    scenario("We will call the endpoint with a view that may not show transaction requests", ApiEndpoint3, VersionOfApi) {
+    Scenario("We will call the endpoint with a view that may not show transaction requests", ApiEndpoint3, VersionOfApi) {
 
       val transactionRequestId = randomTransactionRequestViaEndpoint(bankId, accountId, view, user1).transaction_request_id
       val customViewJson = SwaggerDefinitionsJSON.createViewJsonV300.copy(name = "_no_tr", metadata_view = "_no_tr", is_public = false,
@@ -2119,12 +2119,12 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
 
   }
 
-  feature("a payment a connector keeps outside the mapped store, answered by two people at once") {
+  Feature("a payment a connector keeps outside the mapped store, answered by two people at once") {
 
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("the last two of the answers it needs, sent together, book it once", ApiEndpoint1) {}
     } else {
-      scenario("the last two of the answers it needs, sent together, book it once", ApiEndpoint1) {
+      Scenario("the last two of the answers it needs, sent together, book it once", ApiEndpoint1) {
         val (helper, created, challengeOfUser1, challengeOfUser2, challengeOfUser3) = paymentNeedingTwoOfThreeAnswers()
 
         // Hand the payment to a connector that keeps it outside the mapped store: the mapped row goes, and
@@ -2157,12 +2157,12 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     }
   }
 
-  feature("a payment in the mapped store whose money a system outside OBP moves") {
+  Feature("a payment in the mapped store whose money a system outside OBP moves") {
 
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("when booking it fails, it is marked PENDING and a later answer does not book it again", ApiEndpoint1) {}
     } else {
-      scenario("when booking it fails, it is marked PENDING and a later answer does not book it again", ApiEndpoint1) {
+      Scenario("when booking it fails, it is marked PENDING and a later answer does not book it again", ApiEndpoint1) {
         val (helper, created, challengeOfUser1, challengeOfUser2, challengeOfUser3) = paymentNeedingTwoOfThreeAnswers()
         val bookings = new java.util.concurrent.atomic.AtomicInteger(0)
 
@@ -2184,12 +2184,12 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     }
   }
 
-  feature("a payment in the mapped store that a system outside OBP books") {
+  Feature("a payment in the mapped store that a system outside OBP books") {
 
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("once booked, it is COMPLETED and a later answer does not book it again", ApiEndpoint1) {}
     } else {
-      scenario("once booked, it is COMPLETED and a later answer does not book it again", ApiEndpoint1) {
+      Scenario("once booked, it is COMPLETED and a later answer does not book it again", ApiEndpoint1) {
         val (helper, created, challengeOfUser1, challengeOfUser2, challengeOfUser3) = paymentNeedingTwoOfThreeAnswers()
         val bookings = new java.util.concurrent.atomic.AtomicInteger(0)
 

@@ -1,6 +1,6 @@
 package code.validation
 
-import code.api.cache.Caching
+import code.api.cache.{CacheKey, Caching}
 import code.api.util.{APIUtil, DoobieUtil}
 import doobie._
 import doobie.implicits._
@@ -40,8 +40,8 @@ object DoobieJsonSchemaValidationProvider extends JsonSchemaValidationProvider {
     ).map { case (op, schema) => JsonValidation(op.orNull, schema.orNull) }
 
   override def getByOperationId(operationId: String): Box[JsonValidation] = {
-    val cacheKey = ("code.validation.DoobieJsonSchemaValidationProvider", "getByOperationId", List(operationId).mkString("_"))
-    Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(getValidationByOperationIdTTL.second) {
+    val cacheKey = CacheKey("code.validation.DoobieJsonSchemaValidationProvider", "getByOperationId", operationId)
+    Caching.memoizeSyncWithProvider(Some(cacheKey))(getValidationByOperationIdTTL.second) {
       findRow(operationId) match {
         case Some(v) => Full(v)
         case None    => Empty

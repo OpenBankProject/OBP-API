@@ -36,8 +36,8 @@ import scala.io.Source
  */
 class CacheKeyCallContextTest extends AnyFlatSpec with Matchers {
 
-  /** The composite memoize key form: `val cacheKey = ("Class", "method", List(...).mkString("_"))`. */
-  private val compositeCacheKeyLine = """\bcacheKey\s*=\s*\(.*mkString\("_"\)""".r
+  /** The memoize key form: `val cacheKey = CacheKey("Class", "method", arguments)`. */
+  private val compositeCacheKeyLine = """\bcacheKey\s*=\s*CacheKey\(""".r
 
   /** Surefire runs with basedir = the module dir; a shell run from the repo root needs the prefix. */
   private val mainScalaDir: File =

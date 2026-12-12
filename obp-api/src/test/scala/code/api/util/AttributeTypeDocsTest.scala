@@ -35,31 +35,31 @@ class AttributeTypeDocsTest extends AnyFeatureSpec with Matchers with GivenWhenT
     "TransactionRequestAttributeType" -> TransactionRequestAttributeType.values.map(_.toString).toSet
   )
 
-  feature("Every attribute type enumeration accepts the same names") {
+  Feature("Every attribute type enumeration accepts the same names") {
     namesPerEnumeration.foreach { case (enumerationName, names) =>
-      scenario(s"$enumerationName accepts STRING, INTEGER, DOUBLE, DECIMAL, BOOLEAN and DATE_WITH_DAY") {
+      Scenario(s"$enumerationName accepts STRING, INTEGER, DOUBLE, DECIMAL, BOOLEAN and DATE_WITH_DAY") {
         names shouldBe expectedNames
       }
     }
 
-    scenario("DECIMAL and BOOLEAN can be parsed from the name a caller sends") {
+    Scenario("DECIMAL and BOOLEAN can be parsed from the name a caller sends") {
       ProductAttributeType.withNameOption("DECIMAL") shouldBe Some(ProductAttributeType.DECIMAL)
       AccountAttributeType.withNameOption("BOOLEAN") shouldBe Some(AccountAttributeType.BOOLEAN)
       AttributeType.withNameOption("DECIMAL") shouldBe Some(AttributeType.DECIMAL)
     }
   }
 
-  feature("The shared description lists exactly the accepted names") {
-    scenario("AttributeTypeDocs.examples has one entry for each accepted name") {
+  Feature("The shared description lists exactly the accepted names") {
+    Scenario("AttributeTypeDocs.examples has one entry for each accepted name") {
       AttributeTypeDocs.examples.map(_._1.toString) should contain theSameElementsAs expectedNames
     }
 
-    scenario("The error message text names every type with an example") {
+    Scenario("The error message text names every type with an example") {
       AttributeTypeDocs.typesWithExamples shouldBe
         "STRING(TAX_NUMBER), INTEGER(123), DOUBLE(12.1234), DECIMAL(1234.5678), BOOLEAN(true) and DATE_WITH_DAY(2012-04-23)"
     }
 
-    scenario("The ResourceDoc description names every type") {
+    Scenario("The ResourceDoc description names every type") {
       expectedNames.foreach { name =>
         AttributeTypeDocs.typeFieldDescription should include(s""""$name"""")
       }

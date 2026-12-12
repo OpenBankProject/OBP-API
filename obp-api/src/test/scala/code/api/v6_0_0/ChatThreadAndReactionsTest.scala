@@ -64,8 +64,8 @@ class ChatThreadAndReactionsTest extends V600ServerSetup {
       otherRoom.chatRoomId, resourceUser2.userId, "", "secret", "text", Nil, "", "").openOrThrowException("message").chatMessageId
   }
 
-  feature(s"Get Bank Thread Replies - GET /obp/v6.0.0/banks/BANK_ID/chat-rooms/CHAT_ROOM_ID/messages/CHAT_MESSAGE_ID/thread - $VersionOfApi") {
-    scenario("A message of another room is refused with 404", ApiEndpointBankThread, VersionOfApi) {
+  Feature(s"Get Bank Thread Replies - GET /obp/v6.0.0/banks/BANK_ID/chat-rooms/CHAT_ROOM_ID/messages/CHAT_MESSAGE_ID/thread - $VersionOfApi") {
+    Scenario("A message of another room is refused with 404", ApiEndpointBankThread, VersionOfApi) {
       val roomId = createRoomWithUser1(testBankId1.value)
       val messageId = createMessageInOtherRoom(testBankId1.value)
       val request = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / roomId / "messages" / messageId / "thread").GET <@ (user1)
@@ -75,8 +75,8 @@ class ChatThreadAndReactionsTest extends V600ServerSetup {
     }
   }
 
-  feature(s"Get System Thread Replies - GET /obp/v6.0.0/chat-rooms/CHAT_ROOM_ID/messages/CHAT_MESSAGE_ID/thread - $VersionOfApi") {
-    scenario("A message of another room is refused with 404", ApiEndpointSystemThread, VersionOfApi) {
+  Feature(s"Get System Thread Replies - GET /obp/v6.0.0/chat-rooms/CHAT_ROOM_ID/messages/CHAT_MESSAGE_ID/thread - $VersionOfApi") {
+    Scenario("A message of another room is refused with 404", ApiEndpointSystemThread, VersionOfApi) {
       val roomId = createRoomWithUser1("")
       val messageId = createMessageInOtherRoom("")
       val request = (v6_0_0_Request / "chat-rooms" / roomId / "messages" / messageId / "thread").GET <@ (user1)
@@ -86,8 +86,8 @@ class ChatThreadAndReactionsTest extends V600ServerSetup {
     }
   }
 
-  feature(s"Get Bank Reactions - GET /obp/v6.0.0/banks/BANK_ID/chat-rooms/CHAT_ROOM_ID/messages/CHAT_MESSAGE_ID/reactions - $VersionOfApi") {
-    scenario("A message of another room is refused with 404", ApiEndpointBankReactions, VersionOfApi) {
+  Feature(s"Get Bank Reactions - GET /obp/v6.0.0/banks/BANK_ID/chat-rooms/CHAT_ROOM_ID/messages/CHAT_MESSAGE_ID/reactions - $VersionOfApi") {
+    Scenario("A message of another room is refused with 404", ApiEndpointBankReactions, VersionOfApi) {
       val roomId = createRoomWithUser1(testBankId1.value)
       val messageId = createMessageInOtherRoom(testBankId1.value)
       val request = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / roomId / "messages" / messageId / "reactions").GET <@ (user1)
@@ -97,8 +97,8 @@ class ChatThreadAndReactionsTest extends V600ServerSetup {
     }
   }
 
-  feature(s"Get System Reactions - GET /obp/v6.0.0/chat-rooms/CHAT_ROOM_ID/messages/CHAT_MESSAGE_ID/reactions - $VersionOfApi") {
-    scenario("A message of another room is refused with 404", ApiEndpointSystemReactions, VersionOfApi) {
+  Feature(s"Get System Reactions - GET /obp/v6.0.0/chat-rooms/CHAT_ROOM_ID/messages/CHAT_MESSAGE_ID/reactions - $VersionOfApi") {
+    Scenario("A message of another room is refused with 404", ApiEndpointSystemReactions, VersionOfApi) {
       val roomId = createRoomWithUser1("")
       val messageId = createMessageInOtherRoom("")
       val request = (v6_0_0_Request / "chat-rooms" / roomId / "messages" / messageId / "reactions").GET <@ (user1)

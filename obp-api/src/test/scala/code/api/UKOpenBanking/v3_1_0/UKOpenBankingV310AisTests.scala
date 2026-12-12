@@ -439,34 +439,34 @@ class UKOpenBankingV310AisTests extends UKOpenBankingV310ServerSetup {
     Scenario("unauthenticated -> 401", UKOpenBankingV310) {
       getUnauthed("transactions").code should equal(401)
     }
-    scenario("a Credits-only consent returns credits only", UKOpenBankingV310) {
+    Scenario("a Credits-only consent returns credits only", UKOpenBankingV310) {
       val (credits, _) = makeHalfDebits(testBankId1)
       val rows = bulkTransactions(List(ReadTransactionsCredits), testBankId1)
       rows.map(_.TransactionId).toSet should equal(credits)
       rows.map(_.CreditDebitIndicator).toSet should equal(Set("Credit"))
     }
-    scenario("a Debits-only consent returns debits only", UKOpenBankingV310) {
+    Scenario("a Debits-only consent returns debits only", UKOpenBankingV310) {
       val (_, debits) = makeHalfDebits(testBankId1)
       val rows = bulkTransactions(List(ReadTransactionsDebits), testBankId1)
       rows.map(_.TransactionId).toSet should equal(debits)
       rows.map(_.CreditDebitIndicator).toSet should equal(Set("Debit"))
     }
-    scenario("a consent for both directions, or for neither, returns both", UKOpenBankingV310) {
+    Scenario("a consent for both directions, or for neither, returns both", UKOpenBankingV310) {
       val (credits, debits) = makeHalfDebits(testBankId1)
       bulkTransactions(List(ReadTransactionsCredits, ReadTransactionsDebits), testBankId1)
         .map(_.TransactionId).toSet should equal(credits ++ debits)
       bulkTransactions(Nil, testBankId1).map(_.TransactionId).toSet should equal(credits ++ debits)
     }
-    scenario("accounts at a bank other than the default one return their own rows", UKOpenBankingV310) {
+    Scenario("accounts at a bank other than the default one return their own rows", UKOpenBankingV310) {
       val (credits, _) = makeHalfDebits(testBankId2)
       val rows = bulkTransactions(List(ReadTransactionsCredits), testBankId2)
       rows.map(_.TransactionId).toSet should equal(credits)
     }
-    scenario("each row names the account it belongs to", UKOpenBankingV310) {
+    Scenario("each row names the account it belongs to", UKOpenBankingV310) {
       val rows = bulkTransactions(Nil, testBankId1, List(testAccountId0, testAccountId1))
       rows.map(_.AccountId).toSet should equal(Set(testAccountId0.value, testAccountId1.value))
     }
-    scenario("only transactions inside the consent's dates are returned", UKOpenBankingV310) {
+    Scenario("only transactions inside the consent's dates are returned", UKOpenBankingV310) {
       val rows = MappedTransaction.findAll(testBankId1, AccountId(acc),
         code.transaction.TransactionQuery(None, None, None, None, None, None))
       def setFinishDate(transactionId: String, date: java.util.Date): Unit = {

@@ -166,9 +166,9 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
 
   private val approvedCondition: JValue = JArray(List(("field" -> "approved") ~ ("from" -> false) ~ ("to" -> true)))
 
-  feature("Managing Dynamic Entity webhooks") {
+  Feature("Managing Dynamic Entity webhooks") {
 
-    scenario("create, read, list, update and delete a webhook at SYS, with the Roles held at SYS",
+    Scenario("create, read, list, update and delete a webhook at SYS, with the Roles held at SYS",
       ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, ApiEndpoint4, ApiEndpoint5, ApiEndpoint6, VersionOfApi) {
       val entityId = entityIn(None, s"loan_$suffix")
       val url = receiverUrl("managed")
@@ -226,7 +226,7 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
       message(gone) should include(DynamicEntityWebhookNotFound)
     }
 
-    scenario("a Role held at a bank covers that bank's entities, not the system space's", ApiEndpoint1, VersionOfApi) {
+    Scenario("a Role held at a bank covers that bank's entities, not the system space's", ApiEndpoint1, VersionOfApi) {
       val bankId = testBankId1.value
       val bankEntityId = entityIn(Some(bankId), s"bank_loan_$suffix")
       val systemEntityId = entityIn(None, s"sys_loan_$suffix")
@@ -246,7 +246,7 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
       message(throughBank) should include(DynamicEntityNotFoundByDynamicEntityId)
     }
 
-    scenario("an unknown entity or webhook is a 404", ApiEndpoint1, ApiEndpoint4, VersionOfApi) {
+    Scenario("an unknown entity or webhook is a 404", ApiEndpoint1, ApiEndpoint4, VersionOfApi) {
       grantAllAt(SYS)
       val unknownEntity = makePostRequest(webhooks(SYS, "no-such-entity").POST <@ (user1), webhookBody(receiverUrl("x"), List("CREATED")))
       unknownEntity.code should equal(404)
@@ -258,7 +258,7 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
       message(unknownWebhook) should include(DynamicEntityWebhookNotFound)
     }
 
-    scenario("bad events, field conditions, description and urls are refused with a 400", ApiEndpoint1, VersionOfApi) {
+    Scenario("bad events, field conditions, description and urls are refused with a 400", ApiEndpoint1, VersionOfApi) {
       grantAllAt(SYS)
       val entityId = entityIn(None, s"checks_$suffix")
       def create(body: String) = makePostRequest(webhooks(SYS, entityId).POST <@ (user1), body)
@@ -309,7 +309,7 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
       withClue(accepted.body) { accepted.code should equal(201) }
     }
 
-    scenario("an entity has at most one webhook per url", ApiEndpoint1, ApiEndpoint5, VersionOfApi) {
+    Scenario("an entity has at most one webhook per url", ApiEndpoint1, ApiEndpoint5, VersionOfApi) {
       grantAllAt(SYS)
       val entityId = entityIn(None, s"unique_$suffix")
       val first = makePostRequest(webhooks(SYS, entityId).POST <@ (user1), webhookBody(receiverUrl("one"), List("CREATED")))
@@ -336,7 +336,7 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
       makePostRequest(webhooks(SYS, otherEntityId).POST <@ (user1), webhookBody(receiverUrl("one"), List("CREATED"))).code should equal(201)
     }
 
-    scenario("turning a webhook off and on sets and clears its deactivated_reason", ApiEndpoint1, ApiEndpoint5, VersionOfApi) {
+    Scenario("turning a webhook off and on sets and clears its deactivated_reason", ApiEndpoint1, ApiEndpoint5, VersionOfApi) {
       grantAllAt(SYS)
       val entityId = entityIn(None, s"toggle_$suffix")
       def put(webhookId: String, body: JValue) = makePutRequest((webhooks(SYS, entityId) / webhookId).PUT <@ (user1), compact(render(body)))
@@ -365,7 +365,7 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
       (stillOff.body \ "deactivated_reason").extract[String] should equal("TURNED_OFF")
     }
 
-    scenario("an empty field_conditions list removes the conditions on update", ApiEndpoint5, VersionOfApi) {
+    Scenario("an empty field_conditions list removes the conditions on update", ApiEndpoint5, VersionOfApi) {
       grantAllAt(SYS)
       val entityId = entityIn(None, s"clear_$suffix")
       val created = makePostRequest(webhooks(SYS, entityId).POST <@ (user1),
@@ -385,9 +385,9 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
       (cleared.body \ "field_conditions") should equal(JArray(Nil))
     }
   }
-  feature("Delivering Dynamic Entity webhook requests") {
+  Feature("Delivering Dynamic Entity webhook requests") {
 
-    scenario("the test endpoint queues a webhook.test request, which the relay posts with the OBP headers",
+    Scenario("the test endpoint queues a webhook.test request, which the relay posts with the OBP headers",
       ApiEndpoint7, VersionOfApi) {
       allowLocalReceivers()
       grantAllAt(SYS)
@@ -435,7 +435,7 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
       } finally receiver.stop()
     }
 
-    scenario("a 503 reply is retried, and deleting the webhook drops the request", ApiEndpoint6, ApiEndpoint7, VersionOfApi) {
+    Scenario("a 503 reply is retried, and deleting the webhook drops the request", ApiEndpoint6, ApiEndpoint7, VersionOfApi) {
       allowLocalReceivers()
       grantAllAt(SYS)
       val entityId = entityIn(None, s"unavailable_$suffix")
@@ -456,7 +456,7 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
       } finally receiver.stop()
     }
 
-    scenario("a 400 reply or a redirect is not retried", ApiEndpoint7, VersionOfApi) {
+    Scenario("a 400 reply or a redirect is not retried", ApiEndpoint7, VersionOfApi) {
       allowLocalReceivers()
       grantAllAt(SYS)
       val entityId = entityIn(None, s"refusing_$suffix")
@@ -477,7 +477,7 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
       } finally { refusing.stop(); redirecting.stop() }
     }
 
-    scenario("a url that is refused by the time of delivery is not sent to", ApiEndpoint7, VersionOfApi) {
+    Scenario("a url that is refused by the time of delivery is not sent to", ApiEndpoint7, VersionOfApi) {
       allowLocalReceivers()
       grantAllAt(SYS)
       val entityId = entityIn(None, s"refused_later_$suffix")
@@ -495,9 +495,9 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
     }
   }
 
-  feature("Following and retrying Dynamic Entity webhook deliveries") {
+  Feature("Following and retrying Dynamic Entity webhook deliveries") {
 
-    scenario("a STICKY delivery is listed, can be retried once, and goes back to PENDING with its attempts reset",
+    Scenario("a STICKY delivery is listed, can be retried once, and goes back to PENDING with its attempts reset",
       ApiEndpoint8, ApiEndpoint9, VersionOfApi) {
       allowLocalReceivers()
       grantAllAt(SYS)
@@ -555,7 +555,7 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
     }
   }
 
-  feature("Keeping webhooks in step with their Dynamic Entity's definition") {
+  Feature("Keeping webhooks in step with their Dynamic Entity's definition") {
 
     /** This saves the definition `dynamicEntityId` again, as `entityName` with `properties`, as every definition endpoint does. */
     def redefine(dynamicEntityId: String, entityName: String, properties: String): Unit =
@@ -575,7 +575,7 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
       (created.body \ "webhook_id").extract[String]
     }
 
-    scenario("removing or retyping a field a condition names turns the webhook off; other webhooks are left alone",
+    Scenario("removing or retyping a field a condition names turns the webhook off; other webhooks are left alone",
       ApiEndpoint4, ApiEndpoint5, VersionOfApi) {
       grantAllAt(SYS)
       val entityName = s"redefined_$suffix"
@@ -615,7 +615,7 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
       (fixed.body \ "deactivated_reason") should equal(JNothing)
     }
 
-    scenario("renaming an entity renames it on its webhooks, and deleting it deletes them", ApiEndpoint3, VersionOfApi) {
+    Scenario("renaming an entity renames it on its webhooks, and deleting it deletes them", ApiEndpoint3, VersionOfApi) {
       grantAllAt(SYS)
       val entityId = entityIn(None, s"renamed_$suffix")
       val webhookId = create(entityId, webhookBody(receiverUrl("renamed"), List("CREATED")))
@@ -634,7 +634,7 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
     }
   }
 
-  feature("Firing Dynamic Entity webhooks when records are written") {
+  Feature("Firing Dynamic Entity webhooks when records are written") {
 
     def createWebhook(entityId: String, body: String): String = {
       val created = makePostRequest(webhooks(SYS, entityId).POST <@ (user1), body)
@@ -659,7 +659,7 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
       DynamicDataProvider.connectorMethodProvider.vend.update(None, entityName, body, id, Some(resourceUser1.userId), false)
         .openOrThrowException("update the record")
 
-    scenario("creating, updating and deleting a record queues one request each, carrying identifiers only", VersionOfApi) {
+    Scenario("creating, updating and deleting a record queues one request each, carrying identifiers only", VersionOfApi) {
       grantAllAt(SYS)
       val entityName = s"fired_$suffix"
       val entityId = entityIn(None, entityName)
@@ -693,7 +693,7 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
       queuedFor(createdOnly).map(_._1.operationName) should equal(List("dynamic_entity.record.created"))
     }
 
-    scenario("an update fires a webhook with field conditions only when one of them matches", VersionOfApi) {
+    Scenario("an update fires a webhook with field conditions only when one of them matches", VersionOfApi) {
       grantAllAt(SYS)
       val entityName = s"conditional_$suffix"
       val entityId = entityIn(None, entityName)
@@ -723,7 +723,7 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
       queuedFor(onApproval) should have size 2
     }
 
-    scenario("a webhook queued for more than the per-minute limit is turned off by the circuit breaker", VersionOfApi) {
+    Scenario("a webhook queued for more than the per-minute limit is turned off by the circuit breaker", VersionOfApi) {
       grantAllAt(SYS)
       setPropsValues("webhook.circuit_breaker_per_minute" -> "2")
       val entityName = s"busy_$suffix"
@@ -745,9 +745,9 @@ class DynamicEntityWebhooksTest extends V600ServerSetup {
     }
   }
 
-  feature("Signing Dynamic Entity webhook requests") {
+  Feature("Signing Dynamic Entity webhook requests") {
 
-    scenario("a signature verifies against the public key and the exact body, and nothing else", VersionOfApi) {
+    Scenario("a signature verifies against the public key and the exact body, and nothing else", VersionOfApi) {
       val generator = KeyPairGenerator.getInstance("RSA")
       generator.initialize(2048)
       val keyPair = generator.generateKeyPair()

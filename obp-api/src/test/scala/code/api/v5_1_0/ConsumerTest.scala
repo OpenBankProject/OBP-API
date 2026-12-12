@@ -280,7 +280,7 @@ class ConsumerTest extends V510ServerSetup {
 
     }
 
-    scenario("A user creates their own Consumer asking for it enabled, on an instance that does not enable consumers by default", CreateMyConsumer, VersionOfApi) {
+    Scenario("A user creates their own Consumer asking for it enabled, on an instance that does not enable consumers by default", CreateMyConsumer, VersionOfApi) {
       // the body's enabled flag used to be taken as is, so any logged-in user got a working key without an admin
       setPropsValues("consumers_enabled_by_default" -> "false")
       val myConsumerRequestJson = SwaggerDefinitionsJSON.createConsumerRequestJsonV510.copy(
@@ -295,7 +295,7 @@ class ConsumerTest extends V510ServerSetup {
   }
 
   // Ported from v2.1.0 UpdateConsumerRedirectUrlTest, which is commented out with that version.
-  feature("Only the user who created a Consumer can change its redirect URL") {
+  Feature("Only the user who created a Consumer can change its redirect URL") {
     val newRedirectUrl = "x-com.tesobe.helloobp.ios://callback"
 
     def consumerCreatedByUser1(): String = {
@@ -309,7 +309,7 @@ class ConsumerTest extends V510ServerSetup {
     def redirectUrlRequest(consumerId: String) =
       v5_1_0_Request / "management" / "consumers" / consumerId / "consumer" / "redirect_url"
 
-    scenario("a user with the role cannot change the redirect URL of a Consumer another user created", UpdateConsumerRedirectURL, VersionOfApi) {
+    Scenario("a user with the role cannot change the redirect URL of a Consumer another user created", UpdateConsumerRedirectURL, VersionOfApi) {
       val consumerId = consumerCreatedByUser1()
       val redirectUrlBefore = Consumers.consumers.vend.getConsumerByConsumerId(consumerId)
         .openOrThrowException("the test consumer is gone").redirectURL
@@ -325,7 +325,7 @@ class ConsumerTest extends V510ServerSetup {
         .openOrThrowException("the test consumer is gone").redirectURL should equal(redirectUrlBefore)
     }
 
-    scenario("the role is needed even when consumers are enabled by default", UpdateConsumerRedirectURL, VersionOfApi) {
+    Scenario("the role is needed even when consumers are enabled by default", UpdateConsumerRedirectURL, VersionOfApi) {
       // The role used to be checked only when consumers_enabled_by_default was false.
       val consumerId = consumerCreatedByUser1()
       setPropsValues("consumers_enabled_by_default" -> "true")
@@ -338,7 +338,7 @@ class ConsumerTest extends V510ServerSetup {
       (response.body \ "message").extract[String] should equal(UserHasMissingRoles + canUpdateConsumerRedirectUrl)
     }
 
-    scenario("a disabled Consumer stays disabled after its redirect URL changes", UpdateConsumerRedirectURL, VersionOfApi) {
+    Scenario("a disabled Consumer stays disabled after its redirect URL changes", UpdateConsumerRedirectURL, VersionOfApi) {
       val consumerId = consumerCreatedByUser1()
       val consumer = Consumers.consumers.vend.getConsumerByConsumerId(consumerId).openOrThrowException("the test consumer is gone")
       Consumers.consumers.vend.updateConsumer(consumer.id, isActive = Some(false))

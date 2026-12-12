@@ -62,7 +62,7 @@ class UserAuthContextTest extends V310ServerSetup {
   Feature("Add/Get/Delete User Auth Context v3.1.0") {
     // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
     // Commented out: this scenario only exercises an endpoint that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-    // scenario("We will call the Add endpoint without a user credentials", ApiEndpoint1, VersionOfApi) {
+    // Scenario("We will call the Add endpoint without a user credentials", ApiEndpoint1, VersionOfApi) {
       // When("We make a request v3.1.0")
       // val request310 = (v3_1_0_Request / "users" / userId1.value / "auth-context").POST
       // val response310 = makePostRequest(request310, write(postUserAuthContextJson))
@@ -73,7 +73,7 @@ class UserAuthContextTest extends V310ServerSetup {
     // }
     // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
     // Commented out: this scenario only exercises an endpoint that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-    // scenario("We will call the Add endpoint without a proper role", ApiEndpoint1, VersionOfApi) {
+    // Scenario("We will call the Add endpoint without a proper role", ApiEndpoint1, VersionOfApi) {
       // When("We make a request v3.1.0")
       // val request310 = (v3_1_0_Request / "users" / userId1.value / "auth-context").POST <@(user1)
       // val response310 = makePostRequest(request310, write(postUserAuthContextJson))
@@ -85,7 +85,7 @@ class UserAuthContextTest extends V310ServerSetup {
 
     // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
     // Commented out: this scenario only exercises an endpoint that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-    // scenario("We will call the Get endpoint without a user credentials", ApiEndpoint2, VersionOfApi) {
+    // Scenario("We will call the Get endpoint without a user credentials", ApiEndpoint2, VersionOfApi) {
       // When("We make a request v3.1.0")
       // val request310 = (v3_1_0_Request / "users" / userId1.value / "auth-context").GET
       // val response310 = makeGetRequest(request310)
@@ -96,7 +96,7 @@ class UserAuthContextTest extends V310ServerSetup {
     // }
     // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
     // Commented out: this scenario only exercises an endpoint that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-    // scenario("We will call the Get endpoint without a proper role", ApiEndpoint2, VersionOfApi) {
+    // Scenario("We will call the Get endpoint without a proper role", ApiEndpoint2, VersionOfApi) {
       // When("We make a request v3.1.0")
       // val request310 = (v3_1_0_Request / "users" / userId1.value / "auth-context").GET <@(user1)
       // val response310 = makeGetRequest(request310)
@@ -146,7 +146,7 @@ class UserAuthContextTest extends V310ServerSetup {
 
     // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
     // Commented out: this scenario only exercises an endpoint that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-    // scenario("We will call the Add, Get and Delete endpoints with user credentials and role", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, ApiEndpoint4, VersionOfApi) {
+    // Scenario("We will call the Add, Get and Delete endpoints with user credentials and role", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, ApiEndpoint4, VersionOfApi) {
       // When("We try to create the UserAuthContext v3.1.0")
       // Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanCreateUserAuthContext.toString)
       // val requestUserAuthContext310 = (v3_1_0_Request / "users" / userId1.value / "auth-context").POST <@(user1)

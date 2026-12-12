@@ -47,9 +47,9 @@ class ResourceUserUserIdUniqueIndexTest extends ServerSetup {
     ()
   }
 
-  feature("The unique index on resourceuser.userid_ can be added to a database that breaks it") {
+  Feature("The unique index on resourceuser.userid_ can be added to a database that breaks it") {
 
-    scenario("users without a user id and users sharing one each get their own, and the index is created") {
+    Scenario("users without a user id and users sharing one each get their own, and the index is created") {
       assume(Migration.legacyScriptsApplyTo(APIUtil.getPropsValue("db.driver", "org.h2.Driver")),
         "legacy migrations do not run on MySQL, MariaDB or Oracle")
       val run = APIUtil.generateUUID().take(8)

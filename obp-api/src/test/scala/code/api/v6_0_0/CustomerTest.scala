@@ -175,7 +175,7 @@ class CustomerTest extends V600ServerSetup {
       customerResponse.legal_name should equal(customer.legal_name)
     }
 
-    scenario("We will not get a customer of another bank through BANK_ID in the path", ApiEndpoint2, VersionOfApi) {
+    Scenario("We will not get a customer of another bank through BANK_ID in the path", ApiEndpoint2, VersionOfApi) {
       Given("A customer at the first bank and the role at the second bank only")
       val customer = createTestCustomer()
       val otherBankId = testBankId2.value
@@ -245,9 +245,9 @@ class CustomerTest extends V600ServerSetup {
     }
   }
 
-  feature(s"$ApiEndpoint4 - Create Customer $VersionOfApi") {
+  Feature(s"$ApiEndpoint4 - Create Customer $VersionOfApi") {
 
-    scenario("We will refuse a customer number already used at the bank", ApiEndpoint4, VersionOfApi) {
+    Scenario("We will refuse a customer number already used at the bank", ApiEndpoint4, VersionOfApi) {
       Given("A customer with a known customer number exists at the bank")
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanCreateCustomer.toString)
       val postJson = PostCustomerJsonV600(

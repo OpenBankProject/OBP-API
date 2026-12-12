@@ -430,7 +430,7 @@ class CounterpartyTest extends V400ServerSetup {
 
   }
 
-  feature("A counterparty is only reachable through its own account") {
+  Feature("A counterparty is only reachable through its own account") {
 
     // A counterparty of testAccount0, addressed through testAccount1. user1 has the owner view on both,
     // so only the rule that a counterparty belongs to one account can refuse these requests.
@@ -445,7 +445,7 @@ class CounterpartyTest extends V400ServerSetup {
     val accountUrl = v4_0_0_Request / "banks" / testBankId1.value / "accounts" / testAccountId1.value / SYSTEM_OWNER_VIEW_ID
     val managementUrl = v4_0_0_Request / "management" / "banks" / testBankId1.value / "accounts" / testAccountId1.value / SYSTEM_OWNER_VIEW_ID
 
-    scenario("Get and Delete through a view refuse a counterparty of another account", VersionOfApi, ApiEndpoint6, ApiEndpoint7) {
+    Scenario("Get and Delete through a view refuse a counterparty of another account", VersionOfApi, ApiEndpoint6, ApiEndpoint7) {
       val counterpartyId = counterpartyOfTestAccount0()
 
       val getResponse = makeGetRequest((accountUrl / "counterparties" / counterpartyId).GET <@ user1)
@@ -458,7 +458,7 @@ class CounterpartyTest extends V400ServerSetup {
       stillExists(counterpartyId) should equal(true)
     }
 
-    scenario("The management Get and Delete refuse a counterparty of another account", VersionOfApi, ApiEndpoint3, ApiEndpoint4) {
+    Scenario("The management Get and Delete refuse a counterparty of another account", VersionOfApi, ApiEndpoint3, ApiEndpoint4) {
       val counterpartyId = counterpartyOfTestAccount0()
       val entitlements = List(CanGetCounterparty, CanDeleteCounterparty).map(role =>
         Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, role.toString))
@@ -475,7 +475,7 @@ class CounterpartyTest extends V400ServerSetup {
       entitlements.foreach(Entitlement.entitlement.vend.deleteEntitlement(_))
     }
 
-    scenario("A COUNTERPARTY transaction request refuses a counterparty of another account", VersionOfApi) {
+    Scenario("A COUNTERPARTY transaction request refuses a counterparty of another account", VersionOfApi) {
       val counterpartyId = counterpartyOfTestAccount0()
       val body = code.api.v2_1_0.TransactionRequestBodyCounterpartyJSON(
         code.api.v2_1_0.CounterpartyIdJson(counterpartyId),

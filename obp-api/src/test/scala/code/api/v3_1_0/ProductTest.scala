@@ -104,8 +104,8 @@ class ProductTest extends V310ServerSetup {
   
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Create Product v3.1.0") {
-    // scenario("We will call the Add endpoint without a user credentials", ApiEndpoint1, VersionOfApi) {
+  // Feature("Create Product v3.1.0") {
+    // Scenario("We will call the Add endpoint without a user credentials", ApiEndpoint1, VersionOfApi) {
       // When("We make a request v3.1.0")
       // val request310 = (v3_1_0_Request / "banks" / testBankId / "products" / "CODE").PUT
       // val response310 = makePutRequest(request310, write(parentPostPutProductJsonV310))
@@ -114,7 +114,7 @@ class ProductTest extends V310ServerSetup {
       // And("error should be " + AuthenticatedUserIsRequired)
       // response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     // }
-    // scenario("We will call the Add endpoint without a proper role", ApiEndpoint1, VersionOfApi) {
+    // Scenario("We will call the Add endpoint without a proper role", ApiEndpoint1, VersionOfApi) {
       // When("We make a request v3.1.0")
       // val request310 = (v3_1_0_Request / "banks" / testBankId / "products" / "CODE").PUT <@(user1)
       // val response310 = makePutRequest(request310, write(parentPostPutProductJsonV310))
@@ -125,7 +125,7 @@ class ProductTest extends V310ServerSetup {
       // And("error should be " + createProductEntitlementsRequiredText)
       // response310.body.extract[ErrorMessage].message should equal (createProductEntitlementsRequiredText)
     // }
-    // scenario("We will call the Add endpoint with user credentials and role", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, ApiEndpoint4, VersionOfApi) {
+    // Scenario("We will call the Add endpoint with user credentials and role", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, ApiEndpoint4, VersionOfApi) {
 
       // Entitlement.entitlement.vend.addEntitlement(testBankId, resourceUser1.userId, CanCreateProduct.toString)
 
@@ -161,7 +161,7 @@ class ProductTest extends V310ServerSetup {
       // responseGetTree310.code should equal(200)
       // val productTree: ProductTreeJsonV310 = responseGetTree310.body.extract[ProductTreeJsonV310]
     // }
-    // scenario("We get the product tree of products that are their own or each other's parent", ApiEndpoint1, ApiEndpoint4, VersionOfApi) {
+    // Scenario("We get the product tree of products that are their own or each other's parent", ApiEndpoint1, ApiEndpoint4, VersionOfApi) {
       // Entitlement.entitlement.vend.addEntitlement(testBankId, resourceUser1.userId, CanCreateProduct.toString)
 
       // // CYCLE_A -> CYCLE_B -> CYCLE_A: create both, then point CYCLE_A at CYCLE_B
@@ -190,7 +190,7 @@ class ProductTest extends V310ServerSetup {
       // selfTree.code shouldBe "SELF_PARENT"
       // selfTree.parent_product shouldBe None
     // }
-    // scenario("Test the getProducts by url parameters", ApiEndpoint3, VersionOfApi) {
+    // Scenario("Test the getProducts by url parameters", ApiEndpoint3, VersionOfApi) {
 
       // When("We need to first create the products ")
       // Entitlement.entitlement.vend.addEntitlement(testBankId, resourceUser1.userId, CanCreateProduct.toString)
@@ -262,7 +262,7 @@ class ProductTest extends V310ServerSetup {
       tree.parent_product.flatMap(_.parent_product).map(_.code) shouldBe Some("TREE_GRANDPARENT")
     }
 
-    scenario("We get the product tree of products that are their own or each other's parent", ApiEndpoint4, VersionOfApi) {
+    Scenario("We get the product tree of products that are their own or each other's parent", ApiEndpoint4, VersionOfApi) {
       // CYCLE_A -> CYCLE_B -> CYCLE_A: create both, then point CYCLE_A at CYCLE_B
       createProduct(testBankId, "CYCLE_A", parentPostPutProductJsonV310)
       createProduct(testBankId, "CYCLE_B", parentPostPutProductJsonV310.copy(parent_product_code = "CYCLE_A"))

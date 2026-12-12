@@ -110,7 +110,7 @@ class AccountTest extends V400ServerSetup {
       moderatedAccountJSON400.views_available.length >= 1 should be (true)
     }
 
-    scenario("A view without can_see_tags gets no account tags, even when it shares the owner's metadata", VersionOfApi, ApiEndpoint2) {
+    Scenario("A view without can_see_tags gets no account tags, even when it shares the owner's metadata", VersionOfApi, ApiEndpoint2) {
       val bankId = randomBankId
       val bankAccount = randomPrivateAccountViaEndpoint(bankId)
       val tagText = "tag-only-for-the-owner"
@@ -254,7 +254,7 @@ class AccountTest extends V400ServerSetup {
       response400.body.toString should include ("OBP-30114: Invalid Account Routings. Duplication detected in account routings, please specify only one value per routing scheme")
     }
 
-    scenario("Not on a sandbox, a user without CanCreateAccount cannot give their own account an IBAN", ApiEndpoint3, VersionOfApi) {
+    Scenario("Not on a sandbox, a user without CanCreateAccount cannot give their own account an IBAN", ApiEndpoint3, VersionOfApi) {
       setPropsValues("allow_sandbox_account_creation" -> "false")
       val request400 = (v4_0_0_Request / "banks" / testBankId.value / "accounts").POST <@(user3)
       val selfServiceJson = addAccountJson.copy(user_id = resourceUser3.userId)
@@ -489,7 +489,7 @@ class AccountTest extends V400ServerSetup {
     }
 
     // A user without the owner view of an account must not find it, nor learn its ids, through the regex.
-    scenario("Another user's account is not matched and its ids are not returned", ApiEndpoint6, VersionOfApi) {
+    Scenario("Another user's account is not matched and its ids are not returned", ApiEndpoint6, VersionOfApi) {
       Given("user1 creates an account with a routing address that only it can see")
       val accountRoutingSchemeTest = "AccountNumber"
       val uniquePrefix = "SENTINEL" + APIUtil.generateUUID().replace("-", "").take(12).toUpperCase
@@ -518,7 +518,7 @@ class AccountTest extends V400ServerSetup {
       responseOwner.body.extract[ModeratedAccountsJSON400].accounts.map(_.id) should be(List(createdAccount.account_id))
     }
 
-    scenario("An invalid, too long or too slow pattern gets 400", ApiEndpoint6, VersionOfApi) {
+    Scenario("An invalid, too long or too slow pattern gets 400", ApiEndpoint6, VersionOfApi) {
       Given("user1 has an account with a routing address")
       val uniquePrefix = "SLOWREGEX" + APIUtil.generateUUID().replace("-", "").take(12).toUpperCase
       val createdAccountJson = SwaggerDefinitionsJSON.createAccountRequestJsonV310
@@ -541,8 +541,8 @@ class AccountTest extends V400ServerSetup {
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature(s"test ${ApiEndpoint3.name}") {
-    // scenario("We will test ${ApiEndpoint3.name}", ApiEndpoint3, VersionOfApi) {
+  // Feature(s"test ${ApiEndpoint3.name}") {
+    // Scenario("We will test ${ApiEndpoint3.name}", ApiEndpoint3, VersionOfApi) {
       // Given("The test bank and test accounts")
       // val requestGet = (v4_0_0_Request / "banks" / testBankId.value / "balances").GET <@ (user1)
 

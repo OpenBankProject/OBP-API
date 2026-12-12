@@ -107,7 +107,7 @@ class MeetingsTest extends V310ServerSetup {
     }
 
     // Another user at the bank neither lists nor gets a meeting they do not take part in
-    scenario("We will Create a Meeting and another user cannot list or get it", ApiEndpoint2, ApiEndpoint3, VersionOfApi) {
+    Scenario("We will Create a Meeting and another user cannot list or get it", ApiEndpoint2, ApiEndpoint3, VersionOfApi) {
       val bankId = randomBankId
       val request310 = (v3_1_0_Request / "banks" / bankId / "meetings" ).POST<@(user1)
       val response310 = makePostRequest(request310, write(SwaggerDefinitionsJSON.createMeetingJsonV310))

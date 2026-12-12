@@ -68,7 +68,7 @@ class AtmsTest extends V400ServerSetup {
   Feature("Test Create/Update -- error cases ") {
     // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
     // Commented out: this scenario only exercises an endpoint that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-    // scenario("Create-error cases", ApiEndpoint1,ApiEndpoint8, VersionOfApi) {
+    // Scenario("Create-error cases", ApiEndpoint1,ApiEndpoint8, VersionOfApi) {
 
       // When(" no authentications")
       // val requestCreateAtmNoAuth = (v4_0_0_Request / "banks" /bankId.value / "atms").POST
@@ -86,7 +86,7 @@ class AtmsTest extends V400ServerSetup {
 
     // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
     // Commented out: this scenario only exercises an endpoint that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-    // scenario("Put - error cases", ApiEndpoint1,ApiEndpoint8, VersionOfApi) {
+    // Scenario("Put - error cases", ApiEndpoint1,ApiEndpoint8, VersionOfApi) {
       // When(" Put - no authentications")
       // val requestUpdateAtmNoAuth = (v4_0_0_Request / "banks" /bankId.value / "atms"/ "xxx").PUT
       // val responseCreateAtmNoAuth = makePutRequest(requestUpdateAtmNoAuth, write(postAtmJson))
@@ -101,7 +101,7 @@ class AtmsTest extends V400ServerSetup {
     // }
 
     // the six ATM field updates require canUpdateAtm or canUpdateAtmAtAnyBank, else any logged-in user changes any bank's ATM
-    scenario("Put ATM fields - missing roles", ApiEndpoint1, ApiEndpoint3, ApiEndpoint4, ApiEndpoint5, ApiEndpoint6, ApiEndpoint7, VersionOfApi) {
+    Scenario("Put ATM fields - missing roles", ApiEndpoint1, ApiEndpoint3, ApiEndpoint4, ApiEndpoint5, ApiEndpoint6, ApiEndpoint7, VersionOfApi) {
       val bodies = List(
         "supported-currencies" -> write(SwaggerDefinitionsJSON.supportedCurrenciesJson),
         "supported-languages" -> write(SwaggerDefinitionsJSON.supportedLanguagesJson),
@@ -122,7 +122,7 @@ class AtmsTest extends V400ServerSetup {
     // with apiOptions.getAtmsIsPublic=false the ATM list refuses anonymous callers with 401; the prop is read once at startup, so this JVM sees only one branch
     // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
     // Commented out: this scenario only exercises an endpoint that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-    // scenario("Get Atms - no authentication", ApiEndpoint10, VersionOfApi) {
+    // Scenario("Get Atms - no authentication", ApiEndpoint10, VersionOfApi) {
       // When(" Get Atms - no authentication")
       // val requestGetAtmsNoAuth = (v4_0_0_Request / "banks" / bankId.value / "atms").GET
       // val responseGetAtmsNoAuth = makeGetRequest(requestGetAtmsNoAuth)
@@ -137,8 +137,8 @@ class AtmsTest extends V400ServerSetup {
   
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Test Create/Update/Get -- successful cases") {
-    // scenario("We will call the endpoint with user credentials", ApiEndpoint1,ApiEndpoint8, ApiEndpoint9, ApiEndpoint10, VersionOfApi) {
+  // Feature("Test Create/Update/Get -- successful cases") {
+    // Scenario("We will call the endpoint with user credentials", ApiEndpoint1,ApiEndpoint8, ApiEndpoint9, ApiEndpoint10, VersionOfApi) {
       // When("We need to grant role and create atm")
       // Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.CanCreateAtmAtAnyBank.toString)
       // val requestCreateAtm = (v4_0_0_Request / "banks" /bankId.value / "atms").POST <@ (user1)
@@ -186,8 +186,8 @@ class AtmsTest extends V400ServerSetup {
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("We need to first create Atm and update the supported-currencies") {
-    // scenario("We will call the endpoint with user credentials", ApiEndpoint1,ApiEndpoint2, VersionOfApi) {
+  // Feature("We need to first create Atm and update the supported-currencies") {
+    // Scenario("We will call the endpoint with user credentials", ApiEndpoint1,ApiEndpoint2, VersionOfApi) {
       
       // val postSupportedCurrenciesJson = SwaggerDefinitionsJSON.supportedCurrenciesJson
       // When("We need to grant role and create atm")
@@ -211,8 +211,8 @@ class AtmsTest extends V400ServerSetup {
  
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("We need to first create Atm and update the accessibility features") {
-    // scenario("We will call the endpoint with user credentials", ApiEndpoint4,ApiEndpoint2, VersionOfApi) {
+  // Feature("We need to first create Atm and update the accessibility features") {
+    // Scenario("We will call the endpoint with user credentials", ApiEndpoint4,ApiEndpoint2, VersionOfApi) {
       // val postAccessibilityFeaturesJson = SwaggerDefinitionsJSON.accessibilityFeaturesJson
 
       // When("We need to grant role and create atm")
@@ -236,8 +236,8 @@ class AtmsTest extends V400ServerSetup {
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("We need to first create Atm and update the supported-languages") {
-    // scenario("We will call the endpoint with user credentials", ApiEndpoint5, ApiEndpoint2, VersionOfApi) {
+  // Feature("We need to first create Atm and update the supported-languages") {
+    // Scenario("We will call the endpoint with user credentials", ApiEndpoint5, ApiEndpoint2, VersionOfApi) {
       // val postSupportedLanguagesJson = SwaggerDefinitionsJSON.supportedLanguagesJson
 
       // When("We need to grant role and create atm")
@@ -261,8 +261,8 @@ class AtmsTest extends V400ServerSetup {
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("We need to first create Atm and update the services") {
-    // scenario("We will call the endpoint with user credentials", ApiEndpoint2,ApiEndpoint3, VersionOfApi) {
+  // Feature("We need to first create Atm and update the services") {
+    // Scenario("We will call the endpoint with user credentials", ApiEndpoint2,ApiEndpoint3, VersionOfApi) {
       // val postAtmServicesJson = SwaggerDefinitionsJSON.atmServicesJson
 
       // When("We need to grant role and create atm")
@@ -286,8 +286,8 @@ class AtmsTest extends V400ServerSetup {
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("We need to first create Atm and update the notes") {
-    // scenario("We will call the endpoint with user credentials", ApiEndpoint2,ApiEndpoint6, VersionOfApi) {
+  // Feature("We need to first create Atm and update the notes") {
+    // Scenario("We will call the endpoint with user credentials", ApiEndpoint2,ApiEndpoint6, VersionOfApi) {
       // val postAtmNotesJson = SwaggerDefinitionsJSON.atmNotesJson
 
       // When("We need to grant role and create atm")
@@ -311,8 +311,8 @@ class AtmsTest extends V400ServerSetup {
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("We need to first create Atm and update the location-categories") {
-    // scenario("We will call the endpoint with user credentials", ApiEndpoint2,ApiEndpoint7, VersionOfApi) {
+  // Feature("We need to first create Atm and update the location-categories") {
+    // Scenario("We will call the endpoint with user credentials", ApiEndpoint2,ApiEndpoint7, VersionOfApi) {
       // val postAtmLocationCategoriesJson = SwaggerDefinitionsJSON.atmLocationCategoriesJsonV400
 
       // When("We need to grant role and create atm")
@@ -381,7 +381,7 @@ class AtmsTest extends V400ServerSetup {
       response.body.extract[AtmServicesJsonV400].services should be (json.services)
     }
 
-    scenario("We update the notes", ApiEndpoint6, VersionOfApi) {
+    Scenario("We update the notes", ApiEndpoint6, VersionOfApi) {
       val json = SwaggerDefinitionsJSON.atmNotesJson
       val atmId = createAtmViaKeptVersion()
       Entitlement.entitlement.vend.addEntitlement(bankId.value, resourceUser1.userId, ApiRole.CanUpdateAtm.toString)
@@ -392,7 +392,7 @@ class AtmsTest extends V400ServerSetup {
       (response.body \ "notes") should be (JNothing)
     }
 
-    scenario("We update the location categories", ApiEndpoint7, VersionOfApi) {
+    Scenario("We update the location categories", ApiEndpoint7, VersionOfApi) {
       val json = SwaggerDefinitionsJSON.atmLocationCategoriesJsonV400
       val atmId = createAtmViaKeptVersion()
       Entitlement.entitlement.vend.addEntitlement(bankId.value, resourceUser1.userId, ApiRole.CanUpdateAtm.toString)

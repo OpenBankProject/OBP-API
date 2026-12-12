@@ -1,6 +1,6 @@
 package code.connectormethod
 
-import code.api.cache.Caching
+import code.api.cache.{CacheKey, Caching}
 import code.api.util.{APIUtil, DoobieUtil}
 import doobie._
 import doobie.implicits._
@@ -62,15 +62,15 @@ object DoobieConnectorMethodProvider extends ConnectorMethodProvider {
     }
 
   override def getByMethodNameWithCache(methodName: String): Box[JsonConnectorMethod] = {
-    val cacheKey = ("code.connectormethod.DoobieConnectorMethodProvider", "getByMethodNameWithCache", List(methodName).mkString("_"))
-    Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(getConnectorMethodTTL.second) {
+    val cacheKey = CacheKey("code.connectormethod.DoobieConnectorMethodProvider", "getByMethodNameWithCache", methodName)
+    Caching.memoizeSyncWithProvider(Some(cacheKey))(getConnectorMethodTTL.second) {
       getByMethodNameWithoutCache(methodName)
     }
   }
 
   override def getAll(): List[JsonConnectorMethod] = {
-    val cacheKey = ("code.connectormethod.DoobieConnectorMethodProvider", "getAll", List().mkString("_"))
-    Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(getConnectorMethodTTL.second) {
+    val cacheKey = CacheKey("code.connectormethod.DoobieConnectorMethodProvider", "getAll")
+    Caching.memoizeSyncWithProvider(Some(cacheKey))(getConnectorMethodTTL.second) {
       DoobieUtil.runQuery(selectCols.query[Row].to[List]).map(toJson)
     }
   }

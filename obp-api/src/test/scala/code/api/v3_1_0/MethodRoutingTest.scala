@@ -189,8 +189,8 @@ class MethodRoutingTest extends V310ServerSetup {
     }
   }
 
-  feature("Get MethodRoutings v3.1.0 with active=true") {
-    scenario("The default routings name the Connector methods that the mapped connector implements", ApiEndpoint3, VersionOfApi) {
+  Feature("Get MethodRoutings v3.1.0 with active=true") {
+    Scenario("The default routings name the Connector methods that the mapped connector implements", ApiEndpoint3, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetMethodRoutings.toString)
       When("We make a request v3.1.0 with active=true")
       val request310 = (v3_1_0_Request / "management" / "method_routings").GET <@(user1) <<? (List(("active", "true")))

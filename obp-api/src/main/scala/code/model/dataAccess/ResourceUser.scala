@@ -29,7 +29,7 @@ package code.model.dataAccess
 import java.util.Date
 
 import code.api.Constant
-import code.api.cache.Caching
+import code.api.cache.{CacheKey, Caching}
 import code.api.util.{APIUtil, DoobieQueries, DoobieUtil}
 import com.openbankproject.commons.model.{User, UserPrimaryKey}
 import doobie._
@@ -97,9 +97,10 @@ object ResourceUser {
     (if (value == null) "" else value).toLowerCase.trim
 
   def getDistinctProviders: List[String] = {
-    val cacheKey = ("code.model.dataAccess.ResourceUser", "getDistinctProviders", List().mkString("_"))
+    val cacheKey = CacheKey("code.model.dataAccess.ResourceUser", "getDistinctProviders")
     val cacheTTL = APIUtil.getPropsAsIntValue("getDistinctProviders.cache.ttl.seconds", 3600)
-    Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(cacheTTL.seconds) {
+    Caching.memoizeSyncWithProvider(Some(cacheKey))(cacheTTL.seconds) {
+      // Use Doobie for type-safe query with proper JDBC type handling (including SQL Server NVARCHAR)
       DoobieQueries.getDistinctProviders
     }
   }

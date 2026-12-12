@@ -79,7 +79,7 @@ class DecodeRawTxTest extends AnyFeatureSpec with Matchers with GivenWhenThen {
       response.estimatedFee.get should startWith ("0x")
     }
 
-    scenario("Malformed input throws IllegalArgumentException instead of stopping the JVM") {
+    Scenario("Malformed input throws IllegalArgumentException instead of stopping the JVM") {
       Given("inputs that are not valid signed raw transaction hex")
       val malformedInputs = List(
         "hello",              // no 0x prefix

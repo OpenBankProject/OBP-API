@@ -271,8 +271,8 @@ class AtmTest extends V510ServerSetup with DefaultUsers {
     }
   }
 
-  feature(s"Test $ApiEndpoint5 only deletes the ATM of the bank in the path - $VersionOfApi") {
-    scenario(s"Two banks have an ATM with the same id", ApiEndpoint5, VersionOfApi) {
+  Feature(s"Test $ApiEndpoint5 only deletes the ATM of the bank in the path - $VersionOfApi") {
+    Scenario(s"Two banks have an ATM with the same id", ApiEndpoint5, VersionOfApi) {
       val sharedAtmId = "shared-atm-id"
       val bank1 = testBankId1.value
       val bank2 = testBankId2.value

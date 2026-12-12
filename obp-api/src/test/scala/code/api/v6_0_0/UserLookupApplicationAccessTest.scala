@@ -59,9 +59,9 @@ class UserLookupApplicationAccessTest extends V600ServerSetup {
     try f finally Scope.scope.vend.deleteScope(scope)
   }
 
-  feature("User lookups admit an application acting as itself") {
+  Feature("User lookups admit an application acting as itself") {
 
-    scenario("an application with the Scope CanGetAnyUser looks users up", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, VersionOfApi) {
+    Scenario("an application with the Scope CanGetAnyUser looks users up", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, VersionOfApi) {
       withScope {
         lookups.foreach { case (name, request) =>
           withClue(name) { makeGetRequest(request() <@ (application2)).code should equal(200) }
@@ -69,7 +69,7 @@ class UserLookupApplicationAccessTest extends V600ServerSetup {
       }
     }
 
-    scenario("an application without the Scope is refused", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, VersionOfApi) {
+    Scenario("an application without the Scope is refused", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, VersionOfApi) {
       lookups.foreach { case (name, request) =>
         withClue(name) {
           val response = makeGetRequest(request() <@ (application2))
@@ -79,7 +79,7 @@ class UserLookupApplicationAccessTest extends V600ServerSetup {
       }
     }
 
-    scenario("an application whose Consumer is not a Platform App does not get its Scope", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, VersionOfApi) {
+    Scenario("an application whose Consumer is not a Platform App does not get its Scope", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, VersionOfApi) {
       withScope {
         makeGetRequest(byUserId <@ (application2)).code should equal(200) // fixtures mark it as a Platform App
         val consumerId = testConsumer2.consumerId
@@ -98,7 +98,7 @@ class UserLookupApplicationAccessTest extends V600ServerSetup {
       }
     }
 
-    scenario("a person calling through the Consumer does not get its Scope", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, VersionOfApi) {
+    Scenario("a person calling through the Consumer does not get its Scope", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, VersionOfApi) {
       withScope {
         lookups.foreach { case (name, request) =>
           withClue(name) {

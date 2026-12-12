@@ -74,7 +74,7 @@ class CacheSerializationNamespaceTest extends AnyFlatSpec with Matchers {
   private val CurrentNamespace = Redis.serializationNamespace
 
   private def keyFor(namespace: String, callerKey: String): String =
-    Redis.composeMemoKey(namespace, callerKey)
+    Redis.namespacedKey(namespace, callerKey)
 
   "the derived cache key" should "differ between two serialization namespaces" in {
     val a = keyFor("obpser1-scala2.12", SampleCallerKey)

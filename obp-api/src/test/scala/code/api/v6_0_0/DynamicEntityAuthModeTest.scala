@@ -85,14 +85,14 @@ class DynamicEntityAuthModeTest extends V600ServerSetup {
 
   Feature("auth_mode on the entity definition") {
 
-    scenario("is not returned on the definition", VersionOfApi) {
+    Scenario("is not returned on the definition", VersionOfApi) {
       val (code, body) = createSystemEntity(entityJson("am_default", None))
       code should equal(201)
       (body \ "auth_mode") should equal(JNothing)
       deleteSystemEntity((body \ "dynamic_entity_id").extract[String])
     }
 
-    scenario("is accepted and ignored when an older client still sends it, whatever its value", VersionOfApi) {
+    Scenario("is accepted and ignored when an older client still sends it, whatever its value", VersionOfApi) {
       for ((name, mode) <- List("am_either" -> "UserXORApplication", "am_bad" -> "Nobody")) {
         val (code, body) = createSystemEntity(entityJson(name, Some(mode)))
         code should equal(201)
@@ -101,16 +101,16 @@ class DynamicEntityAuthModeTest extends V600ServerSetup {
       }
     }
 
-    scenario("ApplicationOnly on a personal entity is accepted too", VersionOfApi) {
+    Scenario("ApplicationOnly on a personal entity is accepted too", VersionOfApi) {
       val (code, body) = createSystemEntity(entityJson("am_personal_app", Some("ApplicationOnly"), personal = true))
       code should equal(201)
       deleteSystemEntity((body \ "dynamic_entity_id").extract[String])
     }
   }
 
-  feature("the entity's data endpoints work like static endpoints, whatever auth_mode says") {
+  Feature("the entity's data endpoints work like static endpoints, whatever auth_mode says") {
 
-    scenario("no auth_mode: a Platform App acting as itself is let in on its Scope", VersionOfApi) {
+    Scenario("no auth_mode: a Platform App acting as itself is let in on its Scope", VersionOfApi) {
       val entityName = "am_useronly_data"
       val (code, body) = createSystemEntity(entityJson(entityName, None))
       code should equal(201)
@@ -124,7 +124,7 @@ class DynamicEntityAuthModeTest extends V600ServerSetup {
       }
     }
 
-    scenario("a Consumer that is not a Platform App does not get its Scope", VersionOfApi) {
+    Scenario("a Consumer that is not a Platform App does not get its Scope", VersionOfApi) {
       val entityName = "am_not_platform"
       val (code, body) = createSystemEntity(entityJson(entityName, Some("UserXORApplication")))
       code should equal(201)
@@ -203,7 +203,7 @@ class DynamicEntityAuthModeTest extends V600ServerSetup {
       }
     }
 
-    scenario("UserAndApplication no longer asks for the Scope as well: the Entitlement is enough", VersionOfApi) {
+    Scenario("UserAndApplication no longer asks for the Scope as well: the Entitlement is enough", VersionOfApi) {
       val entityName = "am_both_data"
       val (code, body) = createSystemEntity(entityJson(entityName, Some("UserAndApplication")))
       code should equal(201)

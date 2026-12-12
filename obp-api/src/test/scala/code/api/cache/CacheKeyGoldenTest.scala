@@ -32,7 +32,7 @@ class CacheKeyGoldenTest extends ServerSetup {
   // whose encodings differ) - pinning its current value here would pin the Scala version.
   private def expectedRedisKey(cacheKey: String): String =
     Redis.serializationNamespace +
-      s"code.api.cache.Redis.memoizeSyncWithRedis(Some($cacheKey))()()()"
+      s":code.api.cache.Redis.memoizeSyncWithRedis(Some($cacheKey))()()()"
 
   /**
    * Delete the EXACT expected key before exercising the method, so the assertion can only be

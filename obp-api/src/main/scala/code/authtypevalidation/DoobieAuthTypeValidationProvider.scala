@@ -1,6 +1,6 @@
 package code.authtypevalidation
 
-import code.api.cache.Caching
+import code.api.cache.{CacheKey, Caching}
 import code.api.util.{APIUtil, DoobieUtil}
 import doobie.implicits._
 import net.liftweb.common.{Box, Empty, Full}
@@ -45,8 +45,8 @@ object DoobieAuthTypeValidationProvider extends AuthenticationTypeValidationProv
       .map { case (op, types) => (op.orNull, types.orNull) }
 
   override def getByOperationId(operationId: String): Box[JsonAuthTypeValidation] = {
-    val cacheKey = ("code.authtypevalidation.DoobieAuthTypeValidationProvider", "getByOperationId", List(operationId).mkString("_"))
-    Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(getValidationByOperationIdTTL.second) {
+    val cacheKey = CacheKey("code.authtypevalidation.DoobieAuthTypeValidationProvider", "getByOperationId", operationId)
+    Caching.memoizeSyncWithProvider(Some(cacheKey))(getValidationByOperationIdTTL.second) {
       findRow(operationId) match {
         case Some((op, types)) => Full(JsonAuthTypeValidation(op, types))
         case None              => Empty

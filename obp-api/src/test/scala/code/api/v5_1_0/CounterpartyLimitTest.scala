@@ -288,7 +288,7 @@ class CounterpartyLimitTest extends V510ServerSetup {
     }
 
     // a user whose views of the account cannot manage limits must not change them
-    scenario("We will try to change the limits of a view without the permission to manage them", ApiEndpoint1, ApiEndpoint3, ApiEndpoint4, VersionOfApi) {
+    Scenario("We will try to change the limits of a view without the permission to manage them", ApiEndpoint1, ApiEndpoint3, ApiEndpoint4, VersionOfApi) {
       Given("a custom view that may pay but not manage limits, granted to user1 and user2")
       val customViewName = s"_${UUID.randomUUID.toString.replace("-", "")}".take(30)
       val customView = Views.views.vend.createCustomView(
@@ -334,7 +334,7 @@ class CounterpartyLimitTest extends V510ServerSetup {
       getResponse.body.extract[CounterpartyLimitV510].max_single_amount should equal(postCounterpartyLimitTestMonthly.max_single_amount)
     }
 
-    scenario("We will create consent properly, and test the counterparty limit - monthly guard", ApiEndpoint1, ApiEndpoint4, VersionOfApi) {
+    Scenario("We will create consent properly, and test the counterparty limit - monthly guard", ApiEndpoint1, ApiEndpoint4, VersionOfApi) {
       When(s"We try $ApiEndpoint1 v5.1.0")
       val counterparty = createCounterparty(bankId, accountId, accountId, true, UUID.randomUUID.toString);
 

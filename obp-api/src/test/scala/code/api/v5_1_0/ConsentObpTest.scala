@@ -222,8 +222,8 @@ class ConsentObpTest extends V510ServerSetup {
     }
   }
 
-  feature(s"$CreateConsent version $VersionOfApi - a system role held at a bank never becomes a system role through a consent") {
-    scenario("A consent naming a system role at a bank gives the consent user no system role", CreateConsent, AnswerConsentChallenge, VersionOfApi) {
+  Feature(s"$CreateConsent version $VersionOfApi - a system role held at a bank never becomes a system role through a consent") {
+    Scenario("A consent naming a system role at a bank gives the consent user no system role", CreateConsent, AnswerConsentChallenge, VersionOfApi) {
       setPropsValues("consents.allowed" -> "true", "consumer_validation_method_for_consent" -> "CONSUMER_KEY_VALUE")
       val systemRoleAtBank = List(PostConsentEntitlementJsonV310(bankId, CanGetAnyUser.toString()))
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetAnyUser.toString)

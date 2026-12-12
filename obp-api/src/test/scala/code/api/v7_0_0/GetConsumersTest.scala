@@ -48,15 +48,15 @@ class GetConsumersTest extends V600ServerSetup {
   object VersionOfApi extends Tag(ApiVersion.v7_0_0.toString)
   object ApiEndpoint1 extends Tag("getConsumers")
 
-  feature(s"test $ApiEndpoint1 version $VersionOfApi") {
-    scenario("Without any credentials the application cannot be identified", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $ApiEndpoint1 version $VersionOfApi") {
+    Scenario("Without any credentials the application cannot be identified", ApiEndpoint1, VersionOfApi) {
       val response = makeGetRequest((v7_0_0_Request / "management" / "consumers").GET)
       Then("We should get a 401")
       response.code should equal(401)
       response.body.extract[ErrorMessage].message should include(AuthenticatedUserIsRequired)
     }
 
-    scenario("A user without the Role is refused", ApiEndpoint1, VersionOfApi) {
+    Scenario("A user without the Role is refused", ApiEndpoint1, VersionOfApi) {
       val response = makeGetRequest((v7_0_0_Request / "management" / "consumers").GET <@ (user1))
       Then("We should get a 403")
       response.code should equal(403)
@@ -64,7 +64,7 @@ class GetConsumersTest extends V600ServerSetup {
       response.body.extract[ErrorMessage].message should include(canGetConsumers.toString)
     }
 
-    scenario("With the Role the list has every Consumer and no consumer_key", ApiEndpoint1, VersionOfApi) {
+    Scenario("With the Role the list has every Consumer and no consumer_key", ApiEndpoint1, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canGetConsumers.toString)
       val response = makeGetRequest((v7_0_0_Request / "management" / "consumers").GET <@ (user1))
       Then("We should get a 200")

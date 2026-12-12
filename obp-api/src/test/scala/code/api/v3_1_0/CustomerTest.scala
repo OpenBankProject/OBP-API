@@ -93,8 +93,8 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Create Customer v3.1.0 - Unauthorized access") {
-    // scenario("We will call the endpoint without user credentials", ApiEndpoint3, VersionOfApi) {
+  // Feature("Create Customer v3.1.0 - Unauthorized access") {
+    // Scenario("We will call the endpoint without user credentials", ApiEndpoint3, VersionOfApi) {
       // When("We make a request v3.1.0")
       // val request310 = (v3_1_0_Request / "banks" / bankId / "customers").POST
       // val response310 = makePostRequest(request310, write(postCustomerJson))
@@ -107,8 +107,8 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Create Customer v3.1.0 - Authorized access") {
-    // scenario("We will call the endpoint with user credentials", ApiEndpoint3, VersionOfApi) {
+  // Feature("Create Customer v3.1.0 - Authorized access") {
+    // Scenario("We will call the endpoint with user credentials", ApiEndpoint3, VersionOfApi) {
       // When("We make a request v3.1.0")
       // val request310 = (v3_1_0_Request / "banks" / bankId / "customers").POST <@(user1)
       // val response310 = makePostRequest(request310, write(postCustomerJson))
@@ -120,7 +120,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       // errorMessage contains (UserHasMissingRoles) should be (true)
       // errorMessage contains (canCreateCustomerAtAnyBank.toString()) should be (true)
     // }
-    // scenario("We will call the endpoint with a user credentials and a proper role", ApiEndpoint3, VersionOfApi) {
+    // Scenario("We will call the endpoint with a user credentials and a proper role", ApiEndpoint3, VersionOfApi) {
       // Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanCreateCustomer.toString)
       // When("We make a request v3.1.0")
       // val request310 = (v3_1_0_Request / "banks" / bankId / "customers").POST <@(user1)
@@ -165,7 +165,7 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
       response310.body.extract[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
     }
     // The Role at bank A must not read a customer of bank B through bank A's path
-    scenario("A customer at another bank than the one in the path is not found", ApiEndpoint1, VersionOfApi) {
+    Scenario("A customer at another bank than the one in the path is not found", ApiEndpoint1, VersionOfApi) {
       val bankA = testBankId1.value
       val bankB = testBankId2.value
       Entitlement.entitlement.vend.addEntitlement(bankB, resourceUser1.userId, CanCreateCustomer.toString)

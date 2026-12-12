@@ -102,9 +102,9 @@ class ConsentReferenceIdUpgradeTest extends ServerSetup {
     DoobieUtil.runQuery(
       sql"SELECT consent_reference_id FROM consent_item WHERE bank_id = $bank".query[String].to[List])
 
-  feature("A database from before consents had their own reference id can be upgraded") {
+  Feature("A database from before consents had their own reference id can be upgraded") {
 
-    scenario("existing consents get distinct reference ids, and their items point at them") {
+    Scenario("existing consents get distinct reference ids, and their items point at them") {
       assume(isPostgres || DBUtil.isSqlServer,
         "the migration does nothing on H2, and legacy migrations do not run on MySQL, MariaDB or Oracle")
       val run = APIUtil.generateUUID().take(8)
@@ -165,7 +165,7 @@ class ConsentReferenceIdUpgradeTest extends ServerSetup {
       }
     }
 
-    scenario("items are pointed at their consents when the changelog has already added the column") {
+    Scenario("items are pointed at their consents when the changelog has already added the column") {
       assume(isPostgres || DBUtil.isSqlServer,
         "the migration does nothing on H2, and legacy migrations do not run on MySQL, MariaDB or Oracle")
       val run = APIUtil.generateUUID().take(8)
@@ -202,7 +202,7 @@ class ConsentReferenceIdUpgradeTest extends ServerSetup {
       }
     }
 
-    scenario("the upgrade scenario leaves the consent table as the changelog builds it") {
+    Scenario("the upgrade scenario leaves the consent table as the changelog builds it") {
       assume(isPostgres || DBUtil.isSqlServer,
         "the upgrade scenario only runs on Postgres and SQL Server")
       Then("the reference id column is there, nullable, with its unique index, and v_consent selects it")

@@ -97,8 +97,8 @@ class ViewsTests extends V300ServerSetup {
 /************************ the tests ************************/
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("/root"){
-    // scenario("The root of the API") {
+  // Feature("/root"){
+    // Scenario("The root of the API") {
       // Given("Nothing, this one always is working ")
       // val httpResponse = getAPIInfo
       // Then("we should get a 200 ok code")
@@ -110,8 +110,8 @@ class ViewsTests extends V300ServerSetup {
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature(s"$ApiEndpoint2 -getViewsForBankAccount - V300"){
-    // scenario("All requirements") {
+  // Feature(s"$ApiEndpoint2 -getViewsForBankAccount - V300"){
+    // Scenario("All requirements") {
       // Given("The BANK_ID, ACCOUNT_ID and Login User")
       // val bankId = randomBankId
       // val bankAccountId = randomPrivateAccountId(bankId)
@@ -128,7 +128,7 @@ class ViewsTests extends V300ServerSetup {
       // viewJsonV300.views.filter(!_.is_system).length >0  should be (true)
     // }
 
-    // scenario("no Auth") {
+    // Scenario("no Auth") {
       // Given("BANK_ID, ACCOUNT_ID, but no Login User")
       // val bankId = randomBankId
       // val bankAccountId = randomPrivateAccountId(bankId)
@@ -140,7 +140,7 @@ class ViewsTests extends V300ServerSetup {
       // reply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
     // }
 
-    // scenario("No Views") {
+    // Scenario("No Views") {
       // Given("BANK_ID, ACCOUNT_ID, Login User but no views")
       // val bankId = randomBankId
       // val bankAccountId = randomPrivateAccountId(bankId)

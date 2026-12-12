@@ -175,7 +175,7 @@ class DynamicGlossaryItemTest extends ServerSetupWithTestData {
       errorOf(blank) should startWith(InvalidGlossaryItemTitle)
     }
 
-    scenario("A null description is refused with 400, and nothing is stored", ApiEndpoint1, ApiEndpoint4, VersionOfApi) {
+    Scenario("A null description is refused with 400, and nothing is stored", ApiEndpoint1, ApiEndpoint4, VersionOfApi) {
       grantSystemRole(resourceUser1.userId, CanCreateGlossaryItem.toString)
       grantSystemRole(resourceUser1.userId, CanUpdateGlossaryItem.toString)
       val title = newTitle()

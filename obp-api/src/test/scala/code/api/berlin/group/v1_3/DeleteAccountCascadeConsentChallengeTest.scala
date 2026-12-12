@@ -69,8 +69,8 @@ class DeleteAccountCascadeConsentChallengeTest extends BerlinGroupConsentFixture
     consentId
   }
 
-  feature("Deleting an account by cascade deletes the challenges of the consents bound to it") {
-    scenario("A Berlin Group consent whose challenge is still unanswered", DeleteAccountCascadeConsentChallenge) {
+  Feature("Deleting an account by cascade deletes the challenges of the consents bound to it") {
+    Scenario("A Berlin Group consent whose challenge is still unanswered", DeleteAccountCascadeConsentChallenge) {
       setPropsValues("suggested_default_sca_method" -> "DUMMY")
       Given("Two accounts resourceUser1 holds, each named by a consent awaiting its challenge")
       val held = ibanAddressableAccountsHeldBy(resourceUser1).toList.sorted

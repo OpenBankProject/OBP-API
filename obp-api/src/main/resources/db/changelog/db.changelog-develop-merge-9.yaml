@@ -1,0 +1,28 @@
+databaseChangeLog:
+  # Schema for the ninth develop merge: the unique index that makes the scheduler lock table a lock.
+  #
+  # Upstream declares it on a Mapper entity for Lift's Schemifier to create. This branch has no
+  # Schemifier, so it is declared here, with the name Schemifier gives the index. The changeset is
+  # guarded, so a database where Schemifier already built the index records it as run. Duplicate
+  # rows go first, in db.changelog-dedup.yaml.
+
+  - changeSet:
+      id: create-index-jobscheduler_name
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - indexExists:
+                indexName: jobscheduler_name
+                tableName: jobscheduler
+      comment: >-
+        A job takes its lock by inserting a row named after itself, so of several inserts for the
+        same job the database accepts one. Every insert carries a new job id, so the unique index
+        on jobid alone never stops a second row.
+      changes:
+        - createIndex:
+            tableName: jobscheduler
+            indexName: jobscheduler_name
+            unique: true
+            columns:
+              - column: {name: name}

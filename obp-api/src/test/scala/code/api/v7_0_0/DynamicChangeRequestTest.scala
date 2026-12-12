@@ -137,7 +137,7 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
       callDynamicEndpoint("off").codeIs(200)
     }
 
-    scenario("a deactivated Connector Method can be activated again through an approved ACTIVATE request", ApiEndpoint1, ApiEndpoint4, VersionOfApi) {
+    Scenario("a deactivated Connector Method can be activated again through an approved ACTIVATE request", ApiEndpoint1, ApiEndpoint4, VersionOfApi) {
       dynamicCodeOn(); setPropsValues("dynamic_code_requires_approval" -> "false"); checkerRoles()
       grant(resourceUser1.userId, ApiRole.canCreateConnectorMethod, ApiRole.canUpdateConnectorMethod)
       val body = URLEncoder.encode("Future.successful(Full((null, callContext)))", "UTF-8")

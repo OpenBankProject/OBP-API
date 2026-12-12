@@ -19,7 +19,18 @@ back. Then the connection is closed.
 So a write joins the request transaction only when it runs on a thread that inherited
 `currentProxy`. That holds for a Future started on the OBP execution context
 (`com.openbankproject.commons.ExecutionContext.Implicits.global`, which wraps every task in a
-`TtlRunnable`) inside `fromFuture`. It does not hold anywhere else.
+`TtlRunnable`) inside `fromFuture`. It also holds for the work after a call through the star
+connector. It does not hold anywhere else.
+
+A connector call may be answered by a thread of a client library (HTTP, RabbitMQ, gRPC), and that
+thread has no `currentProxy`. So the star connector completes the call's Future with the thread
+locals of the thread that made the call (`ExecutionContext.keepThreadLocals`). Without this, the
+work after the call takes a second connection. If the request has already changed a row that this
+work reads or updates, the second connection waits for the request's lock while the request waits
+for the work. PostgreSQL and SQL Server do not see that as a deadlock, so the request never ends.
+
+A connector that the `connector` prop names directly, without `star`, does not get this. The code
+that books a payment therefore also calls `keepThreadLocals` itself. Other code does not.
 
 ## Gap A: writes that escape the request transaction
 

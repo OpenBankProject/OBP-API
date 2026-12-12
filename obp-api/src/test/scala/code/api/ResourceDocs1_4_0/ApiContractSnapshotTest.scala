@@ -96,14 +96,14 @@ class ApiContractSnapshotTest extends ResourceDocsV140ServerSetup {
     (code, body)
   }
 
-  feature("The API contract of each STABLE version does not change") {
+  Feature("The API contract of each STABLE version does not change") {
 
-    scenario("there is at least one STABLE version to check", ApiContractSnapshotTag) {
+    Scenario("there is at least one STABLE version to check", ApiContractSnapshotTag) {
       stableVersions should not be empty
     }
 
     for (format <- docFormats) {
-      scenario(s"the $format resource docs of each checked version match their snapshots", ApiContractSnapshotTag) {
+      Scenario(s"the $format resource docs of each checked version match their snapshots", ApiContractSnapshotTag) {
         def snapshotFileOf(version: String) = new File(new File(snapshotRoot, version), s"$format.json")
         val versionsWithThisSnapshot =
           if (ApiContractSnapshot.updateRequested) versionsToCheck
@@ -124,9 +124,9 @@ class ApiContractSnapshotTest extends ResourceDocsV140ServerSetup {
     }
   }
 
-  feature("The snapshot layout can be turned back into the exact response") {
+  Feature("The snapshot layout can be turned back into the exact response") {
 
-    scenario("a compact JSON body survives the layout unchanged", ApiContractSnapshotTag) {
+    Scenario("a compact JSON body survives the layout unchanged", ApiContractSnapshotTag) {
       val samples = List(
         """{"a":1,"b":[1,2,{"c":"x, y {z} [w]"}],"d":{},"e":[],"f":"quote \" and backslash \\"}""",
         """[{"k":"v"},{"k":"w"}]""",
@@ -137,7 +137,7 @@ class ApiContractSnapshotTest extends ResourceDocsV140ServerSetup {
       }
     }
 
-    scenario("only the times made during this run are masked", ApiContractSnapshotTag) {
+    Scenario("only the times made during this run are masked", ApiContractSnapshotTag) {
       val started = Instant.parse("2026-12-07T08:50:00Z")
       val now = Instant.parse("2026-12-07T08:55:00Z")
       val body = """{"a":"2026-12-07T08:50:11Z","b":"2025-12-07T08:50:07.605Z","c":"2017-09-19T00:00:00Z",""" +
@@ -147,7 +147,7 @@ class ApiContractSnapshotTest extends ResourceDocsV140ServerSetup {
           """"d":"2026-12-07T09:00:00Z","response_date":"<RESPONSE_DATE>"}""")
     }
 
-    scenario("a body that cannot be laid out safely is refused", ApiContractSnapshotTag) {
+    Scenario("a body that cannot be laid out safely is refused", ApiContractSnapshotTag) {
       an[IllegalArgumentException] should be thrownBy ApiContractSnapshot.toLayout("{\"a\":1,\n\"b\":2}")
     }
   }

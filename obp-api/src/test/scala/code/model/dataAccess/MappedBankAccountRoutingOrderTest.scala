@@ -38,8 +38,8 @@ import net.liftweb.util.Helpers.randomString
  */
 class MappedBankAccountRoutingOrderTest extends ServerSetup {
 
-  feature("The order of an account's routings") {
-    scenario("Routings stored out of order come back ordered by scheme") {
+  Feature("The order of an account's routings") {
+    Scenario("Routings stored out of order come back ordered by scheme") {
       val bankId = "bank." + randomString(8).toLowerCase
       val accountId = "acc-" + randomString(8).toLowerCase
       val stored = List("IBAN" -> "DE89370400440532013000", "AccountNumber" -> "123456789", "BBAN" -> "370400440532013000", "AccountId" -> accountId)

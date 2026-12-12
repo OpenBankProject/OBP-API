@@ -103,8 +103,8 @@ class StandingOrderTest extends V400ServerSetup {
   }
 
   // the mapped provider behind both endpoints must store when.detail, so the response and later reads return it
-  feature(s"test $ApiEndpoint1 version $VersionOfApi - when.detail is stored") {
-    scenario("We create a standing order with a when detail and read it back", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $ApiEndpoint1 version $VersionOfApi - when.detail is stored") {
+    Scenario("We create a standing order with a when detail and read it back", ApiEndpoint1, VersionOfApi) {
       When("We create a standing order through the mapped provider")
       val created = code.standingorders.MappedStandingOrderProvider.createStandingOrder(
         bankId, bankAccount.id, "customer-id", "user-id", "counterparty-id",

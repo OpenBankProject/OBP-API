@@ -143,9 +143,9 @@ class AccountNumberAcrossVersionsTest extends V600ServerSetup with DefaultUsers 
       }
     }
 
-  feature("One account number, the same in every version") {
+  Feature("One account number, the same in every version") {
 
-    scenario("A number the bank assigned", AcrossVersions) {
+    Scenario("A number the bank assigned", AcrossVersions) {
       val accountId = createAccount(Nil)
       val number = numberFieldOf(accountId)
       number should fullyMatch regex "[0-9]{10}"
@@ -154,7 +154,7 @@ class AccountNumberAcrossVersionsTest extends V600ServerSetup with DefaultUsers 
     }
 
     List("ACCOUNT_NUMBER", "AccountNumber", "NUMBER").foreach { spelling =>
-      scenario(s"A number given as $spelling on a sandbox", AcrossVersions) {
+      Scenario(s"A number given as $spelling on a sandbox", AcrossVersions) {
         setPropsValues("allow_sandbox_account_creation" -> "true")
         val number = newNumber()
         val accountId = createAccount(List(AccountRoutingJsonV121(spelling, number)))

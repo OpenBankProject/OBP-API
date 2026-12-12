@@ -44,9 +44,9 @@ class SelfServiceBanksMigrationTest extends ServerSetup {
 
   private val suffix = APIUtil.generateUUID().take(8)
 
-  feature("Self-service banks") {
+  Feature("Self-service banks") {
 
-    scenario("A bank id has the generated shape only with words from the lists and a hex suffix", SelfServiceBanks) {
+    Scenario("A bank id has the generated shape only with words from the lists and a hex suffix", SelfServiceBanks) {
       BankNameGenerator.isGenerated(BankNameGenerator.generate().bankId) shouldBe true
       BankNameGenerator.isGenerated("gh.29.uk") shouldBe false
       BankNameGenerator.isGenerated("granite-astra-falcon") shouldBe false
@@ -54,7 +54,7 @@ class SelfServiceBanksMigrationTest extends ServerSetup {
       BankNameGenerator.isGenerated("notaword-astra-falcon-4f2a") shouldBe false
     }
 
-    scenario("A generated-looking bank is recorded as self-service and its unscanned files wait; other banks are left", SelfServiceBanks) {
+    Scenario("A generated-looking bank is recorded as self-service and its unscanned files wait; other banks are left", SelfServiceBanks) {
       val generated = BankNameGenerator.generate().bankId
       val named = s"hand-named-$suffix"
       List(generated, named).foreach { id =>

@@ -273,8 +273,8 @@ class LogCacheEndpointTest extends V510ServerSetup {
     }
   }
 
-  feature(s"test $ApiEndpoint1 version $VersionOfApi - Application access with a Scope") {
-    scenario("A Consumer holding the Role as a Scope may read the log cache as itself, without an Entitlement", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $ApiEndpoint1 version $VersionOfApi - Application access with a Scope") {
+    Scenario("A Consumer holding the Role as a Scope may read the log cache as itself, without an Entitlement", ApiEndpoint1, VersionOfApi) {
       val request = (v5_1_0_Request / "system" / "log-cache" / "error").GET <@(application2)
       Given("testConsumer2 holds no Scope")
       makeGetRequest(request).code should equal(403)

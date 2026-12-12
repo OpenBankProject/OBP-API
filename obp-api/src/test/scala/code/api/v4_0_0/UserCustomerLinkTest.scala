@@ -206,8 +206,8 @@ class UserCustomerLinkTest extends V400ServerSetup {
     }
   }
 
-  feature(s"test $ApiEndpoint1 version $VersionOfApi - Only links at the bank in the path") {
-    scenario("A user linked to customers at two banks is looked up at one bank", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $ApiEndpoint1 version $VersionOfApi - Only links at the bank in the path") {
+    Scenario("A user linked to customers at two banks is looked up at one bank", ApiEndpoint1, VersionOfApi) {
       val targetUserId = resourceUser2.userId
       val customerAtBank1 = createAndGetCustomerIdViaEndpoint(testBankId1.value, resourceUser1.userId)
       val customerAtBank2 = createAndGetCustomerIdViaEndpoint(testBankId2.value, resourceUser1.userId)
@@ -226,8 +226,8 @@ class UserCustomerLinkTest extends V400ServerSetup {
     }
   }
 
-  feature(s"test $ApiEndpoint2 version $VersionOfApi - Only links at the bank in the path") {
-    scenario("A link to bank 2's customer is deleted through bank 1", ApiEndpoint2, VersionOfApi) {
+  Feature(s"test $ApiEndpoint2 version $VersionOfApi - Only links at the bank in the path") {
+    Scenario("A link to bank 2's customer is deleted through bank 1", ApiEndpoint2, VersionOfApi) {
       val customerAtBank2 = createAndGetCustomerIdViaEndpoint(testBankId2.value, resourceUser1.userId)
       val link = UserCustomerLink.userCustomerLink.vend
         .getOCreateUserCustomerLink(resourceUser2.userId, customerAtBank2, new Date(), true).openOrThrowException("link")

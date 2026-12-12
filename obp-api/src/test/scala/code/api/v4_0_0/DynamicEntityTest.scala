@@ -925,7 +925,7 @@ class DynamicEntityTest extends V400ServerSetup {
       }
     }
 
-    scenario("Updating another user's entity does not make the updater its owner", ApiEndpoint5, ApiEndpoint7, ApiEndpoint9, ApiEndpoint11, VersionOfApi) {
+    Scenario("Updating another user's entity does not make the updater its owner", ApiEndpoint5, ApiEndpoint7, ApiEndpoint9, ApiEndpoint11, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, CanCreateDynamicEntityDefinition.toString)
       Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser2.userId, CanUpdateDynamicEntityDefinition.toString)
       When("user1 creates a bank level entity")

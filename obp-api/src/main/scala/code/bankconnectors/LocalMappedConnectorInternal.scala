@@ -59,6 +59,7 @@ import com.openbankproject.commons.model._
 import com.openbankproject.commons.model.enums.ChallengeType.OBP_TRANSACTION_REQUEST_CHALLENGE
 import com.openbankproject.commons.model.enums.TransactionRequestTypes._
 import com.openbankproject.commons.model.enums.{TransactionRequestStatus, _}
+import code.api.cache.CacheKey
 import net.liftweb.common._
 import org.json4s.JsonAST.JValue
 import org.json4s.native.Serialization.write
@@ -809,22 +810,13 @@ object LocalMappedConnectorInternal extends MdcLoggable {
     Full(cardList)
   }
 
-  // The rate depends on the bank and the currency pair only. callContext is deliberately left
-  // out of the key. Upstream fixes the same bug with @CacheKeyOmit; this branch builds the key
-  // by hand instead, which does not depend on CacheKeyFromArguments rendering every
-  // un-annotated parameter - and so cannot be re-broken by a change in macro behaviour.
-  // CallContext carries per-request state (startTime, correlationId, url, verb, ipAddress,
-  // user), so keying on it made the key unique per request: the cache could never hit, and
-  // every call wrote a fresh Redis entry that lived out code.fx.exchangeRate.cache.ttl.seconds.
-  // out of the key, which diverges from the macro-era key format at this site: it carries
-  // per-request state (startTime, correlationId, url, verb, ipAddress, user), so keying on it
-  // made the key unique per request - the cache could never hit and every call wrote a fresh
-  // Redis entry that lived out code.fx.exchangeRate.cache.ttl.seconds. Excluding it matches
-  // every other cache site, and the connector generator (ConnectorBuilderUtil) already stamps
-  // @CacheKeyOmit onto callContext for the methods it generates.
+  // The key leaves out callContext: the rate depends on the bank and the currency pair only, and
+  // CallContext carries per-request state (startTime, correlationId, url, verb, ipAddress, user).
+  // Keying on it would make the key unique per request, so the cache could never hit and every
+  // call would write a fresh Redis entry that lived out code.fx.exchangeRate.cache.ttl.seconds.
   def getCurrentFxRateCached(bankId: BankId, fromCurrencyCode: String, toCurrencyCode: String, callContext: Option[CallContext]): Box[FXRate] = {
-    val cacheKey = ("code.bankconnectors.LocalMappedConnectorInternal", "getCurrentFxRateCached", List(bankId, fromCurrencyCode, toCurrencyCode).mkString("_"))
-    Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(TTL seconds) {
+    val cacheKey = CacheKey("code.bankconnectors.LocalMappedConnectorInternal", "getCurrentFxRateCached", bankId, fromCurrencyCode, toCurrencyCode)
+    Caching.memoizeSyncWithProvider(Some(cacheKey))(TTL seconds) {
       Connector.connector.vend.getCurrentFxRate(bankId, fromCurrencyCode, toCurrencyCode, callContext)
     }
   }

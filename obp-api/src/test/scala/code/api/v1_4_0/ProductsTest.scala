@@ -128,9 +128,9 @@ class ProductsTest extends ServerSetup with DefaultUsers with V140ServerSetup {
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Getting bank products") {
+  // Feature("Getting bank products") {
 
-    // scenario("We try to get products for a bank without a data license for product information") {
+    // Scenario("We try to get products for a bank without a data license for product information") {
       // When("We make a request")
       // val request = (v1_4Request / "banks" / BankWithoutLicense.value / "products").GET <@(user1)
       // val response = makeGetRequest(request)
@@ -140,7 +140,7 @@ class ProductsTest extends ServerSetup with DefaultUsers with V140ServerSetup {
 
     // }
 
-    // scenario("We try to get products for a bank with a data license for product information") {
+    // Scenario("We try to get products for a bank with a data license for product information") {
       // When("We make a request")
       // val request = (v1_4Request / "banks" / BankWithLicense.value / "products").GET <@(user1)
       // val response = makeGetRequest(request)

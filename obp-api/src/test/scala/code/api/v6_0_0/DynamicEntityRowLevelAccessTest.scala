@@ -239,7 +239,7 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
       code should equal(400)
     }
 
-    scenario("5.3: use_row_level_access with has_community_access lets the Get role read every record", VersionOfApi) {
+    Scenario("5.3: use_row_level_access with has_community_access lets the Get role read every record", VersionOfApi) {
       val rowLevelWithCommunity: JValue =
         ("entity_name" -> "test_rl_community") ~
         ("use_row_level_access" -> true) ~
@@ -275,7 +275,7 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
 
   // ==================== Feature 6: a row-level record keeps its id through updates ====================
 
-  feature("Feature 6: updating a row-level record keeps its id, and the entity can be cascade-deleted") {
+  Feature("Feature 6: updating a row-level record keeps its id, and the entity can be cascade-deleted") {
 
     // Cascade delete is refused for an entity that has personal endpoints, so this one has none.
     val entityName = "test_rlc"
@@ -295,7 +295,7 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
       makeDeleteRequest((v6_0_0_Request / "management" / "system-dynamic-entities" / "cascade" / dynamicEntityId).DELETE <@ (user1)).code
     }
 
-    scenario("6.1: PUT and PATCH keep the record id in the stored record, and cascade delete succeeds", VersionOfApi) {
+    Scenario("6.1: PUT and PATCH keep the record id in the stored record, and cascade delete succeeds", VersionOfApi) {
       val (createStatus, body) = createSystemEntity(rowLevelWithoutPersonal)
       createStatus should equal(201)
       val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
@@ -322,7 +322,7 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
       cascadeDelete(dynamicEntityId) should equal(200)
     }
 
-    scenario("6.2: a record whose stored JSON already lost its id is still cascade-deleted", VersionOfApi) {
+    Scenario("6.2: a record whose stored JSON already lost its id is still cascade-deleted", VersionOfApi) {
       val (createStatus, body) = createSystemEntity(rowLevelWithoutPersonal)
       createStatus should equal(201)
       val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
@@ -363,8 +363,8 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
       (dynamicEntity_Request / "test_rl" / recordId / "access").PUT <@ (user1),
       write(("organisation_id" -> organisationId) ~ ("can_read" -> true) ~ ("can_update" -> canUpdate)))
 
-  feature("Feature 7: a grant to an Organisation follows its membership") {
-    scenario("7.1: members read and update; outsiders, former members and suspended Organisations do not", VersionOfApi) {
+  Feature("Feature 7: a grant to an Organisation follows its membership") {
+    Scenario("7.1: members read and update; outsiders, former members and suspended Organisations do not", VersionOfApi) {
       val (createStatus, body) = createSystemEntity(entityRowLevel)
       createStatus should equal(201)
       val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
@@ -426,7 +426,7 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
       }
     }
 
-    scenario("7.2: an entry must name a User or an Organisation that exists", VersionOfApi) {
+    Scenario("7.2: an entry must name a User or an Organisation that exists", VersionOfApi) {
       val (createStatus, body) = createSystemEntity(entityRowLevel)
       createStatus should equal(201)
       val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
@@ -463,8 +463,8 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
 
   // ==================== Feature 8: a sharer passes on only what they hold ====================
 
-  feature("Feature 8: a sharer without the role cannot raise their own rights or touch the creator's") {
-    scenario("8.1: a read-only sharee cannot give itself update, change or revoke the creator, or give update", VersionOfApi) {
+  Feature("Feature 8: a sharer without the role cannot raise their own rights or touch the creator's") {
+    Scenario("8.1: a read-only sharee cannot give itself update, change or revoke the creator, or give update", VersionOfApi) {
       val (createStatus, body) = createSystemEntity(entityRowLevel)
       createStatus should equal(201)
       val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]

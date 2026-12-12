@@ -286,3 +286,26 @@ databaseChangeLog:
       changes:
         - customChange:
             class: code.api.util.liquibase.GiveResourceUsersTheirOwnUserId
+  - changeSet:
+      id: dedup-jobscheduler
+      author: obp
+      runOnChange: true
+      comment: >-
+        From develop. A scheduler's lock row is unique by name. Before that index existed two
+        instances could each insert a row for the same job. The oldest one is kept, as it is the
+        lock taken first.
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: jobscheduler
+      changes:
+        - sql:
+            splitStatements: false
+            sql: |-
+              DELETE FROM jobscheduler WHERE id IN (
+                SELECT id FROM (
+                  SELECT id, ROW_NUMBER() OVER (PARTITION BY name ORDER BY id ASC) AS rn
+                  FROM jobscheduler
+                  WHERE name IS NOT NULL
+                ) tmp WHERE rn > 1
+              )

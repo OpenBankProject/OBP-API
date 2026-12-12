@@ -67,9 +67,9 @@ class ChatMessageEditTest extends V600ServerSetup {
   private def contentOf(chatMessageId: String): String =
     ChatMessageTrait.chatMessageProvider.vend.getMessage(chatMessageId).map(_.content).openOr("")
 
-  feature(s"Edit Bank Chat Message - PUT /obp/v6.0.0/banks/BANK_ID/chat-rooms/CHAT_ROOM_ID/messages/CHAT_MESSAGE_ID - $VersionOfApi") {
+  Feature(s"Edit Bank Chat Message - PUT /obp/v6.0.0/banks/BANK_ID/chat-rooms/CHAT_ROOM_ID/messages/CHAT_MESSAGE_ID - $VersionOfApi") {
 
-    scenario("A message of another room is refused with 404 and not changed", ApiEndpointEditBank, VersionOfApi) {
+    Scenario("A message of another room is refused with 404 and not changed", ApiEndpointEditBank, VersionOfApi) {
       val roomId = createRoomWithUser1(testBankId1.value)
       val messageId = createOwnMessageInOtherRoom(testBankId1.value)
       val request = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / roomId / "messages" / messageId).PUT <@ (user1)
@@ -79,7 +79,7 @@ class ChatMessageEditTest extends V600ServerSetup {
       contentOf(messageId) should equal("original text")
     }
 
-    scenario("A room of another bank is refused with 404 and the message not changed", ApiEndpointEditBank, VersionOfApi) {
+    Scenario("A room of another bank is refused with 404 and the message not changed", ApiEndpointEditBank, VersionOfApi) {
       val roomId = createRoomWithUser1(testBankId1.value)
       val messageId = ChatMessageTrait.chatMessageProvider.vend.createMessage(
         roomId, resourceUser1.userId, "", "original text", "text", Nil, "", "").openOrThrowException("message").chatMessageId
@@ -90,7 +90,7 @@ class ChatMessageEditTest extends V600ServerSetup {
       contentOf(messageId) should equal("original text")
     }
 
-    scenario("A message of the room in the path is edited with 200", ApiEndpointEditBank, VersionOfApi) {
+    Scenario("A message of the room in the path is edited with 200", ApiEndpointEditBank, VersionOfApi) {
       val roomId = createRoomWithUser1(testBankId1.value)
       val messageId = ChatMessageTrait.chatMessageProvider.vend.createMessage(
         roomId, resourceUser1.userId, "", "original text", "text", Nil, "", "").openOrThrowException("message").chatMessageId
@@ -101,9 +101,9 @@ class ChatMessageEditTest extends V600ServerSetup {
     }
   }
 
-  feature(s"Edit System Chat Message - PUT /obp/v6.0.0/chat-rooms/CHAT_ROOM_ID/messages/CHAT_MESSAGE_ID - $VersionOfApi") {
+  Feature(s"Edit System Chat Message - PUT /obp/v6.0.0/chat-rooms/CHAT_ROOM_ID/messages/CHAT_MESSAGE_ID - $VersionOfApi") {
 
-    scenario("A message of another room is refused with 404 and not changed", ApiEndpointEditSystem, VersionOfApi) {
+    Scenario("A message of another room is refused with 404 and not changed", ApiEndpointEditSystem, VersionOfApi) {
       val roomId = createRoomWithUser1("")
       val messageId = createOwnMessageInOtherRoom("")
       val request = (v6_0_0_Request / "chat-rooms" / roomId / "messages" / messageId).PUT <@ (user1)

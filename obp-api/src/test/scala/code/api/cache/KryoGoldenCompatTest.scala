@@ -139,13 +139,13 @@ class KryoGoldenCompatTest extends AnyFlatSpec with Matchers {
     // 2.13, and the Scala 3 builds of this branch before the encoder changed.
     val chillNamespaces = Seq("2.12", "2.13", "3-lib2.13").map(b => s"obpser$manual-scala$b")
     val callerKey = "code.api.cache.Redis.memoizeSyncWithRedis(Some(probe))"
-    val current = Redis.composeMemoKey(Redis.serializationNamespace, callerKey)
+    val current = Redis.namespacedKey(Redis.serializationNamespace, callerKey)
 
     if (Redis.isScala3Runtime) {
       Redis.serializationNamespace should endWith("-kryo5")
       chillNamespaces.foreach { ns =>
         withClue(s"namespace <${Redis.serializationNamespace}> reaches entries chill wrote under <$ns> ") {
-          Redis.composeMemoKey(ns, callerKey) should not equal current
+          Redis.namespacedKey(ns, callerKey) should not equal current
         }
       }
     }

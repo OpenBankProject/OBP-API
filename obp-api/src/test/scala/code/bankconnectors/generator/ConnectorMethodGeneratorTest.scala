@@ -25,10 +25,10 @@ class ConnectorMethodGeneratorTest extends AnyFeatureSpec with Matchers {
     source.substring(source.indexOf(start), source.indexOf(end))
   }
 
-  feature("The connector generator writes the message docs once") {
+  Feature("The connector generator writes the message docs once") {
 
     // The generator itself is not run here: its examples read web UI props from the database
-    scenario("No generated connector defines a MessageDoc inside its dynamic region") {
+    Scenario("No generated connector defines a MessageDoc inside its dynamic region") {
       val connectors = List(
         "src/main/scala/code/bankconnectors/rest/RestConnector_vMar2019.scala",
         "src/main/scala/code/bankconnectors/storedprocedure/StoredProcedureConnector_vDec2019.scala",
@@ -38,7 +38,7 @@ class ConnectorMethodGeneratorTest extends AnyFeatureSpec with Matchers {
       connectors.filter(dynamicRegion(_).contains("= MessageDoc(")) should equal(Nil)
     }
 
-    scenario("CommonConnectorMessageDocs has a dynamic region holding the shared docs") {
+    Scenario("CommonConnectorMessageDocs has a dynamic region holding the shared docs") {
       val sharedDocs = "src/main/scala/code/bankconnectors/generator/CommonConnectorMessageDocs.scala"
       dynamicRegion(sharedDocs) should include("def getBankDoc = MessageDoc(")
     }

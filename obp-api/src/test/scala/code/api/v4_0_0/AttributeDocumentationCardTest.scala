@@ -121,8 +121,8 @@ class AttributeDefinitionCardTest extends V400ServerSetup {
     }
   }
 
-  feature(s"test $ApiEndpoint2 and $ApiEndpoint3 version $VersionOfApi - another bank's definition") {
-    scenario("A definition of one bank can be neither seen nor deleted through another bank", ApiEndpoint2, ApiEndpoint3, VersionOfApi) {
+  Feature(s"test $ApiEndpoint2 and $ApiEndpoint3 version $VersionOfApi - another bank's definition") {
+    Scenario("A definition of one bank can be neither seen nor deleted through another bank", ApiEndpoint2, ApiEndpoint3, VersionOfApi) {
       val ownBankId = testBankId1.value
       val otherBankId = testBankId2.value
       Entitlement.entitlement.vend.addEntitlement(ownBankId, resourceUser1.userId, ApiRole.canCreateCardAttributeDefinitionAtOneBank.toString)

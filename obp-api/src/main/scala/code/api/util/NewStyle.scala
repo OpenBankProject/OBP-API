@@ -83,6 +83,7 @@ import com.openbankproject.commons.model.enums.StrongCustomerAuthentication.SCA
 import com.openbankproject.commons.model.enums.StrongCustomerAuthenticationStatus.SCAStatus
 import com.openbankproject.commons.model.enums.{SuppliedAnswerType, _}
 import com.openbankproject.commons.util.JsonUtils
+import code.api.cache.CacheKey
 import net.liftweb.common._
 import code.api.JsonResponse
 import org.json4s.JsonDSL._
@@ -1843,6 +1844,14 @@ object NewStyle extends MdcLoggable{
       }
     }
 
+    def confirmPaymentCancellation(transactionRequestId: TransactionRequestId, transactionId: TransactionId,
+                                   challengeId: String, callContext: Option[CallContext]): OBPReturnType[Boolean] = {
+      Connector.connector.vend.confirmPaymentCancellation(transactionRequestId, transactionId, challengeId, callContext) map { i =>
+        // A connector that answers false has not cancelled the payment, which is no different from a refusal.
+        (unboxFullOrFail(i._1.filter(identity), callContext, s"$InvalidConnectorResponseForConfirmPaymentCancellation ", 400), i._2)
+      }
+    }
+
     def createOrUpdateProductAttribute(
       bankId: BankId,
       productCode: ProductCode,
@@ -3521,7 +3530,7 @@ object NewStyle extends MdcLoggable{
     /**
      * Drop every memoized `getMethodRoutings(...)` entry after a routing is created,
      * updated, or deleted, so the change takes effect on the next connector call instead
-     * of waiting out `methodRouting.cache.ttl.seconds`. The scalacache/Redis memoize key
+     * of waiting out `methodRouting.cache.ttl.seconds`. The Redis memoize key
      * for these entries embeds the literal method name `getMethodRoutings`, so a single
      * pattern delete clears all argument variants. No-op / logged when Redis is
      * unavailable (deleteKeysByPattern swallows and returns 0).
@@ -3554,8 +3563,8 @@ object NewStyle extends MdcLoggable{
     def getMethodRoutings(methodName: Option[String], isBankIdExactMatch: Option[Boolean] = None, bankIdPattern: Option[String] = None): List[MethodRoutingT] = {
       import scala.concurrent.duration._
 
-      val cacheKey = ("code.api.util.NewStyle.function", "getMethodRoutings", List(methodName, isBankIdExactMatch, bankIdPattern).mkString("_"))
-      Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(methodRoutingTTL.second) {
+      val cacheKey = CacheKey("code.api.util.NewStyle.function", "getMethodRoutings", methodName, isBankIdExactMatch, bankIdPattern)
+      Caching.memoizeSyncWithProvider(Some(cacheKey))(methodRoutingTTL.second) {
         MethodRoutingProvider.connectorMethodProvider.vend.getMethodRoutings(methodName, isBankIdExactMatch, bankIdPattern)
       }
     }
@@ -3638,29 +3647,29 @@ object NewStyle extends MdcLoggable{
 
     private[this] val endpointMappingTTL = APIUtil.getPropsValue(s"endpointMapping.cache.ttl.seconds", "0").toInt
 
-    // The cache key and the cached value both cover the bankId only - callContext is
-    // deliberately excluded from each, which diverges from the macro-era key format at this
-    // site. CallContext carries per-request state (startTime, correlationId, url, verb,
-    // ipAddress, user), so keying on it made the key unique per request and the cache could
-    // never hit.
-    //
-    // Unlike getCurrentFxRateCached, this site was not also leaking Redis keys: the cached
-    // VALUE was the (mappings, callContext) tuple, and chill/Kryo cannot serialize the lambda
-    // reachable through CallContext.resourceDocument (an HttpRoutes[IO]). Every write failed
-    // and cachePut swallowed it as "result served uncached", so setting
-    // endpointMapping.cache.ttl.seconds bought nothing but a WARN per call. Caching only the
-    // mappings fixes that, and it is also what keeps a hit from handing the caller some
-    // earlier request's CallContext.
-    def getEndpointMappings(bankId: Option[String], callContext: Option[CallContext]): OBPReturnType[List[EndpointMappingT]] = Future{
+    /**
+     * The memoized half of getEndpointMappings, split into its own method for two reasons.
+     *
+     * Neither the key nor the cached value may mention the callContext. The key, because
+     * CallContext carries per-request state (startTime, correlationId, url, verb, ipAddress, user) - keying on it
+     * made the key unique per request, so the cache could never hit. The value, because a hit
+     * would hand the caller the originating request's CallContext, and because Kryo
+     * cannot encode the lambda reachable through CallContext.resourceDocument: every write of
+     * the old (mappings, callContext) tuple failed and cachePut swallowed it as "result served
+     * uncached", so endpointMapping.cache.ttl.seconds bought nothing but a WARN per call.
+     */
+    private def getEndpointMappingsCached(bankId: Option[String]): List[EndpointMappingT] = {
       import scala.concurrent.duration._
 
-      validateBankId(bankId, callContext)
-
-      val cacheKey = ("code.api.util.NewStyle.function", "getEndpointMappings", List(bankId).mkString("_"))
-      val endpointMappings = Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(endpointMappingTTL.second) {
+      val cacheKey = CacheKey("code.api.util.NewStyle.function", "getEndpointMappingsCached", bankId)
+      Caching.memoizeSyncWithProvider(Some(cacheKey))(endpointMappingTTL.second) {
         EndpointMappingProvider.endpointMappingProvider.vend.getAllEndpointMappings(bankId)
       }
-      (endpointMappings, callContext)
+    }
+
+    def getEndpointMappings(bankId: Option[String], callContext: Option[CallContext]): OBPReturnType[List[EndpointMappingT]] = Future{
+      validateBankId(bankId, callContext)
+      (getEndpointMappingsCached(bankId), callContext)
     }
 
     /**
@@ -3861,16 +3870,13 @@ object NewStyle extends MdcLoggable{
       if (dynamicEntityTTL == 0) 0L // nothing is memoized, so no need to ask Redis
       else Constant.recentCacheNamespaceVersion(Constant.DYNAMIC_ENTITY_NAMESPACE)
 
-    // The version is a parameter so that CacheKeyFromArguments renders it into the key; the name stays
-    // getDynamicEntities so the key and its Telemetry label stay the same apart from the version. Keep
-    // buildCacheKey as the tail expression (see getEndpointMappingsCached): bound to a val first, the macro
-    // renders no arguments and every list would share one key whatever the version. Test mode memoizes
-    // nothing, so no test would notice; the rendering was checked with javap.
+    // The version is part of the key, so a definition change makes the old lists unreachable. The name
+    // stays getDynamicEntities so the key and its Telemetry label stay the same apart from the version.
     private def getDynamicEntities(bankId: Option[String], returnBothBankAndSystemLevel: Boolean, definitionsVersion: Long): List[DynamicEntityT] = {
       import scala.concurrent.duration._
 
-      val cacheKey = ("code.api.util.NewStyle.function", "getDynamicEntities", List(bankId, returnBothBankAndSystemLevel).mkString("_"))
-      Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(dynamicEntityTTL.second) {
+      val cacheKey = CacheKey("code.api.util.NewStyle.function", "getDynamicEntities", bankId, returnBothBankAndSystemLevel, definitionsVersion)
+      Caching.memoizeSyncWithProvider(Some(cacheKey))(dynamicEntityTTL.second) {
         DynamicEntityProvider.connectorMethodProvider.vend.getDynamicEntities(bankId, returnBothBankAndSystemLevel)
       }
     }
@@ -3881,8 +3887,8 @@ object NewStyle extends MdcLoggable{
     private def getDynamicEntitiesByUserId(userId: String, definitionsVersion: Long): List[DynamicEntityT] = {
       import scala.concurrent.duration._
 
-      val cacheKey = ("code.api.util.NewStyle.function", "getDynamicEntitiesByUserId", List(userId).mkString("_"))
-      Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(dynamicEntityTTL.second) {
+      val cacheKey = CacheKey("code.api.util.NewStyle.function", "getDynamicEntitiesByUserId", userId, definitionsVersion)
+      Caching.memoizeSyncWithProvider(Some(cacheKey))(dynamicEntityTTL.second) {
         DynamicEntityProvider.connectorMethodProvider.vend.getDynamicEntitiesByUserId(userId: String)
       }
     }

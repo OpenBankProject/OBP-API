@@ -96,14 +96,14 @@ class DynamicResourceDocJavaSecurityValidationTest extends V400ServerSetup {
 
   private def createRequest = (v4_0_0_Request / "management" / "dynamic-resource-docs").POST <@ (user1)
 
-  feature("Security validation of Java method_body against dynamic_code_allowed_obp_methods") {
+  Feature("Security validation of Java method_body against dynamic_code_allowed_obp_methods") {
 
     // Regression guard: the Supplier.get() generics-erasure bridge method's same-class call to the
     // real get() must not itself be treated as a call to a forbidden method. Without this, every
     // Java doc -- malicious or not -- was rejected under strict validation, because the compiled
     // class lives under the OBP-owned code.* package but its randomly-generated name can never
     // appear in a static whitelist.
-    scenario("Registering a benign Java doc succeeds even with strict validation enabled") {
+    Scenario("Registering a benign Java doc succeeds even with strict validation enabled") {
       enableStrictValidation()
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.canCreateDynamicResourceDoc.toString)
 
@@ -121,7 +121,7 @@ class DynamicResourceDocJavaSecurityValidationTest extends V400ServerSetup {
       Then("the compile succeeds -- the Supplier.get() bridge method's self-call is not a forbidden dependency")
       resp.code should equal(201)
     }
-    scenario("A Scala body that calls a non-whitelisted OBP method is rejected, also when the call goes through a class the body defines") {
+    Scenario("A Scala body that calls a non-whitelisted OBP method is rejected, also when the call goes through a class the body defines") {
       enableStrictValidation()
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.canCreateDynamicResourceDoc.toString)
       val direct =
@@ -142,7 +142,7 @@ class DynamicResourceDocJavaSecurityValidationTest extends V400ServerSetup {
       }
     }
 
-    scenario("A plain Scala body is accepted under strict validation: the wrapper's own calls are not the author's") {
+    Scenario("A plain Scala body is accepted under strict validation: the wrapper's own calls are not the author's") {
       enableStrictValidation()
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.canCreateDynamicResourceDoc.toString)
       val benign = """Future.successful(("ok", HttpCode.`200`(callContext.callContext)))"""
@@ -150,7 +150,7 @@ class DynamicResourceDocJavaSecurityValidationTest extends V400ServerSetup {
       withClue(s"${resp.body}: ") { resp.code should equal(201) }
     }
 
-    scenario("A Scala body that reaches a restricted call from an initialiser or a constructor is rejected") {
+    Scenario("A Scala body that reaches a restricted call from an initialiser or a constructor is rejected") {
       enableStrictValidation()
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.canCreateDynamicResourceDoc.toString)
       val fieldInitialiser =
@@ -167,7 +167,7 @@ class DynamicResourceDocJavaSecurityValidationTest extends V400ServerSetup {
       }
     }
 
-    scenario("A Java doc whose restricted call sits in an anonymous or nested class is rejected with 400, not an error") {
+    Scenario("A Java doc whose restricted call sits in an anonymous or nested class is rejected with 400, not an error") {
       enableStrictValidation()
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.canCreateDynamicResourceDoc.toString)
       val anonymous =
@@ -207,7 +207,7 @@ class DynamicResourceDocJavaSecurityValidationTest extends V400ServerSetup {
       }
     }
 
-    scenario("Registering a Java doc that calls a non-whitelisted OBP method is rejected with 400") {
+    Scenario("Registering a Java doc that calls a non-whitelisted OBP method is rejected with 400") {
       enableStrictValidation()
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.canCreateDynamicResourceDoc.toString)
 
@@ -235,7 +235,7 @@ class DynamicResourceDocJavaSecurityValidationTest extends V400ServerSetup {
     // re-running Validation.validateDependency at all. This scenario reproduces exactly that
     // sequence: compile the same malicious source once with validation off (succeeds, populates
     // the compile cache), then enable strict validation and resubmit the identical source.
-    scenario("A Java source compiled once while validation was off is still validated on a later create call") {
+    Scenario("A Java source compiled once while validation was off is still validated on a later create call") {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.canCreateDynamicResourceDoc.toString)
 
       val firstDoc = SwaggerDefinitionsJSON.jsonDynamicResourceDoc.copy(

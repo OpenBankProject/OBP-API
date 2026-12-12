@@ -297,9 +297,9 @@ class BranchesTest extends V140ServerSetup with DefaultUsers {
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Getting bank branches") {
+  // Feature("Getting bank branches") {
 
-    // scenario("We try to get bank branches for a bank without a data license for branch information") {
+    // Scenario("We try to get bank branches for a bank without a data license for branch information") {
 
       // When("We make a request v1.4.0")
       // val request = (v1_4Request / "banks" / BankWithoutLicense.value / "branches").GET <@(user1)
@@ -310,7 +310,7 @@ class BranchesTest extends V140ServerSetup with DefaultUsers {
 
     // }
 
-    // scenario("We try to get bank branches for a bank with a data license for branch information") {
+    // Scenario("We try to get bank branches for a bank with a data license for branch information") {
       // When("We make a request")
       // val request = (v1_4Request / "banks" / BankWithLicense.value / "branches").GET <@(user1)
       // val response = makeGetRequest(request)

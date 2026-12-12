@@ -147,8 +147,8 @@ class CustomerTest extends V400ServerSetup  with PropsReset{
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature(s"Create Customer $VersionOfApi - Unauthorized access") {
-    // scenario("We will call the endpoint without user credentials", ApiEndpoint3, VersionOfApi) {
+  // Feature(s"Create Customer $VersionOfApi - Unauthorized access") {
+    // Scenario("We will call the endpoint without user credentials", ApiEndpoint3, VersionOfApi) {
       // When(s"We make a request $VersionOfApi")
       // val request = (v4_0_0_Request / "banks" / bankId / "customers").POST
       // val response = makePostRequest(request, write(postCustomerJson))
@@ -161,8 +161,8 @@ class CustomerTest extends V400ServerSetup  with PropsReset{
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature(s"Create Customer $VersionOfApi - Authorized access") {
-    // scenario("We will call the endpoint with user credentials", ApiEndpoint3, VersionOfApi) {
+  // Feature(s"Create Customer $VersionOfApi - Authorized access") {
+    // Scenario("We will call the endpoint with user credentials", ApiEndpoint3, VersionOfApi) {
       // When(s"We make a request $VersionOfApi")
       // val request = (v4_0_0_Request / "banks" / bankId / "customers").POST <@(user1)
       // val response = makePostRequest(request, write(postCustomerJson))
@@ -174,7 +174,7 @@ class CustomerTest extends V400ServerSetup  with PropsReset{
       // errorMessage contains (UserHasMissingRoles) should be (true)
       // errorMessage contains (canCreateCustomerAtAnyBank.toString()) should be (true)
     // }
-    // scenario("We will call the endpoint with a user credentials and a proper role", ApiEndpoint3, VersionOfApi) {
+    // Scenario("We will call the endpoint with a user credentials and a proper role", ApiEndpoint3, VersionOfApi) {
       // Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanCreateCustomer.toString)
       // When(s"We make a request $VersionOfApi")
       // val request = (v4_0_0_Request / "banks" / bankId / "customers").POST <@(user1)

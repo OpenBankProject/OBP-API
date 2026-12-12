@@ -88,9 +88,9 @@ class CustomersAtOneBankV700Test extends V600ServerSetup {
     response.body.extract[CustomersWithAttributesJsonV700].customers.map(_.customer_id)
   }
 
-  feature(s"Get Customers at Bank, filtered by Customer Attributes - GET /banks/BANK_ID/customers - $VersionOfApi") {
+  Feature(s"Get Customers at Bank, filtered by Customer Attributes - GET /banks/BANK_ID/customers - $VersionOfApi") {
 
-    scenario("Customers of another bank are never listed, and the Role is needed at this bank", CustomersAtOneBank, VersionOfApi) {
+    Scenario("Customers of another bank are never listed, and the Role is needed at this bank", CustomersAtOneBank, VersionOfApi) {
       val tag = generateUUID().take(6)
       val here = customer("organisation_kind" -> s"university-$tag")
       customerAt(testBankId2.value, "organisation_kind" -> s"university-$tag")
@@ -101,7 +101,7 @@ class CustomersAtOneBankV700Test extends V600ServerSetup {
       response.code should equal(403)
     }
 
-    scenario("An attribute parameter without a value is refused", CustomersAtOneBank, VersionOfApi) {
+    Scenario("An attribute parameter without a value is refused", CustomersAtOneBank, VersionOfApi) {
       Seq("", ",", " , ").foreach { value =>
         val response = withRole { get("organisation_kind" -> value) }
         withClue(s"value '$value': ${response.body}") { response.code should equal(400) }
@@ -109,14 +109,14 @@ class CustomersAtOneBankV700Test extends V600ServerSetup {
       }
     }
 
-    scenario("Other OBP query parameters are not taken for attribute names", CustomersAtOneBank, VersionOfApi) {
+    Scenario("Other OBP query parameters are not taken for attribute names", CustomersAtOneBank, VersionOfApi) {
       val tag = generateUUID().take(6)
       val matching = customer("organisation_kind" -> s"bank-$tag")
       ids("organisation_kind" -> s"bank-$tag", "from_date" -> "2020-01-01T00:00:00.000Z", "to_date" -> "2099-01-01T00:00:00.000Z",
         "sort_by" -> "name", "obp_limit" -> "10", "_" -> "123") should equal(List(matching))
     }
 
-    scenario("A misspelt parameter name is taken for an attribute name, so it matches no Customer instead of failing", CustomersAtOneBank, VersionOfApi) {
+    Scenario("A misspelt parameter name is taken for an attribute name, so it matches no Customer instead of failing", CustomersAtOneBank, VersionOfApi) {
       val tag = generateUUID().take(6)
       val matching = customer("organisation_kind" -> s"bank-$tag")
       ids("organisation_kind" -> s"bank-$tag") should equal(List(matching))
@@ -125,7 +125,7 @@ class CustomersAtOneBankV700Test extends V600ServerSetup {
       ids("limt" -> "10") should equal(Nil)
     }
 
-    scenario("sort_direction orders the matching Customers by customer_id, DESC by default, and pages follow that order", CustomersAtOneBank, VersionOfApi) {
+    Scenario("sort_direction orders the matching Customers by customer_id, DESC by default, and pages follow that order", CustomersAtOneBank, VersionOfApi) {
       val tag = generateUUID().take(6)
       val created = (1 to 3).map(_ => customer("cohort" -> s"s-$tag")).toList.sorted
       ids("cohort" -> s"s-$tag", "sort_direction" -> "ASC") should equal(created)
@@ -135,7 +135,7 @@ class CustomersAtOneBankV700Test extends V600ServerSetup {
       ids("cohort" -> s"s-$tag", "sort_direction" -> "ASC", "limit" -> "2", "offset" -> "2") should equal(created.drop(2))
     }
 
-    scenario("Reserved names in another case are not taken for attribute names, and invalid paging is refused", CustomersAtOneBank, VersionOfApi) {
+    Scenario("Reserved names in another case are not taken for attribute names, and invalid paging is refused", CustomersAtOneBank, VersionOfApi) {
       val tag = generateUUID().take(6)
       val created = (1 to 2).map(_ => customer("cohort" -> s"c-$tag")).toList
       // As in v6.0.0 only lower-case paging names page the list; LIMIT is ignored, not an attribute filter.
@@ -146,7 +146,7 @@ class CustomersAtOneBankV700Test extends V600ServerSetup {
       }
     }
 
-    scenario("An attribute whose Customer no longer exists is skipped", CustomersAtOneBank, VersionOfApi) {
+    Scenario("An attribute whose Customer no longer exists is skipped", CustomersAtOneBank, VersionOfApi) {
       val tag = generateUUID().take(6)
       val existing = customer("cohort" -> s"d-$tag")
       Await.result(CustomerAttributeX.customerAttributeProvider.vend.createOrUpdateCustomerAttribute(
@@ -155,20 +155,20 @@ class CustomersAtOneBankV700Test extends V600ServerSetup {
       ids("cohort" -> s"d-$tag") should equal(List(existing))
     }
 
-    scenario("Without attribute parameters limit and offset still page the list", CustomersAtOneBank, VersionOfApi) {
+    Scenario("Without attribute parameters limit and offset still page the list", CustomersAtOneBank, VersionOfApi) {
       customer("cohort" -> s"p-${generateUUID().take(6)}")
       customer("cohort" -> s"p-${generateUUID().take(6)}")
       ids("limit" -> "1") should have size 1
       ids("limit" -> "1", "offset" -> "1") should have size 1
     }
 
-    scenario("It needs the Role", CustomersAtOneBank, VersionOfApi) {
+    Scenario("It needs the Role", CustomersAtOneBank, VersionOfApi) {
       val response = get()
       response.code should equal(403)
       response.body.extract[ErrorMessage].message should include(UserHasMissingRoles)
     }
 
-    scenario("Without attribute parameters it lists the bank's Customers with their attributes", CustomersAtOneBank, VersionOfApi) {
+    Scenario("Without attribute parameters it lists the bank's Customers with their attributes", CustomersAtOneBank, VersionOfApi) {
       val kind = s"university-${generateUUID().take(6)}"
       val customerId = customer("organisation_kind" -> kind)
       val response = withRole { get("limit" -> "1000") }
@@ -179,7 +179,7 @@ class CustomersAtOneBankV700Test extends V600ServerSetup {
       listed.map(_.customer_attributes.map(a => a.name -> a.value)) should equal(Some(List("organisation_kind" -> kind)))
     }
 
-    scenario("An attribute parameter returns only the Customers that have that value", CustomersAtOneBank, VersionOfApi) {
+    Scenario("An attribute parameter returns only the Customers that have that value", CustomersAtOneBank, VersionOfApi) {
       val tag = generateUUID().take(6)
       val university = customer("organisation_kind" -> s"university-$tag")
       customer("organisation_kind" -> s"regulator-$tag")
@@ -188,7 +188,7 @@ class CustomersAtOneBankV700Test extends V600ServerSetup {
       ids("organisation_kind" -> s"nothing-$tag") should equal(Nil)
     }
 
-    scenario("Comma-separated values match any of them, different names must all match", CustomersAtOneBank, VersionOfApi) {
+    Scenario("Comma-separated values match any of them, different names must all match", CustomersAtOneBank, VersionOfApi) {
       val tag = generateUUID().take(6)
       val university = customer("organisation_kind" -> s"university-$tag", "city" -> s"muscat-$tag")
       val regulator = customer("organisation_kind" -> s"regulator-$tag", "city" -> s"sohar-$tag")
@@ -199,13 +199,13 @@ class CustomersAtOneBankV700Test extends V600ServerSetup {
       ids("organisation_kind" -> s"regulator-$tag", "city" -> s"muscat-$tag") should equal(Nil)
     }
 
-    scenario("A query parameter name given twice is refused, as on every endpoint", CustomersAtOneBank, VersionOfApi) {
+    Scenario("A query parameter name given twice is refused, as on every endpoint", CustomersAtOneBank, VersionOfApi) {
       val response = withRole { get("organisation_kind" -> "university", "organisation_kind" -> "regulator") }
       response.code should equal(400)
       response.body.extract[ErrorMessage].message should include(DuplicateQueryParameters)
     }
 
-    scenario("limit and offset page through the matching Customers only", CustomersAtOneBank, VersionOfApi) {
+    Scenario("limit and offset page through the matching Customers only", CustomersAtOneBank, VersionOfApi) {
       val tag = generateUUID().take(6)
       val matching = Set(customer("cohort" -> s"c-$tag"), customer("cohort" -> s"c-$tag"))
       customer("cohort" -> s"other-$tag")
