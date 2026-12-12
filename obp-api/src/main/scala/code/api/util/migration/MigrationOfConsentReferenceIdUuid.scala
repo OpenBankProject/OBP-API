@@ -30,6 +30,8 @@ package code.api.util.migration
 import code.api.util.APIUtil
 import code.api.util.migration.Migration.{DbFunction, saveLog}
 import code.consent.MappedConsent
+import net.liftweb.db.DB
+import net.liftweb.util.DefaultConnectionIdentifier
 
 /**
  * Migration: switch consent_reference_id from a stringified row PK (Long) to a UUID.
@@ -53,6 +55,19 @@ import code.consent.MappedConsent
  */
 object MigrationOfConsentReferenceIdUuid {
 
+  /** Whether a consent item still holds the row id of its consent, as older builds wrote it. */
+  private def hasItemsPointingAtRowIds(): Boolean =
+    DbFunction.tableExistsByName("consent_item") && DB.use(DefaultConnectionIdentifier) { connection =>
+      val statement = connection.createStatement()
+      try {
+        statement.setMaxRows(1)
+        val result = statement.executeQuery(
+          """SELECT ci.id FROM consent_item ci
+            |JOIN mappedconsent c ON CAST(ci.consent_reference_id AS VARCHAR(36)) = CAST(c.id AS VARCHAR(36))""".stripMargin)
+        try result.next() finally result.close()
+      } finally statement.close()
+    }
+
   def migrate(name: String): Boolean = {
     val dbDriver = APIUtil.getPropsValue("db.driver") openOr "org.h2.Driver"
     val isH2 = dbDriver.contains("org.h2.Driver")
@@ -69,11 +84,13 @@ object MigrationOfConsentReferenceIdUuid {
       saveLog(name, commitId, true, startDate, endDate, "H2 detected — fresh schema already has the new column shape; nothing to migrate.")
       return true
     }
-    // A table the changelog built already has the column and its unique index. The steps below are for a
-    // database that predates the column; on SQL Server they would drop that index and enforce uniqueness
-    // with a constraint of another name instead.
-    if (DbFunction.columnExistsByName("mappedconsent", "consent_reference_id") &&
-        DbFunction.indexExistsByName("mappedconsent", "mappedconsent_consent_reference_id")) {
+    // The changelog creates the column with its unique index, also on a database that predates them, and gives
+    // every consent a reference id. Steps 3 to 5 then have nothing to do; on SQL Server they would drop that
+    // index and enforce uniqueness with a constraint of another name instead. Only consent items from before
+    // the column can still need work, because they point at the consent's row id.
+    val columnReady = DbFunction.columnExistsByName("mappedconsent", "consent_reference_id") &&
+      DbFunction.indexExistsByName("mappedconsent", "mappedconsent_consent_reference_id")
+    if (columnReady && !hasItemsPointingAtRowIds()) {
       val now = System.currentTimeMillis()
       saveLog(name, APIUtil.gitCommit, true, now, now, "mappedconsent.consent_reference_id and its unique index are already there; nothing to migrate.")
       return true
@@ -104,49 +121,51 @@ object MigrationOfConsentReferenceIdUuid {
           // 2. Drop the existing v_consent view; its consent_reference_id column type is changing.
           sqlLog.append(DbFunction.maybeWrite(true)(() => "DROP VIEW IF EXISTS v_consent;")).append("\n")
 
-          // 3. Add the new UUID column on mappedconsent, nullable for the backfill.
-          val addColumn = if (isMssql) {
-            """IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('mappedconsent') AND name = 'consent_reference_id')
-              |  ALTER TABLE mappedconsent ADD consent_reference_id VARCHAR(36) NULL;""".stripMargin
-          } else {
-            "ALTER TABLE mappedconsent ADD COLUMN IF NOT EXISTS consent_reference_id VARCHAR(36);"
-          }
-          sqlLog.append(DbFunction.maybeWrite(true)(() => addColumn)).append("\n")
+          if (!columnReady) {
+            // 3. Add the new UUID column on mappedconsent, nullable for the backfill.
+            val addColumn = if (isMssql) {
+              """IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('mappedconsent') AND name = 'consent_reference_id')
+                |  ALTER TABLE mappedconsent ADD consent_reference_id VARCHAR(36) NULL;""".stripMargin
+            } else {
+              "ALTER TABLE mappedconsent ADD COLUMN IF NOT EXISTS consent_reference_id VARCHAR(36);"
+            }
+            sqlLog.append(DbFunction.maybeWrite(true)(() => addColumn)).append("\n")
 
-          // 4. Backfill every existing consent row with a fresh UUID.
-          val backfillConsents = if (isMssql) {
-            "UPDATE mappedconsent SET consent_reference_id = LOWER(CONVERT(varchar(36), NEWID())) WHERE consent_reference_id IS NULL;"
-          } else {
-            // md5 over random input, cast to uuid, works on every Postgres version. gen_random_uuid() needs
-            // Postgres 13 or the pgcrypto extension, and Postgres looks it up when it plans the statement, so
-            // it would fail even with no rows to fill. The row id in the input keeps two rows apart even if
-            // random() and the clock were to repeat.
-            "UPDATE mappedconsent SET consent_reference_id = CAST(CAST(md5(random()::text || clock_timestamp()::text || id::text) AS uuid) AS VARCHAR(36)) WHERE consent_reference_id IS NULL;"
-          }
-          sqlLog.append(DbFunction.maybeWrite(true)(() => backfillConsents)).append("\n")
+            // 4. Backfill every existing consent row with a fresh UUID.
+            val backfillConsents = if (isMssql) {
+              "UPDATE mappedconsent SET consent_reference_id = LOWER(CONVERT(varchar(36), NEWID())) WHERE consent_reference_id IS NULL;"
+            } else {
+              // md5 over random input, cast to uuid, works on every Postgres version. gen_random_uuid() needs
+              // Postgres 13 or the pgcrypto extension, and Postgres looks it up when it plans the statement, so
+              // it would fail even with no rows to fill. The row id in the input keeps two rows apart even if
+              // random() and the clock were to repeat.
+              "UPDATE mappedconsent SET consent_reference_id = CAST(CAST(md5(random()::text || clock_timestamp()::text || id::text) AS uuid) AS VARCHAR(36)) WHERE consent_reference_id IS NULL;"
+            }
+            sqlLog.append(DbFunction.maybeWrite(true)(() => backfillConsents)).append("\n")
 
-          // 5. Enforce NOT NULL + UNIQUE.
-          val setNotNull = if (isMssql) {
-            """IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('mappedconsent') AND name = 'consent_reference_id' AND is_nullable = 1)
-              |BEGIN
-              |  IF EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('mappedconsent') AND name = 'mappedconsent_consent_reference_id')
-              |    DROP INDEX mappedconsent_consent_reference_id ON mappedconsent;
-              |  IF EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = 'uq_mappedconsent_consent_reference_id' AND parent_object_id = OBJECT_ID('mappedconsent'))
-              |    ALTER TABLE mappedconsent DROP CONSTRAINT uq_mappedconsent_consent_reference_id;
-              |  ALTER TABLE mappedconsent ALTER COLUMN consent_reference_id nvarchar(36) NOT NULL;
-              |END""".stripMargin
-          } else {
-            "ALTER TABLE mappedconsent ALTER COLUMN consent_reference_id SET NOT NULL;"
+            // 5. Enforce NOT NULL + UNIQUE.
+            val setNotNull = if (isMssql) {
+              """IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('mappedconsent') AND name = 'consent_reference_id' AND is_nullable = 1)
+                |BEGIN
+                |  IF EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('mappedconsent') AND name = 'mappedconsent_consent_reference_id')
+                |    DROP INDEX mappedconsent_consent_reference_id ON mappedconsent;
+                |  IF EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = 'uq_mappedconsent_consent_reference_id' AND parent_object_id = OBJECT_ID('mappedconsent'))
+                |    ALTER TABLE mappedconsent DROP CONSTRAINT uq_mappedconsent_consent_reference_id;
+                |  ALTER TABLE mappedconsent ALTER COLUMN consent_reference_id nvarchar(36) NOT NULL;
+                |END""".stripMargin
+            } else {
+              "ALTER TABLE mappedconsent ALTER COLUMN consent_reference_id SET NOT NULL;"
+            }
+            sqlLog.append(DbFunction.maybeWrite(true)(() => setNotNull)).append("\n")
+            val addConstraint = if (isMssql) {
+              """IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('mappedconsent') AND name = 'mappedconsent_consent_reference_id')
+                |   AND NOT EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = 'uq_mappedconsent_consent_reference_id' AND parent_object_id = OBJECT_ID('mappedconsent'))
+                |  ALTER TABLE mappedconsent ADD CONSTRAINT uq_mappedconsent_consent_reference_id UNIQUE (consent_reference_id);""".stripMargin
+            } else {
+              "ALTER TABLE mappedconsent ADD CONSTRAINT uq_mappedconsent_consent_reference_id UNIQUE (consent_reference_id);"
+            }
+            sqlLog.append(DbFunction.maybeWrite(true)(() => addConstraint)).append("\n")
           }
-          sqlLog.append(DbFunction.maybeWrite(true)(() => setNotNull)).append("\n")
-          val addConstraint = if (isMssql) {
-            """IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('mappedconsent') AND name = 'mappedconsent_consent_reference_id')
-              |   AND NOT EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = 'uq_mappedconsent_consent_reference_id' AND parent_object_id = OBJECT_ID('mappedconsent'))
-              |  ALTER TABLE mappedconsent ADD CONSTRAINT uq_mappedconsent_consent_reference_id UNIQUE (consent_reference_id);""".stripMargin
-          } else {
-            "ALTER TABLE mappedconsent ADD CONSTRAINT uq_mappedconsent_consent_reference_id UNIQUE (consent_reference_id);"
-          }
-          sqlLog.append(DbFunction.maybeWrite(true)(() => addConstraint)).append("\n")
 
           // 6. Widen consent_item.consent_reference_id from BIGINT to VARCHAR(36).
           val alterConsentItem = if (isMssql) {

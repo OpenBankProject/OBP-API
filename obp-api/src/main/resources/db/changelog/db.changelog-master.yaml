@@ -236,6 +236,9 @@ databaseChangeLog:
       dbms: oracle
   - include:
       file: db/changelog/db.changelog-dedup.yaml
+  # Before the baseline, which creates indexes on these columns; see that file.
+  - include:
+      file: db/changelog/db.changelog-older-table-columns.yaml
   - include:
       file: db/changelog/db.changelog-baseline.yaml
   - include:

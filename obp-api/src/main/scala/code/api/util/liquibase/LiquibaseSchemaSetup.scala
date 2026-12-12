@@ -220,10 +220,10 @@ object LiquibaseSchemaSetup extends MdcLoggable {
    * already there - `MigrationFailedException ... Index "METRIC_CONSUMERID" already exists`, on
    * that start and on every one after it. Both are covered by LiquibaseOnExistingSchemaTest.
    *
-   * What this still does not cover is a schema that differs from the baseline in a way no
-   * precondition looks at - a table that exists with the wrong columns. That was equally true of
-   * changeLogSync and of Flyway's baselineOnMigrate before it; the difference is that the failure
-   * is now per-object rather than whole-changelog.
+   * A table that exists but is older than the baseline gets the columns it lacks from
+   * db.changelog-older-table-columns.yaml, which covers databases from March 2026 on. What this still
+   * does not cover is an even older table, or a column that exists with another type. Those fail on
+   * their own changeset, and the log names it.
    */
   def bringUpToDate(
     dataSource: javax.sql.DataSource,

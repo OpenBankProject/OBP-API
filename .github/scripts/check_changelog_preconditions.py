@@ -40,6 +40,7 @@ CHANGELOG_DIR = ROOT / "obp-api/src/main/resources/db/changelog"
 # Listing them rather than globbing so that adding a changelog is a decision, not an accident -
 # a new schema file has to be named here, which is the moment to ask which guard it needs.
 SCHEMA_CHANGELOGS = [
+    CHANGELOG_DIR / "db.changelog-older-table-columns.yaml",
     CHANGELOG_DIR / "db.changelog-baseline.yaml",
     CHANGELOG_DIR / "db.changelog-provenance.yaml",
     CHANGELOG_DIR / "db.changelog-develop-merge.yaml",
@@ -156,6 +157,13 @@ def main():
             # A rename is safe to skip only when the old name is gone, which only the catalogue can say.
             if "onFail: MARK_RAN" not in body or not re.search(r"^\s*- sqlCheck:$", body, re.M):
                 problems.append(f"{cs_id}: renameColumn needs an onFail: MARK_RAN sqlCheck that finds the old name")
+            continue
+        statements = re.findall(r"^\s*sql: (.+)$", body, re.M)
+        if statements and all(re.match(r"""['"]?UPDATE \S+ SET (\S+) = .+ WHERE \1 IS NULL['"]?$""", one) for one in statements):
+            # Filling a column only where it is NULL leaves existing values alone, so it needs to know only
+            # that the column is there.
+            if "onFail: MARK_RAN" not in body or not re.search(r"^\s*- columnExists:$", body, re.M):
+                problems.append(f"{cs_id}: filling a column needs an onFail: MARK_RAN columnExists for it")
             continue
         if not (creates_table or creates_index or sql_index or adds_column or widens_column):
             problems.append(f"{cs_id}: none of createTable / createIndex / addColumn - this check "

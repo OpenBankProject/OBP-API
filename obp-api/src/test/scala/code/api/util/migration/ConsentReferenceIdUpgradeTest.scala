@@ -165,6 +165,43 @@ class ConsentReferenceIdUpgradeTest extends ServerSetup {
       }
     }
 
+    scenario("items are pointed at their consents when the changelog has already added the column") {
+      assume(isPostgres || DBUtil.isSqlServer,
+        "the migration does nothing on H2, and legacy migrations do not run on MySQL, MariaDB or Oracle")
+      val run = APIUtil.generateUUID().take(8)
+      val user = s"upgrade-$run"
+      val bank = s"bank-$run"
+      try {
+        dropBackups()
+
+        Given("a consent that the changelog gave a reference id, and an item that still points at its row id")
+        val reference = APIUtil.generateUUID()
+        DoobieUtil.runUpdate(
+          sql"""INSERT INTO mappedconsent (mconsentid, muserid, mstatus, consent_reference_id)
+                VALUES (${APIUtil.generateUUID()}, $user, ${"VALID"}, $reference)""".update.run)
+        val rowId = referenceIds(user).keys.head
+        DoobieUtil.runUpdate(
+          sql"""INSERT INTO consent_item (consent_item_id, consent_reference_id, item_type, bank_id)
+                VALUES (${APIUtil.generateUUID()}, ${rowId.toString}, ${"ROLE"}, $bank)""".update.run)
+
+        When("the migration runs")
+        MigrationOfConsentReferenceIdUuid.migrate(s"consentReferenceIdItemsTest_$run") shouldBe true
+
+        Then("the item points at the consent's reference id, which has not changed")
+        referenceIds(user) shouldBe Map(rowId -> Some(reference))
+        itemReferences(bank) shouldBe List(reference)
+
+        And("the column and its unique index are as the changelog built them")
+        referenceColumnIsNullable shouldBe true
+        DbFunction.indexExistsByName("mappedconsent", referenceIndex) shouldBe true
+      } finally {
+        Try(DoobieUtil.runUpdate(sql"DELETE FROM consent_item WHERE bank_id = $bank".update.run))
+        Try(DoobieUtil.runUpdate(sql"DELETE FROM mappedconsent WHERE muserid = $user".update.run))
+        Try(dropBackups())
+        Try(MigrationOfConsentView.addConsentView(s"consentReferenceIdItemsTest_view_$run"))
+      }
+    }
+
     scenario("the upgrade scenario leaves the consent table as the changelog builds it") {
       assume(isPostgres || DBUtil.isSqlServer,
         "the upgrade scenario only runs on Postgres and SQL Server")

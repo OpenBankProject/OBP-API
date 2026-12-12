@@ -273,14 +273,94 @@ class LiquibaseOnExistingSchemaTest extends AnyFlatSpec with Matchers {
     }
   }
 
+  "a database from an older build" should "get the columns and indexes that build did not have" in {
+    val source = "liquibase_older_columns_source"
+    val db = "liquibase_older_columns"
+    // The columns that existing tables gained between a March 2026 build and the baseline. Schemifier added
+    // such columns by itself. Columns that a later changelog adds are not listed here.
+    val newerColumns = List(
+      "apiproduct" -> List("tags"),
+      "consumer" -> List("jwksuri"),
+      "dynamicentity" -> List("userowlevelaccess"),
+      "mappedbank" -> List("createdbyuserid"),
+      "mappedconnectormetric" -> List("apiinstanceid"),
+      "mappedconsent" -> List("consent_reference_id", "jwt_expires_at", "mjsonwebtokenpayload"),
+      "mappedentitlement" -> List("granted_by_user_id"),
+      "mappedtransactionrequest" -> List("mconsumerid", "monbehalfofuserid", "moriginator_accountroutingaddress",
+        "moriginator_accountroutingscheme", "moriginator_address", "moriginator_name", "muserid"),
+      "metric" -> List("apiinstanceid", "certificate_trust", "certificate_trust_detail", "consent_reference_id"),
+      "metricarchive" -> List("apiinstanceid", "certificate_trust", "certificate_trust_detail", "consent_reference_id"),
+      "resourceuser" -> List("isnaturalperson", "principaluserid"))
+
+    def strings(name: String, sql: String): List[String] = withConnection(name) { c =>
+      val st = c.createStatement()
+      try {
+        val rs = st.executeQuery(sql)
+        Iterator.continually(rs).takeWhile(_.next()).map(_.getString(1)).toList
+      } finally st.close()
+    }
+    def columns(name: String): Set[String] = strings(name,
+      "SELECT LOWER(table_name || '.' || column_name) || ' ' || data_type || ' ' || " +
+      "COALESCE(CAST(character_maximum_length AS VARCHAR), '-') || ' ' || is_nullable " +
+      "FROM information_schema.columns c WHERE table_schema = 'PUBLIC' AND EXISTS (SELECT 1 FROM " +
+      "information_schema.tables t WHERE t.table_name = c.table_name AND t.table_schema = 'PUBLIC' " +
+      "AND t.table_type = 'BASE TABLE')").toSet
+    def indexes(name: String): Set[String] = strings(name,
+      "SELECT LOWER(table_name || '.' || index_name || '.' || column_name) FROM information_schema.index_columns " +
+      "WHERE table_schema = 'PUBLIC' AND index_name NOT LIKE 'PRIMARY_KEY%'").toSet
+
+    try {
+      withConnection(source)(execute(_, "DROP ALL OBJECTS"))
+      LiquibaseSchemaSetup.bringUpToDate(dataSourceFor(source))
+      cloneSchema(source, db)
+
+      val newerColumnNames = newerColumns.flatMap { case (table, names) => names.map(name => s"$table.$name") }
+      newerColumnNames.size should equal(26)
+      val views = strings(db, "SELECT table_name FROM information_schema.views WHERE table_schema = 'PUBLIC'")
+      val indexesOnThem = strings(db,
+        "SELECT DISTINCT index_name FROM information_schema.index_columns WHERE table_schema = 'PUBLIC' " +
+        s"AND LOWER(table_name || '.' || column_name) IN (${newerColumnNames.map(n => s"'$n'").mkString(", ")})")
+      withConnection(db) { c =>
+        execute(c, "DROP TABLE DATABASECHANGELOG")
+        execute(c, "DROP TABLE DATABASECHANGELOGLOCK")
+        views.foreach(view => execute(c, s"DROP VIEW IF EXISTS $view CASCADE"))
+        indexesOnThem.foreach(index => execute(c, s"DROP INDEX $index"))
+        newerColumns.foreach { case (table, names) =>
+          names.foreach(name => execute(c, s"ALTER TABLE $table DROP COLUMN $name"))
+        }
+        execute(c, "INSERT INTO mappedconsent (id, mconsentid) VALUES (1, 'c-1')")
+        execute(c, "INSERT INTO mappedconsent (id, mconsentid) VALUES (2, 'c-2')")
+      }
+
+      LiquibaseSchemaSetup.bringUpToDate(dataSourceFor(db))
+
+      withClue("every column must be there, with the type a new database gives it: ") {
+        (columns(source) diff columns(db)) shouldBe empty
+        (columns(db) diff columns(source)) shouldBe empty
+      }
+      withClue("every index must be there: ") {
+        (indexes(source) diff indexes(db)) shouldBe empty
+      }
+      withClue("each consent must get a reference id of its own: ") {
+        val ids = strings(db, "SELECT consent_reference_id FROM mappedconsent")
+        ids.distinct.size should equal(2)
+        ids.foreach(id => java.util.UUID.fromString(id).toString should equal(id))
+      }
+    } finally {
+      withConnection(db)(execute(_, "DROP ALL OBJECTS"))
+      withConnection(source)(execute(_, "DROP ALL OBJECTS"))
+    }
+  }
+
   "a database left half-built by an interrupted boot" should "be finished on the next start" in {
     val db = "liquibase_upgrade_interrupted"
     withConnection(db)(execute(_, "DROP ALL OBJECTS"))
     try {
       // Stopping Liquibase part-way is what an interrupted boot leaves behind: some changesets
       // applied and recorded, the rest not. `update` with a count reproduces it exactly.
+      // The first changesets only change tables that are already there, so the count has to go past them.
       val partial = LiquibaseSchemaSetup.configure(dataSourceFor(db))
-      try partial.update(20, "") finally partial.close()
+      try partial.update(60, "") finally partial.close()
 
       val partialTables = tableCount(db)
       withClue("the fixture must have stopped part-way, not at either end: ") {
