@@ -365,17 +365,20 @@ object MappedConsentProvider extends ConsentProvider with code.util.Helper.MdcLo
 
         // Denormalise bank_id, account_id, view_id and role_name from the JWT into consent_item
         // so that bank-scoped queries can use an indexed SQL join instead of extracting every JWT.
-        result.foreach { savedConsent =>
+        // A failure here has to reach the caller. It can cost the whole transaction (SQL Server and
+        // Postgres give it up), and then the consent saved above is gone as well.
+        result.flatMap { savedConsent =>
           try {
             consentJWTParsed.foreach { consentJWT =>
               DoobieConsentQueries.insertConsentItems(savedConsent.mConsentReferenceId.get, consentJWT)
             }
+            Full(savedConsent)
           } catch {
             case e: Exception =>
               logger.error(s"setJsonWebToken says: Failed to populate consent_item for consent with consent reference id ${savedConsent.consentReferenceId}: ${e.getMessage}")
+              Failure(ErrorMessages.ConsentAccessNotStored)
           }
         }
-        result
       case Empty =>
         Empty ?~! ErrorMessages.ConsentNotFound
       case Failure(msg, _, _) =>
