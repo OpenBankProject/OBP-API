@@ -267,6 +267,39 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
       storedStatusOf(paymentId) should equal("CANCELLATION_PENDING")
     }
 
+    Scenario("the answer says what the bank did, also when the payment's status cannot be saved", BerlinGroupV13PaymentCancellation) {
+      val cannotSave: PartialFunction[(String, Array[AnyRef]), AnyRef] = {
+        case ("saveTransactionRequestStatusImpl", _) => scala.concurrent.Future.failed(new Exception("the status cannot be saved"))
+      }
+
+      // Refused: the payment cannot be put back.
+      val refusedPayment = bookedPayment()
+      val refusedAuthorisation = cancellationAuthorisationOf(refusedPayment)
+      val refused = withConnectorAnswering(cannotSave.orElse {
+        case ("confirmPaymentCancellation", args) => scala.concurrent.Future.successful((Full(false), args(3)))
+      })(answerCancellation(refusedPayment, refusedAuthorisation))
+      withClue(s"refused, body ${refused.body}: ") {
+        refused.code should equal(400)
+        refused.body.toString should include("OBP-50224")
+      }
+
+      // No answer, after an earlier refusal has put the payment back: it cannot be set to wait again.
+      val paymentId = bookedPayment()
+      val first = cancellationAuthorisationOf(paymentId)
+      val second = (makePostRequest((payment(paymentId) / "cancellation-authorisations").POST <@ (user1),
+        StartAuthorisationBody).body \ "authorisationId").extract[String]
+      withConnectorAnswering {
+        case ("confirmPaymentCancellation", args) => scala.concurrent.Future.successful((Full(false), args(3)))
+      }(answerCancellation(paymentId, first)).code should equal(400)
+      val unknown = withConnectorAnswering(cannotSave.orElse {
+        case ("confirmPaymentCancellation", _) => scala.concurrent.Future.failed(new Exception("connection reset"))
+      })(answerCancellation(paymentId, second))
+      withClue(s"no answer, body ${unknown.body}: ") {
+        unknown.code should equal(500)
+        unknown.body.toString should include("OBP-50225")
+      }
+    }
+
     Scenario("an answer that comes in on a thread of the connector's own is stored", BerlinGroupV13PaymentCancellation) {
       List(true -> "CANCELLED", false -> "COMPLETED").foreach { case (cancelled, expectedStatus) =>
         val paymentId = bookedPayment()
