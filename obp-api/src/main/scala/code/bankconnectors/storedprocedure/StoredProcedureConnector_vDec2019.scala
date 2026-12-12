@@ -1551,6 +1551,10 @@ trait StoredProcedureConnector_vDec2019 extends Connector with CommonConnectorMe
     }.map(Helper.convertToId(_)) recoverWith {
       // keep the timeout message so the caller sees the procedure ran out of time
       case e: StoredProcedureTimeoutException => Future(Failure(e.getMessage))
+      // keep the message that the database has no such procedure: the core banking system was never asked
+      case e: StoredProcedureMissingException =>
+        logger.error(e.getMessage, e.getCause)
+        Future(Failure(e.getMessage))
       case e: Exception => Future(Failure(ErrorUtil.adapterUnknownError(e)))
     }
   }

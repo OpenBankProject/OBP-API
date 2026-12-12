@@ -1855,10 +1855,12 @@ object NewStyle extends MdcLoggable{
       // A refusal is an answer OBP could read, or a connector that never asked the bank because it does not implement
       // this. Anything else leaves it open whether the bank cancelled: a failed Future, an empty or unreadable
       // answer (its message starts with INTERNAL-), a timeout, or a 5xx the bank, the adapter or a gateway gave.
-      // Codes above 599 are the bank's own, so they come with an answer and say why it refused.
+      // Codes above 599 are the bank's own, so they come with an answer and say why it refused. 501 says the adapter
+      // does not implement the call, and an adapter whose database lacks the procedure answers with
+      // AdapterFunctionNotImplemented: in both cases the bank was never asked.
       val noAnswerCodes = List(AdapterUnknownError, AdapterTimeOurError).map(_.takeWhile(_ != ':'))
       def saysNothing(httpCode: Int, message: String): Boolean =
-        (500 to 599).contains(httpCode) || httpCode == 408 || Option(message).exists(_.startsWith("INTERNAL-"))
+        ((500 to 599).contains(httpCode) && httpCode != 501) || httpCode == 408 || Option(message).exists(_.startsWith("INTERNAL-"))
       def isNoAnswer(answer: Box[Boolean]): Boolean = answer match {
         case Full(_) => false
         case Empty => true

@@ -216,6 +216,27 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
       }
     }
 
+    Scenario("an adapter that cannot carry out cancellations has refused it, because the bank was never asked", BerlinGroupV13PaymentCancellation) {
+      val neverAsked: List[(String, net.liftweb.common.Box[Boolean])] = List(
+        "the adapter's database has no such procedure" ->
+          net.liftweb.common.Failure("OBP-60015: Adapter Function Not Implemented. The database has no stored procedure obp_confirm_payment_cancellation."),
+        "the adapter answered 501" ->
+          net.liftweb.common.ParamFailure("Not Implemented", code.api.APIFailureNewStyle("Not Implemented", 501)))
+
+      neverAsked.foreach { case (what, answer) =>
+        val paymentId = bookedPayment()
+        val authorisationId = cancellationAuthorisationOf(paymentId)
+        val answered = withConnectorAnswering {
+          case ("confirmPaymentCancellation", args) => scala.concurrent.Future.successful((answer, args(3)))
+        }(answerCancellation(paymentId, authorisationId))
+        withClue(s"$what, body ${answered.body}: ") {
+          answered.code should equal(400)
+          answered.body.toString should include("OBP-50224")
+          storedStatusOf(paymentId) should equal("COMPLETED")
+        }
+      }
+    }
+
     Scenario("a cancellation the core banking system gave no answer to is not reported as refused", BerlinGroupV13PaymentCancellation) {
       val noAnswers: List[(String, Array[AnyRef] => AnyRef)] = List(
         "the connector says the adapter timed out" -> (args => scala.concurrent.Future.successful(
