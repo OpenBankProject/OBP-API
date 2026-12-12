@@ -199,6 +199,23 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
       makeDeleteRequest(payment(paymentId).DELETE <@ (user1)).code should equal(202)
     }
 
+    Scenario("a refusal with an error code of the bank's own is a refusal, also when the code is above 599", BerlinGroupV13PaymentCancellation) {
+      val paymentId = bookedPayment()
+      val authorisationId = cancellationAuthorisationOf(paymentId)
+
+      val answered = withConnectorAnswering {
+        case ("confirmPaymentCancellation", args) => scala.concurrent.Future.successful(
+          (net.liftweb.common.ParamFailure("CoreBank - Status.errorCode: 50001.", net.liftweb.common.Empty, net.liftweb.common.Empty,
+            code.api.APIFailure("CoreBank - Status.errorCode: 50001.", 50001)), args(3)))
+      }(answerCancellation(paymentId, authorisationId))
+
+      withClue(s"body ${answered.body}: ") {
+        answered.code should equal(400)
+        answered.body.toString should include("OBP-50224")
+        storedStatusOf(paymentId) should equal("COMPLETED")
+      }
+    }
+
     Scenario("a cancellation the core banking system gave no answer to is not reported as refused", BerlinGroupV13PaymentCancellation) {
       val noAnswers: List[(String, Array[AnyRef] => AnyRef)] = List(
         "the connector says the adapter timed out" -> (args => scala.concurrent.Future.successful(
