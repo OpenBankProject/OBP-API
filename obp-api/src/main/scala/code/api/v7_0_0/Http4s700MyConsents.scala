@@ -151,7 +151,8 @@ object Http4s700MyConsents {
           _ <- Helper.booleanToFuture(s"$ConsentAccountAccessDoesNotFit The accounts are at more than one bank.", 400, Some(cc)) {
             held.map(_.bankId.value).distinct.size == 1
           }
-          consentJWT <- Consent.updateAccountAccessOfBerlinGroupConsentJWT(putJson.access, consent, Some(cc), Some(offered))
+          knownAccounts = ibans.zip(found).flatMap { case (iban, account) => account.toList.map(iban -> _) }.toMap
+          consentJWT <- Consent.updateAccountAccessOfBerlinGroupConsentJWT(putJson.access, consent, Some(cc), Some(offered), knownAccounts)
             .map(i => connectorEmptyResponse(i, Some(cc)))
           // The consent is not bound to the caller here. Binding happens where it always does, when the
           // PSU answers the SCA challenge, and that step checks again that the PSU holds every account.

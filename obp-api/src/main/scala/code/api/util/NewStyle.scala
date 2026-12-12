@@ -534,12 +534,13 @@ object NewStyle extends MdcLoggable{
       }
     }
 
-    def getBankAccountsByIban(ibans : List[String], callContext: Option[CallContext]) : OBPReturnType[List[BankAccount]] = {
-      Future.sequence(ibans.map( iban =>
+    /** The account of each IBAN. An IBAN that is named more than once is looked up once. */
+    def getBankAccountsByIban(ibans : List[String], callContext: Option[CallContext]) : OBPReturnType[Map[String, BankAccount]] = {
+      Future.sequence(ibans.distinct.map( iban =>
         Connector.connector.vend.getBankAccountByIban(iban : String, callContext: Option[CallContext]) map { i =>
-          (unboxFullOrFail(i._1, callContext,s"$BankAccountNotFoundByIban Current IBAN is $iban", 404 ), i._2)
+          iban -> unboxFullOrFail(i._1, callContext,s"$BankAccountNotFoundByIban Current IBAN is $iban", 404 )
         }  
-      )).map(t => (t.map(_._1), callContext))
+      )).map(accounts => (accounts.toMap, callContext))
     }
     def getBankAccountByIban(iban : String, callContext: Option[CallContext]) : OBPReturnType[BankAccount] = {
       Connector.connector.vend.getBankAccountByIban(iban : String, callContext: Option[CallContext]) map { i =>

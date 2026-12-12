@@ -1559,13 +1559,28 @@ object Consent extends MdcLoggable {
     Helper.booleanToFuture(s"$ConsentMyResourcesInvalid ${problems.mkString("; ")}", cc = callContext) { problems.isEmpty }
   }
 
+  /**
+   * The bank's answer for each of these IBANs. A consent names the same account in several lists, and each
+   * lookup can be a call to the core banking system, so an IBAN is asked for once, and not at all if the
+   * request already has its account in `known`.
+   */
+  private def lookUpIbans(ibans: List[String], known: Map[String, BankAccount], callContext: Option[CallContext]): Future[Map[String, Box[BankAccount]]] =
+    Future.sequence(ibans.distinct.map { iban =>
+      known.get(iban) match {
+        case Some(account) => Future.successful(iban -> (Full(account): Box[BankAccount]))
+        case None => Connector.connector.vend.getBankAccountByIban(iban, callContext).map(answer => iban -> answer._1)
+      }
+    }).map(_.toMap)
+
+  /** `knownAccounts` are the accounts, by IBAN, this request has looked up already. */
   def createBerlinGroupConsentJWT(user: Option[User],
                                   consent: PostConsentJson,
                                   secret: String,
                                   consentId: String,
                                   consumerId: Option[String],
                                   validUntil: Option[Date], 
-                                  callContext: Option[CallContext]): Future[Box[String]] = {
+                                  callContext: Option[CallContext],
+                                  knownAccounts: Map[String, BankAccount] = Map.empty): Future[Box[String]] = {
 
     val currentTimeInSeconds = System.currentTimeMillis / 1000
     val validUntilTimeInSeconds = validUntil.map(_.getTime / 1000).getOrElse(currentTimeInSeconds)
@@ -1578,40 +1593,31 @@ object Consent extends MdcLoggable {
     }
 
     // Helper to get ConsentView or fail box
-    def getConsentView(ibanOpt: Option[String], viewId: String): Future[Box[ConsentView]] = {
-      val iban = ibanOpt.getOrElse("")
-      Connector.connector.vend.getBankAccountByIban(iban, callContext).map { bankAccount =>
-        logger.debug(s"createBerlinGroupConsentJWT.bankAccount: $bankAccount")
-        val error = s"${InvalidConnectorResponse} IBAN: $iban ${handleBox(bankAccount._1)}"
-        bankAccount._1 match {
-          case Full(acc) =>
-            Full(ConsentView(
-              bank_id = acc.bankId.value,
-              account_id = acc.accountId.value,
-              view_id = viewId,
-              None
-            ))
-          case _ =>
-            ErrorUtil.apiFailureToBox(error, 400)(callContext)
-        }
+    def toConsentView(iban: String, bankAccount: Box[BankAccount], viewId: String): Box[ConsentView] = {
+      logger.debug(s"createBerlinGroupConsentJWT.bankAccount: $bankAccount")
+      bankAccount match {
+        case Full(acc) =>
+          Full(ConsentView(
+            bank_id = acc.bankId.value,
+            account_id = acc.accountId.value,
+            view_id = viewId,
+            None
+          ))
+        case _ =>
+          val error = s"${InvalidConnectorResponse} IBAN: $iban ${handleBox(bankAccount)}"
+          ErrorUtil.apiFailureToBox(error, 400)(callContext)
       }
     }
 
-    // Prepare lists of future boxes
-    val allAccesses = consent.access.accounts.getOrElse(Nil) :::
-      consent.access.balances.getOrElse(Nil) :::
-      consent.access.transactions.getOrElse(Nil)
+    val balances = consent.access.balances.getOrElse(Nil)
+    val transactions = consent.access.transactions.getOrElse(Nil)
+    val allAccesses = consent.access.accounts.getOrElse(Nil) ::: balances ::: transactions
 
-    val accounts: List[Future[Box[ConsentView]]] = allAccesses.distinct.map { account =>
-      getConsentView(account.iban, Constant.SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID)
-    }
-
-    val balances: List[Future[Box[ConsentView]]] = consent.access.balances.getOrElse(Nil).map { account =>
-      getConsentView(account.iban, Constant.SYSTEM_READ_BALANCES_BERLIN_GROUP_VIEW_ID)
-    }
-    val transactions: List[Future[Box[ConsentView]]] = consent.access.transactions.getOrElse(Nil).map { account =>
-      getConsentView(account.iban, Constant.SYSTEM_READ_TRANSACTIONS_BERLIN_GROUP_VIEW_ID)
-    }
+    // Every account with the view the consent gives on it
+    val ibansAndViews: List[(String, String)] =
+      allAccesses.distinct.map(_.iban.getOrElse("") -> Constant.SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID) :::
+        balances.map(_.iban.getOrElse("") -> Constant.SYSTEM_READ_BALANCES_BERLIN_GROUP_VIEW_ID) :::
+        transactions.map(_.iban.getOrElse("") -> Constant.SYSTEM_READ_TRANSACTIONS_BERLIN_GROUP_VIEW_ID)
 
     // Collect optional headers
     val headers = callContext.map(_.requestHeaders).getOrElse(Nil)
@@ -1632,8 +1638,8 @@ object Consent extends MdcLoggable {
     }
 
     // Combine and build final JWT
-    Future.sequence(accounts ::: balances ::: transactions).map { listOfBoxes =>
-      sequenceBoxes(listOfBoxes).map { views =>
+    lookUpIbans(ibansAndViews.map(_._1), knownAccounts, callContext).map { bankAccounts =>
+      sequenceBoxes(ibansAndViews.map { case (iban, viewId) => toConsentView(iban, bankAccounts(iban), viewId) }).map { views =>
       val json = ConsentJWT(
           createdByUserId = user.map(_.userId).getOrElse(""),
           sub = APIUtil.generateUUID(),
@@ -1659,54 +1665,37 @@ object Consent extends MdcLoggable {
       }
     }
   }
+
+  /** `knownAccounts` are the accounts, by IBAN, this request has looked up already. */
   def updateAccountAccessOfBerlinGroupConsentJWT(access: ConsentAccessJson,
                                                  consent: MappedConsent,
                                                  callContext: Option[CallContext],
-                                                 bankOfferedAccess: Option[ConsentAccessJson] = None): Future[Box[String]] = {
+                                                 bankOfferedAccess: Option[ConsentAccessJson] = None,
+                                                 knownAccounts: Map[String, BankAccount] = Map.empty): Future[Box[String]] = {
     implicit val dateFormats = CustomJsonFormats.formats
     val payloadToUpdate: Box[ConsentJWT] = JwtUtil.getSignedPayloadAsJson(consent.jsonWebToken) // Payload as JSON string
       .map(com.openbankproject.commons.util.JsonAliases.parse(_).extract[ConsentJWT]) // Extract case class
 
 
     // 1. Add access
-    val accounts: List[Future[ConsentView]] = access.accounts.getOrElse(Nil) map { account =>
-      Connector.connector.vend.getBankAccountByIban(account.iban.getOrElse(""), callContext) map { bankAccount =>
-        logger.debug(s"createBerlinGroupConsentJWT.accounts.bankAccount: $bankAccount")
-        val error = s"${InvalidConnectorResponse} IBAN: ${account.iban.getOrElse("")} ${handleBox(bankAccount._1)}"
-        ConsentView(
-          bank_id = bankAccount._1.map(_.bankId.value).getOrElse(""),
-          account_id = bankAccount._1.map(_.accountId.value).openOrThrowException(error),
-          view_id = Constant.SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID,
-          None
-        )
-      }
-    }
-    val balances: List[Future[ConsentView]] = access.balances.getOrElse(Nil) map { account =>
-      Connector.connector.vend.getBankAccountByIban(account.iban.getOrElse(""), callContext) map { bankAccount =>
-        logger.debug(s"createBerlinGroupConsentJWT.balances.bankAccount: $bankAccount")
-        val error = s"${InvalidConnectorResponse} IBAN: ${account.iban.getOrElse("")} ${handleBox(bankAccount._1)}"
-        ConsentView(
-          bank_id = bankAccount._1.map(_.bankId.value).getOrElse(""),
-          account_id = bankAccount._1.map(_.accountId.value).openOrThrowException(error),
-          view_id = Constant.SYSTEM_READ_BALANCES_BERLIN_GROUP_VIEW_ID,
-          None
-        )
-      }
-    }
-    val transactions: List[Future[ConsentView]] = access.transactions.getOrElse(Nil) map { account =>
-      Connector.connector.vend.getBankAccountByIban(account.iban.getOrElse(""), callContext) map { bankAccount =>
-        logger.debug(s"createBerlinGroupConsentJWT.transactions.bankAccount: $bankAccount")
-        val error = s"${InvalidConnectorResponse} IBAN: ${account.iban.getOrElse("")} ${handleBox(bankAccount._1)}"
-        ConsentView(
-          bank_id = bankAccount._1.map(_.bankId.value).getOrElse(""),
-          account_id = bankAccount._1.map(_.accountId.value).openOrThrowException(error),
-          view_id = Constant.SYSTEM_READ_TRANSACTIONS_BERLIN_GROUP_VIEW_ID,
-          None
-        )
-      }
-    }
+    val ibansAndViews: List[(String, String)] = List(
+      access.accounts -> Constant.SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID,
+      access.balances -> Constant.SYSTEM_READ_BALANCES_BERLIN_GROUP_VIEW_ID,
+      access.transactions -> Constant.SYSTEM_READ_TRANSACTIONS_BERLIN_GROUP_VIEW_ID
+    ).flatMap { case (accounts, viewId) => accounts.getOrElse(Nil).map(_.iban.getOrElse("") -> viewId) }
 
-    Future.sequence(accounts ::: balances ::: transactions) map { views =>
+    lookUpIbans(ibansAndViews.map(_._1), knownAccounts, callContext) map { bankAccounts =>
+      val views = ibansAndViews.map { case (iban, viewId) =>
+        val bankAccount = bankAccounts(iban)
+        logger.debug(s"updateAccountAccessOfBerlinGroupConsentJWT.bankAccount: $bankAccount")
+        val error = s"${InvalidConnectorResponse} IBAN: $iban ${handleBox(bankAccount)}"
+        ConsentView(
+          bank_id = bankAccount.map(_.bankId.value).getOrElse(""),
+          account_id = bankAccount.map(_.accountId.value).openOrThrowException(error),
+          view_id = viewId,
+          None
+        )
+      }
       if(views.isEmpty) {
         Empty
       } else {
