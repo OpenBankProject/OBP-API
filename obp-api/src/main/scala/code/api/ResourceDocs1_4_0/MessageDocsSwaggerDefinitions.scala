@@ -30,10 +30,9 @@ package code.api.ResourceDocs1_4_0
 import code.api.Constant
 import code.api.util.APIUtil._
 import code.api.util.ExampleValue._
-import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.model.enums.CustomerAttributeType
 import com.openbankproject.commons.model._
-import com.openbankproject.commons.util.ReflectUtils
+import com.openbankproject.commons.util.JavaReflectUtils
 
 import java.util.Date
 import scala.collection.immutable.{List, Nil}
@@ -269,8 +268,10 @@ object MessageDocsSwaggerDefinitions
   
   val adapterImplementation = AdapterImplementation("- Core", 2)
   
+  // allFields is taken out of the map by name, not only filtered out as the null it still is while
+  // this runs: the order of the map, and so the order of the Swagger definitions, depends on its keys.
   val allFields: List[AnyRef] =
-    ReflectUtils.getValues(this, List(nameOf(allFields)))
+    (JavaReflectUtils.declaredValValues(this) - "allFields").values.toList
       .filter(it => it != null && it.isInstanceOf[AnyRef])
       .map(_.asInstanceOf[AnyRef])
 }

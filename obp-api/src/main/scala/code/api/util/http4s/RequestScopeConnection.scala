@@ -221,7 +221,9 @@ object RequestScopeConnection extends MdcLoggable {
                     s"[RequestScopeProxy] method=${method.getName} failed: ${cause.getClass.getName}: ${cause.getMessage}",
                     cause
                   )
-                  throw e
+                  // Throw what the connection threw: rethrowing the reflection wrapper would reach
+                  // the caller as an UndeclaredThrowableException, hiding the SQLException.
+                  throw cause
               }
           }
       }
@@ -256,6 +258,29 @@ object RequestScopeConnection extends MdcLoggable {
         }
       }
     }
+
+  /**
+   * Run `body` on this thread without the request's connection, so the database work in it
+   * takes connections from the pool and commits as it goes, as on a scheduler thread. Use it for
+   * work other instances must see before the request ends, such as taking a scheduler lock: a row
+   * written in the request's transaction stays invisible until the request commits, and another
+   * instance inserting the same lock row waits for that commit instead of being refused.
+   * An `afterCommit` action registered inside `body` runs at once, not when the request commits.
+   *
+   * Call it inside the Future that does the work, and do not call it from inside a DB.use
+   * scope, which would keep the connection that scope already holds.
+   */
+  def outsideRequestTransaction[A](body: => A): A = {
+    val requestConnection = currentProxy.get()
+    val requestAfterCommit = currentAfterCommit.get()
+    currentProxy.remove()
+    currentAfterCommit.remove()
+    try body
+    finally {
+      if (requestConnection != null) currentProxy.set(requestConnection)
+      if (requestAfterCommit != null) currentAfterCommit.set(requestAfterCommit)
+    }
+  }
 
   /**
    * Wrap an http4s route IO in a request-scoped DB transaction.

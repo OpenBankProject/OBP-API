@@ -34,7 +34,6 @@ import code.api.util.APIUtil
 import code.nonce.Nonces
 import code.util.Helper.MdcLoggable
 import net.liftweb.common.Full
-import net.liftweb.mapper.{By, By_<=}
 
 import java.util.concurrent.TimeUnit
 import java.util.Date
@@ -55,40 +54,33 @@ object DataBaseCleanerScheduler extends MdcLoggable {
   def start(intervalInSeconds: Long): Unit = {
     logger.info(s"Hello from $jobName.start")
 
-    logger.info(s"--------- Clean up Jobs ---------")
-    logger.info(s"Delete all Jobs created by api_instance_id=$apiInstanceId")
-    JobScheduler.findAll(By(JobScheduler.Name, apiInstanceId)).map { i =>
-      logger.info(s"Job name: ${i.name}, Date: ${i.createdAt}")
-      i
-    }.map(_.delete_!)
-    logger.info(s"Delete all Jobs older than 5 days")
     val fiveDaysAgo: Date = new Date(new Date().getTime - (oneDayInMillis * 5))
-    JobScheduler.findAll(By_<=(JobScheduler.createdAt, fiveDaysAgo)).map { i =>
-      logger.info(s"Job name: ${i.name}, Date: ${i.createdAt}, api_instance_id: ${apiInstanceId}")
-      i
-    }.map(_.delete_!)
-    
+    val (ownRemoved, agedRemoved) = JobScheduler.clearStaleLocksAtStartup(apiInstanceId, fiveDaysAgo)
+    logger.info(s"Removed $ownRemoved lock row(s) of api_instance_id=$apiInstanceId and $agedRemoved lock row(s) older than 5 days")
+
     scheduler.schedule(
       initialDelay = Duration(intervalInSeconds, TimeUnit.SECONDS),
       interval = Duration(intervalInSeconds, TimeUnit.SECONDS),
       runnable = new Runnable {
         def run(): Unit = {
-          JobScheduler.find(By(JobScheduler.Name, jobName)) match {
+          JobScheduler.findByName(jobName) match {
             case Full(job) => // There is an ongoing/hanging job
-              logger.info(s"Cannot start $jobName.start.run due to ongoing job. Job ID: ${job.JobId}")
-            case _ => // Start a new job
+              logger.info(s"Cannot start $jobName.start.run due to ongoing job. Job ID: ${job.jobId}")
+            case _ => // Start a new job, unless another instance takes the lock first
               val uniqueId = generateUUID()
-              val job = JobScheduler.create
-                .JobId(uniqueId)
-                .Name(jobName)
-                .ApiInstanceId(apiInstanceId)
-                .saveMe()
-              logger.info(s"Starting $jobName.Job ID: $uniqueId")
-              deleteExpiredTokensAndNonces()
-              JobScheduler.delete_!(job) // Allow future jobs
-              logger.info(s"End of $jobName.Job ID: $uniqueId")
+              JobScheduler.tryAcquire(jobName, apiInstanceId, uniqueId) match {
+                case Full(job) =>
+                  logger.info(s"Starting $jobName.Job ID: $uniqueId")
+                  try deleteExpiredTokensAndNonces()
+                  finally {
+                    JobScheduler.delete(job) // Allow future jobs
+                    logger.info(s"End of $jobName.Job ID: $uniqueId")
+                  }
+                case notTaken =>
+                  logger.info(s"Cannot start $jobName.start.run. ${JobScheduler.whyNotAcquired(notTaken)}")
+              }
           }
-        } 
+        }
       }
     )
     logger.info(s"Bye from $jobName.start")

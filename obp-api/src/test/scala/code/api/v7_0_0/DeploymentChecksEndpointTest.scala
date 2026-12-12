@@ -1,5 +1,6 @@
 package code.api.v7_0_0
 
+import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.CanGetConfig
 import code.api.util.ErrorMessages.{AuthenticatedUserIsRequired, UserHasMissingRoles}
@@ -20,9 +21,9 @@ class DeploymentChecksEndpointTest extends V600ServerSetup {
 
   private def deployment = v7_0_0_Request / "management" / "system" / "diagnostics" / "deployment"
 
-  feature(s"Get Deployment Checks - $VersionOfApi") {
+  Feature(s"Get Deployment Checks - $VersionOfApi") {
 
-    scenario("anonymous is 401, without CanGetConfig is 403", ApiEndpoint, VersionOfApi) {
+    Scenario("anonymous is 401, without CanGetConfig is 403", ApiEndpoint, VersionOfApi) {
       val anonymous = makeGetRequest(deployment.GET)
       anonymous.code should equal(401)
       anonymous.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
@@ -31,7 +32,7 @@ class DeploymentChecksEndpointTest extends V600ServerSetup {
       noRole.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanGetConfig)
     }
 
-    scenario("with CanGetConfig every check comes back with a status and a basis", ApiEndpoint, VersionOfApi) {
+    Scenario("with CanGetConfig every check comes back with a status and a basis", ApiEndpoint, VersionOfApi) {
       val entitlement = Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetConfig.toString)
       val response = try makeGetRequest(deployment.GET <@ (user1)) finally Entitlement.entitlement.vend.deleteEntitlement(entitlement)
       response.code should equal(200)

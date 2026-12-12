@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v3_1_0
 
+import org.json4s.jvalue2extractable
 import code.api.util.APIUtil
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.CanReadMetrics
@@ -49,8 +50,8 @@ class MetricsTopConsumersTest extends V310ServerSetup {
 
   private val oneDayInMillis = 24L * 60 * 60 * 1000
 
-  feature(s"test $ApiEndpoint1 version $VersionOfApi - Filters") {
-    scenario("Traffic is counted for its consumer, and filters match their values exactly", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $ApiEndpoint1 version $VersionOfApi - Filters") {
+    Scenario("Traffic is counted for its consumer, and filters match their values exactly", ApiEndpoint1, VersionOfApi) {
       setPropsValues("write_metrics" -> "true")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanReadMetrics.toString)
       // The traffic is on v5.1.0 /banks, whose metric rows record that url, as in the other
@@ -68,8 +69,8 @@ class MetricsTopConsumersTest extends V310ServerSetup {
       Then("user1's consumer is listed with its calls")
       response.code should equal(200)
       val topConsumers = response.body.extract[TopConsumersJson].top_consumers
-      topConsumers.map(_.app_name) should contain(testConsumer.name.get)
-      topConsumers.find(_.app_name == testConsumer.name.get).map(_.count).getOrElse(0) should be >= 3
+      topConsumers.map(_.app_name) should contain(testConsumer.name)
+      topConsumers.find(_.app_name == testConsumer.name).map(_.count).getOrElse(0) should be >= 3
 
       When("We filter on a url containing a quote, which no metric has")
       val injected = (v3_1_0_Request / "management" / "metrics" / "top-consumers").GET <@ (user1) <<? List(

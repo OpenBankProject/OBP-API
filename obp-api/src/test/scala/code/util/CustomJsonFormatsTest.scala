@@ -27,15 +27,17 @@ TESOBE (http://www.tesobe.com/)
 
 package code.util
 
+import scala.annotation.meta.getter
 import org.json4s._
-import code.api.UKOpenBanking.v2_0_0.OBP_UKOpenBanking_200
 import com.openbankproject.commons.util.ApiVersion
 import code.api.util.{ CustomJsonFormats}
 import com.openbankproject.commons.util.OBPRequired
 import com.openbankproject.commons.util.json
 import org.json4s.JsonDSL._
 import org.json4s.{Formats, JObject}
-import org.scalatest.{FeatureSpec, GivenWhenThen, Matchers}
+import org.scalatest.GivenWhenThen
+import org.scalatest.featurespec.AnyFeatureSpec
+import org.scalatest.matchers.should.Matchers
 
 case class FirstTypeForTest(val name: String, age: Option[Int])
 
@@ -45,11 +47,11 @@ case class SecondTypeForTest(val name: String, age: Int) {
   def this(name: String) = this(name, 0)
 }
 
-class CustomJsonFormatsTest extends FeatureSpec with Matchers with GivenWhenThen {
+class CustomJsonFormatsTest extends AnyFeatureSpec with Matchers with GivenWhenThen {
   implicit val formats: Formats = CustomJsonFormats.nullTolerateFormats
 
-  feature("test null value in JValue") {
-    scenario("json have all constructor param values") {
+  Feature("test null value in JValue") {
+    Scenario("json have all constructor param values") {
       val jsonStr =
         """
           |{
@@ -70,7 +72,7 @@ class CustomJsonFormatsTest extends FeatureSpec with Matchers with GivenWhenThen
       wrappedFirstType should  equal (WrappedFirstType(null, expectedFirst))
     }
 
-    scenario("json have missing required constructor param value") {
+    Scenario("json have missing required constructor param value") {
       val jsonStr =
         """
           |{
@@ -85,7 +87,7 @@ class CustomJsonFormatsTest extends FeatureSpec with Matchers with GivenWhenThen
     }
 
 
-    scenario("json have required constructor param value") {
+    Scenario("json have required constructor param value") {
       val jsonStr =
         """
           |{
@@ -103,18 +105,26 @@ class CustomJsonFormatsTest extends FeatureSpec with Matchers with GivenWhenThen
       obj2 should  equal (SecondTypeForTest(null, 12))
     }
   }
+
+  Feature("an obp-commons object that is not JsonAble") {
+    Scenario("it is written as an empty object") {
+      implicit val formats: Formats = CustomJsonFormats.formats
+      json.Extraction.decompose(com.openbankproject.commons.model.CardAction) should equal (JObject(Nil))
+    }
+  }
 }
 
 
+// A Java annotation on an abstract val needs the getter target, or Scala 2 drops it.
 trait Foo {
-  @OBPRequired(value = Array(ApiVersion.allVersion))
+  @OBPRequired(value = Array("allVersion"))
   def name:String
-  @OBPRequired(value = Array(OBP_UKOpenBanking_200.apiVersion, ApiVersion.v1_2_1, ApiVersion.v1_4_0))
+  @(OBPRequired @getter)(value = Array("UKv2.0", "OBPv1.2.1", "OBPv1.4.0"))
   val age: Int
-  @OBPRequired(value = Array.empty)
+  @(OBPRequired @getter)(value = Array[String]())
   val email: String
 }
 
-case class Bar(@OBPRequired(Array(ApiVersion.allVersion), Array(ApiVersion.v3_0_0)) name: String, age: Int, email: String) extends Foo {
+case class Bar(@OBPRequired(value = Array("allVersion"), exclude = Array("OBPv3.0.0")) name: String, age: Int, email: String) extends Foo {
   def this(@OBPRequired name: String, @OBPRequired email: String) = this(name, 0, email)
 }

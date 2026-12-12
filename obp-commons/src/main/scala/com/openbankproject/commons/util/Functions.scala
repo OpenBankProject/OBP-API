@@ -29,7 +29,6 @@ package com.openbankproject.commons.util
 import java.util.regex.Pattern
 
 import scala.collection.{Factory, immutable}
-import scala.reflect.runtime.universe.Type
 
 /**
  * function utils
@@ -58,7 +57,6 @@ object Functions {
 
   private val obpTypeNamePattern = Pattern.compile("""(code|com\.openbankproject\.commons)\..+""")
 
-  def isOBPType(tp: Type) = obpTypeNamePattern.matcher(tp.typeSymbol.fullName).matches()
   def isOBPClass(clazz: Class[_]) = obpTypeNamePattern.matcher(clazz.getName).matches()
 
   /**
@@ -76,11 +74,13 @@ object Functions {
       // Iterable in place of Traversable and GenTraversableOnce: 2.13 removes both. Every value
       // these two actually meet - arrays and ordinary collections - is an Iterable, so the runtime
       // type tests keep selecting the same things.
+      // The nested arrays are flattened through a Seq: collecting them into an Array would need a
+      // ClassTag for Array[_], which Scala 3 cannot supply.
       def deepFlatten(arr: Array[_]): Array[Any] = {
-        arr.collect {
-          case a:Array[_] => a
-          case coll: Iterable[_] => coll.toArray[Any]
-        }.flatMap(deepFlatten(_)) ++
+        arr.toSeq.collect {
+          case a:Array[_] => deepFlatten(a)
+          case coll: Iterable[_] => deepFlatten(coll.toArray[Any])
+        }.flatten.toArray[Any] ++
           arr.filterNot(it => it.isInstanceOf[Array[_]] || it.isInstanceOf[Iterable[_]])
       }
 
@@ -113,7 +113,7 @@ object Functions {
 
           ret
         }
-        cache.get.getOrElse(x, addToCache)
+        cache.get.getOrElse(x, addToCache())
       }
     }
 
@@ -127,8 +127,7 @@ object Functions {
         /**
          * 2.13 removes TraversableLike, SeqLike, GenSetLike and CanBuildFrom outright, so this had
          * to be rebuilt rather than renamed. It is now written against the collection type itself
-         * plus scala.collection.Factory, which 2.13 has natively and scala-collection-compat
-         * back-ports to 2.12, so one source compiles on both.
+         * plus scala.collection.Factory, which 2.13 has natively.
          *
          * The result type also narrows: CanBuildFrom[Repr, A, That] allowed the result to be a
          * different kind of collection from the source, and none of the call sites ever used that -

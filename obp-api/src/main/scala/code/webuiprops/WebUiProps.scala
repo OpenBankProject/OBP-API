@@ -27,6 +27,8 @@ TESOBE (http://www.tesobe.com/)
 
 package code.webuiprops
 
+import com.openbankproject.commons.util.ReflectUtils
+
 /* For Connector method routing, star connector use this provider to find proxy connector name */
 
 import com.openbankproject.commons.model.{Converter, JsonFieldReName}

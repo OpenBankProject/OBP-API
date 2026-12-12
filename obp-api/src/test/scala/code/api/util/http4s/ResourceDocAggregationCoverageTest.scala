@@ -29,7 +29,6 @@ package code.api.util.http4s
 
 import code.setup.ServerSetup
 
-import scala.reflect.runtime.{universe => ru}
 
 /**
  * Guards the one thing about `Http4sResourceDocAggregation.allVersions` that a compiler
@@ -48,13 +47,10 @@ class ResourceDocAggregationCoverageTest extends ServerSetup {
 
   /** `v121`, `v600`, … — the per-version catalogs, found reflectively so a new one counts. */
   private val declaredCatalogs: Set[String] = {
-    val mirror = ru.runtimeMirror(getClass.getClassLoader)
-    mirror
-      .classSymbol(Http4sResourceDocAggregation.getClass)
-      .toType
-      .members
-      .filter(_.isTerm)
-      .map(_.name.decodedName.toString.trim)
+    // Each val has a public accessor of its name, so the methods of the object list them.
+    Http4sResourceDocAggregation.getClass.getMethods.toList
+      .filter(_.getParameterCount == 0)
+      .map(_.getName)
       .filter(_.matches("^v\\d{3}$"))
       .toSet
   }
@@ -64,19 +60,19 @@ class ResourceDocAggregationCoverageTest extends ServerSetup {
   private val listedVersions: List[String] =
     Http4sResourceDocAggregation.allVersions.map(c => "v" + c.version.dottedApiVersion.filter(_.isDigit))
 
-  feature("Http4sResourceDocAggregation.allVersions covers the catalogs it defines") {
+  Feature("Http4sResourceDocAggregation.allVersions covers the catalogs it defines") {
 
-    scenario("every per-version catalog declared on the object is listed in allVersions") {
+    Scenario("every per-version catalog declared on the object is listed in allVersions") {
       // Guards the reflection itself, so an empty result can never pass vacuously.
       declaredCatalogs should not be empty
       (declaredCatalogs -- listedVersions.toSet) shouldBe empty
     }
 
-    scenario("no version is listed twice") {
+    Scenario("no version is listed twice") {
       listedVersions.distinct.size should equal(listedVersions.size)
     }
 
-    scenario("versions are ordered oldest first, as the cumulative chain is") {
+    Scenario("versions are ordered oldest first, as the cumulative chain is") {
       val versions = Http4sResourceDocAggregation.allVersions.map(_.version.dottedApiVersion)
       versions should equal(versions.sortBy { v =>
         val p = v.split('.').map(_.toInt)

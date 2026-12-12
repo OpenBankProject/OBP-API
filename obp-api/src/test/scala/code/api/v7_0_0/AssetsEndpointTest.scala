@@ -40,7 +40,7 @@ import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
 import org.json4s.JsonAST.{JInt, JNothing, JNull, JString, JValue}
 import org.json4s.native.Serialization.write
-import net.liftweb.mapper.By
+import org.json4s.{jvalue2extractable, jvalue2monadic}
 import org.scalatest.Tag
 
 import scala.concurrent.Await
@@ -68,7 +68,7 @@ class AssetsEndpointTest extends V600ServerSetup with RestoresSeededAssetRegistr
   private def assets = v7_0_0_Request / "assets"
 
   private def seedRegistry(): Unit = {
-    Asset.bulkDelete_!!()
+    Asset.deleteAll()
     AssetSeed.run()
   }
 
@@ -83,13 +83,13 @@ class AssetsEndpointTest extends V600ServerSetup with RestoresSeededAssetRegistr
   private def registerCardanoToken(): Unit = {
     Assets.createAsset(AssetDefinition("TZBOND29", AssetTypes.DEBT_SECURITY, "Example 2029 Note", 0, Some("bank-a"), AssetStatuses.ACTIVE), "user-1")
       .openOrThrowException("the token is created")
-    Asset.find(By(Asset.AssetCode, "TZBOND29")).openOrThrowException("the token exists")
-      .ChainScheme("CARDANO_MAINNET").ChainAssetId(tokenChainAssetId).saveMe()
+    Asset.update(Asset.findByAssetCode("TZBOND29").openOrThrowException("the token exists")
+      .withChainIdentity("CARDANO_MAINNET", tokenChainAssetId))
   }
 
-  feature(s"Get Assets - GET /obp/v7.0.0/assets - $VersionOfApi") {
+  Feature(s"Get Assets - GET /obp/v7.0.0/assets - $VersionOfApi") {
 
-    scenario("anyone can list the seeded registry, ordered by code", ApiEndpoint, VersionOfApi) {
+    Scenario("anyone can list the seeded registry, ordered by code", ApiEndpoint, VersionOfApi) {
       seedRegistry()
       val response = makeGetRequest(assets.GET)
       response.code should equal(200)
@@ -103,7 +103,7 @@ class AssetsEndpointTest extends V600ServerSetup with RestoresSeededAssetRegistr
       (eur \ "status") should equal(JString("ACTIVE"))
     }
 
-    scenario("filters match ignoring the letter case of the value", ApiEndpoint, VersionOfApi) {
+    Scenario("filters match ignoring the letter case of the value", ApiEndpoint, VersionOfApi) {
       seedRegistry()
       val metals = makeGetRequest(assets.GET <<? List("asset_type" -> "precious_metal"))
       metals.code should equal(200)
@@ -114,7 +114,7 @@ class AssetsEndpointTest extends V600ServerSetup with RestoresSeededAssetRegistr
       total(suspended.body) should equal(0)
     }
 
-    scenario("issuer_bank_id and chain_scheme find a bank's token", ApiEndpoint, VersionOfApi) {
+    Scenario("issuer_bank_id and chain_scheme find a bank's token", ApiEndpoint, VersionOfApi) {
       seedRegistry()
       registerCardanoToken()
       codesIn(makeGetRequest(assets.GET <<? List("issuer_bank_id" -> "bank-a")).body) should equal(List("TZBOND29"))
@@ -122,7 +122,7 @@ class AssetsEndpointTest extends V600ServerSetup with RestoresSeededAssetRegistr
       codesIn(makeGetRequest(assets.GET <<? List("issuer_bank_id" -> "bank-b")).body) should equal(Nil)
     }
 
-    scenario("limit and offset page through the list, and total counts every match", ApiEndpoint, VersionOfApi) {
+    Scenario("limit and offset page through the list, and total counts every match", ApiEndpoint, VersionOfApi) {
       seedRegistry()
       val allCodes = codesIn(makeGetRequest(assets.GET).body)
       val page = makeGetRequest(assets.GET <<? List("limit" -> "2", "offset" -> "1"))
@@ -131,7 +131,7 @@ class AssetsEndpointTest extends V600ServerSetup with RestoresSeededAssetRegistr
       total(page.body) should equal(AssetSeed.entries.size)
     }
 
-    scenario("a bad query parameter is refused with 400, not ignored", ApiEndpoint, VersionOfApi) {
+    Scenario("a bad query parameter is refused with 400, not ignored", ApiEndpoint, VersionOfApi) {
       seedRegistry()
       val badParameters = List(
         "asset_type" -> "BOGUS",
@@ -151,9 +151,9 @@ class AssetsEndpointTest extends V600ServerSetup with RestoresSeededAssetRegistr
     }
   }
 
-  feature(s"Get Asset - GET /obp/v7.0.0/assets/ASSET_CODE - $VersionOfApi") {
+  Feature(s"Get Asset - GET /obp/v7.0.0/assets/ASSET_CODE - $VersionOfApi") {
 
-    scenario("anyone can get an asset by code, in any letter case", ApiEndpoint, VersionOfApi) {
+    Scenario("anyone can get an asset by code, in any letter case", ApiEndpoint, VersionOfApi) {
       seedRegistry()
       val response = makeGetRequest((assets / "jpy").GET)
       response.code should equal(200)
@@ -161,7 +161,7 @@ class AssetsEndpointTest extends V600ServerSetup with RestoresSeededAssetRegistr
       (response.body \ "decimal_places").values should equal(0)
     }
 
-    scenario("an unknown code is 404, and lovelace is not an asset", ApiEndpoint, VersionOfApi) {
+    Scenario("an unknown code is 404, and lovelace is not an asset", ApiEndpoint, VersionOfApi) {
       seedRegistry()
       List("NOPE", "lovelace").foreach { code =>
         val response = makeGetRequest((assets / code).GET)
@@ -173,9 +173,9 @@ class AssetsEndpointTest extends V600ServerSetup with RestoresSeededAssetRegistr
     }
   }
 
-  feature(s"Get Asset by Chain Identity - GET /obp/v7.0.0/assets/chain/CHAIN_SCHEME/CHAIN_ASSET_ID - $VersionOfApi") {
+  Feature(s"Get Asset by Chain Identity - GET /obp/v7.0.0/assets/chain/CHAIN_SCHEME/CHAIN_ASSET_ID - $VersionOfApi") {
 
-    scenario("a registered token is found by its chain and network and its identity there", ApiEndpoint, VersionOfApi) {
+    Scenario("a registered token is found by its chain and network and its identity there", ApiEndpoint, VersionOfApi) {
       seedRegistry()
       registerCardanoToken()
       val response = makeGetRequest((assets / "chain" / "cardano_mainnet" / tokenChainAssetId).GET)
@@ -185,7 +185,7 @@ class AssetsEndpointTest extends V600ServerSetup with RestoresSeededAssetRegistr
       (response.body \ "chain_scheme") should equal(JString("CARDANO_MAINNET"))
     }
 
-    scenario("the same identity on another network is not found", ApiEndpoint, VersionOfApi) {
+    Scenario("the same identity on another network is not found", ApiEndpoint, VersionOfApi) {
       seedRegistry()
       registerCardanoToken()
       val response = makeGetRequest((assets / "chain" / "CARDANO_PREPROD" / tokenChainAssetId).GET)
@@ -193,7 +193,7 @@ class AssetsEndpointTest extends V600ServerSetup with RestoresSeededAssetRegistr
       response.body.extract[ErrorMessage].message should startWith(AssetNotFoundByChainIdentity)
     }
 
-    scenario("no public read tells who created a bank's asset, or when", ApiEndpoint, VersionOfApi) {
+    Scenario("no public read tells who created a bank's asset, or when", ApiEndpoint, VersionOfApi) {
       seedRegistry()
       registerCardanoToken()
       val list = makeGetRequest(assets.GET <<? List("issuer_bank_id" -> "bank-a"))
@@ -207,7 +207,7 @@ class AssetsEndpointTest extends V600ServerSetup with RestoresSeededAssetRegistr
     }
   }
 
-  feature(s"Create Asset - POST /obp/v7.0.0/banks/BANK_ID/assets - $VersionOfApi") {
+  Feature(s"Create Asset - POST /obp/v7.0.0/banks/BANK_ID/assets - $VersionOfApi") {
 
     val bankId = testBankId1.value
     def createAt(bank: String) = (v7_0_0_Request / "banks" / bank / "assets").POST
@@ -225,7 +225,7 @@ class AssetsEndpointTest extends V600ServerSetup with RestoresSeededAssetRegistr
 
     def errorOf(body: JValue): String = body.extract[ErrorMessage].message
 
-    scenario("without logging in, or without the Role, nothing is created", CreateAssetEndpoint, VersionOfApi) {
+    Scenario("without logging in, or without the Role, nothing is created", CreateAssetEndpoint, VersionOfApi) {
       seedRegistry()
       val anonymous = makePostRequest(createAt(bankId), bondBody())
       anonymous.code should equal(401)
@@ -238,7 +238,7 @@ class AssetsEndpointTest extends V600ServerSetup with RestoresSeededAssetRegistr
       Assets.getAsset("BANKBOND30").isEmpty shouldBe true
     }
 
-    scenario("a bank creates an asset it issues, and its code is accepted as a currency at once", CreateAssetEndpoint, VersionOfApi) {
+    Scenario("a bank creates an asset it issues, and its code is accepted as a currency at once", CreateAssetEndpoint, VersionOfApi) {
       seedRegistry()
       grantAt(bankId)
       val response = makePostRequest(createAt(bankId) <@ (user1), bondBody(code = "bankbond30"))
@@ -255,7 +255,7 @@ class AssetsEndpointTest extends V600ServerSetup with RestoresSeededAssetRegistr
       APIUtil.isValidCurrencyISOCode("BANKBOND30") shouldBe true
     }
 
-    scenario("a taken code is refused with 409", CreateAssetEndpoint, VersionOfApi) {
+    Scenario("a taken code is refused with 409", CreateAssetEndpoint, VersionOfApi) {
       seedRegistry()
       grantAt(bankId)
       makePostRequest(createAt(bankId) <@ (user1), bondBody()).code should equal(201)
@@ -264,7 +264,7 @@ class AssetsEndpointTest extends V600ServerSetup with RestoresSeededAssetRegistr
       errorOf(again.body) should startWith(AssetAlreadyExists)
     }
 
-    scenario("a taken chain identity or DTI is refused with 409", CreateAssetEndpoint, VersionOfApi) {
+    Scenario("a taken chain identity or DTI is refused with 409", CreateAssetEndpoint, VersionOfApi) {
       seedRegistry()
       grantAt(bankId)
       val first = makePostRequest(createAt(bankId) <@ (user1),
@@ -286,7 +286,7 @@ class AssetsEndpointTest extends V600ServerSetup with RestoresSeededAssetRegistr
         bondBody(code = "OTHERBOND", chainScheme = Some("CARDANO_PREPROD"), chainAssetId = Some(tokenChainAssetId))).code should equal(201)
     }
 
-    scenario("an asset that breaks the registry's rules is refused with 400", CreateAssetEndpoint, VersionOfApi) {
+    Scenario("an asset that breaks the registry's rules is refused with 400", CreateAssetEndpoint, VersionOfApi) {
       seedRegistry()
       grantAt(bankId)
       val badBodies = List(
@@ -311,7 +311,7 @@ class AssetsEndpointTest extends V600ServerSetup with RestoresSeededAssetRegistr
       Assets.getAsset("BND").map(_.issuerBankId) should equal(net.liftweb.common.Full(None))
     }
 
-    scenario("an issuer product must exist at the issuing bank", CreateAssetEndpoint, VersionOfApi) {
+    Scenario("an issuer product must exist at the issuing bank", CreateAssetEndpoint, VersionOfApi) {
       seedRegistry()
       grantAt(bankId)
       val missing = makePostRequest(createAt(bankId) <@ (user1), bondBody(productCode = Some("NO-SUCH-PRODUCT")))
@@ -325,7 +325,7 @@ class AssetsEndpointTest extends V600ServerSetup with RestoresSeededAssetRegistr
       (found.body \ "issuer_product_code") should equal(JString("BOND-TERMS-30"))
     }
 
-    scenario("at SYS a crypto asset is created with no issuer, and nothing else can be", CreateAssetEndpoint, VersionOfApi) {
+    Scenario("at SYS a crypto asset is created with no issuer, and nothing else can be", CreateAssetEndpoint, VersionOfApi) {
       seedRegistry()
       val systemBank = "SYS"
       makePostRequest(createAt(systemBank) <@ (user1), bondBody(code = "SOL", assetType = AssetTypes.CRYPTO)).code should equal(403)
@@ -343,7 +343,7 @@ class AssetsEndpointTest extends V600ServerSetup with RestoresSeededAssetRegistr
       errorOf(issuedAtSys.body) should startWith(InvalidAsset)
     }
 
-    scenario("the Role at one bank does not let the caller create an asset at another", CreateAssetEndpoint, VersionOfApi) {
+    Scenario("the Role at one bank does not let the caller create an asset at another", CreateAssetEndpoint, VersionOfApi) {
       seedRegistry()
       grantAt(bankId)
       val response = makePostRequest(createAt(testBankId2.value) <@ (user1), bondBody())

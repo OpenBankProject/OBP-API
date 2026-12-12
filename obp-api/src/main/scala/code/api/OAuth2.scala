@@ -42,7 +42,6 @@ import com.openbankproject.commons.ExecutionContext.Implicits.global
 import com.openbankproject.commons.model.User
 import net.liftweb.common.Box.tryo
 import net.liftweb.common._
-import net.liftweb.mapper.By
 import net.liftweb.util.Helpers
 import org.apache.commons.lang3.StringUtils
 
@@ -518,7 +517,7 @@ object OAuth2Login extends MdcLoggable {
       val local = Constant.localIdentityProvider
       lazy val localUser = Users.users.vend.getUserByProviderId(provider = local, idGivenByProvider = clientId)
       lazy val signedUp = localUser.isDefined &&
-        AuthUser.find(By(AuthUser.username, clientId), By(AuthUser.provider, local)).isDefined
+        AuthUser.findByUsernameAndProvider(clientId, local).isDefined
       if (Users.users.vend.getUserByProviderId(provider = OBPOIDC.clientCredentialsProvider, idGivenByProvider = clientId).isDefined)
         OBPOIDC.clientCredentialsProvider
       else if (localUser.isDefined && !signedUp) local
@@ -613,11 +612,7 @@ object OAuth2Login extends MdcLoggable {
           validateAudience(token) match {
             case Full(_) =>
               val user = getOrCreateResourceUser(token)
-              val consumer = getOrCreateConsumer(token, user.map(_.userId), Some("OpenID Connect"))
-              LoginAttempt.userIsLocked(user.map(_.provider).getOrElse(""), user.map(_.name).getOrElse("")) match {
-                case true => ((Failure(UsernameHasBeenLocked), Some(cc.copy(consumer = consumer))))
-                case false => (user, Some(cc.copy(consumer = consumer)))
-              }
+              userWithConsumer(user, getOrCreateConsumer(token, user.map(_.userId), Some("OpenID Connect")), cc)
             case audienceFailure: Failure => (audienceFailure, Some(cc))
             case _ => (Failure(Oauth2TokenAudienceNotAllowed), Some(cc))
           }
@@ -649,6 +644,29 @@ object OAuth2Login extends MdcLoggable {
       applyIdTokenRules(value, cc)
     }
 
+    /**
+     * The user a validated token logs in as, provided the token names a Consumer. A token whose Consumer
+     * cannot be found or created (for example one with neither an azp nor a client_id claim) is refused:
+     * without a Consumer, the checks on the calling application (disabled Consumer, allowed grant types,
+     * rate limits) would have nothing to act on. Used by both the access-token and the ID-token path.
+     */
+    def userWithConsumer(user: Box[User], consumer: Box[Consumer], cc: CallContext): (Box[User], Some[CallContext]) =
+      consumer match {
+        case Full(_) =>
+          LoginAttempt.userIsLocked(user.map(_.provider).getOrElse(""), user.map(_.name).getOrElse("")) match {
+            case true => ((Failure(UsernameHasBeenLocked), Some(cc.copy(consumer = consumer))))
+            case false => (user, Some(cc.copy(consumer = consumer)))
+          }
+        case ParamFailure(msg, exception, chain, apiFailure: APIFailure) =>
+          logger.debug(s"ParamFailure - message: $msg, param: $apiFailure, exception: ${exception.map(_.getMessage).openOr("none")}, chain: ${chain.map(_.msg).openOr("none")}")
+          (ParamFailure(msg, exception, chain, apiFailure: APIFailure), Some(cc))
+        case Failure(msg, exception, c) =>
+          logger.error(s"Failure - message: $msg, exception: ${exception.map(_.getMessage).openOr("none")}")
+          (Failure(msg, exception, c), Some(cc))
+        case _ =>
+          (Failure(CreateConsumerError), Some(cc))
+      }
+
     def applyAccessTokenRules(token: String, cc: CallContext): (Box[User], Some[CallContext]) = {
       // Checked before signature validation: a disabled provider needs no JWKS fetch.
       validateProviderEnabled match {
@@ -667,22 +685,7 @@ object OAuth2Login extends MdcLoggable {
           validateAudience(token) match {
             case Full(_) =>
               val user = getOrCreateResourceUser(token)
-              val consumer: Box[Consumer] = getOrCreateConsumer(token, user.map(_.userId), Some("OAuth 2.0"))
-              consumer match {
-                case Full(_) =>
-                  LoginAttempt.userIsLocked(user.map(_.provider).getOrElse(""), user.map(_.name).getOrElse("")) match {
-                    case true => ((Failure(UsernameHasBeenLocked), Some(cc.copy(consumer = consumer))))
-                    case false => (user, Some(cc.copy(consumer = consumer)))
-                  }
-                case ParamFailure(msg, exception, chain, apiFailure: APIFailure) =>
-                  logger.debug(s"ParamFailure - message: $msg, param: $apiFailure, exception: ${exception.map(_.getMessage).openOr("none")}, chain: ${chain.map(_.msg).openOr("none")}")
-                  (ParamFailure(msg, exception, chain, apiFailure: APIFailure), Some(cc))
-                case Failure(msg, exception, c) =>
-                  logger.error(s"Failure - message: $msg, exception: ${exception.map(_.getMessage).openOr("none")}")
-                  (Failure(msg, exception, c), Some(cc))
-                case _ =>
-                  (Failure(CreateConsumerError), Some(cc))
-              }
+              userWithConsumer(user, getOrCreateConsumer(token, user.map(_.userId), Some("OAuth 2.0")), cc)
             case audienceFailure: Failure => (audienceFailure, Some(cc))
             case _ => (Failure(Oauth2TokenAudienceNotAllowed), Some(cc))
           }
@@ -815,7 +818,7 @@ object OAuth2Login extends MdcLoggable {
         case "ID" => super.applyIdTokenRules(token, cc) // Authentication
         case "Bearer" => // Authorization
           val result = super.applyAccessTokenRules(token, cc)
-          result._2.flatMap(_.consumer.map(_.id.get)) match {
+          result._2.flatMap(_.consumer.map(_.id)) match {
             case Some(consumerPrimaryKey) =>
               addScopesToConsumer(token, consumerPrimaryKey)
             case None => // Do nothing

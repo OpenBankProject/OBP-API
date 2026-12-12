@@ -217,11 +217,13 @@ object RedisMessaging extends MdcLoggable {
       val params = new ScanParams().`match`(s"${keyPrefix}*").count(1000)
       val keys = scala.collection.mutable.LinkedHashSet[String]()
       var cursor = ScanParams.SCAN_POINTER_START
-      do {
+      var finished = false
+      while (!finished) {
         val page = jedis.scan(cursor, params)
         keys ++= page.getResult.asScala
         cursor = page.getStringCursor
-      } while (cursor != ScanParams.SCAN_POINTER_START)
+        finished = cursor == ScanParams.SCAN_POINTER_START
+      }
       keys.toList.map(_.stripPrefix(keyPrefix))
     } catch {
       case e: Throwable =>

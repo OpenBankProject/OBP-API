@@ -27,7 +27,9 @@ TESOBE (http://www.tesobe.com/)
 
 package code.model.dataAccess
 
+import code.bankconnectors.DoobieBankAccountRoutingQueries
 import code.setup.ServerSetup
+import com.openbankproject.commons.model.{AccountId, BankId}
 import net.liftweb.util.Helpers.randomString
 
 /**
@@ -36,16 +38,15 @@ import net.liftweb.util.Helpers.randomString
  */
 class MappedBankAccountRoutingOrderTest extends ServerSetup {
 
-  feature("The order of an account's routings") {
-    scenario("Routings stored out of order come back ordered by scheme") {
+  Feature("The order of an account's routings") {
+    Scenario("Routings stored out of order come back ordered by scheme") {
       val bankId = "bank." + randomString(8).toLowerCase
       val accountId = "acc-" + randomString(8).toLowerCase
       val stored = List("IBAN" -> "DE89370400440532013000", "AccountNumber" -> "123456789", "BBAN" -> "370400440532013000", "AccountId" -> accountId)
       stored.foreach { case (scheme, address) =>
-        BankAccountRouting.create.BankId(bankId).AccountId(accountId)
-          .AccountRoutingScheme(scheme).AccountRoutingAddress(address).saveMe()
+        DoobieBankAccountRoutingQueries.create(BankId(bankId), AccountId(accountId), scheme, address)
       }
-      val account = MappedBankAccount.create.bank(bankId).theAccountId(accountId).accountCurrency("EUR").saveMe()
+      val account = MappedBankAccount.insert(bankId, accountId, accountCurrency = "EUR")
 
       account.accountRoutings.map(_.scheme) should equal(List("AccountId", "AccountNumber", "BBAN", "IBAN"))
       account.accountRoutings.map(r => r.scheme -> r.address) should equal(stored.sortBy(_._1))

@@ -1,8 +1,9 @@
 package code.api.util
 
-import code.api.util.APIUtil.MessageDoc
-import org.scalatest.{FlatSpec, Matchers}
 import org.json4s.jvalue2monadic
+import code.api.util.APIUtil.MessageDoc
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 /**
  * Guards the in-process cache added to JsonSchemaGenerator.messageDocsToJsonSchema.
@@ -19,31 +20,36 @@ import org.json4s.jvalue2monadic
  * Each scenario uses its own unique connector name (via a nanoTime suffix) so it always starts
  * from a genuinely cold cache entry, independent of whatever else has run in this JVM.
  */
-class JsonSchemaGeneratorCacheTest extends FlatSpec with Matchers {
+// A case class tree wide and deep enough that the reflection cost this cache exists to avoid
+// clearly dominates JVM/JIT noise -- a handful of fields on a single small type (tried first)
+// measures in the same single-digit milliseconds as scheduling jitter, which made the timing
+// assertion below flaky. This shape is closer to a real connector's message docs (see
+// MessageDocsJsonSchemaTest, which asserts real connectors have 100+ definitions).
+// Top-level rather than members of the test class, so that their names do not depend on it.
+case class SchemaCacheTestAddress(city: String, postcode: Option[String], country: String)
+case class SchemaCacheTestContact(email: String, phone: Option[String], address: SchemaCacheTestAddress)
+case class SchemaCacheTestLineItem(sku: String, quantity: Int, unitPrice: BigDecimal, tags: List[String])
+case class SchemaCacheTestOrder(
+  id: String, status: String, createdAt: String, contact: SchemaCacheTestContact,
+  items: List[SchemaCacheTestLineItem], notes: Option[String]
+)
+case class SchemaCacheTestBatch(
+  batchId: String, orders: List[SchemaCacheTestOrder], primaryContact: SchemaCacheTestContact,
+  secondaryContacts: List[SchemaCacheTestContact], metadata: Map[String, String]
+)
+case class SchemaCacheTestPayload(
+  id: String,
+  amount: BigDecimal,
+  tags: List[String],
+  address: SchemaCacheTestAddress,
+  batch: SchemaCacheTestBatch
+)
 
-  // A case class tree wide and deep enough that the reflection cost this cache exists to avoid
-  // clearly dominates JVM/JIT noise -- a handful of fields on a single small type (tried first)
-  // measures in the same single-digit milliseconds as scheduling jitter, which made the timing
-  // assertion below flaky. This shape is closer to a real connector's message docs (see
-  // MessageDocsJsonSchemaTest, which asserts real connectors have 100+ definitions).
-  case class SchemaCacheTestAddress(city: String, postcode: Option[String], country: String)
-  case class SchemaCacheTestContact(email: String, phone: Option[String], address: SchemaCacheTestAddress)
-  case class SchemaCacheTestLineItem(sku: String, quantity: Int, unitPrice: BigDecimal, tags: List[String])
-  case class SchemaCacheTestOrder(
-    id: String, status: String, createdAt: String, contact: SchemaCacheTestContact,
-    items: List[SchemaCacheTestLineItem], notes: Option[String]
-  )
-  case class SchemaCacheTestBatch(
-    batchId: String, orders: List[SchemaCacheTestOrder], primaryContact: SchemaCacheTestContact,
-    secondaryContacts: List[SchemaCacheTestContact], metadata: Map[String, String]
-  )
-  case class SchemaCacheTestPayload(
-    id: String,
-    amount: BigDecimal,
-    tags: List[String],
-    address: SchemaCacheTestAddress,
-    batch: SchemaCacheTestBatch
-  )
+// A case object is a case class to the generator, and has no constructor.
+case object SchemaCacheTestMarker
+case class SchemaCacheTestMarked(name: String, marker: SchemaCacheTestMarker.type)
+
+class JsonSchemaGeneratorCacheTest extends AnyFlatSpec with Matchers {
 
   private def freshConnectorName(name: String): String =
     s"JsonSchemaGeneratorCacheTest-$name-${System.nanoTime()}"
@@ -128,5 +134,20 @@ class JsonSchemaGeneratorCacheTest extends FlatSpec with Matchers {
 
     (schemaA \ "title") should equal(org.json4s.JString(s"$connectorA Message Schemas"))
     (schemaB \ "title") should equal(org.json4s.JString(s"$connectorB Message Schemas"))
+  }
+
+  "messageDocsToJsonSchema" should "give a case object a definition with no properties" in {
+    val connectorName = freshConnectorName("case-object")
+    val marked = SchemaCacheTestMarked("name", SchemaCacheTestMarker)
+    val schema = JsonSchemaGenerator.messageDocsToJsonSchema(List(MessageDoc(
+      process = s"obp.$connectorName.getMarked",
+      messageFormat = "JSON",
+      description = "a payload holding a case object",
+      exampleOutboundMessage = marked,
+      exampleInboundMessage = marked
+    )), connectorName)
+    val definitions = (schema \ "definitions").asInstanceOf[org.json4s.JObject].obj.map(_._1)
+    definitions.exists(_.contains("SchemaCacheTestMarker")) shouldBe true
+    org.json4s.native.JsonMethods.compact(org.json4s.native.JsonMethods.render(schema)) should not include ("Schema generation failed")
   }
 }

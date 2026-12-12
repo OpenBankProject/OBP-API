@@ -27,7 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package com.openbankproject.commons.model.enums
 
-import com.openbankproject.commons.util.{EnumValue, JsonAble, OBPEnumeration}
+import com.openbankproject.commons.util.{EnumValue, JsonAble, OBPEnumeration, json}
 import net.liftweb.common.Box
 import org.json4s.JsonAST.{JNothing, JString}
 import org.json4s._
@@ -44,6 +44,7 @@ object UserAttributeType extends OBPEnumeration[UserAttributeType]{
   object DATE_WITH_DAY  extends Value
   object DECIMAL        extends Value
   object BOOLEAN        extends Value
+  override val values: List[UserAttributeType] = List(STRING, INTEGER, DOUBLE, DATE_WITH_DAY, DECIMAL, BOOLEAN)
 }
 sealed trait AtmAttributeType extends EnumValue
 object AtmAttributeType extends OBPEnumeration[AtmAttributeType]{
@@ -53,6 +54,7 @@ object AtmAttributeType extends OBPEnumeration[AtmAttributeType]{
   object DATE_WITH_DAY  extends Value
   object DECIMAL        extends Value
   object BOOLEAN        extends Value
+  override val values: List[AtmAttributeType] = List(STRING, INTEGER, DOUBLE, DATE_WITH_DAY, DECIMAL, BOOLEAN)
 }
 sealed trait RegulatedEntityAttributeType extends EnumValue
 object RegulatedEntityAttributeType extends OBPEnumeration[RegulatedEntityAttributeType]{
@@ -62,6 +64,7 @@ object RegulatedEntityAttributeType extends OBPEnumeration[RegulatedEntityAttrib
   object DATE_WITH_DAY  extends Value
   object DECIMAL        extends Value
   object BOOLEAN        extends Value
+  override val values: List[RegulatedEntityAttributeType] = List(STRING, INTEGER, DOUBLE, DATE_WITH_DAY, DECIMAL, BOOLEAN)
 }
 sealed trait CounterpartyAttributeType extends EnumValue
 object CounterpartyAttributeType extends OBPEnumeration[CounterpartyAttributeType]{
@@ -71,6 +74,7 @@ object CounterpartyAttributeType extends OBPEnumeration[CounterpartyAttributeTyp
   object DATE_WITH_DAY  extends Value
   object DECIMAL        extends Value
   object BOOLEAN        extends Value
+  override val values: List[CounterpartyAttributeType] = List(STRING, INTEGER, DOUBLE, DATE_WITH_DAY, DECIMAL, BOOLEAN)
 }
 sealed trait BankAttributeType extends EnumValue
 object BankAttributeType extends OBPEnumeration[BankAttributeType]{
@@ -80,6 +84,7 @@ object BankAttributeType extends OBPEnumeration[BankAttributeType]{
   object DATE_WITH_DAY  extends Value
   object DECIMAL        extends Value
   object BOOLEAN        extends Value
+  override val values: List[BankAttributeType] = List(STRING, INTEGER, DOUBLE, DATE_WITH_DAY, DECIMAL, BOOLEAN)
 }
 
 sealed trait AccountAttributeType extends EnumValue
@@ -90,6 +95,7 @@ object AccountAttributeType extends OBPEnumeration[AccountAttributeType]{
   object DATE_WITH_DAY  extends Value
   object DECIMAL        extends Value
   object BOOLEAN        extends Value
+  override val values: List[AccountAttributeType] = List(STRING, INTEGER, DOUBLE, DATE_WITH_DAY, DECIMAL, BOOLEAN)
 }
 
 sealed trait ProductAttributeType extends EnumValue
@@ -100,6 +106,7 @@ object ProductAttributeType extends OBPEnumeration[ProductAttributeType]{
   object DATE_WITH_DAY extends Value
   object DECIMAL       extends Value
   object BOOLEAN       extends Value
+  override val values: List[ProductAttributeType] = List(STRING, INTEGER, DOUBLE, DATE_WITH_DAY, DECIMAL, BOOLEAN)
 }
 
 sealed trait CardAttributeType extends EnumValue
@@ -110,6 +117,7 @@ object CardAttributeType extends  OBPEnumeration[CardAttributeType]{
   object DATE_WITH_DAY extends Value
   object DECIMAL       extends Value
   object BOOLEAN       extends Value
+  override val values: List[CardAttributeType] = List(STRING, INTEGER, DOUBLE, DATE_WITH_DAY, DECIMAL, BOOLEAN)
 }
 
 sealed trait CustomerAttributeType extends EnumValue
@@ -120,6 +128,7 @@ object CustomerAttributeType extends  OBPEnumeration[CustomerAttributeType]{
   object DATE_WITH_DAY extends Value
   object DECIMAL       extends Value
   object BOOLEAN       extends Value
+  override val values: List[CustomerAttributeType] = List(STRING, INTEGER, DOUBLE, DATE_WITH_DAY, DECIMAL, BOOLEAN)
 }
 
 sealed trait TransactionAttributeType extends EnumValue
@@ -130,6 +139,7 @@ object TransactionAttributeType extends  OBPEnumeration[TransactionAttributeType
   object DATE_WITH_DAY extends Value
   object DECIMAL       extends Value
   object BOOLEAN       extends Value
+  override val values: List[TransactionAttributeType] = List(STRING, INTEGER, DOUBLE, DATE_WITH_DAY, DECIMAL, BOOLEAN)
 }
 
 sealed trait TransactionRequestAttributeType extends EnumValue
@@ -140,6 +150,7 @@ object TransactionRequestAttributeType extends  OBPEnumeration[TransactionReques
   object DATE_WITH_DAY extends Value
   object DECIMAL       extends Value
   object BOOLEAN       extends Value
+  override val values: List[TransactionRequestAttributeType] = List(STRING, INTEGER, DOUBLE, DATE_WITH_DAY, DECIMAL, BOOLEAN)
 }
 
 //------api enumerations ----
@@ -148,6 +159,7 @@ object PaymentServiceTypes extends  OBPEnumeration[PaymentServiceTypes]{
   object payments        extends Value
   object bulk_payments       extends Value
   object periodic_payments        extends Value
+  override val values: List[PaymentServiceTypes] = List(payments, bulk_payments, periodic_payments)
 }
 
 sealed trait TransactionRequestTypes extends EnumValue
@@ -179,6 +191,7 @@ object TransactionRequestTypes extends  OBPEnumeration[TransactionRequestTypes]{
   object OPEN_CORRIDOR_PROMISE extends Value
   object OPEN_CORRIDOR_SETTLEMENT extends Value
   object UTILITY extends Value
+  override val values: List[TransactionRequestTypes] = List(SANDBOX_TAN, ACCOUNT, ACCOUNT_OTP, COUNTERPARTY, SEPA, FREE_FORM, SIMPLE, HOLD, CARD, TRANSFER_TO_PHONE, TRANSFER_TO_ATM, TRANSFER_TO_ACCOUNT, TRANSFER_TO_REFERENCE_ACCOUNT, SEPA_CREDIT_TRANSFERS, INSTANT_SEPA_CREDIT_TRANSFERS, TARGET_2_PAYMENTS, CROSS_BORDER_CREDIT_TRANSFERS, REFUND, AGENT_CASH_WITHDRAWAL, CARDANO, ETH_SEND_TRANSACTION, ETH_SEND_RAW_TRANSACTION, MOBILE_WALLET, BULK, OPEN_CORRIDOR_PROMISE, OPEN_CORRIDOR_SETTLEMENT, UTILITY)
 }
 
 sealed trait StrongCustomerAuthentication extends EnumValue
@@ -206,6 +219,7 @@ object StrongCustomerAuthentication extends OBPEnumeration[StrongCustomerAuthent
   object CHIP_OTP extends Value
   object PHOTO_OTP extends Value
   object PUSH_OTP extends Value
+  override val values: List[StrongCustomerAuthentication] = List(SMS, EMAIL, IMPLICIT, DUMMY, UNDEFINED, SMS_OTP, CHIP_OTP, PHOTO_OTP, PUSH_OTP)
 }
 
 sealed trait StrongCustomerAuthenticationStatus extends EnumValue
@@ -221,6 +235,7 @@ object StrongCustomerAuthenticationStatus extends OBPEnumeration[StrongCustomerA
   object finalised extends Value
   object failed extends Value
   object exempted extends Value
+  override val values: List[StrongCustomerAuthenticationStatus] = List(received, psuIdentified, psuAuthenticated, scaMethodSelected, started, finalised, failed, exempted)
 }
 
 sealed trait ChallengeType extends EnumValue
@@ -233,6 +248,7 @@ object ChallengeType extends OBPEnumeration[ChallengeType] {
   // Raised to authorise cancelling a payment. Kept apart from BERLIN_GROUP_PAYMENT_CHALLENGE, which
   // authorises executing it, so that a code the PSU was sent for one cannot be used for the other.
   object BERLIN_GROUP_PAYMENT_CANCELLATION_CHALLENGE extends Value
+  override val values: List[ChallengeType] = List(OBP_TRANSACTION_REQUEST_CHALLENGE, OBP_CONSENT_CHALLENGE, BERLIN_GROUP_PAYMENT_CHALLENGE, BERLIN_GROUP_CONSENT_CHALLENGE, BERLIN_GROUP_SIGNING_BASKETS_CHALLENGE, BERLIN_GROUP_PAYMENT_CANCELLATION_CHALLENGE)
 }
 
 sealed trait PemCertificateRole extends EnumValue
@@ -242,12 +258,14 @@ object PemCertificateRole extends OBPEnumeration[PemCertificateRole] {
   object PSP_IC extends Value
   object PSP_AI extends Value
   object PSP_PI extends Value
+  override val values: List[PemCertificateRole] = List(PSP_AS, PSP_IC, PSP_AI, PSP_PI)
 }
 
 sealed trait UserInvitationPurpose extends EnumValue
 object UserInvitationPurpose extends OBPEnumeration[UserInvitationPurpose] {
   object DEVELOPER extends Value
   object CUSTOMER extends Value
+  override val values: List[UserInvitationPurpose] = List(DEVELOPER, CUSTOMER)
 }
 //------api enumerations end ----
 
@@ -335,6 +353,7 @@ object DynamicEntityFieldType extends OBPEnumeration[DynamicEntityFieldType]{
  }
  //object array extends Value{val jValueType = classOf[JArray]}
  //object `object` extends Value{val jValueType = classOf[JObject]} //TODO in the future, we consider support nested type
+  override val values: List[DynamicEntityFieldType] = List(number, integer, boolean, string, DATE_WITH_DAY, json, reference)
 }
 
 /**
@@ -350,6 +369,7 @@ object DynamicEntityOperation extends OBPEnumeration[DynamicEntityOperation] {
   // PATCH is used only as a resource-doc key for the field-level partial-update endpoint;
   // it is never sent to connectors (PATCH requests are served via UPDATE internally).
   object PATCH extends Value
+  override val values: List[DynamicEntityOperation] = List(GET_ALL, GET_ONE, CREATE, UPDATE, DELETE, PATCH)
 }
 
 sealed trait ContentParam extends EnumValue
@@ -357,6 +377,7 @@ object ContentParam extends OBPEnumeration[ContentParam] {
   object DYNAMIC extends Value
   object STATIC extends Value
   object ALL extends Value
+  override val values: List[ContentParam] = List(DYNAMIC, STATIC, ALL)
 }
 
 sealed trait AttributeType extends EnumValue
@@ -367,11 +388,13 @@ object AttributeType extends OBPEnumeration[AttributeType]{
   object DATE_WITH_DAY extends Value
   object DECIMAL extends Value
   object BOOLEAN extends Value
+  override val values: List[AttributeType] = List(STRING, INTEGER, DOUBLE, DATE_WITH_DAY, DECIMAL, BOOLEAN)
 }
 
 sealed trait ConsentType extends EnumValue
 object ConsentType extends OBPEnumeration[ConsentType]{
   object VRP extends Value
+  override val values: List[ConsentType] = List(VRP)
 }
 
 sealed trait AttributeCategory extends EnumValue
@@ -383,12 +406,14 @@ object AttributeCategory extends OBPEnumeration[AttributeCategory]{
   object Transaction extends Value
   object Card extends Value
   object TransactionRequest extends Value
+  override val values: List[AttributeCategory] = List(Bank, Customer, Product, Account, Transaction, Card, TransactionRequest)
 }
 
 sealed trait SuppliedAnswerType extends EnumValue
 object SuppliedAnswerType extends OBPEnumeration[SuppliedAnswerType]{
   object PLAIN_TEXT_VALUE extends Value
   object HASH_VALUE extends Value
+  override val values: List[SuppliedAnswerType] = List(PLAIN_TEXT_VALUE, HASH_VALUE)
 }
 
 
@@ -436,7 +461,10 @@ object I18NResourceDocField extends Enumeration {
 
 //-------------------simple enum definition, just some sealed trait way, start-------------
 trait SimpleEnum extends JsonAble {
-  override def toJValue(implicit format: Formats): JValue = {
+  // Signature uses the json.* aliases, not org.json4s directly - see ApiVersion.scala's toJValue
+  // override for why (a ScalaSig-pickled signature naming org.json4s.JsonAST.JValue directly
+  // becomes unreadable once json4s-native_2.13 is off obp-api's classpath).
+  override def toJValue(implicit format: json.Formats): json.JValue = {
     val simpleName = this.getClass.getSimpleName.replaceFirst("\\$$", "")
     JString(simpleName)
   }

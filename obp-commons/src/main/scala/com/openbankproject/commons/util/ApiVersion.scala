@@ -104,7 +104,10 @@ case class ScannedApiVersion(urlPrefix: String, apiStandard: String, apiShortVer
     state.map(_.hashCode()).foldLeft(0)((a, b) => 31 * a + b)
   }
 
-  override def toJValue(implicit format: Formats): JsonAST.JValue = {
+  // The signature uses the json.* aliases from JsonAliases.scala, which are the org.json4s types
+  // themselves (json.JValue =:= org.json4s.JValue). They were needed while obp-commons was
+  // compiled by Scala 2.13 against a json4s that was compiled by Scala 3.
+  override def toJValue(implicit format: json.Formats): json.JValue = {
     val jFields = JField("urlPrefix", JString(urlPrefix)) ::
       JField("apiStandard", JString(apiStandard)) ::
       JField("apiShortVersion", JString(apiShortVersion)) ::
@@ -185,5 +188,5 @@ object ApiVersion {
    * @param apiPathZero
    */
   def setUrlPrefix(apiPathZero: String): Unit =
-    standardVersions.foreach(ReflectUtils.setField(_, "urlPrefix", apiPathZero))
+    standardVersions.foreach(JavaReflectUtils.setField(_, "urlPrefix", apiPathZero))
 }

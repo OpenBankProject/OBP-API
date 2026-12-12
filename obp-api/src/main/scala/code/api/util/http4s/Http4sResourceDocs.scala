@@ -29,15 +29,17 @@ package code.api.util.http4s
 
 import org.json4s._
 import cats.effect.IO
-import code.api.Constant.{DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, HostName}
+import code.api.Constant.HostName
 import code.api.ResourceDocs1_4_0.{ResourceDocs140, ResourceDocs300, ResourceDocsAPIMethods, ResourceDocsAPIMethodsUtil}
+import code.api.Constant.{DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, HostName}
+import code.api.ResourceDocs1_4_0.{ResourceDocs140, ResourceDocs300, ResourceDocsAPIMethodsUtil}
 import code.api.ResponseHeader
 import code.api.cache.Caching
 import code.api.util.ApiRole.{canReadDynamicResourceDocsAtOneBank, canReadResourceDoc}
 import code.api.util.ErrorMessages._
 import code.api.util.{APIUtil, ApiRole, ApiVersionUtils, CustomJsonFormats, ResourceDocFilters, YAMLUtils}
 import code.api.v1_4_0.JSONFactory1_4_0
-import code.apicollectionendpoint.MappedApiCollectionEndpointsProvider
+import code.apicollectionendpoint.DoobieApiCollectionEndpointsProvider
 import code.bankconnectors.rest.RestConnector_vMar2019
 import code.util.Helper.{MdcLoggable, SILENCE_IS_GOLDEN}
 import com.openbankproject.commons.ExecutionContext.Implicits.global
@@ -92,12 +94,10 @@ object Http4sResourceDocs extends MdcLoggable {
   // other ResourceDocs* leave it as None. Tests assert both shapes (v6 prefix →
   // Some("liftweb"); v5 prefix → None), so the centralized service picks Impl
   // based on the URL prefix segment.
-  private type ResourceDocsImpl = ResourceDocsAPIMethods#ImplementationsResourceDocsImpl
+  private val ImplDefault = ResourceDocs140.ImplementationsResourceDocs
+  private val ImplV600 = ResourceDocs300.ResourceDocs600.ImplementationsResourceDocs
 
-  private val ImplDefault: ResourceDocsImpl = ResourceDocs140.ImplementationsResourceDocs
-  private val ImplV600: ResourceDocsImpl = ResourceDocs300.ResourceDocs600.ImplementationsResourceDocs
-
-  private def implForPrefix(prefix: String): ResourceDocsImpl = prefix match {
+  private def implForPrefix(prefix: String): ResourceDocsAPIMethods#ImplementationsResourceDocsImpl = prefix match {
     case "v6.0.0" => ImplV600
     case _        => ImplDefault
   }
@@ -357,7 +357,7 @@ object Http4sResourceDocs extends MdcLoggable {
       )
       val jvalue: JValue = (params.apiCollectionId, params.contentParam) match {
         case (Some(_), _) =>
-          val operationIds = MappedApiCollectionEndpointsProvider.getApiCollectionEndpoints(params.apiCollectionId.getOrElse(""))
+          val operationIds = DoobieApiCollectionEndpointsProvider.getApiCollectionEndpoints(params.apiCollectionId.getOrElse(""))
             .map(_.operationId).map(APIUtil.getObpFormatOperationId)
           val resourceDocs = APIUtil.ResourceDoc.getResourceDocs(operationIds)
           val rdJson = JSONFactory1_4_0.createResourceDocsJson(resourceDocs, isVersion4OrHigher, params.locale, includeTechnology = includeTech)
@@ -444,7 +444,7 @@ object Http4sResourceDocs extends MdcLoggable {
         else {
           val resourceDocsJsonFiltered: List[JSONFactory1_4_0.ResourceDocJson] = params.apiCollectionId match {
             case Some(_) =>
-              val operationIds = MappedApiCollectionEndpointsProvider.getApiCollectionEndpoints(params.apiCollectionId.getOrElse(""))
+              val operationIds = DoobieApiCollectionEndpointsProvider.getApiCollectionEndpoints(params.apiCollectionId.getOrElse(""))
                 .map(_.operationId).map(APIUtil.getObpFormatOperationId)
               val resourceDocs = APIUtil.ResourceDoc.getResourceDocs(operationIds)
               JSONFactory1_4_0.createResourceDocsJson(resourceDocs, isVersion4OrHigher, params.locale, includeTechnology = true).resource_docs
@@ -518,7 +518,7 @@ object Http4sResourceDocs extends MdcLoggable {
         else {
           val resourceDocsJsonFiltered: List[JSONFactory1_4_0.ResourceDocJson] = params.apiCollectionId match {
             case Some(_) =>
-              val operationIds = MappedApiCollectionEndpointsProvider.getApiCollectionEndpoints(params.apiCollectionId.getOrElse(""))
+              val operationIds = DoobieApiCollectionEndpointsProvider.getApiCollectionEndpoints(params.apiCollectionId.getOrElse(""))
                 .map(_.operationId).map(APIUtil.getObpFormatOperationId)
               val resourceDocs = APIUtil.ResourceDoc.getResourceDocs(operationIds)
               JSONFactory1_4_0.createResourceDocsJson(resourceDocs, isVersion4OrHigher, params.locale, includeTechnology = true).resource_docs
@@ -589,7 +589,7 @@ object Http4sResourceDocs extends MdcLoggable {
         else {
           val resourceDocsJsonFiltered: List[JSONFactory1_4_0.ResourceDocJson] = params.apiCollectionId match {
             case Some(_) =>
-              val operationIds = MappedApiCollectionEndpointsProvider.getApiCollectionEndpoints(params.apiCollectionId.getOrElse(""))
+              val operationIds = DoobieApiCollectionEndpointsProvider.getApiCollectionEndpoints(params.apiCollectionId.getOrElse(""))
                 .map(_.operationId).map(APIUtil.getObpFormatOperationId)
               val resourceDocs = APIUtil.ResourceDoc.getResourceDocs(operationIds)
               JSONFactory1_4_0.createResourceDocsJson(resourceDocs, isVersion4OrHigher, params.locale, includeTechnology = true).resource_docs
@@ -840,9 +840,9 @@ object Http4sResourceDocs extends MdcLoggable {
           val resourceDocListFiltered = ResourceDocsAPIMethodsUtil.filterResourceDocs(convertedToResourceDocs, filters.tags, filters.functions)
           val resourceDocJsonList = JSONFactory1_4_0.createResourceDocsJson(resourceDocListFiltered, isVersion4OrHigher = true, None).resource_docs
           val swaggerResourceDoc = code.api.ResourceDocs1_4_0.SwaggerJSONFactory.createSwaggerResourceDoc(resourceDocJsonList, ApiVersion.v3_1_0)
-          val allSwaggerDefinitionCaseClasses =
-            code.api.ResourceDocs1_4_0.MessageDocsSwaggerDefinitions.allFields ++
-              code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON.allFields
+          // SwaggerDefinitionsJSON.allFields is left out for the reason given in
+          // ResourceDocsAPIMethods, where the other Swagger definitions are built.
+          val allSwaggerDefinitionCaseClasses = code.api.ResourceDocs1_4_0.MessageDocsSwaggerDefinitions.allFields
           val jsonAST = code.api.ResourceDocs1_4_0.SwaggerJSONFactory.loadDefinitions(resourceDocJsonList, allSwaggerDefinitionCaseClasses)
           val swaggerDocJsonJValue = Extraction.decompose(swaggerResourceDoc)(CustomJsonFormats.formats) merge jsonAST
           Caching.setStaticSwaggerDocCache(cacheKey, json.compactRender(swaggerDocJsonJValue))

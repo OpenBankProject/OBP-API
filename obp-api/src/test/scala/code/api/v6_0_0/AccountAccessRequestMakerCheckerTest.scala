@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import org.json4s.jvalue2extractable
 import code.accountaccessrequest.AccountAccessRequestTrait
 import code.api.util.APIUtil.OAuth._
 import code.api.util.APIUtil.generateUUID
@@ -54,7 +55,7 @@ class AccountAccessRequestMakerCheckerTest extends V600ServerSetup {
 
   // a user minted by a Consent that user1 gave, so it acts for user1
   private def consentUserOfUser1(): String = {
-    val consent = code.consent.MappedConsent.create.mUserId(resourceUser1.userId).saveMe()
+    val consent = code.consent.MappedConsent.insertWithConsentId(generateUUID(), userId = resourceUser1.userId)
     Users.users.vend.createResourceUser(
       provider = "maker-checker-test-provider",
       providerId = Some(generateUUID()),
@@ -80,9 +81,9 @@ class AccountAccessRequestMakerCheckerTest extends V600ServerSetup {
     v6_0_0_Request / "banks" / testBankId1.value / "accounts" / testAccountId1.value /
       "account-access-requests" / requestId
 
-  feature(s"Maker and checker of an account access request are different people - $VersionOfApi") {
+  Feature(s"Maker and checker of an account access request are different people - $VersionOfApi") {
 
-    scenario("user1 cannot approve a request their own Consent made", ApiEndpoint1, VersionOfApi) {
+    Scenario("user1 cannot approve a request their own Consent made", ApiEndpoint1, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canUpdateAccountAccessRequestAtAnyBank.toString)
       val requestId = requestMadeForUser1()
       val response = makePostRequest((requestPath(requestId) / "approval").POST <@ (user1),
@@ -94,7 +95,7 @@ class AccountAccessRequestMakerCheckerTest extends V600ServerSetup {
         .map(_.status) shouldBe net.liftweb.common.Full(AccountAccessRequestStatus.INITIATED.toString)
     }
 
-    scenario("user1 cannot reject a request their own Consent made", ApiEndpoint2, VersionOfApi) {
+    Scenario("user1 cannot reject a request their own Consent made", ApiEndpoint2, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canUpdateAccountAccessRequestAtAnyBank.toString)
       val requestId = requestMadeForUser1()
       val response = makePostRequest((requestPath(requestId) / "rejection").POST <@ (user1),

@@ -1,0 +1,311 @@
+# The de-duplications that make the unique indexes creatable. Hand-written, not generated.
+#
+# generateChangeLog snapshots a schema, and a DELETE leaves nothing in a catalogue to snapshot, so
+# these are exactly the part of the Flyway scripts that reverse-generation cannot see. They come
+# from V057 (the three internal id-mapping tables, whose single-column unique index was never
+# created, so getOrCreate*Id could mint two ids for one bank reference) and V116 (five tables
+# migrated before the discovery that FlywayBaselineExport omits dbIndexes-declared unique indexes).
+# Both keep the LOWEST id per key - the earliest-inserted row, the one most likely to have
+# downstream data keyed to it - and both leave NULL keys alone, since a unique index permits many
+# NULLs and those rows cannot violate it.
+#
+# Included BEFORE the baseline so each runs before the createIndex it clears the way for. On a
+# fresh database the table does not exist yet, the precondition fails, and MARK_RAN records the
+# changeset without running it - correct, because an empty table has nothing to de-duplicate and
+# the baseline is about to create it. On a database that already holds rows, the precondition
+# passes and the duplicates go before the index is attempted.
+#
+# Boot used to de-duplicate mappedentitlement and mapperaccountholders itself, through
+# Migration.database.deduplicateBeforeUniqueIndexSchemify(), on the stated grounds that it had to happen
+# before schemifyAll() issued their CREATE UNIQUE INDEX.
+# Neither half of that holds any more - ToSchemify.models is Nil, so schemifyAll() issues nothing,
+# and the index comes from Liquibase, which Boot runs fourteen lines earlier. So it ran after the
+# index it existed to make creatable. It also named a table that does not exist
+# (`mapperaccountholder`, for `mapperaccountholders`, and `user_` for `user_c`), and its first act
+# is a table-existence probe, so that half returned silently and had never run at all.
+#
+# Every statement here runs on every database OBP ships a driver for. The shorter form,
+# `NOT IN (SELECT MIN(id) ...)`, names the table it deletes from inside its own subquery, which MySQL
+# and MariaDB refuse with error 1093. So each statement numbers the rows with ROW_NUMBER() in a derived
+# table and deletes all but the first. `(...) tmp` has no AS, because Oracle does not take one there.
+#
+# A row with a NULL in its key is left alone. Most databases accept many such rows under a unique index,
+# and SQL Server accepts one. Older builds wrote '' rather than NULL into these columns. PARTITION BY would
+# put rows with a NULL together, so the WHERE clause leaves them out.
+#
+# The first eight used to run on H2 and PostgreSQL only. On the other databases they were recorded as run
+# without deleting anything, and the unique index then failed on a database with duplicates. `runOnChange`
+# makes such a database run them again. Where the index is already there, they find nothing to delete.
+databaseChangeLog:
+  - changeSet:
+      id: dedup-accountidmapping
+      author: obp
+      runOnChange: true
+      comment: >-
+        From V057. Collapses duplicates on accountidmapping before the unique index is created,
+        keeping the lowest id.
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: accountidmapping
+      changes:
+        - sql:
+            splitStatements: false
+            sql: |-
+              DELETE FROM accountidmapping WHERE id IN (
+                SELECT id FROM (
+                  SELECT id, ROW_NUMBER() OVER (PARTITION BY maccountplaintextreference ORDER BY id ASC) AS rn
+                  FROM accountidmapping
+                  WHERE maccountplaintextreference IS NOT NULL
+                ) tmp WHERE rn > 1
+              )
+  - changeSet:
+      id: dedup-mappedcustomeridmapping
+      author: obp
+      runOnChange: true
+      comment: >-
+        From V057. Collapses duplicates on mappedcustomeridmapping before the unique index is created,
+        keeping the lowest id.
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: mappedcustomeridmapping
+      changes:
+        - sql:
+            splitStatements: false
+            sql: |-
+              DELETE FROM mappedcustomeridmapping WHERE id IN (
+                SELECT id FROM (
+                  SELECT id, ROW_NUMBER() OVER (PARTITION BY mcustomerplaintextreference ORDER BY id ASC) AS rn
+                  FROM mappedcustomeridmapping
+                  WHERE mcustomerplaintextreference IS NOT NULL
+                ) tmp WHERE rn > 1
+              )
+  - changeSet:
+      id: dedup-transactionidmapping
+      author: obp
+      runOnChange: true
+      comment: >-
+        From V057. Collapses duplicates on transactionidmapping before the unique index is created,
+        keeping the lowest id.
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: transactionidmapping
+      changes:
+        - sql:
+            splitStatements: false
+            sql: |-
+              DELETE FROM transactionidmapping WHERE id IN (
+                SELECT id FROM (
+                  SELECT id, ROW_NUMBER() OVER (PARTITION BY transactionplaintextreference ORDER BY id ASC) AS rn
+                  FROM transactionidmapping
+                  WHERE transactionplaintextreference IS NOT NULL
+                ) tmp WHERE rn > 1
+              )
+  - changeSet:
+      id: dedup-mappedatm
+      author: obp
+      runOnChange: true
+      comment: >-
+        From V116. Collapses duplicates on mappedatm before the unique index is created,
+        keeping the lowest id.
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: mappedatm
+      changes:
+        - sql:
+            splitStatements: false
+            sql: |-
+              DELETE FROM mappedatm WHERE id IN (
+                SELECT id FROM (
+                  SELECT id, ROW_NUMBER() OVER (PARTITION BY mbankid, matmid ORDER BY id ASC) AS rn
+                  FROM mappedatm
+                  WHERE mbankid IS NOT NULL AND matmid IS NOT NULL
+                ) tmp WHERE rn > 1
+              )
+  - changeSet:
+      id: dedup-mappedcomment
+      author: obp
+      runOnChange: true
+      comment: >-
+        From V116. Collapses duplicates on mappedcomment before the unique index is created,
+        keeping the lowest id.
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: mappedcomment
+      changes:
+        - sql:
+            splitStatements: false
+            sql: |-
+              DELETE FROM mappedcomment WHERE id IN (
+                SELECT id FROM (
+                  SELECT id, ROW_NUMBER() OVER (PARTITION BY apiid ORDER BY id ASC) AS rn
+                  FROM mappedcomment
+                  WHERE apiid IS NOT NULL
+                ) tmp WHERE rn > 1
+              )
+  - changeSet:
+      id: dedup-mappedtag
+      author: obp
+      runOnChange: true
+      comment: >-
+        From V116. Collapses duplicates on mappedtag before the unique index is created,
+        keeping the lowest id.
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: mappedtag
+      changes:
+        - sql:
+            splitStatements: false
+            sql: |-
+              DELETE FROM mappedtag WHERE id IN (
+                SELECT id FROM (
+                  SELECT id, ROW_NUMBER() OVER (PARTITION BY tagid ORDER BY id ASC) AS rn
+                  FROM mappedtag
+                  WHERE tagid IS NOT NULL
+                ) tmp WHERE rn > 1
+              )
+  - changeSet:
+      id: dedup-mappedtransactionimage
+      author: obp
+      runOnChange: true
+      comment: >-
+        From V116. Collapses duplicates on mappedtransactionimage before the unique index is created,
+        keeping the lowest id.
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: mappedtransactionimage
+      changes:
+        - sql:
+            splitStatements: false
+            sql: |-
+              DELETE FROM mappedtransactionimage WHERE id IN (
+                SELECT id FROM (
+                  SELECT id, ROW_NUMBER() OVER (PARTITION BY imageid ORDER BY id ASC) AS rn
+                  FROM mappedtransactionimage
+                  WHERE imageid IS NOT NULL
+                ) tmp WHERE rn > 1
+              )
+  - changeSet:
+      id: dedup-consent_item
+      author: obp
+      runOnChange: true
+      comment: >-
+        From V116. Collapses duplicates on consent_item before the unique index is created,
+        keeping the lowest id.
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: consent_item
+      changes:
+        - sql:
+            splitStatements: false
+            sql: |-
+              DELETE FROM consent_item WHERE id IN (
+                SELECT id FROM (
+                  SELECT id, ROW_NUMBER() OVER (PARTITION BY consent_item_id ORDER BY id ASC) AS rn
+                  FROM consent_item
+                  WHERE consent_item_id IS NOT NULL
+                ) tmp WHERE rn > 1
+              )
+  - changeSet:
+      id: dedup-mappedentitlement
+      author: obp
+      comment: >-
+        Collapses duplicates on mappedentitlement's (mbankid, muserid, mrolename) natural key before
+        its unique index is created, keeping the lowest id, and a direct grant before a Group's:
+        removing a user from a Group, or deleting the Group, deletes the entitlements recorded
+        against it, so a kept Group row would take away a Role the user was also granted directly.
+      # The statement changed after it first shipped (the direct-grant ordering). A database that
+      # ran the earlier text has already built the index, so nothing is left to de-duplicate there.
+      validCheckSum: ANY
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: mappedentitlement
+      changes:
+        - sql:
+            splitStatements: false
+            sql: |-
+              DELETE FROM mappedentitlement WHERE id IN (
+                SELECT id FROM (
+                  SELECT id, ROW_NUMBER() OVER (
+                           PARTITION BY mbankid, muserid, mrolename
+                           ORDER BY CASE WHEN group_id IS NULL OR group_id = '' THEN 0 ELSE 1 END, id ASC) AS rn
+                  FROM mappedentitlement
+                  WHERE mbankid IS NOT NULL
+                    AND muserid IS NOT NULL
+                    AND mrolename IS NOT NULL
+                ) tmp WHERE rn > 1
+              )
+  - changeSet:
+      id: dedup-mapperaccountholders
+      author: obp
+      comment: >-
+        Collapses duplicates on mapperaccountholders' (user_c, accountbankpermalink,
+        accountpermalink) natural key before its unique index is created, keeping the lowest id.
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: mapperaccountholders
+      changes:
+        - sql:
+            splitStatements: false
+            sql: |-
+              DELETE FROM mapperaccountholders WHERE id IN (
+                SELECT id FROM (
+                  SELECT id, ROW_NUMBER() OVER (
+                           PARTITION BY user_c, accountbankpermalink, accountpermalink
+                           ORDER BY id ASC) AS rn
+                  FROM mapperaccountholders
+                  WHERE user_c IS NOT NULL
+                    AND accountbankpermalink IS NOT NULL
+                    AND accountpermalink IS NOT NULL
+                ) tmp WHERE rn > 1
+              )
+  - changeSet:
+      id: give-resource-users-their-own-user-id
+      author: obp
+      comment: >-
+        Gives a user id of its own to each resource user that has none or shares one, before the unique
+        index on userid_ is created. No user is deleted, because other tables point at the row. The user
+        with the lowest row id keeps a shared user id. The log names each user whose id changed.
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: resourceuser
+        - not:
+            - indexExists:
+                indexName: resourceuser_userid_unique
+                tableName: resourceuser
+      changes:
+        - customChange:
+            class: code.api.util.liquibase.GiveResourceUsersTheirOwnUserId
+  - changeSet:
+      id: dedup-jobscheduler
+      author: obp
+      runOnChange: true
+      comment: >-
+        From develop. A scheduler's lock row is unique by name. Before that index existed two
+        instances could each insert a row for the same job. The oldest one is kept, as it is the
+        lock taken first.
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: jobscheduler
+      changes:
+        - sql:
+            splitStatements: false
+            sql: |-
+              DELETE FROM jobscheduler WHERE id IN (
+                SELECT id FROM (
+                  SELECT id, ROW_NUMBER() OVER (PARTITION BY name ORDER BY id ASC) AS rn
+                  FROM jobscheduler
+                  WHERE name IS NOT NULL
+                ) tmp WHERE rn > 1
+              )

@@ -40,17 +40,16 @@ import code.metrics.{ConnectorTraceProvider, ConnectorMetricsProvider, Connector
 import code.util.Helper
 import code.util.Helper.MdcLoggable
 import com.openbankproject.commons.model.{AccountId, BankId}
-import com.openbankproject.commons.util.ReflectUtils.{findMethodByArgs, getConstructorArgs}
+import com.openbankproject.commons.ExecutionContext
 import com.openbankproject.commons.ExecutionContext.Implicits.global
 import net.liftweb.common.{Box, Empty, EmptyBox, Failure, Full, ParamFailure}
 import net.liftweb.util.Helpers.now
 import net.liftweb.util.ThreadGlobal
 
 import scala.concurrent.Future
-import scala.reflect.runtime.universe.{MethodSymbol, Type, typeOf}
+import java.lang.reflect.{Type => JavaType}
 import scala.util.{Try, Success => TrySuccess, Failure => TryFailure}
-import com.openbankproject.commons.util.{ApiVersion, ReflectUtils}
-import com.openbankproject.commons.util.ReflectUtils._
+import com.openbankproject.commons.util.{ApiVersion, JavaReflectUtils, JavaTypes, ReflectUtils}
 import com.openbankproject.commons.util.Functions.Implicits._
 
 package object bankconnectors extends MdcLoggable {
@@ -87,12 +86,17 @@ package object bankconnectors extends MdcLoggable {
       }
     }
 
-    def recordConnectorTrace(connectorName: String, methodName: String, method: Method, args: Array[AnyRef],
+    // correlationId is passed in, not re-derived: APIUtil.getCorrelationId() reads Lift's
+    // container session and, since the Lift teardown, is a stub returning "". Calling it here
+    // wrote every connectortrace row with an empty correlation id while the matching
+    // connectormetric row (which is handed the id the caller extracted) carried the real one --
+    // so traces could neither be looked up by OBPCorrelationId nor joined to their metric.
+    def recordConnectorTrace(connectorName: String, methodName: String, correlationId: String,
+                              method: Method, args: Array[AnyRef],
                               duration: Long, isSuccess: Boolean, result: Try[Any]): Unit = {
       if (getPropsAsBoolValue("write_connector_trace", false)) {
         val outbound = serializeOutboundArgs(method, args)
         val inbound = serializeInboundResult(result)
-        val correlationId = getCorrelationId()
         val (detailUserId, detailHttpVerb, detailApiUrl) = extractCallContextInfo(args)
         val bankIdValue = extractBankIdFromArgs(args)
         Future {
@@ -133,7 +137,7 @@ package object bankconnectors extends MdcLoggable {
       ConnectorCountsRedis.incrementOutbound(connectorName, methodName)
       val t0 = System.currentTimeMillis()
 
-      val (connectorMethodResult, methodSymbol) = invokeMethod(method, args)
+      val (connectorMethodResult, connectorMethod) = invokeMethod(method, args)
 
       // Track metrics for Future results
       if (connectorMethodResult.isInstanceOf[Future[_]]) {
@@ -145,22 +149,32 @@ package object bankconnectors extends MdcLoggable {
             case TryFailure(_) => false
           }
           recordConnectorInboundMetrics(connectorName, methodName, correlationId, duration, isSuccess, args)
-          recordConnectorTrace(connectorName, methodName, method, args, duration, isSuccess, result)
+          recordConnectorTrace(connectorName, methodName, correlationId, method, args, duration, isSuccess, result)
         }
       } else {
         // Non-future (legacy Box) result - track synchronously
         val duration = System.currentTimeMillis() - t0
         val isSuccess = !isFailureBox(connectorMethodResult)
         recordConnectorInboundMetrics(connectorName, methodName, correlationId, duration, isSuccess, args)
-        recordConnectorTrace(connectorName, methodName, method, args, duration, isSuccess, TrySuccess(connectorMethodResult))
+        recordConnectorTrace(connectorName, methodName, correlationId, method, args, duration, isSuccess, TrySuccess(connectorMethodResult))
       }
 
       if (connectorMethodResult.isInstanceOf[Future[_]] && canOpenFuture(method.getName)) {
         FutureUtil.futureWithLimits(connectorMethodResult.asInstanceOf[Future[_]], method.getName)
       }
-      logger.debug(s"do required field validation for ${methodSymbol.typeSignature}")
+      logger.debug(s"do required field validation for ${connectorMethod.toGenericString}")
       val apiVersion = ApiVersionHolder.getApiVersion
-      validateRequiredFields(connectorMethodResult, methodSymbol.returnType, apiVersion)
+      // A connector that calls a system outside OBP answers on a thread of its client library (HTTP, RabbitMQ,
+      // gRPC), which does not know the request's database connection. Without it, the caller's work after the
+      // call would take another connection. That one is outside the request's transaction, and it waits for ever
+      // for a row the request has changed and not committed yet.
+      // Only the caller's Future is completed this way. The metrics and traces above are written without
+      // waiting for them, so after such a call they stay on a connection of their own.
+      val resultForCaller: AnyRef = connectorMethodResult match {
+        case future: Future[_] => ExecutionContext.keepThreadLocals(future)
+        case other => other
+      }
+      validateRequiredFields(resultForCaller, connectorMethod.getGenericReturnType, apiVersion)
     }
 
     val intercept: InvocationHandler = new InvocationHandler {
@@ -213,7 +227,7 @@ package object bankconnectors extends MdcLoggable {
     * @param args passed arguments
     * @return connector method return value to method info
     */
-  private[this]def invokeMethod(method: Method, args: Array[AnyRef]): (AnyRef, MethodSymbol) = {
+  private[this]def invokeMethod(method: Method, args: Array[AnyRef]): (AnyRef, Method) = {
     val methodName = method.getName
     val argNameToValue: Array[(String, AnyRef)] = method.getParameters.map(_.getName).zip(args)
 
@@ -223,15 +237,13 @@ package object bankconnectors extends MdcLoggable {
       case "star" => throw new IllegalStateException(s"Props of connector.start.methodName.$methodName, value should not be 'star'")
       case name => Connector.getConnectorInstance(name)
     }
-    val methodSymbol = connector.callableMethods.get(methodName).map(_.alternatives) match {
-      case Some(m::Nil) if m.isMethod => m.asMethod
-      case _ =>
-        findMethodByArgs(connector, methodName, args:_*)
-        .getOrElse(sys.error(s"not found matched method, method name: ${methodName}, params: ${args.mkString(",")}"))
+    // the method as the connector declares it, for its return type; a proxy connector declares nothing of its own
+    val connectorMethod = try connector.getClass.getMethod(methodName, method.getParameterTypes: _*) catch {
+      case _: NoSuchMethodException => method
     }
 
     MethodRoutingHolder.init(methodRouting){
-      (method.invoke(connector, args: _*), methodSymbol)
+      (method.invoke(connector, args: _*), connectorMethod)
     }
   }
 
@@ -348,7 +360,7 @@ package object bankconnectors extends MdcLoggable {
     processObj match {
       case Some(bankId: BankId) => Some(bankId.value)
       case Some(value) if ReflectUtils.isObpObject(value) => {
-        val argNameToValues: Map[String, Any] = getConstructorArgs(value)
+        val argNameToValues: Map[String, Any] = JavaReflectUtils.constructorArgs(value.asInstanceOf[AnyRef]).toMap
         //find from current object constructor args
         // orElse: if current object constructor args not found value, recursive search args
         var bankIdOption: Option[String] = argNameToValues collectFirst {
@@ -365,7 +377,48 @@ package object bankconnectors extends MdcLoggable {
     }
   }
 
-  private def validateRequiredFields(value: AnyRef, returnType: Type, apiVersion: ApiVersion): AnyRef = {
+  /**
+   * What validateRequiredFields checks in the result of a connector method. It is decided from the
+   * shape of the result and the method's declared return type. It gives each value with the class
+   * whose required fields it must have. `origin` is what is returned when every check passes, and
+   * `pairWithCallContext` puts the result back into a pair with the call context.
+   */
+  private[bankconnectors] sealed trait RequiredFieldCheck
+  private[bankconnectors] case object NoRequiredFieldCheck extends RequiredFieldCheck
+  private[bankconnectors] case class RequiredFieldsOf(origin: AnyRef,
+                                                      valueAndClass: List[(Any, Class[_])],
+                                                      callContext: Option[CallContext],
+                                                      resultIsBox: Boolean,
+                                                      pairWithCallContext: Option[Option[_]] = None) extends RequiredFieldCheck
+  private[bankconnectors] case class RequiredFieldsInFuture(future: Future[_], valueType: JavaType) extends RequiredFieldCheck
+
+  private def isA(tpe: JavaType, clazz: Class[_]): Boolean = clazz.isAssignableFrom(JavaTypes.rawClass(tpe))
+  private def typeArg(tpe: JavaType, indexes: Int*): JavaType = JavaTypes.typeArg(tpe, indexes: _*)
+  private def hasTypeArg(tpe: JavaType, index: Int)(predicate: JavaType => Boolean): Boolean =
+    JavaTypes.typeArgs(tpe).lift(index).exists(predicate)
+
+  private def isOptionOfCallContext(tpe: JavaType): Boolean =
+    isA(tpe, classOf[Option[_]]) && hasTypeArg(tpe, 0)(isA(_, classOf[CallContext]))
+  // Box[(_, Option[CallContext])]
+  private def isBoxOfPairWithCallContext(tpe: JavaType): Boolean =
+    isA(tpe, classOf[Box[_]]) && hasTypeArg(tpe, 0)(it => isA(it, classOf[(_, _)]) && hasTypeArg(it, 1)(isOptionOfCallContext))
+  // (Box[_], Option[CallContext])
+  private def isPairOfBoxAndCallContext(tpe: JavaType): Boolean =
+    isA(tpe, classOf[(_, _)]) && hasTypeArg(tpe, 0)(isA(_, classOf[Box[_]])) && hasTypeArg(tpe, 1)(isOptionOfCallContext)
+  // (_, Some[CallContext])
+  private def isPairWithSomeCallContext(tpe: JavaType): Boolean =
+    isA(tpe, classOf[(_, _)]) && hasTypeArg(tpe, 1)(it => isA(it, classOf[Some[_]]) && hasTypeArg(it, 0)(isA(_, classOf[CallContext])))
+  // (T, Option[CallContext]) where T is neither a Box nor a pair: the value of an OBPReturnType[T]
+  private def isPairOfValueAndCallContext(tpe: JavaType): Boolean =
+    isA(tpe, classOf[(_, _)]) && hasTypeArg(tpe, 1)(isOptionOfCallContext) &&
+      hasTypeArg(tpe, 0)(it => !isA(it, classOf[Box[_]]) && !isA(it, classOf[(_, _)]))
+  // (_, _, Iterable[_])
+  private def isTripleEndingWithIterable(tpe: JavaType): Boolean =
+    isA(tpe, classOf[(_, _, _)]) && hasTypeArg(tpe, 2)(isA(_, classOf[Iterable[_]]))
+
+  private def classOfType(tpe: JavaType): Class[_] = JavaTypes.rawClass(tpe)
+
+  private[bankconnectors] def requiredFieldCheck(value: AnyRef, returnType: JavaType): RequiredFieldCheck = {
     value match {
       // when method return one of Unit, null, EmptyBox, None, empty Array, empty collection,
       // don't validate fields.
@@ -373,102 +426,78 @@ package object bankconnectors extends MdcLoggable {
       // reflectively invoking a Unit-returning connector method never produces, so this arm
       // never fired. () cannot be matched against an AnyRef scrutinee, and the boxed value is
       // what actually arrives here.
-      case _: scala.runtime.BoxedUnit | null => value
-      case v @(_: EmptyBox, Some(_:CallContext) | None) => v
-      case n @(_:EmptyBox | None |  Array()) => n
-      case n : Iterable[_] if n.isEmpty => n
+      case _: scala.runtime.BoxedUnit | null => NoRequiredFieldCheck
+      case (_: EmptyBox, Some(_:CallContext) | None) => NoRequiredFieldCheck
+      case _:EmptyBox | None |  Array() => NoRequiredFieldCheck
+      case n : Iterable[_] if n.isEmpty => NoRequiredFieldCheck
 
       // all the follow return value need do validation of requied fields.
       // ArrayBuffer used to be listed here beside GenTraversableOnce; it is an Iterable, so it is
       // covered by the arm below and naming it separately only read as a deliberate special case.
       case coll @(_:Array[_] | _: Iterable[_]) =>
-        val elementTpe = returnType.typeArgs.head
-        validate(value, elementTpe, coll, apiVersion, None, false)
+        RequiredFieldsOf(value, List(coll -> classOfType(typeArg(returnType, 0))), None, resultIsBox = false)
 
       case Full((coll: Iterable[_], cc: Option[_]))
-        if coll.nonEmpty && returnType <:< typeOf[Box[(_, Option[CallContext])]] =>
-        val elementTpe = getNestTypeArg(returnType, 0, 0, 0)
-        val callContext = cc.asInstanceOf[Option[CallContext]]
-        validate(value, elementTpe, coll, apiVersion, callContext)
+        if coll.nonEmpty && isBoxOfPairWithCallContext(returnType) =>
+        RequiredFieldsOf(value, List(coll -> classOfType(typeArg(returnType, 0, 0, 0))), cc.asInstanceOf[Option[CallContext]], resultIsBox = true)
 
       case Full((v, cc: Option[_]))
-        if returnType <:< typeOf[Box[(_, Option[CallContext])]] =>
-        val elementTpe = getNestTypeArg(returnType, 0, 0)
-        val callContext = cc.asInstanceOf[Option[CallContext]]
-        validate(value, elementTpe, v, apiVersion, callContext)
+        if isBoxOfPairWithCallContext(returnType) =>
+        RequiredFieldsOf(value, List(v -> classOfType(typeArg(returnType, 0, 0))), cc.asInstanceOf[Option[CallContext]], resultIsBox = true)
 
       case Full((v1, v2)) =>
-        val tpe1 = getNestTypeArg(returnType, 0, 0)
-        val tpe2 = getNestTypeArg(returnType, 0, 1)
-        validateMultiple(value, apiVersion)(v1 -> tpe1, v2 -> tpe2)
+        RequiredFieldsOf(value, List(v1 -> classOfType(typeArg(returnType, 0, 0)), v2 -> classOfType(typeArg(returnType, 0, 1))), None, resultIsBox = true)
 
       // return type is: Box[List[(ProductCollectionItem, Product, List[ProductAttribute])]]
       case Full(coll: Iterable[_])
-        if coll.nonEmpty &&
-          getNestTypeArg(returnType, 0, 0) <:< typeOf[(_, _, Iterable[_])] =>
-        val tpe1 = getNestTypeArg(returnType, 0, 0, 0)
-        val tpe2 = getNestTypeArg(returnType, 0, 0, 1)
-        val tpe3 = getNestTypeArg(returnType, 0, 0, 2, 0)
+        if coll.nonEmpty && hasTypeArg(returnType, 0)(it => hasTypeArg(it, 0)(isTripleEndingWithIterable)) =>
         val collTuple = coll.asInstanceOf[Iterable[(_, _, _)]]
-        val v1 = collTuple.map(_._1)
-        val v2 = collTuple.map(_._2)
-        val v3 = collTuple.map(_._3)
-        validateMultiple(value, apiVersion)(v1 -> tpe1, v2 -> tpe2, v3 -> tpe3)
+        RequiredFieldsOf(value, List(
+          collTuple.map(_._1) -> classOfType(typeArg(returnType, 0, 0, 0)),
+          collTuple.map(_._2) -> classOfType(typeArg(returnType, 0, 0, 1)),
+          collTuple.map(_._3) -> classOfType(typeArg(returnType, 0, 0, 2, 0))
+        ), None, resultIsBox = true)
 
       case Full(coll: Iterable[_]) if coll.nonEmpty =>
-        val elementTpe = getNestTypeArg(returnType, 0, 0)
-        validate(value, elementTpe, coll, apiVersion)
+        RequiredFieldsOf(value, List(coll -> classOfType(typeArg(returnType, 0, 0))), None, resultIsBox = true)
 
       case Full(v) =>
-        val elementTpe = returnType.typeArgs.head
-        validate(value, elementTpe, v, apiVersion)
+        RequiredFieldsOf(value, List(v -> classOfType(typeArg(returnType, 0))), None, resultIsBox = true)
 
-      // if returnType is OBPReturnType, returnType is f's type, So need check returnType <:< typeOf[Box[_]]
+      // the value of an OBPReturnType future: (Box[T], Option[CallContext])
       case (f @Full(v), cc: Option[_])
-        if returnType <:< typeOf[(Box[_], Option[CallContext])] || returnType <:< typeOf[Box[_]] =>
-        val elementTpe = if(returnType <:< typeOf[(Box[_], Option[CallContext])] ) {
-          getNestTypeArg(returnType, 0, 0)
-        } else {
-          returnType.typeArgs.head
-        }
-        val callContext = cc.asInstanceOf[Option[CallContext]]
-        val result = validate(f, elementTpe, v, apiVersion, callContext)
-        (result, cc)
+        if isPairOfBoxAndCallContext(returnType) || isA(returnType, classOf[Box[_]]) =>
+        val elementType = if (isPairOfBoxAndCallContext(returnType)) typeArg(returnType, 0, 0) else typeArg(returnType, 0)
+        RequiredFieldsOf(f, List(v -> classOfType(elementType)), cc.asInstanceOf[Option[CallContext]], resultIsBox = true, pairWithCallContext = Some(cc))
 
-      // if returnType is OBPReturnType, returnType is v's type, So need check !(returnType <:< typeOf[(_, _)])
       case (v, cc: Option[_])
-        if returnType <:< typeOf[(_, Some[CallContext])] || !(returnType <:< typeOf[(_, _)]) =>
-        val elementTpe = if(returnType <:< typeOf[(_, Some[CallContext])]) {
-          returnType.typeArgs.head
-        } else {
-          returnType
-        }
-        val callContext = cc.asInstanceOf[Option[CallContext]]
-        validate(value, elementTpe, v, apiVersion, callContext, false)
+        if isPairWithSomeCallContext(returnType) || isPairOfValueAndCallContext(returnType) || !isA(returnType, classOf[(_, _)]) =>
+        val elementType =
+          if (isPairWithSomeCallContext(returnType) || isPairOfValueAndCallContext(returnType)) typeArg(returnType, 0) else returnType
+        RequiredFieldsOf(value, List(v -> classOfType(elementType)), cc.asInstanceOf[Option[CallContext]], resultIsBox = false)
 
       case future: Future[_]  =>
-        val futureType = returnType.typeArgs.head
-        future.map(v => validateRequiredFields(v.asInstanceOf[AnyRef], futureType, apiVersion))
+        RequiredFieldsInFuture(future, typeArg(returnType, 0))
 
-      case _ => validate(value, returnType, value, apiVersion, None, false)
+      case _ => RequiredFieldsOf(value, List(value -> classOfType(returnType)), None, resultIsBox = false)
     }
-
   }
 
-  private def validate[T: Manifest](originValue: AnyRef,
-                                         validateType: Type,
-                                         any: Any,
-                                         apiVersion: ApiVersion,
-                                         cc: Option[CallContext] = None,
-                                         resultIsBox: Boolean = true): AnyRef =
-    validateMultiple[T](originValue, apiVersion, cc, resultIsBox)(any -> validateType)
+  private def validateRequiredFields(value: AnyRef, returnType: JavaType, apiVersion: ApiVersion): AnyRef =
+    requiredFieldCheck(value, returnType) match {
+      case NoRequiredFieldCheck => value
+      case RequiredFieldsInFuture(future, valueType) =>
+        future.map(v => validateRequiredFields(v.asInstanceOf[AnyRef], valueType, apiVersion))
+      case RequiredFieldsOf(origin, valueAndClass, cc, resultIsBox, pairWithCallContext) =>
+        val result = validateMultiple(origin, apiVersion, cc, resultIsBox)(valueAndClass: _*)
+        pairWithCallContext.map(result -> _).getOrElse(result)
+    }
 
-
-  private def validateMultiple[T: Manifest](originValue: AnyRef,
-                                         apiVersion: ApiVersion,
-                                         cc: Option[CallContext] = None,
-                                         resultIsBox: Boolean = true)(valueAndType: (Any, Type)*): AnyRef = {
-    val (lefts, _) = valueAndType
+  private def validateMultiple(originValue: AnyRef,
+                               apiVersion: ApiVersion,
+                               cc: Option[CallContext],
+                               resultIsBox: Boolean)(valueAndClass: (Any, Class[_])*): AnyRef = {
+    val (lefts, _) = valueAndClass
       .map(it => Helper.getRequiredFieldInfo(it._2).validate(it._1, apiVersion))
       .classify(_.isLeft)
 

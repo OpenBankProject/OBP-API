@@ -34,7 +34,6 @@ import code.api.util.APIUtil
 import code.api.util.migration.Migration.{DbFunction, saveLog}
 import code.metrics.MetricArchive
 import net.liftweb.common.Full
-import net.liftweb.mapper.Schemifier
 
 /**
  * Widen `metricarchive.correlationid` from varchar(36) to varchar(256) so it matches
@@ -57,27 +56,30 @@ object MigrationOfMetricArchiveTable {
   val formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm'Z'")
 
   def alterColumnCorrelationidLength(name: String): Boolean = {
-    DbFunction.tableExists(MetricArchive)
+    DbFunction.tableExistsByName("metricarchive")
     match {
       case true =>
         val startDate = System.currentTimeMillis()
         val commitId: String = APIUtil.gitCommit
         var isSuccessful = false
 
+        // On SQL Server, older builds created the column as NVARCHAR(36) NOT NULL. A bare ALTER COLUMN would
+        // turn it into a VARCHAR that allows NULL, so keep NVARCHAR and the column's NULL or NOT NULL, as
+        // MigrationOfMetricTable does for metric, and leave a column that is already wide enough alone.
         val executedSql =
-          DbFunction.maybeWrite(true, Schemifier.infoF _) {
-            APIUtil.getPropsValue("db.driver") match    {
-              case Full(dbDriver) if dbDriver.contains("com.microsoft.sqlserver.jdbc.SQLServerDriver") =>
-                () =>
-                  """
-                    |ALTER TABLE metricarchive ALTER COLUMN correlationid varchar(256);
-                    |""".stripMargin
-              case _ =>
-                () =>
-                  """
-                    |ALTER TABLE metricarchive ALTER COLUMN correlationid TYPE character varying(256);
-                    |""".stripMargin
-            }
+          APIUtil.getPropsValue("db.driver") match {
+            case Full(dbDriver) if dbDriver.contains("com.microsoft.sqlserver.jdbc.SQLServerDriver") =>
+              if (DbFunction.columnMaxLength("metricarchive", "correlationid").exists(_ >= 256))
+                "-- metricarchive.correlationid is already at least 256 characters wide; not altered"
+              else DbFunction.maybeWrite(true) { () =>
+                DbFunction.sqlServerAlterIndexedColumn("metricarchive", "correlationid", "NVARCHAR(256)")
+              }
+            case _ =>
+              DbFunction.maybeWrite(true) { () =>
+                """
+                  |ALTER TABLE metricarchive ALTER COLUMN correlationid TYPE character varying(256);
+                  |""".stripMargin
+              }
           }
 
         val endDate = System.currentTimeMillis()
@@ -95,7 +97,7 @@ object MigrationOfMetricArchiveTable {
         val isSuccessful = false
         val endDate = System.currentTimeMillis()
         val comment: String =
-          s"""${MetricArchive._dbTableNameLC} table does not exist""".stripMargin
+          s"""metricarchive table does not exist""".stripMargin
         saveLog(name, commitId, isSuccessful, startDate, endDate, comment)
         isSuccessful
     }

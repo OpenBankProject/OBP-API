@@ -86,8 +86,8 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
 
   // ==================== Feature 1: owner bootstrap & read isolation ====================
 
-  feature("Feature 1: owner bootstrap & per-row read isolation") {
-    scenario("1.1: creator reads own record; another user gets 404; list is ACL-filtered", VersionOfApi) {
+  Feature("Feature 1: owner bootstrap & per-row read isolation") {
+    Scenario("1.1: creator reads own record; another user gets 404; list is ACL-filtered", VersionOfApi) {
       val (code, body) = createSystemEntity(entityRowLevel)
       code should equal(201)
       val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
@@ -117,8 +117,8 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
 
   // ==================== Feature 2: owner shares with no role; per-row update gate ====================
 
-  feature("Feature 2: owner shares (no role) and the per-row update gate") {
-    scenario("2.1: owner grants read → grantee reads; update needs a separate grant", VersionOfApi) {
+  Feature("Feature 2: owner shares (no role) and the per-row update gate") {
+    Scenario("2.1: owner grants read → grantee reads; update needs a separate grant", VersionOfApi) {
       val (code, body) = createSystemEntity(entityRowLevel)
       code should equal(201)
       val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
@@ -154,8 +154,8 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
 
   // ==================== Feature 3: revoke ====================
 
-  feature("Feature 3: revoke removes access") {
-    scenario("3.1: revoke a grantee → they lose read", VersionOfApi) {
+  Feature("Feature 3: revoke removes access") {
+    Scenario("3.1: revoke a grantee → they lose read", VersionOfApi) {
       val (code, body) = createSystemEntity(entityRowLevel)
       code should equal(201)
       val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
@@ -179,8 +179,8 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
 
   // ==================== Feature 4: admin-role override ====================
 
-  feature("Feature 4: CanGrantDynamicEntityRowAccess admin override") {
-    scenario("4.1: a role holder may list/grant access on a row they cannot read", VersionOfApi) {
+  Feature("Feature 4: CanGrantDynamicEntityRowAccess admin override") {
+    Scenario("4.1: a role holder may list/grant access on a row they cannot read", VersionOfApi) {
       val (code, body) = createSystemEntity(entityRowLevel)
       code should equal(201)
       val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
@@ -208,8 +208,8 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
 
   // ==================== Feature 5: flag-off & definition-time validation ====================
 
-  feature("Feature 5: flag-off and flag-combination validation") {
-    scenario("5.1: access endpoints return 400 for a non-row-level entity", VersionOfApi) {
+  Feature("Feature 5: flag-off and flag-combination validation") {
+    Scenario("5.1: access endpoints return 400 for a non-row-level entity", VersionOfApi) {
       val normalEntity: JValue =
         ("entity_name" -> "test_normal_rl") ~ ("has_personal_entity" -> false) ~ ("schema" -> simpleSchema)
       val (code, body) = createSystemEntity(normalEntity)
@@ -227,7 +227,7 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
       } finally deleteSystemEntity(dynamicEntityId)
     }
 
-    scenario("5.2: use_row_level_access cannot be combined with has_public_access (§8.3)", VersionOfApi) {
+    Scenario("5.2: use_row_level_access cannot be combined with has_public_access (§8.3)", VersionOfApi) {
       val contradictory: JValue =
         ("entity_name" -> "test_rl_conflict") ~
         ("use_row_level_access" -> true) ~
@@ -239,7 +239,7 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
       code should equal(400)
     }
 
-    scenario("5.3: use_row_level_access with has_community_access lets the Get role read every record", VersionOfApi) {
+    Scenario("5.3: use_row_level_access with has_community_access lets the Get role read every record", VersionOfApi) {
       val rowLevelWithCommunity: JValue =
         ("entity_name" -> "test_rl_community") ~
         ("use_row_level_access" -> true) ~
@@ -275,7 +275,7 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
 
   // ==================== Feature 6: a row-level record keeps its id through updates ====================
 
-  feature("Feature 6: updating a row-level record keeps its id, and the entity can be cascade-deleted") {
+  Feature("Feature 6: updating a row-level record keeps its id, and the entity can be cascade-deleted") {
 
     // Cascade delete is refused for an entity that has personal endpoints, so this one has none.
     val entityName = "test_rlc"
@@ -295,7 +295,7 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
       makeDeleteRequest((v6_0_0_Request / "management" / "system-dynamic-entities" / "cascade" / dynamicEntityId).DELETE <@ (user1)).code
     }
 
-    scenario("6.1: PUT and PATCH keep the record id in the stored record, and cascade delete succeeds", VersionOfApi) {
+    Scenario("6.1: PUT and PATCH keep the record id in the stored record, and cascade delete succeeds", VersionOfApi) {
       val (createStatus, body) = createSystemEntity(rowLevelWithoutPersonal)
       createStatus should equal(201)
       val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
@@ -322,18 +322,23 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
       cascadeDelete(dynamicEntityId) should equal(200)
     }
 
-    scenario("6.2: a record whose stored JSON already lost its id is still cascade-deleted", VersionOfApi) {
+    Scenario("6.2: a record whose stored JSON already lost its id is still cascade-deleted", VersionOfApi) {
       val (createStatus, body) = createSystemEntity(rowLevelWithoutPersonal)
       createStatus should equal(201)
       val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
       val id = createRecordOf("damaged")
 
       Given("a record written by an earlier version, whose stored JSON has no id")
-      val row = code.DynamicData.DynamicData.find(
-        net.liftweb.mapper.By(code.DynamicData.DynamicData.DynamicEntityName, entityName),
-        net.liftweb.mapper.By(code.DynamicData.DynamicData.DynamicDataId, id)
-      ).openOrThrowException("the record should exist")
-      row.DataJson("""{"name":"damaged"}""").save
+      // Rewrites the stored JSON directly, as the record's row in the database; the store has no
+      // setter for it, since every write path through it keeps the id.
+      locally {
+        import doobie.implicits._
+        val damaged = """{"name":"damaged"}"""
+        val updated = code.api.util.DoobieUtil.runUpdate(
+          sql"UPDATE dynamicdata SET datajson = $damaged WHERE dynamicentityname = $entityName AND dynamicdataid = $id"
+            .update.run)
+        require(updated == 1, "the record should exist")
+      }
 
       When("the entity is deleted with its records")
       Then("it succeeds instead of failing on the missing id")
@@ -358,8 +363,8 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
       (dynamicEntity_Request / "test_rl" / recordId / "access").PUT <@ (user1),
       write(("organisation_id" -> organisationId) ~ ("can_read" -> true) ~ ("can_update" -> canUpdate)))
 
-  feature("Feature 7: a grant to an Organisation follows its membership") {
-    scenario("7.1: members read and update; outsiders, former members and suspended Organisations do not", VersionOfApi) {
+  Feature("Feature 7: a grant to an Organisation follows its membership") {
+    Scenario("7.1: members read and update; outsiders, former members and suspended Organisations do not", VersionOfApi) {
       val (createStatus, body) = createSystemEntity(entityRowLevel)
       createStatus should equal(201)
       val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
@@ -421,7 +426,7 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
       }
     }
 
-    scenario("7.2: an entry must name a User or an Organisation that exists", VersionOfApi) {
+    Scenario("7.2: an entry must name a User or an Organisation that exists", VersionOfApi) {
       val (createStatus, body) = createSystemEntity(entityRowLevel)
       createStatus should equal(201)
       val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]
@@ -458,8 +463,8 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
 
   // ==================== Feature 8: a sharer passes on only what they hold ====================
 
-  feature("Feature 8: a sharer without the role cannot raise their own rights or touch the creator's") {
-    scenario("8.1: a read-only sharee cannot give itself update, change or revoke the creator, or give update", VersionOfApi) {
+  Feature("Feature 8: a sharer without the role cannot raise their own rights or touch the creator's") {
+    Scenario("8.1: a read-only sharee cannot give itself update, change or revoke the creator, or give update", VersionOfApi) {
       val (createStatus, body) = createSystemEntity(entityRowLevel)
       createStatus should equal(201)
       val dynamicEntityId = (body \ "dynamic_entity_id").extract[String]

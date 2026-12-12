@@ -29,11 +29,11 @@ package code.api.v6_0_0
 import code.api.Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
 import code.api.util.APIUtil
 import code.api.util.migration.MigrationOfDynamicEntityRoleNames
+import code.api.util.migration.RoleRows
 import code.entitlement.MappedEntitlement
-import code.group.Group
-import code.migration.MigrationScriptLog
+import code.group.GroupTrait
+import code.migration.MigrationScriptLogProvider
 import code.setup.ServerSetup
-import net.liftweb.mapper.By
 import org.scalatest.Tag
 
 /**
@@ -62,22 +62,24 @@ class DynamicEntityRoleRenameMigrationTest extends ServerSetup {
   private val userId = s"role-rename-user-$suffix"
 
   private def entitlementRowsFor(roleName: String): List[MappedEntitlement] =
-    MappedEntitlement.findAll(By(MappedEntitlement.mRoleName, roleName), By(MappedEntitlement.mUserId, userId))
+    MappedEntitlement.findAllByUserId(userId).filter(_.roleName == roleName)
 
   private def giveEntitlement(bankId: String, roleName: String): Unit =
-    MappedEntitlement.create.mBankId(bankId).mUserId(userId).mRoleName(roleName)
-      .mEntitlementId(APIUtil.generateUUID()).saveMe()
+    MappedEntitlement.insert(bankId, userId, roleName, createdByProcess = "", grantedByUserId = None, groupId = None)
 
-  private def makeGroup(name: String, bankId: String, roles: List[String]): Group =
-    Group.create.GroupId(APIUtil.generateUUID()).GroupName(name).GroupDescription("role rename test")
-      .BankId(bankId).ListOfRoles(roles.mkString(",")).IsEnabled(true).saveMe()
+  // The Group is written through the provider, which stores the bank id as given ("" stays "") and the
+  // Roles comma-joined, as the Mapper fixture did.
+  private def makeGroup(name: String, bankId: String, roles: List[String]): GroupTrait =
+    GroupTrait.group.vend.createGroup(Some(bankId), name, "role rename test", roles, isEnabled = true)
+      .openOrThrowException(s"group $name should be created")
 
-  private def reloadGroup(groupName: String): Group =
-    Group.find(By(Group.GroupName, groupName)).openOrThrowException(s"group $groupName should exist")
+  // Read back as stored - the raw bank id and the comma-joined Roles - which is what the scenarios assert on.
+  private def reloadGroup(groupName: String): RoleRows.GroupRow =
+    RoleRows.groups().find(_.groupName == groupName).getOrElse(fail(s"group $groupName should exist"))
 
-  feature("The Dynamic Entity Role rename migration") {
+  Feature("The Dynamic Entity Role rename migration") {
 
-    scenario("it renames a Record Role and moves a system level one onto the system space", RoleRenameMigration) {
+    Scenario("it renames a Record Role and moves a system level one onto the system space", RoleRenameMigration) {
       val entity = s"country_$suffix"
       Given("a system level grant under the old name, and a bank level one")
       giveEntitlement("", s"CanCreateDynamicEntity_System$entity")
@@ -89,19 +91,19 @@ class DynamicEntityRoleRenameMigrationTest extends ServerSetup {
       Then("the system level grant carries the new name at the system space")
       val systemRows = entitlementRowsFor(s"CanCreateDynamicEntityRecord_$entity")
       systemRows.size should equal(1)
-      systemRows.head.mBankId.get should equal(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID)
+      systemRows.head.bankId should equal(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID)
 
       And("the bank level grant carries the new name and stays at its bank")
       val bankRows = entitlementRowsFor(s"CanGetDynamicEntityRecord_$entity")
       bankRows.size should equal(1)
-      bankRows.head.mBankId.get should equal("bank_one")
+      bankRows.head.bankId should equal("bank_one")
 
       And("nothing is left under the old names")
       entitlementRowsFor(s"CanCreateDynamicEntity_System$entity") shouldBe empty
       entitlementRowsFor(s"CanGetDynamicEntity_$entity") shouldBe empty
     }
 
-    scenario("it leaves a Definition Role and an any-bank Role alone", RoleRenameMigration) {
+    Scenario("it leaves a Definition Role and an any-bank Role alone", RoleRenameMigration) {
       Given("a Definition Role, which the Record pass leaves for the Definition pass")
       giveEntitlement("", "CanCreateSystemLevelDynamicEntity")
       And("an any-bank Role, which has no single successor")
@@ -113,14 +115,14 @@ class DynamicEntityRoleRenameMigrationTest extends ServerSetup {
       Then("both are untouched, name and bank id alike")
       val definitionRows = entitlementRowsFor("CanCreateSystemLevelDynamicEntity")
       definitionRows.size should equal(1)
-      definitionRows.head.mBankId.get should equal("")
+      definitionRows.head.bankId should equal("")
 
       val anyBankRows = entitlementRowsFor("CanCreateAnyBankLevelDynamicEntity")
       anyBankRows.size should equal(1)
-      anyBankRows.head.mBankId.get should equal("")
+      anyBankRows.head.bankId should equal("")
     }
 
-    scenario("a Group of Record Roles moves to the system space; a mixed Group stays put", RoleRenameMigration) {
+    Scenario("a Group of Record Roles moves to the system space; a mixed Group stays put", RoleRenameMigration) {
       val entity = s"parcel_$suffix"
       val pureName = s"pure_group_$suffix"
       val mixedName = s"mixed_group_$suffix"
@@ -135,16 +137,16 @@ class DynamicEntityRoleRenameMigrationTest extends ServerSetup {
 
       Then("the pure Group carries the new names and has moved to the system space")
       val pure = reloadGroup(pureName)
-      pure.ListOfRoles.get should equal(s"CanCreateDynamicEntityRecord_$entity,CanGetDynamicEntityRecord_$entity")
-      pure.BankId.get should equal(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID)
+      pure.listOfRoles should equal(s"CanCreateDynamicEntityRecord_$entity,CanGetDynamicEntityRecord_$entity")
+      pure.bankId should equal(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID)
 
       And("the mixed Group carries the new name for its Record Role but stays at the empty bank id")
       val mixed = reloadGroup(mixedName)
-      mixed.ListOfRoles.get should equal(s"CanCreateDynamicEntityRecord_$entity,CanCreateSystemLevelDynamicEntity")
-      mixed.BankId.get should equal("")
+      mixed.listOfRoles should equal(s"CanCreateDynamicEntityRecord_$entity,CanCreateSystemLevelDynamicEntity")
+      mixed.bankId should equal("")
     }
 
-    scenario("the Definition pass merges the System and BankLevel variants, each in its own space", RoleRenameMigration) {
+    Scenario("the Definition pass merges the System and BankLevel variants, each in its own space", RoleRenameMigration) {
       Given("a system level Definition Role at the empty bank id, and a bank level one at its bank")
       giveEntitlement("", "CanUpdateSystemLevelDynamicEntity")
       giveEntitlement("bank_one", "CanUpdateBankLevelDynamicEntity")
@@ -155,7 +157,7 @@ class DynamicEntityRoleRenameMigrationTest extends ServerSetup {
       MigrationOfDynamicEntityRoleNames.renameDefinitionRolesEverywhere(s"definitionRoleRenameTest_$suffix") should equal(true)
 
       Then("both carry the merged name, the system one at the system space and the bank one at its bank")
-      entitlementRowsFor("CanUpdateDynamicEntityDefinition").map(_.mBankId.get).sorted should equal(
+      entitlementRowsFor("CanUpdateDynamicEntityDefinition").map(_.bankId).sorted should equal(
         List(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, "bank_one").sorted)
 
       And("nothing is left under the old names")
@@ -165,10 +167,10 @@ class DynamicEntityRoleRenameMigrationTest extends ServerSetup {
       And("the any-bank Role is untouched")
       val anyBankRows = entitlementRowsFor("CanGetAnyBankLevelDynamicEntities")
       anyBankRows.size should equal(1)
-      anyBankRows.head.mBankId.get should equal("")
+      anyBankRows.head.bankId should equal("")
     }
 
-    scenario("the Definition pass moves a Group the Record pass left behind, but not one holding another kind of Role", RoleRenameMigration) {
+    Scenario("the Definition pass moves a Group the Record pass left behind, but not one holding another kind of Role", RoleRenameMigration) {
       val entity = s"field_$suffix"
       val leftBehindName = s"left_behind_group_$suffix"
       val otherRoleName = s"other_role_group_$suffix"
@@ -176,7 +178,7 @@ class DynamicEntityRoleRenameMigrationTest extends ServerSetup {
       Given("a system level Group holding a Record Role and a Definition Role, which the Record pass left at the empty bank id")
       makeGroup(leftBehindName, "", List(s"CanCreateDynamicEntity_System$entity", "CanDeleteSystemLevelDynamicEntity"))
       MigrationOfDynamicEntityRoleNames.renameEverywhere(s"roleRenameTest4_$suffix")
-      reloadGroup(leftBehindName).BankId.get should equal("")
+      reloadGroup(leftBehindName).bankId should equal("")
       And("another holding a Definition Role and a Role from outside Dynamic Entities")
       makeGroup(otherRoleName, "", List("CanDeleteSystemLevelDynamicEntity", "CanGetAnyUser"))
 
@@ -185,13 +187,13 @@ class DynamicEntityRoleRenameMigrationTest extends ServerSetup {
 
       Then("the left-behind Group carries the new names and has moved to the system space")
       val leftBehind = reloadGroup(leftBehindName)
-      leftBehind.ListOfRoles.get should equal(s"CanCreateDynamicEntityRecord_$entity,CanDeleteDynamicEntityDefinition")
-      leftBehind.BankId.get should equal(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID)
+      leftBehind.listOfRoles should equal(s"CanCreateDynamicEntityRecord_$entity,CanDeleteDynamicEntityDefinition")
+      leftBehind.bankId should equal(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID)
 
       And("the other Group carries the new name but stays at the empty bank id, where CanGetAnyUser belongs")
       val other = reloadGroup(otherRoleName)
-      other.ListOfRoles.get should equal("CanDeleteDynamicEntityDefinition,CanGetAnyUser")
-      other.BankId.get should equal("")
+      other.listOfRoles should equal("CanDeleteDynamicEntityDefinition,CanGetAnyUser")
+      other.bankId should equal("")
     }
   }
 
@@ -200,21 +202,23 @@ class DynamicEntityRoleRenameMigrationTest extends ServerSetup {
   // (bank id, user id, role name) then refuses the rename, and the boot that runs the migration
   // stopped there. Each scenario uses its own user, so the rows of one cannot meet those of another.
 
-  private def entitlementsOf(user: String): List[MappedEntitlement] =
-    MappedEntitlement.findAll(By(MappedEntitlement.mUserId, user))
+  private def entitlementsOf(user: String): List[RoleRows.EntitlementRow] =
+    RoleRows.entitlements().filter(_.userId == user)
 
-  private def grant(user: String, bankId: String, roleName: String): Long =
-    MappedEntitlement.create.mBankId(bankId).mUserId(user).mRoleName(roleName)
-      .mEntitlementId(APIUtil.generateUUID()).saveMe().id.get
+  private def grant(user: String, bankId: String, roleName: String): Long = {
+    MappedEntitlement.insert(bankId, user, roleName, createdByProcess = "", grantedByUserId = None, groupId = None)
+    entitlementsOf(user).filter(e => e.bankId == bankId && e.roleName == roleName).map(_.id).max
+  }
 
   private def remark(migrationName: String): String =
-    MigrationScriptLog.find(By(MigrationScriptLog.Name, migrationName)).map(_.Remark.get).openOr("")
+    MigrationScriptLogProvider.migrationScriptLogProvider.vend.getMigrationScriptLogs()
+      .find(_.name == migrationName).map(_.remark).getOrElse("")
 
   private val isSqlServer = APIUtil.getPropsValue("db.driver").openOr("").contains("sqlserver")
 
-  feature("The Dynamic Entity Role rename migration when two grants end up as one") {
+  Feature("The Dynamic Entity Role rename migration when two grants end up as one") {
 
-    scenario("the Record pass keeps one grant where a System twin, a plain Role and the new name meet", RoleRenameMigration) {
+    Scenario("the Record pass keeps one grant where a System twin, a plain Role and the new name meet", RoleRenameMigration) {
       val user = s"collide-record-${APIUtil.generateUUID().take(8)}"
       val entity = s"TESTING_$suffix"
       Given("a user holding the System twin and the plain Role at the empty bank id, which both become one Role at SYS")
@@ -232,21 +236,21 @@ class DynamicEntityRoleRenameMigrationTest extends ServerSetup {
       MigrationOfDynamicEntityRoleNames.renameEverywhere(migrationName) should equal(true)
 
       Then("the user holds each new Role once, at its space")
-      entitlementsOf(user).map(e => (e.mBankId.get, e.mRoleName.get)).sorted should equal(List(
+      entitlementsOf(user).map(e => (e.bankId, e.roleName)).sorted should equal(List(
         (DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, s"CanCreateDynamicEntityRecord_$entity"),
         (DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, s"CanGetDynamicEntityRecord_$entity"),
         ("bank_one", s"CanDeleteDynamicEntityRecord_$entity")
       ).sorted)
 
       And("a grant already under its new name is kept, and of two old grants the one with the lower id is kept")
-      entitlementsOf(user).map(_.id.get).sorted should equal(List(math.min(twin, plain), alreadyRenamed, bankRenamed).sorted)
-      List(math.max(twin, plain), notYetRenamed, bankOld).foreach(id => entitlementsOf(user).map(_.id.get) should not contain id)
+      entitlementsOf(user).map(_.id).sorted should equal(List(math.min(twin, plain), alreadyRenamed, bankRenamed).sorted)
+      List(math.max(twin, plain), notYetRenamed, bankOld).foreach(id => entitlementsOf(user).map(_.id) should not contain id)
 
       And("the migration log says which grants were merged")
       remark(migrationName) should include("merged 3 row(s)")
     }
 
-    scenario("the Definition pass keeps one grant where several old Roles and the new name meet", RoleRenameMigration) {
+    Scenario("the Definition pass keeps one grant where several old Roles and the new name meet", RoleRenameMigration) {
       val user = s"collide-definition-${APIUtil.generateUUID().take(8)}"
       Given("a user holding the System and the BankLevel create Role at the empty bank id, which both become one Role at SYS")
       val systemLevel = grant(user, "", "CanCreateSystemLevelDynamicEntity")
@@ -260,18 +264,18 @@ class DynamicEntityRoleRenameMigrationTest extends ServerSetup {
       MigrationOfDynamicEntityRoleNames.renameDefinitionRolesEverywhere(migrationName) should equal(true)
 
       Then("the user holds each new Role once, at its space")
-      entitlementsOf(user).map(e => (e.mBankId.get, e.mRoleName.get)).sorted should equal(List(
+      entitlementsOf(user).map(e => (e.bankId, e.roleName)).sorted should equal(List(
         (DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, "CanCreateDynamicEntityDefinition"),
         ("bank_one", "CanUpdateDynamicEntityDefinition")
       ).sorted)
-      entitlementsOf(user).map(_.id.get).sorted should equal(List(math.min(systemLevel, bankLevel), alreadyRenamed).sorted)
-      entitlementsOf(user).map(_.id.get) should not contain notYetRenamed
+      entitlementsOf(user).map(_.id).sorted should equal(List(math.min(systemLevel, bankLevel), alreadyRenamed).sorted)
+      entitlementsOf(user).map(_.id) should not contain notYetRenamed
 
       And("the migration log says which grants were merged")
       remark(migrationName) should include("merged 2 row(s)")
     }
 
-    scenario("names that differ only in case meet where the database compares them without case", RoleRenameMigration) {
+    Scenario("names that differ only in case meet where the database compares them without case", RoleRenameMigration) {
       val user = s"collide-case-${APIUtil.generateUUID().take(8)}"
       Given("an old Role whose new name differs only in case from one already stored at SYS")
       grant(user, DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, s"CanGetDynamicEntityRecord_CASE$suffix")

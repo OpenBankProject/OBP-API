@@ -32,73 +32,59 @@ import code.api.v5_1_0.V510ServerSetup
 import code.bankconnectors.Connector
 import com.github.dwickern.macros.NameOf
 import com.openbankproject.commons.model.OutboundAdapterCallContext
-import com.openbankproject.commons.util.ReflectUtils
-import org.scalatest.{FlatSpec, Matchers, Tag}
+import com.openbankproject.commons.util.{ReflectUtils, ScalaSource}
+import com.openbankproject.commons.util.ScalaSource.{SourceMember, SourceType}
+import org.scalatest.Tag
 
 import scala.collection.immutable.List
-import scala.reflect.runtime.universe
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 class ConnectorTest extends V510ServerSetup {
   object ConnectorTestTag extends Tag(NameOf.nameOfType[ConnectorTest])
 
-  private val connectorType = universe.typeOf[Connector]
-
   object WrongOutBoundType {
-    private def getType(connectorMethod: universe.Symbol): Option[universe.Type] =
-      ReflectUtils.forTypeOption(s"com.openbankproject.commons.dto.OutBound${connectorMethod.name.decodedName.toString.capitalize}")
+    // A type as the class it stands for and the classes of its type arguments. Read from TASTy, so
+    // Option[Int] keeps its Int, and an alias such as StrongCustomerAuthentication.SCA stands for its class.
+    private def shape(tp: SourceType): String =
+      if (tp.args.isEmpty) tp.className else tp.args.map(shape).mkString(s"${tp.className}[", ",", "]")
 
-    private val ccType = universe.typeOf[Option[CallContext]]
-    private val outBoundAdapterCcType = universe.typeOf[OutboundAdapterCallContext]
-    private val queryParamsType = universe.typeOf[List[OBPQueryParam]]
+    private val ccShape = "scala.Option[code.api.util.CallContext]"
+    private val queryParamsShape = "scala.collection.immutable.List[code.api.util.OBPQueryParam]"
+    private val outBoundAdapterCcShape = "com.openbankproject.commons.model.OutboundAdapterCallContext"
 
-    def unapply(methodSymbol: universe.MethodSymbol): Option[universe.Type] = getType(methodSymbol) match {
-      case None => None
-
-      case x @Some(outBoundType) =>
-        val connectorMethodParams = methodSymbol.paramLists.head
-        var connectorMethodParamNameToType = connectorMethodParams.map(it => it.name.decodedName.decodedName.toString -> it.info).toMap
-
-        if(connectorMethodParamNameToType.exists(_._2 =:= ccType)) {
-          connectorMethodParamNameToType = connectorMethodParamNameToType.filterNot(_._2 =:= ccType) + ("outboundAdapterCallContext" -> outBoundAdapterCcType)
-        }
-        if(connectorMethodParamNameToType.exists(_._2 =:= queryParamsType)) {
-          connectorMethodParamNameToType = connectorMethodParamNameToType.filterNot(_._2 =:= queryParamsType) ++
-            List("limit" -> universe.typeOf[Int], "offset" -> universe.typeOf[Int], "fromDate" -> universe.typeOf[String] , "toDate" -> universe.typeOf[String])
-        }
-
-        val Some(outBoundConstructor:universe.MethodSymbol) = outBoundType.decls.find(_.isConstructor)
-        val outBoundParams = outBoundConstructor.paramLists.head
-        val outBoundParamNameToType = outBoundParams.map(it => it.name.decodedName.decodedName.toString -> it.info).toMap
-
-
-
-        if(outBoundParamNameToType.size != connectorMethodParamNameToType.size) {
-          x
-        } else {
-          val missingParams = connectorMethodParamNameToType.filterNot(it => {
-            val (connectorMethodParamName, connectorMethodParamType) = it
-            outBoundParamNameToType.get(connectorMethodParamName).exists(_ =:= connectorMethodParamType)
-          })
-          if(missingParams.nonEmpty) x else None
-        }
-
-    }
+    /** The OutBound class of a connector method whose parameters it does not match. */
+    def unapply(method: SourceMember): Option[Class[_]] =
+      ReflectUtils.forClassOption(s"com.openbankproject.commons.dto.OutBound${method.name.capitalize}").filter { outBoundClass =>
+        val methodParams = method.parameterLists.headOption.getOrElse(Nil).map { case (name, tp) => name -> shape(tp) }
+        val expected = methodParams.flatMap {
+          case (_, `ccShape`) => List("outboundAdapterCallContext" -> outBoundAdapterCcShape)
+          case (_, `queryParamsShape`) =>
+            List("limit" -> "scala.Int", "offset" -> "scala.Int", "fromDate" -> "java.lang.String", "toDate" -> "java.lang.String")
+          case other => List(other)
+        }.toMap
+        val outBoundParams = ScalaSource.sourceConstructorParameters(outBoundClass).getOrElse(Nil)
+          .map { case (name, tp) => name -> shape(tp) }.toMap
+        outBoundParams != expected
+      }
   }
 
-  feature("Make sure connector follow the obp general rules ") {
-    scenario("OutBound case class should have the same param name with connector method", ConnectorTestTag) {
-      val wrongOutboundTypes = connectorType.decls.filter(it =>it.isMethod) collect {
-        case WrongOutBoundType(tp) => tp
+  Feature("Make sure connector follow the obp general rules ") {
+    Scenario("OutBound case class should have the same param name with connector method", ConnectorTestTag) {
+      val connectorMethods = ScalaSource.sourceMembers(classOf[Connector], expandAliases = true).getOrElse(Nil).filter(_.isDef)
+      connectorMethods should not be empty
+      val wrongOutboundTypes = connectorMethods collect {
+        case WrongOutBoundType(outBoundClass) => outBoundClass.getName
       }
 
       wrongOutboundTypes shouldBe empty
     }
     
-    scenario("all connector methods should have the callContext parameter", ConnectorTestTag){
+    Scenario("all connector methods should have the callContext parameter", ConnectorTestTag){
       val mappedConnectorObject = Connector.nameToConnector.get("mapped")
 
       val allConnectorMethods = mappedConnectorObject.map(_.callableMethods)
-      val noCallcontextMethods: Option[Map[String, universe.MethodSymbol]] = allConnectorMethods.map(_.filterNot(_._2.paramLists.toString.contains("callContext")))
+      val noCallcontextMethods: Option[Map[String, java.lang.reflect.Method]] = allConnectorMethods.map(_.filterNot(_._2.getParameters.exists(_.getName.contains("callContext"))))
       val noCallcontextMethodsNames = noCallcontextMethods.map(_.keys.toList).getOrElse(Nil)
         .filterNot(_=="equals")
         .filterNot(_=="==")
@@ -107,11 +93,11 @@ class ConnectorTest extends V510ServerSetup {
       noCallcontextMethodsNames.size should be(0)
     }
     
-    scenario("all connector methods should return Future ", ConnectorTestTag){
+    Scenario("all connector methods should return Future ", ConnectorTestTag){
       val mappedConnectorObject = Connector.nameToConnector.get("mapped")
 
       val allConnectorMethods = mappedConnectorObject.map(_.callableMethods)
-      val wrongReturnTypeMethods= allConnectorMethods.map(_.map(_._2.returnType.toString)).toList.flatten
+      val wrongReturnTypeMethods= allConnectorMethods.map(_.map(_._2.getGenericReturnType.getTypeName)).toList.flatten
         .filterNot(_.contains("OBPReturnType"))
         .filterNot(_.contains("Future"))
       println(wrongReturnTypeMethods.mkString("\n"))

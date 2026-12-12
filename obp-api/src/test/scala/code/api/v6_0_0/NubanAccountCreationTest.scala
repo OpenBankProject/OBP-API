@@ -27,6 +27,8 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import org.json4s.jvalue2monadic
+import org.json4s.jvalue2extractable
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ErrorMessages._
@@ -38,7 +40,6 @@ import code.model.dataAccess.{BankRouting, MappedBankAccount}
 import code.setup.{APIResponse, DefaultUsers}
 import com.openbankproject.commons.model.{AccountRoutingJsonV121, AmountOfMoneyJsonV121, BankRoutingJson, ErrorMessage}
 import net.liftweb.common.Full
-import net.liftweb.mapper.By
 import org.json4s.native.Serialization.write
 import org.scalatest.Tag
 import org.json4s.jvalue2extractable
@@ -83,8 +84,8 @@ class NubanAccountCreationTest extends V600ServerSetup with DefaultUsers {
   }
 
   private def numberFieldOf(accountId: String): String =
-    MappedBankAccount.find(By(MappedBankAccount.bank, testBankId1.value), By(MappedBankAccount.theAccountId, accountId))
-      .map(_.accountNumber.get).openOr("")
+    MappedBankAccount.find(testBankId1.value, accountId)
+      .map(_.accountNumber).openOr("")
 
   private def routingsShownBy(version: String, accountId: String): List[AccountRoutingJsonV121] = {
     val response = makeGetRequest((baseRequest / "obp" / version / "my" / "banks" / testBankId1.value / "accounts" / accountId / "account").GET <@ (user1))
@@ -100,9 +101,9 @@ class NubanAccountCreationTest extends V600ServerSetup with DefaultUsers {
   // A valid NUBAN at bank 011 that no other test uses.
   private def newValidNuban(): String = Nuban.randomNuban("000011")
 
-  feature("OBP works out the NUBAN") {
+  Feature("OBP works out the NUBAN") {
 
-    scenario("NG.NUBAN with an empty address: a valid NUBAN is assigned and shown the same everywhere", NubanAccounts) {
+    Scenario("NG.NUBAN with an empty address: a valid NUBAN is assigned and shown the same everywhere", NubanAccounts) {
       val response = create(List(AccountRoutingJsonV121("NG.NUBAN", "")))
       response.code should equal(201)
       val account = response.body.extract[CreateAccountResponseJsonV310]
@@ -126,7 +127,7 @@ class NubanAccountCreationTest extends V600ServerSetup with DefaultUsers {
       }
     }
 
-    scenario("NUBAN is accepted as a spelling of NG.NUBAN, and stored as NG.NUBAN", NubanAccounts) {
+    Scenario("NUBAN is accepted as a spelling of NG.NUBAN, and stored as NG.NUBAN", NubanAccounts) {
       val response = create(List(AccountRoutingJsonV121("NUBAN", "")))
       response.code should equal(201)
       val account = response.body.extract[CreateAccountResponseJsonV310]
@@ -134,7 +135,7 @@ class NubanAccountCreationTest extends V600ServerSetup with DefaultUsers {
       Nuban.isValid(bankCode, numberFieldOf(account.account_id)) should equal(true)
     }
 
-    scenario("Another financial institution with a five digit code gets NUBANs worked out with 9 in front", NubanAccounts) {
+    Scenario("Another financial institution with a five digit code gets NUBANs worked out with 9 in front", NubanAccounts) {
       giveBankCode("50547")
       val response = create(List(AccountRoutingJsonV121("NG.NUBAN", "")))
       response.code should equal(201)
@@ -142,7 +143,7 @@ class NubanAccountCreationTest extends V600ServerSetup with DefaultUsers {
       Nuban.isValid("950547", nuban) should equal(true)
     }
 
-    scenario("Assigned NUBANs are all different", NubanAccounts) {
+    Scenario("Assigned NUBANs are all different", NubanAccounts) {
       val numbers = (1 to 5).map { _ =>
         val response = create(List(AccountRoutingJsonV121("NG.NUBAN", "")))
         response.code should equal(201)
@@ -151,14 +152,14 @@ class NubanAccountCreationTest extends V600ServerSetup with DefaultUsers {
       numbers.distinct.size should equal(5)
     }
 
-    scenario("A bank with no NG.BANK_CODE routing cannot assign a NUBAN: 400", NubanAccounts) {
+    Scenario("A bank with no NG.BANK_CODE routing cannot assign a NUBAN: 400", NubanAccounts) {
       BankRouting.replaceRoutingsOf(testBankId1.value, Nil)
       val response = create(List(AccountRoutingJsonV121("NG.NUBAN", "")))
       response.code should equal(400)
       errorOf(response) should startWith(NubanBankCodeNotUsable.split(":").head)
     }
 
-    scenario("A bank with two different NG.BANK_CODE routings cannot assign a NUBAN: 400", NubanAccounts) {
+    Scenario("A bank with two different NG.BANK_CODE routings cannot assign a NUBAN: 400", NubanAccounts) {
       BankRouting.replaceRoutingsOf(testBankId1.value, List(BankRoutingJson("NG.BANK_CODE", "011"), BankRoutingJson("NG.BANK_CODE", "058")))
       val response = create(List(AccountRoutingJsonV121("NG.NUBAN", "")))
       response.code should equal(400)
@@ -166,9 +167,9 @@ class NubanAccountCreationTest extends V600ServerSetup with DefaultUsers {
     }
   }
 
-  feature("A NUBAN given in the request") {
+  Feature("A NUBAN given in the request") {
 
-    scenario("On a sandbox, a valid NUBAN is kept", NubanAccounts) {
+    Scenario("On a sandbox, a valid NUBAN is kept", NubanAccounts) {
       setPropsValues("allow_sandbox_account_creation" -> "true")
       val nuban = newValidNuban()
       val response = create(List(AccountRoutingJsonV121("NG.NUBAN", nuban)))
@@ -176,7 +177,7 @@ class NubanAccountCreationTest extends V600ServerSetup with DefaultUsers {
       numberFieldOf(response.body.extract[CreateAccountResponseJsonV310].account_id) should equal(nuban)
     }
 
-    scenario("On a sandbox, a NUBAN with the wrong check digit is refused with 400", NubanAccounts) {
+    Scenario("On a sandbox, a NUBAN with the wrong check digit is refused with 400", NubanAccounts) {
       setPropsValues("allow_sandbox_account_creation" -> "true")
       val nuban = newValidNuban()
       val wrong = nuban.take(9) + ((nuban.last.asDigit + 1) % 10)
@@ -185,7 +186,7 @@ class NubanAccountCreationTest extends V600ServerSetup with DefaultUsers {
       errorOf(response) should startWith(NubanCheckDigitInvalid.split(":").head)
     }
 
-    scenario("On a sandbox, the same number as NG.NUBAN and ACCOUNT_NUMBER is one number", NubanAccounts) {
+    Scenario("On a sandbox, the same number as NG.NUBAN and ACCOUNT_NUMBER is one number", NubanAccounts) {
       setPropsValues("allow_sandbox_account_creation" -> "true")
       val nuban = newValidNuban()
       val response = create(List(AccountRoutingJsonV121("ACCOUNT_NUMBER", nuban), AccountRoutingJsonV121("NG.NUBAN", nuban)))
@@ -194,21 +195,21 @@ class NubanAccountCreationTest extends V600ServerSetup with DefaultUsers {
       account.account_routings.toSet should equal(Set(AccountRoutingJsonV121("ACCOUNT_NUMBER", nuban), AccountRoutingJsonV121("NG.NUBAN", nuban)))
     }
 
-    scenario("On a sandbox, an ACCOUNT_NUMBER with an empty NG.NUBAN must itself be a valid NUBAN", NubanAccounts) {
+    Scenario("On a sandbox, an ACCOUNT_NUMBER with an empty NG.NUBAN must itself be a valid NUBAN", NubanAccounts) {
       setPropsValues("allow_sandbox_account_creation" -> "true")
       val response = create(List(AccountRoutingJsonV121("ACCOUNT_NUMBER", "1234567890"), AccountRoutingJsonV121("NG.NUBAN", "")))
       response.code should equal(400)
       errorOf(response) should startWith(NubanCheckDigitInvalid.split(":").head)
     }
 
-    scenario("On a sandbox, a NUBAN and a different ACCOUNT_NUMBER are refused with 400", NubanAccounts) {
+    Scenario("On a sandbox, a NUBAN and a different ACCOUNT_NUMBER are refused with 400", NubanAccounts) {
       setPropsValues("allow_sandbox_account_creation" -> "true")
       val response = create(List(AccountRoutingJsonV121("ACCOUNT_NUMBER", "1234567890"), AccountRoutingJsonV121("NG.NUBAN", newValidNuban())))
       response.code should equal(400)
       errorOf(response) should startWith(TooManyAccountNumbers.split(":").head)
     }
 
-    scenario("On a sandbox, a NUBAN another account at the bank has is refused with 409", NubanAccounts) {
+    Scenario("On a sandbox, a NUBAN another account at the bank has is refused with 409", NubanAccounts) {
       setPropsValues("allow_sandbox_account_creation" -> "true")
       val nuban = newValidNuban()
       create(List(AccountRoutingJsonV121("NG.NUBAN", nuban))).code should equal(201)
@@ -217,7 +218,7 @@ class NubanAccountCreationTest extends V600ServerSetup with DefaultUsers {
       errorOf(response) should startWith(AccountNumberAlreadyExists.split(":").head)
     }
 
-    scenario("Not on a sandbox, a given NUBAN is refused with 400", NubanAccounts) {
+    Scenario("Not on a sandbox, a given NUBAN is refused with 400", NubanAccounts) {
       setPropsValues("allow_sandbox_account_creation" -> "false")
       val response = create(List(AccountRoutingJsonV121("NG.NUBAN", newValidNuban())))
       response.code should equal(400)

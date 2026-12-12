@@ -28,7 +28,6 @@ TESOBE (http://www.tesobe.com/)
 package code.setup
 
 import net.liftweb.util.Props
-import org.apache.commons.lang3.reflect.FieldUtils
 import org.scalatest.{BeforeAndAfterAll, BeforeAndAfterEach, Suite}
 
 
@@ -162,14 +161,9 @@ trait PropsReset extends BeforeAndAfterAll with BeforeAndAfterEach {
     writeLockedProviders(current.filterNot(PropsReset.isOwned))
   }
 
-  private def getLockedProviders: List[Map[String, String]] = {
-    FieldUtils.readDeclaredField(Props, "net$liftweb$util$Props$$lockedProviders", true)
-      .asInstanceOf[List[Map[String, String]]]
-  }
+  private def getLockedProviders: List[Map[String, String]] = LiftPropsProviders.read()
 
-  private def writeLockedProviders(value: List[Map[String, String]]): Unit = {
-    FieldUtils.writeDeclaredField(Props, "net$liftweb$util$Props$$lockedProviders", value, true)
-  }
+  private def writeLockedProviders(value: List[Map[String, String]]): Unit = LiftPropsProviders.write(value)
 
   def setPropsValues(keyValues: (String, String)*): Unit = {
     // Always create a fresh Map instance — identity-based tracking requires

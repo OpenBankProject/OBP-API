@@ -28,20 +28,18 @@ TESOBE (http://www.tesobe.com/)
 package code.bankconnectors
 
 import org.json4s._
-import code.api.util.{CallContext, CustomJsonFormats, OBPQueryParam, OptionalFieldSerializer}
+import code.api.util.{CallContext, OptionalFieldSerializer}
 import com.openbankproject.commons.ExecutionContext.Implicits.global
-import com.openbankproject.commons.dto.{InBoundTrait, OutInBoundTransfer}
-import com.openbankproject.commons.model.TopicTrait
-import com.openbankproject.commons.util.ReflectUtils
-import net.liftweb.common.Full
+import com.openbankproject.commons.dto.InBoundTrait
+import com.openbankproject.commons.util.{JavaReflectUtils, ReflectUtils, TypeShape}
+import net.liftweb.common.{Box, Full}
 import com.openbankproject.commons.util.json
 import org.json4s.JsonDSL._
-import org.json4s.{Formats, JObject, JValue}
+import org.json4s.{Formats, JValue}
 import org.apache.commons.lang3.StringUtils
 import java.lang.reflect.{InvocationHandler, Method}
 import scala.concurrent.Future
 import scala.reflect.ManifestFactory
-import scala.reflect.runtime.universe
 
 object ConnectorUtils {
   
@@ -67,10 +65,52 @@ object ConnectorUtils {
   private def deleteIgnoreFieldValue(obj: Any, inBoundClass: Class[_]): Any = obj match {
     case x: Future[_] => x.map(deleteIgnoreFieldValue(_, inBoundClass))
     case x @(Full(v), _: Option[CallContext]) => x.copy(_1 = Full(deleteIgnoreFields(v, inBoundClass)))
+    // An Empty or a Failure carries no payload to strip fields from. Sending it through
+    // deleteIgnoreFields serializes the box itself and then tries to read it back as the DTO's
+    // data type, which throws MappingException("Expected collection but got JObject(box_failure...")
+    // - so a connector method that simply did not find the account raised an exception instead of
+    // returning the box the caller was ready to handle.
+    case x @(box: Box[_], _: Option[CallContext]) => x.copy(_1 = box)
     case x @(v, _: Option[CallContext]) => x.copy(_1 = deleteIgnoreFields(v, inBoundClass))
     case Full((v, cc: Option[CallContext])) => Full(deleteIgnoreFields(v, inBoundClass) -> cc)
     case Full(v) => Full(deleteIgnoreFields(v, inBoundClass))
+    case box: Box[_] => box
     case v => deleteIgnoreFields(v, inBoundClass)
+  }
+
+  /**
+   * Reshapes a connector result into the payload type its InBound DTO declares.
+   *
+   * The serialization below is json4s decompose, which writes a case class's CONSTRUCTOR
+   * PARAMETERS and ignores its trait accessors. A row named after its columns - MappedBankAccount's
+   * accountBalance / theAccountId, say - therefore produces JSON that BankAccountCommons cannot
+   * read, and extraction fails with "No usable value for balance" rather than returning a partly
+   * filled object. Converting first, through the same reflective sibling conversion the Converter
+   * companions use, makes the JSON match by construction: toOther reads the trait accessors by the
+   * target's parameter names.
+   *
+   * Anything without a usable sibling - a primitive, a type that is already the DTO's, an abstract
+   * target - is passed through untouched, which is what happened to everything before.
+   */
+  private def toDeclaredPayloadType(obj: Any, inBoundClass: Class[_]): Any = {
+    val dataType: Option[TypeShape] =
+      TypeShape.constructorParameters(inBoundClass).collectFirst { case ("data", tp) => tp }
+
+    // The collection cases come first on purpose: List and Option are themselves abstract classes,
+    // so an isAbstract check placed above them would decline to convert every list payload - which
+    // is most of them - and the whole thing would quietly do nothing.
+    def convert(value: Any, tp: TypeShape): Any = value match {
+      case null => null
+      case list: List[_] if tp.args.nonEmpty =>
+        list.map(item => convert(item, tp.arg(0)))
+      case option: Option[_] if tp.args.nonEmpty =>
+        option.map(item => convert(item, tp.arg(0)))
+      case _ if !tp.known || tp.isAbstract => value
+      case single =>
+        scala.util.Try(JavaReflectUtils.toOther[Any](single, tp.clazz.asInstanceOf[Class[Any]])).getOrElse(single)
+    }
+
+    dataType.map(tp => convert(obj, tp)).getOrElse(obj)
   }
 
   private def deleteIgnoreFields(obj: Any, inBoundClass:  Class[_]): Any = {
@@ -78,7 +118,8 @@ object ConnectorUtils {
     def processIgnoreFields(fields: List[String]): List[String] = fields.collect {
       case x if x.startsWith("data.") => StringUtils.substringAfter(x, "data.")
     }
-    val zson = OptionalFieldSerializer.toIgnoreFieldJson(obj, ReflectUtils.classToType(inBoundClass), processIgnoreFields)
+    val payload = toDeclaredPayloadType(obj, inBoundClass)
+    val zson = OptionalFieldSerializer.toIgnoreFieldJson(payload, inBoundClass, processIgnoreFields)
 
     val jObj: JValue = "data" -> zson
 
@@ -86,65 +127,4 @@ object ConnectorUtils {
     jObj.extract[InBoundTrait[Any]](formats, mainFest).data
   }
 
-}
-
-object LocalMappedOutInBoundTransfer extends OutInBoundTransfer {
-  private val ConnectorMethodRegex = "(?i)OutBound(.)(.+)".r
-  private lazy val connector: Connector = LocalMappedConnector
-  private val queryParamType = universe.typeOf[List[OBPQueryParam]]
-  private val callContextType = universe.typeOf[Option[CallContext]]
-  private implicit val formats: org.json4s.Formats = CustomJsonFormats.nullTolerateFormats
-
-  override def transfer(outbound: TopicTrait): Future[InBoundTrait[_]] = {
-    val connectorMethod: String = outbound.getClass.getSimpleName match {
-      case ConnectorMethodRegex(x, y) => s"${x.toLowerCase()}$y"
-      case x => x
-    }
-    val clazz = Class.forName(s"com.openbankproject.commons.dto.InBound${connectorMethod.capitalize}")
-    implicit val inboundMainFest: Manifest[InBoundTrait[_]] = ManifestFactory.classType[InBoundTrait[_]](clazz)
-
-    connector.callableMethods.get(connectorMethod) match {
-      case None => Future.failed(new IllegalArgumentException(s"Outbound instance $outbound have no corresponding method in the ${connector.getClass.getSimpleName}"))
-      case Some(method) =>
-        val nameToValue = outbound.nameToValue.toMap
-        val argNameToType: List[(String, universe.Type)] = method.paramLists.head.map(it => it.name.decodedName.toString.trim -> it.info)
-        val connectorMethodArgs: List[Any] = argNameToType collect {
-          case (_, tp) if tp <:< callContextType => None // For connector method parameter `callContext: Option[CallContext]`, just pass None
-          case (_, tp) if tp <:< queryParamType =>
-            val limit = nameToValue("limit").asInstanceOf[Int]
-            val offset = nameToValue("offset").asInstanceOf[Int]
-            val fromDate = nameToValue("fromDate").asInstanceOf[String]
-            val toDate = nameToValue("toDate").asInstanceOf[String]
-            val queryParams: List[OBPQueryParam] = OBPQueryParam.toOBPQueryParams(limit, offset, fromDate, toDate)
-            queryParams
-          case (name, _) => nameToValue(name)
-        }
-
-        val connectorResult = ReflectUtils.invokeMethod(connector, method, connectorMethodArgs: _*)
-        val futureResult: Future[InBoundTrait[_]] = transferConnectorResult(connectorResult)
-        futureResult
-    }
-  }
-
-  private def transferConnectorResult(any: Any)(implicit inboundMainFest: Manifest[InBoundTrait[_]]): Future[InBoundTrait[_]] = any match {
-    case x: Future[_] => x.map { it =>
-      val dataJson = json.Extraction.decompose(getData(it))
-      val inboundJson: JObject = "data" -> dataJson
-      inboundJson.extract[InBoundTrait[_]](formats, inboundMainFest)
-    }
-    case x =>
-      Future{
-        val dataJson = json.Extraction.decompose(getData(x))
-        val inboundJson: JObject = "data" -> dataJson
-        inboundJson.extract[InBoundTrait[_]](formats, inboundMainFest)
-      }
-  }
-  // connector methods return different type value, this method just extract value for InboundXX#data
-  private def getData(any: Any): Any = any match {
-    case (Full(v), _: Option[CallContext]) => v
-    case (v, _: Option[CallContext]) => v
-    case Full((v, _: Option[CallContext])) => v
-    case Full(v) => v
-    case v => v
-  }
 }

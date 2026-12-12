@@ -83,16 +83,16 @@ class DynamicEntityAuthModeTest extends V600ServerSetup {
   def getRoleName(entityName: String): String = s"CanGetDynamicEntityRecord_$entityName"
   def createRoleName(entityName: String): String = s"CanCreateDynamicEntityRecord_$entityName"
 
-  feature("auth_mode on the entity definition") {
+  Feature("auth_mode on the entity definition") {
 
-    scenario("is not returned on the definition", VersionOfApi) {
+    Scenario("is not returned on the definition", VersionOfApi) {
       val (code, body) = createSystemEntity(entityJson("am_default", None))
       code should equal(201)
       (body \ "auth_mode") should equal(JNothing)
       deleteSystemEntity((body \ "dynamic_entity_id").extract[String])
     }
 
-    scenario("is accepted and ignored when an older client still sends it, whatever its value", VersionOfApi) {
+    Scenario("is accepted and ignored when an older client still sends it, whatever its value", VersionOfApi) {
       for ((name, mode) <- List("am_either" -> "UserXORApplication", "am_bad" -> "Nobody")) {
         val (code, body) = createSystemEntity(entityJson(name, Some(mode)))
         code should equal(201)
@@ -101,21 +101,21 @@ class DynamicEntityAuthModeTest extends V600ServerSetup {
       }
     }
 
-    scenario("ApplicationOnly on a personal entity is accepted too", VersionOfApi) {
+    Scenario("ApplicationOnly on a personal entity is accepted too", VersionOfApi) {
       val (code, body) = createSystemEntity(entityJson("am_personal_app", Some("ApplicationOnly"), personal = true))
       code should equal(201)
       deleteSystemEntity((body \ "dynamic_entity_id").extract[String])
     }
   }
 
-  feature("the entity's data endpoints work like static endpoints, whatever auth_mode says") {
+  Feature("the entity's data endpoints work like static endpoints, whatever auth_mode says") {
 
-    scenario("no auth_mode: a Platform App acting as itself is let in on its Scope", VersionOfApi) {
+    Scenario("no auth_mode: a Platform App acting as itself is let in on its Scope", VersionOfApi) {
       val entityName = "am_useronly_data"
       val (code, body) = createSystemEntity(entityJson(entityName, None))
       code should equal(201)
       val entityId = (body \ "dynamic_entity_id").extract[String]
-      val scope = Scope.scope.vend.addScope(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, testConsumer2.id.get.toString, getRoleName(entityName))
+      val scope = Scope.scope.vend.addScope(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, testConsumer2.id.toString, getRoleName(entityName))
       try {
         makeGetRequest((dynamicEntity_Request / entityName).GET <@(application2)).code should equal(200)
       } finally {
@@ -124,13 +124,13 @@ class DynamicEntityAuthModeTest extends V600ServerSetup {
       }
     }
 
-    scenario("a Consumer that is not a Platform App does not get its Scope", VersionOfApi) {
+    Scenario("a Consumer that is not a Platform App does not get its Scope", VersionOfApi) {
       val entityName = "am_not_platform"
       val (code, body) = createSystemEntity(entityJson(entityName, Some("UserXORApplication")))
       code should equal(201)
       val entityId = (body \ "dynamic_entity_id").extract[String]
-      val scope = Scope.scope.vend.addScope(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, testConsumer2.id.get.toString, getRoleName(entityName))
-      _root_.code.platformapp.PlatformApps.platformAppProvider.vend.deletePlatformApp(testConsumer2.consumerId.get)
+      val scope = Scope.scope.vend.addScope(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, testConsumer2.id.toString, getRoleName(entityName))
+      _root_.code.platformapp.PlatformApps.platformAppProvider.vend.deletePlatformApp(testConsumer2.consumerId)
       try {
         val response = makeGetRequest((dynamicEntity_Request / entityName).GET <@(Some((consumer2, tokenApplication2))))
         response.code should equal(403)
@@ -142,12 +142,12 @@ class DynamicEntityAuthModeTest extends V600ServerSetup {
       }
     }
 
-    scenario("UserXORApplication: a Consumer Scope alone is enough for the Consumer acting as itself", VersionOfApi) {
+    Scenario("UserXORApplication: a Consumer Scope alone is enough for the Consumer acting as itself", VersionOfApi) {
       val entityName = "am_either_data"
       val (code, body) = createSystemEntity(entityJson(entityName, Some("UserXORApplication")))
       code should equal(201)
       val entityId = (body \ "dynamic_entity_id").extract[String]
-      val scope = Scope.scope.vend.addScope(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, testConsumer2.id.get.toString, getRoleName(entityName))
+      val scope = Scope.scope.vend.addScope(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, testConsumer2.id.toString, getRoleName(entityName))
       try {
         val response = makeGetRequest((dynamicEntity_Request / entityName).GET <@(application2))
         response.code should equal(200)
@@ -157,12 +157,12 @@ class DynamicEntityAuthModeTest extends V600ServerSetup {
       }
     }
 
-    scenario("UserXORApplication: a person does not get the Scope of the Consumer they call through", VersionOfApi) {
+    Scenario("UserXORApplication: a person does not get the Scope of the Consumer they call through", VersionOfApi) {
       val entityName = "am_either_person"
       val (code, body) = createSystemEntity(entityJson(entityName, Some("UserXORApplication")))
       code should equal(201)
       val entityId = (body \ "dynamic_entity_id").extract[String]
-      val scope = Scope.scope.vend.addScope(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, testConsumer2.id.get.toString, getRoleName(entityName))
+      val scope = Scope.scope.vend.addScope(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, testConsumer2.id.toString, getRoleName(entityName))
       try {
         val response = makeGetRequest((dynamicEntity_Request / entityName).GET <@(user2))
         response.code should equal(403)
@@ -173,7 +173,7 @@ class DynamicEntityAuthModeTest extends V600ServerSetup {
       }
     }
 
-    scenario("UserXORApplication: a User Entitlement alone is still enough", VersionOfApi) {
+    Scenario("UserXORApplication: a User Entitlement alone is still enough", VersionOfApi) {
       val entityName = "am_either_user"
       val (code, body) = createSystemEntity(entityJson(entityName, Some("UserXORApplication")))
       code should equal(201)
@@ -187,12 +187,12 @@ class DynamicEntityAuthModeTest extends V600ServerSetup {
       }
     }
 
-    scenario("UserXORApplication: the Scope only covers the role it names (Get, not Create)", VersionOfApi) {
+    Scenario("UserXORApplication: the Scope only covers the role it names (Get, not Create)", VersionOfApi) {
       val entityName = "am_either_scoped"
       val (code, body) = createSystemEntity(entityJson(entityName, Some("UserXORApplication")))
       code should equal(201)
       val entityId = (body \ "dynamic_entity_id").extract[String]
-      val scope = Scope.scope.vend.addScope(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, testConsumer2.id.get.toString, getRoleName(entityName))
+      val scope = Scope.scope.vend.addScope(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, testConsumer2.id.toString, getRoleName(entityName))
       try {
         val response = makePostRequest((dynamicEntity_Request / entityName).POST <@(application2), write(("name" -> "x"): JObject))
         response.code should equal(403)
@@ -203,7 +203,7 @@ class DynamicEntityAuthModeTest extends V600ServerSetup {
       }
     }
 
-    scenario("UserAndApplication no longer asks for the Scope as well: the Entitlement is enough", VersionOfApi) {
+    Scenario("UserAndApplication no longer asks for the Scope as well: the Entitlement is enough", VersionOfApi) {
       val entityName = "am_both_data"
       val (code, body) = createSystemEntity(entityJson(entityName, Some("UserAndApplication")))
       code should equal(201)

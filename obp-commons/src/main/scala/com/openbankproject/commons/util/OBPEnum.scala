@@ -27,8 +27,6 @@ TESOBE (http://www.tesobe.com/)
 
 package com.openbankproject.commons.util
 
-import scala.reflect.runtime.universe._
-import scala.reflect.runtime.{universe => ru}
 import Functions.Implicits._
 
 /**
@@ -41,32 +39,23 @@ import Functions.Implicits._
  *    object Circle extends EnumShape
  *    object Square extends EnumShape
  *    object Other extends EnumShape
+ *    override val values: List[EnumShape] = List(Circle, Square, Other)
  *  }
  * }}}
+ * An enumeration must be the companion object of its value type, and must list its values
+ * itself, in the order they are written in. OBPEnumerationValuesTest checks every list.
  */
 trait EnumValue{
   override def toString: String = this.getClass.getSimpleName.replaceFirst("\\$$", "")
 }
 
-abstract class OBPEnumeration[T <: EnumValue: ru.TypeTag] { // trait not support context bounded type
+abstract class OBPEnumeration[T <: EnumValue] { // trait not support context bounded type
   type Value = T // just keep the same usage with scala enumeration
-  private val tpe: ru.Type = typeTag[T].tpe
 
-  private val mirror: ru.Mirror = ru.runtimeMirror(this.getClass.getClassLoader) // classloader
-  private val instanceMirror: ru.InstanceMirror = mirror.reflect(this)
+  /** All the values, in the order they are written in. */
+  def values: List[T]
 
-  private val clazz: Class[_] = mirror.runtimeClass(tpe)
-  private val modules: List[ru.ModuleMirror] = instanceMirror.symbol.toType.decls.filter(_.isPublic).filter(_.isModule)
-    .map(_.asModule)
-    .map(it => mirror.reflectModule(it))
-    .filter(it => clazz.isInstance(it.instance))
-    .toList
-
-  val values: List[T] = modules.map(_.instance.asInstanceOf[T])
-
-  assert(values.nonEmpty, s"enumeration must at least have one value, please check ${tpe}")
-
-  val nameToValue: Map[String, T] = values.toMapByKey(_.toString)
+  lazy val nameToValue: Map[String, T] = values.toMapByKey(_.toString)
 
   def withNameOption(name: String): Option[T] = nameToValue.get(name)
   def withIndexOption(index: Int): Option[T] = values.lift(index)
@@ -77,51 +66,32 @@ abstract class OBPEnumeration[T <: EnumValue: ru.TypeTag] { // trait not support
 }
 
 object OBPEnumeration {
-  private def getEnumContainer(tp: Type): OBPEnumeration[_] = {
-    require(tp <:< typeOf[EnumValue], s"parameter must be sub-type of ${typeOf[EnumValue]}")
 
-    val mirror = ru.runtimeMirror(this.getClass.getClassLoader)
-    val anyImplementation: ru.Symbol = tp.typeSymbol.asClass.knownDirectSubclasses.head
-    val enumContainer: ru.ModuleSymbol = anyImplementation.owner.asClass.module.asModule
-    mirror.reflectModule(enumContainer).instance.asInstanceOf[OBPEnumeration[_]]
-  }
-
+  // the enumeration is the companion object of the value type
   private def getEnumContainer[T <: EnumValue](clazz: Class[T]): OBPEnumeration[T] = {
     require(clazz != classOf[EnumValue], s"parameter must be sub-class of ${classOf[EnumValue]}")
-
-    val mirror = ru.runtimeMirror(this.getClass.getClassLoader)
-    val anyImplementation = mirror.classSymbol(clazz).knownDirectSubclasses.head
-    val enumContainer = anyImplementation.owner.asClass.module.asModule
-    mirror.reflectModule(enumContainer).instance.asInstanceOf[OBPEnumeration[T]]
+    Class.forName(clazz.getName + "$", true, clazz.getClassLoader).getField("MODULE$").get(null).asInstanceOf[OBPEnumeration[T]]
   }
-
-  def getValuesByType(tp: Type): List[EnumValue] = getEnumContainer(tp).values.map(_.asInstanceOf[EnumValue])
 
   def getValuesByClass[T <: EnumValue](clazz: Class[T]): List[T] = getEnumContainer(clazz).values
 
   def getValuesByInstance[T <: EnumValue](instance: T): List[T] = {
     val clazz = instance.getClass
-    val enumType = clazz.getInterfaces.headOption.getOrElse(clazz.getSuperclass)
+    // the value type: the trait or class of the value that extends EnumValue. Scala 3 may list other
+    // interfaces of an object, such as java.io.Serializable, before it.
+    val enumType = (clazz.getInterfaces.toList ++ Option(clazz.getSuperclass))
+      .find(it => it != classOf[EnumValue] && classOf[EnumValue].isAssignableFrom(it))
+      .getOrElse(clazz.getSuperclass)
     getValuesByClass(enumType.asInstanceOf[Class[T]])
   }
 
-  def withNameOption(tp: Type, name: String): Option[EnumValue] = getEnumContainer(tp).withNameOption(name).map(_.asInstanceOf[EnumValue])
-
   def withNameOption[T <: EnumValue](clazz: Class[T], name: String): Option[T] = getEnumContainer(clazz).withNameOption(name)
-
-  def withName(tp: Type, name: String): EnumValue = withNameOption(tp, name).get
 
   def withName[T <: EnumValue](clazz: Class[T], name: String): T = withNameOption[T](clazz, name).get
 
-  def withIndexOption(tp: Type, index: Int): Option[EnumValue] = getEnumContainer(tp).withIndexOption(index).map(_.asInstanceOf[EnumValue])
-
   def withIndexOption[T <: EnumValue](clazz: Class[T], index: Int): Option[T] = getEnumContainer(clazz).withIndexOption(index)
 
-  def withIndex(tp: Type, index: Int): EnumValue = withIndexOption(tp, index).get
-
   def withIndex[T <: EnumValue](clazz: Class[T], index: Int): T = withIndexOption[T](clazz, index).get
-
-  def getExampleByType(tp: Type): EnumValue = getEnumContainer(tp).example.asInstanceOf[EnumValue]
 
   def getExampleByClass[T <: EnumValue](clazz: Class[T]): T = getEnumContainer(clazz).example
 }

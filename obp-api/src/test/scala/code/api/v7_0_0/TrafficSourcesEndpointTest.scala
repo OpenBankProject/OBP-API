@@ -1,5 +1,6 @@
 package code.api.v7_0_0
 
+import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.CanGetTrafficSources
 import code.api.util.ErrorMessages.{AuthenticatedUserIsRequired, UserHasMissingRoles}
@@ -30,9 +31,9 @@ class TrafficSourcesEndpointTest extends V600ServerSetup {
     try body finally Entitlement.entitlement.vend.deleteEntitlement(entitlement)
   }
 
-  feature(s"Get Top Callers - GET /obp/v7.0.0/management/traffic/top-callers - $VersionOfApi") {
+  Feature(s"Get Top Callers - GET /obp/v7.0.0/management/traffic/top-callers - $VersionOfApi") {
 
-    scenario("anonymous access is 401, and a user without the Role gets 403", ApiEndpoint, VersionOfApi) {
+    Scenario("anonymous access is 401, and a user without the Role gets 403", ApiEndpoint, VersionOfApi) {
       val anonymous = makeGetRequest(topCallers.GET)
       anonymous.code should equal(401)
       anonymous.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
@@ -41,7 +42,7 @@ class TrafficSourcesEndpointTest extends V600ServerSetup {
       noRole.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanGetTrafficSources)
     }
 
-    scenario("requests appear under their Consumer, their address, and their endpoint", ApiEndpoint, VersionOfApi) {
+    Scenario("requests appear under their Consumer, their address, and their endpoint", ApiEndpoint, VersionOfApi) {
       // The endpoint lists only the 50 busiest caller and endpoint pairs of the window, and the window
       // is the current minute of this JVM. Pairs that other suites made in the same minute can crowd
       // out the single request of each pair below, so start from an empty record.
@@ -56,18 +57,18 @@ class TrafficSourcesEndpointTest extends V600ServerSetup {
       traffic.window_minutes should equal(1)
 
       Then("the authenticated request is under the test Consumer")
-      val consumer = traffic.consumers.find(_.consumer_id == testConsumer.consumerId.get)
+      val consumer = traffic.consumers.find(_.consumer_id == testConsumer.consumerId)
       consumer should not be empty
       consumer.get.endpoints.exists(_.endsWith("-getBanks")) shouldBe true
 
       And("every request is under this client's address, the unknown path as unmatched")
       traffic.addresses should not be empty
       traffic.callers_and_endpoints.exists(p => p.caller_kind == "ip" && p.endpoint == "unmatched") shouldBe true
-      traffic.callers_and_endpoints.exists(p => p.caller_kind == "consumer" && p.caller == testConsumer.consumerId.get &&
+      traffic.callers_and_endpoints.exists(p => p.caller_kind == "consumer" && p.caller == testConsumer.consumerId &&
         p.endpoint.endsWith("-getBanks")) shouldBe true
     }
 
-    scenario("a window other than 1, 5 or 15 is refused with 400", ApiEndpoint, VersionOfApi) {
+    Scenario("a window other than 1, 5 or 15 is refused with 400", ApiEndpoint, VersionOfApi) {
       withRole {
         makeGetRequest(topCallers.GET <@ (user1) <<? List("window" -> "7")).code should equal(400)
         makeGetRequest(topCallers.GET <@ (user1) <<? List("window" -> "abc")).code should equal(400)

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import org.json4s.jvalue2monadic
 import code.DynamicData.{DynamicDataAccessProvider, DynamicDataProvider}
 import code.api.dynamic.entity.helper.DynamicEntitySpace
 import code.api.dynamic.entity.projection.{IndexingCapabilities, ProjectionProvisioner}
@@ -79,15 +80,15 @@ class DynamicEntityJoinPlanIntegrationTest extends V600ServerSetup {
   /** The parent entity's shared records, ordered by `name` so assertions can be positional. */
   private def page(entity: String): List[JObject] =
     DynamicDataProvider.connectorMethodProvider.vend.getAllDataJson(None, entity, None, isPersonalEntity = false)
-      .sortBy(r => (r \ "name").values.toString)
+      .sortBy(r => (r \ "name").values.toString: String)
 
   private def column(records: List[JObject], field: String): List[JValue] = records.map(_ \ field)
 
   private def plan(parent: String, joins: List[JoinRequest], caller: Option[String]): JoinPlan =
     JoinPlanner.planFor(None, parent, joins, caller, "", _ => true).fold(e => fail(e.message), identity)
 
-  feature("Forward joins: the record's reference field names the other record") {
-    scenario("shared, personal, dangling and missing references, a row-level target, and a read-restricted field") {
+  Feature("Forward joins: the record's reference field names the other record") {
+    Scenario("shared, personal, dangling and missing references, a row-level target, and a read-restricted field") {
       val sfx = suffix()
       val Operator = s"Operator$sfx"; val Licence = s"Licence$sfx"; val Activity = s"Activity$sfx"
       Given("operators (one field read-restricted), row-level licences, and activities referencing both")
@@ -141,8 +142,8 @@ class DynamicEntityJoinPlanIntegrationTest extends V600ServerSetup {
     }
   }
 
-  feature("Reverse joins: the other records' reference field names this record") {
-    scenario("at_most_one with pick, many with order, exists with where and custom values, and a row-level related entity") {
+  Feature("Reverse joins: the other records' reference field names this record") {
+    Scenario("at_most_one with pick, many with order, exists with where and custom values, and a row-level related entity") {
       val sfx = suffix()
       val Activity = s"Activity$sfx"; val Certificate = s"Certificate$sfx"; val Inspection = s"Inspection$sfx"
       Given("activities, certificates referring to them (indexed), and row-level inspections referring to them")
@@ -207,8 +208,8 @@ class DynamicEntityJoinPlanIntegrationTest extends V600ServerSetup {
     }
   }
 
-  feature("A self-reference needs a direction") {
-    scenario("an employee's manager (forward) and direct reports (reverse) through the same field") {
+  Feature("A self-reference needs a direction") {
+    Scenario("an employee's manager (forward) and direct reports (reverse) through the same field") {
       val Employee = s"Employee${suffix()}"
       createDef(Employee, s"""{"${idField(Employee)}":{"type":"string"},"name":{"type":"string"},"manager_id":{"type":"reference:$Employee","indexed":true}}""")
       val boss = saveRec(Employee, None, "name" -> JString("1 boss"))

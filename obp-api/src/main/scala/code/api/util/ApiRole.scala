@@ -31,7 +31,7 @@ import org.json4s._
 import code.api.dynamic.endpoint.helper.DynamicEndpointHelper
 import code.api.dynamic.entity.helper.DynamicEntityHelper
 import code.util.Helper.MdcLoggable
-import com.openbankproject.commons.util.{JsonAble, ReflectUtils}
+import com.openbankproject.commons.util.{JavaReflectUtils, JsonAble}
 import org.json4s.JsonDSL._
 import org.json4s.{Formats, JsonAST}
 
@@ -1712,7 +1712,7 @@ object ApiRole extends MdcLoggable{
   }
 
   private val roles = {
-    val list = ReflectUtils.getFieldsNameToValue[ApiRole](this).values.toList
+    val list = JavaReflectUtils.valuesOfType[ApiRole](this).values.toList
     val duplicatedRoleName = list.groupBy(_.toString()).filter(_._2.size > 1).map(_._1)
     assume(duplicatedRoleName.isEmpty, s"Duplicated role: ${duplicatedRoleName.mkString(", ")}")
     list
@@ -1754,53 +1754,61 @@ object ApiRole extends MdcLoggable{
 
 object Util {
 
-  def checkWrongDefinedNames: List[List[Unit]] = {
-    import scala.meta._
-    val source: Source = new java.io.File("obp-api/src/main/scala/code/api/util/ApiRole.scala").parse[Source].get
+  private val allowedPrefixes =
+    List(
+      "CanCreate",
+      "CanGet",
+      "CanUpdate",
+      "CanDelete",
+      "CanSearch",
+      "CanEnable",
+      "CanDisable"
+    )
+  private val allowedExistingNames =
+    List(
+      "CanQueryOtherUser",
+      "CanAddSocialMediaHandle",
+      "CanReadMetrics",
+      "CanUseFirehoseAtAnyBank",
+      "CanReadAggregateMetrics",
+      "CanUnlockUser",
+      "CanReadUserLockedStatus",
+      "CanReadCallLimits",
+      "CanCheckFundsAvailable",
+      "CanRefreshUser",
+      "CanReadFx",
+      "CanSetCallLimits",
+      "CanDeleteRateLimits",
+      "CanMaintainProductCollection"
+    )
+  private val allowed = allowedPrefixes ::: allowedExistingNames
 
-    val allowedPrefixes =
-      List(
-        "CanCreate",
-        "CanGet",
-        "CanUpdate",
-        "CanDelete",
-        "CanSearch",
-        "CanEnable",
-        "CanDisable"
-      )
-    val allowedExistingNames =
-      List(
-        "CanQueryOtherUser",
-        "CanAddSocialMediaHandle",
-        "CanReadMetrics",
-        "CanUseFirehoseAtAnyBank",
-        "CanReadAggregateMetrics",
-        "CanUnlockUser",
-        "CanReadUserLockedStatus",
-        "CanReadCallLimits",
-        "CanCheckFundsAvailable",
-        "CanRefreshUser",
-        "CanReadFx",
-        "CanSetCallLimits",
-        "CanDeleteRateLimits",
-        "CanMaintainProductCollection"
-      )
-    
-    val allowed = allowedPrefixes ::: allowedExistingNames
+  // A class declared in `object ApiRole`, one per line. A commented-out class does not match, because
+  // the pattern needs the line to start with the class (or its modifiers).
+  private val classPattern =
+    """(?m)^[ \t]*(?:(?:abstract|sealed|final|private|protected)\s+)*(?:case\s+)?class\s+(\w+)""".r
 
-    source.collect {
-      case obj: Defn.Object if obj.name.value == "ApiRole" =>
-        obj.collect {
-          case c: Defn.Class if allowed.exists(i => c.name.syntax.startsWith(i)) == true => 
-            // OK
-          case c: Defn.Class if allowed.exists(i => c.name.syntax.startsWith(i)) == false => 
-            println("INCORRECT - " + c)
-        }
-    }
+  /**
+   * The names of the classes in `object ApiRole` whose name does not start with one of the allowed prefixes.
+   * Works on the text of the file, so nothing but the standard library is needed to run it.
+   */
+  def wronglyNamedRoles(source: String): List[String] = {
+    val objectStart = source.indexOf("object ApiRole")
+    val afterStart = if (objectStart >= 0) source.substring(objectStart) else source
+    // `object ApiRole` ends where the next top-level object (here: Util) begins
+    val nextObject = "(?m)^object ".r.findFirstMatchIn(afterStart.substring("object ApiRole".length))
+    val body = nextObject.map(m => afterStart.substring(0, m.start + "object ApiRole".length)).getOrElse(afterStart)
+    classPattern.findAllMatchIn(body).map(_.group(1)).filterNot(name => allowed.exists(name.startsWith)).toList
+  }
+
+  def checkWrongDefinedNames: List[String] = {
+    val file = new java.io.File("obp-api/src/main/scala/code/api/util/ApiRole.scala")
+    val source = scala.io.Source.fromFile(file, "UTF-8")
+    try wronglyNamedRoles(source.mkString) finally source.close()
   }
 
   def main (args: Array[String]): Unit = {
-    checkWrongDefinedNames
+    checkWrongDefinedNames.foreach(name => println("INCORRECT - " + name))
   }
 
 }

@@ -32,19 +32,21 @@ import java.net.URI
 
 import code.bankconnectors.rest.RestConnector_vMar2019
 import code.connector.RestConnector_vMar2019_FrozenUtil.{connectorMethodNames, persistFilePath, typeNameToFieldsInfo}
-import com.openbankproject.commons.util.ReflectUtils
+import code.util.FrozenSourceTypes
+import com.openbankproject.commons.util.ScalaSource
 import net.liftweb.common.Logger
 import org.apache.commons.io.IOUtils
 import org.scalatest.matchers.{MatchResult, Matcher}
-import org.scalatest.{BeforeAndAfter, FlatSpec, Matchers, Tag}
+import org.scalatest.{BeforeAndAfter, Tag}
 
-import scala.reflect.runtime.universe._
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 
 /**
  * if any test of RestConnector_vMar2019_FrozenTest fail, please check whether it is very sure really need do that change, if yes, run this utl again to re-generate frozen metadata.
  */
-class RestConnector_vMar2019_FrozenTest extends FlatSpec with Matchers with BeforeAndAfter {
+class RestConnector_vMar2019_FrozenTest extends AnyFlatSpec with Matchers with BeforeAndAfter {
   private var connectorMethodNamesPersisted: List[String] = _
   private var typeNameToFieldsInfoPersisted: Map[String, Map[String, String]] = _
   private val logger = Logger(classOf[RestConnector_vMar2019_FrozenTest])
@@ -95,8 +97,9 @@ class RestConnector_vMar2019_FrozenTest extends FlatSpec with Matchers with Befo
       // json4s defines package-level aliases (org.json4s.JValue) for types inside
       // org.json4s.JsonAST; Scala reflection may report either form depending on how
       // the import is written. Treat them as identical for structural comparison.
+      // FrozenTypeNames.normalize also drops the type aliases a Scala 3 class file no longer carries.
       def normalizeTypeName(name: String): String =
-        name.replace("org.json4s.JsonAST.", "org.json4s.")
+        code.util.FrozenTypeNames.normalize(name.replace("org.json4s.JsonAST.", "org.json4s."))
       def normalizeStructure(m: Map[String, String]): Map[String, String] =
         m.map { case (k, v) => k -> normalizeTypeName(v) }
 
@@ -121,13 +124,19 @@ object RestConnector_vMar2019_FrozenUtil {
   val basePath = this.getClass.getResource("/").toString .replaceFirst("target[/\\\\].*$", "")
   val persistFilePath = new URI(s"${basePath}/src/test/scala/code/connector/RestConnector_vMar2019_frozen_meta_data").getPath
 
-  val connectorMethodNames: List[String] = typeOf[RestConnector_vMar2019].decls
-    .filter(_.isMethod)
-    .map(_.asMethod)
-    .filter(_.overrides.nonEmpty)
-    .filter(_.paramLists.flatten.nonEmpty)
-    .map(_.name.toString)
-    .toList.filterNot(_ == "dynamicEndpointProcess")
+  // The methods of Connector that a connector can override: those with parameters, read from its TASTy.
+  private val connectorAbstractMethodNames: Set[String] =
+    ScalaSource.sourceMembers(classOf[code.bankconnectors.Connector]).getOrElse(Nil)
+      .filter(it => it.isDef && it.parameterLists.flatten.nonEmpty)
+      .map(_.name)
+      .toSet
+
+  val connectorMethodNames: List[String] = Class.forName("code.bankconnectors.rest.RestConnector_vMar2019")
+    .getDeclaredMethods
+    .filterNot(_.getName.contains("$"))
+    .filter(m => connectorAbstractMethodNames.contains(m.getName) && m.getParameterCount > 0)
+    .map(_.getName).distinct.toList
+    .filterNot(_ == "dynamicEndpointProcess")
 
   // typeNameToFieldsInfo sturcture is: (typeFullName, Map(fieldName->fieldTypeName))
   val typeNameToFieldsInfo: Map[String, Map[String, String]] = {
@@ -135,13 +144,12 @@ object RestConnector_vMar2019_FrozenUtil {
     val inBoundNames = connectorMethodNames.map(it => s"com.openbankproject.commons.dto.InBound${it.capitalize}")
     val outBoundInboundNames: List[String] = outBoundNames ::: inBoundNames
 
-    val outBoundInBoundTypes: List[Type] = outBoundInboundNames.map(ReflectUtils.getTypeByName(_))
-    val allTypesToFrozen = outBoundInBoundTypes.flatMap(getNestedOBPType).distinct
-
-    allTypesToFrozen.map { it =>
-      val valNameToTypeName = ReflectUtils.getConstructorParamInfo(it).map(pair => (pair._1, pair._2.toString))
-      (it.typeSymbol.asClass.fullName, valNameToTypeName)
-    }.toMap
+    outBoundInboundNames
+      .map(Class.forName)
+      .flatMap(FrozenSourceTypes.withNestedObpClasses)
+      .distinct
+      .map(clazz => FrozenSourceTypes.typeName(clazz) -> FrozenSourceTypes.fieldTypeNames(clazz))
+      .toMap
   }
 
   def main(args: Array[String]): Unit = {
@@ -153,19 +161,6 @@ object RestConnector_vMar2019_FrozenUtil {
       out.writeObject(typeNameToFieldsInfo)
     } finally {
       IOUtils.closeQuietly(out)
-    }
-  }
-
-  private def getNestedOBPType(tp: Type): Set[Type] = {
-    ReflectUtils.getConstructorParamInfo(tp)
-      .values
-      .map(it => ReflectUtils.getDeepGenericType(it).head)
-      .toSet
-      .filter(ReflectUtils.isObpType)
-      .filterNot(tp == _)  // avoid infinite recursive
-    match {
-      case set if(set.size > 0) => set.flatMap(getNestedOBPType) + tp
-      case _ =>  Set(tp)
     }
   }
 }

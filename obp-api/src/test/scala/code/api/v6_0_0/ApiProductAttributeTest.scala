@@ -31,7 +31,7 @@ import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole._
 import code.api.util.ErrorMessages._
 import code.api.v6_0_0.Http4s600.Implementations6_0_0
-import code.apiproductattribute.MappedApiProductAttributesProvider
+import code.apiproductattribute.DoobieApiProductAttributesProvider
 import code.entitlement.Entitlement
 import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.model.ErrorMessage
@@ -77,11 +77,11 @@ class ApiProductAttributeTest extends V600ServerSetup {
     makeDeleteRequest((v6 / "banks" / bankId / "api-products" / code / "attributes" / attributeId).DELETE <@ (user1))
 
   def stillThere(attributeId: String): Boolean =
-    MappedApiProductAttributesProvider.getApiProductAttributeById(attributeId).isDefined
+    DoobieApiProductAttributesProvider.getApiProductAttributeById(attributeId).isDefined
 
-  feature(s"Delete Api Product Attribute - $VersionOfApi") {
+  Feature(s"Delete Api Product Attribute - $VersionOfApi") {
 
-    scenario("An attribute of another bank is not deleted, and answers 404", VersionOfApi, ApiEndpoint1) {
+    Scenario("An attribute of another bank is not deleted, and answers 404", VersionOfApi, ApiEndpoint1) {
       val otherBankCode = newProductCode()
       createProduct(testBankId2.value, otherBankCode)
       val attributeId = createAttribute(testBankId2.value, otherBankCode)
@@ -95,7 +95,7 @@ class ApiProductAttributeTest extends V600ServerSetup {
       stillThere(attributeId) should equal(true)
     }
 
-    scenario("An attribute of another API product of the same bank is not deleted, and answers 404", VersionOfApi, ApiEndpoint1) {
+    Scenario("An attribute of another API product of the same bank is not deleted, and answers 404", VersionOfApi, ApiEndpoint1) {
       val code1 = newProductCode()
       val code2 = newProductCode()
       createProduct(testBankId1.value, code1)
@@ -109,7 +109,7 @@ class ApiProductAttributeTest extends V600ServerSetup {
       stillThere(attributeId) should equal(true)
     }
 
-    scenario("An attribute of the bank and API product in the path is deleted", VersionOfApi, ApiEndpoint1) {
+    Scenario("An attribute of the bank and API product in the path is deleted", VersionOfApi, ApiEndpoint1) {
       val code = newProductCode()
       createProduct(testBankId1.value, code)
       val attributeId = createAttribute(testBankId1.value, code)

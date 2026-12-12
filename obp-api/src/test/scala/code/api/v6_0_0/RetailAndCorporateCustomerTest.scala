@@ -107,9 +107,9 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
     response.body.extract[CustomerJsonV600]
   }
 
-  feature(s"$ApiEndpoint1 - Create Retail Customer $VersionOfApi") {
+  Feature(s"$ApiEndpoint1 - Create Retail Customer $VersionOfApi") {
     
-    scenario("We will call the endpoint without user credentials", ApiEndpoint1, VersionOfApi) {
+    Scenario("We will call the endpoint without user credentials", ApiEndpoint1, VersionOfApi) {
       When(s"We make a request $VersionOfApi without user credentials")
       val postJson = PostRetailCustomerJsonV600(
         legal_name = "Test Customer",
@@ -123,7 +123,7 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
       response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
 
-    scenario("We will call the endpoint without the proper role", ApiEndpoint1, VersionOfApi) {
+    Scenario("We will call the endpoint without the proper role", ApiEndpoint1, VersionOfApi) {
       When(s"We make a request $VersionOfApi without the role " + CanCreateCustomer)
       val postJson = PostRetailCustomerJsonV600(
         legal_name = "Test Customer",
@@ -137,7 +137,7 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
       response.body.extract[ErrorMessage].message should startWith(UserHasMissingRoles)
     }
 
-    scenario("We will create a retail customer successfully", ApiEndpoint1, VersionOfApi) {
+    Scenario("We will create a retail customer successfully", ApiEndpoint1, VersionOfApi) {
       When(s"We make a request $VersionOfApi with the role " + CanCreateCustomer)
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanCreateCustomer.toString)
       val postJson = PostRetailCustomerJsonV600(
@@ -161,7 +161,7 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
       customer.parent_customer_id should equal("")
     }
 
-    scenario("We will create a retail customer with invalid date format", ApiEndpoint1, VersionOfApi) {
+    Scenario("We will create a retail customer with invalid date format", ApiEndpoint1, VersionOfApi) {
       When(s"We make a request $VersionOfApi with invalid date_of_birth format")
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanCreateCustomer.toString)
       val postJson = PostRetailCustomerJsonV600(
@@ -177,7 +177,7 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
       response.body.extract[ErrorMessage].message should include("YYYY-MM-DD")
     }
 
-    scenario("We will refuse a customer number already used at the bank", ApiEndpoint1, VersionOfApi) {
+    Scenario("We will refuse a customer number already used at the bank", ApiEndpoint1, VersionOfApi) {
       Given("A retail customer with a known customer number exists at the bank")
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanCreateCustomer.toString)
       val postJson = PostRetailCustomerJsonV600(
@@ -197,9 +197,9 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
     }
   }
 
-  feature(s"$ApiEndpoint2 - Get Retail Customers at Bank $VersionOfApi") {
+  Feature(s"$ApiEndpoint2 - Get Retail Customers at Bank $VersionOfApi") {
     
-    scenario("We will call the endpoint without user credentials", ApiEndpoint2, VersionOfApi) {
+    Scenario("We will call the endpoint without user credentials", ApiEndpoint2, VersionOfApi) {
       When(s"We make a request $VersionOfApi without user credentials")
       val request = (v6_0_0_Request / "banks" / bankId / "retail-customers").GET
       val response = makeGetRequest(request)
@@ -209,7 +209,7 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
       response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
 
-    scenario("We will call the endpoint without the proper role", ApiEndpoint2, VersionOfApi) {
+    Scenario("We will call the endpoint without the proper role", ApiEndpoint2, VersionOfApi) {
       When(s"We make a request $VersionOfApi without the role " + CanGetCustomersAtOneBank)
       val request = (v6_0_0_Request / "banks" / bankId / "retail-customers").GET <@ (user1)
       val response = makeGetRequest(request)
@@ -219,7 +219,7 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
       response.body.extract[ErrorMessage].message should startWith(UserHasMissingRoles)
     }
 
-    scenario("We will get retail customers successfully", ApiEndpoint2, VersionOfApi) {
+    Scenario("We will get retail customers successfully", ApiEndpoint2, VersionOfApi) {
       Given("We create a retail customer")
       val customer = createTestRetailCustomer("Retail Customer for List")
       
@@ -237,9 +237,9 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
     }
   }
 
-  feature(s"$ApiEndpoint3 - Create Corporate Customer $VersionOfApi") {
+  Feature(s"$ApiEndpoint3 - Create Corporate Customer $VersionOfApi") {
     
-    scenario("We will call the endpoint without user credentials", ApiEndpoint3, VersionOfApi) {
+    Scenario("We will call the endpoint without user credentials", ApiEndpoint3, VersionOfApi) {
       When(s"We make a request $VersionOfApi without user credentials")
       val postJson = PostCorporateCustomerJsonV600(
         legal_name = "Test Corp",
@@ -253,7 +253,7 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
       response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
 
-    scenario("We will call the endpoint without the proper role", ApiEndpoint3, VersionOfApi) {
+    Scenario("We will call the endpoint without the proper role", ApiEndpoint3, VersionOfApi) {
       When(s"We make a request $VersionOfApi without the role " + CanCreateCustomer)
       val postJson = PostCorporateCustomerJsonV600(
         legal_name = "Test Corp",
@@ -267,7 +267,7 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
       response.body.extract[ErrorMessage].message should startWith(UserHasMissingRoles)
     }
 
-    scenario("We will create a corporate customer successfully", ApiEndpoint3, VersionOfApi) {
+    Scenario("We will create a corporate customer successfully", ApiEndpoint3, VersionOfApi) {
       When(s"We make a request $VersionOfApi with the role " + CanCreateCustomer)
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanCreateCustomer.toString)
       val postJson = PostCorporateCustomerJsonV600(
@@ -287,7 +287,7 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
       customer.parent_customer_id should equal("")
     }
 
-    scenario("We will create a subsidiary customer with parent", ApiEndpoint3, VersionOfApi) {
+    Scenario("We will create a subsidiary customer with parent", ApiEndpoint3, VersionOfApi) {
       Given("We create a parent corporate customer")
       val parentCustomer = createTestCorporateCustomer("Parent Corporation", Some("CORPORATE"))
       
@@ -309,7 +309,7 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
       customer.parent_customer_id should equal(parentCustomer.customer_id)
     }
 
-    scenario("We will fail to create subsidiary with non-existing parent", ApiEndpoint3, VersionOfApi) {
+    Scenario("We will fail to create subsidiary with non-existing parent", ApiEndpoint3, VersionOfApi) {
       When(s"We create a subsidiary customer with invalid parent_customer_id")
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanCreateCustomer.toString)
       val postJson = PostCorporateCustomerJsonV600(
@@ -326,7 +326,7 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
       response.body.extract[ErrorMessage].message should include("Customer")
     }
 
-    scenario("We will fail to create corporate customer with invalid customer_type", ApiEndpoint3, VersionOfApi) {
+    Scenario("We will fail to create corporate customer with invalid customer_type", ApiEndpoint3, VersionOfApi) {
       When(s"We create a corporate customer with customer_type=INDIVIDUAL")
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanCreateCustomer.toString)
       val postJson = PostCorporateCustomerJsonV600(
@@ -342,7 +342,7 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
       response.body.extract[ErrorMessage].message should include("customer_type")
     }
 
-    scenario("We will refuse a customer number already used at the bank", ApiEndpoint3, VersionOfApi) {
+    Scenario("We will refuse a customer number already used at the bank", ApiEndpoint3, VersionOfApi) {
       Given("A corporate customer with a known customer number exists at the bank")
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanCreateCustomer.toString)
       val postJson = PostCorporateCustomerJsonV600(
@@ -362,9 +362,9 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
     }
   }
 
-  feature(s"$ApiEndpoint4 - Get Corporate Customers at Bank $VersionOfApi") {
+  Feature(s"$ApiEndpoint4 - Get Corporate Customers at Bank $VersionOfApi") {
     
-    scenario("We will call the endpoint without user credentials", ApiEndpoint4, VersionOfApi) {
+    Scenario("We will call the endpoint without user credentials", ApiEndpoint4, VersionOfApi) {
       When(s"We make a request $VersionOfApi without user credentials")
       val request = (v6_0_0_Request / "banks" / bankId / "corporate-customers").GET
       val response = makeGetRequest(request)
@@ -374,7 +374,7 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
       response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
 
-    scenario("We will call the endpoint without the proper role", ApiEndpoint4, VersionOfApi) {
+    Scenario("We will call the endpoint without the proper role", ApiEndpoint4, VersionOfApi) {
       When(s"We make a request $VersionOfApi without the role " + CanGetCustomersAtOneBank)
       val request = (v6_0_0_Request / "banks" / bankId / "corporate-customers").GET <@ (user1)
       val response = makeGetRequest(request)
@@ -384,7 +384,7 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
       response.body.extract[ErrorMessage].message should startWith(UserHasMissingRoles)
     }
 
-    scenario("We will get corporate customers successfully", ApiEndpoint4, VersionOfApi) {
+    Scenario("We will get corporate customers successfully", ApiEndpoint4, VersionOfApi) {
       Given("We create a corporate customer")
       val customer = createTestCorporateCustomer("Corporate Customer for List", Some("CORPORATE"))
       
@@ -404,9 +404,9 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
     }
   }
 
-  feature(s"$ApiEndpoint5 - Get Customer Children $VersionOfApi") {
+  Feature(s"$ApiEndpoint5 - Get Customer Children $VersionOfApi") {
     
-    scenario("We will call the endpoint without user credentials", ApiEndpoint5, VersionOfApi) {
+    Scenario("We will call the endpoint without user credentials", ApiEndpoint5, VersionOfApi) {
       When(s"We make a request $VersionOfApi without user credentials")
       val request = (v6_0_0_Request / "banks" / bankId / "customers" / "CUSTOMER_ID" / "children").GET
       val response = makeGetRequest(request)
@@ -416,7 +416,7 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
       response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
 
-    scenario("We will call the endpoint without the proper role", ApiEndpoint5, VersionOfApi) {
+    Scenario("We will call the endpoint without the proper role", ApiEndpoint5, VersionOfApi) {
       When(s"We make a request $VersionOfApi without the role " + CanGetCustomersAtOneBank)
       val request = (v6_0_0_Request / "banks" / bankId / "customers" / "CUSTOMER_ID" / "children").GET <@ (user1)
       val response = makeGetRequest(request)
@@ -426,7 +426,7 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
       response.body.extract[ErrorMessage].message should startWith(UserHasMissingRoles)
     }
 
-    scenario("We will get customer children successfully", ApiEndpoint5, VersionOfApi) {
+    Scenario("We will get customer children successfully", ApiEndpoint5, VersionOfApi) {
       Given("We create a parent customer and child customers")
       val parentCustomer = createTestCorporateCustomer("Parent for Children Test", Some("CORPORATE"))
       val child1 = createTestCorporateCustomer("Child 1", Some("SUBSIDIARY"), Some(parentCustomer.customer_id))
@@ -446,7 +446,7 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
       children.customers.foreach(_.parent_customer_id should equal(parentCustomer.customer_id))
     }
 
-    scenario("We will get empty list for customer with no children", ApiEndpoint5, VersionOfApi) {
+    Scenario("We will get empty list for customer with no children", ApiEndpoint5, VersionOfApi) {
       Given("We create a customer with no children")
       val customer = createTestCorporateCustomer("Childless Customer", Some("CORPORATE"))
       
@@ -462,9 +462,9 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
     }
   }
 
-  feature(s"$ApiEndpoint6 - Get Customer Subsidiaries $VersionOfApi") {
+  Feature(s"$ApiEndpoint6 - Get Customer Subsidiaries $VersionOfApi") {
     
-    scenario("We will call the endpoint without user credentials", ApiEndpoint6, VersionOfApi) {
+    Scenario("We will call the endpoint without user credentials", ApiEndpoint6, VersionOfApi) {
       When(s"We make a request $VersionOfApi without user credentials")
       val request = (v6_0_0_Request / "banks" / bankId / "corporate-customers" / "CUSTOMER_ID" / "subsidiaries").GET
       val response = makeGetRequest(request)
@@ -474,7 +474,7 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
       response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
 
-    scenario("We will call the endpoint without the proper role", ApiEndpoint6, VersionOfApi) {
+    Scenario("We will call the endpoint without the proper role", ApiEndpoint6, VersionOfApi) {
       When(s"We make a request $VersionOfApi without the role " + CanGetCustomersAtOneBank)
       val request = (v6_0_0_Request / "banks" / bankId / "corporate-customers" / "CUSTOMER_ID" / "subsidiaries").GET <@ (user1)
       val response = makeGetRequest(request)
@@ -484,7 +484,7 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
       response.body.extract[ErrorMessage].message should startWith(UserHasMissingRoles)
     }
 
-    scenario("We will get customer subsidiaries successfully", ApiEndpoint6, VersionOfApi) {
+    Scenario("We will get customer subsidiaries successfully", ApiEndpoint6, VersionOfApi) {
       Given("We create a corporate customer and subsidiaries")
       val corporateCustomer = createTestCorporateCustomer("Corporate for Subsidiaries Test", Some("CORPORATE"))
       val subsidiary1 = createTestCorporateCustomer("Subsidiary 1", Some("SUBSIDIARY"), Some(corporateCustomer.customer_id))
@@ -504,7 +504,7 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
       subsidiaries.customers.foreach(_.parent_customer_id should equal(corporateCustomer.customer_id))
     }
 
-    scenario("We will get empty list for customer with no subsidiaries", ApiEndpoint6, VersionOfApi) {
+    Scenario("We will get empty list for customer with no subsidiaries", ApiEndpoint6, VersionOfApi) {
       Given("We create a corporate customer with no subsidiaries")
       val customer = createTestCorporateCustomer("No Subsidiaries Corp", Some("CORPORATE"))
       
@@ -519,7 +519,7 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
       subsidiaries.customers.length should equal(0)
     }
 
-    scenario("We will not get the subsidiaries of a customer of another bank", ApiEndpoint6, VersionOfApi) {
+    Scenario("We will not get the subsidiaries of a customer of another bank", ApiEndpoint6, VersionOfApi) {
       Given("A corporate customer at bank 1 and the role at bank 2")
       val customer = createTestCorporateCustomer("Other Bank Parent Corp", Some("CORPORATE"))
       Entitlement.entitlement.vend.addEntitlement(testBankId2.value, resourceUser1.userId, CanGetCustomersAtOneBank.toString)
@@ -532,9 +532,9 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
     }
   }
 
-  feature(s"$ApiEndpoint7 - Get Retail Customer by CUSTOMER_ID $VersionOfApi") {
+  Feature(s"$ApiEndpoint7 - Get Retail Customer by CUSTOMER_ID $VersionOfApi") {
 
-    scenario("We will get a retail customer of the bank in the path", ApiEndpoint7, VersionOfApi) {
+    Scenario("We will get a retail customer of the bank in the path", ApiEndpoint7, VersionOfApi) {
       val customer = createTestRetailCustomer("Retail Customer by Id")
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetCustomersAtOneBank.toString)
       val request = (v6_0_0_Request / "banks" / bankId / "retail-customers" / customer.customer_id).GET <@ (user1)
@@ -542,7 +542,7 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
       response.code should equal(200)
     }
 
-    scenario("We will not get a retail customer of another bank", ApiEndpoint7, VersionOfApi) {
+    Scenario("We will not get a retail customer of another bank", ApiEndpoint7, VersionOfApi) {
       Given("A retail customer at bank 1 and the role at bank 2")
       val customer = createTestRetailCustomer("Other Bank Retail Customer")
       Entitlement.entitlement.vend.addEntitlement(testBankId2.value, resourceUser1.userId, CanGetCustomersAtOneBank.toString)
@@ -555,9 +555,9 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
     }
   }
 
-  feature(s"$ApiEndpoint8 - Get Corporate Customer by CUSTOMER_ID $VersionOfApi") {
+  Feature(s"$ApiEndpoint8 - Get Corporate Customer by CUSTOMER_ID $VersionOfApi") {
 
-    scenario("We will get a corporate customer of the bank in the path", ApiEndpoint8, VersionOfApi) {
+    Scenario("We will get a corporate customer of the bank in the path", ApiEndpoint8, VersionOfApi) {
       val customer = createTestCorporateCustomer("Corporate Customer by Id", Some("CORPORATE"))
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetCustomersAtOneBank.toString)
       val request = (v6_0_0_Request / "banks" / bankId / "corporate-customers" / customer.customer_id).GET <@ (user1)
@@ -565,7 +565,7 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
       response.code should equal(200)
     }
 
-    scenario("We will not get a corporate customer of another bank", ApiEndpoint8, VersionOfApi) {
+    Scenario("We will not get a corporate customer of another bank", ApiEndpoint8, VersionOfApi) {
       Given("A corporate customer at bank 1 and the role at bank 2")
       val customer = createTestCorporateCustomer("Other Bank Corp", Some("CORPORATE"))
       Entitlement.entitlement.vend.addEntitlement(testBankId2.value, resourceUser1.userId, CanGetCustomersAtOneBank.toString)

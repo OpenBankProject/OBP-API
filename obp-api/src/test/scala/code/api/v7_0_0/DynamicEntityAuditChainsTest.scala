@@ -32,16 +32,19 @@ import java.security.MessageDigest
 import code.api.Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.{canCreateDynamicEntityAuditChain, canDeleteCascadeDynamicEntityDefinition, canDeleteDynamicEntityDefinition, canGetDynamicEntityAuditChain, canGetDynamicEntityAuditRootChain, canSealDynamicEntityAuditRootChain}
+import code.api.util.DoobieUtil
 import code.api.util.ErrorMessages._
 import code.api.v6_0_0.V600ServerSetup
-import code.DynamicData.{DynamicData, DynamicDataProvider}
+import code.DynamicData.DynamicDataProvider
 import code.dynamicEntity.{DynamicEntityCommons, DynamicEntityProvider}
 import code.dynamicentityauditchain.{DynamicEntityAuditChain, DynamicEntityAuditChains, DynamicEntityAuditEntry}
 import code.entitlement.Entitlement
 import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
-import net.liftweb.mapper.By
+import doobie.Fragment
+import doobie.implicits._
 import org.json4s.JsonAST._
+import org.json4s.{jvalue2extractable, jvalue2monadic}
 import org.scalatest.Tag
 import org.json4s.jvalue2extractable
 import org.json4s.jvalue2monadic
@@ -72,6 +75,37 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
 
   private def message(response: code.setup.APIResponse) = response.body.extract[ErrorMessage].message
 
+  // Changes made behind OBP-API's back are written straight to the tables, as a person with access to the
+  // database would.
+  private def runSql(statement: Fragment): Unit = {
+    DoobieUtil.runUpdate(statement.update.run)
+    ()
+  }
+
+  /** The stored JSON of a record, read straight from the dynamicdata table. */
+  private def recordJsonOf(entityName: String, recordId: String): String =
+    DoobieUtil.runQuery(
+      sql"""SELECT datajson FROM dynamicdata
+            WHERE dynamicentityname = ${Option(entityName)} AND dynamicdataid = ${Option(recordId)}
+            ORDER BY id ASC""".query[Option[String]].to[List])
+      .headOption.getOrElse(throw new IllegalStateException("the record")).orNull
+
+  private def setRecordJson(entityName: String, recordId: String, dataJson: String): Unit =
+    runSql(sql"""UPDATE dynamicdata SET datajson = ${Option(dataJson)}
+                 WHERE dynamicentityname = ${Option(entityName)} AND dynamicdataid = ${Option(recordId)}""")
+
+  private def deleteRecord(entityName: String, recordId: String): Unit =
+    runSql(sql"""DELETE FROM dynamicdata
+                 WHERE dynamicentityname = ${Option(entityName)} AND dynamicdataid = ${Option(recordId)}""")
+
+  private def entryOf(chainId: String, sequence: Long): DynamicEntityAuditEntry =
+    DoobieUtil.runQuery(DynamicEntityAuditEntry.findIO(
+      fr"WHERE chain_id = ${Option(chainId)} AND sequence = $sequence"))
+      .headOption.getOrElse(throw new IllegalStateException(s"entry $sequence"))
+
+  private def deleteEntry(chainId: String, sequence: Long): Unit =
+    runSql(sql"DELETE FROM dynamic_entity_audit_entry WHERE chain_id = ${Option(chainId)} AND sequence = $sequence")
+
   private def grantChainRoles(): Unit =
     List(canCreateDynamicEntityAuditChain, canGetDynamicEntityAuditChain)
       .foreach(role => Entitlement.entitlement.vend.addEntitlement(SYS, resourceUser1.userId, role.toString))
@@ -87,6 +121,26 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
 
   private def record(entityName: String, recordId: String, outcome: String): JObject =
     JObject(List(JField(code.api.dynamic.entity.helper.DynamicEntityHelper.createEntityId(entityName), JString(recordId)), JField("outcome", JString(outcome)), JField("score", JDouble(10.5))))
+
+  /**
+   * Runs `body` on this thread in one transaction, committed when it returns, as a request does: every
+   * DoobieUtil call in it uses the same connection. Threads created before the call are not part of it.
+   */
+  private def inOneTransaction[A](body: => A): A = {
+    val connection = code.api.util.APIUtil.vendor.HikariDatasource.ds.getConnection()
+    connection.setAutoCommit(false)
+    code.api.util.http4s.RequestScopeConnection.currentProxy.set(code.api.util.http4s.RequestScopeConnection.makeProxy(connection))
+    try {
+      val result = body
+      connection.commit()
+      result
+    } catch {
+      case e: Throwable => connection.rollback(); throw e
+    } finally {
+      code.api.util.http4s.RequestScopeConnection.currentProxy.remove()
+      connection.close()
+    }
+  }
 
   private def save(entityName: String, recordId: String, outcome: String): Unit =
     DynamicDataProvider.connectorMethodProvider.vend.save(None, entityName, record(entityName, recordId, outcome), Some(resourceUser1.userId), false)
@@ -134,9 +188,9 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
     (entityId, (started.body \ "chain_id").extract[String])
   }
 
-  feature("Starting and reading a Dynamic Entity audit chain") {
+  Feature("Starting and reading a Dynamic Entity audit chain") {
 
-    scenario("the Roles, the first entries, and starting only once", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, VersionOfApi) {
+    Scenario("the Roles, the first entries, and starting only once", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, VersionOfApi) {
       val entityName = s"assessment_$suffix"
       val entityId = entityIn(entityName)
       val recordId = java.util.UUID.randomUUID().toString
@@ -184,7 +238,7 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       message(again) should include(DynamicEntityAuditChainAlreadyStarted)
     }
 
-    scenario("the query parameters of the entries are checked", ApiEndpoint3, VersionOfApi) {
+    Scenario("the query parameters of the entries are checked", ApiEndpoint3, VersionOfApi) {
       grantChainRoles()
       val (entityId, _) = auditedEntityWithOneRecord(s"paged_$suffix", java.util.UUID.randomUUID().toString)
       makeGetRequest((chainOf(entityId) / "entries").GET <@ (user1) <<? List("limit" -> "0")).code should equal(400)
@@ -195,9 +249,9 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
     }
   }
 
-  feature("Record writes add entries, and the hashes can be checked without OBP") {
+  Feature("Record writes add entries, and the hashes can be checked without OBP") {
 
-    scenario("create, update and delete each add one entry, linked by hash", ApiEndpoint3, ApiEndpoint4, VersionOfApi) {
+    Scenario("create, update and delete each add one entry, linked by hash", ApiEndpoint3, ApiEndpoint4, VersionOfApi) {
       grantChainRoles()
       val entityName = s"decision_$suffix"
       val firstId = java.util.UUID.randomUUID().toString
@@ -239,7 +293,7 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       (checked \ "last_hash").extract[String] should equal((entries.last \ "hash").extract[String])
     }
 
-    scenario("a record written while the chain is being started gets its entry", ApiEndpoint1, ApiEndpoint4, VersionOfApi) {
+    Scenario("a record written while the chain is being started gets its entry", ApiEndpoint1, ApiEndpoint4, VersionOfApi) {
       grantChainRoles()
       val entityName = s"racing_$suffix"
       val entityId = entityIn(entityName)
@@ -248,11 +302,11 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       val secondId = java.util.UUID.randomUUID().toString
       var writeFailed: Option[Throwable] = None
       val writer = new Thread(() =>
-        try net.liftweb.db.DB.use(net.liftweb.util.DefaultConnectionIdentifier) { _ => save(entityName, secondId, "pass") }
+        try save(entityName, secondId, "pass")
         catch { case e: Throwable => writeFailed = Some(e) })
 
       When("a record is written in its own transaction while the start has not yet committed")
-      net.liftweb.db.DB.use(net.liftweb.util.DefaultConnectionIdentifier) { _ =>
+      inOneTransaction {
         DynamicEntityAuditChains.start(None, entityId, entityName, Some(resourceUser1.userId)).openOrThrowException("start the chain")
         writer.start()
         Thread.sleep(300)
@@ -268,7 +322,7 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       withClue(checked) { (checked \ "is_intact").extract[Boolean] should equal(true) }
     }
 
-    scenario("an entity without a chain gets no entries") {
+    Scenario("an entity without a chain gets no entries") {
       val entityName = s"plain_$suffix"
       entityIn(entityName)
       val before = DynamicEntityAuditEntry.count
@@ -277,32 +331,33 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
     }
   }
 
-  feature("The check finds changes made behind OBP-API's back") {
+  Feature("The check finds changes made behind OBP-API's back") {
 
-    scenario("a record changed, added or deleted in the database", ApiEndpoint4, VersionOfApi) {
+    Scenario("a record changed, added or deleted in the database", ApiEndpoint4, VersionOfApi) {
       grantChainRoles()
       val entityName = s"tampered_record_$suffix"
       val recordId = java.util.UUID.randomUUID().toString
       val (entityId, _) = auditedEntityWithOneRecord(entityName, recordId)
-      val row = DynamicData.find(By(DynamicData.DynamicEntityName, entityName), By(DynamicData.DynamicDataId, recordId)).openOrThrowException("the record")
+      val recordJson = recordJsonOf(entityName, recordId)
 
       When("the record's data is changed directly")
-      row.DataJson(row.DataJson.get.replace("pending", "pass")).saveMe()
+      setRecordJson(entityName, recordId, recordJson.replace("pending", "pass"))
       Then("the check says it was changed without going through OBP-API")
       val changed = check(entityId)
       (changed \ "is_intact").extract[Boolean] should equal(false)
       problemsIn(changed).exists(_.contains("does not match its latest entry")) should equal(true)
 
       When("a record is added directly")
-      DynamicData.create.DynamicDataId("smuggled").DynamicEntityName(entityName).BankId(SYS).DataJson("{}").IsPersonalEntity(false).saveMe()
+      runSql(sql"""INSERT INTO dynamicdata (dynamicdataid, dynamicentityname, bankid, datajson, ispersonalentity)
+                   VALUES (${Option("smuggled")}, ${Option(entityName)}, ${Option(SYS)}, ${Option("{}")}, ${false})""")
       problemsIn(check(entityId)).exists(_.contains("has no entry in the chain")) should equal(true)
 
       When("the original record is deleted directly")
-      row.delete_!
+      deleteRecord(entityName, recordId)
       problemsIn(check(entityId)).exists(_.contains("it was deleted without going through OBP-API")) should equal(true)
     }
 
-    scenario("an entry changed or removed in the database", ApiEndpoint4, VersionOfApi) {
+    Scenario("an entry changed or removed in the database", ApiEndpoint4, VersionOfApi) {
       grantChainRoles()
       val entityName = s"tampered_entry_$suffix"
       val recordId = java.util.UUID.randomUUID().toString
@@ -311,30 +366,32 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       update(entityName, recordId, "fail")
       (check(entityId) \ "is_intact").extract[Boolean] should equal(true)
 
-      def entry(sequence: Long) = DynamicEntityAuditEntry.find(By(DynamicEntityAuditEntry.ChainId, chainId), By(DynamicEntityAuditEntry.Sequence, sequence))
-        .openOrThrowException(s"entry $sequence")
+      def entry(sequence: Long) = entryOf(chainId, sequence)
 
       When("an entry's data is changed directly")
       val second = entry(2)
-      val original = second.DataJson.get
-      second.DataJson(original.replace("pass", "fail")).saveMe()
+      val original = second.dataJson.get
+      val changedJson = original.replace("pass", "fail")
+      runSql(sql"""UPDATE dynamic_entity_audit_entry SET data_json = ${Option(changedJson)}
+                   WHERE chain_id = ${Option(chainId)} AND sequence = ${second.sequence}""")
       val dataChanged = check(entityId)
       (dataChanged \ "is_intact").extract[Boolean] should equal(false)
       problemsIn(dataChanged).exists(_.contains("Its data does not match its data_hash")) should equal(true)
 
       When("its data hash is changed to match, too")
-      second.DataHash(sha256(second.DataJson.get)).saveMe()
+      runSql(sql"""UPDATE dynamic_entity_audit_entry SET data_hash = ${Option(sha256(changedJson))}
+                   WHERE chain_id = ${Option(chainId)} AND sequence = ${second.sequence}""")
       problemsIn(check(entityId)).exists(_.contains("Its hash is not the hash of its contents")) should equal(true)
 
       When("the entry is removed instead")
-      second.delete_!
+      deleteEntry(chainId, second.sequence)
       problemsIn(check(entityId)).exists(_.contains("an entry is missing or out of place")) should equal(true)
     }
   }
 
-  feature("A chain cannot be switched off") {
+  Feature("A chain cannot be switched off") {
 
-    scenario("an entity with a chain cannot be deleted or renamed", VersionOfApi) {
+    Scenario("an entity with a chain cannot be deleted or renamed", VersionOfApi) {
       grantChainRoles()
       List(canDeleteDynamicEntityDefinition, canDeleteCascadeDynamicEntityDefinition)
         .foreach(role => Entitlement.entitlement.vend.addEntitlement(SYS, resourceUser1.userId, role.toString))
@@ -368,7 +425,7 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       DynamicEntityAuditChains.hasChain(entityId) should equal(true)
     }
 
-    scenario("a cascade delete does not overwrite a ZZ_BAK_ entity with a chain", VersionOfApi) {
+    Scenario("a cascade delete does not overwrite a ZZ_BAK_ entity with a chain", VersionOfApi) {
       grantChainRoles()
       Entitlement.entitlement.vend.addEntitlement(SYS, resourceUser1.userId, canDeleteCascadeDynamicEntityDefinition.toString)
       val entityName = s"backed_$suffix"
@@ -386,8 +443,9 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
 
       Then("nothing was deleted, the backup was not duplicated, and its chain is intact")
       DynamicEntityProvider.connectorMethodProvider.vend.getById(None, entityId).isDefined should equal(true)
-      DynamicData.find(By(DynamicData.DynamicEntityName, entityName), By(DynamicData.DynamicDataId, recordId)).isDefined should equal(true)
-      code.dynamicEntity.DynamicEntity.count(By(code.dynamicEntity.DynamicEntity.EntityName, backupName)) should equal(1L)
+      DoobieUtil.runQuery(sql"""SELECT COUNT(*) FROM dynamicdata
+             WHERE dynamicentityname = ${Option(entityName)} AND dynamicdataid = ${Option(recordId)}""".query[Long].unique) should equal(1L)
+      DoobieUtil.runQuery(sql"SELECT COUNT(*) FROM dynamicentity WHERE entityname = ${Option(backupName)}".query[Long].unique) should equal(1L)
       entriesOf(backupId).map(entry => (entry \ "operation").extract[String]) should equal(List("STARTED", "EXISTING"))
       (check(backupId) \ "is_intact").extract[Boolean] should equal(true)
     }
@@ -398,7 +456,8 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       .foreach(role => Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, role.toString))
 
   private def chainRow(chainId: String): DynamicEntityAuditChain =
-    DynamicEntityAuditChain.find(By(DynamicEntityAuditChain.ChainId, chainId)).openOrThrowException(s"the chain $chainId")
+    DoobieUtil.runQuery(DynamicEntityAuditChain.findOneIO(fr"WHERE chain_id = ${Option(chainId)}"))
+      .getOrElse(throw new IllegalStateException(s"the chain $chainId"))
 
   private def checkRoot(includeChains: Boolean = false): JValue = {
     val response = makeGetRequest((root / "check").GET <@ (user1) <<? List("include_chains" -> includeChains.toString))
@@ -418,9 +477,9 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
     sealResponse.body
   }
 
-  feature("Each chain is bound to its entity, and the root chain ties the chains together") {
+  Feature("Each chain is bound to its entity, and the root chain ties the chains together") {
 
-    scenario("the root chain's Roles, its entries, and sealing", ApiEndpoint5, ApiEndpoint6, ApiEndpoint7, VersionOfApi) {
+    Scenario("the root chain's Roles, its entries, and sealing", ApiEndpoint5, ApiEndpoint6, ApiEndpoint7, VersionOfApi) {
       grantChainRoles()
       makeGetRequest(root.GET).code should equal(401)
       val refused = makeGetRequest(root.GET <@ (user1))
@@ -466,7 +525,7 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       problemsAbout(checkRoot(includeChains = true), chainId) should equal(Nil)
     }
 
-    scenario("a chain moved to another entity in the database", ApiEndpoint4, ApiEndpoint8, VersionOfApi) {
+    Scenario("a chain moved to another entity in the database", ApiEndpoint4, ApiEndpoint8, VersionOfApi) {
       grantChainRoles()
       grantRootRoles()
       val (_, chainId) = auditedEntityWithOneRecord(s"moved_from_$suffix", java.util.UUID.randomUUID().toString)
@@ -474,7 +533,8 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       val otherId = entityIn(otherName)
 
       When("the chain's row is pointed at the other entity")
-      chainRow(chainId).DynamicEntityId(otherId).EntityName(otherName).saveMe()
+      runSql(sql"""UPDATE dynamic_entity_audit_chain SET dynamic_entity_id = ${Option(otherId)}, entity_name = ${Option(otherName)}
+                   WHERE chain_id = ${Option(chainRow(chainId).chainId)}""")
 
       Then("the other entity's check says the chain does not name it")
       problemsIn(check(otherId)).exists(_.contains("The first entry does not name this chain's entity")) should equal(true)
@@ -482,7 +542,7 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       problemsAbout(checkRoot(), chainId).exists(_.contains("now names another entity")) should equal(true)
     }
 
-    scenario("a chain rewound consistently in the database", ApiEndpoint8, VersionOfApi) {
+    Scenario("a chain rewound consistently in the database", ApiEndpoint8, VersionOfApi) {
       grantChainRoles()
       grantRootRoles()
       val entityName = s"rewound_$suffix"
@@ -492,12 +552,12 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       seal()
 
       When("the last entry is removed, and the chain's row and the record are put back to match the entry before")
-      val last = DynamicEntityAuditEntry.find(By(DynamicEntityAuditEntry.ChainId, chainId), By(DynamicEntityAuditEntry.Sequence, 2L)).openOrThrowException("entry 2")
-      last.delete_!
-      val before = DynamicEntityAuditEntry.find(By(DynamicEntityAuditEntry.ChainId, chainId), By(DynamicEntityAuditEntry.Sequence, 1L)).openOrThrowException("entry 1")
-      chainRow(chainId).LastSequence(1L).LastHash(before.Hash.get).saveMe()
-      val row = DynamicData.find(By(DynamicData.DynamicEntityName, entityName), By(DynamicData.DynamicDataId, recordId)).openOrThrowException("the record")
-      row.DataJson(before.DataJson.get).saveMe()
+      val last = entryOf(chainId, 2L)
+      deleteEntry(chainId, last.sequence)
+      val before = entryOf(chainId, 1L)
+      runSql(sql"""UPDATE dynamic_entity_audit_chain SET last_sequence = ${1L}, last_hash = ${Option(before.hash)}
+                   WHERE chain_id = ${Option(chainRow(chainId).chainId)}""")
+      setRecordJson(entityName, recordId, before.dataJson.get)
 
       Then("the entity's own check passes, because the rewind is consistent")
       withClue(check(entityId)) { (check(entityId) \ "is_intact").extract[Boolean] should equal(true) }
@@ -520,7 +580,7 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       problemsAbout(checkRoot(), chainId).exists(_.contains("Entry 2 of the chain")) should equal(true)
     }
 
-    scenario("a whole chain deleted, and a chain added, in the database", ApiEndpoint8, VersionOfApi) {
+    Scenario("a whole chain deleted, and a chain added, in the database", ApiEndpoint8, VersionOfApi) {
       grantChainRoles()
       grantRootRoles()
       val entityName = s"vanished_$suffix"
@@ -528,30 +588,29 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       val (entityId, chainId) = auditedEntityWithOneRecord(entityName, recordId)
 
       When("the entity, its record, its chain and its entries are all deleted directly")
-      DynamicEntityAuditEntry.bulkDelete_!!(By(DynamicEntityAuditEntry.ChainId, chainId))
-      chainRow(chainId).delete_!
-      DynamicData.bulkDelete_!!(By(DynamicData.DynamicEntityName, entityName))
-      code.dynamicEntity.DynamicEntity.bulkDelete_!!(By(code.dynamicEntity.DynamicEntity.DynamicEntityId, entityId))
+      runSql(sql"DELETE FROM dynamic_entity_audit_entry WHERE chain_id = ${Option(chainId)}")
+      runSql(sql"DELETE FROM dynamic_entity_audit_chain WHERE chain_id = ${Option(chainRow(chainId).chainId)}")
+      runSql(sql"DELETE FROM dynamicdata WHERE dynamicentityname = ${Option(entityName)}")
+      code.dynamicEntity.DynamicEntity.deleteById(entityId)
       Then("the root chain says the chain it registered no longer exists")
       problemsAbout(checkRoot(), chainId).exists(_.contains("it no longer exists")) should equal(true)
 
       When("a chain is added directly, without being registered")
       val addedName = s"smuggled_$suffix"
       val addedId = entityIn(addedName)
-      val added = DynamicEntityAuditChain.create.ChainId(java.util.UUID.randomUUID().toString).BankId(SYS)
-        .DynamicEntityId(addedId).EntityName(addedName).LastSequence(-1L).LastHash("").saveMe()
+      val added = DoobieUtil.runUpdate(DynamicEntityAuditChain.insertIO(java.util.UUID.randomUUID().toString, SYS,
+        addedId, addedName, ("", "")))
       Then("the root chain says it is not registered")
       problemsAbout(checkRoot(), added.chainId).exists(_.contains("is not registered in the root chain")) should equal(true)
     }
 
-    scenario("checking the root chain with include_chains finds problems inside an entity's chain", ApiEndpoint8, VersionOfApi) {
+    Scenario("checking the root chain with include_chains finds problems inside an entity's chain", ApiEndpoint8, VersionOfApi) {
       grantChainRoles()
       grantRootRoles()
       val entityName = s"deep_$suffix"
       val recordId = java.util.UUID.randomUUID().toString
       val (_, chainId) = auditedEntityWithOneRecord(entityName, recordId)
-      val row = DynamicData.find(By(DynamicData.DynamicEntityName, entityName), By(DynamicData.DynamicDataId, recordId)).openOrThrowException("the record")
-      row.DataJson(row.DataJson.get.replace("pending", "pass")).saveMe()
+      setRecordJson(entityName, recordId, recordJsonOf(entityName, recordId).replace("pending", "pass"))
 
       problemsAbout(checkRoot(includeChains = false), chainId) should equal(Nil)
       val deep = problemsAbout(checkRoot(includeChains = true), chainId)

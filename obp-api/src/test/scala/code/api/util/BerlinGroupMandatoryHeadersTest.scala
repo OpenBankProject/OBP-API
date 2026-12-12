@@ -86,9 +86,9 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
 
   // ─── Missing header tests ────────────────────────────────────────────────
 
-  feature("BG mandatory headers - missing header") {
+  Feature("BG mandatory headers - missing header") {
 
-    scenario("Request without X-Request-ID is rejected", MandatoryHeaders) {
+    Scenario("Request without X-Request-ID is rejected", MandatoryHeaders) {
       Given("A BG request with no headers at all")
       val result = callValidate(bgUrl, headers = Map.empty)
 
@@ -98,7 +98,7 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
       result.asInstanceOf[Failure].msg should include("x-request-id")
     }
 
-    scenario("Non-BG URL skips the check", MandatoryHeaders) {
+    Scenario("Non-BG URL skips the check", MandatoryHeaders) {
       Given("A non-BG URL with no headers")
       val result = callValidate("/obp/v4.0.0/banks", headers = Map.empty)
 
@@ -109,20 +109,20 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
 
   // ─── X-Request-ID format tests ───────────────────────────────────────────
 
-  feature("BG mandatory headers - X-Request-ID format") {
+  Feature("BG mandatory headers - X-Request-ID format") {
 
-    scenario("Valid UUID X-Request-ID is accepted", MandatoryHeaders) {
+    Scenario("Valid UUID X-Request-ID is accepted", MandatoryHeaders) {
       val result = callValidate(bgUrl, headers = Map("X-Request-ID" -> UUID.randomUUID().toString))
       result shouldBe net.liftweb.common.Empty
     }
 
-    scenario("Non-UUID X-Request-ID is rejected", MandatoryHeaders) {
+    Scenario("Non-UUID X-Request-ID is rejected", MandatoryHeaders) {
       val result = callValidate(bgUrl, headers = Map("X-Request-ID" -> "not-a-uuid"))
       result shouldBe a[Failure]
       result.asInstanceOf[Failure].msg should include("OBP-20253")
     }
 
-    scenario("Empty X-Request-ID is rejected", MandatoryHeaders) {
+    Scenario("Empty X-Request-ID is rejected", MandatoryHeaders) {
       val result = callValidate(bgUrl, headers = Map("X-Request-ID" -> ""))
       result shouldBe a[Failure]
     }
@@ -130,9 +130,9 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
 
   // ─── Date format tests ───────────────────────────────────────────────────
 
-  feature("BG mandatory headers - Date format") {
+  Feature("BG mandatory headers - Date format") {
 
-    scenario("Valid RFC 7231 Date is accepted", MandatoryHeaders) {
+    Scenario("Valid RFC 7231 Date is accepted", MandatoryHeaders) {
       // Build a valid RFC 7231 date directly with the same format used by isValidRfc7231Date
       val fmt = new java.text.SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss z", java.util.Locale.ENGLISH)
       fmt.setTimeZone(java.util.TimeZone.getTimeZone("GMT"))
@@ -144,7 +144,7 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
       result shouldBe net.liftweb.common.Empty
     }
 
-    scenario("ISO date format is rejected (not RFC 7231)", MandatoryHeaders) {
+    Scenario("ISO date format is rejected (not RFC 7231)", MandatoryHeaders) {
       val result = callValidate(bgUrl, headers = Map(
         "X-Request-ID" -> UUID.randomUUID().toString,
         "Date" -> "2026-03-17"
@@ -156,9 +156,9 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
 
   // ─── Consent endpoint extra header tests ─────────────────────────────────
 
-  feature("BG mandatory headers - /consents TPP-Redirect-URI") {
+  Feature("BG mandatory headers - /consents TPP-Redirect-URI") {
 
-    scenario("Consent request missing TPP-Redirect-URI is rejected", MandatoryHeaders) {
+    Scenario("Consent request missing TPP-Redirect-URI is rejected", MandatoryHeaders) {
       setPropsValues(
         "berlin_group_mandatory_headers" -> "X-Request-ID",
         "berlin_group_mandatory_header_consent" -> "TPP-Redirect-URI"
@@ -169,7 +169,7 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
       result.asInstanceOf[Failure].msg should include("tpp-redirect-uri")
     }
 
-    scenario("Consent request with TPP-Redirect-URI passes header check", MandatoryHeaders) {
+    Scenario("Consent request with TPP-Redirect-URI passes header check", MandatoryHeaders) {
       setPropsValues(
         "berlin_group_mandatory_headers" -> "X-Request-ID",
         "berlin_group_mandatory_header_consent" -> "TPP-Redirect-URI"
@@ -184,9 +184,9 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
 
   // ─── TPP redirect URI rules ──────────────────────────────────────────────
 
-  feature("BG TPP redirect URIs must meet the redirect URL rules") {
+  Feature("BG TPP redirect URIs must meet the redirect URL rules") {
 
-    scenario("A javascript: TPP-Redirect-URI is rejected", MandatoryHeaders) {
+    Scenario("A javascript: TPP-Redirect-URI is rejected", MandatoryHeaders) {
       val result = callValidate(bgConsentUrl, verb = "POST", headers = Map(
         "X-Request-ID" -> UUID.randomUUID().toString,
         "TPP-Redirect-URI" -> "javascript:alert(1)"
@@ -196,7 +196,7 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
       result.asInstanceOf[Failure].msg should include("TPP-Redirect-URI")
     }
 
-    scenario("A plain-http public TPP-Nok-Redirect-URI is rejected, on any Berlin Group request", MandatoryHeaders) {
+    Scenario("A plain-http public TPP-Nok-Redirect-URI is rejected, on any Berlin Group request", MandatoryHeaders) {
       val result = callValidate(bgUrl, headers = Map(
         "X-Request-ID" -> UUID.randomUUID().toString,
         "TPP-Nok-Redirect-URI" -> "http://tpp.example.com/nok"
@@ -206,7 +206,7 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
       result.asInstanceOf[Failure].msg should include("TPP-Nok-Redirect-URI")
     }
 
-    scenario("https and reverse-domain app scheme TPP redirect URIs are accepted", MandatoryHeaders) {
+    Scenario("https and reverse-domain app scheme TPP redirect URIs are accepted", MandatoryHeaders) {
       val result = callValidate(bgConsentUrl, verb = "POST", headers = Map(
         "X-Request-ID" -> UUID.randomUUID().toString,
         "TPP-Redirect-URI" -> "com.example.tppapp://redirect",
@@ -218,9 +218,9 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
 
   // ─── Disabled check ───────────────────────────────────────────────────────
 
-  feature("BG mandatory headers - disabled when list is empty") {
+  Feature("BG mandatory headers - disabled when list is empty") {
 
-    scenario("All requests pass when mandatory headers list is empty", MandatoryHeaders) {
+    Scenario("All requests pass when mandatory headers list is empty", MandatoryHeaders) {
       setPropsValues("berlin_group_mandatory_headers" -> "")
       val result = callValidate(bgUrl, headers = Map.empty)
       result shouldBe net.liftweb.common.Empty
@@ -229,9 +229,9 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
 
   // ─── Multiple missing headers ─────────────────────────────────────────────
 
-  feature("BG mandatory headers - multiple missing headers") {
+  Feature("BG mandatory headers - multiple missing headers") {
 
-    scenario("Multiple missing headers are all reported", MandatoryHeaders) {
+    Scenario("Multiple missing headers are all reported", MandatoryHeaders) {
       setPropsValues("berlin_group_mandatory_headers" -> "X-Request-ID,Content-Type,Date")
       val result = callValidate(bgUrl, headers = Map.empty)
       result shouldBe a[Failure]
@@ -242,7 +242,7 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
       result.asInstanceOf[Failure].msg should include("date")
     }
 
-    scenario("Providing one of two required headers still fails", MandatoryHeaders) {
+    Scenario("Providing one of two required headers still fails", MandatoryHeaders) {
       setPropsValues("berlin_group_mandatory_headers" -> "X-Request-ID,Content-Type")
       val result = callValidate(bgUrl, headers = Map("X-Request-ID" -> UUID.randomUUID().toString))
       result shouldBe a[Failure]
@@ -252,16 +252,16 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
 
   // ─── Content-Type header ──────────────────────────────────────────────────
 
-  feature("BG mandatory headers - Content-Type") {
+  Feature("BG mandatory headers - Content-Type") {
 
-    scenario("Missing Content-Type is rejected", MandatoryHeaders) {
+    Scenario("Missing Content-Type is rejected", MandatoryHeaders) {
       setPropsValues("berlin_group_mandatory_headers" -> "Content-Type")
       val result = callValidate(bgUrl, headers = Map.empty)
       result shouldBe a[Failure]
       result.asInstanceOf[Failure].msg should include("content-type")
     }
 
-    scenario("Present Content-Type passes", MandatoryHeaders) {
+    Scenario("Present Content-Type passes", MandatoryHeaders) {
       setPropsValues("berlin_group_mandatory_headers" -> "Content-Type")
       val result = callValidate(bgUrl, headers = Map("Content-Type" -> "application/json"))
       result shouldBe net.liftweb.common.Empty
@@ -270,16 +270,16 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
 
   // ─── Digest header ────────────────────────────────────────────────────────
 
-  feature("BG mandatory headers - Digest") {
+  Feature("BG mandatory headers - Digest") {
 
-    scenario("Missing Digest is rejected", MandatoryHeaders) {
+    Scenario("Missing Digest is rejected", MandatoryHeaders) {
       setPropsValues("berlin_group_mandatory_headers" -> "Digest")
       val result = callValidate(bgUrl, headers = Map.empty)
       result shouldBe a[Failure]
       result.asInstanceOf[Failure].msg should include("digest")
     }
 
-    scenario("Present Digest passes header presence check", MandatoryHeaders) {
+    Scenario("Present Digest passes header presence check", MandatoryHeaders) {
       setPropsValues("berlin_group_mandatory_headers" -> "Digest")
       val digest = "SHA-256=" + java.util.Base64.getEncoder.encodeToString(
         java.security.MessageDigest.getInstance("SHA-256").digest("{}".getBytes("UTF-8"))
@@ -291,30 +291,30 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
 
   // ─── PSU headers ──────────────────────────────────────────────────────────
 
-  feature("BG mandatory headers - PSU device headers") {
+  Feature("BG mandatory headers - PSU device headers") {
 
-    scenario("Missing PSU-IP-Address is rejected", MandatoryHeaders) {
+    Scenario("Missing PSU-IP-Address is rejected", MandatoryHeaders) {
       setPropsValues("berlin_group_mandatory_headers" -> "PSU-IP-Address")
       val result = callValidate(bgUrl, headers = Map.empty)
       result shouldBe a[Failure]
       result.asInstanceOf[Failure].msg should include("psu-ip-address")
     }
 
-    scenario("Missing PSU-Device-ID is rejected", MandatoryHeaders) {
+    Scenario("Missing PSU-Device-ID is rejected", MandatoryHeaders) {
       setPropsValues("berlin_group_mandatory_headers" -> "PSU-Device-ID")
       val result = callValidate(bgUrl, headers = Map.empty)
       result shouldBe a[Failure]
       result.asInstanceOf[Failure].msg should include("psu-device-id")
     }
 
-    scenario("Missing PSU-Device-Name is rejected", MandatoryHeaders) {
+    Scenario("Missing PSU-Device-Name is rejected", MandatoryHeaders) {
       setPropsValues("berlin_group_mandatory_headers" -> "PSU-Device-Name")
       val result = callValidate(bgUrl, headers = Map.empty)
       result shouldBe a[Failure]
       result.asInstanceOf[Failure].msg should include("psu-device-name")
     }
 
-    scenario("All PSU headers present passes", MandatoryHeaders) {
+    Scenario("All PSU headers present passes", MandatoryHeaders) {
       setPropsValues("berlin_group_mandatory_headers" -> "PSU-IP-Address,PSU-Device-ID,PSU-Device-Name")
       val result = callValidate(bgUrl, headers = Map(
         "PSU-IP-Address"  -> "192.168.1.1",
@@ -327,16 +327,16 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
 
   // ─── Signature + TPP-Signature-Certificate headers ────────────────────────
 
-  feature("BG mandatory headers - Signature and TPP-Signature-Certificate") {
+  Feature("BG mandatory headers - Signature and TPP-Signature-Certificate") {
 
-    scenario("Missing Signature is rejected", MandatoryHeaders) {
+    Scenario("Missing Signature is rejected", MandatoryHeaders) {
       setPropsValues("berlin_group_mandatory_headers" -> "Signature")
       val result = callValidate(bgUrl, headers = Map.empty)
       result shouldBe a[Failure]
       result.asInstanceOf[Failure].msg should include("signature")
     }
 
-    scenario("Missing TPP-Signature-Certificate is rejected", MandatoryHeaders) {
+    Scenario("Missing TPP-Signature-Certificate is rejected", MandatoryHeaders) {
       setPropsValues("berlin_group_mandatory_headers" -> "TPP-Signature-Certificate")
       val result = callValidate(bgUrl, headers = Map.empty)
       result shouldBe a[Failure]
@@ -346,9 +346,9 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
 
   // ─── Full default header set ──────────────────────────────────────────────
 
-  feature("BG mandatory headers - full default set") {
+  Feature("BG mandatory headers - full default set") {
 
-    scenario("All 9 default headers missing are all reported", MandatoryHeaders) {
+    Scenario("All 9 default headers missing are all reported", MandatoryHeaders) {
       setPropsValues(
         "berlin_group_mandatory_headers" ->
           "Content-Type,Date,Digest,PSU-Device-ID,PSU-Device-Name,PSU-IP-Address,Signature,TPP-Signature-Certificate,X-Request-ID"
@@ -376,32 +376,32 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
   private def frontEndProps: Seq[(String, String)] = Seq(
     "berlin_group_mandatory_headers" -> allDefaultHeaders,
     "berlin_group_mandatory_header_consent" -> "TPP-Redirect-URI",
-    "sca_front_end_consumer_ids" -> testConsumer.consumerId.get
+    "sca_front_end_consumer_ids" -> testConsumer.consumerId
   )
 
-  feature("BG TPP checks are not applied to the SCA front end's calls") {
+  Feature("BG TPP checks are not applied to the SCA front end's calls") {
 
-    scenario("The front end starts and updates a consent authorisation without TPP headers", MandatoryHeaders) {
+    Scenario("The front end starts and updates a consent authorisation without TPP headers", MandatoryHeaders) {
       setPropsValues(frontEndProps: _*)
       callValidate(s"$bgConsentUrl/$consentId/authorisations", "POST", Map.empty, frontEnd) shouldBe net.liftweb.common.Full(resourceUser1)
       callValidate(s"$bgConsentUrl/$consentId/authorisations/$authorisationId", "PUT", Map.empty, frontEnd) shouldBe net.liftweb.common.Full(resourceUser1)
     }
 
-    scenario("The front end starts and updates a payment authorisation without TPP headers", MandatoryHeaders) {
+    Scenario("The front end starts and updates a payment authorisation without TPP headers", MandatoryHeaders) {
       setPropsValues(frontEndProps: _*)
       val payment = s"/berlin-group/v1.3/payments/sepa-credit-transfers/$paymentId"
       callValidate(s"$payment/authorisations", "POST", Map.empty, frontEnd) shouldBe net.liftweb.common.Full(resourceUser1)
       callValidate(s"$payment/authorisations/$authorisationId", "PUT", Map.empty, frontEnd) shouldBe net.liftweb.common.Full(resourceUser1)
     }
 
-    scenario("The front end reads and cancels the payment being authorised without TPP headers", MandatoryHeaders) {
+    Scenario("The front end reads and cancels the payment being authorised without TPP headers", MandatoryHeaders) {
       setPropsValues(frontEndProps: _*)
       val payment = s"/berlin-group/v1.3/payments/sepa-credit-transfers/$paymentId"
       callValidate(payment, "GET", Map.empty, frontEnd) shouldBe net.liftweb.common.Full(resourceUser1)
       callValidate(payment, "DELETE", Map.empty, frontEnd) shouldBe net.liftweb.common.Full(resourceUser1)
     }
 
-    scenario("The front end's other Berlin Group requests are still checked", MandatoryHeaders) {
+    Scenario("The front end's other Berlin Group requests are still checked", MandatoryHeaders) {
       setPropsValues(frontEndProps: _*)
       val created = callValidate(bgConsentUrl, "POST", Map.empty, frontEnd)
       created shouldBe a[Failure]
@@ -417,7 +417,7 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
       accounts.asInstanceOf[Failure].msg should include("OBP-20251")
     }
 
-    scenario("An authorisation call without a signed-in user is still checked", MandatoryHeaders) {
+    Scenario("An authorisation call without a signed-in user is still checked", MandatoryHeaders) {
       setPropsValues(frontEndProps: _*)
       val noUser = (net.liftweb.common.Empty, frontEnd._2)
       val result = callValidate(s"$bgConsentUrl/$consentId/authorisations", "POST", Map.empty, noUser)
@@ -425,21 +425,21 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
       result.asInstanceOf[Failure].msg should include("OBP-20251")
     }
 
-    scenario("An authorisation call from a Consumer that is not declared is still checked", MandatoryHeaders) {
+    Scenario("An authorisation call from a Consumer that is not declared is still checked", MandatoryHeaders) {
       setPropsValues(frontEndProps: _*)
       val result = callValidate(s"$bgConsentUrl/$consentId/authorisations", "POST", Map.empty, signedIn(testConsumer2))
       result shouldBe a[Failure]
       result.asInstanceOf[Failure].msg should include("OBP-20251")
     }
 
-    scenario("A front-end call made under the front end's own client identity, without a PSU, is still checked", MandatoryHeaders) {
+    Scenario("A front-end call made under the front end's own client identity, without a PSU, is still checked", MandatoryHeaders) {
       setPropsValues(frontEndProps: _*)
       // What a client-credentials token leaves on the call: a user named after the Consumer's key.
       val ownIdentity = code.model.UserX.createResourceUser(
         provider = defaultProvider,
-        providerId = Some(testConsumer.key.get),
+        providerId = Some(testConsumer.key),
         createdByConsentId = None,
-        name = Some(testConsumer.key.get),
+        name = Some(testConsumer.key),
         email = Some("front.end.own.identity@example.com"),
         userId = None,
         company = Some("Tesobe GmbH")
@@ -455,7 +455,7 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
       }
     }
 
-    scenario("A front-end call that presents a consent is still checked", MandatoryHeaders) {
+    Scenario("A front-end call that presents a consent is still checked", MandatoryHeaders) {
       // Under a consent OBP-API takes the Consumer from the certificate or Consumer-Key header, which
       // anyone can send, so only the signature would prove the caller is the front end.
       setPropsValues(frontEndProps: _*)
@@ -473,7 +473,7 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
       }
     }
 
-    scenario("With no front end declared, the authorisation calls are checked", MandatoryHeaders) {
+    Scenario("With no front end declared, the authorisation calls are checked", MandatoryHeaders) {
       setPropsValues(
         "berlin_group_mandatory_headers" -> allDefaultHeaders,
         "sca_front_end_consumer_ids" -> ""
@@ -484,9 +484,9 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
     }
   }
 
-  feature("BG SCA front-end calls are recognised by path and verb") {
+  Feature("BG SCA front-end calls are recognised by path and verb") {
 
-    scenario("Only authorisation calls and a GET or DELETE of a payment are SCA front-end calls", MandatoryHeaders) {
+    Scenario("Only authorisation calls and a GET or DELETE of a payment are SCA front-end calls", MandatoryHeaders) {
       val consent = s"$bgConsentUrl/$consentId"
       val payment = s"/berlin-group/v1.3/payments/sepa-credit-transfers/$paymentId"
       BerlinGroupCheck.isScaFrontEndRequest("POST", s"$consent/authorisations") shouldBe true

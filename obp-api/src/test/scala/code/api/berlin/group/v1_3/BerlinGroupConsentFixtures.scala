@@ -28,6 +28,7 @@ TESOBE (http://www.tesobe.com/)
 package code.api.berlin.group.v1_3
 
 import code.accountholders.AccountHolders
+import org.json4s.jvalue2extractable
 import code.api.berlin.group.ConstantsBG
 import code.api.berlin.group.v1_3.JSONFactory_BERLIN_GROUP_1_3.{ConsentAccessAccountsJson, ConsentAccessJson, PostConsentJson}
 import code.api.util.APIUtil.OAuth._
@@ -35,13 +36,13 @@ import code.api.util.{Consent, ConsentJWT, ConsentView, CustomJsonFormats, JwtUt
 import code.consent.{ConsentTrait, Consents}
 import code.model.TokenType.Access
 import code.model.UserX
-import code.model.dataAccess.{BankAccountRouting, ResourceUser}
+import code.bankconnectors.DoobieBankAccountRoutingQueries
+import code.model.dataAccess.ResourceUser
 import code.setup.DefaultUsers
 import code.token.Tokens
 import com.openbankproject.commons.model.User
 import com.openbankproject.commons.model.enums.AccountRoutingScheme
 import com.openbankproject.commons.util.JsonAliases
-import net.liftweb.mapper.By
 import org.json4s.Formats
 import net.liftweb.util.Helpers.randomString
 import net.liftweb.util.TimeHelpers.TimeSpan
@@ -69,8 +70,8 @@ trait BerlinGroupConsentFixtures extends BerlinGroupServerSetupV1_3 with Default
 
   /** One account, addressed by `iban`, or by the first IBAN routing in the test data. */
   def bgConsentPostBody(iban: Option[String] = None): PostConsentJson = {
-    val address = iban.getOrElse(BankAccountRouting
-      .findAll(By(BankAccountRouting.AccountRoutingScheme, AccountRoutingScheme.IBAN.toString)).head
+    val address = iban.getOrElse(DoobieBankAccountRoutingQueries
+      .findAllByScheme(AccountRoutingScheme.IBAN.toString).head
       .accountRouting.address)
     PostConsentJson(
       access = ConsentAccessJson(
@@ -121,10 +122,8 @@ trait BerlinGroupConsentFixtures extends BerlinGroupServerSetupV1_3 with Default
   def ibanAddressableAccountsHeldBy(user: User): Set[(String, String)] =
     AccountHolders.accountHolders.vend.getAccountsHeldByUser(user)
       .filter { held =>
-        BankAccountRouting.find(
-          By(BankAccountRouting.BankId, held.bankId.value),
-          By(BankAccountRouting.AccountId, held.accountId.value),
-          By(BankAccountRouting.AccountRoutingScheme, AccountRoutingScheme.IBAN.toString)
+        DoobieBankAccountRoutingQueries.findByBankAccountScheme(
+          held.bankId, held.accountId, AccountRoutingScheme.IBAN.toString
         ).isDefined
       }
       .map(held => (held.bankId.value, held.accountId.value))
@@ -154,7 +153,7 @@ trait BerlinGroupConsentFixtures extends BerlinGroupServerSetupV1_3 with Default
         postJsonBody,
         createdConsent.secret,
         createdConsent.consentId,
-        Some(testConsumer.consumerId.get),
+        Some(testConsumer.consumerId),
         Some(validUntilDate),
         None
       ),
@@ -173,14 +172,14 @@ trait BerlinGroupConsentFixtures extends BerlinGroupServerSetupV1_3 with Default
   // it issued under testConsumer. Signing with this pair gives the endpoint exactly what a
   // client_credentials TPP gives it — cc.user.idGivenByProvider == cc.consumer.key.
   lazy val pseudoUserOfTestConsumer: ResourceUser =
-    UserX.findByProviderId(provider = defaultProvider, idGivenByProvider = testConsumer.key.get)
+    UserX.findByProviderId(provider = defaultProvider, idGivenByProvider = testConsumer.key)
       .map(_.asInstanceOf[ResourceUser])
       .getOrElse {
         UserX.createResourceUser(
           provider = defaultProvider,
-          providerId = Some(testConsumer.key.get),
+          providerId = Some(testConsumer.key),
           createdByConsentId = None,
-          name = Some(testConsumer.key.get),
+          name = Some(testConsumer.key),
           email = Some("pseudo.user.of.test.consumer@example.com"),
           userId = None,
           company = Some("Tesobe GmbH")
@@ -189,8 +188,8 @@ trait BerlinGroupConsentFixtures extends BerlinGroupServerSetupV1_3 with Default
 
   lazy val pseudoUserToken = Tokens.tokens.vend.createToken(
     Access,
-    Some(testConsumer.id.get),
-    Some(pseudoUserOfTestConsumer.id.get),
+    Some(testConsumer.id),
+    Some(pseudoUserOfTestConsumer.id),
     Some(randomString(40).toLowerCase),
     Some(randomString(40).toLowerCase),
     Some(tokenDuration),
@@ -200,7 +199,7 @@ trait BerlinGroupConsentFixtures extends BerlinGroupServerSetupV1_3 with Default
   ).openOrThrowException("test pseudo user token creation failed")
 
   // Same consumer as user1, different token: cc.consumer is testConsumer, cc.user is the pseudo-user.
-  lazy val clientCredentialsSession = Some(consumer, Token(pseudoUserToken.key.get, pseudoUserToken.secret.get))
+  lazy val clientCredentialsSession = Some(consumer, Token(pseudoUserToken.key, pseudoUserToken.secret))
 
   // The other shape a client-credentials caller comes in. A Consumer that OBP-API created on first
   // sight of a token -- a Keycloak client, or one registered at OBP-OIDC by dynamic client
@@ -208,23 +207,23 @@ trait BerlinGroupConsentFixtures extends BerlinGroupServerSetupV1_3 with Default
   // Its token resolves to a user of the client-credentials provider named after that client id, so
   // idGivenByProvider matches azp and not the key.
   lazy val azpOnlyClientId: String = "client-" + randomString(20).toLowerCase
-  lazy val azpOnlyConsumer: code.model.Consumer = {
-    val created = code.consumer.Consumers.consumers.vend.createConsumer(
+  lazy val azpOnlyConsumer: code.model.Consumer =
+    code.consumer.Consumers.consumers.vend.getOrCreateConsumer(
+      consumerId = None,
       key = Some(randomString(40).toLowerCase),
       secret = Some(randomString(40).toLowerCase),
+      aud = None,
+      azp = Some(azpOnlyClientId),
+      iss = Some("https://idp.example.com/realms/obp"),
+      sub = None,
       isActive = Some(true),
       name = Some("azp-only client"),
       appType = None,
       description = Some("consumer whose key is not its client id"),
       developerEmail = Some("eveline@example.com"),
       redirectURL = None,
-      createdByUserId = Some(resourceUser1.userId),
-      None,
-      None,
-      None
+      createdByUserId = Some(resourceUser1.userId)
     ).openOrThrowException("test azp-only consumer creation failed")
-    created.azp(azpOnlyClientId).iss("https://idp.example.com/realms/obp").saveMe()
-  }
   lazy val pseudoUserOfAzpOnlyConsumer: ResourceUser =
     UserX.createResourceUser(
       provider = code.api.OAuth2Login.Keycloak.clientCredentialsProvider,
@@ -238,8 +237,8 @@ trait BerlinGroupConsentFixtures extends BerlinGroupServerSetupV1_3 with Default
   lazy val azpOnlyClientCredentialsSession = {
     val token = Tokens.tokens.vend.createToken(
       Access,
-      Some(azpOnlyConsumer.id.get),
-      Some(pseudoUserOfAzpOnlyConsumer.id.get),
+      Some(azpOnlyConsumer.id),
+      Some(pseudoUserOfAzpOnlyConsumer.id),
       Some(randomString(40).toLowerCase),
       Some(randomString(40).toLowerCase),
       Some(tokenDuration),
@@ -247,6 +246,6 @@ trait BerlinGroupConsentFixtures extends BerlinGroupServerSetupV1_3 with Default
       Some(new Date(System.currentTimeMillis())),
       None
     ).openOrThrowException("test azp-only token creation failed")
-    Some(Consumer(azpOnlyConsumer.key.get, azpOnlyConsumer.secret.get), Token(token.key.get, token.secret.get))
+    Some(Consumer(azpOnlyConsumer.key, azpOnlyConsumer.secret), Token(token.key, token.secret))
   }
 }

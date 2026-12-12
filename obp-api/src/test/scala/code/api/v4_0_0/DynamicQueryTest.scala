@@ -26,7 +26,7 @@ import java.net.URLEncoder
  * code.api.dynamic.entity.query.DynamicQueryDeclarationSpec, the joins by JoinSpec and
  * DynamicEntityJoinPlanIntegrationTest.
  */
-class DynamicQueryTest extends V400ServerSetup {
+class DynamicQueryTest extends V400ServerSetup with code.setup.EnvVarOverride {
 
   private val owner = "dynamic-query-owner"
   private val sfx = java.util.UUID.randomUUID().toString.take(8).replace("-", "")
@@ -83,9 +83,9 @@ class DynamicQueryTest extends V400ServerSetup {
        |  "envelope": { "rows": "activities", "count": "count" }
        |}""".stripMargin
 
-  feature("Dynamic Query: a Dynamic Resource Doc whose body is a declaration (programming_lang Query)") {
+  Feature("Dynamic Query: a Dynamic Resource Doc whose body is a declaration (programming_lang Query)") {
 
-    scenario("create, check access, join, page and count") {
+    Scenario("create, check access, join, page and count") {
       Given("operators, activities and certificates referring to the activities")
       createDef(Operator, s"""{"${idField(Operator)}":{"type":"string"},"legal_name":{"type":"string"}}""")
       createDef(Activity, s"""{"${idField(Activity)}":{"type":"string"},"name":{"type":"string","indexed":true},"operator_id":{"type":"reference:$Operator"}}""")
@@ -159,7 +159,7 @@ class DynamicQueryTest extends V400ServerSetup {
       messageOf(unindexed) should include(DynamicQueryInvalid)
     }
 
-    scenario("a Dynamic Query is checked when created, must be GET, and needs no user-supplied code") {
+    Scenario("a Dynamic Query is checked when created, must be GET, and needs no user-supplied code") {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.canCreateDynamicResourceDoc.toString)
       val missing = create(queryDoc(s"dq_missing_$sfx", s"""{ "from": "NoSuchEntity$sfx" }"""))
       missing.code should equal(400)
@@ -174,17 +174,20 @@ class DynamicQueryTest extends V400ServerSetup {
       messageOf(posted) should include("request_verb must be GET")
 
       When("user-supplied code is switched off")
-      userCodeAllowed(false)
-      createDef(s"Plain$sfx", s"""{"${idField(s"Plain$sfx")}":{"type":"string"},"name":{"type":"string"}}""")
-      Then("a Dynamic Query can still be created, but a Scala body cannot")
-      create(queryDoc(s"dq_switched_off_$sfx", s"""{ "from": "Plain$sfx" }""")).code should equal(201)
-      val scala = create(queryDoc(s"dq_scala_$sfx", "").copy(methodBody = SwaggerDefinitionsJSON.jsonDynamicResourceDoc.methodBody,
-        programmingLang = "Scala", requestVerb = "POST", exampleRequestBody = SwaggerDefinitionsJSON.jsonDynamicResourceDoc.exampleRequestBody))
-      messageOf(scala) should include(DynamicCodeExecutionDisabled)
-      userCodeAllowed(true)
+      // OBP_ALLOW_USER_GENERATED_SCALA_CODE, which run_tests_parallel.sh sets, outranks the prop, so it is switched off as well.
+      withEnvOverride("OBP_ALLOW_USER_GENERATED_SCALA_CODE" -> "false") {
+        userCodeAllowed(false)
+        createDef(s"Plain$sfx", s"""{"${idField(s"Plain$sfx")}":{"type":"string"},"name":{"type":"string"}}""")
+        Then("a Dynamic Query can still be created, but a Scala body cannot")
+        create(queryDoc(s"dq_switched_off_$sfx", s"""{ "from": "Plain$sfx" }""")).code should equal(201)
+        val scala = create(queryDoc(s"dq_scala_$sfx", "").copy(methodBody = SwaggerDefinitionsJSON.jsonDynamicResourceDoc.methodBody,
+          programmingLang = "Scala", requestVerb = "POST", exampleRequestBody = SwaggerDefinitionsJSON.jsonDynamicResourceDoc.exampleRequestBody))
+        messageOf(scala) should include(DynamicCodeExecutionDisabled)
+        userCodeAllowed(true)
+      }
     }
 
-    scenario("every call to a Dynamic Resource Doc is recorded as an API metric, refused or answered") {
+    Scenario("every call to a Dynamic Resource Doc is recorded as an API metric, refused or answered") {
       setPropsValues("write_metrics" -> "true")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.canCreateDynamicResourceDoc.toString)
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.CanReadMetrics.toString)
@@ -213,7 +216,7 @@ class DynamicQueryTest extends V400ServerSetup {
       }
     }
 
-    scenario("a Dynamic Query is public when its doc has no Roles and every entity it reads has public access") {
+    Scenario("a Dynamic Query is public when its doc has no Roles and every entity it reads has public access") {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.canCreateDynamicResourceDoc.toString)
       val Published = s"Published$sfx"; val Internal = s"Internal$sfx"
       createDef(Published, s"""{"${idField(Published)}":{"type":"string"},"name":{"type":"string"},"internal_id":{"type":"reference:$Internal"}}""",
@@ -240,7 +243,7 @@ class DynamicQueryTest extends V400ServerSetup {
       messageOf(refused) shouldBe s"$DynamicQueryEntityNotReadable$Internal (needs CanGetDynamicEntityRecord_$Internal at bank SYS)."
     }
 
-    scenario("the v7.0.0 dry-run compile checks a Dynamic Query") {
+    Scenario("the v7.0.0 dry-run compile checks a Dynamic Query") {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.canCreateDynamicResourceDoc.toString)
       createDef(s"Checked$sfx", s"""{"${idField(s"Checked$sfx")}":{"type":"string"},"name":{"type":"string"}}""")
       def compile(declaration: String) = makePostRequest(

@@ -27,7 +27,9 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import org.json4s.jvalue2monadic
 import code.api.util.APIUtil.OAuth._
+import org.json4s.jvalue2extractable
 import code.api.util.ErrorMessages
 import code.api.v4_0_0.Http4s400.Implementations4_0_0
 import code.api.berlin.group.ConstantsBG
@@ -66,9 +68,9 @@ class ConsentTests extends V400ServerSetup with DefaultUsers {
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Assuring that endpoint createBank works as expected - v4.0.0") {
+  // Feature("Assuring that endpoint createBank works as expected - v4.0.0") {
 
-    // scenario(s"We try to consume endpoint $ApiEndpoint1 - Anonymous access", ApiEndpoint1, VersionOfApi) {
+    // Scenario(s"We try to consume endpoint $ApiEndpoint1 - Anonymous access", ApiEndpoint1, VersionOfApi) {
       // When("We make the request")
       // val requestGet = (v4_0_0_Request / "banks" / "SOME_BANK" / "my" / "consents").GET
       // val responseGet = makeGetRequest(requestGet)
@@ -78,7 +80,7 @@ class ConsentTests extends V400ServerSetup with DefaultUsers {
       // responseGet.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     // }
 
-    // scenario(s"We try to consume endpoint $ApiEndpoint1 - Authorized access", ApiEndpoint1, VersionOfApi) {
+    // Scenario(s"We try to consume endpoint $ApiEndpoint1 - Authorized access", ApiEndpoint1, VersionOfApi) {
       // When("We make the request")
       // val requestGet = (v4_0_0_Request / "banks" / "SOME_BANK_WHICH_SHOULD_NOT_EXIST" / "my" / "consents").GET <@ (user1)
       // val responseGet = makeGetRequest(requestGet)
@@ -90,9 +92,9 @@ class ConsentTests extends V400ServerSetup with DefaultUsers {
 
   // }
 
-  feature(s"Assuring that endpoint $ApiEndpoint2 only serves the caller's own consent - v4.0.0") {
+  Feature(s"Assuring that endpoint $ApiEndpoint2 only serves the caller's own consent - v4.0.0") {
 
-    scenario(s"We try to update the status of another user's consent - $ApiEndpoint2", ApiEndpoint2, VersionOfApi) {
+    Scenario(s"We try to update the status of another user's consent - $ApiEndpoint2", ApiEndpoint2, VersionOfApi) {
       Given("A consent owned by user1")
       val consent = Consents.consentProvider.vend.createObpConsent(resourceUser1, "12345678", None).openOrThrowException("consent")
       When("user2 updates its status")
@@ -107,7 +109,7 @@ class ConsentTests extends V400ServerSetup with DefaultUsers {
 
   }
 
-  feature(s"Assuring that endpoint $ApiEndpoint2 lets the PSU refuse a consent it has not authorised - v4.0.0") {
+  Feature(s"Assuring that endpoint $ApiEndpoint2 lets the PSU refuse a consent it has not authorised - v4.0.0") {
 
     def reject(consentId: String) = makePutRequest(
       (v4_0_0_Request / "banks" / testBankId1.value / "consents" / consentId).PUT <@ (user1),
@@ -116,7 +118,7 @@ class ConsentTests extends V400ServerSetup with DefaultUsers {
     def storedStatus(consentId: String) =
       Consents.consentProvider.vend.getConsentByConsentId(consentId).openOrThrowException("consent").status
 
-    scenario(s"We refuse an OBP consent awaiting its challenge, with SCA enabled - $ApiEndpoint2", ApiEndpoint2, VersionOfApi) {
+    Scenario(s"We refuse an OBP consent awaiting its challenge, with SCA enabled - $ApiEndpoint2", ApiEndpoint2, VersionOfApi) {
       setPropsValues("consents.sca.enabled" -> "true")
       Given("An OBP consent of user1 that is still INITIATED")
       val consent = Consents.consentProvider.vend.createObpConsent(resourceUser1, "12345678", None, None)
@@ -129,7 +131,7 @@ class ConsentTests extends V400ServerSetup with DefaultUsers {
       storedStatus(consent.consentId) should equal(ConsentStatus.REJECTED.toString)
     }
 
-    scenario(s"We refuse a Berlin Group consent awaiting authorisation, with SCA enabled - $ApiEndpoint2", ApiEndpoint2, VersionOfApi) {
+    Scenario(s"We refuse a Berlin Group consent awaiting authorisation, with SCA enabled - $ApiEndpoint2", ApiEndpoint2, VersionOfApi) {
       setPropsValues("consents.sca.enabled" -> "true")
       Given("A Berlin Group consent of user1 that is still received")
       val consent = Consents.consentProvider.vend.createBerlinGroupConsent(
@@ -145,7 +147,7 @@ class ConsentTests extends V400ServerSetup with DefaultUsers {
       storedStatus(consent.consentId) should equal(ConsentStatus.rejected.toString)
     }
 
-    scenario(s"An authorised consent keeps its status, with SCA enabled - $ApiEndpoint2", ApiEndpoint2, VersionOfApi) {
+    Scenario(s"An authorised consent keeps its status, with SCA enabled - $ApiEndpoint2", ApiEndpoint2, VersionOfApi) {
       setPropsValues("consents.sca.enabled" -> "true")
       Given("An OBP consent of user1 that is ACCEPTED")
       val consent = Consents.consentProvider.vend.createObpConsent(resourceUser1, "12345678", None, None)
@@ -165,8 +167,8 @@ class ConsentTests extends V400ServerSetup with DefaultUsers {
       apiVersion = Some(ConstantsBG.berlinGroupVersion1.apiShortVersion)
     ).openOrThrowException("consent")
 
-    scenario(s"A PSU at the ASPSP's SCA front end refuses a consent no PSU has authorised yet - $ApiEndpoint2", ApiEndpoint2, VersionOfApi) {
-      setPropsValues("consents.sca.enabled" -> "true", "sca_front_end_consumer_ids" -> testConsumer.consumerId.get)
+    Scenario(s"A PSU at the ASPSP's SCA front end refuses a consent no PSU has authorised yet - $ApiEndpoint2", ApiEndpoint2, VersionOfApi) {
+      setPropsValues("consents.sca.enabled" -> "true", "sca_front_end_consumer_ids" -> testConsumer.consumerId)
       Given("A Berlin Group consent a TPP created with its client token, still received and bound to nobody")
       val consent = unboundBerlinGroupConsent()
       When("user1, signed in at the declared SCA front end, refuses it, as Portal's Deny does")
@@ -176,8 +178,8 @@ class ConsentTests extends V400ServerSetup with DefaultUsers {
       storedStatus(consent.consentId) should equal(ConsentStatus.rejected.toString)
     }
 
-    scenario(s"A consent no PSU has authorised can only be refused, and only at the SCA front end - $ApiEndpoint2", ApiEndpoint2, VersionOfApi) {
-      setPropsValues("consents.sca.enabled" -> "false", "sca_front_end_consumer_ids" -> testConsumer.consumerId.get)
+    Scenario(s"A consent no PSU has authorised can only be refused, and only at the SCA front end - $ApiEndpoint2", ApiEndpoint2, VersionOfApi) {
+      setPropsValues("consents.sca.enabled" -> "false", "sca_front_end_consumer_ids" -> testConsumer.consumerId)
       val consent = unboundBerlinGroupConsent()
       When("user1 tries to set it to valid")
       val toValid = makePutRequest(

@@ -28,6 +28,7 @@ TESOBE (http://www.tesobe.com/)
 package code.api.UKOpenBanking.v2_0_0
 
 import code.api.UKOpenBanking.v2_0_0.JSONFactory_UKOpenBanking_200.{AccountBalancesUKV200, Accounts, TransactionsJsonUKV200}
+import org.json4s.jvalue2extractable
 import code.api.Constant.{CAN_SEE_BANK_ACCOUNT_BALANCE, CAN_SEE_BANK_ACCOUNT_LABEL, CAN_SEE_TRANSACTION_THIS_BANK_ACCOUNT}
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ErrorMessages.BankAccountNotFound
@@ -40,15 +41,14 @@ import org.scalatest.Tag
 import org.json4s.{jvalue2extractable, jvalue2monadic}
 
 import scala.util.Random
+import org.json4s.jvalue2monadic
 
 class UKOpenBankingV200Tests extends UKOpenBankingV200ServerSetup with DefaultUsers {
 
   object UKOpenBankingV200 extends Tag("UKOpenBankingV200")
 
-  feature("test the UKOpenBankingV200 GET Account List")
-  {
-    scenario("Successful Case", UKOpenBankingV200)
-    {
+  Feature("test the UKOpenBankingV200 GET Account List") {
+    Scenario("Successful Case", UKOpenBankingV200) {
       val requestGetAll = (UKOpenBankingV200Request / "accounts" ).GET <@(user1)
       val response: APIResponse = makeGetRequest(requestGetAll)
 
@@ -58,8 +58,7 @@ class UKOpenBankingV200Tests extends UKOpenBankingV200ServerSetup with DefaultUs
       accounts.Links.Self contains ("open-banking/v2.0/accounts") should be (true)
     }
 
-    scenario("Unauthenticated access is rejected", UKOpenBankingV200)
-    {
+    Scenario("Unauthenticated access is rejected", UKOpenBankingV200) {
       val requestGetAll = (UKOpenBankingV200Request / "accounts" ).GET
       val response: APIResponse = makeGetRequest(requestGetAll)
 
@@ -68,10 +67,8 @@ class UKOpenBankingV200Tests extends UKOpenBankingV200ServerSetup with DefaultUs
     }
   }
 
-  feature("test the UKOpenBankingV200 GET Account")
-  {
-    scenario("Successful Case", UKOpenBankingV200)
-    {
+  Feature("test the UKOpenBankingV200 GET Account") {
+    Scenario("Successful Case", UKOpenBankingV200) {
       val requestGetAll = (UKOpenBankingV200Request / "accounts" / testAccountId1.value ).GET <@(user1)
       val response: APIResponse = makeGetRequest(requestGetAll)
 
@@ -81,8 +78,7 @@ class UKOpenBankingV200Tests extends UKOpenBankingV200ServerSetup with DefaultUs
       accounts.Links.Self contains ("open-banking/v2.0/accounts") should be (true)
     }
 
-    scenario("Unauthenticated access is rejected", UKOpenBankingV200)
-    {
+    Scenario("Unauthenticated access is rejected", UKOpenBankingV200) {
       val requestGetAll = (UKOpenBankingV200Request / "accounts" / testAccountId1.value ).GET
       val response: APIResponse = makeGetRequest(requestGetAll)
 
@@ -91,8 +87,7 @@ class UKOpenBankingV200Tests extends UKOpenBankingV200ServerSetup with DefaultUs
     }
 
     // an account the user cannot see is answered as not found
-    scenario("An account that is not one of the user's gives 404", UKOpenBankingV200)
-    {
+    Scenario("An account that is not one of the user's gives 404", UKOpenBankingV200) {
       val requestGetAll = (UKOpenBankingV200Request / "accounts" / "not-an-account-of-user1" ).GET <@(user1)
       val response: APIResponse = makeGetRequest(requestGetAll)
 
@@ -102,10 +97,8 @@ class UKOpenBankingV200Tests extends UKOpenBankingV200ServerSetup with DefaultUs
     }
   }
 
-  feature("test the UKOpenBankingV200 Get Account Balances")
-  {
-    scenario("Successful Case", UKOpenBankingV200)
-    {
+  Feature("test the UKOpenBankingV200 Get Account Balances") {
+    Scenario("Successful Case", UKOpenBankingV200) {
       val requestGetAll = (UKOpenBankingV200Request / "accounts"/ testAccountId1.value /"balances" ).GET <@(user1)
       val response = makeGetRequest(requestGetAll)
 
@@ -116,8 +109,7 @@ class UKOpenBankingV200Tests extends UKOpenBankingV200ServerSetup with DefaultUs
 
     }
 
-    scenario("Unauthenticated access is rejected", UKOpenBankingV200)
-    {
+    Scenario("Unauthenticated access is rejected", UKOpenBankingV200) {
       val requestGetAll = (UKOpenBankingV200Request / "accounts"/ testAccountId1.value /"balances" ).GET
       val response = makeGetRequest(requestGetAll)
 
@@ -126,10 +118,8 @@ class UKOpenBankingV200Tests extends UKOpenBankingV200ServerSetup with DefaultUs
     }
   }
 
-  feature("test the UKOpenBankingV200 Get Balances")
-  {
-    scenario("Successful Case", UKOpenBankingV200)
-    {
+  Feature("test the UKOpenBankingV200 Get Balances") {
+    Scenario("Successful Case", UKOpenBankingV200) {
       val requestGetAll = (UKOpenBankingV200Request / "balances" ).GET <@(user1)
       val response = makeGetRequest(requestGetAll)
 
@@ -140,8 +130,7 @@ class UKOpenBankingV200Tests extends UKOpenBankingV200ServerSetup with DefaultUs
 
     }
 
-    scenario("Unauthenticated access is rejected", UKOpenBankingV200)
-    {
+    Scenario("Unauthenticated access is rejected", UKOpenBankingV200) {
       val requestGetAll = (UKOpenBankingV200Request / "balances" ).GET
       val response = makeGetRequest(requestGetAll)
 
@@ -150,8 +139,7 @@ class UKOpenBankingV200Tests extends UKOpenBankingV200ServerSetup with DefaultUs
     }
 
     // An account seen only through a view without the balance permission is left out
-    scenario("Only accounts whose view may see the balance are listed", UKOpenBankingV200)
-    {
+    Scenario("Only accounts whose view may see the balance are listed", UKOpenBankingV200) {
       Given("user3 can see the balance of one account and only the label of another")
       val viewName = s"_balance${Random.alphanumeric.take(8).mkString.toLowerCase}"
       grantCustomViewToUser3(testAccountId0, viewName, List(CAN_SEE_TRANSACTION_THIS_BANK_ACCOUNT, CAN_SEE_BANK_ACCOUNT_BALANCE))
@@ -182,10 +170,8 @@ class UKOpenBankingV200Tests extends UKOpenBankingV200ServerSetup with DefaultUs
     ).openOrThrowException("Could not grant the custom view")
   }
 
-  feature("test the UKOpenBankingV200 GET Account Transactions")
-  {
-    scenario("Successful Case", UKOpenBankingV200)
-    {
+  Feature("test the UKOpenBankingV200 GET Account Transactions") {
+    Scenario("Successful Case", UKOpenBankingV200) {
       val requestGetAll = (UKOpenBankingV200Request / "accounts"/ testAccountId1.value /"transactions" ).GET <@(user1)
       val response = makeGetRequest(requestGetAll)
 
@@ -197,8 +183,7 @@ class UKOpenBankingV200Tests extends UKOpenBankingV200ServerSetup with DefaultUs
     }
 
     // A date window that matches no transaction must give 200 with an empty list and the account id from the path in the link.
-    scenario("No transactions in the date window gives an empty list", UKOpenBankingV200)
-    {
+    Scenario("No transactions in the date window gives an empty list", UKOpenBankingV200) {
       val requestGetAll = (UKOpenBankingV200Request / "accounts"/ testAccountId1.value /"transactions" ).GET <@(user1)
       val params = ("obp_from_date", "2100-01-01T00:00:00.000Z") :: ("obp_to_date", "2100-01-02T00:00:00.000Z") :: Nil
       val response = makeGetRequest(requestGetAll, params)
@@ -210,8 +195,7 @@ class UKOpenBankingV200Tests extends UKOpenBankingV200ServerSetup with DefaultUs
       transactionsJsonUKV200.Links.Self contains (s"/accounts/${testAccountId1.value}/transactions") should be (true)
     }
 
-    scenario("Unauthenticated access is rejected", UKOpenBankingV200)
-    {
+    Scenario("Unauthenticated access is rejected", UKOpenBankingV200) {
       val requestGetAll = (UKOpenBankingV200Request / "accounts"/ testAccountId1.value /"transactions" ).GET
       val response = makeGetRequest(requestGetAll)
 
@@ -241,10 +225,8 @@ class UKOpenBankingV200Tests extends UKOpenBankingV200ServerSetup with DefaultUs
     try body finally code.bankconnectors.Connector.connector.default.set(original)
   }
 
-  feature("the UKOpenBankingV200 account lists hold only the accounts the user may see")
-  {
-    scenario("an account the connector adds to its answer is not listed", UKOpenBankingV200)
-    {
+  Feature("the UKOpenBankingV200 account lists hold only the accounts the user may see") {
+    Scenario("an account the connector adds to its answer is not listed", UKOpenBankingV200) {
       val unreadable = createAccountRelevantResource(None, testBankId1, AccountId("uk-unreadable-" + randomString(8)), "EUR")
       withConnectorAlsoReturning(unreadable) {
         List("accounts", "balances").foreach { path =>

@@ -26,6 +26,8 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v7_0_0
 
+import org.json4s.jvalue2monadic
+import org.json4s.jvalue2extractable
 import code.DynamicData.DynamicDataProvider
 import code.api.Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
@@ -127,9 +129,9 @@ class DomainApisTest extends V600ServerSetup {
       methodBody = URLEncoder.encode(s"""{ "from": "$entityName", "select": ["name"], "envelope": { "rows": "names" } }""", "UTF-8"),
       programmingLang = "Query"))
 
-  feature("Managing Domain APIs") {
+  Feature("Managing Domain APIs") {
 
-    scenario("create, read, update and delete a Domain API at SYS, with the Roles held at SYS",
+    Scenario("create, read, update and delete a Domain API at SYS, with the Roles held at SYS",
       ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, ApiEndpoint4, ApiEndpoint5, VersionOfApi) {
       val basePath = s"managed-$suffix/v1"
 
@@ -176,7 +178,7 @@ class DomainApisTest extends V600ServerSetup {
       message(gone) should include(DomainApiNotFound)
     }
 
-    scenario("a Domain API is listed publicly only once it is made publicly discoverable",
+    Scenario("a Domain API is listed publicly only once it is made publicly discoverable",
       ApiEndpoint1, ApiEndpoint4, ApiEndpoint6, ApiEndpoint8, VersionOfApi) {
       grantAllAt(SYS)
       val basePath = s"discoverable-$suffix/v1"
@@ -225,7 +227,7 @@ class DomainApisTest extends V600ServerSetup {
       makeDeleteRequest((domainApis(SYS) / domainApiId).DELETE <@ (user1)).code should equal(204)
     }
 
-    scenario("base path, version and title are checked", ApiEndpoint1, VersionOfApi) {
+    Scenario("base path, version and title are checked", ApiEndpoint1, VersionOfApi) {
       grantAllAt(SYS)
       def attempt(basePath: String, version: String, title: String = "Test Domain API") =
         makePostRequest(domainApis(SYS).POST <@ (user1), registration(basePath, version, title))
@@ -247,9 +249,9 @@ class DomainApisTest extends V600ServerSetup {
     }
   }
 
-  feature("The Domain API front door") {
+  Feature("The Domain API front door") {
 
-    scenario("a Dynamic Entity and a Dynamic Query answer under the base path as at their OBP URLs, without bank_id") {
+    Scenario("a Dynamic Entity and a Dynamic Query answer under the base path as at their OBP URLs, without bank_id") {
       // The test props set write_metrics=false; the metric assertions below need the calls recorded.
       setPropsValues("write_metrics" -> "true")
       entityWithRecord(None, entity, "tree planting")
@@ -353,7 +355,7 @@ class DomainApisTest extends V600ServerSetup {
       }
     }
 
-    scenario("the hyphenated form of a Dynamic Entity name answers what the underscored name answers") {
+    Scenario("the hyphenated form of a Dynamic Entity name answers what the underscored name answers") {
       val name = s"tech_practices_$suffix"
       val hyphenName = hyphenated(name)
       Given("an entity at SYS with personal, public and community access, holding one record whose id has hyphens")
@@ -415,7 +417,7 @@ class DomainApisTest extends V600ServerSetup {
       paths should contain(s"/$queryWithHyphen/activities-query")
     }
 
-    scenario("every Dynamic Entity record operation works under a base path, in both spellings, at SYS and at a bank") {
+    Scenario("every Dynamic Entity record operation works under a base path, in both spellings, at SYS and at a bank") {
       for (space <- List(SYS, testBankId1.value)) {
         val name = s"crud_${space.filter(_.isLetterOrDigit).take(6).toLowerCase}_$suffix"
         Given(s"an entity $name at $space with personal, public and community access, and a Domain API over $space")
@@ -496,7 +498,7 @@ class DomainApisTest extends V600ServerSetup {
       }
     }
 
-    scenario("a Domain API is refused while two endpoints of its space would answer the same path") {
+    Scenario("a Domain API is refused while two endpoints of its space would answer the same path") {
       val bankId = testBankId2.value
       val clashing = s"clash_$suffix"
       entityWithRecord(Some(bankId), clashing, "clash")
@@ -512,9 +514,9 @@ class DomainApisTest extends V600ServerSetup {
     }
   }
 
-  feature("Keeping a space's paths unambiguous, with or without a Domain API") {
+  Feature("Keeping a space's paths unambiguous, with or without a Domain API") {
 
-    scenario("a Dynamic Resource Doc whose path starts with a Dynamic Entity's name is refused, in a space with no Domain API") {
+    Scenario("a Dynamic Resource Doc whose path starts with a Dynamic Entity's name is refused, in a space with no Domain API") {
       val bankId = testBankId1.value
       val name = s"owned_$suffix"
       entityWithRecord(Some(bankId), name, "owned")
@@ -533,7 +535,7 @@ class DomainApisTest extends V600ServerSetup {
       withClue(accepted.body) { accepted.code should equal(201) }
     }
 
-    scenario("two Dynamic Resource Docs of one verb that would match one request are refused") {
+    Scenario("two Dynamic Resource Docs of one verb that would match one request are refused") {
       val bankId = testBankId1.value
       val name = s"listed_$suffix"
       entityWithRecord(Some(bankId), name, "listed")
@@ -559,7 +561,7 @@ class DomainApisTest extends V600ServerSetup {
       message(moved) should include(DynamicPathAmbiguous)
     }
 
-    scenario("a Dynamic Entity named after the first segment of a Dynamic Resource Doc's path is refused") {
+    Scenario("a Dynamic Entity named after the first segment of a Dynamic Resource Doc's path is refused") {
       val bankId = testBankId1.value
       val name = s"source_$suffix"
       val taken = s"taken_$suffix"
@@ -580,7 +582,7 @@ class DomainApisTest extends V600ServerSetup {
       message(refused) should include(s"/$taken/names")
     }
 
-    scenario("the ambiguity rules read a hyphen in a path's first segment as an underscore") {
+    Scenario("the ambiguity rules read a hyphen in a path's first segment as an underscore") {
       val bankId = testBankId1.value
       val name = s"like_this_$suffix"
       entityWithRecord(Some(bankId), name, "like this")
@@ -609,7 +611,7 @@ class DomainApisTest extends V600ServerSetup {
       message(refusedEntity) should include(s"/${hyphenated(later)}/names")
     }
 
-    scenario("a new Dynamic Entity name with a hyphen or a space is refused, also in v4.0.0") {
+    Scenario("a new Dynamic Entity name with a hyphen or a space is refused, also in v4.0.0") {
       val bankId = testBankId1.value
       grantAt(bankId, canCreateDynamicEntityDefinition)
       def v4Definition(entityName: String) = compact(render((entityName ->
@@ -634,7 +636,7 @@ class DomainApisTest extends V600ServerSetup {
       withClue(accepted.body) { accepted.code should equal(201) }
     }
 
-    scenario("under a Domain API a Dynamic Resource Doc is tried before a Dynamic Entity") {
+    Scenario("under a Domain API a Dynamic Resource Doc is tried before a Dynamic Entity") {
       val bankId = testBankId1.value
       grantAllAt(bankId)
       val basePath = s"precedence-$suffix/v1"

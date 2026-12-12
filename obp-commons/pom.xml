@@ -15,23 +15,17 @@
 
     <dependencies>
         <dependency>
-            <groupId>com.github.OpenBankProject.lift-persistence</groupId>
+            <groupId>com.github.hongwei1.lift-persistence</groupId>
             <artifactId>lift-persistence_${scala.version}</artifactId>
         </dependency>
+        <!-- Pinned to the compiler's own version. Left to transitive resolution, Maven picks
+             whichever older scala3-library_3 a _3 dependency was built against, and bytecode
+             compiled by 3.3.8 then runs on an older runtime library (see obp-api's pom for what
+             that did there). -->
         <dependency>
             <groupId>org.scala-lang</groupId>
-            <artifactId>scala-reflect</artifactId>
-            <scope>compile</scope>
+            <artifactId>scala3-library_3</artifactId>
             <version>${scala.compiler}</version>
-        </dependency>
-        <!-- Supplies scala.collection.Factory on 2.12, which Functions.Implicits uses to build
-             result collections. 2.13 has it natively; CanBuildFrom, which this module used
-             before, is the 2.12-only spelling and is gone in 2.13. obp-api already declares the
-             same dependency for its own converters. -->
-        <dependency>
-            <groupId>org.scala-lang.modules</groupId>
-            <artifactId>scala-collection-compat_${scala.version}</artifactId>
-            <version>2.1.2</version>
         </dependency>
         <dependency>
             <groupId>org.scalatest</groupId>
@@ -42,8 +36,17 @@
             <artifactId>scalactic_${scala.version}</artifactId>
         </dependency>
         <dependency>
-            <groupId>org.json4s</groupId>
+            <groupId>io.github.json4s</groupId>
             <artifactId>json4s-native_${scala.version}</artifactId>
+        </dependency>
+        <!-- ReflectUtils.constructorParamType asks json4s (ScalaSigReader.readField) for a type
+             argument the class file erases. json4s reads it from TASTy with scala.quoted.staging,
+             which is a compiler run at runtime and needs this on the classpath. The version is
+             the compiler's own, as in obp-api's pom. -->
+        <dependency>
+            <groupId>org.scala-lang</groupId>
+            <artifactId>scala3-staging_${scala.version}</artifactId>
+            <version>${scala.compiler}</version>
         </dependency>
         <!-- InheritableThreadLocal enhancement-->
         <dependency>

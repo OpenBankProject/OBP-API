@@ -76,8 +76,8 @@ class OlderHandlersServedByV510Test extends V510ServerSetup {
 
   private def errorMessage(body: JValue): String = body.extract[ErrorMessage].message
 
-  feature("GET /banks/BANK_ID/accounts/public (v2.0.0 publicAccountsAtOneBank)") {
-    scenario("anyone gets the public accounts of a bank, each listed with its public views only",
+  Feature("GET /banks/BANK_ID/accounts/public (v2.0.0 publicAccountsAtOneBank)") {
+    Scenario("anyone gets the public accounts of a bank, each listed with its public views only",
       PublicAccountsAtOneBank, VersionOfApi) {
       Given("an account with a public view that a user has access to")
       val publicViewName = s"_public${randomString(8).toLowerCase}"
@@ -100,8 +100,8 @@ class OlderHandlersServedByV510Test extends V510ServerSetup {
     }
   }
 
-  feature("GET /accounts (v2.0.0 getPrivateAccountsAllBanks)") {
-    scenario("the private accounts at all banks need a login and list private views only",
+  Feature("GET /accounts (v2.0.0 getPrivateAccountsAllBanks)") {
+    Scenario("the private accounts at all banks need a login and list private views only",
       GetPrivateAccountsAllBanks, VersionOfApi) {
       val request = v5_1_0_Request / "accounts"
       makeGetRequest(request.GET).code should equal(401)
@@ -114,11 +114,11 @@ class OlderHandlersServedByV510Test extends V510ServerSetup {
     }
   }
 
-  feature("Branches (v3.0.0 createBranch, getBranch and updateBranch)") {
+  Feature("Branches (v3.0.0 createBranch, getBranch and updateBranch)") {
     def branchBody(branchId: String): BranchJsonV300 =
       SwaggerDefinitionsJSON.branchJsonV300.copy(id = branchId, bank_id = bankId)
 
-    scenario("creating a branch needs a login and a branch role", CreateBranch, VersionOfApi) {
+    Scenario("creating a branch needs a login and a branch role", CreateBranch, VersionOfApi) {
       val request = v5_1_0_Request / "banks" / bankId / "branches"
       val anonymous = makePostRequest(request.POST, write(branchBody("BRANCH_ANON")))
       anonymous.code should equal(401)
@@ -128,7 +128,7 @@ class OlderHandlersServedByV510Test extends V510ServerSetup {
       noRole.code should equal(403)
     }
 
-    scenario("we create, read and update a branch", CreateBranch, GetBranch, UpdateBranch, VersionOfApi) {
+    Scenario("we create, read and update a branch", CreateBranch, GetBranch, UpdateBranch, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, ApiRole.canCreateBranch.toString)
       val created = makePostRequest((v5_1_0_Request / "banks" / bankId / "branches").POST <@ (user1),
         write(branchBody("BRANCH_V510_TEST")))
@@ -159,8 +159,8 @@ class OlderHandlersServedByV510Test extends V510ServerSetup {
     }
   }
 
-  feature("GET /config (v3.1.0 config)") {
-    scenario("the configuration needs a login and the CanGetConfig role", Config, VersionOfApi) {
+  Feature("GET /config (v3.1.0 config)") {
+    Scenario("the configuration needs a login and the CanGetConfig role", Config, VersionOfApi) {
       val request = v5_1_0_Request / "config"
       makeGetRequest(request.GET).code should equal(401)
 
@@ -175,15 +175,15 @@ class OlderHandlersServedByV510Test extends V510ServerSetup {
     }
   }
 
-  feature("PUT /management/consumers/CONSUMER_ID (v3.1.0 enableDisableConsumers)") {
-    scenario("we disable and enable a consumer, with the role for each", EnableDisableConsumers, VersionOfApi) {
+  Feature("PUT /management/consumers/CONSUMER_ID (v3.1.0 enableDisableConsumers)") {
+    Scenario("we disable and enable a consumer, with the role for each", EnableDisableConsumers, VersionOfApi) {
       // A consumer of its own, so disabling it does not lock out the users this suite calls with.
       val target = Consumers.consumers.vend.createConsumer(
         Some(randomString(40).toLowerCase), Some(randomString(40).toLowerCase), Some(true),
         Some("enable-disable-test"), None, Some("enable/disable test"), Some("test@example.com"),
         None, Some(resourceUser1.userId), None, None, None
       ).openOrThrowException("Could not create the test consumer")
-      val request = v5_1_0_Request / "management" / "consumers" / target.consumerId.get
+      val request = v5_1_0_Request / "management" / "consumers" / target.consumerId
 
       makePutRequest(request.PUT, write(PutEnabledJSON(false))).code should equal(401)
       val noRole = makePutRequest(request.PUT <@ (user1), write(PutEnabledJSON(false)))
@@ -193,7 +193,7 @@ class OlderHandlersServedByV510Test extends V510ServerSetup {
       val disabled = makePutRequest(request.PUT <@ (user1), write(PutEnabledJSON(false)))
       disabled.code should equal(200)
       disabled.body.extract[PutEnabledJSON].enabled should equal(false)
-      isActive(target.consumerId.get) should equal(false)
+      isActive(target.consumerId) should equal(false)
 
       Then("enabling needs its own role")
       val enableWithoutRole = makePutRequest(request.PUT <@ (user1), write(PutEnabledJSON(true)))
@@ -202,15 +202,15 @@ class OlderHandlersServedByV510Test extends V510ServerSetup {
       val enabled = makePutRequest(request.PUT <@ (user1), write(PutEnabledJSON(true)))
       enabled.code should equal(200)
       enabled.body.extract[PutEnabledJSON].enabled should equal(true)
-      isActive(target.consumerId.get) should equal(true)
+      isActive(target.consumerId) should equal(true)
     }
   }
 
   private def isActive(consumerId: String): Boolean =
-    Consumers.consumers.vend.getConsumerByConsumerId(consumerId).map(_.isActive.get).openOrThrowException("consumer not found")
+    Consumers.consumers.vend.getConsumerByConsumerId(consumerId).map(_.isActive).openOrThrowException("consumer not found")
 
-  feature("GET /entitlements (v3.1.0 getAllEntitlements)") {
-    scenario("listing every entitlement needs a login and the role for any user at any bank", GetAllEntitlements, VersionOfApi) {
+  Feature("GET /entitlements (v3.1.0 getAllEntitlements)") {
+    Scenario("listing every entitlement needs a login and the role for any user at any bank", GetAllEntitlements, VersionOfApi) {
       val request = v5_1_0_Request / "entitlements"
       makeGetRequest(request.GET).code should equal(401)
 
@@ -229,7 +229,7 @@ class OlderHandlersServedByV510Test extends V510ServerSetup {
     }
   }
 
-  feature("Product attributes (v4.0.0 createProductAttribute, getProductAttribute and updateProductAttribute)") {
+  Feature("Product attributes (v4.0.0 createProductAttribute, getProductAttribute and updateProductAttribute)") {
     val productCode = "PRODUCT_ATTRIBUTE_V510_TEST"
 
     def createProduct(): Unit = {
@@ -244,7 +244,7 @@ class OlderHandlersServedByV510Test extends V510ServerSetup {
         scala.concurrent.duration.Duration(30, "seconds"))
     }
 
-    scenario("creating a product attribute needs a login and the role", CreateProductAttribute, VersionOfApi) {
+    Scenario("creating a product attribute needs a login and the role", CreateProductAttribute, VersionOfApi) {
       val request = v5_1_0_Request / "banks" / bankId / "products" / productCode / "attribute"
       val body = write(SwaggerDefinitionsJSON.productAttributeJsonV400)
       makePostRequest(request.POST, body).code should equal(401)
@@ -253,7 +253,7 @@ class OlderHandlersServedByV510Test extends V510ServerSetup {
       errorMessage(noRole.body) should include(ApiRole.canCreateProductAttribute.toString)
     }
 
-    scenario("we create, read and update a product attribute",
+    Scenario("we create, read and update a product attribute",
       CreateProductAttribute, GetProductAttribute, UpdateProductAttribute, VersionOfApi) {
       createProduct()
       val attributeJson = SwaggerDefinitionsJSON.productAttributeJsonV400
@@ -288,8 +288,8 @@ class OlderHandlersServedByV510Test extends V510ServerSetup {
     }
   }
 
-  feature("POST /banks/BANK_ID/accounts/ACCOUNT_ID (v4.0.0 updateAccountLabel)") {
-    scenario("the account holder changes the label, other users cannot", UpdateAccountLabel, VersionOfApi) {
+  Feature("POST /banks/BANK_ID/accounts/ACCOUNT_ID (v4.0.0 updateAccountLabel)") {
+    Scenario("the account holder changes the label, other users cannot", UpdateAccountLabel, VersionOfApi) {
       val accountId = testAccountId1.value
       val request = v5_1_0_Request / "banks" / bankId / "accounts" / accountId
       val body = write(UpdateAccountJsonV400(label = "Label set through v5.1.0"))

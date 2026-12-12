@@ -2,7 +2,6 @@ package code.asset
 
 import code.setup.ServerSetup
 import code.util.Helper
-import net.liftweb.mapper.By
 
 /**
  * This class tests the asset registry's seed and the rules the registry enforces on every row.
@@ -19,12 +18,12 @@ import net.liftweb.mapper.By
 class AssetSeedTest extends ServerSetup with RestoresSeededAssetRegistry {
 
   private def emptyRegistryAndSeed(): (Int, Int, Int) = {
-    Asset.bulkDelete_!!()
+    Asset.deleteAll()
     AssetSeed.run()
   }
 
-  feature("The seed entries") {
-    scenario("Every code in the currency XML file is seeded, except the crypto units, plus XBT, ADA and ETH") {
+  Feature("The seed entries") {
+    Scenario("Every code in the currency XML file is seeded, except the crypto units, plus XBT, ADA and ETH") {
       val seededCodes = AssetSeed.entries.map(_.assetCode)
       seededCodes.distinct.size shouldBe seededCodes.size
       // 183 codes in the file, minus ada, lovelace, ETH and wei, plus XBT, ADA and ETH.
@@ -33,13 +32,13 @@ class AssetSeedTest extends ServerSetup with RestoresSeededAssetRegistry {
       seededCodes should contain noneOf ("ada", "lovelace", "LOVELACE", "wei", "WEI")
     }
 
-    scenario("Every entry has the decimal places OBP uses for that code today") {
+    Scenario("Every entry has the decimal places OBP uses for that code today") {
       AssetSeed.entries.foreach { entry =>
         withClue(entry.assetCode) { entry.decimalPlaces shouldBe Helper.builtInCurrencyDecimalPlaces(entry.assetCode) }
       }
     }
 
-    scenario("Each code gets the right asset type") {
+    Scenario("Each code gets the right asset type") {
       val typeByCode = AssetSeed.entries.map(entry => entry.assetCode -> entry.assetType).toMap
       typeByCode("EUR") shouldBe AssetTypes.FIAT
       typeByCode("XAU") shouldBe AssetTypes.PRECIOUS_METAL
@@ -52,8 +51,8 @@ class AssetSeedTest extends ServerSetup with RestoresSeededAssetRegistry {
     }
   }
 
-  feature("Seeding the registry") {
-    scenario("A first run inserts every entry as an ACTIVE asset with no issuer") {
+  Feature("Seeding the registry") {
+    Scenario("A first run inserts every entry as an ACTIVE asset with no issuer") {
       val (inserted, alreadyPresent, failed) = emptyRegistryAndSeed()
       inserted shouldBe AssetSeed.entries.size
       alreadyPresent shouldBe 0
@@ -75,19 +74,19 @@ class AssetSeedTest extends ServerSetup with RestoresSeededAssetRegistry {
       }
     }
 
-    scenario("A second run inserts nothing") {
+    Scenario("A second run inserts nothing") {
       emptyRegistryAndSeed()
       val (inserted, alreadyPresent, failed) = AssetSeed.run()
       inserted shouldBe 0
       alreadyPresent shouldBe AssetSeed.entries.size
       failed shouldBe 0
-      Asset.count shouldBe AssetSeed.entries.size
+      Asset.count() shouldBe AssetSeed.entries.size
     }
 
-    scenario("A run never changes an asset that is already there") {
+    Scenario("A run never changes an asset that is already there") {
       emptyRegistryAndSeed()
-      Asset.find(By(Asset.AssetCode, "XTS")).openOrThrowException("XTS was seeded")
-        .Status(AssetStatuses.SUSPENDED).Name("Changed by this deployment").saveMe()
+      Asset.update(Asset.findByAssetCode("XTS").openOrThrowException("XTS was seeded")
+        .copy(status = AssetStatuses.SUSPENDED, name = "Changed by this deployment"))
 
       AssetSeed.run()
 
@@ -97,22 +96,22 @@ class AssetSeedTest extends ServerSetup with RestoresSeededAssetRegistry {
     }
   }
 
-  feature("Looking up and creating assets") {
-    scenario("A lookup ignores the case of the code") {
+  Feature("Looking up and creating assets") {
+    Scenario("A lookup ignores the case of the code") {
       emptyRegistryAndSeed()
       Assets.getAsset("eur").map(_.assetCode) shouldBe Assets.getAsset("EUR").map(_.assetCode)
       Assets.getAsset("Ada").map(_.assetCode).toOption shouldBe Some("ADA")
       Assets.getAsset("lovelace").isDefined shouldBe false
     }
 
-    scenario("A code is stored upper case") {
-      Asset.bulkDelete_!!()
+    Scenario("A code is stored upper case") {
+      Asset.deleteAll()
       Assets.createAsset(AssetDefinition("tokenab", AssetTypes.DEPOSIT_TOKEN, "Token AB", 2, Some("bank-a"), AssetStatuses.ACTIVE), "user-1")
         .map(_.assetCode).toOption shouldBe Some("TOKENAB")
     }
 
-    scenario("Assets that break the registry's rules are refused") {
-      Asset.bulkDelete_!!()
+    Scenario("Assets that break the registry's rules are refused") {
+      Asset.deleteAll()
       def create(code: String, assetType: String, decimalPlaces: Int, issuer: Option[String], status: String = AssetStatuses.ACTIVE) =
         Assets.createAsset(AssetDefinition(code, assetType, "Name", decimalPlaces, issuer, status), "user-1")
 
@@ -125,16 +124,16 @@ class AssetSeedTest extends ServerSetup with RestoresSeededAssetRegistry {
       create("ABCD", AssetTypes.DEPOSIT_TOKEN, 2, None).isDefined shouldBe false            // issued type needs an issuer
       create("ABCD", AssetTypes.FIAT, 2, Some("bank-a")).isDefined shouldBe false           // fiat has no issuer
       create("ABCD", AssetTypes.CRYPTO, 2, None, status = "FROZEN").isDefined shouldBe false
-      Asset.count shouldBe 0
+      Asset.count() shouldBe 0
 
       create("ABCD", AssetTypes.CRYPTO, 18, None).isDefined shouldBe true
     }
 
-    scenario("A code can only be registered once, whatever its case") {
-      Asset.bulkDelete_!!()
+    Scenario("A code can only be registered once, whatever its case") {
+      Asset.deleteAll()
       Assets.createAsset(AssetDefinition("ABCD", AssetTypes.CRYPTO, "First", 2, None, AssetStatuses.ACTIVE), "user-1").isDefined shouldBe true
       Assets.createAsset(AssetDefinition("abcd", AssetTypes.CRYPTO, "Second", 2, None, AssetStatuses.ACTIVE), "user-1").isDefined shouldBe false
-      Asset.count shouldBe 1
+      Asset.count() shouldBe 1
     }
   }
 }

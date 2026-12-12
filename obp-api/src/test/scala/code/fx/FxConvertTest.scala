@@ -12,13 +12,13 @@ import code.setup.ServerSetup
  */
 class FxConvertTest extends ServerSetup with RestoresSeededAssetRegistry {
   private def seedRegistry(): Unit = {
-    Asset.bulkDelete_!!()
+    Asset.deleteAll()
     AssetSeed.run()
     AssetLookup.invalidate()
   }
 
-  feature("fx.convert rounds to the decimal places of the target currency") {
-    scenario("An amount converted into OMR keeps three decimal places") {
+  Feature("fx.convert rounds to the decimal places of the target currency") {
+    Scenario("An amount converted into OMR keeps three decimal places") {
       seedRegistry()
       When("100 EUR is converted into OMR at 0.41823")
       val converted = fx.convert(BigDecimal("100"), Some(0.41823), "OMR")
@@ -27,19 +27,19 @@ class FxConvertTest extends ServerSetup with RestoresSeededAssetRegistry {
       converted.scale shouldBe 3
     }
 
-    scenario("An amount converted into OMR is rounded half up at the third decimal place") {
+    Scenario("An amount converted into OMR is rounded half up at the third decimal place") {
       seedRegistry()
       fx.convert(BigDecimal("1"), Some(0.38455), "OMR") shouldBe BigDecimal("0.385")
       fx.convert(BigDecimal("1"), Some(0.38454), "OMR") shouldBe BigDecimal("0.385")
       fx.convert(BigDecimal("1"), Some(0.38449), "OMR") shouldBe BigDecimal("0.384")
     }
 
-    scenario("The letter case of the currency code does not matter") {
+    Scenario("The letter case of the currency code does not matter") {
       seedRegistry()
       fx.convert(BigDecimal("100"), Some(0.41823), "omr") shouldBe BigDecimal("41.823")
     }
 
-    scenario("Other currencies keep their own decimal places") {
+    Scenario("Other currencies keep their own decimal places") {
       seedRegistry()
       Then("EUR has 2")
       fx.convert(BigDecimal("100"), Some(2.391234), "EUR") shouldBe BigDecimal("239.12")

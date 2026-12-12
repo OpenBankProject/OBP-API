@@ -203,7 +203,7 @@ object Http4sBGv13AIS extends MdcLoggable {
             consentJson,
             createdConsent.secret,
             createdConsent.consentId,
-            callContext.flatMap(_.consumer).map(_.consumerId.get),
+            callContext.flatMap(_.consumer).map(_.consumerId),
             Some(validUntil),
             callContext
           ) map {
@@ -479,7 +479,12 @@ object Http4sBGv13AIS extends MdcLoggable {
           viewId = ViewId(SYSTEM_READ_TRANSACTIONS_BERLIN_GROUP_VIEW_ID)
           bankIdAccountId = BankIdAccountId(account.bankId, account.accountId)
           view <- ViewNewStyle.checkAccountAccessAndGetView(viewId, bankIdAccountId, Full(user), callContext)
-          (moderatedTransaction, callContext) <- account.moderatedTransactionFuture(TransactionId(transactionId), view, Some(user), callContext) map {
+          // The transaction is named in the path, so an unknown one is 404 RESOURCE_UNKNOWN. Access to the
+          // account through the view was checked above.
+          (transaction, callContext) <- code.bankconnectors.Connector.connector.vend.getTransaction(account.bankId, account.accountId, TransactionId(transactionId), callContext) map {
+            found => (code.api.util.BerlinGroupError.foundOrFail(found._1, callContext, TransactionNotFound, 404), found._2)
+          }
+          moderatedTransaction <- Future(view.moderateTransaction(transaction)) map {
             unboxFullOrFail(_, callContext, GetTransactionsException)
           }
         } yield {
@@ -619,6 +624,20 @@ object Http4sBGv13AIS extends MdcLoggable {
       failMsg = s"$ConsentNotAwaitingAuthorisation Current status is ${consent.status}. ",
       failCode = 409, cc = callContext)(!finishedConsentStatuses.contains(consent.status.toLowerCase)).map(_ => ())
 
+  /**
+   * Locks the consent for the rest of the request and then reads it. A request that starts or answers an
+   * authorisation begins with this, so a consent that is terminated or revoked meanwhile is not made valid again.
+   * Taking this lock before touching an authorisation also keeps two requests from waiting for each other.
+   */
+  private def lockAndGetConsent(consentId: String, callContext: Option[CallContext]): Future[ConsentTrait] =
+    for {
+      _ <- booleanToFuture(failMsg = s"$UnknownError ${BgOpenAuthorisations.LockFailed}", failCode = 500, cc = callContext)(
+        BgOpenAuthorisations.lockConsent(consentId))
+      consent <- Future(Consents.consentProvider.vend.getConsentByConsentId(consentId)) map {
+        unboxFullOrFail(_, callContext, ConsentNotFound, 403)
+      }
+    } yield consent
+
   // ── POST /consents/CONSENTID/authorisations (3 body-guard variants) ─────
   lazy val startConsentAuthorisationAll: Http4sRoute = Http4sRoute {
     case req @ POST -> `bgV13Prefix` / "consents" / consentId / "authorisations" =>
@@ -629,22 +648,18 @@ object Http4sBGv13AIS extends MdcLoggable {
         if (startsAuthorisation(parsedJson)) {
           for {
             _ <- passesPsd2Aisp(callContext)
-            consent <- Future(Consents.consentProvider.vend.getConsentByConsentId(consentId)) map {
-              unboxFullOrFail(_, callContext, ConsentNotFound, 403)
-            }
+            consent <- lockAndGetConsent(consentId, callContext)
             // Starting an authorisation is the entry to claiming the consent: the challenge minted
             // here is what the PUT twin answers before binding a PSU. Without this, any authenticated
             // caller could raise a challenge on any consent id and then answer their own.
             _ <- Consent.checkBerlinGroupConsentAccess(
               consent.userId, consent.consumerId,
-              Consent.genuinePsu(cc).map(_.userId), cc.consumer.map(_.consumerId.get),
-              Consent.isScaFrontEnd(cc.consumer.map(_.consumerId.get))) match {
+              Consent.genuinePsu(cc).map(_.userId), cc.consumer.map(_.consumerId),
+              Consent.isScaFrontEnd(cc.consumer.map(_.consumerId))) match {
               case Some(reason) => booleanToFuture(failMsg = reason, failCode = 403, cc = callContext)(false)
               case None => Future.successful(true)
             }
             _ <- assertConsentNotFinished(consent, callContext)
-            _ <- booleanToFuture(failMsg = s"$UnknownError ${BgOpenAuthorisations.LockFailed}", failCode = 500, cc = callContext)(
-              BgOpenAuthorisations.lockConsent(consentId))
             (openChallenges, callContext) <- NewStyle.function.getChallengesByConsentId(consentId, callContext)
             _ <- booleanToFuture(failMsg = TooManyOpenAuthorisations, failCode = 409, cc = callContext)(
               BgOpenAuthorisations.roomForAnother(openChallenges))
@@ -708,15 +723,13 @@ object Http4sBGv13AIS extends MdcLoggable {
         if (checkTransactionAuthorisation(parsedJson)) {
           for {
             _ <- passesPsd2Aisp(callContext)
-            storedConsent <- Future(Consents.consentProvider.vend.getConsentByConsentId(consentId)) map {
-              unboxFullOrFail(_, callContext, ConsentNotFound, 403)
-            }
+            storedConsent <- lockAndGetConsent(consentId, callContext)
             // updateConsentUser below overwrites mUserId unconditionally, so this is the check that
             // decides who a consent ends up belonging to. See Consent.checkBerlinGroupConsentAccess.
             _ <- Consent.checkBerlinGroupConsentAccess(
               storedConsent.userId, storedConsent.consumerId,
-              Consent.genuinePsu(cc).map(_.userId), cc.consumer.map(_.consumerId.get),
-              Consent.isScaFrontEnd(cc.consumer.map(_.consumerId.get))) match {
+              Consent.genuinePsu(cc).map(_.userId), cc.consumer.map(_.consumerId),
+              Consent.isScaFrontEnd(cc.consumer.map(_.consumerId))) match {
               case Some(reason) => booleanToFuture(failMsg = reason, failCode = 403, cc = callContext)(false)
               case None => Future.successful(true)
             }

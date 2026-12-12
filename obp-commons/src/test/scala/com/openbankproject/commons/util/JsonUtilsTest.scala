@@ -35,12 +35,14 @@ import org.json4s.Extraction.decompose
 import org.json4s._
 import com.openbankproject.commons.util.JsonAliases._
 import org.json4s.JsonAST.JValue
-import org.scalatest.{FlatSpec, Matchers, Tag}
+import org.scalatest.Tag
 
 import java.text.SimpleDateFormat
 import scala.collection.immutable.{List, Nil}
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
-class JsonUtilsTest extends FlatSpec with Matchers {
+class JsonUtilsTest extends AnyFlatSpec with Matchers {
   object FunctionsTag extends Tag("JsonUtils")
   implicit def formats: Formats = org.json4s.DefaultFormats
 
@@ -250,6 +252,34 @@ class JsonUtilsTest extends FlatSpec with Matchers {
     the [IllegalArgumentException] thrownBy toCaseClass(listJson2) should have message "All the items of Json  should the same structure."
     the [IllegalArgumentException] thrownBy toCaseClass(objectJson) should have message "All the items of Json emails should be Boolean type."
     the [IllegalArgumentException] thrownBy toCaseClass(objectNestedListJson) should have message "All the items of Json emails.list should be number type."
+  }
+
+  // Each customer has a list of accounts. The first list is empty, and no account in the second has an iban.
+  private val customersWithAccounts = json.parse(
+    """{"customers": [
+      |  {"name": "Ann", "accounts": []},
+      |  {"name": "Ben", "accounts": [{"id": "b1"}, {"id": "b2"}]},
+      |  {"name": "Cem", "accounts": [{"id": "c1", "iban": "DE1"}, {"id": "c2", "iban": "DE2"}]}
+      |]}""".stripMargin)
+
+  "getValueByPath" should "give an empty list for an inner list in which no item has the field" taggedAs FunctionsTag in {
+    JsonUtils.getValueByPath(customersWithAccounts, "customers.accounts.id") should be(
+      json.parse("""[[], ["b1", "b2"], ["c1", "c2"]]"""))
+    JsonUtils.getValueByPath(customersWithAccounts, "customers.accounts.iban") should be(
+      json.parse("""[[], [], ["DE1", "DE2"]]"""))
+  }
+
+  "buildJson" should "keep the place of an item whose inner list is empty" taggedAs FunctionsTag in {
+    val mapping = json.parse("""{"customer[]": {"name": "customers.name", "account_ids": "customers.accounts.id"}}""")
+
+    JsonUtils.buildJson(customersWithAccounts, mapping) should be(json.parse(
+      """{"customer": [
+        |  {"name": "Ann", "account_ids": []},
+        |  {"name": "Ben", "account_ids": ["b1", "b2"]},
+        |  {"name": "Cem", "account_ids": ["c1", "c2"]}
+        |]}""".stripMargin))
+    json.compactRender(JsonUtils.buildJson(customersWithAccounts, json.parse("""{"account_ids": "customers.accounts.id"}"""))) should be(
+      """{"account_ids":[[],["b1","b2"],["c1","c2"]]}""")
   }
 
 }

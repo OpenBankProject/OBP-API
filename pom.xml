@@ -11,16 +11,24 @@
   <name>Open Bank Project API Parent</name>
   <inceptionYear>2011</inceptionYear>
   <properties>
-    <scala.version>2.13</scala.version>
-    <scala.compiler>2.13.18</scala.compiler>
+    <!-- Both modules compile under Scala 3. scala2.compiler is the version of scala-library,
+         which Scala 3 uses as its standard library. -->
+    <scala.version>3</scala.version>
+    <scala.compiler>3.3.8</scala.compiler>
+    <scala2.compiler>2.13.18</scala2.compiler>
+    <liquibase.version>4.29.1</liquibase.version>
     <pekko.version>1.1.5</pekko.version>
     <pekko-http.version>1.1.0</pekko-http.version>
-    <avro4s.version>4.1.2</avro4s.version>
-    <apache.avro.version>1.11.4</apache.avro.version>
-    <!-- v1.0.5 is the first tag published for both Scala versions. Up to v1.0.4 JitPack ran its
-         default `sbt clean publishM2`, which publishes only the default Scala version, so
-         lift-persistence_2.13 did not exist however the tag was numbered. -->
-    <lift.version>v1.0.5</lift.version>
+    <!-- lift-persistence from github.com/hongwei1/lift-persistence (groupId
+         com.github.hongwei1.lift-persistence, built by JitPack). v1.0.10 is published for Scala
+         2.13 and Scala 3, and is the tag on the fork's main branch after its Scala 3 pull request
+         was merged. OpenBankProject/lift-persistence stops at v1.0.5, which has no Scala 3 build.
+         Besides the Scala 3 cross-build, v1.0.10 carries Mapper changes made after v1.0.5 that
+         also apply on 2.13: BaseKeyedMapper is a self-type,
+         ManyToMany save and delete go through super, MappedDecimal has a new constructor, and
+         Schemifier matches foreign keys differently. Suspect this pin first if Mapper behaviour
+         changes. -->
+    <lift.version>v1.0.10</lift.version>
     <http4s.version>0.23.37</http4s.version>
     <!-- Common plugin settings -->
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -107,8 +115,17 @@
 
     The two that remain are load-bearing: git-OpenBankProject serves OBP's own published artifacts,
     and jitpack.io serves the pinned lift-persistence build.
+
+    Central is listed first, ahead of both. Maven asks repositories in the order they are declared
+    and only falls back to the built-in central after them. JitPack answers any com.github.* request
+    by building that GitHub repository itself, so a library such as com.github.dwickern:scala-nameof
+    came back from JitPack as an empty jar instead of the real one from Central.
   -->
   <repositories>
+    <repository>
+      <id>central</id>
+      <url>https://repo.maven.apache.org/maven2</url>
+    </repository>
     <repository>
       <id>git-OpenBankProject</id>
       <name>OpenBankProject Git based repo</name>
@@ -156,14 +173,6 @@
         <artifactId>json</artifactId>
         <version>20260719</version>
       </dependency>
-      <!-- Pin jline, pulled in by scala-compiler (jdk8 classifier), past the
-           3.29.0 it brings. -->
-      <dependency>
-        <groupId>org.jline</groupId>
-        <artifactId>jline</artifactId>
-        <version>3.30.15</version>
-        <classifier>jdk8</classifier>
-      </dependency>
       <!-- Pin rhino, pulled in by swagger-parser through json-schema-core, from
            1.7R4 (2012) to 1.7.15.1. Same 1.7 API; fixes GHSA-3w8q-xq97-5j7x. -->
       <dependency>
@@ -197,14 +206,17 @@
         <version>${project.version}</version>
       </dependency>
       <dependency>
-        <groupId>com.github.OpenBankProject.lift-persistence</groupId>
+        <groupId>com.github.hongwei1.lift-persistence</groupId>
         <artifactId>lift-persistence_${scala.version}</artifactId>
         <version>${lift.version}</version>
       </dependency>
+      <!-- json4s moved to the io.github.json4s group id from 4.1.0, and publishes _2.13 and _3.
+           The JSON it writes is the same as 3.6.12 wrote, except that the hex digits of a \uXXXX
+           escape are now upper case (\u201C, not \u201c). Both decode to the same string. -->
       <dependency>
-        <groupId>org.json4s</groupId>
+        <groupId>io.github.json4s</groupId>
         <artifactId>json4s-native_${scala.version}</artifactId>
-        <version>3.6.12</version>
+        <version>4.1.1</version>
       </dependency>
       <!-- https://mvnrepository.com/artifact/org.apache.commons/commons-lang3 -->
       <dependency>
@@ -227,13 +239,13 @@
       <dependency>
         <groupId>org.scalatest</groupId>
         <artifactId>scalatest_${scala.version}</artifactId>
-        <version>3.0.8</version>
+        <version>3.2.20</version>
         <scope>test</scope>
       </dependency>
       <dependency>
         <groupId>org.scalactic</groupId>
         <artifactId>scalactic_${scala.version}</artifactId>
-        <version>3.0.8</version>
+        <version>3.2.20</version>
         <scope>test</scope>
       </dependency>
 
@@ -265,32 +277,12 @@
               <jvmArg>-XX:ReservedCodeCacheSize=512m</jvmArg>
               <jvmArg>-XX:+TieredCompilation</jvmArg>
             </jvmArgs>
-            <!-- Optimized compiler args for speed -->
+            <!-- obp-api declares its own <args>, which replace this list for that module. -->
             <args>
-              <arg>-unchecked</arg>
-              <!-- Removed -explaintypes for faster compilation -->
-              <!--
-              <arg>-verbose</arg>
               <arg>-deprecation</arg>
-              <arg>-explaintypes</arg>
-              -->
-              <!-- -Xsource:2.13 was here to compile the then-2.12 sources under 2.13 language
-                   rules, so constructs changing meaning were reported before the version moved.
-                   Removed with the flip: scalac describes the flag as enabling "warnings and
-                   features for a future version", and 2.13 is not a future version of a 2.13
-                   compiler, so it does nothing now. It never covered the collection types 2.13
-                   removes outright either - only language semantics - which is why those had to
-                   be found by compiling. -->
-              <!-- Reports code that will not compile, or will mean something else, under Scala 3,
-                   and fails the build on it (scala3-migration is an error), so new code stays
-                   free of it. -->
-              <arg>-Xsource:3</arg>
-              <arg>-Wconf:cat=scala3-migration:e</arg>
-              <!-- Replaces the paradise compiler plugin; enables macro annotations on 2.13. -->
-              <arg>-Ymacro-annotations</arg>
-              <!-- Parallel compilation optimization -->
-              <arg>-Ybackend-parallelism</arg>
-              <arg>4</arg>
+              <arg>-feature</arg>
+              <!-- Scala 3.3 rules, with no Scala 2 compatibility mode. -->
+              <arg>-source:3.3</arg>
             </args>
             <!-- Enable incremental compilation with Zinc -->
             <recompileMode>incremental</recompileMode>
@@ -321,15 +313,6 @@
           <skipTests>true</skipTests>
         </configuration>
       </plugin>
-        <plugin>
-          <groupId>net.alchim31.maven</groupId>
-          <artifactId>scala-maven-plugin</artifactId>
-          <configuration>
-            <!-- Macro annotations were a compiler plugin on 2.12 (paradise, released per compiler
-                 patch version and abandoned in 2019) and are a compiler flag on 2.13. The flag is
-                 added to <args> below; there is no plugin to declare. -->
-          </configuration>
-        </plugin>
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-resources-plugin</artifactId>
@@ -384,6 +367,53 @@
                   <requireJavaVersion>
                     <version>[${scalac.release},)</version>
                   </requireJavaVersion>
+                </rules>
+              </configuration>
+            </execution>
+            <!-- scala-reflect is the Scala 2 reflection library. It cannot read the TASTy of a
+                 Scala 3 class, so what it reports about one comes from Java reflection: no
+                 aliases, no case classes, Option[Int] read as Option[Object]. The code reads
+                 types with ScalaSource, from TASTy, and Java reflection; this keeps the library
+                 from coming back, directly or through a dependency. -->
+            <execution>
+              <id>ban-scala-reflect</id>
+              <phase>validate</phase>
+              <goals>
+                <goal>enforce</goal>
+              </goals>
+              <configuration>
+                <rules>
+                  <bannedDependencies>
+                    <excludes>
+                      <exclude>org.scala-lang:scala-reflect</exclude>
+                    </excludes>
+                  </bannedDependencies>
+                </rules>
+              </configuration>
+            </execution>
+            <!-- Every Scala library is the Scala 3 build (_3). A _2.13 artifact is a Scala 2.13
+                 library that Scala 3 can call but that brings the Scala 2 macros, reflection and
+                 serialization with it; the last ones went with scalameta, and this keeps one from
+                 coming back, directly or through a dependency. A _2.12, _2.11 or _2.10 artifact is
+                 not even binary compatible with the 2.13 standard library Scala 3 runs on, and
+                 fails at runtime with NoSuchMethodError. scala-library itself has no suffix and is
+                 not affected. -->
+            <execution>
+              <id>ban-scala-2-13-artifacts</id>
+              <phase>validate</phase>
+              <goals>
+                <goal>enforce</goal>
+              </goals>
+              <configuration>
+                <rules>
+                  <bannedDependencies>
+                    <excludes>
+                      <exclude>*:*_2.13</exclude>
+                      <exclude>*:*_2.12</exclude>
+                      <exclude>*:*_2.11</exclude>
+                      <exclude>*:*_2.10</exclude>
+                    </excludes>
+                  </bannedDependencies>
                 </rules>
               </configuration>
             </execution>

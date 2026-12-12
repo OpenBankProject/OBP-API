@@ -1,12 +1,13 @@
 package code.api.util
 
+import org.json4s.jvalue2monadic
 import cats.effect.IO
 import cats.effect.unsafe.implicits.global
 import org.http4s.{Method, Request, Uri}
 import org.json4s.native.JsonMethods.parse
-import org.scalatest.{FeatureSpec, GivenWhenThen, Matchers}
-import org.json4s.jvalue2monadic
-import org.json4s.string2JsonInput
+import org.scalatest.GivenWhenThen
+import org.scalatest.featurespec.AnyFeatureSpec
+import org.scalatest.matchers.should.Matchers
 
 /**
  * Focused unit test for DynamicUtil.createJavaHttp4sEndpoint, isolated from the full
@@ -14,7 +15,7 @@ import org.json4s.string2JsonInput
  * Exercises the adapter directly: compiled Java Supplier<Function<Object[], Object>> ->
  * Http4sEndpointIO.apply(Request[IO]) -> CallContext => IO[Response[IO]].
  */
-class DynamicUtilJavaHttp4sEndpointTest extends FeatureSpec with Matchers with GivenWhenThen {
+class DynamicUtilJavaHttp4sEndpointTest extends AnyFeatureSpec with Matchers with GivenWhenThen {
 
   private val echoMethodBody =
     """package code.api.util.dynamic;
@@ -46,9 +47,9 @@ class DynamicUtilJavaHttp4sEndpointTest extends FeatureSpec with Matchers with G
       |}
       |""".stripMargin
 
-  feature("DynamicUtil.createJavaHttp4sEndpoint compiles a Java method_body into a native Http4sEndpointIO") {
+  Feature("DynamicUtil.createJavaHttp4sEndpoint compiles a Java method_body into a native Http4sEndpointIO") {
 
-    scenario("the compiled endpoint reads args(0)/args(1)/args(2) and serves 200 JSON") {
+    Scenario("the compiled endpoint reads args(0)/args(1)/args(2) and serves 200 JSON") {
       Given("a Java method_body compiled via createJavaHttp4sEndpoint")
       val endpoint = DynamicUtil.createJavaHttp4sEndpoint(echoMethodBody).openOrThrowException("compilation failed")
 
@@ -66,7 +67,7 @@ class DynamicUtilJavaHttp4sEndpointTest extends FeatureSpec with Matchers with G
       (json \ "correlation_id").values should equal("test-correlation-id")
     }
 
-    scenario("a Java compile error is reported as a Box Failure, not a thrown exception") {
+    Scenario("a Java compile error is reported as a Box Failure, not a thrown exception") {
       Given("a method_body that is not valid Java")
       val badMethodBody = "this is not valid java at all"
 
@@ -77,7 +78,7 @@ class DynamicUtilJavaHttp4sEndpointTest extends FeatureSpec with Matchers with G
       result.isDefined should equal(false)
     }
 
-    scenario("a Java method_body that throws at runtime is recovered as a 500, not an uncaught exception") {
+    Scenario("a Java method_body that throws at runtime is recovered as a 500, not an uncaught exception") {
       Given("a Java method_body whose apply() throws")
       val throwingMethodBody =
         """package code.api.util.dynamic;

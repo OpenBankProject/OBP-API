@@ -27,8 +27,6 @@ TESOBE (http://www.tesobe.com/)
 
 package code.transactionrequests
 
-import net.liftweb.mapper._
-
 /**
  * A claim on booking a payment that the mapped transaction request store does not hold, because a
  * connector keeps it elsewhere (a stored procedure, REST or RabbitMQ connector, for example).
@@ -45,26 +43,11 @@ import net.liftweb.mapper._
  * so OBP does not try to tell them apart. If no money moved and the payment should be authorised again,
  * delete its row here and, in the system that keeps it, set the payment back to the status it waited in
  * before it was authorised (RCVD for a payment authorised on its own).
+ *
+ * The rows live in the table payment_booking_claim (see db.changelog-develop-merge-8.yaml), and
+ * DoobieTransactionRequestQueries reads and writes them. This object holds the outcome values.
  */
-class PaymentBookingClaim extends LongKeyedMapper[PaymentBookingClaim] with IdPK with CreatedUpdated {
-  def getSingleton: PaymentBookingClaim.type = PaymentBookingClaim
-
-  object transactionRequestId extends MappedString(this, 255) {
-    override def dbColumnName = "transaction_request_id"
-  }
-  object outcome extends MappedString(this, 32) {
-    override def dbColumnName = "outcome"
-  }
-  object detail extends MappedString(this, 2000) {
-    override def dbColumnName = "detail"
-    override def defaultValue: Null = null
-  }
-}
-
-object PaymentBookingClaim extends PaymentBookingClaim with LongKeyedMetaMapper[PaymentBookingClaim] {
-  override def dbTableName = "payment_booking_claim"
-  override def dbIndexes = UniqueIndex(transactionRequestId) :: super.dbIndexes
-
+object PaymentBookingClaim {
   val Claimed = "CLAIMED"
   val Booked = "BOOKED"
   val Failed = "FAILED"

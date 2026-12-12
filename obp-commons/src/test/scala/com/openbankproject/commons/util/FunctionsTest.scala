@@ -31,9 +31,11 @@ import java.util.Date
 
 import com.openbankproject.commons.util.Functions.deepFlatten
 import com.openbankproject.commons.util.Functions.Implicits._
-import org.scalatest.{FlatSpec, Matchers, Tag}
+import org.scalatest.Tag
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
-class FunctionsTest extends FlatSpec with Matchers {
+class FunctionsTest extends AnyFlatSpec with Matchers {
   object FunctionsTag extends Tag("Functions")
 
   "deepFlatten" should "flatten all deep elements for Array" taggedAs FunctionsTag in {
@@ -128,11 +130,11 @@ class FunctionsTest extends FlatSpec with Matchers {
     val array: Array[Int] = null
 
     val noNullStr = str(10) ?: "World"
-    val noNullArray = array ?: Array()
+    val noNullArray = array ?: Array[Int]()
 
     noNullStr should be equals "Hello"
 
-    noNullArray should be equals Array()
+    noNullArray should be equals Array[Int]()
 
 
 

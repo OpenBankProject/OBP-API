@@ -91,7 +91,7 @@ class CustomerConsentUserTest extends V600ServerSetup {
       ("everything" -> false) ~
       ("views" -> JArray(Nil)) ~
       ("entitlements" -> JArray(Nil)) ~
-      ("consumer_id" -> testConsumer.consumerId.get) ~
+      ("consumer_id" -> testConsumer.consumerId) ~
       ("time_to_live" -> 3600)
     myResources.map(mr => base ~ ("my_resources" -> mr)).getOrElse(base)
   }
@@ -118,9 +118,9 @@ class CustomerConsentUserTest extends V600ServerSetup {
   private def customerNumbersOf(body: JValue): List[String] =
     (body \ "customers").extract[List[JObject]].map(o => (o \ "customer_number").extract[String])
 
-  feature("GET /my/customers and /banks/BANK_ID/my/customers with a Consent (my_resources.linked_customers)") {
+  Feature("GET /my/customers and /banks/BANK_ID/my/customers with a Consent (my_resources.linked_customers)") {
 
-    scenario("the granting User reads their own linked Customers, with no Consent involved", VersionOfApi, ConsentUserTag) {
+    Scenario("the granting User reads their own linked Customers, with no Consent involved", VersionOfApi, ConsentUserTag) {
       val number = linkedCustomerNumber(testBankId1)
 
       val all = makeGetRequest((v7_0_0_Request / "my" / "customers").GET <@ (user1))
@@ -132,7 +132,7 @@ class CustomerConsentUserTest extends V600ServerSetup {
       customerNumbersOf(atBank.body) should contain(number)
     }
 
-    scenario("a consent user whose Consent grants no linked_customers is refused, not handed an empty list", VersionOfApi, ConsentUserTag) {
+    Scenario("a consent user whose Consent grants no linked_customers is refused, not handed an empty list", VersionOfApi, ConsentUserTag) {
       linkedCustomerNumber(testBankId1)
       val headers = consentHeaders(None)
 
@@ -146,7 +146,7 @@ class CustomerConsentUserTest extends V600ServerSetup {
       atBank.body.extract[ErrorMessage].message should include(testBankId1.value)
     }
 
-    scenario("a consent user whose Consent names the Bank reads the granting User's Customers", VersionOfApi, ConsentUserTag) {
+    Scenario("a consent user whose Consent names the Bank reads the granting User's Customers", VersionOfApi, ConsentUserTag) {
       val number = linkedCustomerNumber(testBankId1)
       val headers = consentHeaders(Some(linkedCustomersGrant(testBankId1.value, List("read"))))
 
@@ -161,7 +161,7 @@ class CustomerConsentUserTest extends V600ServerSetup {
 
     // The grant is per Bank, and a Bank is not looked up when the Consent is created: an entry naming a
     // Bank that does not exist is accepted and simply covers nothing.
-    scenario("a grant for another Bank does not open this one", VersionOfApi, ConsentUserTag) {
+    Scenario("a grant for another Bank does not open this one", VersionOfApi, ConsentUserTag) {
       linkedCustomerNumber(testBankId1)
       val headers = consentHeaders(Some(linkedCustomersGrant("a-bank-this-consent-does-not-mean", List("read"))))
 
@@ -170,7 +170,7 @@ class CustomerConsentUserTest extends V600ServerSetup {
       atBank.body.extract[ErrorMessage].message should include(ConsentMyResourcesMissing)
     }
 
-    scenario("the read action is what grants reading — a write-only grant does not", VersionOfApi, ConsentUserTag) {
+    Scenario("the read action is what grants reading — a write-only grant does not", VersionOfApi, ConsentUserTag) {
       linkedCustomerNumber(testBankId1)
       val headers = consentHeaders(Some(linkedCustomersGrant(testBankId1.value, List("write"))))
 
@@ -179,7 +179,7 @@ class CustomerConsentUserTest extends V600ServerSetup {
       atBank.body.extract[ErrorMessage].message should include(ConsentMyResourcesMissing)
     }
 
-    scenario("a malformed linked_customers entry is refused when the Consent is created", VersionOfApi, ConsentUserTag) {
+    Scenario("a malformed linked_customers entry is refused when the Consent is created", VersionOfApi, ConsentUserTag) {
       val noBank = postConsent(Some(linkedCustomersGrant("", List("read"))))
       noBank.code should equal(400)
       noBank.body.extract[ErrorMessage].message should include(ConsentMyResourcesInvalid)

@@ -28,7 +28,10 @@ TESOBE (http://www.tesobe.com/)
 package code.bankconnectors.generator
 
 import code.bankconnectors.generator.ConnectorBuilderUtil._
-import scala.reflect.runtime.{universe => ru}
+import com.openbankproject.commons.util.ScalaSource
+import com.openbankproject.commons.util.ScalaSource.SourceType
+
+import java.lang.reflect.Modifier
 
 object CommonsCaseClassGenerator extends App {
 
@@ -36,34 +39,38 @@ object CommonsCaseClassGenerator extends App {
   //We need to check if the classCommons is existing or not.
   val allExistingClasses = getClassesFromPackage("com.openbankproject.commons.model")
     .filter(it =>it.getName.endsWith("Commons"))
-  
-  
-  val missingReturnModels: Set[ru.Type] = connectorDeclsMethodsReturnOBPRequiredType
-    .map(it => extractReturnModel(it.asMethod.returnType)) // OBPReturnType[Box[IbanChecker]] --> IbanChecker
+
+  private def runtimeClass(tp: SourceType): Option[Class[_]] =
+    scala.util.Try(Class.forName(tp.className, false, getClass.getClassLoader)).toOption
+
+  // The name of the class a type stands for, without its package.
+  private def className(tp: SourceType): String = tp.className.split('.').last.split('$').filter(_.nonEmpty).last
+
+  val missingReturnModels: List[SourceType] = connectorDeclsMethodsReturnOBPRequiredType
+    .map(it => extractReturnModel(it.resultType)) // OBPReturnType[Box[IbanChecker]] --> IbanChecker
     .filter(it => {
-      val symbol = it.typeSymbol
-      val isAbstract = symbol.isAbstract
+      val isAbstract = runtimeClass(it).exists(clazz => Modifier.isAbstract(clazz.getModifiers))
       isAbstract && //We only need the commons classes for abstract class, eg: ProductAttributeCommons instead of ProductAttribute
-        !it.toString.equals("Boolean") //Boolean is also abstract class, so we need to remove it.
+        it.className != "scala.Boolean" //Boolean is also abstract class, so we need to remove it.
     })
     .filterNot(it =>
-      allExistingClasses.find(thisClass=> thisClass.toString.contains(s"${it.typeSymbol.name}Commons")).isDefined
-    ) //filter what we have implemented 
-    .toSet
-  
-  missingReturnModels.map(_.typeSymbol.fullName).foreach(it => println(s"import $it"))
+      allExistingClasses.find(thisClass=> thisClass.toString.contains(s"${className(it)}Commons")).isDefined
+    ) //filter what we have implemented
+    .distinctBy(_.className)
 
-  def mkClass(tp: ru.Type) = {
-    val varibles = tp.decls.map(it => s"${it.name} :${it.typeSignature.typeSymbol.name}").mkString(", \n    ")
+  missingReturnModels.map(_.className.replace('$', '.')).foreach(it => println(s"import $it"))
+
+  def mkClass(tp: SourceType) = {
+    val members = runtimeClass(tp).flatMap(ScalaSource.sourceMembers(_)).getOrElse(Nil)
+    val varibles = members.map(it => s"${it.name} :${typeText(it.resultType)}").mkString(", \n    ")
 
       s"""
-         |case class ${tp.typeSymbol.name}Commons(
-         |    $varibles) extends ${tp.typeSymbol.name}
-         |object ${tp.typeSymbol.name}Commons extends Converter[${tp.typeSymbol.name}, ${tp.typeSymbol.name}Commons]    
+         |case class ${className(tp)}Commons(
+         |    $varibles) extends ${className(tp)}
+         |object ${className(tp)}Commons extends Converter[${className(tp)}, ${className(tp)}Commons]    
        """.stripMargin
   }
- // private val str: String = ru.typeOf[Bank].decls.map(it => s"${it.name} :${it.typeSignature.typeSymbol.name}").mkString(", \n")
-  private val caseClassStrings: Set[String] = missingReturnModels.map(mkClass)
+  private val caseClassStrings: List[String] = missingReturnModels.map(mkClass)
   println("#################################Started########################################################################")
   caseClassStrings.foreach {
     println

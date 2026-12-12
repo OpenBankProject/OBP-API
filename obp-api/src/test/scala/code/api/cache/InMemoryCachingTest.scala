@@ -27,10 +27,11 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.cache
 
-import org.scalatest.{FlatSpec, Matchers}
 
 import scala.concurrent.Await
 import scala.concurrent.duration._
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 /**
  * Covers the Guava-backed half of the cache.
@@ -40,14 +41,14 @@ import scala.concurrent.duration._
  * resource docs, web UI props, dynamic resource docs, and two reflection lookups in APIUtil. So the
  * one thing a cache has to do, and the conditions under which it must not do it, were unasserted.
  *
- * The key-shape scenarios matter as much as the hit/miss ones. scalacache derives the cache key
- * from the enclosing method and its non-excluded arguments, which is why the caller-supplied string
+ * The key-shape scenarios matter as much as the hit/miss ones. The cache key wraps the caller's
+ * string in the memoize method's name, which is why the caller-supplied string
  * ends up inside it, and why NewStyle's deleteKeysByPattern("*getMethodRoutings*") works at all.
  * Anything that changes how keys are derived breaks that pattern matching silently: the cache still
  * caches, the invalidation just stops finding anything. Pinning the shape here makes such a change
  * show up as a test failure rather than as a stale entry in production.
  */
-class InMemoryCachingTest extends FlatSpec with Matchers {
+class InMemoryCachingTest extends AnyFlatSpec with Matchers {
 
   private val ttl = 10.seconds
 

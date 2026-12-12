@@ -30,10 +30,13 @@ package com.openbankproject.commons.util
 import com.openbankproject.commons.util.Color.Color
 import com.openbankproject.commons.util.Shape.Shape
 import org.scalatest._
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
-import scala.reflect.runtime.universe._
 
 import org.scalatest.Tag
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 // to show bad design of scala enumeration
 object Shape extends Enumeration {
@@ -55,7 +58,7 @@ object OBPEnumTag extends Tag("OBPEnumeration")
  * just for demonstrate what problem of scala enumeration, so here just set to ignore
  */
 @Ignore
-class ScalaEnumerationTest extends FlatSpec with Matchers {
+class ScalaEnumerationTest extends AnyFlatSpec with Matchers {
 
   it should "legal to create two overloaded methods with parameter Shape and Color" taggedAs(OBPEnumTag) in {
     // if remove the comment of process method, will can't compile
@@ -108,6 +111,7 @@ object OBPShape extends OBPEnumeration[OBPShape]{
   object Circle extends OBPShape
   object Square extends OBPShape
   object Other extends OBPShape
+  override val values: List[OBPShape] = List(Circle, Square, Other)
 }
 
 sealed trait OBPColor extends EnumValue
@@ -116,9 +120,10 @@ object OBPColor extends OBPEnumeration[OBPColor]{
   object Red extends OBPColor
   object Green extends OBPColor
   object Other extends OBPColor
+  override val values: List[OBPColor] = List(Red, Green, Other)
 }
 
-class OBPEnumerationTest extends FlatSpec with Matchers {
+class OBPEnumerationTest extends AnyFlatSpec with Matchers {
   it should "legal to create two overloaded methods with parameter OBPShape and OBPColor" taggedAs(OBPEnumTag) in {
     // first bad: can't overload for different enumeration
     object OverloadTest{
@@ -182,41 +187,26 @@ class OBPEnumerationTest extends FlatSpec with Matchers {
   }
 
   // the follow test is for OBPEnumeration utils functions
-  "call OBPEnumeration.getValuesByType with an OBPEnumeration type" should "get all values" taggedAs(OBPEnumTag) in {
-    val unknownType = typeOf[OBPColor]
-    OBPEnumeration.getValuesByType(unknownType) shouldBe(OBPColor.values)
-  }
   "call OBPEnumeration.getValuesByClass with an OBPEnumeration type" should "get all values" taggedAs(OBPEnumTag) in {
     val unknownClazz = classOf[OBPShape].asInstanceOf[Class[EnumValue]]
     OBPEnumeration.getValuesByClass(unknownClazz) should be(OBPShape.values)
   }
-  "call OBPEnumeration.withNameOption with an OBPEnumeration type OR class and exists name" should "get correct Some(v)" taggedAs(OBPEnumTag) in {
-    val unknownType = typeOf[OBPShape]
+  "call OBPEnumeration.withNameOption with an OBPEnumeration class and exists name" should "get correct Some(v)" taggedAs(OBPEnumTag) in {
     val unknownClazz = classOf[OBPShape].asInstanceOf[Class[EnumValue]]
 
-    OBPEnumeration.withNameOption(unknownType, "Square") shouldBe Some(OBPShape.Square)
     OBPEnumeration.withNameOption(unknownClazz, "Circle") shouldBe Some(OBPShape.Circle)
   }
-  "call OBPEnumeration.withNameOption with an OBPEnumeration type OR class and not exists name" should "get correct None" taggedAs(OBPEnumTag) in {
-    val unknownType = typeOf[OBPShape]
+  "call OBPEnumeration.withNameOption with an OBPEnumeration class and not exists name" should "get correct None" taggedAs(OBPEnumTag) in {
     val unknownClazz = classOf[OBPShape].asInstanceOf[Class[EnumValue]]
 
-    OBPEnumeration.withNameOption(unknownType, "NOT_EXISTS") shouldBe empty
     OBPEnumeration.withNameOption(unknownClazz, "NOT_EXISTS") shouldBe empty
   }
-  "call OBPEnumeration.withName with an OBPEnumeration type OR class and exists name" should "get correct value" taggedAs(OBPEnumTag) in {
-    val unknownType = typeOf[OBPShape]
+  "call OBPEnumeration.withName with an OBPEnumeration class and exists name" should "get correct value" taggedAs(OBPEnumTag) in {
     val unknownClazz = classOf[OBPShape].asInstanceOf[Class[EnumValue]]
 
-    OBPEnumeration.withName(unknownType, "Square") shouldBe OBPShape.Square
     OBPEnumeration.withName(unknownClazz, "Circle") shouldBe OBPShape.Circle
   }
-  "call OBPEnumeration.withName with an OBPEnumeration type OR class and not exists name" should "throw NoSuchElementException" taggedAs(OBPEnumTag) in {
-    a [NoSuchElementException] should be thrownBy {
-      val unknownType = typeOf[OBPShape]
-      OBPEnumeration.withName(unknownType, "NOT_EXISTS")
-    }
-
+  "call OBPEnumeration.withName with an OBPEnumeration class and not exists name" should "throw NoSuchElementException" taggedAs(OBPEnumTag) in {
     a [NoSuchElementException] should be thrownBy {
       val unknownClazz = classOf[OBPShape].asInstanceOf[Class[EnumValue]]
       OBPEnumeration.withName(unknownClazz, "NOT_EXISTS")
@@ -224,46 +214,31 @@ class OBPEnumerationTest extends FlatSpec with Matchers {
   }
 
 
-  "call OBPEnumeration.withIndexOption with an OBPEnumeration type OR class and exists taggedAs(OBPEnumTag) index" should "get correct Some(v)" taggedAs(OBPEnumTag) in {
-    val unknownType = typeOf[OBPShape]
+  "call OBPEnumeration.withIndexOption with an OBPEnumeration class and exists taggedAs(OBPEnumTag) index" should "get correct Some(v)" taggedAs(OBPEnumTag) in {
     val unknownClazz = classOf[OBPShape].asInstanceOf[Class[EnumValue]]
 
-    OBPEnumeration.withIndexOption(unknownType, 0) shouldBe Some(OBPShape.Circle)
     OBPEnumeration.withIndexOption(unknownClazz, 1) shouldBe Some(OBPShape.Square)
   }
-  "call OBPEnumeration.withIndexOption with an OBPEnumeration type OR class and not exists taggedAs(OBPEnumTag) index" should "get correct None" taggedAs(OBPEnumTag) in {
-    val unknownType = typeOf[OBPShape]
+  "call OBPEnumeration.withIndexOption with an OBPEnumeration class and not exists taggedAs(OBPEnumTag) index" should "get correct None" taggedAs(OBPEnumTag) in {
     val unknownClazz = classOf[OBPShape].asInstanceOf[Class[EnumValue]]
 
-    OBPEnumeration.withIndexOption(unknownType, 4) shouldBe empty
     OBPEnumeration.withIndexOption(unknownClazz, -1) shouldBe empty
   }
-  "call OBPEnumeration.withIndex with an OBPEnumeration type OR class and exists taggedAs(OBPEnumTag) index" should "get correct value" taggedAs(OBPEnumTag) in {
-    val unknownType = typeOf[OBPShape]
+  "call OBPEnumeration.withIndex with an OBPEnumeration class and exists taggedAs(OBPEnumTag) index" should "get correct value" taggedAs(OBPEnumTag) in {
     val unknownClazz = classOf[OBPShape].asInstanceOf[Class[EnumValue]]
 
-    OBPEnumeration.withIndex(unknownType, 0) shouldBe OBPShape.Circle
     OBPEnumeration.withIndex(unknownClazz, 1) shouldBe OBPShape.Square
   }
-  "call OBPEnumeration.withIndex with an OBPEnumeration type OR class and not exists taggedAs(OBPEnumTag) index" should "throw NoSuchElementException" taggedAs(OBPEnumTag) in {
-    a [NoSuchElementException] should be thrownBy {
-      val unknownType = typeOf[OBPShape]
-      OBPEnumeration.withIndex(unknownType, 8)
-    }
-
+  "call OBPEnumeration.withIndex with an OBPEnumeration class and not exists taggedAs(OBPEnumTag) index" should "throw NoSuchElementException" taggedAs(OBPEnumTag) in {
     a [NoSuchElementException] should be thrownBy {
       val unknownClazz = classOf[OBPShape].asInstanceOf[Class[EnumValue]]
       OBPEnumeration.withIndex(unknownClazz, -1)
     }
   }
 
-  "call OBPEnumeration.getExampleByType" should "get one of values" taggedAs(OBPEnumTag) in {
-    val unknownType = typeOf[OBPShape]
-    OBPEnumeration.getExampleByType(unknownType) shouldBe(OBPShape.Circle)
-  }
-
   "call OBPEnumeration.getExampleByClass" should "get one of values" taggedAs(OBPEnumTag) in {
     val unknownClazz = classOf[OBPColor].asInstanceOf[Class[EnumValue]]
     OBPEnumeration.getExampleByClass(unknownClazz) shouldBe(OBPColor.Red)
   }
+
 }

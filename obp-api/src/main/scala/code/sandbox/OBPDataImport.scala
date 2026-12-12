@@ -45,10 +45,8 @@ import code.users.Users
 import code.util.Helper
 import code.util.Helper.MdcLoggable
 import code.views.Views
-import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.model.enums.AccountRoutingScheme
 import com.openbankproject.commons.model.{Bank, _}
-import com.openbankproject.commons.util.ReflectUtils
 import net.liftweb.common._
 import net.liftweb.util.SimpleInjector
 
@@ -63,7 +61,13 @@ object OBPDataImport extends SimpleInjector {
 }
 
 trait Saveable[T] {
-  val value : T
+  // lazy: Scala 3 does not allow a lazy val to override an abstract strict val (even directly,
+  // not just through trait linearization), and SaveableBranch/SaveableProduct/SaveableBank/
+  // SaveableTransaction/SaveableBankAccount all implement this member with `lazy val value = ...`.
+  // A strict val (case-class constructor params, as the now-removed MappedSaveable and as
+  // SaveableAtm/SaveableCrmEvent still do) still satisfies an abstract lazy val, so this widens
+  // the contract without breaking them.
+  lazy val value : T
   def save() : Unit
 }
 
@@ -354,6 +358,15 @@ trait OBPDataImport extends MdcLoggable {
       Connector.connector.vend.getBankAccountLegacy(BankId(acc.bank), AccountId(acc.id), None).map(_._1)
     })
 
+    // Deliberately NOT scoped by bank, unlike duplicateNumbers above. An IBAN identifies a bank
+    // globally - the institution is encoded in the string (ISO 13616) - so two banks cannot hold
+    // one. More concretely, this instance depends on it: the payment path resolves a target
+    // account by routing with no bank context, and LocalMappedConnector.getBankAccountByRouting
+    // fails a lookup that matches more than one row ("Routing MUST be unique", 849-852). Callers
+    // that pass bankId = None include BulkPaymentHandler:135, three Http4s700 transaction-request
+    // endpoints, getBankAccountByIban, and the to-account resolution in the connector itself.
+    // Admitting a duplicate here therefore does not produce a usable account; it produces one
+    // that fails every global-routing payment, with the error arriving far from the cause.
     val ibans = data.accounts.map(_.IBAN)
     val duplicateIbans = ibans diff ibans.distinct
     val existingIbans = data.accounts.flatMap(acc => {
@@ -890,8 +903,4 @@ object SandboxData{
       standardCrmEvent1 :: standardCrmEvent2 :: Nil
     )
 
-    lazy val allFields: Seq[AnyRef] =
-                  ReflectUtils.getValues(this, List(nameOf(allFields)))
-                  .filter(it => it != null && it.isInstanceOf[AnyRef])
-                  .map(_.asInstanceOf[AnyRef])
   }

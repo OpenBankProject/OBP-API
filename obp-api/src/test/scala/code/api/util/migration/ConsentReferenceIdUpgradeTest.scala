@@ -1,214 +1,215 @@
-/**
-Open Bank Project - API
-Copyright (C) 2011-2026, TESOBE GmbH.
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU Affero General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU Affero General Public License for more details.
-
-You should have received a copy of the GNU Affero General Public License
-along with this program.  If not, see <http://www.gnu.org/licenses/>.
-
-Email: contact@tesobe.com
-TESOBE GmbH.
-Osloer Strasse 16/17
-Berlin 13359, Germany
-
-This product includes software developed at
-TESOBE (http://www.tesobe.com/)
-
-  */
 package code.api.util.migration
 
-import code.api.util.APIUtil
+import code.api.util.{APIUtil, DBUtil, DoobieUtil}
 import code.api.util.migration.Migration.DbFunction
-import code.consent.{ConsentItem, MappedConsent}
 import code.setup.ServerSetup
-import net.liftweb.db.{DB, SuperConnection}
-import net.liftweb.mapper.{By, Schemifier}
-import net.liftweb.util.DefaultConnectionIdentifier
-import org.scalatest.Tag
+import doobie.implicits._
+import doobie.Fragment
 
-import scala.collection.mutable.ListBuffer
 import scala.util.Try
 
 /**
  * Upgrading a database written by a build from before consents had their own reference id.
  *
  * Such a build had no consent_reference_id column on mappedconsent: a consent's reference was its
- * row id, and consent_item rows pointed at that id. The current model declares the column with a
- * unique index, so on the first boot of a current build Schemifier adds the column, which is NULL
- * in every existing row, and then creates the unique index over it. SQL Server allows only one
- * NULL in a unique index, so with two or more existing consents that boot used to stop there.
+ * row id, and consent_item rows pointed at that id. MigrationOfConsentReferenceIdUuid adds the
+ * column, gives every existing consent a reference id of its own, makes the column unique and NOT
+ * NULL, and points each consent item at its consent's new reference id.
  *
- * Each scenario rebuilds that old shape in the test database and then runs what Boot runs before
- * and during schemifyAll(), followed by the migration that finishes the change.
+ * The migration does nothing on H2, whose schema the changelog builds fresh every run, and legacy
+ * migrations do not run on MySQL, MariaDB or Oracle; so the scenario runs on Postgres and SQL Server
+ * and cancels itself elsewhere.
  */
 class ConsentReferenceIdUpgradeTest extends ServerSetup {
 
-  object ConsentReferenceIdUpgrade extends Tag("ConsentReferenceIdUpgrade")
-
-  private val driver = APIUtil.getPropsValue("db.driver").openOr("org.h2.Driver")
-  private val isSqlServer = driver.contains("sqlserver")
-  private val isH2 = driver.contains("org.h2.Driver")
-
-  private val consentTable = "mappedconsent"
-  private val referenceColumn = "consent_reference_id"
   private val referenceIndex = "mappedconsent_consent_reference_id"
   private val referenceConstraint = "uq_mappedconsent_consent_reference_id"
-  private val consentBackup = "backup_2026_05_mappedconsent"
-  private val consentItemBackup = "backup_2026_05_consent_item"
+  private val backups = List("backup_2026_05_mappedconsent", "backup_2026_05_consent_item")
 
-  private def withConnection[T](work: SuperConnection => T): T =
-    DB.use(DefaultConnectionIdentifier) { connection =>
-      val result = work(connection)
-      if (!connection.getAutoCommit) connection.commit()
-      result
-    }
+  private def isPostgres: Boolean = APIUtil.getPropsValue("db.driver").exists(_.contains("postgresql"))
 
-  private def execute(sql: String): Unit = withConnection { connection =>
-    val statement = connection.createStatement()
-    try statement.execute(sql) finally statement.close()
+  private def execute(sql: String): Unit = {
+    DoobieUtil.runUpdate(Fragment.const(sql).update.run)
+    ()
   }
 
-  private def dropTableIfExists(table: String): Unit =
-    if (DbFunction.tableExistsByName(table)) execute(s"DROP TABLE $table")
-
-  /** The reference id stored for each consent row, keyed by the row id. */
-  private def storedReferenceIds(rowIds: Seq[Long]): Map[Long, Option[String]] = withConnection { connection =>
-    val statement = connection.prepareStatement(s"SELECT id, $referenceColumn FROM $consentTable WHERE id = ?")
-    try {
-      rowIds.map { rowId =>
-        statement.setLong(1, rowId)
-        val rs = statement.executeQuery()
-        try {
-          rs.next() shouldBe true
-          rowId -> Option(rs.getString(2))
-        } finally rs.close()
-      }.toMap
-    } finally statement.close()
-  }
-
-  private def columnIsNullable(table: String, column: String): Option[Boolean] = withConnection { connection =>
-    val schema = Schemifier.getDefaultSchemaName(connection)
-    val rs = connection.getMetaData.getColumns(null, schema, null, null)
-    try {
-      val found = ListBuffer.empty[Boolean]
-      while (rs.next()) {
-        if (rs.getString(3).equalsIgnoreCase(table) && rs.getString(4).equalsIgnoreCase(column))
-          found += (rs.getInt(11) == java.sql.DatabaseMetaData.columnNullable)
-      }
-      found.headOption
-    } finally rs.close()
-  }
-
-  private def rowCount(table: String, where: String): Int = withConnection { connection =>
-    val statement = connection.createStatement()
-    try {
-      val rs = statement.executeQuery(s"SELECT COUNT(*) FROM $table WHERE $where")
-      try { rs.next(); rs.getInt(1) } finally rs.close()
-    } finally statement.close()
-  }
+  private def dropBackups(): Unit =
+    backups.filter(DbFunction.tableExistsByName).foreach(table => execute(s"DROP TABLE $table"))
 
   /**
-   * Take the consent table back to the shape an older build left: no reference id column, no
-   * index or constraint on it, and no view reading it (v_consent selects the column, so the column
-   * cannot be dropped while the view exists; the migration recreates the view).
+   * Take the consent table back to the shape an older build left: no reference id column, and no
+   * index, constraint or view on it (v_consent selects the column, so the column cannot be dropped
+   * while the view exists; the migration recreates the view).
    */
   private def rebuildPreReferenceIdShape(): Unit = {
     execute("DROP VIEW IF EXISTS v_consent")
-    if (isSqlServer) {
+    if (DBUtil.isSqlServer) {
       execute(
-        s"""IF EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = '$referenceConstraint' AND parent_object_id = OBJECT_ID('$consentTable'))
-           |  ALTER TABLE $consentTable DROP CONSTRAINT $referenceConstraint""".stripMargin)
+        s"""IF EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = '$referenceConstraint' AND parent_object_id = OBJECT_ID('mappedconsent'))
+           |  ALTER TABLE mappedconsent DROP CONSTRAINT $referenceConstraint""".stripMargin)
       execute(
-        s"""IF EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('$consentTable') AND name = '$referenceIndex')
-           |  DROP INDEX $referenceIndex ON $consentTable""".stripMargin)
+        s"""IF EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('mappedconsent') AND name = '$referenceIndex')
+           |  DROP INDEX $referenceIndex ON mappedconsent""".stripMargin)
       execute(
-        s"""IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('$consentTable') AND name = '$referenceColumn')
-           |  ALTER TABLE $consentTable DROP COLUMN $referenceColumn""".stripMargin)
+        """IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('mappedconsent') AND name = 'consent_reference_id')
+          |  ALTER TABLE mappedconsent DROP COLUMN consent_reference_id""".stripMargin)
     } else {
-      execute(s"ALTER TABLE $consentTable DROP CONSTRAINT IF EXISTS $referenceConstraint")
+      execute(s"ALTER TABLE mappedconsent DROP CONSTRAINT IF EXISTS $referenceConstraint")
       execute(s"DROP INDEX IF EXISTS $referenceIndex")
-      execute(s"ALTER TABLE $consentTable DROP COLUMN IF EXISTS $referenceColumn")
+      execute("ALTER TABLE mappedconsent DROP COLUMN IF EXISTS consent_reference_id")
     }
   }
 
-  feature("A database from before consents had their own reference id can be upgraded") {
+  /**
+   * Put the column back as the changelog builds it - a nullable VARCHAR(36) with a unique index - whether the
+   * scenario got as far as the migration or not: before it, the column may be missing; after it, it is NOT NULL
+   * (NVARCHAR on SQL Server) under a constraint in place of the index. Later suites in the same JVM use it.
+   */
+  private def restoreChangelogShape(): Unit = {
+    if (DBUtil.isSqlServer) {
+      execute(
+        s"""IF EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = '$referenceConstraint' AND parent_object_id = OBJECT_ID('mappedconsent'))
+           |  ALTER TABLE mappedconsent DROP CONSTRAINT $referenceConstraint""".stripMargin)
+      execute(
+        s"""IF EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('mappedconsent') AND name = '$referenceIndex')
+           |  DROP INDEX $referenceIndex ON mappedconsent""".stripMargin)
+      execute(
+        """IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('mappedconsent') AND name = 'consent_reference_id')
+          |  ALTER TABLE mappedconsent ALTER COLUMN consent_reference_id VARCHAR(36) NULL
+          |ELSE
+          |  ALTER TABLE mappedconsent ADD consent_reference_id VARCHAR(36) NULL""".stripMargin)
+    } else {
+      execute(s"ALTER TABLE mappedconsent DROP CONSTRAINT IF EXISTS $referenceConstraint")
+      execute("ALTER TABLE mappedconsent ADD COLUMN IF NOT EXISTS consent_reference_id VARCHAR(36)")
+      execute("ALTER TABLE mappedconsent ALTER COLUMN consent_reference_id DROP NOT NULL")
+    }
+    if (!DbFunction.indexExistsByName("mappedconsent", referenceIndex))
+      execute(s"CREATE UNIQUE INDEX $referenceIndex ON mappedconsent(consent_reference_id)")
+  }
 
-    scenario("existing consents get distinct reference ids and the unique index is created", ConsentReferenceIdUpgrade) {
+  private def referenceColumnIsNullable: Boolean =
+    DoobieUtil.runQuery(
+      sql"""SELECT is_nullable FROM information_schema.columns
+            WHERE LOWER(table_name) = 'mappedconsent' AND LOWER(column_name) = 'consent_reference_id'"""
+        .query[String].to[List]) == List("YES")
+
+  private def referenceIds(user: String): Map[Long, Option[String]] =
+    DoobieUtil.runQuery(
+      sql"SELECT id, consent_reference_id FROM mappedconsent WHERE muserid = $user"
+        .query[(Long, Option[String])].to[List]).toMap
+
+  private def itemReferences(bank: String): List[String] =
+    DoobieUtil.runQuery(
+      sql"SELECT consent_reference_id FROM consent_item WHERE bank_id = $bank".query[String].to[List])
+
+  Feature("A database from before consents had their own reference id can be upgraded") {
+
+    Scenario("existing consents get distinct reference ids, and their items point at them") {
+      assume(isPostgres || DBUtil.isSqlServer,
+        "the migration does nothing on H2, and legacy migrations do not run on MySQL, MariaDB or Oracle")
       val run = APIUtil.generateUUID().take(8)
-      dropTableIfExists(consentBackup)
-      dropTableIfExists(consentItemBackup)
-      val consentViewExisted = DbFunction.tableExistsByName("v_consent")
-
-      Given("three consents, each with a consent item that points at the consent's row id")
-      val consents = (1 to 3).map { n =>
-        MappedConsent.create.mUserId(s"upgrade-$run").mStatus("VALID").mApiStandard(s"test-$n").saveMe()
-      }
-      val rowIds = consents.map(_.id.get)
-      val items = rowIds.map { rowId =>
-        ConsentItem.create.consentReferenceId(rowId.toString).itemType("ROLE").bankId(s"bank-$run").saveMe()
-      }
-
+      val user = s"upgrade-$run"
+      val bank = s"bank-$run"
       try {
-        And("the consent table has the shape an older build left: no reference id column")
-        rebuildPreReferenceIdShape()
-        columnIsNullable(consentTable, referenceColumn) shouldBe None
+        dropBackups()
 
-        When("Boot's pre-Schemifier steps run, followed by Schemifier")
-        Migration.database.prepareSchemaBeforeSchemifier()
-        Schemifier.schemify(true, Schemifier.infoF _, MappedConsent)
+        Given("the consent table has the shape an older build left: no reference id column")
+        rebuildPreReferenceIdShape()
+        DbFunction.columnExistsByName("mappedconsent", "consent_reference_id") shouldBe false
+
+        And("three consents, each with a consent item that points at the consent's row id")
+        (1 to 3).foreach { n =>
+          DoobieUtil.runUpdate(
+            sql"""INSERT INTO mappedconsent (mconsentid, muserid, mstatus, mapistandard)
+                  VALUES (${APIUtil.generateUUID()}, $user, ${"VALID"}, ${s"test-$n"})""".update.run)
+        }
+        val rowIds = DoobieUtil.runQuery(
+          sql"SELECT id FROM mappedconsent WHERE muserid = $user".query[Long].to[List]).sorted
+        rowIds.size shouldBe 3
+        rowIds.foreach { rowId =>
+          DoobieUtil.runUpdate(
+            sql"""INSERT INTO consent_item (consent_item_id, consent_reference_id, item_type, bank_id)
+                  VALUES (${APIUtil.generateUUID()}, ${rowId.toString}, ${"ROLE"}, $bank)""".update.run)
+        }
+
+        When("the migration runs")
+        MigrationOfConsentReferenceIdUuid.migrate(s"consentReferenceIdUpgradeTest_$run") shouldBe true
 
         Then("every existing consent has a reference id, and no two share one")
-        val referenceIds = storedReferenceIds(rowIds)
-        referenceIds.values.foreach(_ should not be empty)
-        referenceIds.values.flatten.toSet.size shouldBe rowIds.size
+        val after = referenceIds(user)
+        after.keySet shouldBe rowIds.toSet
+        after.values.foreach(_ should not be empty)
+        after.values.flatten.toSet.size shouldBe rowIds.size
 
-        And("the unique index on the reference id exists")
-        // H2 keeps unquoted table names in upper case, and the metadata lookup takes the name as given.
-        List(consentTable, consentTable.toUpperCase).exists(DbFunction.indexExistsByName(_, referenceIndex)) shouldBe true
+        And("each consent item points at its consent's new reference id")
+        itemReferences(bank).sorted shouldBe after.values.flatten.toList.sorted
 
-        And("the consents as they were before the upgrade are kept in the backup table")
-        DbFunction.tableExistsByName(consentBackup) shouldBe true
-        rowCount(consentBackup, s"id IN (${rowIds.mkString(",")})") shouldBe rowIds.size
+        And("a second consent with the same reference id is refused")
+        val taken = after.values.flatten.head
+        Try(DoobieUtil.runUpdate(
+          sql"""INSERT INTO mappedconsent (mconsentid, muserid, consent_reference_id)
+                VALUES (${APIUtil.generateUUID()}, $user, $taken)""".update.run)).isFailure shouldBe true
 
-        if (!isH2) {
-          When("the migration that finishes the change runs")
-          MigrationOfConsentReferenceIdUuid.migrate(s"consentReferenceIdUpgradeTest_$run") shouldBe true
-
-          Then("the reference ids written before Schemifier are kept")
-          storedReferenceIds(rowIds) shouldBe referenceIds
-
-          And("the column no longer accepts NULL")
-          columnIsNullable(consentTable, referenceColumn) shouldBe Some(false)
-
-          And("each consent item now points at its consent's reference id instead of its row id")
-          items.zip(rowIds).foreach { case (item, rowId) =>
-            ConsentItem.find(By(ConsentItem.id, item.id.get)).map(_.consentReferenceId.get).toOption shouldBe
-              referenceIds(rowId)
-          }
-        }
+        And("the consents as they were before the upgrade are kept in the backup table, and v_consent is back")
+        DbFunction.tableExistsByName("backup_2026_05_mappedconsent") shouldBe true
+        DoobieUtil.runQuery(
+          sql"SELECT COUNT(*) FROM backup_2026_05_mappedconsent WHERE muserid = $user".query[Int].unique) shouldBe 3
+        DbFunction.tableExistsByName("v_consent") shouldBe true
       } finally {
-        // Plain SQL, because the consent table may still lack the column the mapper selects, and each
-        // step on its own, so that a failure here cannot hide the one the scenario reported.
-        Try(execute(s"DELETE FROM consent_item WHERE id IN (${items.map(_.id.get).mkString(",")})"))
-        Try(execute(s"DELETE FROM $consentTable WHERE id IN (${rowIds.mkString(",")})"))
-        // With this scenario's consents gone the table is empty, so Schemifier can put back whatever
-        // a failed run left out.
-        Try(Schemifier.schemify(true, Schemifier.infoF _, MappedConsent))
-        Try(dropTableIfExists(consentBackup))
-        Try(dropTableIfExists(consentItemBackup))
-        // Leave the view as the suite found it for the suites that run after this one in the same JVM.
-        if (consentViewExisted && !DbFunction.tableExistsByName("v_consent"))
-          Try(MigrationOfConsentView.addConsentView(s"consentReferenceIdUpgradeTest_view_$run"))
+        // Each step on its own, so that a failure here cannot hide the one the scenario reported.
+        Try(DoobieUtil.runUpdate(sql"DELETE FROM consent_item WHERE bank_id = $bank".update.run))
+        Try(DoobieUtil.runUpdate(sql"DELETE FROM mappedconsent WHERE muserid = $user".update.run))
+        Try(dropBackups())
+        Try(restoreChangelogShape())
+        Try(MigrationOfConsentView.addConsentView(s"consentReferenceIdUpgradeTest_view_$run"))
       }
+    }
+
+    Scenario("items are pointed at their consents when the changelog has already added the column") {
+      assume(isPostgres || DBUtil.isSqlServer,
+        "the migration does nothing on H2, and legacy migrations do not run on MySQL, MariaDB or Oracle")
+      val run = APIUtil.generateUUID().take(8)
+      val user = s"upgrade-$run"
+      val bank = s"bank-$run"
+      try {
+        dropBackups()
+
+        Given("a consent that the changelog gave a reference id, and an item that still points at its row id")
+        val reference = APIUtil.generateUUID()
+        DoobieUtil.runUpdate(
+          sql"""INSERT INTO mappedconsent (mconsentid, muserid, mstatus, consent_reference_id)
+                VALUES (${APIUtil.generateUUID()}, $user, ${"VALID"}, $reference)""".update.run)
+        val rowId = referenceIds(user).keys.head
+        DoobieUtil.runUpdate(
+          sql"""INSERT INTO consent_item (consent_item_id, consent_reference_id, item_type, bank_id)
+                VALUES (${APIUtil.generateUUID()}, ${rowId.toString}, ${"ROLE"}, $bank)""".update.run)
+
+        When("the migration runs")
+        MigrationOfConsentReferenceIdUuid.migrate(s"consentReferenceIdItemsTest_$run") shouldBe true
+
+        Then("the item points at the consent's reference id, which has not changed")
+        referenceIds(user) shouldBe Map(rowId -> Some(reference))
+        itemReferences(bank) shouldBe List(reference)
+
+        And("the column and its unique index are as the changelog built them")
+        referenceColumnIsNullable shouldBe true
+        DbFunction.indexExistsByName("mappedconsent", referenceIndex) shouldBe true
+      } finally {
+        Try(DoobieUtil.runUpdate(sql"DELETE FROM consent_item WHERE bank_id = $bank".update.run))
+        Try(DoobieUtil.runUpdate(sql"DELETE FROM mappedconsent WHERE muserid = $user".update.run))
+        Try(dropBackups())
+        Try(MigrationOfConsentView.addConsentView(s"consentReferenceIdItemsTest_view_$run"))
+      }
+    }
+
+    Scenario("the upgrade scenario leaves the consent table as the changelog builds it") {
+      assume(isPostgres || DBUtil.isSqlServer,
+        "the upgrade scenario only runs on Postgres and SQL Server")
+      Then("the reference id column is there, nullable, with its unique index, and v_consent selects it")
+      DbFunction.columnExistsByName("mappedconsent", "consent_reference_id") shouldBe true
+      referenceColumnIsNullable shouldBe true
+      DbFunction.indexExistsByName("mappedconsent", referenceIndex) shouldBe true
+      DbFunction.tableExistsByName("v_consent") shouldBe true
     }
   }
 }

@@ -29,9 +29,8 @@ import org.json4s._
 import code.api.{Constant, RequestHeader}
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.berlin.group.v1_3.JSONFactory_BERLIN_GROUP_1_3.{ConsentAccessAccountsJson, ConsentAccessJson}
-import code.model.dataAccess.BankAccountRouting
+import code.bankconnectors.DoobieBankAccountRoutingQueries
 import com.openbankproject.commons.model.enums.AccountRoutingScheme
-import net.liftweb.mapper.By
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole._
 import code.api.util.{Consent, ConsentView}
@@ -86,7 +85,7 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
       address = testAccountId1.value), Constant.SYSTEM_OWNER_VIEW_ID))
   lazy val postConsentRequestJsonV310 = SwaggerDefinitionsJSON.postConsentRequestJsonV500
     .copy(entitlements=Some(entitlements))
-    .copy(consumer_id=Some(testConsumer.consumerId.get))
+    .copy(consumer_id=Some(testConsumer.consumerId))
     .copy(bank_id=Some(bankId))
     .copy(account_access=accountAccess)
 
@@ -114,7 +113,7 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
     storeConsentOfUser2(views, roles).consentReferenceId
 
   private def storeConsentOfUser2(views: List[ConsentView], roles: List[PostConsentEntitlementJsonV310]) = {
-    val consumerId = testConsumer.consumerId.get
+    val consumerId = testConsumer.consumerId
     val consent = Consents.consentProvider.vend.createObpConsent(resourceUser2, "12345678", None, Some(testConsumer))
       .openOrThrowException("consent")
     val body = PostConsentBodyCommonJson(false, None, Nil, roles, Some(consumerId), None, None, None)
@@ -124,7 +123,7 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
 
   // an IBAN of a test account at the given bank, or at any other bank
   private def ibanAt(atBank: Boolean): String =
-    BankAccountRouting.findAll(By(BankAccountRouting.AccountRoutingScheme, AccountRoutingScheme.IBAN.toString))
+    DoobieBankAccountRoutingQueries.findAllByScheme(AccountRoutingScheme.IBAN.toString)
       .find(r => (r.bankId.value == bankId) == atBank)
       .map(_.accountRouting.address).getOrElse(throw new IllegalStateException("no test account with an IBAN"))
 
@@ -134,8 +133,8 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
   private lazy val viewAtThisBank = ConsentView(bankId, testAccountId1.value, Constant.SYSTEM_OWNER_VIEW_ID, None)
   private lazy val viewAtOtherBank = viewAtThisBank.copy(bank_id = testBankId2.value)
 
-  feature(s"test $ApiEndpoint6 version $VersionOfApi - Unauthorized access") {
-    scenario("We will call the endpoint without user credentials", ApiEndpoint6, VersionOfApi) {
+  Feature(s"test $ApiEndpoint6 version $VersionOfApi - Unauthorized access") {
+    Scenario("We will call the endpoint without user credentials", ApiEndpoint6, VersionOfApi) {
       When(s"We make a request $ApiEndpoint6")
       val response510 = makeDeleteRequest(revokeConsentUrl("whatever"))
       Then("We should get a 401")
@@ -143,8 +142,8 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
       response510.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
-  feature(s"test $ApiEndpoint6 version $VersionOfApi - Authorized access") {
-    scenario("We will call the endpoint with user credentials", ApiEndpoint6, VersionOfApi) {
+  Feature(s"test $ApiEndpoint6 version $VersionOfApi - Authorized access") {
+    Scenario("We will call the endpoint with user credentials", ApiEndpoint6, VersionOfApi) {
       When(s"We make a request $ApiEndpoint1")
       val response510 = makeDeleteRequest(revokeConsentUrl("whatever")<@(user1))
       Then("We should get a 403")
@@ -153,8 +152,8 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
     }
   }
 
-  feature(s"test $ApiEndpoint8 version $VersionOfApi - Unauthenticated access") {
-    scenario("We will call the endpoint without user credentials", ApiEndpoint8, VersionOfApi) {
+  Feature(s"test $ApiEndpoint8 version $VersionOfApi - Unauthenticated access") {
+    Scenario("We will call the endpoint without user credentials", ApiEndpoint8, VersionOfApi) {
       When(s"We make a request $ApiEndpoint8")
       val response510 = makeGetRequest(getMyConsentAtBank("whatever"))
       Then("We should get a 401")
@@ -162,8 +161,8 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
       response510.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
-  feature(s"test $ApiEndpoint8 version $VersionOfApi - Authenticated access") {
-    scenario("We will call the endpoint with user credentials", ApiEndpoint8, VersionOfApi) {
+  Feature(s"test $ApiEndpoint8 version $VersionOfApi - Authenticated access") {
+    Scenario("We will call the endpoint with user credentials", ApiEndpoint8, VersionOfApi) {
       When(s"We make a request $ApiEndpoint1")
       val response510 = makeGetRequest(getMyConsentAtBank("whatever")<@(user1))
       Then("We should get a 200")
@@ -171,8 +170,8 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
     }
   }
 
-  feature(s"test $getMyConsents version $VersionOfApi - Unauthenticated access") {
-    scenario("We will call the endpoint without user credentials", getMyConsents, VersionOfApi) {
+  Feature(s"test $getMyConsents version $VersionOfApi - Unauthenticated access") {
+    Scenario("We will call the endpoint without user credentials", getMyConsents, VersionOfApi) {
       When(s"We make a request $getMyConsents")
       val response510 = makeGetRequest(getMyConsent("whatever"))
       Then("We should get a 401")
@@ -180,8 +179,8 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
       response510.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
-  feature(s"test $getMyConsents version $VersionOfApi - Authenticated access") {
-    scenario("We will call the endpoint with user credentials", getMyConsents, VersionOfApi) {
+  Feature(s"test $getMyConsents version $VersionOfApi - Authenticated access") {
+    Scenario("We will call the endpoint with user credentials", getMyConsents, VersionOfApi) {
       When(s"We make a request $ApiEndpoint1")
       val response510 = makeGetRequest(getMyConsent("whatever")<@(user1))
       Then("We should get a 200")
@@ -190,8 +189,8 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
   }
 
 
-  feature(s"test $ApiEndpoint9 version $VersionOfApi - Unauthenticated access") {
-    scenario("We will call the endpoint without user credentials", ApiEndpoint9, VersionOfApi) {
+  Feature(s"test $ApiEndpoint9 version $VersionOfApi - Unauthenticated access") {
+    Scenario("We will call the endpoint without user credentials", ApiEndpoint9, VersionOfApi) {
       When(s"We make a request $ApiEndpoint9")
       val response510 = makeGetRequest(getConsentsAtBAnk("whatever"))
       Then("We should get a 401")
@@ -199,8 +198,8 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
       response510.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
-  feature(s"test $ApiEndpoint9 version $VersionOfApi - Authenticated access") {
-    scenario("We will call the endpoint with user credentials", ApiEndpoint9, VersionOfApi) {
+  Feature(s"test $ApiEndpoint9 version $VersionOfApi - Authenticated access") {
+    Scenario("We will call the endpoint with user credentials", ApiEndpoint9, VersionOfApi) {
       When(s"We make a request $ApiEndpoint1")
       val response510 = makeGetRequest(getConsentsAtBAnk("whatever") <@ (user1))
       Then("We should get a 403")
@@ -209,8 +208,8 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
     }
   }
 
-  feature(s"test $ApiEndpoint9 version $VersionOfApi - Authenticated access with Role $CanGetConsentsAtOneBank") {
-    scenario("We get only the consents with a view or a role at the bank in the path", ApiEndpoint9, VersionOfApi) {
+  Feature(s"test $ApiEndpoint9 version $VersionOfApi - Authenticated access with Role $CanGetConsentsAtOneBank") {
+    Scenario("We get only the consents with a view or a role at the bank in the path", ApiEndpoint9, VersionOfApi) {
       val otherBankId = testBankId2.value
       val roleAtBank = PostConsentEntitlementJsonV310(bankId, CanCreateCustomer.toString)
       val roleAtOtherBank = PostConsentEntitlementJsonV310(otherBankId, CanCreateCustomer.toString)
@@ -255,8 +254,8 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
     }
   }
 
-  feature(s"test $GetConsents version $VersionOfApi - Unauthenticated access") {
-    scenario("We will call the endpoint without user credentials", GetConsents, VersionOfApi) {
+  Feature(s"test $GetConsents version $VersionOfApi - Unauthenticated access") {
+    Scenario("We will call the endpoint without user credentials", GetConsents, VersionOfApi) {
       When(s"We make a request $GetConsents")
       val response510 = makeGetRequest(getConsents("whatever"))
       Then("We should get a 401")
@@ -264,8 +263,8 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
       response510.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
-  feature(s"test $GetConsents version $VersionOfApi - Authenticated access") {
-    scenario("We will call the endpoint with user credentials", GetConsents, VersionOfApi) {
+  Feature(s"test $GetConsents version $VersionOfApi - Authenticated access") {
+    Scenario("We will call the endpoint with user credentials", GetConsents, VersionOfApi) {
       When(s"We make a request $ApiEndpoint1")
       val response510 = makeGetRequest(getConsents("whatever") <@ (user1))
       Then("We should get a 403")
@@ -273,8 +272,8 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
       response510.body.extract[ErrorMessage].message contains (UserHasMissingRoles + s"$CanGetConsentsAtAnyBank") should be(true)
     }
   }
-  feature(s"test $GetConsents version $VersionOfApi - Authenticated access with proper entitlement") {
-    scenario("We will call the endpoint with user credentials", GetConsents, VersionOfApi) {
+  Feature(s"test $GetConsents version $VersionOfApi - Authenticated access with proper entitlement") {
+    Scenario("We will call the endpoint with user credentials", GetConsents, VersionOfApi) {
       When(s"We make a request $ApiEndpoint1")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetConsentsAtAnyBank.toString)
       val response510 = makeGetRequest(getConsents("whatever") <@ (user1))
@@ -284,8 +283,8 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
   }
 
 
-  feature(s"test $UpdateConsentStatusByConsent version $VersionOfApi - Unauthenticated access") {
-    scenario("We will call the endpoint without user credentials", UpdateConsentStatusByConsent, VersionOfApi) {
+  Feature(s"test $UpdateConsentStatusByConsent version $VersionOfApi - Unauthenticated access") {
+    Scenario("We will call the endpoint without user credentials", UpdateConsentStatusByConsent, VersionOfApi) {
       When(s"We make a request $UpdateConsentStatusByConsent")
       val response510 = makePutRequest(updateConsentStatusByConsent("whatever"), write(consentStatus))
       Then("We should get a 401")
@@ -294,8 +293,8 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
     }
   }
 
-  feature(s"test $revokeMyConsent version $VersionOfApi- Unauthenticated access") {
-    scenario("We will call the endpoint with user credentials", revokeMyConsent, VersionOfApi) {
+  Feature(s"test $revokeMyConsent version $VersionOfApi- Unauthenticated access") {
+    Scenario("We will call the endpoint with user credentials", revokeMyConsent, VersionOfApi) {
       When(s"We make a request $revokeMyConsent")
       val response510 = makeDeleteRequest(revokeMyConsentUrl("xxxx"))
       Then("We should get a 401")
@@ -304,8 +303,8 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
     }
   }
   
-  feature(s"test $UpdateConsentStatusByConsent version $VersionOfApi - Authenticated access") {
-    scenario("We will call the endpoint with user credentials", UpdateConsentStatusByConsent, VersionOfApi) {
+  Feature(s"test $UpdateConsentStatusByConsent version $VersionOfApi - Authenticated access") {
+    Scenario("We will call the endpoint with user credentials", UpdateConsentStatusByConsent, VersionOfApi) {
       When(s"We make a request $UpdateConsentStatusByConsent")
       val response510 = makePutRequest(updateConsentStatusByConsent("whatever") <@ user1, write(consentStatus))
       Then("We should get a 403")
@@ -313,8 +312,8 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
       response510.body.extract[ErrorMessage].message contains (UserHasMissingRoles + s"$CanUpdateConsentStatusAtOneBank or $CanUpdateConsentStatusAtAnyBank") should be(true)
     }
   }
-  feature(s"test $UpdateConsentStatusByConsent version $VersionOfApi - Authenticated access with Role $CanUpdateConsentStatusAtAnyBank") {
-    scenario("We will call the endpoint with user credentials", UpdateConsentStatusByConsent, VersionOfApi) {
+  Feature(s"test $UpdateConsentStatusByConsent version $VersionOfApi - Authenticated access with Role $CanUpdateConsentStatusAtAnyBank") {
+    Scenario("We will call the endpoint with user credentials", UpdateConsentStatusByConsent, VersionOfApi) {
       When(s"We make a request $UpdateConsentStatusByConsent")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanUpdateConsentStatusAtAnyBank.toString)
       val response510 = makePutRequest(updateConsentStatusByConsent("whatever") <@ user1, write(consentStatus))
@@ -325,8 +324,8 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
   }
 
 
-  feature(s"test $UpdateConsentAccountAccessByConsentId version $VersionOfApi - Unauthenticated access") {
-    scenario("We will call the endpoint without user credentials", UpdateConsentAccountAccessByConsentId, VersionOfApi) {
+  Feature(s"test $UpdateConsentAccountAccessByConsentId version $VersionOfApi - Unauthenticated access") {
+    Scenario("We will call the endpoint without user credentials", UpdateConsentAccountAccessByConsentId, VersionOfApi) {
       When(s"We make a request $UpdateConsentAccountAccessByConsentId")
       val response510 = makePutRequest(updateConsentPayloadByConsent("whatever"), write(consentStatus))
       Then("We should get a 401")
@@ -334,8 +333,8 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
       response510.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
   }
-  feature(s"test $UpdateConsentAccountAccessByConsentId version $VersionOfApi - Authenticated access") {
-    scenario("We will call the endpoint with user credentials", UpdateConsentAccountAccessByConsentId, VersionOfApi) {
+  Feature(s"test $UpdateConsentAccountAccessByConsentId version $VersionOfApi - Authenticated access") {
+    Scenario("We will call the endpoint with user credentials", UpdateConsentAccountAccessByConsentId, VersionOfApi) {
       When(s"We make a request $UpdateConsentAccountAccessByConsentId")
       val response510 = makePutRequest(updateConsentPayloadByConsent("whatever") <@ user1, write(consentStatus))
       Then("We should get a 403")
@@ -343,8 +342,8 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
       response510.body.extract[ErrorMessage].message contains (UserHasMissingRoles + s"$CanUpdateConsentAccountAccessAtOneBank or $CanUpdateConsentAccountAccessAtAnyBank") should be(true)
     }
   }
-  feature(s"test $UpdateConsentAccountAccessByConsentId version $VersionOfApi - Authenticated access with Role $CanUpdateConsentStatusAtAnyBank") {
-    scenario("We will call the endpoint with user credentials", UpdateConsentAccountAccessByConsentId, VersionOfApi) {
+  Feature(s"test $UpdateConsentAccountAccessByConsentId version $VersionOfApi - Authenticated access with Role $CanUpdateConsentStatusAtAnyBank") {
+    Scenario("We will call the endpoint with user credentials", UpdateConsentAccountAccessByConsentId, VersionOfApi) {
       When(s"We make a request $UpdateConsentAccountAccessByConsentId")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanUpdateConsentAccountAccessAtAnyBank.toString)
       val response510 = makePutRequest(updateConsentPayloadByConsent("whatever") <@ user1, write(consentStatus))
@@ -353,8 +352,8 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
       response510.body.extract[ErrorMessage].message should startWith(ConsentNotFound)
     }
   }
-  feature(s"test $UpdateConsentStatusByConsent version $VersionOfApi - only consents at the bank in the path") {
-    scenario("A Role holder at one bank cannot change a consent of another bank", UpdateConsentStatusByConsent, VersionOfApi) {
+  Feature(s"test $UpdateConsentStatusByConsent version $VersionOfApi - only consents at the bank in the path") {
+    Scenario("A Role holder at one bank cannot change a consent of another bank", UpdateConsentStatusByConsent, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanUpdateConsentStatusAtOneBank.toString)
       val otherBankConsent = storeConsentOfUser2(List(viewAtOtherBank), Nil).consentId
       val thisBankConsent = storeConsentOfUser2(List(viewAtThisBank), Nil).consentId
@@ -373,8 +372,8 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
       accepted.code should equal(200)
     }
   }
-  feature(s"test $UpdateConsentAccountAccessByConsentId version $VersionOfApi - only consents and accounts at the bank in the path") {
-    scenario("A Role holder at one bank cannot widen a consent to another bank", UpdateConsentAccountAccessByConsentId, VersionOfApi) {
+  Feature(s"test $UpdateConsentAccountAccessByConsentId version $VersionOfApi - only consents and accounts at the bank in the path") {
+    Scenario("A Role holder at one bank cannot widen a consent to another bank", UpdateConsentAccountAccessByConsentId, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanUpdateConsentAccountAccessAtOneBank.toString)
       val otherBankConsent = storeConsentOfUser2(List(viewAtOtherBank), Nil)
       val thisBankConsent = storeConsentOfUser2(List(viewAtThisBank), Nil)
@@ -399,8 +398,8 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
       accepted.code should equal(200)
     }
   }
-  feature(s"test $revokeMyConsent version $VersionOfApi") {
-    scenario("We will call the endpoint with user credentials", revokeMyConsent, VersionOfApi) {
+  Feature(s"test $revokeMyConsent version $VersionOfApi") {
+    Scenario("We will call the endpoint with user credentials", revokeMyConsent, VersionOfApi) {
       When(s"We make a request $revokeMyConsent")
       val response510 = makeDeleteRequest(revokeMyConsentUrl("xxxx")<@(user1))
       Then("We should get a 404")
@@ -409,8 +408,8 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
     }
   }
   
-  feature(s"Create/Use/Revoke Consent $VersionOfApi") {
-    scenario("We will call the Create, Get and Delete endpoints with user credentials ", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, ApiEndpoint4, ApiEndpoint5, ApiEndpoint6, ApiEndpoint7, VersionOfApi) {
+  Feature(s"Create/Use/Revoke Consent $VersionOfApi") {
+    Scenario("We will call the Create, Get and Delete endpoints with user credentials ", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, ApiEndpoint4, ApiEndpoint5, ApiEndpoint6, ApiEndpoint7, VersionOfApi) {
       When(s"We try $ApiEndpoint1 v5.0.0")
       val createConsentResponse = makePostRequest(createConsentRequestUrl, write(postConsentRequestJsonV310))
       Then("We should get a 201")

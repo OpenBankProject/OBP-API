@@ -31,12 +31,13 @@ import code.api.util.{CallContext, DynamicUtil}
 import code.bankconnectors.InternalConnector
 import com.openbankproject.commons.model.{Bank, BankId}
 import net.liftweb.common.{Box,Full}
-import org.scalatest.{FlatSpec, Matchers}
 
 import scala.concurrent.duration._
 import scala.concurrent.Future
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
-class InternalConnectorTest extends FlatSpec with Matchers {
+class InternalConnectorTest extends AnyFlatSpec with Matchers {
 
 
   "createFunction" should "should work well" in {
@@ -162,4 +163,20 @@ class InternalConnectorTest extends FlatSpec with Matchers {
     
   }
   
+  "methodNameToSignature" should "write each type as the source declares it, with its aliases expanded" in {
+    val signatures = InternalConnector.methodNameToSignature
+    signatures("getBank") shouldBe "(bankId: com.openbankproject.commons.model.BankId, callContext: Option[code.api.util.CallContext])" +
+      ":scala.concurrent.Future[net.liftweb.common.Box[(com.openbankproject.commons.model.Bank, Option[code.api.util.CallContext])]]"
+    // OBPReturnType[Box[Boolean]]: the Boolean is not erased to Object
+    signatures("deleteAtm") should endWith(":scala.concurrent.Future[(net.liftweb.common.Box[Boolean], Option[code.api.util.CallContext])]")
+    // a value of a scala.Enumeration keeps the object it belongs to
+    signatures("getStatus") should include("net.liftweb.common.Box[com.openbankproject.commons.model.enums.TransactionRequestStatus.Value]")
+  }
+
+  it should "leave out what dynamic code cannot implement" in {
+    val names = InternalConnector.methodNameToSignature.keySet
+    names should not contain "boxToTuple" // protected
+    names should not contain "messageDocs" // a val
+    names.filter(_.contains("_setter_")) shouldBe empty
+  }
 }

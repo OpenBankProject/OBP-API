@@ -31,7 +31,7 @@ import org.json4s._
 import code.api.ResourceDocs1_4_0.MessageDocsSwaggerDefinitions.successStatus
 import code.api.util.APIUtil.MessageDoc
 import code.api.util.CustomJsonFormats.formats
-import code.api.util.{APIUtil, NewStyle}
+import code.api.util.APIUtil
 import code.bankconnectors.generator.ConnectorBuilderUtil
 import code.bankconnectors.generator.ConnectorBuilderUtil._
 import code.bankconnectors.rabbitmq.RabbitMQConnector_vOct2024
@@ -51,6 +51,32 @@ import scala.collection.mutable.ArrayBuffer
  * create ms sql server stored procedure according messageDocs.
  */
 object AdapterStubBuilder {
+  /**
+   * A return type written the way the checks below read it: Scala's tuple syntax, and a Future of a
+   * (value, Option[CallContext]) pair written as OBPReturnType[value], which is what that alias
+   * expands to. The class file keeps the generic signature, so this needs no Scala reflection.
+   */
+  private[Adapter] def scalaTypeString(tpe: java.lang.reflect.Type): String = tpe match {
+    case p: java.lang.reflect.ParameterizedType =>
+      val raw = p.getRawType.asInstanceOf[Class[_]]
+      val args = p.getActualTypeArguments.toList
+      def isCallContextOption(t: java.lang.reflect.Type) = t match {
+        case o: java.lang.reflect.ParameterizedType =>
+          o.getRawType == classOf[Option[_]] && o.getActualTypeArguments.headOption.exists(_ == classOf[code.api.util.CallContext])
+        case _ => false
+      }
+      (raw, args) match {
+        case (f, (pair: java.lang.reflect.ParameterizedType) :: Nil)
+          if f == classOf[scala.concurrent.Future[_]] && pair.getRawType == classOf[(_, _)] &&
+            isCallContextOption(pair.getActualTypeArguments()(1)) =>
+          s"OBPReturnType[${scalaTypeString(pair.getActualTypeArguments()(0))}]"
+        case (t, _) if t.getName.startsWith("scala.Tuple") => args.map(scalaTypeString).mkString("(", ", ", ")")
+        case _ => args.map(scalaTypeString).mkString(raw.getName + "[", ", ", "]")
+      }
+    case c: Class[_] => c.getName
+    case other => other.getTypeName
+  }
+
   commonMethodNames// do not delete this line, it is to modify "MappedWebUiPropsProvider", to avoid access DB cause dataSource not found exception
   object StatusSerializer extends Serializer[Status] {
 
@@ -133,9 +159,9 @@ object AdapterStubBuilder {
 
     //the connector method return types are different, eg: OBPReturnType[Box[T]], Future[Box[(T, Option[CallContext])]],,,
     // we need to prepare different code for them.
-    val methodSymbol = NewStyle.function.getConnectorMethod("mapped", connectorMethodName)
-    val returnType = methodSymbol.map(_.returnType)
-    val returnTypeString = returnType.map(_.toString).getOrElse("")
+    val returnTypeString = code.bankconnectors.LocalMappedConnector.getClass
+      .getMethods.find(_.getName == connectorMethodName)
+      .map(method => scalaTypeString(method.getGenericReturnType)).getOrElse("")
     
     val obpMappedResponse = if (connectorMethodName == "dynamicEntityProcess") 
       s"code.bankconnectors.LocalMappedConnector.$connectorMethodName(${parameterString}None,None,None,false,None).map(_._1.head)" 

@@ -1,0 +1,56 @@
+databaseChangeLog:
+  # Schema for the eighth origin/develop merge: the table that records claims on booking a payment
+  # that the mapped transaction request store does not hold.
+  #
+  # Upstream declares it as a Mapper entity for Lift's Schemifier to create. This branch has no
+  # Schemifier, so it is declared here, with the names Schemifier gives the table, its columns and
+  # its index. Each changeset is guarded, so a database where Schemifier already built the table or
+  # the index records it as run.
+
+  - changeSet:
+      id: create-table-payment_booking_claim
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: payment_booking_claim
+      comment: >-
+        One row for each payment held outside the mapped store that someone started to book.
+        Inserting the row is the claim, so only one caller books the payment. The outcome says how
+        far booking got (CLAIMED, BOOKED or FAILED), and detail holds the error a failed booking
+        returned.
+      changes:
+        - createTable:
+            tableName: payment_booking_claim
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints: {primaryKey: true, nullable: false}
+              - column: {name: transaction_request_id, type: VARCHAR(255)}
+              - column: {name: outcome, type: VARCHAR(32)}
+              - column: {name: detail, type: VARCHAR(2000)}
+              - column: {name: createdat, type: '${timestamp.type}'}
+              - column: {name: updatedat, type: '${timestamp.type}'}
+
+  - changeSet:
+      id: create-index-payment_booking_claim_transaction_request_id
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - indexExists:
+                indexName: payment_booking_claim_transaction_request_id
+                tableName: payment_booking_claim
+      comment: >-
+        The unique index that makes the claim work: a second insert for the same payment fails, and
+        the caller that made it knows the payment is claimed already.
+      changes:
+        - createIndex:
+            tableName: payment_booking_claim
+            indexName: payment_booking_claim_transaction_request_id
+            unique: true
+            columns:
+              - column: {name: transaction_request_id}

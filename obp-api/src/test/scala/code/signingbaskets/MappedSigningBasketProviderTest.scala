@@ -42,8 +42,8 @@ class MappedSigningBasketProviderTest extends ServerSetup {
   private def newBasket(consumerId: String = "consumer-1") =
     provider.createSigningBasket(Some(List(uuid(), uuid())), None, consumerId).openOrThrowException("the basket must be created")
 
-  feature("a signing basket records who created it") {
-    scenario("the creating consumer and the payments are stored, and a basket without a consumer reads as unowned") {
+  Feature("a signing basket records who created it") {
+    Scenario("the creating consumer and the payments are stored, and a basket without a consumer reads as unowned") {
       val payments = List(uuid(), uuid())
       val basket = provider.createSigningBasket(Some(payments), None, "consumer-a").openOrThrowException("created")
       val stored = provider.getSigningBasketByBasketId(basket.basketId).openOrThrowException("stored")
@@ -51,26 +51,27 @@ class MappedSigningBasketProviderTest extends ServerSetup {
       stored.basket.consumerId should equal(Some("consumer-a"))
       stored.payments should equal(Some(payments))
 
-      val legacy = MappedSigningBasket.create.Status("RCVD").saveMe()
+      // A row written before the consumer was recorded: its consumerid column is NULL.
+      val legacy = MappedSigningBasket.insert("RCVD", consumerId = null)
       provider.getSigningBasketByBasketId(legacy.basketId).openOrThrowException("stored").basket.consumerId should equal(None)
     }
   }
 
-  feature("a basket moves between statuses with one conditional update") {
-    scenario("the first caller moves the basket and the next finds it already moved") {
+  Feature("a basket moves between statuses with one conditional update") {
+    Scenario("the first caller moves the basket and the next finds it already moved") {
       val basket = newBasket()
       provider.transitionSigningBasketStatus(basket.basketId, "RCVD", "AUTHORISING").openOrThrowException("moved") should be(true)
       provider.transitionSigningBasketStatus(basket.basketId, "RCVD", "AUTHORISING").openOrThrowException("moved") should be(false)
       provider.getSigningBasketByBasketId(basket.basketId).openOrThrowException("stored").basket.status should equal("AUTHORISING")
     }
 
-    scenario("a transition from the wrong status changes nothing") {
+    Scenario("a transition from the wrong status changes nothing") {
       val basket = newBasket()
       provider.transitionSigningBasketStatus(basket.basketId, "AUTHORISING", "ACTC").openOrThrowException("moved") should be(false)
       provider.getSigningBasketByBasketId(basket.basketId).openOrThrowException("stored").basket.status should equal("RCVD")
     }
 
-    scenario("callers racing for different transitions out of RCVD have exactly one winner") {
+    Scenario("callers racing for different transitions out of RCVD have exactly one winner") {
       import scala.concurrent.ExecutionContext.Implicits.global
       (1 to 10).foreach { round =>
         val basket = newBasket()

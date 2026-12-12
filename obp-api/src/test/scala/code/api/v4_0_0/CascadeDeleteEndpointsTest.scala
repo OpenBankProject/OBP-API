@@ -47,25 +47,25 @@ class CascadeDeleteEndpointsTest extends V400ServerSetup {
 
   object VersionOfApi extends Tag(ApiVersion.v4_0_0.toString)
 
-  feature("allow_cascade_delete=true") {
-    scenario("The prop is on in this JVM", VersionOfApi) {
+  Feature("allow_cascade_delete=true") {
+    Scenario("The prop is on in this JVM", VersionOfApi) {
       withClue("allow_cascade_delete must be true in test.default.props (see test.default.props.template); " +
         "the Delete*CascadeTest suites get 404 without it: ") {
         CascadeDeleteEndpoints.enabled should be(true)
       }
     }
 
-    scenario("Every cascade-delete endpoint is routed and listed in the Resource Docs", VersionOfApi) {
+    Scenario("Every cascade-delete endpoint is routed and listed in the Resource Docs", VersionOfApi) {
       CascadeDeleteEndpoints.gated.foreach { case (where, names) =>
         withClue(where) { names should equal(CascadeDeleteEndpoints.gatedNames.toSet) }
       }
     }
 
-    scenario("The cascade-delete roles are offered", VersionOfApi) {
+    Scenario("The cascade-delete roles are offered", VersionOfApi) {
       CascadeDeleteEndpoints.offeredRoles should equal(CascadeDeleteEndpoints.gatedRoleNames)
     }
 
-    scenario("The Dynamic Entity cascade deletes are routed", VersionOfApi) {
+    Scenario("The Dynamic Entity cascade deletes are routed", VersionOfApi) {
       CascadeDeleteEndpoints.dynamicEntityCascadesRouted should be(true)
     }
   }

@@ -92,6 +92,18 @@ object Http4sBGv13SigningBaskets extends MdcLoggable {
     } yield true
   }
 
+  /**
+   * Locks the caller's basket for the rest of the request and then reads it. A request that starts or answers an
+   * authorisation begins with this, so the basket's status cannot change under it. Taking this lock before touching
+   * an authorisation also keeps two requests from waiting for each other.
+   */
+  private def lockOwnBasket(basketId: String, callContext: Option[CallContext]) =
+    for {
+      _ <- booleanToFuture(s"$UnknownError ${BgOpenAuthorisations.LockFailed}", failCode = 500, cc = callContext)(
+        BgOpenAuthorisations.lockSigningBasket(basketId))
+      basket <- SigningBasketNewStyle.getOwnBasket(basketId, callContext)
+    } yield basket
+
   /** The authorisation, if it is one of this basket's. */
   private def getBasketAuthorisation(basketId: String, authorisationId: String, callContext: Option[CallContext]): Future[ChallengeTrait] =
     for {
@@ -123,7 +135,7 @@ object Http4sBGv13SigningBaskets extends MdcLoggable {
           // ignored its consents would claim an authorisation that never happened.
           _ <- booleanToFuture(SigningBasketConsentsNotSupported, cc = callContext)(postJson.consentIds.forall(_.isEmpty))
           // The basket belongs to the TPP that creates it; nothing else identifies who may address it later.
-          consumerId <- Future.successful(cc.consumer.toOption.map(_.consumerId.get))
+          consumerId <- Future.successful(cc.consumer.toOption.map(_.consumerId))
             .map(unboxFullOrFail(_, callContext, AuthenticatedUserIsRequired, 401))
           // Every payment must be one this TPP initiated and SCA can still authorise.
           _ <- SigningBasketNewStyle.admitPayments(postJson.paymentIds.getOrElse(Nil), callContext)
@@ -359,7 +371,7 @@ Returns the status of a signing basket object.
         val callContext = Some(cc)
         for {
           _ <- passesPsd2Pisp(callContext)
-          basket <- SigningBasketNewStyle.getOwnBasket(basketId, callContext)
+          basket <- lockOwnBasket(basketId, callContext)
           // An authorisation that could never be answered must not send the PSU a passcode either.
           _ <- booleanToFuture(SigningBasketAuthorisationDisabled, failCode = 403, cc = callContext) {
             getPropsAsBoolValue("signing_basket_authorisation_enabled", false)
@@ -370,6 +382,11 @@ Returns the status of a signing basket object.
           _ <- booleanToFuture(SigningBasketStatusInvalid, failCode = 409, cc = callContext) {
             basket.basket.status == ConstantsBG.SigningBasketsStatus.RCVD.toString
           }
+          // Every authorisation started sends the PSU a code, so a basket has at most as many open at once
+          // as a payment or a consent.
+          (startedChallenges, _) <- NewStyle.function.getChallengesByBasketId(basketId, callContext)
+          _ <- booleanToFuture(TooManyOpenAuthorisations, failCode = 409, cc = callContext)(
+            BgOpenAuthorisations.roomForAnother(startedChallenges))
           (challenges, _) <- NewStyle.function.createChallengesC3(
             List(cc.user.map(_.userId).openOr("")),
             ChallengeType.BERLIN_GROUP_SIGNING_BASKETS_CHALLENGE,
@@ -514,7 +531,7 @@ This applies in the following scenarios:
           _ <- booleanToFuture(SigningBasketAuthorisationDisabled, failCode = 403, cc = callContext) {
             getPropsAsBoolValue("signing_basket_authorisation_enabled", false)
           }
-          basket <- SigningBasketNewStyle.getOwnBasket(basketId, callContext)
+          basket <- lockOwnBasket(basketId, callContext)
           startedChallenge <- getBasketAuthorisation(basketId, authorisationId, callContext)
           failMsg = s"$InvalidJsonFormat The Json body should be the $UpdatePaymentPsuDataJson "
           _ <- requireSupportedAuthorisationBody(cc.httpBody.getOrElse(""), answering = true, failMsg, callContext)
@@ -535,6 +552,11 @@ This applies in the following scenarios:
           // The members are checked again against the caller, as they were when the basket was created: a
           // basket stored before that check, or one whose payments changed hands since, books nothing.
           _ <- SigningBasketNewStyle.admitPayments(paymentIds, callContext)
+          // Every payment is locked before the first is booked, and always in the same order. Booking one locks its
+          // account, so a basket that then waited for its next payment could deadlock with an answer to that
+          // payment's own authorisation, or with another basket that lists the same payments.
+          _ <- booleanToFuture(s"$UnknownError ${BgOpenAuthorisations.LockFailed}", failCode = 500, cc = callContext)(
+            paymentIds.sorted.forall(BgOpenAuthorisations.lockPayment))
           payments <- Future(paymentIds.map(id => Connector.connector.vend.getTransactionRequestImpl(TransactionRequestId(id), callContext)))
           _ <- booleanToFuture(SigningBasketMemberNotFound, failCode = 400, cc = callContext)(payments.forall(_.isDefined))
           // Every payment has to be waiting for SCA now, so that the answer does not book some of them and then stop.
@@ -543,8 +565,7 @@ This applies in the following scenarios:
           }
           // A payment initiated without a PSU is booked only through its own authorisation by that PSU, even
           // when it got into a basket before baskets refused it.
-          _ <- failIf(payments.exists(_.exists(payment => Http4sBGv13PIS.initiationOf(payment._1).waitingForPsu)),
-            PaymentNeedsPsuAuthorisation, 403, callContext)
+          _ <- SigningBasketNewStyle.refusePaymentsWaitingForPsu(payments.flatMap(_.toList).map(_._1), callContext)
           (boxedChallenge, _) <- NewStyle.function.validateChallengeAnswerC5(
             ChallengeType.BERLIN_GROUP_SIGNING_BASKETS_CHALLENGE,
             None,

@@ -33,10 +33,9 @@ import code.actorsystem.ObpActorSystem
 import code.api.Constant
 import code.api.util.APIUtil.generateUUID
 import code.api.util.http4s.RequestScopeConnection
-import code.metrics.{APIMetric, APIMetrics, MappedMetric, MetricArchive, MetricsArchiveRun, MetricsProps}
+import code.metrics.{APIMetric, APIMetrics, MappedMetric, MetricArchive, MetricsArchiveRun, MetricsArchiveRunTrait, MetricsProps}
 import code.util.Helper.MdcLoggable
-import net.liftweb.common.Full
-import net.liftweb.mapper.{Ascending, By, By_<=, By_>=, MaxRows, OrderBy}
+import net.liftweb.common.{Box, Full}
 
 import scala.concurrent.duration._
 
@@ -56,7 +55,7 @@ case class ArchiveMoveResult(moved: Int, failed: Int)
 /** Outcome of a single [[MetricsArchiveScheduler.runOnce]] invocation. */
 sealed trait RunOutcome
 /** A run executed and was recorded (inspect `run.Success` for whether it errored). */
-case class RunCompleted(run: MetricsArchiveRun) extends RunOutcome
+case class RunCompleted(run: MetricsArchiveRunTrait) extends RunOutcome
 /**
  * No run started because one was already in progress (a `JobScheduler` lock is
  * present). Carries the held lock's details so callers can tell a genuinely
@@ -64,6 +63,12 @@ case class RunCompleted(run: MetricsArchiveRun) extends RunOutcome
  * a real run; one minutes/hours/days old is almost certainly abandoned.
  */
 case class RunSkippedAlreadyInProgress(jobId: String, apiInstanceId: String, startedAt: Date) extends RunOutcome
+/**
+ * No run started, and no run holds the lock either: taking the lock failed for another reason,
+ * such as a database error, or the holder finished in between. `reason` says what the database
+ * reported.
+ */
+case class RunNotStarted(reason: String) extends RunOutcome
 
 
 object MetricsArchiveScheduler extends MdcLoggable {
@@ -78,26 +83,11 @@ object MetricsArchiveScheduler extends MdcLoggable {
   def start(intervalInSeconds: Long): Unit = {
     logger.info("Hello from MetricsArchiveScheduler.start")
 
-    logger.info(s"--------- Clean up Jobs ---------")
-    logger.info(s"Delete all Jobs created by api_instance_id=$apiInstanceId")
-    // On boot this instance cannot have a genuinely-running job, so clear any of its
-    // own leftover lock rows (e.g. orphaned by a kill -9 / OOM / container eviction
-    // that bypassed the finally in runOnce). Match on ApiInstanceId, NOT Name — lock
-    // rows store Name=jobName and ApiInstanceId=apiInstanceId, so the old
-    // `By(Name, apiInstanceId)` never matched and a redeploy could not self-heal
-    // (only the 5-day sweep below would, leaving archiving stalled up to 5 days).
-    // Keyed on this instance's own id, so another node's running job is untouched.
-    JobScheduler.findAll(By(JobScheduler.ApiInstanceId, apiInstanceId)).map { i =>
-      logger.info(s"Deleting leftover Job name: ${i.name}, Date: ${i.createdAt}, api_instance_id: $apiInstanceId")
-      i
-    }.map(_.delete_!)
-    logger.info(s"Delete all Jobs older than 5 days")
+    // Lock rows left by a killed process (kill -9, OOM, container eviction) would stop archiving.
     val fiveDaysAgo: Date = new Date(new Date().getTime - (oneDayInMillis * 5))
-    JobScheduler.findAll(By_<=(JobScheduler.createdAt, fiveDaysAgo)).map { i =>
-      println(s"Job name: ${i.name}, Date: ${i.createdAt}, api_instance_id: ${apiInstanceId}")
-      i
-    }.map(_.delete_!)
-    
+    val (ownRemoved, agedRemoved) = JobScheduler.clearStaleLocksAtStartup(apiInstanceId, fiveDaysAgo)
+    logger.info(s"Removed $ownRemoved lock row(s) of api_instance_id=$apiInstanceId and $agedRemoved lock row(s) older than 5 days")
+
     scheduler.schedule(
       initialDelay = Duration(intervalInSeconds, TimeUnit.SECONDS),
       interval = Duration(intervalInSeconds, TimeUnit.SECONDS),
@@ -120,59 +110,73 @@ object MetricsArchiveScheduler extends MdcLoggable {
    * the timer (every tick) and by the manual trigger endpoint, so a manual run
    * respects exactly the same checks and retention rules as a scheduled one.
    */
-  def runOnce(): RunOutcome = {
+  def runOnce(): RunOutcome =
     // Run on our own connections, so the lock and each move commit at once
-    val requestProxy = RequestScopeConnection.currentProxy.get()
-    val requestAfterCommit = RequestScopeConnection.currentAfterCommit.get()
-    RequestScopeConnection.currentProxy.remove()
-    RequestScopeConnection.currentAfterCommit.remove()
-    try runOnceOutsideRequest()
-    finally {
-      if (requestProxy != null) RequestScopeConnection.currentProxy.set(requestProxy)
-      if (requestAfterCommit != null) RequestScopeConnection.currentAfterCommit.set(requestAfterCommit)
+    RequestScopeConnection.outsideRequestTransaction(runOnceOutsideRequest())
+
+  private def runOnceOutsideRequest(): RunOutcome = {
+    JobScheduler.findByName(jobName) match {
+      case Full(job) => // There is an ongoing/hanging job
+        logger.info(s"MetricsArchiveScheduler.runOnce skipped due to ongoing job. Job ID: ${job.jobId}, started at: ${job.createdAt}, api_instance_id: ${job.apiInstanceId}")
+        RunSkippedAlreadyInProgress(job.jobId, job.apiInstanceId, job.createdAt)
+      case _ => // Start a new job, unless another instance takes the lock first
+        val uniqueId = generateUUID()
+        JobScheduler.tryAcquire(jobName, apiInstanceId, uniqueId) match {
+          case Full(job) => runWithLock(job, uniqueId)
+          case notTaken =>
+            // Usually another instance, or the timer racing the manual trigger, inserted its lock row
+            // between the read above and this insert. Read the holder only to report it.
+            val outcome = outcomeWhenLockNotTaken(notTaken, JobScheduler.findByName(jobName))
+            outcome match {
+              case RunNotStarted(reason) => logger.warn(s"MetricsArchiveScheduler.runOnce did not start: $reason")
+              case _ => logger.info(s"MetricsArchiveScheduler.runOnce skipped: $outcome")
+            }
+            outcome
+        }
     }
   }
 
-  private def runOnceOutsideRequest(): RunOutcome = {
-    JobScheduler.find(By(JobScheduler.Name, jobName)) match {
-      case Full(job) => // There is an ongoing/hanging job
-        logger.info(s"MetricsArchiveScheduler.runOnce skipped due to ongoing job. Job ID: ${job.JobId.get}, started at: ${job.createdAt.get}, api_instance_id: ${job.ApiInstanceId.get}")
-        RunSkippedAlreadyInProgress(job.JobId.get, job.ApiInstanceId.get, job.createdAt.get)
-      case _ => // Start a new job
-        val uniqueId = generateUUID()
-        val job = JobScheduler.create
-          .JobId(uniqueId)
-          .Name(jobName)
-          .ApiInstanceId(apiInstanceId)
-          .saveMe()
-        logger.info(s"Starting Job ID: $uniqueId")
-        val startedAt = new Date()
-        var rowsMoved = 0
-        var rowsDeleted = 0
-        try {
-          val moveResult = conditionalDeleteMetricsRow()
-          rowsMoved = moveResult.moved
-          rowsDeleted = deleteOutdatedRowsFromMetricsArchive()
-          // A genuine copy failure marks the run NOT successful, with a remark, so the
-          // run log and the diagnostics endpoint surface it instead of silently
-          // leaving rows behind.
-          val runSucceeded = moveResult.failed == 0
-          val remark =
-            if (moveResult.failed > 0) Some(s"${moveResult.failed} metric row(s) failed to copy to the archive and were left in place.")
-            else None
-          val run = MetricsArchiveRun.recordRun(uniqueId, apiInstanceId, startedAt, new Date(),
-            rowsMoved, rowsDeleted, success = runSucceeded, remark)
-          RunCompleted(run)
-        } catch {
-          case e: Exception =>
-            logger.error(s"MetricsArchiveScheduler Job ID: $uniqueId failed", e)
-            val run = MetricsArchiveRun.recordRun(uniqueId, apiInstanceId, startedAt, new Date(),
-              rowsMoved, rowsDeleted, success = false, Some(Option(e.getMessage).getOrElse(e.toString)))
-            RunCompleted(run)
-        } finally {
-          JobScheduler.delete_!(job) // Allow future jobs
-          logger.info(s"End of Job ID: $uniqueId (rows moved to archive: $rowsMoved, outdated archive rows deleted: $rowsDeleted)")
-        }
+  /**
+   * What runOnce reports when `tryAcquire` gave `notTaken` instead of the lock, given the lock row
+   * read afterwards (`holder`). With a holder, another run has the lock. Without one, the lock was
+   * refused for another reason, such as a database error, and the run is reported as not started
+   * rather than as one in progress.
+   */
+  private[scheduler] def outcomeWhenLockNotTaken(notTaken: Box[JobScheduler], holder: Box[JobScheduler]): RunOutcome =
+    holder match {
+      case Full(job) => RunSkippedAlreadyInProgress(job.jobId, job.apiInstanceId, job.createdAt)
+      case _ => RunNotStarted(JobScheduler.whyNotAcquired(notTaken))
+    }
+
+  /** One archive run, made while `job` holds the lock. The lock is released on the way out. */
+  private def runWithLock(job: JobScheduler, uniqueId: String): RunOutcome = {
+    logger.info(s"Starting Job ID: $uniqueId")
+    val startedAt = new Date()
+    var rowsMoved = 0
+    var rowsDeleted = 0
+    try {
+      val moveResult = conditionalDeleteMetricsRow()
+      rowsMoved = moveResult.moved
+      rowsDeleted = deleteOutdatedRowsFromMetricsArchive()
+      // A genuine copy failure marks the run NOT successful, with a remark, so the
+      // run log and the diagnostics endpoint surface it instead of silently
+      // leaving rows behind.
+      val runSucceeded = moveResult.failed == 0
+      val remark =
+        if (moveResult.failed > 0) Some(s"${moveResult.failed} metric row(s) failed to copy to the archive and were left in place.")
+        else None
+      val run = MetricsArchiveRun.recordRun(uniqueId, apiInstanceId, startedAt, new Date(),
+        rowsMoved, rowsDeleted, success = runSucceeded, remark)
+      RunCompleted(run)
+    } catch {
+      case e: Exception =>
+        logger.error(s"MetricsArchiveScheduler Job ID: $uniqueId failed", e)
+        val run = MetricsArchiveRun.recordRun(uniqueId, apiInstanceId, startedAt, new Date(),
+          rowsMoved, rowsDeleted, success = false, Some(Option(e.getMessage).getOrElse(e.toString)))
+        RunCompleted(run)
+    } finally {
+      JobScheduler.delete(job) // Allow future jobs
+      logger.info(s"End of Job ID: $uniqueId (rows moved to archive: $rowsMoved, outdated archive rows deleted: $rowsDeleted)")
     }
   }
 
@@ -183,9 +187,9 @@ object MetricsArchiveScheduler extends MdcLoggable {
     val days = MetricsProps.retainArchiveMetricsDays
     val someYearsAgo: Date = new Date(currentTime.getTime - (oneDayInMillis * days))
     // Count before deleting so the run log records how many rows were removed.
-    val outdatedCount = MetricArchive.count(By_<=(MetricArchive.date, someYearsAgo)).toInt
+    val outdatedCount = MetricArchive.countOnOrBefore(someYearsAgo).toInt
     // Delete the outdated rows from the table "MetricArchive"
-    MetricArchive.bulkDelete_!!(By_<=(MetricArchive.date, someYearsAgo))
+    MetricArchive.deleteOnOrBefore(someYearsAgo)
     logger.info(s"Bye from MetricsArchiveScheduler.deleteOutdatedRowsFromMetricsArchive (deleted $outdatedCount rows)")
     outdatedCount
   }
@@ -209,11 +213,8 @@ object MetricsArchiveScheduler extends MdcLoggable {
     // permanently occupying the candidate window and stalling the job. copyRowToMetricsArchive
     // now assigns those rows a synthetic "ORIGINALLY_NOT_SET-<uuid>" correlation id so
     // they archive normally instead of accumulating forever in the live table.
-    val candidateMetricRowsToMove: List[MappedMetric] = MappedMetric.findAll(
-      By_<=(MappedMetric.date, someDaysAgo),
-      OrderBy(MappedMetric.date, Ascending),
-      MaxRows(limit)
-    )
+    val candidateMetricRowsToMove: List[MappedMetric] =
+      MappedMetric.findOldestOnOrBefore(someDaysAgo, limit)
     logger.info(s"MetricsArchiveScheduler.conditionalDeleteMetricsRow: ${candidateMetricRowsToMove.length} candidate rows to move")
 
     var moved = 0
@@ -222,8 +223,8 @@ object MetricsArchiveScheduler extends MdcLoggable {
       // Copy first, then delete the source row only if the archive copy both saved
       // and is verifiably readable back by metricId.
       val copied = copyRowToMetricsArchive(i)
-      if (copied && MetricArchive.find(By(MetricArchive.metricId, i.getMetricId())).isDefined) {
-        MappedMetric.bulkDelete_!!(By(MappedMetric.id, i.getMetricId()))
+      if (copied && MetricArchive.findByMetricId(i.getMetricId()).isDefined) {
+        MappedMetric.deleteByPrimaryKey(i.getMetricId())
         moved += 1
       } else {
         failed += 1

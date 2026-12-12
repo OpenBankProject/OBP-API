@@ -4,7 +4,7 @@
   "number":"123456789",
   "owners":[{
     "id":"resourceUser1",
-    "provider":"http://localhost:8016",
+    "provider":"<HOST_NAME>",
     "display_name":"resourceUser1"
   }],
   "product_code":"CURRENT",

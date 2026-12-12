@@ -27,6 +27,8 @@ TESOBE (http://www.tesobe.com/)
 
 package code.DynamicData
 
+import com.openbankproject.commons.util.ReflectUtils
+
 import org.json4s._
 import com.openbankproject.commons.model.{Converter, JsonFieldReName}
 import net.liftweb.common.Box

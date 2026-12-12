@@ -34,7 +34,8 @@ import code.api.v3_1_0.PostConsentBodyCommonJson
 import code.accountholders.AccountHolders
 import code.consent.Consents
 import code.metadata.counterparties.MappedCounterpartyMetadata
-import code.model.dataAccess.{BankAccountRouting, MappedBank, MappedBankAccount}
+import code.bankconnectors.DoobieBankAccountRoutingQueries
+import code.model.dataAccess.{MappedBank, MappedBankAccount}
 import code.setup.{DefaultConnectorTestSetup, DefaultUsers, ServerSetup}
 import code.transaction.MappedTransaction
 import code.views.Views
@@ -98,35 +99,33 @@ class ApiResponseSnapshotTest extends ServerSetup with DefaultUsers with Default
 
   /** One bank with one account of resourceUser1, two transactions on it, and one consent. */
   private def createFixedData(): Unit = {
-    MappedBank.create
-      .permalink(bankId)
-      .fullBankName("Contract Test Bank")
-      .shortBankName("Contract Bank")
-      .national_identifier("CTB-0001")
-      .swiftBIC("CTBKDEFF")
-      .websiteURL("https://contract-bank.example.com")
-      .logoURL("https://contract-bank.example.com/logo.png")
-      .mBankRoutingScheme("OBP")
-      .mBankRoutingAddress(bankId)
-      .saveMe()
+    MappedBank.insert(
+      bankId = bankId,
+      fullBankName = "Contract Test Bank",
+      shortBankName = "Contract Bank",
+      logoURL = "https://contract-bank.example.com/logo.png",
+      websiteURL = "https://contract-bank.example.com",
+      swiftBIC = "CTBKDEFF",
+      nationalIdentifier = "CTB-0001",
+      bankRoutingScheme = "OBP",
+      bankRoutingAddress = bankId,
+      createdByUserId = "")
 
     List("IBAN" -> iban, "AccountId" -> accountId).foreach { case (scheme, address) =>
-      BankAccountRouting.create.BankId(bankId).AccountId(accountId)
-        .AccountRoutingScheme(scheme).AccountRoutingAddress(address).saveMe()
+      DoobieBankAccountRoutingQueries.create(BankId(bankId), AccountId(accountId), scheme, address)
     }
-    val account = MappedBankAccount.create
-      .bank(bankId)
-      .theAccountId(accountId)
-      .accountCurrency("EUR")
-      .accountBalance(150000)
-      .holder("Contract Holder")
-      .accountName("Contract Account")
-      .accountNumber("123456789")
-      .accountLabel("Contract Label")
-      .kind("CURRENT")
-      .mBranchId("contract-branch")
-      .accountLastUpdate(at("2024-01-31T12:00:00Z"))
-      .saveMe()
+    val account = MappedBankAccount.insert(
+      bankId = bankId,
+      accountId = accountId,
+      accountCurrency = "EUR",
+      accountNumber = "123456789",
+      holder = "Contract Holder",
+      accountBalance = 150000,
+      accountName = "Contract Account",
+      kind = "CURRENT",
+      accountLabel = "Contract Label",
+      accountLastUpdate = at("2024-01-31T12:00:00Z"),
+      branchId = "contract-branch")
 
     val ownerView = Views.views.vend.getOrCreateSystemView(SYSTEM_OWNER_VIEW_ID).openOrThrowException("the owner view")
     AccountHolders.accountHolders.vend.getOrCreateAccountHolder(resourceUser1, BankIdAccountId(BankId(bankId), AccountId(accountId)))
@@ -136,42 +135,40 @@ class ApiResponseSnapshotTest extends ServerSetup with DefaultUsers with Default
       (firstTransactionId, "2024-01-10T09:30:00Z", 25000L, 125000L, "Salary January", "Example Employer Ltd"),
       (secondTransactionId, "2024-01-15T14:45:00Z", -4500L, 120500L, "Groceries", "Example Market")
     ).zipWithIndex.foreach { case ((transactionId, time, amount, balanceAfter, description, counterparty), index) =>
-      MappedTransaction.create
-        .bank(bankId)
-        .account(accountId)
-        .transactionId(transactionId)
-        .transactionType("TRANSFER")
-        .tStartDate(at(time))
-        .tFinishDate(at(time))
-        .currency(account.currency)
-        .amount(amount)
-        .newAccountBalance(balanceAfter)
-        .description(description)
-        .counterpartyAccountHolder(counterparty)
-        .counterpartyAccountKind("CURRENT")
-        .counterpartyAccountNumber("987654321")
-        .counterpartyBankName("Example Counterparty Bank")
-        .counterpartyIban("GB33BUKB20201555555555")
-        .counterpartyNationalId("ECB-0001")
-        .CPOtherAccountRoutingScheme("IBAN")
-        .CPOtherAccountRoutingAddress("GB33BUKB20201555555555")
-        .CPOtherAccountSecondaryRoutingScheme("AccountNumber")
-        .CPOtherAccountSecondaryRoutingAddress("987654321")
-        .CPOtherBankRoutingScheme("BIC")
-        .CPOtherBankRoutingAddress("BUKBGB22")
-        .status("COMPLETED")
-        .saveMe()
+      MappedTransaction.insert(
+        bank = bankId,
+        account = accountId,
+        transactionId = transactionId,
+        transactionType = "TRANSFER",
+        tStartDate = at(time),
+        tFinishDate = at(time),
+        currency = account.currency,
+        amount = amount,
+        newAccountBalance = balanceAfter,
+        description = description,
+        counterpartyAccountHolder = counterparty,
+        counterpartyAccountKind = "CURRENT",
+        counterpartyAccountNumber = "987654321",
+        counterpartyBankName = "Example Counterparty Bank",
+        counterpartyIban = "GB33BUKB20201555555555",
+        counterpartyNationalId = "ECB-0001",
+        cpOtherAccountRoutingScheme = "IBAN",
+        cpOtherAccountRoutingAddress = "GB33BUKB20201555555555",
+        cpOtherAccountSecondaryRoutingScheme = "AccountNumber",
+        cpOtherAccountSecondaryRoutingAddress = "987654321",
+        cpOtherBankRoutingScheme = "BIC",
+        cpOtherBankRoutingAddress = "BUKBGB22",
+        status = "COMPLETED")
       // The server gives a counterparty a random public alias the first time it reads it, so give it one first.
-      MappedCounterpartyMetadata.create
-        .counterpartyId(APIUtil.createImplicitCounterpartyId(bankId, accountId, counterparty, "IBAN", "GB33BUKB20201555555555"))
-        .counterpartyName(counterparty)
-        .thisBankId(bankId)
-        .thisAccountId(accountId)
-        .publicAlias(s"ALIAS_CONTRACT_${index + 1}")
-        .saveMe()
+      MappedCounterpartyMetadata.insert(
+        counterpartyId = APIUtil.createImplicitCounterpartyId(bankId, accountId, counterparty, "IBAN", "GB33BUKB20201555555555"),
+        thisBankId = bankId,
+        thisAccountId = accountId,
+        counterpartyName = counterparty,
+        publicAlias = s"ALIAS_CONTRACT_${index + 1}")
     }
 
-    val consumerId = testConsumer.consumerId.get
+    val consumerId = testConsumer.consumerId
     val consent = Consents.consentProvider.vend.createObpConsent(resourceUser1, "12345678", None, Some(testConsumer))
       .openOrThrowException("the consent")
     val body = PostConsentBodyCommonJson(false, None, Nil, Nil, Some(consumerId), None, None, None)
@@ -207,6 +204,8 @@ class ApiResponseSnapshotTest extends ServerSetup with DefaultUsers with Default
    *
    *  - `<USER_ID>`: the user id of resourceUser1, a new UUID each time the test users are made.
    *  - `<CONSUMER_ID>`, `<CONSUMER_KEY>`: the test Consumer, which DefaultUsers makes with random values.
+   *  - `<HOST_NAME>`: the `hostname` prop, which a user's provider and a consent's issuer carry.
+   *    The local test runner gives each shard its own port, so it is not the same on every run.
    *  - `<CONSENT_ID>`, `<CONSENT_REFERENCE_ID>`, `<CONSENT_JWT>`: the consent made for the scenario.
    *    The JWT is signed with a new secret each time.
    *  - From the claims of that JWT, as `jwt_payload` shows them: the subject, a new UUID
@@ -220,8 +219,9 @@ class ApiResponseSnapshotTest extends ServerSetup with DefaultUsers with Default
   private def maskGeneratedValues(body: String): String = {
     val generated = List(
       "<USER_ID>" -> resourceUser1.userId,
-      "<CONSUMER_ID>" -> testConsumer.consumerId.get,
-      "<CONSUMER_KEY>" -> testConsumer.key.get
+      "<CONSUMER_ID>" -> testConsumer.consumerId,
+      "<CONSUMER_KEY>" -> testConsumer.key,
+      "<HOST_NAME>" -> code.api.Constant.HostName
     ) ++ consentValues
     // The longest values first, so that a value that contains a shorter one is replaced whole.
     val masked = generated.filter(_._2.nonEmpty).sortBy(-_._2.length).foldLeft(body) {
@@ -247,9 +247,9 @@ class ApiResponseSnapshotTest extends ServerSetup with DefaultUsers with Default
     "getMyConsentsByBank" -> List("banks", bankId, "my", "consents")
   )
 
-  feature(s"The responses of the most used endpoints of $version do not change") {
+  Feature(s"The responses of the most used endpoints of $version do not change") {
     for ((name, path) <- endpoints) {
-      scenario(s"$name matches its snapshot", ApiResponseSnapshotTag) {
+      Scenario(s"$name matches its snapshot", ApiResponseSnapshotTag) {
         val url = s"/obp/$version/${path.mkString("/")}"
         When(s"GET $url is requested by resourceUser1")
         val request = path.foldLeft(baseRequest / "obp" / version)(_ / _).GET <@ user1

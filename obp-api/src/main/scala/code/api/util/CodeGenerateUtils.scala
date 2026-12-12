@@ -33,50 +33,71 @@ import com.openbankproject.commons.dto.CustomerAndAttribute
 import com.openbankproject.commons.model.enums.TransactionRequestStatus
 import com.openbankproject.commons.model.enums.StrongCustomerAuthentication
 import com.openbankproject.commons.model.{CardAction, CardReplacementReason, InboundAdapterCallContext, OutboundAdapterCallContext, PinResetReason, Status}
-import com.openbankproject.commons.util.{EnumValue, ReflectUtils}
+import com.openbankproject.commons.util.{EnumValue, JavaReflectUtils, ReflectUtils, ScalaSource, TypeShape}
+import com.openbankproject.commons.util.ScalaSource.SourceType
 import net.liftweb.util.StringHelpers
 import org.apache.commons.lang3.StringUtils
 
 import scala.collection.immutable.List
 import scala.language.postfixOps
-import scala.reflect.runtime.universe._
-import scala.reflect.runtime.{universe => ru}
+import java.lang.reflect.Modifier
+import scala.util.Try
 
 object CodeGenerateUtils {
 
+  /** The type of a class with no type arguments, as a generator sees it. */
+  def sourceTypeOf(clazz: Class[_]): SourceType =
+    SourceType(TypeShape.fullName(clazz), TypeShape.simpleName(clazz), clazz.getName, Nil)
+
+  // The class a type stands for, when it is one: not for a type parameter.
+  private def runtimeClass(tp: SourceType): Option[Class[_]] =
+    Try(Class.forName(tp.className, false, getClass.getClassLoader)).toOption
+
+  // Whether a value of `clazz` can be given where `tp` is expected.
+  private def accepts(tp: SourceType, clazz: Class[_]): Boolean = runtimeClass(tp).exists(_.isAssignableFrom(clazz))
+
+  private def isA(tp: SourceType, clazz: Class[_]): Boolean = runtimeClass(tp).exists(clazz.isAssignableFrom)
+
+  private def is(tp: SourceType, classNames: String*): Boolean = classNames.contains(tp.className)
+
+  // The name of the class a type stands for, without its package or enclosing classes.
+  private def className(tp: SourceType): String = tp.className.split('.').last.split('$').filter(_.nonEmpty).last
+
+  // Its full Scala name: a.b.Outer.Inner for a.b.Outer$Inner.
+  private def fullClassName(tp: SourceType): String = tp.className.replace('$', '.').stripSuffix(".")
+
+  private def isObpType(tp: SourceType): Boolean = fullClassName(tp).matches("""com\.openbankproject\.commons\..+|code\..+""")
+
+  private def constructorParameters(tp: SourceType): List[(String, SourceType)] =
+    runtimeClass(tp).flatMap(ScalaSource.sourceConstructorParameters).getOrElse(Nil)
+
+  private val StringClass = "java.lang.String"
+
   /**
    * when create example, if fieldName and|or fieldType match, the example is fixed value
-   * @param fieldName fieldName, this value can be null, but should not together with tp are both null
-   * @param tp fieldType, this value can be null, but should not together with fieldName are both null
+   * @param fieldName fieldName, this value can be null, but should not together with matchesType are both null
+   * @param matchesType whether the example can be given for a field of the type, can be null
    * @param example example string
    */
-  private case class NameTypeExample(fieldName: String, tp: Type, example: String) {
-    assert(StringUtils.isNotBlank(fieldName) || tp != null, s"fieldName and tp should not both empty")
+  private case class NameTypeExample(fieldName: String, matchesType: SourceType => Boolean, example: String) {
+    assert(StringUtils.isNotBlank(fieldName) || matchesType != null, s"fieldName and matchesType should not both empty")
 
-    def isFieldMatch(fieldName: String, tp: Type): Boolean =
-      if(tp != null && StringUtils.isNotBlank(this.fieldName)) {
-        this.tp <:< tp && fieldName == this.fieldName
-      } else if(tp != null) {
-        this.tp <:< tp
+    def isFieldMatch(fieldName: String, tp: SourceType): Boolean =
+      if(matchesType != null && StringUtils.isNotBlank(this.fieldName)) {
+        matchesType(tp) && fieldName == this.fieldName
+      } else if(matchesType != null) {
+        matchesType(tp)
       } else {
         fieldName == this.fieldName
-      }
-
-    def getExample(fieldName: String, tp: Type): Option[String] =
-      if(isFieldMatch(fieldName, tp)) {
-        Some(example)
-      } else {
-        None
       }
   }
   // fixed example for given field or type
   private val fixedExamples: List[NameTypeExample] = List(
-    NameTypeExample(null, typeOf[OutboundAdapterCallContext], "MessageDocsSwaggerDefinitions.outboundAdapterCallContext"),
-    NameTypeExample(null, typeOf[InboundAdapterCallContext], "MessageDocsSwaggerDefinitions.inboundAdapterCallContext"),
-    NameTypeExample("status", typeOf[Status], "MessageDocsSwaggerDefinitions.inboundStatus"),
-    NameTypeExample("statusValue", typeOf[String], s""""${TransactionRequestStatus.COMPLETED}""""),
-//    NameTypeExample("hashOfSuppliedAnswer", typeOf[String], s"""HashUtil.Sha256Hash("123")"""),
-    NameTypeExample(null, typeOf[List[CustomerAndAttribute]],
+    NameTypeExample(null, accepts(_, classOf[OutboundAdapterCallContext]), "MessageDocsSwaggerDefinitions.outboundAdapterCallContext"),
+    NameTypeExample(null, accepts(_, classOf[InboundAdapterCallContext]), "MessageDocsSwaggerDefinitions.inboundAdapterCallContext"),
+    NameTypeExample("status", accepts(_, classOf[Status]), "MessageDocsSwaggerDefinitions.inboundStatus"),
+    NameTypeExample("statusValue", accepts(_, classOf[String]), s""""${TransactionRequestStatus.COMPLETED}""""),
+    NameTypeExample(null, tp => accepts(tp, classOf[List[_]]) && tp.args.headOption.exists(accepts(_, classOf[CustomerAndAttribute])),
       """ List(
         |         CustomerAndAttribute(
         |             MessageDocsSwaggerDefinitions.customerCommons,
@@ -87,7 +108,7 @@ object CodeGenerateUtils {
   )
 
 
-  private def getFixedExample(fieldName: String, tp: Type): Option[String] =
+  private def getFixedExample(fieldName: String, tp: SourceType): Option[String] =
     fixedExamples.find(_.isFieldMatch(fieldName, tp)).map(_.example)
 
   /**
@@ -99,24 +120,26 @@ object CodeGenerateUtils {
     * @param parentType current field belongs type
     * @return initialize object string
     */
-  def createDocExample(tp: ru.Type, fieldName: Option[String] = None, parentFieldName: Option[String] = None, parentType: Option[ru.Type] = None): String = {
+  def createDocExample(tp: SourceType, fieldName: Option[String] = None, parentFieldName: Option[String] = None, parentType: Option[SourceType] = None): String = {
     // if given fieldName and tp have fixed example, just return fixed example
     val fixedExample = getFixedExample(fieldName.orNull, tp)
     if(fixedExample.isDefined) {
       return fixedExample.get
-    } else if(tp =:= typeOf[CardAction]) {
+    } else if(runtimeClass(tp).contains(classOf[CardAction])) {
       return "com.openbankproject.commons.model.CardAction.DEBIT"
-    } else if(tp =:= typeOf[CardReplacementReason]) {
+    } else if(runtimeClass(tp).contains(classOf[CardReplacementReason])) {
       return "com.openbankproject.commons.model.CardReplacementReason.FIRST"
-    } else if(tp =:= typeOf[PinResetReason]) {
+    } else if(runtimeClass(tp).contains(classOf[PinResetReason])) {
       return "com.openbankproject.commons.model.PinResetReason.FORGOT"
-    } else if(tp =:= typeOf[StrongCustomerAuthentication.Value]) {
+    } else if(runtimeClass(tp).contains(classOf[StrongCustomerAuthentication])) {
+      // StrongCustomerAuthentication.SCA, its Value
       return "com.openbankproject.commons.model.enums.StrongCustomerAuthentication.SMS"
-    } else if(tp <:< typeOf[EnumValue]) {
-      return s"${tp.typeSymbol.fullName}.example"
+    } else if(isA(tp, classOf[EnumValue])) {
+      return s"${fullClassName(tp)}.example"
     }
 
-    val uncapitalizedTypeName = StringUtils.uncapitalize(tp.typeSymbol.name.toString)
+    val typeName = className(tp)
+    val uncapitalizedTypeName = StringUtils.uncapitalize(typeName)
     // try to get example value from ExampleValue
     val example: Option[String] = {
       var result =  for {
@@ -128,18 +151,18 @@ object CodeGenerateUtils {
       if(result.isEmpty) {
         result = for {
           pType <- parentType
-          pName = StringUtils.uncapitalize(pType.typeSymbol.name.toString).replaceFirst("(Commons|Trait|T)$", "")
+          pName = StringUtils.uncapitalize(className(pType)).replaceFirst("(Commons|Trait|T)$", "")
           fName <- fieldName
           example <- getExampleValue(s"$pName${fName.capitalize}", s"$pName${StringHelpers.camelify(fName)}")
         } yield example
       }
       // special logic for InternalBasicUser kind naming, example: usenameExample
-      if(result.isEmpty && parentType.filter(_.typeSymbol.name.toString.endsWith("User")).isDefined) {
+      if(result.isEmpty && parentType.exists(className(_).endsWith("User"))) {
         result = fieldName.flatMap(it => getExampleValue(s"user${it.capitalize}", s"user$it"))
       }
       // some class name start with Core, should ignore "Core"
-      if(result.isEmpty && parentType.filter(_.typeSymbol.name.toString.startsWith("Core")).isDefined) {
-        val composedName = parentType.map(_.typeSymbol.name.toString)
+      if(result.isEmpty && parentType.exists(className(_).startsWith("Core"))) {
+        val composedName = parentType.map(className)
           .map(_.replaceFirst("^Core|Commons$", ""))
           .map(StringUtils.uncapitalize)
           .flatMap(it => fieldName.map(it + _.capitalize))
@@ -153,19 +176,19 @@ object CodeGenerateUtils {
       }
 
       //some example name is just type name: TransactionId(value: String) ---> transactionIdExample
-      if(result.isEmpty && parentType.exists(_.typeSymbol.name.toString.endsWith("Id"))) {
-        result = getExampleValue(parentType.map(_.typeSymbol.name.toString).get)
+      if(result.isEmpty && parentType.exists(className(_).endsWith("Id"))) {
+        result = getExampleValue(className(parentType.get))
       }
       //some field name start with other, example otherBankId, then find with bankId
       if(result.isEmpty && fieldName.exists(_.startsWith("other"))) {
         val removedOtherFieldName = fieldName.map(_.substring("other".size)).map(StringUtils.uncapitalize).get
         result = getExampleValue(removedOtherFieldName)
       }
-      if(result.isEmpty && fieldName.isDefined && tp <:< typeOf[Date]) {
+      if(result.isEmpty && fieldName.isDefined && isA(tp, classOf[Date])) {
         val Some(field) = fieldName
         result = getExampleValue(s"${field}Date",s"date${field.capitalize}")
       }
-      if(result.isEmpty && (tp =:= typeOf[BigDecimal] || tp =:= typeOf[BigInt])) {
+      if(result.isEmpty && is(tp, "scala.math.BigDecimal", "scala.math.BigInt")) {
         val Some(field) = fieldName
         result = getExampleValue(s"${field}Amount")
       }
@@ -175,50 +198,38 @@ object CodeGenerateUtils {
       result
     }
 
-    val typeName = tp.typeSymbol.name.toString
-    val fullTypeName = tp.typeSymbol.fullName
-    val isObpType = fullTypeName.matches("""com\.openbankproject\.commons\..+|code\..+""")
-    val isAbstractType = tp.typeSymbol.asClass.isAbstract
+    val isAbstractType = runtimeClass(tp).exists(it => Modifier.isAbstract(it.getModifiers))
 
     // if type is OBP project defined, get the concrete type, or get None
-    val concreteObpType: Option[ru.Type] = (isObpType, isAbstractType) match {
+    val concreteObpType: Option[SourceType] = (isObpType(tp), isAbstractType) match {
       case (false, _) => None
       case (true, false) => Some(tp)
       case _ =>
-        ReflectUtils.findImplementedClass(fullTypeName)
-        .map(ReflectUtils.classToType(_))
-    }
-
-    // if type is OBP project defined, and constructor have single parameter, return true
-    def isConstructorSingleParam = concreteObpType match {
-      case None => false
-      case Some(t) => ReflectUtils.getPrimaryConstructor(t).paramLists.headOption.exists(_.size == 1)
+        ReflectUtils.findImplementedClass(fullClassName(tp))
+        .map(sourceTypeOf)
     }
 
     //is OBP project defined type, and have single constructor parameter, return single parameter type, or return None
-    def getSingleConstructorType = concreteObpType match {
-      case Some(t) => ReflectUtils.getPrimaryConstructor(t).paramLists.headOption match {
-        case Some(singleType::Nil) => Some(singleType.info)
-        case _ => None
-      }
+    def getSingleConstructorType: Option[SourceType] = concreteObpType.map(constructorParameters) match {
+      case Some((_, single) :: Nil) => Some(single)
       case _ => None
     }
 
-    if (tp =:= ru.typeOf[String]) {
+    if (is(tp, StringClass)) {
       example
         .getOrElse(""""string"""")
-    } else if (tp =:= ru.typeOf[Int] || tp =:= ru.typeOf[java.lang.Integer]) {
+    } else if (is(tp, "scala.Int", "java.lang.Integer")) {
       example.map(it => s"$it.toInt").getOrElse("123")
-    } else if (tp =:= ru.typeOf[Long] || tp =:= ru.typeOf[java.lang.Long]) {
+    } else if (is(tp, "scala.Long", "java.lang.Long")) {
       example.map(it => s"$it.toLong").getOrElse("123")
-    } else if (tp =:= ru.typeOf[Float] || tp =:= ru.typeOf[java.lang.Float]) {
+    } else if (is(tp, "scala.Float", "java.lang.Float")) {
       example.map(it => s"$it.toFloat").getOrElse("123.123")
-    } else if (tp =:= ru.typeOf[Double] || tp =:= ru.typeOf[java.lang.Double]) {
+    } else if (is(tp, "scala.Double", "java.lang.Double")) {
       example.map(it => s"$it.toDouble").getOrElse("123.123")
-    } else if (tp =:= ru.typeOf[BigDecimal]) {
+    } else if (is(tp, "scala.math.BigDecimal")) {
       val numberValue = example.getOrElse(""""123.321"""")
       s"""BigDecimal($numberValue)"""
-    } else if (tp =:= ru.typeOf[Date]) {
+    } else if (is(tp, "java.util.Date")) {
       example.orElse(Some("dateExample.value"))
         .map(date => {
             val exampleName = StringUtils.substringBeforeLast(date, ".value")
@@ -226,59 +237,55 @@ object CodeGenerateUtils {
           }
         )
         .get
-    } else if (tp =:= ru.typeOf[Boolean] || tp =:= ru.typeOf[java.lang.Boolean]) {
+    } else if (is(tp, "scala.Boolean", "java.lang.Boolean")) {
       example.map(it => s"$it.toBoolean").getOrElse("true")
-    } else if(concreteObpType.isDefined && isConstructorSingleParam) {
+    } else if(getSingleConstructorType.isDefined) {
       example match {
-        case Some(v) if(getSingleConstructorType.get =:= typeOf[String]) => s"""${concreteObpType.get.typeSymbol.name}($v)"""
+        case Some(v) if is(getSingleConstructorType.get, StringClass) => s"""${className(concreteObpType.get)}($v)"""
         case _ => {
           val value = createDocExample(getSingleConstructorType.get, fieldName, parentFieldName, parentType)
-          s"""${concreteObpType.get.typeSymbol.name}($value)"""
+          s"""${className(concreteObpType.get)}($value)"""
         }
       }
-    } else if(tp <:< typeOf[Option[_]]) {
-      val TypeRef(_, _, args: List[Type]) = tp
-      val optionValue = createDocExample(args.head, fieldName, parentFieldName, parentType)
+    } else if(isA(tp, classOf[Option[_]]) && tp.args.nonEmpty) {
+      val optionValue = createDocExample(tp.args.head, fieldName, parentFieldName, parentType)
       s"""Some($optionValue)"""
-    } else if(tp <:< typeOf[Map[String, List[String]]]) {
+    } else if(isA(tp, classOf[Map[_, _]]) && tp.args.size == 2 && is(tp.args.head, StringClass) &&
+      is(tp.args(1), "scala.collection.immutable.List") && tp.args(1).args.headOption.exists(is(_, StringClass))) {
       s"""Map("some_name" -> List("name1", "name2"))"""
-    } else if(typeName.matches("""Array|List|Seq""")) {
-      val TypeRef(_, _, args: List[Type]) = tp
+    } else if(typeName.matches("""Array|List|Seq""") && tp.args.nonEmpty) {
+      val args = tp.args
       (example, typeName) match {
-        case (Some(v), "Array") if(args.head =:= typeOf[String]) => s"""$v.replace("[","").replace("]","").split(",")"""
-        case (Some(v), "List")  if(args.head =:= typeOf[String]) => s"""$v.replace("[","").replace("]","").split(",").toList"""
-        case (Some(v), "Seq")   if(args.head =:= typeOf[String]) => s"""$v.replace("[","").replace("]","").split(",").toSeq"""
-        case (Some(v), "Array") if(args.head =:= typeOf[Date]) => s"""$v.replace("[","").replace("]","").split(",").map(parseDate).flatMap(_.toSeq)"""
-        case (Some(v), "List")  if(args.head =:= typeOf[Date]) => s"""$v.replace("[","").replace("]","").split(",").map(parseDate).flatMap(_.toSeq).toList"""
-        case (Some(v), "Seq")   if(args.head =:= typeOf[Date]) => s"""$v.replace("[","").replace("]","").split(",").map(parseDate).flatMap(_.toSeq).toSeq"""
-        case (_, collName) if ReflectUtils.isObpType(args.head) =>
+        case (Some(v), "Array") if is(args.head, StringClass) => s"""$v.replace("[","").replace("]","").split(",")"""
+        case (Some(v), "List")  if is(args.head, StringClass) => s"""$v.replace("[","").replace("]","").split(",").toList"""
+        case (Some(v), "Seq")   if is(args.head, StringClass) => s"""$v.replace("[","").replace("]","").split(",").toSeq"""
+        case (Some(v), "Array") if is(args.head, "java.util.Date") => s"""$v.replace("[","").replace("]","").split(",").map(parseDate).flatMap(_.toSeq)"""
+        case (Some(v), "List")  if is(args.head, "java.util.Date") => s"""$v.replace("[","").replace("]","").split(",").map(parseDate).flatMap(_.toSeq).toList"""
+        case (Some(v), "Seq")   if is(args.head, "java.util.Date") => s"""$v.replace("[","").replace("]","").split(",").map(parseDate).flatMap(_.toSeq).toSeq"""
+        case (_, collName) if isObpType(args.head) =>
           val itemExpression = createDocExample(args.head, fieldName, parentFieldName, parentType)
           s"$collName($itemExpression)"
         case (None, _) => {
           val singleValue = createDocExample(args.head, fieldName.map(_.replaceFirst("s$", "")))// if fieldName endsWith s, remove s
           s"""$typeName($singleValue)"""
         }
+        case _ =>
+          throw new IllegalStateException(s"type ${fieldName.map(_+": ").getOrElse("")}${tp.fullName} is not supported, please add this type to here.")
       }
     } else if(typeName.matches("""Tuple\d+""")) {
-      val TypeRef(_, _, args: List[Type]) = tp
-       args.map(createDocExample(_)).mkString("(", ", ", ")")
-    } else if (isObpType) {
-      val fields = concreteObpType.orNull.decls.find(it => it.isConstructor).toList.flatMap(_.asMethod.paramLists(0)).foldLeft("")((str, symbol) => {
-        val valName = symbol.name.toString
-        val TypeRef(pre: Type, sym: Symbol, args: List[Type]) = symbol.info
-        val value = if (pre <:< ru.typeOf[EnumValue]) {
-          s"${pre.typeSymbol.fullName}.example"
-        } else {
-            createDocExample(symbol.info, Some(valName), fieldName, Some(tp))
-        }
-        val valueName = symbol.name.toString.replaceFirst("^type$", "`type`")
+       tp.args.map(createDocExample(_)).mkString("(", ", ", ")")
+    } else if (isObpType(tp) && concreteObpType.isDefined) {
+      val fields = constructorParameters(concreteObpType.get).foldLeft("")((str, param) => {
+        val (valName, valType) = param
+        val value = createDocExample(valType, Some(valName), fieldName, Some(tp))
+        val valueName = valName.replaceFirst("^type$", "`type`")
         s"""$str,
            |${valueName}=${value}""".stripMargin
       }).replaceFirst("""^\s*,\s*""", "")
-      val withNew = if(!concreteObpType.get.typeSymbol.asClass.isCaseClass) "new" else ""
-      s"$withNew ${concreteObpType.get.typeSymbol.name}($fields)"
+      val withNew = if(!runtimeClass(concreteObpType.get).exists(JavaReflectUtils.isCaseClass)) "new" else ""
+      s"$withNew ${className(concreteObpType.get)}($fields)"
     } else {
-      throw new IllegalStateException(s"type ${fieldName.map(_+": ").getOrElse("")}$tp is not supported, please add this type to here.")
+      throw new IllegalStateException(s"type ${fieldName.map(_+": ").getOrElse("")}${tp.fullName} is not supported, please add this type to here.")
     }
   }
 

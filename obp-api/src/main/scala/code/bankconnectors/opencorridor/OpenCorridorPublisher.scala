@@ -37,6 +37,7 @@ import com.rabbitmq.client.AMQP.BasicProperties
 import com.rabbitmq.client.{CancelCallback, Connection, ConnectionFactory}
 import net.liftweb.common.{Box, Failure, Full}
 import org.json4s.native.Serialization.write
+import org.json4s.jvalue2extractable
 
 import java.util
 import java.util.UUID
@@ -44,7 +45,6 @@ import java.util.concurrent.ConcurrentHashMap
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.Future
 import org.json4s.jvalue2extractable
-import org.json4s.string2JsonInput
 
 /**
  * Open Corridor Interface C publisher: server-initiated publish-and-await-reply to a

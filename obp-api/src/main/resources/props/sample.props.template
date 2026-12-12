@@ -427,6 +427,13 @@ db.url=jdbc:h2:./lift_proto.db;NON_KEYWORDS=VALUE;DB_CLOSE_ON_EXIT=FALSE
 ## IMPORTANT: hostname is also used as fallback for local_provider_name - do not change unless necessary
 hostname=http://127.0.0.1
 
+## The id of this running OBP-API process, written to API Metrics, the Redis log and the scheduler
+## lock rows. Unless it ends in "final", a new UUID is appended at every start, so each start has
+## its own id. An id ending in "final" is used as it is: give every replica a different one, because
+## at start-up a scheduler deletes all the lock rows carrying its own id, including the lock of a
+## job another replica with the same id is running.
+#api_instance_id=obp_node_1_final
+
 # Used as the base URL for password reset and email validation links sent via email.
 # Set this to your frontend/portal URL so that emails contain the correct link.
 portal_external_url=http://localhost:5174
@@ -487,7 +494,8 @@ public_obp_stripe_url=http://localhost:4242
 
 ## This port is used for local development
 ## Note: OBP-API now uses http4s server
-## To start the server, use: java -jar obp-api/target/obp-api.jar
+## To start the server, use: java -cp "obp-api/target/obp-api.jar:obp-api/target/lib/*" bootstrap.http4s.Http4sServer
+## (-cp, not -jar: see README.md, "Running http4s server")
 dev.port=8080
 
 ## Bind address for http4s server (optional)
@@ -1258,6 +1266,7 @@ display_internal_errors=false
 # Please note that in case that redirect_url_value contains special word PLACEHOLDER it will be replaced with actual ID
 # http://127.0.0.1:8080/confirm-bg-consent-request?CONSENT_ID=PLACEHOLDER
 # psu_authentication_method_sca_redirect_url = redirect_url_value
+# When it is not set (or blank), the response to a consent creation has no scaRedirect link.
 #
 # Please note that in case that redirect_url_value contains special word PLACEHOLDER it will be replaced with actual ID
 # http://127.0.0.1:8080/confirm-bg-consent-request?PAYMENT_ID=PLACEHOLDER
@@ -1386,9 +1395,8 @@ featured_apis=elasticSearchWarehouseV300
 # -------------------------------------------------
 
 # -- Mapper rules -------------------------------
-# Define mapper rules
-# In case isn't defined default value is "false"
-# mapper_rules.create_foreign_keys=false
+# Retired: Schemifier (which read this) is no longer called anywhere in obp-api - see
+# release_notes.md, 03/09/2026. Setting this now has no effect.
 # -----------------------------------------------
 
 # -- Akka connector --------------------------------------------
@@ -1957,6 +1965,15 @@ personal_data_collection_consent_country_waiver_list = Austria, Belgium, Bulgari
 # it must be set to true explicitly, there is no run-mode-based fallback.
 allow_user_generated_scala_code=false
 
+# Second, deliberate acceptance required for running user-supplied code at all on this JVM. On
+# JDK 24+ SecurityManager is gone (JEP 486), so nothing confines dynamic code: it runs with the
+# full rights of the OBP process. allow_user_generated_scala_code may have been switched on when a
+# sandbox still restricted file, network and reflection access, and the same switch now means
+# something much larger. With this prop false (the default), compileScalaCode refuses with
+# OBP-50021 rather than running the code. Set it to true only on an instance where running
+# user-supplied Scala with no confinement is genuinely acceptable.
+allow_user_generated_scala_code_without_sandbox=false
+
 # NOTE: dynamic_code_sandbox_enable and dynamic_code_sandbox_permissions were removed.
 # They wrapped dynamic code in AccessController.doPrivileged with a restricted permission
 # set, which stopped being enforceable when SecurityManager was removed in JDK 24 (JEP 486);
@@ -1995,7 +2012,6 @@ dynamic_code_allowed_obp_methods=[\
       JSONFactory400.getClass.getTypeName -> "createBanksJson",\
       classOf[CallContext].getTypeName -> "*",\
       classOf[ResourceDoc].getTypeName -> "getPathParams",\
-      "scala.reflect.runtime.package\$" -> "universe",\
       PractiseEndpoint.getClass.getTypeName + "*" -> "*"\
 ]
 
@@ -2340,3 +2356,26 @@ securelogging_mask_email=true
 # ASPSP's own front end apart from a second TPP holding a PSU session, so it has to be declared.
 # Leave empty unless you use Redirect SCA: empty keeps the same-TPP rule applying to every caller.
 # berlin_group_sca_front_end_consumer_ids=
+
+# Liquibase owns the whole schema. Every Lift Mapper entity is gone, so Schemifier creates nothing
+# and Liquibase is the only thing that builds tables. Default true - setting this to false does not
+# hand the schema back to Schemifier, it leaves the database with whatever tables it already had.
+# Turn it off only if you run the migrations yourself, outside the application - ALL of them: the
+# changelog also carries data repairs (db.changelog-dedup.yaml collapses natural-key duplicates so
+# the unique indexes can build), and with this off nothing else runs them. Boot used to de-duplicate
+# mappedentitlement and mapperaccountholders itself on every start; that moved into the changelog,
+# so a deployment that turns Liquibase off takes those over too.
+#
+# One changelog covers every vendor: the DDL is generated per database from
+# db/changelog/db.changelog-master.yaml, so there is no per-vendor script set to add. h2 and
+# postgres are verified by tests; mysql, sqlserver and oracle are generated the same way but have
+# not been run here.
+#
+# On an H2 deployment the URL must carry NON_KEYWORDS=VALUE. The changelog declares an unquoted
+# `value` column on several tables and VALUE is a keyword in H2 2.x, so CREATE TABLE fails without
+# it. The sample db.url below already has it.
+#
+# If a start is killed part-way, DATABASECHANGELOGLOCK keeps the row that start took, and the next
+# one waits on a lock nobody will release. Clear it with `liquibase releaseLocks`, or
+# DELETE FROM DATABASECHANGELOGLOCK.
+# liquibase.enabled=true

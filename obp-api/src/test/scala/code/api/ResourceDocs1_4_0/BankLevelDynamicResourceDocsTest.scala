@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.ResourceDocs1_4_0
 
+import org.json4s.jvalue2monadic
 import code.api.Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.canReadDynamicResourceDocsAtOneBank
@@ -99,49 +100,49 @@ class BankLevelDynamicResourceDocsTest extends ResourceDocsV140ServerSetup with 
     }
   }
 
-  feature("A bank level resource-docs document holds only that space's dynamic things") {
+  Feature("A bank level resource-docs document holds only that space's dynamic things") {
 
-    scenario("the obp format lists one bank's Dynamic Entities and no other space's", ObpFormat, VersionOfApi) {
+    Scenario("the obp format lists one bank's Dynamic Entities and no other space's", ObpFormat, VersionOfApi) {
       val response = makeGetRequest((v7Request / "banks" / testBankId1.value / "resource-docs" / requestedVersion / "obp").GET)
       response.code should equal(200)
       shouldDocumentOnly(response.body.toString, bankOneEntity)
     }
 
-    scenario("the openapi format lists one bank's Dynamic Entities and no other space's", OpenApiFormat, VersionOfApi) {
+    Scenario("the openapi format lists one bank's Dynamic Entities and no other space's", OpenApiFormat, VersionOfApi) {
       val response = makeGetRequest((v7Request / "banks" / testBankId2.value / "resource-docs" / requestedVersion / "openapi").GET)
       response.code should equal(200)
       (response.body \ "openapi").values.toString should startWith("3.1")
       shouldDocumentOnly(response.body.toString, bankTwoEntity)
     }
 
-    scenario("the openapi.yaml format at SYS lists the system level Dynamic Entities only", OpenApiFormat, VersionOfApi) {
+    Scenario("the openapi.yaml format at SYS lists the system level Dynamic Entities only", OpenApiFormat, VersionOfApi) {
       val response = makeGetRequest((v7Request / "banks" / DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID / "resource-docs" / requestedVersion / "openapi.yaml").GET)
       response.code should equal(200)
       shouldDocumentOnly(response.body.toString, systemEntity)
     }
 
-    scenario("the obp format at SYS lists the system level Dynamic Entities only", ObpFormat, VersionOfApi) {
+    Scenario("the obp format at SYS lists the system level Dynamic Entities only", ObpFormat, VersionOfApi) {
       val response = makeGetRequest((v7Request / "banks" / DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID / "resource-docs" / requestedVersion / "obp").GET)
       response.code should equal(200)
       shouldDocumentOnly(response.body.toString, systemEntity)
     }
   }
 
-  feature("A bank level resource-docs request is checked like the obp format always was") {
+  Feature("A bank level resource-docs request is checked like the obp format always was") {
 
-    scenario("an unknown bank is a 404", OpenApiFormat, VersionOfApi) {
+    Scenario("an unknown bank is a 404", OpenApiFormat, VersionOfApi) {
       val response = makeGetRequest((v7Request / "banks" / s"no-such-bank-$suffix" / "resource-docs" / requestedVersion / "openapi").GET)
       response.code should equal(404)
       response.body.toString should include(BankNotFound)
     }
 
-    scenario("an empty tags parameter is a 400", OpenApiFormat, VersionOfApi) {
+    Scenario("an empty tags parameter is a 400", OpenApiFormat, VersionOfApi) {
       val response = makeGetRequest((v7Request / "banks" / testBankId1.value / "resource-docs" / requestedVersion / "openapi").GET <<? List(("tags", "")))
       response.code should equal(400)
       response.body.toString should include("OBP-10053")
     }
 
-    scenario("when resource_docs_requires_role=true the role is needed at the requested space", OpenApiFormat, VersionOfApi) {
+    Scenario("when resource_docs_requires_role=true the role is needed at the requested space", OpenApiFormat, VersionOfApi) {
       setPropsValues("resource_docs_requires_role" -> "true")
       val request = (v7Request / "banks" / DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID / "resource-docs" / requestedVersion / "openapi").GET <@ (user1)
 
@@ -159,11 +160,11 @@ class BankLevelDynamicResourceDocsTest extends ResourceDocsV140ServerSetup with 
     }
   }
 
-  feature("An instance wide content=dynamic document is rebuilt when a Dynamic Entity is added") {
+  Feature("An instance wide content=dynamic document is rebuilt when a Dynamic Entity is added") {
 
     // These documents used to be kept in the static swagger cache, which creating a Dynamic Entity
     // does not clear, so a new entity stayed missing from them for the rest of the cache TTL.
-    scenario("the openapi content=dynamic document lists an entity created after it was first served", VersionOfApi) {
+    Scenario("the openapi content=dynamic document lists an entity created after it was first served", VersionOfApi) {
       val request = (v7Request / "resource-docs" / requestedVersion / "openapi").GET <<? List(("content", "dynamic"))
       val lateEntity = s"rdlate$suffix"
 
@@ -183,13 +184,13 @@ class BankLevelDynamicResourceDocsTest extends ResourceDocsV140ServerSetup with 
     }
   }
 
-  feature("Adding a Dynamic Endpoint or a Dynamic Resource Doc clears the cached dynamic documents") {
+  Feature("Adding a Dynamic Endpoint or a Dynamic Resource Doc clears the cached dynamic documents") {
 
     // Only Dynamic Entity changes used to clear the dynamic resource docs cache, so a new Dynamic
     // Endpoint or Dynamic Resource Doc stayed missing from a cached document for the rest of its TTL.
     def dynamicDocsRequest = (v7Request / "resource-docs" / requestedVersion / "obp").GET <<? List(("content", "dynamic"))
 
-    scenario("a Dynamic Endpoint created after the document was served is listed", VersionOfApi) {
+    Scenario("a Dynamic Endpoint created after the document was served is listed", VersionOfApi) {
       val latePath = s"rdlateendpoint$suffix"
 
       Given("the document has been served, and so cached, before the endpoint exists")
@@ -205,7 +206,7 @@ class BankLevelDynamicResourceDocsTest extends ResourceDocsV140ServerSetup with 
       makeGetRequest(dynamicDocsRequest).body.toString should include(latePath)
     }
 
-    scenario("a Dynamic Resource Doc created after the document was served is listed", VersionOfApi) {
+    Scenario("a Dynamic Resource Doc created after the document was served is listed", VersionOfApi) {
       val latePath = s"rdlatedoc$suffix"
 
       Given("the document has been served, and so cached, before the doc exists")

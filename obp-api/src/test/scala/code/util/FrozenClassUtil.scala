@@ -34,10 +34,10 @@ import code.TestServer
 import com.openbankproject.commons.util.ApiVersion
 import code.api.util.http4s.Http4sResourceDocAggregation
 import com.openbankproject.commons.util.ReflectUtils
+import code.util.FrozenSourceTypes.{typeName, fieldTypeNames, withNestedObpClasses}
 import net.liftweb.common.Loggable
 import org.apache.commons.io.IOUtils
 
-import scala.reflect.runtime.universe._
 
 /**
   * this util is for persist metadata of frozen type, those frozen type is versionStatus = "STABLE" related example classes,
@@ -99,19 +99,15 @@ object FrozenClassUtil extends Loggable{
         (version, currentVersionApis.map(_.partialFunctionName))
       })
 
-    val allFreezingTypes: Set[Type] = stableVersions
+    // The declared field types come from TASTy, so an Option of a value type keeps its argument.
+    val typeNameToTypeValFields: Map[String, Map[String, String]] = stableVersions
       .flatMap(_.docs())
       .flatMap(it => it.exampleRequestBody :: it.successResponseBody :: Nil)
       .filter(ReflectUtils.isObpObject(_))
-      .map(ReflectUtils.getType(_))
+      .map(_.getClass)
       .toSet
-      .flatMap(getNestedOBPType(_))
-
-    val typeNameToTypeValFields: Map[String, Map[String, String]] = allFreezingTypes
-      .map(it => {
-        val valNameToTypeName = ReflectUtils.getConstructorParamInfo(it).map(pair => (pair._1, pair._2.toString))
-        (it.typeSymbol.asClass.fullName, valNameToTypeName)
-      })
+      .flatMap(withNestedObpClasses)
+      .map(clazz => typeName(clazz) -> fieldTypeNames(clazz))
       .toMap
     (versionToEndpointNames, typeNameToTypeValFields)
   }
@@ -131,19 +127,6 @@ object FrozenClassUtil extends Loggable{
         throw e
     } finally {
       IOUtils.closeQuietly(input)
-    }
-  }
-
-  private def getNestedOBPType(tp: Type): Set[Type] = {
-    ReflectUtils.getConstructorParamInfo(tp)
-      .values
-      .map(it => ReflectUtils.getDeepGenericType(it).head)
-      .toSet
-      .filter(ReflectUtils.isObpType)
-      .filterNot(tp == _)  // avoid infinite recursive
-    match {
-      case set if(set.size > 0) => set.flatMap(getNestedOBPType) + tp
-      case _ =>  Set(tp)
     }
   }
 }

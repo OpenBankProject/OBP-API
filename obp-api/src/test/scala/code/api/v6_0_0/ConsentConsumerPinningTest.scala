@@ -72,8 +72,8 @@ class ConsentConsumerPinningTest extends V600ServerSetup with TestConnectorSetup
   // unidentified, so nothing until now has exercised "identified, active, and not the right one".
   private lazy val consumerAKey = user1.map(_._1.key).getOrElse("SHOULD_NOT_HAPPEN")
   private lazy val consumerBKey = user2.map(_._1.key).getOrElse("SHOULD_NOT_HAPPEN")
-  private lazy val consumerAId = testConsumer.consumerId.get
-  private lazy val consumerBId = testConsumer2.consumerId.get
+  private lazy val consumerAId = testConsumer.consumerId
+  private lazy val consumerBId = testConsumer2.consumerId
 
   private def consumerKeyHeader(key: String) = List((RequestHeader.`Consumer-Key`, key))
   private def consentJwtHeader(jwt: String) = List((RequestHeader.`Consent-JWT`, jwt))
@@ -127,9 +127,9 @@ class ConsentConsumerPinningTest extends V600ServerSetup with TestConnectorSetup
   private def callAsConsent(jwt: String, extraHeaders: List[(String, String)]) =
     makeGetRequest((v5_1_0_Request / "users" / "current").GET, consentJwtHeader(jwt) ::: extraHeaders)
 
-  feature("A Consent may only be presented by the Consumer it names") {
+  Feature("A Consent may only be presented by the Consumer it names") {
 
-    scenario("the Consumer the Consent names may present it", VersionOfApi, ConsentPinning) {
+    Scenario("the Consumer the Consent names may present it", VersionOfApi, ConsentPinning) {
       val jwt = acceptedConsentJwt(Some(consumerAId))
       When("Consumer A presents a Consent naming Consumer A")
       val response = callAsConsent(jwt, consumerKeyHeader(consumerAKey))
@@ -137,7 +137,7 @@ class ConsentConsumerPinningTest extends V600ServerSetup with TestConnectorSetup
       response.code should equal(200)
     }
 
-    scenario("a second, active Consumer may not present a Consent naming another", VersionOfApi, ConsentPinning) {
+    Scenario("a second, active Consumer may not present a Consent naming another", VersionOfApi, ConsentPinning) {
       val jwt = acceptedConsentJwt(Some(consumerAId))
       When("Consumer B presents a Consent naming Consumer A")
       val response = callAsConsent(jwt, consumerKeyHeader(consumerBKey))
@@ -147,7 +147,7 @@ class ConsentConsumerPinningTest extends V600ServerSetup with TestConnectorSetup
       response.body.extract[ErrorMessage].message should include(ConsentNotFound)
     }
 
-    scenario("a missing Consumer-Key is refused by the pin, before the Consumer is validated", VersionOfApi, ConsentPinning) {
+    Scenario("a missing Consumer-Key is refused by the pin, before the Consumer is validated", VersionOfApi, ConsentPinning) {
       val jwt = acceptedConsentJwt(Some(consumerAId))
       When("the Consent is presented with no Consumer-Key at all")
       val response = callAsConsent(jwt, Nil)
@@ -157,12 +157,12 @@ class ConsentConsumerPinningTest extends V600ServerSetup with TestConnectorSetup
     }
   }
 
-  feature("A Consent may be created for an application other than the one creating it") {
+  Feature("A Consent may be created for an application other than the one creating it") {
 
     // The portal-creates-a-Consent-for-an-agent flow: the caller is the grantor, consumer_id is the
     // grantee, and skip_consent_sca_for_consumer_id_pairs keys off exactly that pair. Without this
     // scenario nothing verifies that the grantee -- rather than the creator -- is what gets pinned.
-    scenario("the named application may present it and the creating application may not", VersionOfApi, ConsentPinning) {
+    Scenario("the named application may present it and the creating application may not", VersionOfApi, ConsentPinning) {
       When("Consumer A creates a Consent naming Consumer B")
       val jwt = acceptedConsentJwt(Some(consumerBId))
 
@@ -175,7 +175,7 @@ class ConsentConsumerPinningTest extends V600ServerSetup with TestConnectorSetup
       refused.body.extract[ErrorMessage].message should include(ConsentNotFound)
     }
 
-    scenario("omitting consumer_id names the Consumer making the call", VersionOfApi, ConsentPinning) {
+    Scenario("omitting consumer_id names the Consumer making the call", VersionOfApi, ConsentPinning) {
       When("Consumer A creates a Consent with no consumer_id in the body")
       val jwt = acceptedConsentJwt(None)
 
@@ -189,7 +189,7 @@ class ConsentConsumerPinningTest extends V600ServerSetup with TestConnectorSetup
     }
   }
 
-  feature("The Consumer a Consent names must still be active, and must be the one the instance validates") {
+  Feature("The Consumer a Consent names must still be active, and must be the one the instance validates") {
 
     // The refusal is the generic ConsumerIsDisabled, not the consent-specific ConsumerAtConsentDisabled,
     // and that is not a slip in the assertion. checkConsumerIsActiveAndMatched does produce
@@ -201,15 +201,15 @@ class ConsentConsumerPinningTest extends V600ServerSetup with TestConnectorSetup
     // consumer_id and JWT aud disagree -- i.e. rows created before the consumer pin was made mandatory.
     // Asserting the message that actually ships is the point: a test written against the unreachable one
     // would pass for the wrong reason the day the ordering changed.
-    scenario("a Consent whose Consumer is disabled afterwards is refused", VersionOfApi, ConsentPinning) {
+    Scenario("a Consent whose Consumer is disabled afterwards is refused", VersionOfApi, ConsentPinning) {
       val disabledLater = createLocalConsumer("consent-pinning-disabled-later")
-      val jwt = acceptedConsentJwt(Some(disabledLater.consumerId.get))
+      val jwt = acceptedConsentJwt(Some(disabledLater.consumerId))
 
       When("the Consent's Consumer is disabled after the Consent was granted")
-      Consumers.consumers.vend.updateConsumer(disabledLater.id.get, isActive = Some(false))
+      Consumers.consumers.vend.updateConsumer(disabledLater.id, isActive = Some(false))
 
       Then("the pin still passes -- the ids match -- but the disabled Consumer is refused")
-      val response = callAsConsent(jwt, consumerKeyHeader(disabledLater.key.get))
+      val response = callAsConsent(jwt, consumerKeyHeader(disabledLater.key))
       response.body.extract[ErrorMessage].message should include(ConsumerIsDisabled)
     }
 
@@ -217,11 +217,11 @@ class ConsentConsumerPinningTest extends V600ServerSetup with TestConnectorSetup
     // the pin only compares consumer ids -- but CONSUMER_CERTIFICATE validates the QWAC in PSD2-CERT,
     // which this caller never sent. Without this scenario nothing shows that the second gate is a real
     // gate rather than a restatement of the first.
-    scenario("a caller identified by TPP-Signature-Certificate is refused when the instance validates PSD2-CERT",
+    Scenario("a caller identified by TPP-Signature-Certificate is refused when the instance validates PSD2-CERT",
       VersionOfApi, ConsentPinning) {
       val certificate = s"-----BEGIN CERTIFICATE-----CONSENTPINNINGQSEALC${randomString(20)}-----END CERTIFICATE-----"
       val certConsumer = createLocalConsumer("consent-pinning-qsealc", Some(certificate))
-      val jwt = acceptedConsentJwt(Some(certConsumer.consumerId.get))
+      val jwt = acceptedConsentJwt(Some(certConsumer.consumerId))
 
       When("the instance validates the MTLS certificate but the caller only sent its signing certificate")
       setPropsValues("consumer_validation_method_for_consent" -> "CONSUMER_CERTIFICATE")
@@ -237,11 +237,11 @@ class ConsentConsumerPinningTest extends V600ServerSetup with TestConnectorSetup
     // (consumerByCertificate.orElse(consumerByConsumerKey)), so the Consumer-Key naming a different
     // application is not what identified this call -- but under CONSUMER_KEY_VALUE it is what gets
     // compared.
-    scenario("a caller identified by certificate is refused when its Consumer-Key names a different Consumer",
+    Scenario("a caller identified by certificate is refused when its Consumer-Key names a different Consumer",
       VersionOfApi, ConsentPinning) {
       val certificate = s"-----BEGIN CERTIFICATE-----CONSENTPINNINGQWAC${randomString(20)}-----END CERTIFICATE-----"
       val certConsumer = createLocalConsumer("consent-pinning-qwac", Some(certificate))
-      val jwt = acceptedConsentJwt(Some(certConsumer.consumerId.get))
+      val jwt = acceptedConsentJwt(Some(certConsumer.consumerId))
 
       When("the caller presents the certificate of the named Consumer and the Consumer-Key of another")
       val response = callAsConsent(jwt,

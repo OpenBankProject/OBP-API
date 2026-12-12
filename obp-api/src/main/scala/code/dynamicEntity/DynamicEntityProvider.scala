@@ -40,6 +40,7 @@ import net.liftweb.common.{Box, EmptyBox, Full}
 import org.json4s.JsonDSL._
 import org.json4s._
 import com.openbankproject.commons.util.JsonAliases._
+import com.openbankproject.commons.util.ReflectUtils
 import net.liftweb.util.SimpleInjector
 import org.apache.commons.lang3.StringUtils
 

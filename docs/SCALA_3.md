@@ -1,33 +1,44 @@
 # OBP-API and Scala 3
 
-This doc has some notes and queries about Scala 3.
+This doc records the move of OBP-API to Scala 3: what stood in the way, what was done about each obstacle, and what is left.
 
-Take some of it with a pinch of salt but probably the direction is a gradual one as per Next Small Steps below.
+It began as a plan on Dec 5, 2026 (S.R.), written when no move was decided. It was updated on Dec 9, 2026, after the work on the `build/scala-3-migration` branch (PR #2899) finished. The background sections keep their reasoning, and each says how its question was settled.
 
-S.R. Dec 5, 2026
+## Where things stand (December 2026)
 
-## Status (December 2026)
+On the `build/scala-3-migration` branch, obp-api and obp-commons are both compiled by Scala 3.3.8. The branch is waiting to be merged.
 
-There is no decision to move OBP-API to Scala 3, and no date. The approach is to take small steps that are worth doing anyway, on Scala 2.13, so that a move becomes cheaper whenever it happens. Each step must stand on its own: if we never move to Scala 3, the step should still have been worth it.
+- **No Scala 2.13 library is left.** Every dependency is its Scala 3 build (`_3`). The Maven enforcer bans any `_2.13` artifact, and it bans `scala-reflect`, so neither can come back through a new dependency. `scala-library` has no suffix and is not affected: Scala 3 runs on the 2.13 standard library.
+- **Libraries that were replaced.**
+  - `lift-persistence` is our `lift-persistence_3` build (v1.0.10).
+  - `elastic4s` is the `_3` build (8.19.1).
+  - `chill`, the Kryo serializer for Pekko, is replaced by `scala-kryo-serialization_3` (Kryo 5).
+  - `scalameta` is removed. It had been used only by two lint checks, and even its newest Scala 3 build depends on modules (`common2`, `io`, `trees2`) that are published only for 2.13. The checks now read the source text with regular expressions: the role-name check in `ApiRole.scala` and the duplicate-message-number check in `ErrorMessages.scala` (asserted by `DuplicatedMessages`).
+- **Lift Mapper.** No table uses Mapper any more. Every table is read and written through Doobie, and Liquibase creates the schema. obp-api has no `net.liftweb.mapper` import. It uses `lift-persistence_3` only for `Box` and a few utilities (`net.liftweb.common`, `util` and `db`).
+- **ToolBox.** Scala code held in a string is compiled by the Scala 3 compiler (`DotcScalaCompiler`). This covers Dynamic Endpoints, the dynamic methods of the Internal Connector and ABAC rules written in Scala.
+- **Runtime reflection.** `scala-reflect` is gone. It is the Scala 2 library, and cannot read the type information Scala 3 writes into class files (TASTy). Values and members are read with Java reflection (`JavaReflectUtils`). Declared types are read from TASTy: `ScalaSource` gives the members and constructor of a class as its source writes them, and `TypeShape` takes from it a type argument that Java erases, such as the `Int` of `Option[Int]`. `docs/scala3-reflection-triage.md` lists what Java reflection alone cannot tell.
+- **JSON stays the same.** Snapshot tests compare endpoint responses with stored JSON (`obp-api/src/test/resources/api-contract`). The Resource Docs and Message Docs of every version were also compared byte for byte with their output before obp-commons moved to Scala 3.
 
-Steps already taken:
+## Steps taken
 
 1. **Scala 2.13.** OBP-API moved from Scala 2.12 to 2.13 in August 2026. Scala 3 can use libraries built for 2.13, so this was the first requirement.
-2. **Our own Lift persistence library.** OBP-API no longer depends on the Lift framework. It uses `lift-persistence` (OpenBankProject/lift-persistence), our own build of Lift's Mapper, database and utility code, published for Scala 2.12 and 2.13. The old Lift web framework (`lift-webkit`) is no longer on the classpath.
-3. **http4s for all endpoints.** Every API version is now served by http4s, and no OBP source file uses Lift's web code (PR #2828).
-4. **CEL for ABAC rules.** ABAC rules can be written in CEL instead of Scala (`rule_language` is `scala` or `cel`, with CEL the default in API Manager). This removes one of the reasons OBP-API compiles Scala code while it runs. See "CEL for ABAC rules" below.
+2. **Our own Lift persistence library.** OBP-API no longer depends on the Lift framework. It uses `lift-persistence` (OpenBankProject/lift-persistence), our own build of Lift's database and utility code. The old Lift web framework (`lift-webkit`) is no longer on the classpath.
+3. **http4s for all endpoints.** Every API version is served by http4s, and no OBP source file uses Lift's web code (PR #2828).
+4. **CEL for ABAC rules.** ABAC rules can be written in CEL instead of Scala (`rule_language` is `scala` or `cel`, with CEL the default in API Manager). See "CEL for ABAC rules" below.
+5. **Doobie and Liquibase instead of Mapper.** All tables moved off Lift Mapper. See "Lift Mapper and Scala 3" below.
+6. **Runtime reflection removed.** Swagger, OpenAPI and message docs, the connectors, the JSON serializers and the converters use Java reflection and explicit lists. The signatures of the Connector methods that dynamic code can implement are the same as before, except for 39 that scala-reflect had read wrongly from the Scala 3 class, such as `Object` in place of `Boolean`.
+7. **The Scala 3 build.** obp-api and obp-commons compile with Scala 3.3.8, with the dependencies above.
 
-The rest of this document explains what still stands in the way, and the next small steps.
+## What stood in the way
 
-## What still stands in the way
+OBP-API used two Scala 2 features that Scala 3 does not have, and one library that needed porting.
 
-OBP-API uses two Scala 2 features that Scala 3 does not have, and one library that would need porting.
-
-1. **Runtime reflection** (`scala.reflect.runtime`, `TypeTag`, `typeOf`): about 20 files look inside case classes while the server runs, to find field names, field types and whether a field is an `Option` or a list. The main users are Swagger and OpenAPI generation (`SwaggerJSONFactory`, `JsonSchemaGenerator`), the connector code (`ConnectorEndpoints`, `bankconnectors/package.scala`, the connector generator), `CustomJsonFormats` and `ReflectionUtils`.
-2. **ToolBox** (`scala.tools.reflect.ToolBox` in `DynamicUtil.scala`): compiles Scala code held in a string while the server runs. It is used by Dynamic Endpoints, the dynamic methods of the Internal Connector and ABAC rules written in Scala (`AbacRuleEngine` compiles each one).
+1. **Runtime reflection** (`scala.reflect.runtime`, `TypeTag`, `typeOf`): about 20 files looked inside case classes while the server runs, to find field names, field types and whether a field is an `Option` or a list. The main users were Swagger and OpenAPI generation (`SwaggerJSONFactory`, `JsonSchemaGenerator`), the connector code (`ConnectorEndpoints`, `bankconnectors/package.scala`, the connector generator), `CustomJsonFormats` and `ReflectionUtils`.
+2. **ToolBox** (`scala.tools.reflect.ToolBox` in `DynamicUtil.scala`): compiles Scala code held in a string while the server runs. It was used by Dynamic Endpoints, the dynamic methods of the Internal Connector and ABAC rules written in Scala (`AbacRuleEngine` compiles each one).
 3. **Lift Mapper**, the database layer (see "Lift Mapper and Scala 3" below).
+4. **json4s**, the JSON library. Its 2.13 build cannot read `Option` of a number or a Boolean into a Scala 3 case class. Its Scala 3 build can, but it runs the Scala 3 compiler inside the server. See "Library check (December 2026)" below.
 
-`DynamicUtil` can already run JavaScript (GraalVM Polyglot) and Java (a Java script engine) as well as Scala.
+`DynamicUtil` can also run JavaScript (GraalVM Polyglot) and Java (a Java script engine) as well as Scala.
 
 ## Why Scala 3 dropped reflection and ToolBox
 
@@ -39,21 +50,11 @@ Scala 2 reflection is not a separate library. It is a slice of the Scala 2 compi
 
 Scala 3 moves the work to compile time instead. The compiler writes full type information into the class files (TASTy). Code can read a case class's fields while compiling (`scala.deriving.Mirror`, `inline`, quotes), which is faster and checked by the compiler. Compiling new code while the program runs is still possible, but only by bringing the Scala 3 compiler into the application on purpose.
 
-## Alternatives for OBP-API
+## What was chosen
 
-**For reflection (schemas, connectors, JSON):**
+**For reflection (schemas, connectors, JSON):** Java reflection for names and values, and TASTy for the declared types that Java erases. This changes no code that works and no output. Compile-time derivation (`Mirror`, Magnolia) would have meant rewriting every schema and JSON format, and the Resource Docs and Message Docs had to stay byte for byte the same. Building schemas from the example JSON of each Resource Doc was also possible, but it would have changed the output.
 
-1. **Compile-time derivation:** use `Mirror`, or a library built on it such as Magnolia, to generate schemas and JSON formats while compiling. Errors show up at build time, not on a request.
-2. **Build schemas from the example JSON in each Resource Doc**, which already exists for every endpoint. This needs no reflection at all and works in Scala 2 and 3.
-3. **Java reflection** for simple cases (field names). It loses generic types such as `Option[Int]` because of erasure, so it is a fallback, not the main answer.
-
-**For user code compiled at runtime (Dynamic Endpoints, Internal Connector, ABAC):**
-
-1. **Embed the Scala 3 compiler.** This keeps Scala as the user language, but it is heavy, slow to start and its API is not promised to stay stable.
-2. **Move to JavaScript (GraalVM)**, which `DynamicUtil` already supports. It is sandboxed by design and well maintained.
-3. **For ABAC, use an expression language.** This is now done with CEL (see below).
-
-Options 2 and 3 also reduce a security risk: running user-supplied Scala inside the server is hard to sandbox, and `DynamicUtil` needs an allowed-methods list to limit it.
+**For user code compiled at runtime (Dynamic Endpoints, Internal Connector, ABAC):** the Scala 3 compiler is embedded (`DotcScalaCompiler`), so Scala stays the language of existing stored code. It is heavy and slow to start, and its API is not promised to stay stable. JavaScript (GraalVM) is still available, and for ABAC there is CEL. Running user-supplied Scala inside the server is hard to sandbox, and `DynamicUtil` keeps an allowed-methods list to limit it, so moving stored code to JavaScript or CEL would still lower a security risk.
 
 ## CEL for ABAC rules
 
@@ -86,29 +87,92 @@ Still to do:
 
 ## Lift Mapper and Scala 3
 
-Lift Mapper is OBP-API's database layer: about 140 entities in `ToSchemify`, and about 300 source files import `net.liftweb.mapper`. It works well, and the problem was never what it can do. The problem was that upstream Lift is rarely released. We have dealt with that by building it ourselves (`lift-persistence`), so we now control its releases and its Scala versions.
+Lift Mapper was OBP-API's database layer: about 140 entities, and about 300 source files that imported `net.liftweb.mapper`. It worked well, and the problem was never what it can do. The problem was that upstream Lift is rarely released, and that the Scala 3 compiler crashes on Mapper's entity pattern (`object X extends class X`), so a Scala 3 build could not hold Mapper entities at all. `docs/scala3-lift-mapper-blocker.md` has the analysis and the routes that were weighed.
 
-For Scala 3 this means:
+The route taken was to remove Mapper, not to work around it:
 
-- **Scala 3 can probably use our 2.13 build as it is.** Scala 3 can call libraries compiled for 2.13, except where they rely on Scala 2 macros. This needs testing, and it is cheap to test.
-- **If not, porting it is our job.** Because we own the build, nobody else will port Mapper to Scala 3. Mapper relies heavily on implicits and on its `MappedField` machinery, so a port is real work. `lift-persistence` also depends on `scala-reflect`, which needs checking.
-- **Owning the code does not remove the port.** Whoever moves to Scala 3 does this work, whether Mapper is ours, a fork or upstream.
+- Every table is read and written through Doobie.
+- Liquibase creates the schema from one changelog, for every supported database.
+- What is left of Lift is `lift-persistence_3`, our own Scala 3 build, which supplies `Box` and a few utilities. obp-api has no `net.liftweb.mapper` import.
 
-OBP-API also uses Doobie, in about 30 files, alongside Mapper rather than instead of it. Every table is still defined as a Mapper entity. Doobie is used where a single SQL statement does the job better: complex or slow reads, updates that must be atomic (a status change guarded by the current status, or a row lock), and batch inserts of metrics.
+The Scala 3 flip was sequenced after this work, because removing Mapper deleted the blocker instead of containing it.
 
-This document makes no recommendation about Mapper's future. The Scala 3 question for Mapper is only whether Scala 3 can use our build, or what it would take to port it.
+## Library check (December 2026)
 
-## Next small steps
+This is step 1 of "Steps that were planned" below. It was run on `develop`, which was still Scala 2.13, before that branch moved. Where it says what OBP-API uses, it means `develop` at that time. The `scala3-compat-check/` project tries the libraries OBP-API uses from Scala 3. It uses the versions in OBP-API's pom on `develop` as of 12 December 2026. Earlier versions were tried too, and the notes below say where they differ. Its README says how to run it. Each check was also compiled with Scala 2.13, where all of them pass. So a failure under Scala 3 is not a mistake in the check.
 
-Each step works on Scala 2.13 and changes nothing for users. They are listed roughly from cheapest to most expensive.
+Compilers tried: Scala 3.3.8 (the long-term support release), 3.7.2 and 3.8.4, on JDK 25 with Maven 3.9.16 and scala-maven-plugin 4.9.5. All three gave the same result in every check.
 
-1. **Test the libraries under Scala 3.** Build a small Scala 3 test project that uses `lift-persistence` and our other key libraries (lift-json, the macros module). The answer tells us whether Mapper is a blocker or not, so do this first.
-2. **Turn on Scala 3 warnings.** Add the `-Xsource:3` compiler flag on 2.13. It warns about code that will break or behave differently under Scala 3. Fix the warnings a few files at a time, and keep new code free of them.
-3. **Count stored Scala code.** Find out how many deployments store Scala code in Dynamic Endpoints, Internal Connector methods and ABAC rules. If few do, offer JavaScript and CEL as the replacements.
-4. **Remove runtime reflection.** Replace the reflection users listed above with compile-time derivation, or with schemas built from the example JSON in each Resource Doc. Both work on 2.13 and 3.
-5. **Check JSON stays the same.** Before changing JSON libraries, add tests that compare each endpoint's response byte for byte with the current one. STABLE versions must not change, and these tests prove they have not.
-6. **Keep dependencies on Scala 3-ready versions.** Pekko, http4s, Cats Effect, Doobie and ScalaTest already have Scala 3 builds. Check each remaining library when it is upgraded, and replace any that will never have one.
+| Library | Version tried | Result under Scala 3 | Way round it |
+|---|---|---|---|
+| `lift-persistence` (Mapper) | `lift-persistence_2.13` v1.0.10 | An entity does not compile | Use `lift-persistence_3` v1.0.10 |
+| json4s | `json4s-native_2.13` 4.1.1 | Works, except `Option` of a number or a Boolean | Use `json4s-native_3` 4.1.1 with `scala3-staging` |
+| OBP macros module | `macros_2.13` v1.0.0-alpha.4 | Refused at compile time | Not needed: OBP-API no longer uses it |
 
-Only after steps 1 to 4 would it make sense to try a Scala 3 build on a branch and decide whether to switch.
+There is no lift-json to test any more. OBP-API moved to json4s, and `lift-persistence` no longer contains `net.liftweb.json`.
+
+### Mapper
+
+OBP-API defines an entity as a class and a meta object of the same name: `class Pet extends LongKeyedMapper[Pet] with IdPK` and `object Pet extends Pet with LongKeyedMetaMapper[Pet]`. With the 2.13 build of v1.0.10, Scala 3 refuses the entity class:
+
+```
+Member method equals of mixin trait KeyedMapper is missing a concrete super implementation in class Pet.
+```
+
+With v1.0.5, which OBP-API used before, the same code crashes the compiler while it checks types:
+
+```
+assertion failure for net.liftweb.mapper.Mapper[...] & OwnerType <:< net.liftweb.mapper.Mapper[...], frozen = true
+...
+java.lang.AssertionError: assertion failed
+  at dotty.tools.dotc.core.Types$LazyRef.ref(Types.scala:3165)
+  at dotty.tools.dotc.core.TypeComparer.glbArgs(TypeComparer.scala:2413)
+```
+
+Each version gives the same output on 3.3.8, 3.7.2 and 3.8.4. The crash confirms what the `build/scala-3-migration` branch found earlier. Scala 3 cannot use the 2.13 build of the keyed Mapper classes (`KeyedMapper`, `KeyedMetaMapper`) to define an entity. A newer compiler does not help.
+
+There is a way round it. Version v1.0.10 also has a Scala 3 build, `lift-persistence_3`. It comes from the hongwei1 fork (pull request hongwei1/lift-persistence#2) and is published on JitPack. With it, the same entity compiles on all three compilers. The check then creates the table in H2, saves a row and reads it back. This build is not in OpenBankProject/lift-persistence. The pull request's notes describe the three Scala 3 source files it adds. The main change is in `FieldFinder`, which finds an entity's mapped fields by their declared type instead of calling them.
+
+So Mapper does not rule out Scala 3. OBP-API already uses v1.0.10 for Scala 2.13, so a Scala 3 build would take `lift-persistence_3` of the same version. The check covers one small entity. It has not compiled OBP-API's own entities.
+
+### json4s
+
+The 2.13 build of json4s parses JSON and writes case classes back to JSON. It can also extract JSON into Scala 3 case classes with strings, numbers, `BigDecimal`, nested case classes, lists, `Option[String]` and default values.
+
+It cannot extract a field whose type is `Option` of a number or a Boolean, such as `Option[Int]`, `Option[Long]`, `Option[Double]` or `Option[Boolean]`. For those, json4s reads the type from information that only the Scala 2 compiler writes into class files. With a Scala 3 case class it fails:
+
+```
+org.json4s.package$MappingException: Can't find ScalaSig for class check.POptInt
+```
+
+The whole extraction fails, not just that field. OBP-API's main sources mention these types about 380 times in 126 files, although not all of them are in JSON case classes.
+
+json4s 3.6.12, which OBP-API used before, and the Scala 3 build of 4.0.7 fail in the same way.
+
+The Scala 3 build of 4.1.1 does extract them, including into case classes defined inside an object. It needs `scala3-staging` added as a dependency. That library runs the Scala 3 compiler while the program runs. Without it, the extraction fails with `NoClassDefFoundError: scala/quoted/staging/package$`.
+
+### Macros module
+
+Until December 2026, OBP-API called `CacheKeyFromArguments.buildCacheKey` from the macros module 26 times in 16 files. It is a Scala 2 macro, and Scala 3 cannot run Scala 2 macros. Compiling a call to it fails on all three compilers:
+
+```
+Scala 2 macro cannot be used in Dotty. See https://docs.scala-lang.org/scala3/reference/dropped-features/macros.html
+```
+
+There is no Scala 3 version of the module. OBP-API no longer needs one: pull request hongwei1/OBP-API#135 removed the macro. An ordinary function, `CacheKey(...)`, now builds the same keys, and it does not depend on the Scala version.
+
+### One build detail
+
+From Scala 3.8, the standard library is published as `scala-library` 3.8 instead of reusing the 2.13 one. A Maven build that also has 2.13 libraries can pick `scala-library` 2.13 and then fail while running with `NoClassDefFoundError: scala/deriving/Mirror$Product`. The check project sets the version of `scala-library` itself to avoid this.
+## Steps that were planned
+
+The first plan listed these steps, from cheapest to most expensive. Each had to work on Scala 2.13 and change nothing for users. This is how each one ended.
+
+1. **Test the libraries under Scala 3.** Done. It showed that Mapper was a blocker, which led to its removal.
+2. **Turn on Scala 3 warnings** with `-Xsource:3` on 2.13. Not needed. The code moved to Scala 3 directly.
+3. **Count stored Scala code.** Still open. Find out how many deployments store Scala code in Dynamic Endpoints, Internal Connector methods and ABAC rules. If few do, offer JavaScript and CEL as the replacements and drop the embedded Scala 3 compiler.
+4. **Remove runtime reflection.** Done (see "Steps taken").
+5. **Check JSON stays the same.** Done. Tests compare each endpoint's response byte for byte with the current one. STABLE versions must not change, and these tests prove they have not.
+6. **Keep dependencies on Scala 3-ready versions.** Done for the move, and now enforced: a `_2.13` dependency fails the build. When a library is upgraded, check that it has a `_3` build, and replace any that never will.
 
 Not in scope: changing any API behaviour, renaming endpoints or rewriting working code just for Scala 3 style.

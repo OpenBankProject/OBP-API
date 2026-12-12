@@ -30,11 +30,11 @@ package code.api.util.migration
 import code.api.util.APIUtil
 import code.api.util.migration.Migration.{DbFunction, saveLog}
 import code.metrics.MappedMetric
-import code.model.dataAccess.ResourceUser
 import net.liftweb.common.Full
-import net.liftweb.mapper.{DB, Schemifier}
+import net.liftweb.db.DB
 import net.liftweb.util.DefaultConnectionIdentifier
 
+import java.sql.Connection
 import scala.collection.mutable.ListBuffer
 
 object MigrationOfUserIdIndexes {
@@ -48,42 +48,38 @@ object MigrationOfUserIdIndexes {
    * tables point at a resource user by its row id. The user with the lowest row id keeps the
    * shared user id, so rows that point at that user id still find a user. Postgres and SQL Server
    * compare the values the way their unique index does, so the rows found here are the rows the
-   * index would refuse.
+   * index would refuse. The caller commits.
    *
    * @return one line per changed row: its row id, its old user id and its new one
    */
-  private[migration] def giveEveryResourceUserItsOwnUserId(): List[String] = {
-    val table = ResourceUser._dbTableNameLC
-    val idColumn = ResourceUser.id.dbColumnName
-    val userIdColumn = ResourceUser.userId_.dbColumnName
-    DB.use(DefaultConnectionIdentifier) { connection =>
-      val select = connection.createStatement()
-      val rowsToChange = try {
-        val rs = select.executeQuery(
-          s"""SELECT r.$idColumn, r.$userIdColumn FROM $table r
-             |WHERE r.$userIdColumn IS NULL
-             |   OR EXISTS (SELECT 1 FROM $table o WHERE o.$userIdColumn = r.$userIdColumn AND o.$idColumn < r.$idColumn)
-             |ORDER BY r.$idColumn""".stripMargin)
-        try {
-          val rows = ListBuffer.empty[(Long, Option[String])]
-          while (rs.next()) rows += (rs.getLong(1) -> Option(rs.getString(2)))
-          rows.toList
-        } finally rs.close()
-      } finally select.close()
+  private[util] def giveEveryResourceUserItsOwnUserId(connection: Connection): List[String] = {
+    val table = "resourceuser"
+    val idColumn = "id"
+    val userIdColumn = "userid_"
+    val select = connection.createStatement()
+    val rowsToChange = try {
+      val rs = select.executeQuery(
+        s"""SELECT r.$idColumn, r.$userIdColumn FROM $table r
+           |WHERE r.$userIdColumn IS NULL
+           |   OR EXISTS (SELECT 1 FROM $table o WHERE o.$userIdColumn = r.$userIdColumn AND o.$idColumn < r.$idColumn)
+           |ORDER BY r.$idColumn""".stripMargin)
+      try {
+        val rows = ListBuffer.empty[(Long, Option[String])]
+        while (rs.next()) rows += (rs.getLong(1) -> Option(rs.getString(2)))
+        rows.toList
+      } finally rs.close()
+    } finally select.close()
 
-      val update = connection.prepareStatement(s"UPDATE $table SET $userIdColumn = ? WHERE $idColumn = ?")
-      val changes = try {
-        rowsToChange.map { case (rowId, oldUserId) =>
-          val newUserId = APIUtil.generateUUID()
-          update.setString(1, newUserId)
-          update.setLong(2, rowId)
-          update.executeUpdate()
-          s"$idColumn $rowId: ${oldUserId.getOrElse("NULL")} -> $newUserId"
-        }
-      } finally update.close()
-      if (!connection.getAutoCommit) connection.commit()
-      changes
-    }
+    val update = connection.prepareStatement(s"UPDATE $table SET $userIdColumn = ? WHERE $idColumn = ?")
+    try {
+      rowsToChange.map { case (rowId, oldUserId) =>
+        val newUserId = APIUtil.generateUUID()
+        update.setString(1, newUserId)
+        update.setLong(2, rowId)
+        update.executeUpdate()
+        s"$idColumn $rowId: ${oldUserId.getOrElse("NULL")} -> $newUserId"
+      }
+    } finally update.close()
   }
 
   /**
@@ -91,18 +87,23 @@ object MigrationOfUserIdIndexes {
    * This ensures that user_id is actually unique at the database level
    */
   def addUniqueIndexOnResourceUserUserId(name: String): Boolean = {
-    DbFunction.tableExists(ResourceUser) match {
+    DbFunction.tableExistsByName("resourceuser") match {
       case true =>
         val startDate = System.currentTimeMillis()
         val commitId: String = APIUtil.gitCommit
         var isSuccessful = false
 
         // Rows the index would refuse get their own user id first, or the CREATE fails and the
-        // boot that runs this migration stops.
-        val changedUserIds = giveEveryResourceUserItsOwnUserId()
+        // boot that runs this migration stops. The changelog has already done this, and has created
+        // the index, before this migration runs at a start of the application.
+        val changedUserIds = DB.use(DefaultConnectionIdentifier) { connection =>
+          val changes = giveEveryResourceUserItsOwnUserId(connection)
+          if (!connection.getAutoCommit) connection.commit()
+          changes
+        }
 
         val executedSql =
-          DbFunction.maybeWrite(true, Schemifier.infoF _) {
+          DbFunction.maybeWrite(true) {
             APIUtil.getPropsValue("db.driver") match {
               case Full(dbDriver) if dbDriver.contains("com.microsoft.sqlserver.jdbc.SQLServerDriver") =>
                 () =>
@@ -152,7 +153,7 @@ object MigrationOfUserIdIndexes {
         val isSuccessful = false
         val endDate = System.currentTimeMillis()
         val comment: String =
-          s"""${ResourceUser._dbTableNameLC} table does not exist. Skipping unique index creation.""".stripMargin
+          s"""${"resourceuser"} table does not exist. Skipping unique index creation.""".stripMargin
         saveLog(name, commitId, isSuccessful, startDate, endDate, comment)
         isSuccessful
     }
@@ -164,14 +165,14 @@ object MigrationOfUserIdIndexes {
    * Note: The table name is "Metric" (capital M), not "mappedmetric"
    */
   def addIndexOnMappedMetricUserId(name: String): Boolean = {
-    DbFunction.tableExists(MappedMetric) match {
+    DbFunction.tableExistsByName("metric") match {
       case true =>
         val startDate = System.currentTimeMillis()
         val commitId: String = APIUtil.gitCommit
         var isSuccessful = false
 
         val executedSql =
-          DbFunction.maybeWrite(true, Schemifier.infoF _) {
+          DbFunction.maybeWrite(true) {
             APIUtil.getPropsValue("db.driver") match {
               case Full(dbDriver) if dbDriver.contains("com.microsoft.sqlserver.jdbc.SQLServerDriver") =>
                 () =>
@@ -220,7 +221,7 @@ object MigrationOfUserIdIndexes {
         val isSuccessful = false
         val endDate = System.currentTimeMillis()
         val comment: String =
-          s"""${MappedMetric._dbTableNameLC} table does not exist. Skipping index creation.""".stripMargin
+          s"""metric table does not exist. Skipping index creation.""".stripMargin
         saveLog(name, commitId, isSuccessful, startDate, endDate, comment)
         isSuccessful
     }

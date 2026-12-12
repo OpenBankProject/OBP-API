@@ -31,7 +31,7 @@ package code.methodrouting
 
 import org.json4s._
 import com.openbankproject.commons.model.{Converter, JsonFieldReName}
-import com.openbankproject.commons.util.JsonAble
+import com.openbankproject.commons.util.{JsonAble, ReflectUtils}
 import net.liftweb.common.Box
 import com.openbankproject.commons.util.json
 import org.json4s.JsonDSL._

@@ -1,38 +1,10 @@
-/**
-Open Bank Project - API
-Copyright (C) 2011-2026, TESOBE GmbH.
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU Affero General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU Affero General Public License for more details.
-
-You should have received a copy of the GNU Affero General Public License
-along with this program.  If not, see <http://www.gnu.org/licenses/>.
-
-Email: contact@tesobe.com
-TESOBE GmbH.
-Osloer Strasse 16/17
-Berlin 13359, Germany
-
-This product includes software developed at
-TESOBE (http://www.tesobe.com/)
-
-  */
 package code.api.util.migration
 
-import code.api.util.APIUtil
+import code.api.util.{APIUtil, DBUtil, DoobieUtil}
 import code.api.util.migration.Migration.DbFunction
-import code.model.dataAccess.ResourceUser
 import code.setup.ServerSetup
-import net.liftweb.db.DB
-import net.liftweb.util.DefaultConnectionIdentifier
-import org.scalatest.Tag
+import doobie.implicits._
+import doobie.Fragment
 
 import scala.util.Try
 
@@ -47,91 +19,82 @@ import scala.util.Try
  */
 class ResourceUserUserIdUniqueIndexTest extends ServerSetup {
 
-  object ResourceUserUserIdUniqueIndex extends Tag("ResourceUserUserIdUniqueIndex")
-
-  private val driver = APIUtil.getPropsValue("db.driver").openOr("org.h2.Driver")
-  private val isSqlServer = driver.contains("sqlserver")
-
-  private val table = ResourceUser._dbTableNameLC
-  private val idColumn = ResourceUser.id.dbColumnName
-  private val userIdColumn = ResourceUser.userId_.dbColumnName
   private val index = "resourceuser_userid_unique"
 
-  private def execute(sql: String): Unit = DB.use(DefaultConnectionIdentifier) { connection =>
-    val statement = connection.createStatement()
-    try statement.execute(sql) finally statement.close()
-    if (!connection.getAutoCommit) connection.commit()
+  private def execute(sql: String): Unit = {
+    DoobieUtil.runUpdate(Fragment.const(sql).update.run)
+    ()
   }
 
   private def dropIndexIfExists(): Unit =
-    if (isSqlServer)
+    if (DBUtil.isSqlServer)
       execute(
-        s"""IF EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('$table') AND name = '$index')
-           |  DROP INDEX $index ON $table""".stripMargin)
-    else
-      execute(s"DROP INDEX IF EXISTS $index")
-
-  private def setUserId(rowId: Long, userId: Option[String]): Unit =
-    execute(s"UPDATE $table SET $userIdColumn = ${userId.map(u => s"'$u'").getOrElse("NULL")} WHERE $idColumn = $rowId")
-
-  /** The user id stored for each row, keyed by row id. Rows that no longer exist are left out. */
-  private def storedUserIds(rowIds: Seq[Long]): Map[Long, Option[String]] = DB.use(DefaultConnectionIdentifier) { connection =>
-    val statement = connection.createStatement()
-    try {
-      val rs = statement.executeQuery(s"SELECT $idColumn, $userIdColumn FROM $table WHERE $idColumn IN (${rowIds.mkString(",")})")
-      try {
-        Iterator.continually(rs).takeWhile(_.next()).map(r => r.getLong(1) -> Option(r.getString(2))).toMap
-      } finally rs.close()
-    } finally statement.close()
-  }
+        s"""IF EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('resourceuser') AND name = '$index')
+           |  DROP INDEX $index ON resourceuser""".stripMargin)
+    else execute(s"DROP INDEX IF EXISTS $index")
 
   // H2 keeps unquoted table names in upper case, and the metadata lookup takes the name as given.
   private def indexExists: Boolean =
-    List(table, table.toUpperCase).exists(DbFunction.indexExistsByName(_, index))
+    List("resourceuser", "RESOURCEUSER").exists(DbFunction.indexExistsByName(_, index))
 
-  feature("The unique index on resourceuser.userid_ can be added to a database that breaks it") {
+  /** The user id stored for each row of this run, keyed by row id. */
+  private def storedUserIds(provider: String): Map[Long, Option[String]] =
+    DoobieUtil.runQuery(
+      sql"SELECT id, userid_ FROM resourceuser WHERE provider_ = $provider".query[(Long, Option[String])].to[List]).toMap
 
-    scenario("users without a user id and users sharing one each get their own, and the index is created",
-      ResourceUserUserIdUniqueIndex) {
+  private def setUserId(rowId: Long, userId: Option[String]): Unit = {
+    DoobieUtil.runUpdate(sql"UPDATE resourceuser SET userid_ = $userId WHERE id = $rowId".update.run)
+    ()
+  }
+
+  Feature("The unique index on resourceuser.userid_ can be added to a database that breaks it") {
+
+    Scenario("users without a user id and users sharing one each get their own, and the index is created") {
+      assume(Migration.legacyScriptsApplyTo(APIUtil.getPropsValue("db.driver", "org.h2.Driver")),
+        "legacy migrations do not run on MySQL, MariaDB or Oracle")
       val run = APIUtil.generateUUID().take(8)
-      def user(n: Int): Long =
-        ResourceUser.create.provider_(s"upgrade-$run").providerId(s"user-$n").name_(s"user-$n").saveMe().id.get
-
-      var rowIds: Seq[Long] = Nil
+      val provider = s"upgrade-$run"
       try {
         Given("the resource user table has no unique index on userid_")
         dropIndexIfExists()
         indexExists shouldBe false
 
         And("two users share one user id and two users have none")
-        rowIds = (1 to 5).map(user)
-        val Seq(first, sameAsFirst, noUserIdA, noUserIdB, other) = rowIds
-        val shared = storedUserIds(Seq(first))(first).get
+        (1 to 5).foreach { n =>
+          DoobieUtil.runUpdate(
+            sql"""INSERT INTO resourceuser (provider_, providerid, name_, userid_)
+                  VALUES ($provider, ${s"user-$n"}, ${s"user-$n"}, ${APIUtil.generateUUID()})""".update.run)
+        }
+        val rowIds = storedUserIds(provider).keys.toList.sorted
+        rowIds.size shouldBe 5
+        val List(first, sameAsFirst, noUserIdA, noUserIdB, other) = rowIds
+        val shared = storedUserIds(provider)(first).get
         setUserId(sameAsFirst, Some(shared))
         setUserId(noUserIdA, None)
         setUserId(noUserIdB, None)
-        val otherUserId = storedUserIds(Seq(other))(other)
+        val otherUserId = storedUserIds(provider)(other)
 
         When("the migration that adds the unique index runs")
         MigrationOfUserIdIndexes.addUniqueIndexOnResourceUserUserId(s"resourceUserUserIdUniqueIndexTest_$run") shouldBe true
 
         Then("no user was removed")
-        val after = storedUserIds(rowIds)
+        val after = storedUserIds(provider)
         after.keySet shouldBe rowIds.toSet
 
-        And("the user with the lowest row id keeps the shared user id, and the other users keep theirs")
+        And("the first user keeps the shared id and a user that was fine keeps its own")
         after(first) shouldBe Some(shared)
         after(other) shouldBe otherUserId
 
-        And("every user has a user id, and no two share one")
+        And("every user now has a user id of its own")
         after.values.foreach(_ should not be empty)
         after.values.flatten.toSet.size shouldBe rowIds.size
 
-        And("the unique index exists")
+        And("the index exists")
         indexExists shouldBe true
       } finally {
         // Each step on its own, so that a failure here cannot hide the one the scenario reported.
-        if (rowIds.nonEmpty) Try(execute(s"DELETE FROM $table WHERE $idColumn IN (${rowIds.mkString(",")})"))
+        Try(DoobieUtil.runUpdate(sql"DELETE FROM resourceuser WHERE provider_ = $provider".update.run))
+        if (!indexExists) Try(execute(s"CREATE UNIQUE INDEX $index ON resourceuser(userid_)"))
       }
     }
   }

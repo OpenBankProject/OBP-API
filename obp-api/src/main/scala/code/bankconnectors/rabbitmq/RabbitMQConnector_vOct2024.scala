@@ -39,6 +39,7 @@ import com.openbankproject.commons.model.enums._
 import com.openbankproject.commons.model.{Meta, _}
 import net.liftweb.common._
 import org.json4s._
+import org.json4s.JsonDSL._
 import com.openbankproject.commons.util.JsonAliases._
 import net.liftweb.util.StringHelpers
 
@@ -46,7 +47,6 @@ import java.util.Date
 import scala.collection.mutable.ArrayBuffer
 import scala.concurrent.Future
 import scala.language.postfixOps
-import scala.reflect.runtime.universe._
 
 // The message examples (the xDoc defs) come from CommonConnectorMessageDocs
 trait RabbitMQConnector_vOct2024 extends Connector with CommonConnectorMessageDocs with MdcLoggable {
@@ -727,6 +727,15 @@ trait RabbitMQConnector_vOct2024 extends Connector with CommonConnectorMessageDo
         val req = OutBound(callContext.map(_.toOutboundAdapterCallContext).orNull, transactionId)
         val response: Future[Box[InBound]] = sendRequest[InBound]("obp_cancel_payment_v400", req, callContext)
         response.map(convertToTuple[CancelPayment](callContext))
+  }
+
+  messageDocs += confirmPaymentCancellationDoc
+
+  override def confirmPaymentCancellation(transactionRequestId: TransactionRequestId, transactionId: TransactionId, challengeId: String, callContext: Option[CallContext]): OBPReturnType[Box[Boolean]] = {
+        import com.openbankproject.commons.dto.{InBoundConfirmPaymentCancellation => InBound, OutBoundConfirmPaymentCancellation => OutBound}
+        val req = OutBound(callContext.map(_.toOutboundAdapterCallContext).orNull, transactionRequestId, transactionId, challengeId)
+        val response: Future[Box[InBound]] = sendRequest[InBound]("obp_confirm_payment_cancellation", req, callContext)
+        response.map(convertToTuple[Boolean](callContext))
   }
 
   messageDocs += getTransactionRequestTypeChargesDoc
@@ -1499,13 +1508,13 @@ trait RabbitMQConnector_vOct2024 extends Connector with CommonConnectorMessageDo
       InBoundOpenCorridorReply(
         inboundAdapterCallContext = OpenCorridorInboundCallContext(correlationId = "1flssoftxq0cr1nssr68u0mioj"),
         status = OpenCorridorReplyStatus(errorCode = "", backendMessages = Nil),
-        data = Extraction.decompose(
-          InBoundOpenCorridorCreditNotificationData(
-            transaction_request_id = "tr-abc-123",
-            verified = true,
-            cbs_reference = Some("CBS-1")
-          )
-        )(DefaultFormats)
+        // Built by hand rather than with Extraction.decompose(InBoundOpenCorridorCreditNotificationData(...)).
+        // It was written while obp-commons was compiled by Scala 2.13, when json4s could not read
+        // this DTO's Option field. It is kept by hand so the published example keeps its exact
+        // field order.
+        data = ("transaction_request_id" -> "tr-abc-123") ~
+          ("verified" -> true) ~
+          ("cbs_reference" -> "CBS-1")
       )
     ),
     adapterImplementation = Some(AdapterImplementation("Open Corridor", 1))
@@ -1538,18 +1547,16 @@ trait RabbitMQConnector_vOct2024 extends Connector with CommonConnectorMessageDo
       InBoundOpenCorridorReply(
         inboundAdapterCallContext = OpenCorridorInboundCallContext(correlationId = "1flssoftxq0cr1nssr68u0mioj"),
         status = OpenCorridorReplyStatus(errorCode = "", backendMessages = Nil),
-        data = Extraction.decompose(
-          InBoundOpenCorridorSettlementData(
-            settlement_id = "settle-1",
-            status = "SUBMITTED",
-            tx_id = Some("787e857c1d49735603d283965b010c0c721aa4cdea627ec1ce8be266a5112845"),
-            blockchain = Some("cardano"),
-            asset = Some("ADA"),
-            asset_amount = Some("10.000000"),
-            depth = Some(0L),
-            finality_depth = Some(15L)
-          )
-        )(DefaultFormats)
+        // Built by hand rather than with Extraction.decompose(InBoundOpenCorridorSettlementData(...)),
+        // for the reason given at openCorridorCreditNotificationDoc's example above.
+        data = ("settlement_id" -> "settle-1") ~
+          ("status" -> "SUBMITTED") ~
+          ("tx_id" -> "787e857c1d49735603d283965b010c0c721aa4cdea627ec1ce8be266a5112845") ~
+          ("blockchain" -> "cardano") ~
+          ("asset" -> "ADA") ~
+          ("asset_amount" -> "10.000000") ~
+          ("depth" -> 0L) ~
+          ("finality_depth" -> 15L)
       )
     ),
     adapterImplementation = Some(AdapterImplementation("Open Corridor", 1))
@@ -1627,11 +1634,12 @@ trait RabbitMQConnector_vOct2024 extends Connector with CommonConnectorMessageDo
     result
   }
 
-  private[this] def sendRequest[T <: InBoundTrait[_]: TypeTag : Manifest](process: String, outBound: TopicTrait, callContext: Option[CallContext]): Future[Box[T]] = {
+  private[this] def sendRequest[T <: InBoundTrait[_]: Manifest](process: String, outBound: TopicTrait, callContext: Option[CallContext]): Future[Box[T]] = {
     //transfer accountId to accountReference and customerId to customerReference in outBound
     Helper.convertToReference(outBound)
-    RabbitMQUtils
-      .sendRequestUndGetResponseFromRabbitMQ[T](process, outBound)
+    // The answer comes in on a thread of the client's own. keepThreadLocals brings the request's values back for the
+    // work that follows, so that work stays on the request's database connection.
+    com.openbankproject.commons.ExecutionContext.keepThreadLocals(RabbitMQUtils.sendRequestUndGetResponseFromRabbitMQ[T](process, outBound))
       .map(Helper.convertToId(_))
       .recoverWith {
         case e: Exception => Future(Failure(ErrorUtil.adapterUnknownError(e)))

@@ -26,14 +26,15 @@ TESOBE (http://www.tesobe.com/)
   */
 package deletion
 
-import org.scalatest.{FeatureSpec, Matchers}
+import org.scalatest.featurespec.AnyFeatureSpec
+import org.scalatest.matchers.should.Matchers
 
 import java.lang.reflect.{InvocationHandler, Method, Proxy => JProxy}
 import java.sql.{Connection, SQLException, SQLFeatureNotSupportedException, Savepoint}
 import scala.collection.mutable.ListBuffer
 
 /** How a cascade uses the savepoint on its connection: DeletionUtil.withSavepoint against a recording connection. */
-class DeletionUtilTest extends FeatureSpec with Matchers {
+class DeletionUtilTest extends AnyFeatureSpec with Matchers {
 
   private val savepoint: Savepoint = new Savepoint {
     def getSavepointId: Int = 1
@@ -59,9 +60,9 @@ class DeletionUtilTest extends FeatureSpec with Matchers {
     ).asInstanceOf[Connection]
   }
 
-  feature("A cascade's savepoint") {
+  Feature("A cascade's savepoint") {
 
-    scenario("is released when the cascade succeeds") {
+    Scenario("is released when the cascade succeeds") {
       val recording = new RecordingConnection()
 
       DeletionUtil.withSavepoint(recording.connection)("deleted") should equal("deleted")
@@ -69,7 +70,7 @@ class DeletionUtilTest extends FeatureSpec with Matchers {
       recording.calls.toList should equal(List("setSavepoint", "releaseSavepoint"))
     }
 
-    scenario("is rolled back to when the cascade throws, and the cascade's exception goes on") {
+    Scenario("is rolled back to when the cascade throws, and the cascade's exception goes on") {
       val recording = new RecordingConnection()
       val failure = new RuntimeException("cascade failed")
 
@@ -78,7 +79,7 @@ class DeletionUtilTest extends FeatureSpec with Matchers {
       recording.calls.toList should equal(List("setSavepoint", "rollback(savepoint)"))
     }
 
-    scenario("does not fail a cascade that succeeded on a database that cannot release a savepoint") {
+    Scenario("does not fail a cascade that succeeded on a database that cannot release a savepoint") {
       // Oracle's and SQL Server's drivers throw on releaseSavepoint; the savepoint ends with the transaction anyway.
       val recording = new RecordingConnection(releaseFails = Some(new SQLFeatureNotSupportedException("releaseSavepoint")))
 
@@ -87,7 +88,7 @@ class DeletionUtilTest extends FeatureSpec with Matchers {
       recording.calls.toList should equal(List("setSavepoint", "releaseSavepoint"))
     }
 
-    scenario("that cannot be set stops the cascade before it deletes anything") {
+    Scenario("that cannot be set stops the cascade before it deletes anything") {
       val connection = JProxy.newProxyInstance(
         classOf[Connection].getClassLoader,
         Array(classOf[Connection]),
@@ -105,7 +106,7 @@ class DeletionUtilTest extends FeatureSpec with Matchers {
       ran should equal(false)
     }
 
-    scenario("keeps the cascade's exception when rolling back to it fails too") {
+    Scenario("keeps the cascade's exception when rolling back to it fails too") {
       val rollbackFailure = new SQLException("connection lost")
       val recording = new RecordingConnection(rollbackFails = Some(rollbackFailure))
       val failure = new RuntimeException("cascade failed")

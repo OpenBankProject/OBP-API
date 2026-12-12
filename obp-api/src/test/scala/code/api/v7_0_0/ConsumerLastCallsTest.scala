@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v7_0_0
 
+import org.json4s.jvalue2extractable
 import code.api.cache.Redis
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.CanReadMetrics
@@ -69,22 +70,22 @@ class ConsumerLastCallsTest extends V600ServerSetup {
   private def write(consumerId: String, at: Date): Unit =
     ConsumerLastCall.record(consumerId, at).foreach(Await.result(_, 10.seconds))
 
-  feature(s"test $ApiEndpoint1 version $VersionOfApi - access") {
-    scenario("Without user credentials", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $ApiEndpoint1 version $VersionOfApi - access") {
+    Scenario("Without user credentials", ApiEndpoint1, VersionOfApi) {
       val response = makeGetRequest(endpoint.GET)
       response.code should equal(401)
       response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
 
-    scenario("Without CanReadMetrics", ApiEndpoint1, VersionOfApi) {
+    Scenario("Without CanReadMetrics", ApiEndpoint1, VersionOfApi) {
       val response = makeGetRequest(endpoint.GET <@ (user1))
       response.code should equal(403)
       response.body.extract[ErrorMessage].message should be(UserHasMissingRoles + CanReadMetrics)
     }
   }
 
-  feature("ConsumerLastCall throttle") {
-    scenario("A node writes a Consumer at most once per ThrottleSeconds", ApiEndpoint1, VersionOfApi) {
+  Feature("ConsumerLastCall throttle") {
+    Scenario("A node writes a Consumer at most once per ThrottleSeconds", ApiEndpoint1, VersionOfApi) {
       ConsumerLastCall.forgetThrottle()
       val consumerId = "__last_call_throttle_" + UUID.randomUUID.toString.take(8)
       val t0 = new Date()
@@ -97,8 +98,8 @@ class ConsumerLastCallsTest extends V600ServerSetup {
     }
   }
 
-  feature(s"test $ApiEndpoint1 version $VersionOfApi - reading what was recorded") {
-    scenario("The newest time wins, an older write never moves it back", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $ApiEndpoint1 version $VersionOfApi - reading what was recorded") {
+    Scenario("The newest time wins, an older write never moves it back", ApiEndpoint1, VersionOfApi) {
       RedisTestTarget.requireReachable(Redis.isRedisReady, "consumer last call recording")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanReadMetrics.toString)
       val consumerId = "__last_call_order_" + UUID.randomUUID.toString.take(8)
@@ -118,7 +119,7 @@ class ConsumerLastCallsTest extends V600ServerSetup {
       times shouldBe times.sorted(Ordering[Long].reverse)
     }
 
-    scenario("An API call records its Consumer", ApiEndpoint1, VersionOfApi) {
+    Scenario("An API call records its Consumer", ApiEndpoint1, VersionOfApi) {
       RedisTestTarget.requireReachable(Redis.isRedisReady, "consumer last call recording")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanReadMetrics.toString)
       ConsumerLastCall.forgetThrottle()
@@ -127,7 +128,7 @@ class ConsumerLastCallsTest extends V600ServerSetup {
       makeGetRequest((v5_1_0_Request / "banks").GET <@ (user2)).code should equal(200)
 
       eventually(timeout(Span(10, Seconds))) {
-        val recorded = lastCallsAsUser1().consumer_last_calls.find(_.consumer_id == testConsumer2.consumerId.get)
+        val recorded = lastCallsAsUser1().consumer_last_calls.find(_.consumer_id == testConsumer2.consumerId)
         recorded.map(_.last_call_at.getTime >= before) shouldBe Some(true)
       }
     }

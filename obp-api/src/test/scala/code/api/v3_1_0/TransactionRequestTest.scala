@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
 package code.api.v3_1_0
 
 import code.api.Constant
+import org.json4s.jvalue2extractable
 import com.openbankproject.commons.model.ErrorMessage
 import code.api.util.APIUtil.OAuth._
 import code.api.util.APIUtil
@@ -51,9 +52,9 @@ class TransactionRequestTest extends V310ServerSetup {
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Get Transaction Requests - v3.1.0")
+  // Feature("Get Transaction Requests - v3.1.0")
   // {
-    // scenario("We will Get Transaction Requests - user is NOT logged in", ApiEndpoint1, VersionOfApi) {
+    // Scenario("We will Get Transaction Requests - user is NOT logged in", ApiEndpoint1, VersionOfApi) {
       // When("We make a request v3.1.0")
       // val bankId = randomBankId
       // val bankAccount = randomPrivateAccount(bankId)
@@ -65,7 +66,7 @@ class TransactionRequestTest extends V310ServerSetup {
       // And("error should be " + AuthenticatedUserIsRequired)
       // response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     // }
-    // scenario("We will Get Transaction Requests - user is logged in", ApiEndpoint1, VersionOfApi) {
+    // Scenario("We will Get Transaction Requests - user is logged in", ApiEndpoint1, VersionOfApi) {
       // When("We make a request v3.1.0")
       // val bankId = randomBankId
       // val bankAccount = randomPrivateAccount(bankId)
@@ -76,7 +77,7 @@ class TransactionRequestTest extends V310ServerSetup {
       // response310.code should equal(200)
       // response310.body.extract[TransactionRequestWithChargeJSONs210]
     // }
-    // scenario("We will try to Get Transaction Requests for someone else account - user is logged in", ApiEndpoint1, VersionOfApi) {
+    // Scenario("We will try to Get Transaction Requests for someone else account - user is logged in", ApiEndpoint1, VersionOfApi) {
       // When("We make a request v3.1.0")
       // val bankId = randomBankId
       // val account = createAccountRelevantResource(Some(resourceUser1), BankId(bankId), AccountId(APIUtil.generateUUID()), "EUR")

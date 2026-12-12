@@ -28,6 +28,7 @@ TESOBE (http://www.tesobe.com/)
 package code.api.v2_1_0
 
 import com.openbankproject.commons.model.ErrorMessage
+import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.CanGetAnyUser
 import code.api.util.ErrorMessages.UserHasMissingRoles
@@ -39,10 +40,10 @@ class UserTests extends V210ServerSetup {
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Assuring that endpoint Get all Users works as expected - v2.1.0") 
+  // Feature("Assuring that endpoint Get all Users works as expected - v2.1.0") 
   // {
 
-    // scenario("We try to get all roles without credentials - Get all Users") {
+    // Scenario("We try to get all roles without credentials - Get all Users") {
       // When("We make the request")
       // val requestGet = (v2_1Request / "users").GET
       // val responseGet = makeGetRequest(requestGet)
@@ -53,7 +54,7 @@ class UserTests extends V210ServerSetup {
 
     // }
 
-    // scenario("We try to get all roles with credentials but no roles- Get all Users") 
+    // Scenario("We try to get all roles with credentials but no roles- Get all Users") 
     // {
       // When("We make the request")
       // val requestGet = (v2_1Request / "users").GET <@ (user1)
@@ -65,7 +66,7 @@ class UserTests extends V210ServerSetup {
     // }
   
   
-    // scenario(s"We try to get all roles with credentials with ${ApiRole.canGetAnyUser} roles- Get all Users")
+    // Scenario(s"We try to get all roles with credentials with ${ApiRole.canGetAnyUser} roles- Get all Users")
     // {
       // When(s"We first grant the ${ApiRole.canGetAnyUser} to the User1")
       // Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.CanGetAnyUser.toString())

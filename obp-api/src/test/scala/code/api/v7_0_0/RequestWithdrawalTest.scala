@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v7_0_0
 
+import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ErrorMessages.InvalidUri
 import code.setup.ServerSetupWithTestData
@@ -41,9 +42,9 @@ class RequestWithdrawalTest extends ServerSetupWithTestData {
 
   def v7 = baseRequest / "obp" / "v7.0.0"
 
-  feature("Request Withdrawal") {
+  Feature("Request Withdrawal") {
     // the endpoint is switched off, so the path is not served at all
-    scenario("A logged-in account holder cannot request a withdrawal", ApiEndpoint, VersionOfApi) {
+    Scenario("A logged-in account holder cannot request a withdrawal", ApiEndpoint, VersionOfApi) {
       val url = v7 / "banks" / testBankId1.value / "accounts" / testAccountId1.value / "views" / "owner" / "market" / "withdrawals"
       val body = """{"settlement_account_id":"other-account","amount":50.0,"address":"0xdestination"}"""
 

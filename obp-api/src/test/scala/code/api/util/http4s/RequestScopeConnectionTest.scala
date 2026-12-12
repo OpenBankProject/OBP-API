@@ -32,24 +32,27 @@ import cats.effect.unsafe.IORuntime
 import net.liftweb.common.{Box, Empty, Full}
 import net.liftweb.db.ConnectionManager
 import net.liftweb.util.{ConnectionIdentifier, DefaultConnectionIdentifier}
-import org.scalatest.{BeforeAndAfter, FeatureSpec, GivenWhenThen, Matchers}
+import org.scalatest.{BeforeAndAfter, GivenWhenThen}
 
 import java.lang.reflect.{InvocationHandler, Method, Proxy => JProxy}
 import java.sql.Connection
 import scala.concurrent.{ExecutionContext, Future}
+import org.scalatest.featurespec.AnyFeatureSpec
+import org.scalatest.matchers.should.Matchers
 
 /**
  * Unit tests for the request-scoped transaction infrastructure:
  *   - RequestScopeConnection.makeProxy  — lifecycle methods are no-ops
  *   - RequestAwareConnectionManager     — proxy vs. delegate selection
  *   - RequestScopeConnection.fromFuture — TTL propagation to Future workers
+ *   - ExecutionContext.keepThreadLocals — the request's connection kept across a foreign thread
  *   - RequestScopeConnection.afterCommit — actions held until the transaction succeeds
  *
  * All tests use JDK dynamic proxy to build trackable mock Connections; no
  * mocking framework is needed.  The `after` block resets the global TTL so
  * that tests do not bleed state into each other.
  */
-class RequestScopeConnectionTest extends FeatureSpec with Matchers with GivenWhenThen with BeforeAndAfter {
+class RequestScopeConnectionTest extends AnyFeatureSpec with Matchers with GivenWhenThen with BeforeAndAfter {
 
   // Use the OBP EC so TtlRunnable wraps every Future submission — required for
   // the TTL propagation scenarios.
@@ -105,9 +108,9 @@ class RequestScopeConnectionTest extends FeatureSpec with Matchers with GivenWhe
 
   // ─── makeProxy ───────────────────────────────────────────────────────────────
 
-  feature("RequestScopeConnection.makeProxy — lifecycle methods are no-ops") {
+  Feature("RequestScopeConnection.makeProxy — lifecycle methods are no-ops") {
 
-    scenario("commit on the proxy does not reach the real connection") {
+    Scenario("commit on the proxy does not reach the real connection") {
       Given("A tracked real connection wrapped in a proxy")
       val t     = new ConnectionTracker
       val proxy = RequestScopeConnection.makeProxy(trackingConn(t))
@@ -119,7 +122,7 @@ class RequestScopeConnectionTest extends FeatureSpec with Matchers with GivenWhe
       t.commitCount shouldBe 0
     }
 
-    scenario("rollback on the proxy does not reach the real connection") {
+    Scenario("rollback on the proxy does not reach the real connection") {
       Given("A tracked real connection wrapped in a proxy")
       val t     = new ConnectionTracker
       val proxy = RequestScopeConnection.makeProxy(trackingConn(t))
@@ -131,7 +134,7 @@ class RequestScopeConnectionTest extends FeatureSpec with Matchers with GivenWhe
       t.rollbackCount shouldBe 0
     }
 
-    scenario("rollback to a savepoint on the proxy reaches the real connection") {
+    Scenario("rollback to a savepoint on the proxy reaches the real connection") {
       Given("A real connection that records the savepoint it is rolled back to")
       val savepoint = new java.sql.Savepoint {
         def getSavepointId: Int = 1
@@ -157,7 +160,7 @@ class RequestScopeConnectionTest extends FeatureSpec with Matchers with GivenWhe
       rolledBackTo shouldBe Some(savepoint)
     }
 
-    scenario("close on the proxy does not reach the real connection") {
+    Scenario("close on the proxy does not reach the real connection") {
       Given("A tracked real connection wrapped in a proxy")
       val t     = new ConnectionTracker
       val proxy = RequestScopeConnection.makeProxy(trackingConn(t))
@@ -169,7 +172,7 @@ class RequestScopeConnectionTest extends FeatureSpec with Matchers with GivenWhe
       t.closeCount shouldBe 0
     }
 
-    scenario("non-lifecycle methods are forwarded to the real connection") {
+    Scenario("non-lifecycle methods are forwarded to the real connection") {
       Given("A tracked real connection wrapped in a proxy")
       val t     = new ConnectionTracker
       val proxy = RequestScopeConnection.makeProxy(trackingConn(t))
@@ -180,13 +183,32 @@ class RequestScopeConnectionTest extends FeatureSpec with Matchers with GivenWhe
       Then("The real connection receives the call with the correct argument")
       t.autoCommitArg shouldBe Some(false)
     }
+
+    Scenario("an error from the real connection reaches the caller as it was thrown") {
+      Given("A real connection that refuses every statement, as a closed connection does")
+      val closed = JProxy.newProxyInstance(
+        classOf[Connection].getClassLoader,
+        Array(classOf[Connection]),
+        new InvocationHandler {
+          def invoke(proxy: Any, method: Method, args: Array[AnyRef]): AnyRef =
+            throw new java.sql.SQLException("Connection is closed")
+        }
+      ).asInstanceOf[Connection]
+      val proxy = RequestScopeConnection.makeProxy(closed)
+
+      When("a statement is prepared through the proxy")
+      val thrown = the[java.sql.SQLException] thrownBy proxy.prepareStatement("SELECT 1")
+
+      Then("the caller gets the SQLException itself, not a reflection wrapper")
+      thrown.getMessage shouldBe "Connection is closed"
+    }
   }
 
   // ─── RequestAwareConnectionManager.newConnection ─────────────────────────────
 
-  feature("RequestAwareConnectionManager.newConnection — proxy vs. delegate selection") {
+  Feature("RequestAwareConnectionManager.newConnection — proxy vs. delegate selection") {
 
-    scenario("Returns the request proxy when currentProxy TTL is populated") {
+    Scenario("Returns the request proxy when currentProxy TTL is populated") {
       Given("A proxy stored in the TTL")
       val proxy = RequestScopeConnection.makeProxy(trackingConn(new ConnectionTracker))
       RequestScopeConnection.currentProxy.set(proxy)
@@ -201,7 +223,7 @@ class RequestScopeConnectionTest extends FeatureSpec with Matchers with GivenWhe
       result shouldBe Full(proxy)
     }
 
-    scenario("Falls through to the delegate when TTL holds null") {
+    Scenario("Falls through to the delegate when TTL holds null") {
       Given("No proxy in the TTL")
       RequestScopeConnection.currentProxy.set(null)
 
@@ -219,9 +241,9 @@ class RequestScopeConnectionTest extends FeatureSpec with Matchers with GivenWhe
 
   // ─── RequestAwareConnectionManager.releaseConnection ─────────────────────────
 
-  feature("RequestAwareConnectionManager.releaseConnection — proxy is never released") {
+  Feature("RequestAwareConnectionManager.releaseConnection — proxy is never released") {
 
-    scenario("Releasing the proxy is a no-op — the delegate is not called") {
+    Scenario("Releasing the proxy is a no-op — the delegate is not called") {
       Given("A proxy set in the TTL")
       val proxy = RequestScopeConnection.makeProxy(trackingConn(new ConnectionTracker))
       RequestScopeConnection.currentProxy.set(proxy)
@@ -240,7 +262,7 @@ class RequestScopeConnectionTest extends FeatureSpec with Matchers with GivenWhe
       delegateReleased shouldBe false
     }
 
-    scenario("Releasing a non-proxy connection delegates normally") {
+    Scenario("Releasing a non-proxy connection delegates normally") {
       Given("No proxy in the TTL (null)")
       RequestScopeConnection.currentProxy.set(null)
 
@@ -262,9 +284,9 @@ class RequestScopeConnectionTest extends FeatureSpec with Matchers with GivenWhe
 
   // ─── RequestScopeConnection.fromFuture ───────────────────────────────────────
 
-  feature("RequestScopeConnection.fromFuture — TTL propagation to Future workers") {
+  Feature("RequestScopeConnection.fromFuture — TTL propagation to Future workers") {
 
-    scenario("Future observes the proxy via TTL when requestProxyLocal is populated") {
+    Scenario("Future observes the proxy via TTL when requestProxyLocal is populated") {
       Given("A proxy stored in requestProxyLocal")
       val proxy = RequestScopeConnection.makeProxy(trackingConn(new ConnectionTracker))
 
@@ -285,7 +307,7 @@ class RequestScopeConnectionTest extends FeatureSpec with Matchers with GivenWhe
       seen should be theSameInstanceAs proxy
     }
 
-    scenario("Future observes null TTL when requestProxyLocal holds None") {
+    Scenario("Future observes null TTL when requestProxyLocal holds None") {
       Given("requestProxyLocal is None (no active request scope)")
       val program = for {
         _    <- RequestScopeConnection.requestProxyLocal.set(None)
@@ -301,7 +323,7 @@ class RequestScopeConnectionTest extends FeatureSpec with Matchers with GivenWhe
       seen shouldBe null
     }
 
-    scenario("Future observes the proxy via TTL when acquired lazily through requestLazyAcquire") {
+    Scenario("Future observes the proxy via TTL when acquired lazily through requestLazyAcquire") {
       Given("requestProxyLocal is None but requestLazyAcquire holds an acquisition IO")
       val proxy = RequestScopeConnection.makeProxy(trackingConn(new ConnectionTracker))
       val acquireIO: IO[Connection] = IO.pure(proxy)
@@ -320,7 +342,7 @@ class RequestScopeConnectionTest extends FeatureSpec with Matchers with GivenWhe
       seen should be theSameInstanceAs proxy
     }
 
-    scenario("Lazy acquisition is skipped when requestProxyLocal already holds a proxy") {
+    Scenario("Lazy acquisition is skipped when requestProxyLocal already holds a proxy") {
       Given("requestProxyLocal already holds a cached proxy")
       val cachedProxy  = RequestScopeConnection.makeProxy(trackingConn(new ConnectionTracker))
       var acquireCalled = false
@@ -342,7 +364,7 @@ class RequestScopeConnectionTest extends FeatureSpec with Matchers with GivenWhe
       acquireCalled shouldBe false
     }
 
-    scenario("fromFuture returns the value produced by the Future") {
+    Scenario("fromFuture returns the value produced by the Future") {
       Given("A simple Future that returns a known value")
       val program = for {
         _      <- RequestScopeConnection.requestProxyLocal.set(None)
@@ -359,13 +381,76 @@ class RequestScopeConnectionTest extends FeatureSpec with Matchers with GivenWhe
     }
   }
 
+  // ─── ExecutionContext.keepThreadLocals ───────────────────────────────────────
+
+  Feature("ExecutionContext.keepThreadLocals — the work after a call answered elsewhere keeps the request") {
+
+    Scenario("Work after a call answered on a thread outside the OBP ExecutionContext keeps the proxy") {
+      Given("A request proxy, and a call that a thread of a client library answers")
+      val proxy = RequestScopeConnection.makeProxy(trackingConn(new ConnectionTracker))
+      val call = scala.concurrent.Promise[Unit]()
+      val waiting = new java.util.concurrent.CountDownLatch(2)
+      def observedAfter(keep: Future[Unit] => Future[Unit]): IO[Connection] =
+        RequestScopeConnection.fromFuture {
+          val observed = keep(call.future).map(_ => Thread.sleep(20)).map(_ => RequestScopeConnection.currentProxy.get())
+          waiting.countDown()
+          observed
+        }
+
+      When("The call is answered while the request waits for it")
+      val (kept, lost) = (for {
+        _ <- RequestScopeConnection.requestProxyLocal.set(Some(proxy))
+        kept <- observedAfter(com.openbankproject.commons.ExecutionContext.keepThreadLocals(_)).start
+        lost <- observedAfter(identity).start
+        _ <- IO.blocking(waiting.await())
+        seenByClient <- IO.async_[Connection] { done =>
+          val client = new Thread(() => {
+            call.success(())
+            done(Right(RequestScopeConnection.currentProxy.get()))
+          })
+          client.start()
+        }
+        _ = withClue("the client's own thread was left with the request's proxy: ") { seenByClient shouldBe null }
+        k <- kept.joinWithNever
+        l <- lost.joinWithNever
+      } yield (k, l)).unsafeRunSync()
+
+      Then("The work after it sees the request's proxy only when the thread locals were kept")
+      kept shouldBe theSameInstanceAs(proxy)
+      lost shouldBe null
+    }
+
+    Scenario("The completing thread is left as it was") {
+      Given("A thread that works for another request")
+      val proxy = RequestScopeConnection.makeProxy(trackingConn(new ConnectionTracker))
+      val otherProxy = RequestScopeConnection.makeProxy(trackingConn(new ConnectionTracker))
+      val promise = scala.concurrent.Promise[String]()
+      RequestScopeConnection.currentProxy.set(proxy)
+      val kept = com.openbankproject.commons.ExecutionContext.keepThreadLocals(promise.future)
+
+      When("That thread completes the future")
+      RequestScopeConnection.currentProxy.set(otherProxy)
+      promise.success("answer")
+
+      Then("It still has its own request's connection, and the answer is passed on")
+      RequestScopeConnection.currentProxy.get() should be theSameInstanceAs otherProxy
+      scala.concurrent.Await.result(kept, scala.concurrent.duration.Duration(5, "seconds")) shouldBe "answer"
+    }
+
+    Scenario("A failed call stays failed") {
+      val failure = new IllegalStateException("the core banking system refused")
+      val kept = com.openbankproject.commons.ExecutionContext.keepThreadLocals(Future.failed[String](failure))
+      scala.concurrent.Await.ready(kept, scala.concurrent.duration.Duration(5, "seconds")).value.get.failed.get shouldBe failure
+    }
+  }
+
   // ─── RequestScopeConnection.afterCommit ──────────────────────────────────────
 
   // These routes make no database call, so withBusinessDBTransaction borrows no connection and
   // the scenarios need no database. The ordering they check is the same as when a commit runs.
-  feature("RequestScopeConnection.afterCommit — actions wait for the transaction") {
+  Feature("RequestScopeConnection.afterCommit — actions wait for the transaction") {
 
-    scenario("An action registered inside a transaction runs only after the route has succeeded") {
+    Scenario("An action registered inside a transaction runs only after the route has succeeded") {
       Given("A route that registers an action from a Future callback")
       val ranAfterCommit = new java.util.concurrent.atomic.AtomicBoolean(false)
       var ranBeforeRouteFinished = true
@@ -385,7 +470,7 @@ class RequestScopeConnectionTest extends FeatureSpec with Matchers with GivenWhe
       ranAfterCommit.get() shouldBe true
     }
 
-    scenario("An action registered inside a transaction is dropped when the route fails") {
+    Scenario("An action registered inside a transaction is dropped when the route fails") {
       Given("A route that registers an action and then fails")
       val ran = new java.util.concurrent.atomic.AtomicBoolean(false)
       val route: IO[org.http4s.Response[IO]] = for {
@@ -401,7 +486,7 @@ class RequestScopeConnectionTest extends FeatureSpec with Matchers with GivenWhe
       ran.get() shouldBe false
     }
 
-    scenario("An action registered outside any transaction runs at once") {
+    Scenario("An action registered outside any transaction runs at once") {
       Given("No transaction scope")
       val ran = new java.util.concurrent.atomic.AtomicBoolean(false)
 
@@ -412,7 +497,7 @@ class RequestScopeConnectionTest extends FeatureSpec with Matchers with GivenWhe
       ran.get() shouldBe true
     }
 
-    scenario("A failing action does not stop the others or fail the request") {
+    Scenario("A failing action does not stop the others or fail the request") {
       Given("A route that registers a failing action followed by a good one")
       val goodRan = new java.util.concurrent.atomic.AtomicBoolean(false)
       val route: IO[org.http4s.Response[IO]] = for {
@@ -428,6 +513,71 @@ class RequestScopeConnectionTest extends FeatureSpec with Matchers with GivenWhe
       Then("The response is the route's and the good action ran")
       response.status shouldBe org.http4s.Status.Ok
       goodRan.get() shouldBe true
+    }
+  }
+
+  // ─── outsideRequestTransaction ───────────────────────────────────────────────
+
+  Feature("RequestScopeConnection.outsideRequestTransaction — work that must commit on its own") {
+
+    Scenario("Inside the block a connection comes from the pool, not the request proxy") {
+      Given("A request proxy in the TTL and a delegate with its own connection")
+      val proxy = RequestScopeConnection.makeProxy(trackingConn(new ConnectionTracker))
+      RequestScopeConnection.currentProxy.set(proxy)
+      val delegateConn = trackingConn(new ConnectionTracker)
+      val mgr = new RequestAwareConnectionManager(simpleManager(delegateConn))
+
+      When("A connection is asked for inside the block")
+      val inside = RequestScopeConnection.outsideRequestTransaction(mgr.newConnection(DefaultConnectionIdentifier))
+
+      Then("It is the delegate's connection")
+      inside shouldBe Full(delegateConn)
+
+      And("The request proxy is back once the block ends")
+      RequestScopeConnection.currentProxy.get() shouldBe proxy
+      mgr.newConnection(DefaultConnectionIdentifier) shouldBe Full(proxy)
+    }
+
+    Scenario("The request proxy is back even when the block throws") {
+      Given("A request proxy in the TTL")
+      val proxy = RequestScopeConnection.makeProxy(trackingConn(new ConnectionTracker))
+      RequestScopeConnection.currentProxy.set(proxy)
+
+      When("The block throws")
+      an[IllegalStateException] should be thrownBy
+        RequestScopeConnection.outsideRequestTransaction[Unit](throw new IllegalStateException("boom"))
+
+      Then("The proxy is still the thread's request connection")
+      RequestScopeConnection.currentProxy.get() shouldBe proxy
+    }
+
+    Scenario("An after-commit action registered inside the block runs at once, and the request keeps its own") {
+      Given("A request with a list of actions to run after its commit")
+      val pending = new java.util.concurrent.ConcurrentLinkedQueue[() => Unit]()
+      RequestScopeConnection.currentAfterCommit.set(pending)
+      val ran = new java.util.concurrent.atomic.AtomicBoolean(false)
+
+      When("An action is registered inside the block")
+      RequestScopeConnection.outsideRequestTransaction(RequestScopeConnection.afterCommit(ran.set(true)))
+
+      Then("It has run, and nothing was added to the request's list")
+      ran.get() shouldBe true
+      pending.isEmpty shouldBe true
+
+      And("The request's list is back once the block ends")
+      RequestScopeConnection.currentAfterCommit.get() shouldBe pending
+    }
+
+    Scenario("Outside any request the block runs as it is") {
+      Given("No proxy in the TTL")
+      RequestScopeConnection.currentProxy.set(null)
+
+      When("The block runs")
+      val result = RequestScopeConnection.outsideRequestTransaction(RequestScopeConnection.currentProxy.get())
+
+      Then("It saw no proxy, and none is set afterwards")
+      result shouldBe null
+      RequestScopeConnection.currentProxy.get() shouldBe null
     }
   }
 }

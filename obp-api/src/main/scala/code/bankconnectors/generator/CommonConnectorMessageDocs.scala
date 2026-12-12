@@ -3837,6 +3837,31 @@ trait CommonConnectorMessageDocs {
     adapterImplementation = Some(AdapterImplementation("- Core", 1))
   )
 
+  def confirmPaymentCancellationDoc = MessageDoc(
+    process = "obp.confirmPaymentCancellation",
+    messageFormat = messageFormat,
+    description = "Carry out the cancellation of a payment once the PSU has authorised it. " +
+      "Sent after cancelPaymentV400 asked for an authorisation (startSca) and that authorisation was finalised. " +
+      "data true means the payment is cancelled at the bank. " +
+      "data false, or a status with an errorCode below 500, means the bank refused and the payment is left as it was. " +
+      "An errorCode from 500 to 599 means it is not known whether the bank cancelled the payment. " +
+      "The message can be sent again after an answer was lost, so answer true for a payment that is cancelled already.",
+    outboundTopic = None,
+    inboundTopic = None,
+    exampleOutboundMessage = (
+     OutBoundConfirmPaymentCancellation(outboundAdapterCallContext=MessageDocsSwaggerDefinitions.outboundAdapterCallContext,
+      transactionRequestId=TransactionRequestId(transactionRequestIdExample.value),
+      transactionId=TransactionId(transactionIdExample.value),
+      challengeId=challengeIdExample.value)
+    ),
+    exampleInboundMessage = (
+     InBoundConfirmPaymentCancellation(inboundAdapterCallContext=MessageDocsSwaggerDefinitions.inboundAdapterCallContext,
+      status=MessageDocsSwaggerDefinitions.inboundStatus,
+      data=true)
+    ),
+    adapterImplementation = Some(AdapterImplementation("- Core", 1))
+  )
+
   def getTransactionRequestTypeChargesDoc = MessageDoc(
     process = "obp.getTransactionRequestTypeCharges",
     messageFormat = messageFormat,

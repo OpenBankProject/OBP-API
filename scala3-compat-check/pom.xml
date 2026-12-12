@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  A standalone check: can Scala 3 use the libraries OBP-API depends on, as published for Scala 2.13?
+  It is not part of the OBP-API build. See README.md for how to run it.
+
+  Pick one check with -Dcheck=mapper|json|jsonprobe|macros. The default profile compiles with Scala 3;
+  -Pscala213 compiles the same source with Scala 2.13, to show the check itself is correct.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.tesobe</groupId>
+  <artifactId>scala3-compat-check</artifactId>
+  <version>1.0-SNAPSHOT</version>
+  <packaging>jar</packaging>
+
+  <properties>
+    <check>mapper</check>
+    <scala3.version>3.3.8</scala3.version>
+    <!-- Up to Scala 3.7 the standard library is the 2.13 one. From 3.8 it is published as
+         scala-library 3.8.x, so pass -Dscala3.stdlib.version=3.8.4 with -Dscala3.version=3.8.4.
+         Without the pin, Maven picks scala-library 2.13 from the other dependencies and the run
+         fails with NoClassDefFoundError: scala/deriving/Mirror$Product. -->
+    <scala3.stdlib.version>2.13.18</scala3.stdlib.version>
+    <!-- The versions OBP-API's pom uses on develop. The macros module is the exception: OBP-API
+         stopped using it in December 2026, and the check stays as a record of why. -->
+    <lift.group>com.github.hongwei1.lift-persistence</lift.group>
+    <lift.binary>2.13</lift.binary>
+    <lift.version>v1.0.10</lift.version>
+    <json4s.group>io.github.json4s</json4s.group>
+    <json4s.version>4.1.1</json4s.version>
+    <!-- 2.13 as in OBP-API. -Djson4s.binary=3 with -Pscala3,json4s-staging tries json4s's own
+         Scala 3 build, which works. Versions before 4.1.0 also need -Djson4s.group=org.json4s. -->
+    <json4s.binary>2.13</json4s.binary>
+    <macros.version>v1.0.0-alpha.4</macros.version>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+  </properties>
+
+  <repositories>
+    <repository>
+      <id>jitpack.io</id>
+      <url>https://jitpack.io</url>
+    </repository>
+  </repositories>
+
+  <profiles>
+    <profile>
+      <id>scala3</id>
+      <activation><activeByDefault>true</activeByDefault></activation>
+      <properties>
+        <scala.compiler.version>${scala3.version}</scala.compiler.version>
+      </properties>
+      <dependencies>
+        <dependency>
+          <groupId>org.scala-lang</groupId>
+          <artifactId>scala3-library_3</artifactId>
+          <version>${scala3.version}</version>
+        </dependency>
+        <dependency>
+          <groupId>org.scala-lang</groupId>
+          <artifactId>scala-library</artifactId>
+          <version>${scala3.stdlib.version}</version>
+        </dependency>
+      </dependencies>
+    </profile>
+    <profile>
+      <id>scala213</id>
+      <properties>
+        <scala.compiler.version>2.13.18</scala.compiler.version>
+      </properties>
+      <dependencies>
+        <dependency>
+          <groupId>org.scala-lang</groupId>
+          <artifactId>scala-library</artifactId>
+          <version>2.13.18</version>
+        </dependency>
+      </dependencies>
+    </profile>
+    <profile>
+      <!-- json4s 4.1 for Scala 3 reads Option[Int] and friends through the Scala 3 compiler
+           at run time (scala.quoted.staging), which it does not declare as a dependency. -->
+      <id>json4s-staging</id>
+      <dependencies>
+        <dependency>
+          <groupId>org.scala-lang</groupId>
+          <artifactId>scala3-staging_3</artifactId>
+          <version>${scala3.version}</version>
+        </dependency>
+      </dependencies>
+    </profile>
+  </profiles>
+
+  <dependencies>
+    <!-- By default every Scala library here is the _2.13 build, as in OBP-API. Scala 3 reads 2.13
+         class files. lift.binary and json4s.binary switch a library to its Scala 3 build. -->
+    <!-- -Dlift.binary=3 tries the Scala 3 build. Both builds come from the hongwei1 fork. -->
+    <dependency>
+      <groupId>${lift.group}</groupId>
+      <artifactId>lift-persistence_${lift.binary}</artifactId>
+      <version>${lift.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>${json4s.group}</groupId>
+      <artifactId>json4s-native_${json4s.binary}</artifactId>
+      <version>${json4s.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.github.OpenBankProject.scala-macros</groupId>
+      <artifactId>macros_2.13</artifactId>
+      <version>${macros.version}</version>
+    </dependency>
+    <!-- Only the database the mapper check writes to. Its version does not affect the result. -->
+    <dependency>
+      <groupId>com.h2database</groupId>
+      <artifactId>h2</artifactId>
+      <version>2.4.240</version>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>net.alchim31.maven</groupId>
+        <artifactId>scala-maven-plugin</artifactId>
+        <version>4.9.5</version>
+        <configuration>
+          <scalaVersion>${scala.compiler.version}</scalaVersion>
+          <sourceDir>${project.basedir}/src/${check}/scala</sourceDir>
+        </configuration>
+        <executions>
+          <execution>
+            <goals><goal>compile</goal></goals>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>exec-maven-plugin</artifactId>
+        <version>3.5.0</version>
+        <configuration>
+          <mainClass>check.Main</mainClass>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import org.json4s.jvalue2extractable
 import code.api.Constant.SYSTEM_OWNER_VIEW_ID
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ErrorMessages
@@ -130,11 +131,8 @@ class RefundTransactionRequestTest extends V400ServerSetup {
     // On the local connector, money to or from another bank passes through the default bank's
     // settlement accounts, so the test bank needs them.
     List(code.api.Constant.INCOMING_SETTLEMENT_ACCOUNT_ID, code.api.Constant.OUTGOING_SETTLEMENT_ACCOUNT_ID).foreach { settlementAccountId =>
-      if (code.model.dataAccess.MappedBankAccount.find(
-        net.liftweb.mapper.By(code.model.dataAccess.MappedBankAccount.bank, code.api.util.APIUtil.defaultBankId),
-        net.liftweb.mapper.By(code.model.dataAccess.MappedBankAccount.theAccountId, settlementAccountId)).isEmpty)
-        code.model.dataAccess.MappedBankAccount.create
-          .bank(code.api.util.APIUtil.defaultBankId).theAccountId(settlementAccountId).accountCurrency("EUR").saveMe()
+      if (code.model.dataAccess.MappedBankAccount.find(code.api.util.APIUtil.defaultBankId, settlementAccountId).isEmpty)
+        code.model.dataAccess.MappedBankAccount.insert(code.api.util.APIUtil.defaultBankId, settlementAccountId, accountCurrency = "EUR")
     }
     val externalAccountReference = "EXTERNAL-" + java.util.UUID.randomUUID.toString.take(8)
     val counterpartyId = Counterparties.counterparties.vend.createCounterparty(
@@ -167,9 +165,9 @@ class RefundTransactionRequestTest extends V400ServerSetup {
   def balanceOf(account: AccountId): BigDecimal =
     BankAccountX(bankId, account).map(_.balance).openOrThrowException("Account not found")
 
-  feature("A REFUND only debits the account the caller is authorised on") {
+  Feature("A REFUND only debits the account the caller is authorised on") {
 
-    scenario("Answering the challenge of a `to` refund does not debit another account on this instance", VersionOfApi) {
+    Scenario("Answering the challenge of a `to` refund does not debit another account on this instance", VersionOfApi) {
       Given("A payment from the caller to the other party, and a refund request asking for it back")
       val transactionId = payTheOtherParty()
       counterpartyOnCallerAccountPointingAtOtherParty()
@@ -190,7 +188,7 @@ class RefundTransactionRequestTest extends V400ServerSetup {
       balanceOf(otherPartyAccountId) should equal(otherPartyBalanceBefore)
     }
 
-    scenario("Without an adapter making the payment, a `to` refund from an external party is not paid", VersionOfApi) {
+    Scenario("Without an adapter making the payment, a `to` refund from an external party is not paid", VersionOfApi) {
       Given("A payment to an account at another bank, and a refund request asking for it back")
       val (counterpartyId, transactionId) = payAnExternalParty()
       val refundResponse = makePostRequest(
@@ -212,7 +210,7 @@ class RefundTransactionRequestTest extends V400ServerSetup {
       balanceOf(callerAccountId) should equal(callerBalanceBefore)
     }
 
-    scenario("A challenge can't be answered through an account the transaction request does not involve", VersionOfApi) {
+    Scenario("A challenge can't be answered through an account the transaction request does not involve", VersionOfApi) {
       Given("A refund request between the caller's account and the other party")
       val transactionId = payTheOtherParty()
       val refund = askForMoneyBack(transactionId, bankId, otherPartyAccountId).body.extract[TransactionRequestWithChargeJSON400]
@@ -229,16 +227,16 @@ class RefundTransactionRequestTest extends V400ServerSetup {
     }
   }
 
-  feature("A REFUND must be for a payment between the account and the named party") {
+  Feature("A REFUND must be for a payment between the account and the named party") {
 
-    scenario("A `to` refund naming a party the payment was not made with is refused", VersionOfApi) {
+    Scenario("A `to` refund naming a party the payment was not made with is refused", VersionOfApi) {
       val transactionId = payTheOtherParty()
       val response = askForMoneyBack(transactionId, unrelatedBankId, unrelatedAccountId)
       response.code should equal(400)
       response.body.extract[ErrorMessage].message should startWith(ErrorMessages.RefundTransactionNotWithThisParty)
     }
 
-    scenario("A `from` refund of a payment the account made, not received, is refused", VersionOfApi) {
+    Scenario("A `from` refund of a payment the account made, not received, is refused", VersionOfApi) {
       Given("A payment the caller made to the other party")
       val transactionId = payTheOtherParty()
       val counterpartyId = counterpartyOnCallerAccountPointingAtOtherParty()
@@ -253,7 +251,7 @@ class RefundTransactionRequestTest extends V400ServerSetup {
       response.body.extract[ErrorMessage].message should startWith(ErrorMessages.RefundTransactionNotWithThisParty)
     }
 
-    scenario("A payment can be refunded only once", VersionOfApi) {
+    Scenario("A payment can be refunded only once", VersionOfApi) {
       val transactionId = payTheOtherParty()
       askForMoneyBack(transactionId, bankId, otherPartyAccountId).code should equal(201)
 

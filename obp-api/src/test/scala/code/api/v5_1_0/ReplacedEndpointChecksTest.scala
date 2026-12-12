@@ -77,7 +77,7 @@ class ReplacedEndpointChecksTest extends V510ServerSetup {
 
   // ─── Product attributes: from v3.1.0 ProductAttributeTest ────────────────────────────────
 
-  feature("A product attribute is only read or changed through its own bank and product (v4.0.0 handlers)") {
+  Feature("A product attribute is only read or changed through its own bank and product (v4.0.0 handlers)") {
     def attributeAt(bank: String, productCode: String, name: String): ProductAttribute =
       Await.result(
         ProductAttributeX.productAttributeProvider.vend.createOrUpdateProductAttribute(
@@ -87,7 +87,7 @@ class ReplacedEndpointChecksTest extends V510ServerSetup {
     def attributePath(productAttributeId: String) =
       v5_1_0_Request / "banks" / bankId / "products" / "PRODUCT_CODE" / "attributes" / productAttributeId
 
-    scenario("the attribute of another bank or another product is not found when read", VersionOfApi) {
+    Scenario("the attribute of another bank or another product is not found when read", VersionOfApi) {
       val otherBankAttribute = attributeAt("other-bank-for-attribute-get-v510", "PRODUCT_CODE", otherBankAttributeName)
       val otherProductAttribute = attributeAt(bankId, "OTHER_PRODUCT_CODE", otherProductAttributeName)
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, ApiRole.canGetProductAttribute.toString)
@@ -101,7 +101,7 @@ class ReplacedEndpointChecksTest extends V510ServerSetup {
       messageOf(otherProduct.body) should equal(ProductAttributeNotFound)
     }
 
-    scenario("the attribute of another bank or another product is not changed or moved", VersionOfApi) {
+    Scenario("the attribute of another bank or another product is not changed or moved", VersionOfApi) {
       val otherBankAttribute = attributeAt("other-bank-for-attribute-put-v510", "PRODUCT_CODE", otherBankAttributeName)
       val otherProductAttribute = attributeAt(bankId, "OTHER_PRODUCT_CODE", otherProductAttributeName)
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, ApiRole.canUpdateProductAttribute.toString)
@@ -125,7 +125,7 @@ class ReplacedEndpointChecksTest extends V510ServerSetup {
       storedOtherProduct.name should equal(otherProductAttributeName)
     }
 
-    scenario("an attribute type that does not exist is refused", VersionOfApi) {
+    Scenario("an attribute type that does not exist is refused", VersionOfApi) {
       val attribute = attributeAt(bankId, "PRODUCT_CODE", "typed attribute")
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, ApiRole.canUpdateProductAttribute.toString)
       val response = makePutRequest(attributePath(attribute.productAttributeId).PUT <@ (user1),
@@ -134,7 +134,7 @@ class ReplacedEndpointChecksTest extends V510ServerSetup {
       messageOf(response.body) should startWith(InvalidJsonFormat)
     }
 
-    scenario("an attribute read through its own bank and product is returned", VersionOfApi) {
+    Scenario("an attribute read through its own bank and product is returned", VersionOfApi) {
       val attribute = attributeAt(bankId, "PRODUCT_CODE", "own attribute")
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, ApiRole.canGetProductAttribute.toString)
       val response = makeGetRequest(attributePath(attribute.productAttributeId).GET <@ (user1))
@@ -143,7 +143,7 @@ class ReplacedEndpointChecksTest extends V510ServerSetup {
     }
 
     // user3 is given no role in this suite, so the role check is not passed by a role another scenario granted.
-    scenario("creating, reading or changing an attribute needs a login and the role for it", VersionOfApi) {
+    Scenario("creating, reading or changing an attribute needs a login and the role for it", VersionOfApi) {
       val attribute = attributeAt(bankId, "PRODUCT_CODE", "role-checked attribute")
       val createPath = v5_1_0_Request / "banks" / bankId / "products" / "PRODUCT_CODE" / "attribute"
       val body = write(SwaggerDefinitionsJSON.productAttributeJsonV400)
@@ -172,7 +172,7 @@ class ReplacedEndpointChecksTest extends V510ServerSetup {
   private def authContextUpdatesPath(bank: String) = v5_1_0_Request / "banks" / bank / "users" / "current" / "auth-context-updates"
 
   private def consumerPrimaryKeyOf(user: Option[(Consumer, Token)]): String =
-    Consumers.consumers.vend.getConsumerByConsumerKey(user.get._1.key).map(_.id.get.toString).getOrElse("")
+    Consumers.consumers.vend.getConsumerByConsumerKey(user.get._1.key).map(_.id.toString).getOrElse("")
 
   private def challengeOf(userId: String, authContextUpdateId: String): String =
     UserAuthContextUpdateProvider.userAuthContextUpdateProvider.vend.getUserAuthContextUpdatesBox(userId)
@@ -197,8 +197,8 @@ class ReplacedEndpointChecksTest extends V510ServerSetup {
     (response.body \ "user_customer_links").children.map(l => (l \ "user_id").extract[String])
   }
 
-  feature("User Auth Context updates (v5.0.0 createUserAuthContextUpdateRequest and answerUserAuthContextUpdateChallenge)") {
-    scenario("a request needs the App Scope or the User Role CanCreateUserAuthContextUpdate at the bank", VersionOfApi) {
+  Feature("User Auth Context updates (v5.0.0 createUserAuthContextUpdateRequest and answerUserAuthContextUpdateChallenge)") {
+    Scenario("a request needs the App Scope or the User Role CanCreateUserAuthContextUpdate at the bank", VersionOfApi) {
       val customerNumber = createCustomerEndpointV510(bankId, "Customer for the role check", testPhoneNumber).customer_number
       def numberOfUpdatesOfUser2 = UserAuthContextUpdateProvider.userAuthContextUpdateProvider.vend
         .getUserAuthContextUpdatesBox(resourceUser2.userId).toList.flatten.size
@@ -216,7 +216,7 @@ class ReplacedEndpointChecksTest extends V510ServerSetup {
       requestUpdate(bankId, user2, customerNumber).code should equal(201)
     }
 
-    scenario("an update can only be answered at the bank it was requested at", VersionOfApi) {
+    Scenario("an update can only be answered at the bank it was requested at", VersionOfApi) {
       Scope.scope.vend.addScope(bankId, consumerPrimaryKeyOf(user1), ApiRole.canCreateUserAuthContextUpdate.toString())
       val customer = createCustomerEndpointV510(bankId, "Customer at the request bank", testPhoneNumber)
       val customerIdAtOtherBank = CustomerX.customerProvider.vend.addCustomer(
@@ -244,7 +244,7 @@ class ReplacedEndpointChecksTest extends V510ServerSetup {
       isLinked(resourceUser1.userId, customerIdAtOtherBank) should equal(false)
     }
 
-    scenario("another user cannot answer, or use up, the challenge of a user's update", VersionOfApi) {
+    Scenario("another user cannot answer, or use up, the challenge of a user's update", VersionOfApi) {
       Scope.scope.vend.addScope(bankId, consumerPrimaryKeyOf(user1), ApiRole.canCreateUserAuthContextUpdate.toString())
       val customer = createCustomerEndpointV510(bankId, "Customer for the other user check", testPhoneNumber)
       val created = requestUpdate(bankId, user1, customer.customer_number)
@@ -284,8 +284,8 @@ class ReplacedEndpointChecksTest extends V510ServerSetup {
   private def balanceAccountIds(body: JValue): List[String] =
     (body \ "accounts").children.map(a => (a \ "account_id").extract[String])
 
-  feature("Balances (v5.1.0 getBankAccountsBalances and getAllBankAccountBalances)") {
-    scenario("a user without access to an account sees none of its balances", VersionOfApi) {
+  Feature("Balances (v5.1.0 getBankAccountsBalances and getAllBankAccountBalances)") {
+    Scenario("a user without access to an account sees none of its balances", VersionOfApi) {
       val account = getPrivateAccountsViaEndpoint(bankId, user1).body.extract[BasicAccountsJSON].accounts.head
       val oneAccount = makeGetRequest((v5_1_0_Request / "banks" / bankId / "accounts" / account.id / "balances").GET <@ (user2))
       oneAccount.code should equal(403)
@@ -296,7 +296,7 @@ class ReplacedEndpointChecksTest extends V510ServerSetup {
       balanceAccountIds(atBank.body) should not contain (account.id)
     }
 
-    scenario("a custom view without the balance permission does not show the balance, even when the same view id allows it on another account",
+    Scenario("a custom view without the balance permission does not show the balance, even when the same view id allows it on another account",
       VersionOfApi) {
       val accounts = getPrivateAccountsViaEndpoint(bankId, user1).body.extract[BasicAccountsJSON].accounts
       accounts.length should be >= 2
@@ -319,8 +319,8 @@ class ReplacedEndpointChecksTest extends V510ServerSetup {
 
   // ─── Create view: from v1.2.1 API1_2_1Test ───────────────────────────────────────────────
 
-  feature("POST /banks/BANK_ID/accounts/ACCOUNT_ID/views only grants the caller's actions (v3.0.0 createViewForBankAccount)") {
-    scenario("a view with an action that none of the caller's views has is refused, one with the caller's actions is created", VersionOfApi) {
+  Feature("POST /banks/BANK_ID/accounts/ACCOUNT_ID/views only grants the caller's actions (v3.0.0 createViewForBankAccount)") {
+    Scenario("a view with an action that none of the caller's views has is refused, one with the caller's actions is created", VersionOfApi) {
       val accountId = testAccountId1.value
       val viewsRequest = v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "views"
       val viewName = s"_view${Random.alphanumeric.take(8).mkString.toLowerCase}"
@@ -341,8 +341,8 @@ class ReplacedEndpointChecksTest extends V510ServerSetup {
 
   // ─── Create account: from v2.0.0 and v2.2.0 AccountTest ─────────────────────────────────
 
-  feature("PUT /banks/BANK_ID/accounts/ACCOUNT_ID refuses an ACCOUNT_ID that already exists (v5.0.0 createAccount)") {
-    scenario("a second user PUTting an existing ACCOUNT_ID is refused and does not become a holder", VersionOfApi) {
+  Feature("PUT /banks/BANK_ID/accounts/ACCOUNT_ID refuses an ACCOUNT_ID that already exists (v5.0.0 createAccount)") {
+    Scenario("a second user PUTting an existing ACCOUNT_ID is refused and does not become a holder", VersionOfApi) {
       val existingAccountId = "EXISTING_ACCOUNT_ID_V510"
       def createAs(user: Option[(Consumer, Token)], userId: String) = makePutRequest(
         (v5_1_0_Request / "banks" / bankId / "accounts" / existingAccountId).PUT <@ (user),
@@ -363,7 +363,7 @@ class ReplacedEndpointChecksTest extends V510ServerSetup {
       holderUserIds should not contain (resourceUser2.userId)
     }
 
-    scenario("an ACCOUNT_ID in the wrong format is refused and no account is created", VersionOfApi) {
+    Scenario("an ACCOUNT_ID in the wrong format is refused and no account is created", VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, ApiRole.canCreateAccount.toString)
       val response = makePutRequest(
         (v5_1_0_Request / "banks" / bankId / "accounts" / "account%20with%20spaces").PUT <@ (user1),
@@ -377,8 +377,8 @@ class ReplacedEndpointChecksTest extends V510ServerSetup {
 
   // ─── Smaller cases, one old scenario each ────────────────────────────────────────────────
 
-  feature("Not found cases") {
-    scenario("a counterparty for an account that does not exist is refused (v4.0.0 createCounterparty, from v2.2.0)", VersionOfApi) {
+  Feature("Not found cases") {
+    Scenario("a counterparty for an account that does not exist is refused (v4.0.0 createCounterparty, from v2.2.0)", VersionOfApi) {
       val response = makePostRequest(
         (v5_1_0_Request / "banks" / bankId / "accounts" / "notExistingAccountId" / SYSTEM_OWNER_VIEW_ID / "counterparties").POST <@ (user1),
         write(SwaggerDefinitionsJSON.postCounterpartyJson400))
@@ -386,22 +386,22 @@ class ReplacedEndpointChecksTest extends V510ServerSetup {
       messageOf(response.body) should startWith(BankAccountNotFound)
     }
 
-    scenario("a consumer that does not exist is not found (v5.1.0 getConsumer, from v3.1.0)", VersionOfApi) {
+    Scenario("a consumer that does not exist is not found (v5.1.0 getConsumer, from v3.1.0)", VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.canGetConsumers.toString)
       val response = makeGetRequest((v5_1_0_Request / "management" / "consumers" / "non-existing-consumer-id").GET <@ (user1))
       response.code should equal(404)
       messageOf(response.body) should startWith(ConsumerNotFoundByConsumerId)
     }
 
-    scenario("my consents at a bank that does not exist are not found (v5.1.0 getMyConsentsByBank, from v4.0.0)", VersionOfApi) {
+    Scenario("my consents at a bank that does not exist are not found (v5.1.0 getMyConsentsByBank, from v4.0.0)", VersionOfApi) {
       val response = makeGetRequest((v5_1_0_Request / "banks" / "SOME_BANK_WHICH_SHOULD_NOT_EXIST" / "my" / "consents").GET <@ (user1))
       response.code should equal(404)
       messageOf(response.body) should startWith(BankNotFound)
     }
   }
 
-  feature("Anonymous reads that depend on a prop") {
-    scenario("a product is read without a login only when products are public (v5.0.0 getProduct, from v4.0.0)", VersionOfApi) {
+  Feature("Anonymous reads that depend on a prop") {
+    Scenario("a product is read without a login only when products are public (v5.0.0 getProduct, from v4.0.0)", VersionOfApi) {
       val json = SwaggerDefinitionsJSON.postPutProductJsonV310
       Await.result(
         code.api.util.NewStyle.function.createOrUpdateProduct(
@@ -420,7 +420,7 @@ class ReplacedEndpointChecksTest extends V510ServerSetup {
       }
     }
 
-    scenario("the ATMs of a bank are read without a login only when ATMs are public (v5.1.0 getAtms, from v4.0.0)", VersionOfApi) {
+    Scenario("the ATMs of a bank are read without a login only when ATMs are public (v5.1.0 getAtms, from v4.0.0)", VersionOfApi) {
       val response = makeGetRequest((v5_1_0_Request / "banks" / bankId / "atms").GET)
       if (APIUtil.getAtmsIsPublic) {
         response.code should equal(200)
@@ -433,8 +433,8 @@ class ReplacedEndpointChecksTest extends V510ServerSetup {
 
   // ─── Create card: from v3.1.0 CardTest ───────────────────────────────────────────────────
 
-  feature("POST /management/banks/BANK_ID/cards checks its input (v5.0.0 addCardForBank)") {
-    scenario("a card is refused for each kind of wrong input, then created once", VersionOfApi) {
+  Feature("POST /management/banks/BANK_ID/cards checks its input (v5.0.0 addCardForBank)") {
+    Scenario("a card is refused for each kind of wrong input, then created once", VersionOfApi) {
       val customerId = createCustomerEndpointV510(bankId, "Card holder", testPhoneNumber).customer_id
       val properCard = SwaggerDefinitionsJSON.createPhysicalCardJsonV500.copy(
         account_id = testAccountId1.value, issue_number = "123", customer_id = customerId,

@@ -1221,6 +1221,7 @@ object ErrorMessages {
   val UnderConstructionError = "OBP-50018: Under Construction Error."
   val DatabaseConnectionClosedError = "OBP-50019: Cannot connect to the OBP database."
   val DynamicCodeExecutionDisabled = "OBP-50020: User-generated dynamic code execution is disabled on this API instance. Set allow_user_generated_scala_code=true to enable."
+  val DynamicCodeExecutionUnsandboxed = "OBP-50021: User-generated dynamic code execution is enabled, but this JVM cannot enforce the sandbox (SecurityManager was removed in JDK 24, JEP 486), so dynamic code runs with unrestricted file, network and reflection access. Set allow_user_generated_scala_code_without_sandbox=true to accept that risk explicitly, or run on a JVM where the sandbox can be installed."
 
 
   // Connector Data Exceptions (OBP-502XX)
@@ -1247,6 +1248,8 @@ object ErrorMessages {
   val InvalidConnectorResponseForCreateTransactionRequestBGV1 = "OBP-50221: CreateTransactionRequestBGV1 Connector did not return the data we requested."
   val InvalidConnectorResponseForGetStatus = "OBP-50222: Connector method getStatus did not return the data we requested."
   val InvalidConnectorResponseForGetAccountDirectory = "OBP-50223: Connector did not return the account directory we requested."
+  val InvalidConnectorResponseForConfirmPaymentCancellation = "OBP-50224: The bank did not cancel the payment. It is left as it was."
+  val PaymentCancellationOutcomeUnknown = "OBP-50225: The bank did not say whether it cancelled the payment. Check with the bank, or authorise the cancellation again."
 
   // Adapter Exceptions (OBP-6XXXX)
   // Also used for connector == mapped, and show it as the Internal errors.
@@ -1449,25 +1452,29 @@ object ErrorMessages {
   def $CounterpartyNotFoundByCounterpartyId = CounterpartyNotFoundByCounterpartyId
 
 
-  def getDuplicatedMessageNumbers = {
-    import scala.meta._
-    val source: Source = new java.io.File("src/main/scala/code/api/util/ErrorMessages.scala").parse[Source].get
+  // A message may be a plain string ("OBP-..."), an interpolated one (s"OBP-...") or a triple-quoted one
+  // ("""OBP-..."""). All three are checked; the number is the OBP-NNNNN at the start, without its quotes.
+  // A val's right-hand side may start on the line after the `=`, so \s* spans a line break. A commented-out
+  // val does not match, because the pattern needs the line to start with the val (or its modifiers).
+  private val messageValPattern =
+    """(?m)^[ \t]*(?:(?:final|private|protected|lazy|override|implicit)\s+)*val\s+\w+\s*(?::\s*[\w.]+\s*)?=\s*s?(?:"{3}|")(OBP-[0-9]+)""".r
 
-    // A message may be a plain string ("OBP-..."), an interpolated one (s"OBP-...") or a triple-quoted one
-    // ("""OBP-..."""). All three are checked; the number is the OBP-NNNNN at the start, without its quotes.
-    val messageNumberAtStart = """^s?(?:"{3}|")(OBP-[0-9]+)""".r
-    val listOfMessaegeNumbers = source.collect {
-      case obj: Defn.Object if obj.name.value == "ErrorMessages" =>
-        obj.collect {
-          case v: Defn.Val if messageNumberAtStart.findFirstMatchIn(v.rhs.syntax).isDefined =>
-            "\"" + messageNumberAtStart.findFirstMatchIn(v.rhs.syntax).get.group(1)
-        }
-    }
-    val list = listOfMessaegeNumbers.flatten
-    val duplicatedMessageNumbers = list
-      .groupBy(x => x).map { case (n, occurrences) => n -> occurrences.length } // Compute the number of occurrences of each message number
-      .toList.filter(_._2 > 1) // Make a list with numbers which have more than 1 occurrences
-    duplicatedMessageNumbers
+  /**
+   * The message numbers that more than one val of `object ErrorMessages` starts with, each with the number of
+   * vals. Works on the text of the file, so nothing but the standard library is needed to run it.
+   */
+  def duplicatedMessageNumbersIn(source: String): List[(String, Int)] = {
+    val objectStart = source.indexOf("object ErrorMessages")
+    val body = if (objectStart >= 0) source.substring(objectStart) else source
+    messageValPattern.findAllMatchIn(body).map(_.group(1)).toList
+      .groupBy(x => x).map { case (n, occurrences) => "\"" + n -> occurrences.length } // Number of occurrences of each message number
+      .toList.filter(_._2 > 1) // Keep the numbers which have more than 1 occurrence
+  }
+
+  def getDuplicatedMessageNumbers: List[(String, Int)] = {
+    val file = new java.io.File("src/main/scala/code/api/util/ErrorMessages.scala")
+    val source = scala.io.Source.fromFile(file, "UTF-8")
+    try duplicatedMessageNumbersIn(source.mkString) finally source.close()
   }
 
   def main (args: Array[String]): Unit = {

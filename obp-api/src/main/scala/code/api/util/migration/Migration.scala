@@ -33,14 +33,12 @@ import code.api.util.{APIUtil, ApiPropsWithAlias}
 import code.api.Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
 import code.api.v4_0_0.DatabaseInfoJson
 import code.consumer.Consumers
-import code.context.MappedUserAuthContextUpdate
 import code.customer.CustomerX
 import code.entitlement.MappedEntitlement
 import code.migration.MigrationScriptLogProvider
 import code.util.Helper.MdcLoggable
 import com.github.dwickern.macros.NameOf.nameOf
-import net.liftweb.mapper.Schemifier.getDefaultSchemaName
-import net.liftweb.mapper.{BaseMetaMapper, DB}
+import net.liftweb.db.{DB, SuperConnection}
 
 import java.sql.{ResultSet, SQLException}
 import java.text.SimpleDateFormat
@@ -78,8 +76,26 @@ object Migration extends MdcLoggable {
   private val executeAll = getPropsAsBoolValue("migration_scripts.execute_all", false)
   private val scriptsToExecute: immutable.Seq[String] = getPropsValue("list_of_migration_scripts_to_execute").toList.map(_.split(",")).flatten
 
+  /**
+   * The MigrationOf* scripts reshape databases that Lift's Schemifier built, and are written for the
+   * vendors such databases ran on: H2, Postgres and SQL Server. A MySQL, MariaDB or Oracle database
+   * only ever comes from the Liquibase changelog, already in its final shape, and the scripts'
+   * Postgres spelling fails there.
+   */
+  def legacyScriptsApplyTo(dbDriver: String): Boolean = {
+    val driver = dbDriver.toLowerCase
+    !(driver.contains("mysql") || driver.contains("mariadb") || driver.contains("oracle"))
+  }
+
+  private lazy val legacyScriptsApply: Boolean = {
+    val driver = getPropsValue("db.driver", "org.h2.Driver")
+    val applies = legacyScriptsApplyTo(driver)
+    if (!applies) logger.info(s"Migration scripts are skipped on $driver: the Liquibase changelog builds that database in its final shape.")
+    applies
+  }
+
   private def executeScript(blockOfCode: => Boolean): Boolean = {
-    if(migrationScriptsEnabled) blockOfCode else migrationScriptsEnabled
+    if(migrationScriptsEnabled && legacyScriptsApply) blockOfCode else migrationScriptsEnabled
   }
   
   private def runOnce(name: String)(blockOfCode: => Boolean): Boolean = {
@@ -113,12 +129,16 @@ object Migration extends MdcLoggable {
   object database {
 
     /**
-     * Runs the migration scripts. Called twice from Boot, BOTH times AFTER `schemifyAll()`.
+     * Runs the migration scripts. Called twice from Boot, both times after `createDefaultChatRoom()`
+     * (the schema-building call that used to run there - `schemifyAll()`, before Schemifier was
+     * removed - has no schema work left in it any more; the name changed, the position didn't).
      *
      * `startedBeforeSchemifier` does NOT mean "this pass runs before Schemifier" — despite the name
-     * and the historical Boot comments, both passes run after it. It selects which pass this is:
-     *  - `true`  = the existing-DB pass (only invoked when `tableExists(ResourceUser)`): migrations
-     *              that require post-Schemifier schema guard on this flag and skip themselves here.
+     * and the historical Boot comments, both passes run after it (Schemifier itself is gone, but the
+     * flag's naming and semantics predate that and were left as-is). It selects which pass this is:
+     *  - `true`  = the existing-DB pass (only invoked when `DbFunction.tableExistsByName("resourceuser")`
+     *              is true): migrations that require post-Schemifier schema guard on this flag and
+     *              skip themselves here.
      *  - `false` = the catch-all pass that runs for every DB; the guarded migrations run in this one.
      * `runOnce` (tracked in `MigrationScriptLog`) guarantees each named migration executes exactly
      * once across both passes.
@@ -172,8 +192,6 @@ object Migration extends MdcLoggable {
       renameCustomerRoleNames()
       addUniqueIndexOnResourceUserUserId()
       addIndexOnMappedMetricUserId()
-      addCompositeIndexOnMetricUserIdDate()
-      addIndexOnResourceUserCreatedByConsentId()
       alterRoleNameLength()
       alterConsentRequestColumnConsumerIdLength()
       alterMappedConsentColumnConsumerIdLength()
@@ -188,290 +206,19 @@ object Migration extends MdcLoggable {
       migrateChatRoomCreatedByAndLastMessageSender()
       migrateConsentReferenceIdToUuid(startedBeforeSchemifier)
       migrateMetricConsentReferenceId(startedBeforeSchemifier)
-      migrateMetricAuthType(startedBeforeSchemifier)
       migrateMetricCertificateTrust(startedBeforeSchemifier)
+      // Removed with the develop merge: the schema these produced now comes from
+      // db.changelog-develop-merge.yaml. They read Lift Mapper metadata
+      // (MappedMetric._dbTableNameLC and friends) that no longer exists on this branch,
+      // and Schemifier - their other half - creates nothing here (ToSchemify.models = Nil).
       dropFastFirehoseAccountsViews(startedBeforeSchemifier)
       dropAccountAccessWithViewsView(startedBeforeSchemifier)
-      alterDynamicResourceDocBodyFieldsLength()
-      alterDynamicResourceDocTextFieldsLength()
-      alterDynamicDataIdLength()
       renameDynamicEntityRoles()
       renameDynamicEntityDefinitionRoles()
       upperCaseStoredCurrencyCodes()
       renameOrganisationsToTenants(startedBeforeSchemifier)
       markSelfServiceBanks(startedBeforeSchemifier)
       ensureConsentViewExists()
-    }
-
-    /**
-     * Every step Boot runs before schemifyAll(), in order.
-     *
-     * Each step reshapes existing data so that a unique index Schemifier is about to create can be
-     * built over it. They run ungated and on every boot, so each one guards itself and is a cheap
-     * no-op on a fresh or already clean database. See the call site in Boot for why none of them
-     * may move into executeScripts.
-     */
-    def prepareSchemaBeforeSchemifier(): Unit = {
-      deduplicateBeforeUniqueIndexSchemify()
-      // Same reasoning, for the Dynamic Entity tables: their unique indexes are becoming
-      // space-scoped, which needs the system level rows off SQL NULL and the superseded
-      // single-column indexes dropped, both before Schemifier issues the new index DDL.
-      prepareDynamicEntitySpaceScopedIndexes()
-      // A consent table from before consents had their own reference id: every row needs one
-      // before the unique index on consent_reference_id is created, which SQL Server refuses
-      // over more than one NULL.
-      MigrationOfConsentReferenceIdUuid.prepareBeforeSchemifier()
-    }
-
-    /**
-     * What one step of prepareDynamicEntitySpaceScopedIndexes actually did.
-     *
-     * The description is written for whoever later reads the migration log asking what an upgrade
-     * did to their database, so it says what was found as well as what was changed -- "nothing to
-     * move" is as much of an answer as "moved 4 rows", and a step that claims work it did not do is
-     * worse than no log at all.
-     */
-    private case class SchemaPreparationOutcome(description: String, changedSomething: Boolean, failed: Boolean)
-
-    /**
-     * Prepare the two Dynamic Entity tables for their new, space-scoped unique indexes.
-     *
-     * A Dynamic Entity record's id used to be unique across the whole instance, because the unique
-     * index named that column alone. That was wrong: an id is only meaningful within one space and
-     * one entity, and two spaces may each hold a record whose natural key is the country code DE.
-     * The index now names the bank id and the entity name as well, which Schemifier creates from
-     * DynamicData.dbIndexes and DynamicDataAccess.dbIndexes.
-     *
-     * Two things have to happen for that to be correct on an existing database. The bank id column
-     * has to stop holding SQL NULL for a system level record, because Postgres treats NULLs as
-     * distinct inside a unique index and the new index would therefore enforce nothing at all for
-     * exactly those rows; the sentinel written instead is
-     * Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID. And the superseded single-column unique indexes
-     * have to be dropped, because Lift's Schemifier only ever creates indexes and never removes
-     * one, so an old index would survive and keep refusing the duplicate ids the new index exists
-     * to allow.
-     *
-     * Invoked directly from Boot BEFORE schemifyAll() and deliberately not routed through
-     * executeScripts/runOnce, for the same reason set out on deduplicateBeforeUniqueIndexSchemify:
-     * those passes are gated by the migration_scripts.* props, which are off in tests, whereas
-     * Schemifier creates the new index ungated in every environment. A gated back fill would leave
-     * a test database still carrying the old index, still refusing the ids this change allows.
-     *
-     * Because it is not a runOnce, it runs on every boot and is written to be a cheap no-op once
-     * there is nothing left to do. It still writes a MigrationScriptLog entry on the boots where it
-     * did something or failed, so the work shows up where an operator looks for it; the entry
-     * reports every step, including the ones that found nothing to do.
-     *
-     * The back fill cannot produce a duplicate. The old unique index made every id unique across
-     * the instance, so no two system level rows can already share one.
-     */
-    def prepareDynamicEntitySpaceScopedIndexes(): Unit = {
-      val name = "prepareDynamicEntitySpaceScopedIndexes"
-      val startDate = System.currentTimeMillis()
-      val outcomes = List(
-        adoptSystemLevelBankIdSentinel("dynamicdata"),
-        adoptSystemLevelBankIdSentinel("dynamicdataaccess"),
-        // The definitions kept SQL NULL for a system level entity while the data tables had already
-        // moved. One feature, two conventions: every read had to branch, and the branch that looked
-        // for NULL silently found nothing once the writer had started using the sentinel.
-        adoptSystemLevelBankIdSentinel("dynamicentity"),
-        dropSupersededIndex("dynamicdata", "dynamicdata_dynamicdataid"),
-        dropSupersededIndex("dynamicdataaccess", "dynamicdataaccess_dynamicdataid_userid"),
-        // Dynamic Resource Docs follow the same space model: a system level doc stores SYS, not NULL, and a
-        // verb and URL are unique within a space, so the index that made them unique across every space goes
-        // (Schemifier then creates the per space one on (BankId, RequestUrl, RequestVerb)). The NULLs must
-        // move before that index exists, or two system docs at one URL would both be NULL and both allowed.
-        adoptSystemLevelBankIdSentinel("dynamicresourcedoc"),
-        dropSupersededIndex("dynamicresourcedoc", "dynamicresourcedoc_requesturl_requestverb")
-      )
-      val endDate = System.currentTimeMillis()
-      val didSomething = outcomes.exists(_.changedSomething)
-      val anythingFailed = outcomes.exists(_.failed)
-      // Boot calls this before Schemifier, so on a database Schemifier has not created yet there is
-      // no migrationscriptlog table to read or to write. Reading it there raises a SQL error, and an
-      // error thrown at this point aborts the whole boot rather than one migration -- which is what
-      // a completely fresh database, such as the empty H2 every CI test shard starts from, gets. The
-      // steps above each found nothing to prepare on such a database, so there is nothing to record
-      // either, and the log is skipped until a later boot has a table to write it to.
-      val migrationLogTableExists = DbFunction.tableExistsByName("migrationscriptlog")
-      val alreadyRecorded = migrationLogTableExists &&
-        MigrationScriptLogProvider.migrationScriptLogProvider.vend.isExecuted(name)
-      // An entry is written on the boot that does the work, on any boot that fails, and on the first
-      // boot that finds the schema already correct. That last case matters: an instance whose data
-      // was converted by a build predating this logging, or a database created fresh with the new
-      // index already in DynamicData.dbIndexes, would otherwise have nothing here at all, and the
-      // operator could not tell "this ran and there was nothing to do" from "this never ran".
-      // Every instance therefore ends up with exactly one entry, and it says which of the two it was.
-      if (migrationLogTableExists && (didSomething || anythingFailed || !alreadyRecorded)) {
-        val summary =
-          if (anythingFailed) "Completed with failures"
-          else if (didSomething) "Applied"
-          else "No change needed, the schema was already space-scoped"
-        saveLog(name, APIUtil.gitCommit, isSuccessful = !anythingFailed, startDate, endDate,
-          s"$summary: ${outcomes.map(_.description).mkString("; ")}")
-      }
-    }
-
-    /** Replace the SQL NULLs in `tableName`'s bankid column with the system level sentinel. */
-    private def adoptSystemLevelBankIdSentinel(tableName: String): SchemaPreparationOutcome = {
-      if (!DbFunction.tableExistsByName(tableName)) {
-        SchemaPreparationOutcome(s"$tableName: table not present, so no bank ids to move", changedSomething = false, failed = false)
-      } else {
-        val sql = s"UPDATE $tableName SET bankid = '$DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID' WHERE bankid IS NULL"
-        try {
-          val moved = DB.use(net.liftweb.util.DefaultConnectionIdentifier) { conn =>
-            val st = conn.createStatement()
-            try st.executeUpdate(sql) finally st.close()
-          }
-          if (moved > 0) {
-            logger.warn(s"prepareDynamicEntitySpaceScopedIndexes: moved $moved system level row(s) in " +
-              s"$tableName from a NULL bank id to '$DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID'")
-            SchemaPreparationOutcome(s"$sql -- moved $moved row(s)", changedSomething = true, failed = false)
-          } else {
-            SchemaPreparationOutcome(s"$tableName: no row had a NULL bank id, so none was moved", changedSomething = false, failed = false)
-          }
-        } catch {
-          case e: SQLException =>
-            logger.error(s"prepareDynamicEntitySpaceScopedIndexes: $sql failed", e)
-            SchemaPreparationOutcome(s"$sql -- FAILED: ${e.getMessage}", changedSomething = false, failed = true)
-        }
-      }
-    }
-
-    /**
-     * Drop an index that a wider one has replaced, if it is still there.
-     *
-     * Whether the index was present is established first rather than relying on IF EXISTS, so that
-     * the log can distinguish an index this actually removed from one that was already gone. SQL
-     * Server needs the table named in the statement; every other driver OBP ships takes the plain
-     * form.
-     */
-    private def dropSupersededIndex(tableName: String, indexName: String): SchemaPreparationOutcome = {
-      if (!DbFunction.tableExistsByName(tableName)) {
-        SchemaPreparationOutcome(s"$tableName: table not present, so index $indexName cannot be either", changedSomething = false, failed = false)
-      } else if (!DbFunction.indexExistsByName(tableName, indexName)) {
-        SchemaPreparationOutcome(s"$indexName: already absent from $tableName, so nothing was dropped", changedSomething = false, failed = false)
-      } else {
-        val isSqlServer = getPropsValue("db.driver")
-          .exists(_.contains("com.microsoft.sqlserver.jdbc.SQLServerDriver"))
-        val sql = if (isSqlServer) s"DROP INDEX $indexName ON $tableName" else s"DROP INDEX $indexName"
-        try {
-          DB.use(net.liftweb.util.DefaultConnectionIdentifier) { conn =>
-            val st = conn.createStatement()
-            try st.execute(sql) finally st.close()
-          }
-          logger.warn(s"prepareDynamicEntitySpaceScopedIndexes: dropped the superseded index $indexName on $tableName")
-          SchemaPreparationOutcome(s"$sql -- dropped from $tableName", changedSomething = true, failed = false)
-        } catch {
-          case e: SQLException =>
-            logger.error(s"prepareDynamicEntitySpaceScopedIndexes: $sql failed", e)
-            SchemaPreparationOutcome(s"$sql -- FAILED: ${e.getMessage}", changedSomething = false, failed = true)
-        }
-      }
-    }
-
-    /**
-     * Remove natural-key duplicate rows so Schemifier's CREATE UNIQUE INDEX on
-     * `mapperaccountholders` (user_c, bank, account) and `mappedentitlement` (bank, user, role)
-     * cannot abort boot on an existing DB that still holds duplicates.
-     *
-     * Deliberately invoked directly from `Boot` BEFORE `schemifyAll()` and NOT routed through
-     * `executeScripts`/`runOnce`: those passes run AFTER Schemifier (too late — the index DDL has
-     * already run) and are gated by `migration_scripts.*` props (off in tests), whereas Schemifier
-     * creates the index ungated in every environment incl. H2. Keeps each table's dedup self-guarded
-     * (table-existence + has-duplicates probe), so it is a cheap no-op on fresh/clean/test DBs and
-     * needs no `MigrationScriptLog` entry. See the call site in `Boot.scala` for the full rationale.
-     */
-    def deduplicateBeforeUniqueIndexSchemify(): Unit = {
-      // The table and column names come from the models, so they are the names Schemifier uses for
-      // the table and its index. A name written by hand can miss: the account holder table is
-      // mapperaccountholders, and its user column is user_c because user is a reserved word.
-      deduplicateNaturalKeyDups(
-        tableName = MapperAccountHolders._dbTableNameLC,
-        idCol     = MapperAccountHolders.id.dbColumnName,
-        groupCols = List(
-          MapperAccountHolders.user.dbColumnName,
-          MapperAccountHolders.accountBankPermalink.dbColumnName,
-          MapperAccountHolders.accountPermalink.dbColumnName)
-      )
-      deduplicateNaturalKeyDups(
-        tableName = MappedEntitlement._dbTableNameLC,
-        idCol     = MappedEntitlement.id.dbColumnName,
-        groupCols = List(
-          MappedEntitlement.mBankId.dbColumnName,
-          MappedEntitlement.mUserId.dbColumnName,
-          MappedEntitlement.mRoleName.dbColumnName),
-        // A direct grant is kept before a Group's. Removing a user from a Group, or deleting the
-        // Group, deletes the entitlements recorded against it; a kept Group row would then take
-        // away a Role the user was also granted directly.
-        keepFirst = Some(s"CASE WHEN ${MappedEntitlement.mGroupId.dbColumnName} IS NULL OR " +
-          s"${MappedEntitlement.mGroupId.dbColumnName} = '' THEN 0 ELSE 1 END")
-      )
-    }
-
-    /**
-     * Collapse natural-key duplicates in `tableName` down to one surviving row per key group.
-     *
-     * Survivor policy: KEEP the row with the lowest `idCol` (the oldest insert) per `groupCols`
-     * group, DELETE the rest. When `keepFirst` is given, rows with a lower value of that SQL
-     * expression are kept first, and the lowest `idCol` decides among them. The discarded duplicates are NOT byte-identical to the survivor —
-     * only the natural key matches — so this is lossy by design:
-     *  - `mappedentitlement`: each duplicate carries its own `mentitlementid` UUID (the external
-     *    handle returned by the API and used by `getEntitlementById`/`deleteEntitlement`), plus
-     *    `created_by_process` / `group_id` / `process` / `entitlement_request_id` / timestamps.
-     *    Removing a duplicate invalidates any stale reference to *that* row's UUID. This is
-     *    acceptable: the surviving row encodes the identical (bank, user, role) grant, so
-     *    authorization is unaffected — only dead handles to the removed copies break.
-     *  - `mapperaccountholders`: duplicates may differ in `source` (provenance metadata). The
-     *    surviving row encodes the same (user, account) ownership link.
-     *
-     * Safe to run on every boot and under concurrent multi-node boot: the survivor set is a
-     * deterministic lowest-id-per-group, the DELETE is idempotent (re-running removes 0 rows), and
-     * Lift Mapper's Schemifier emits no DB-level FK constraints, so the DELETE neither cascades nor
-     * aborts on referential integrity. The has-duplicates probe keeps clean/fresh/test DBs on the
-     * cheap path — the heavier delete only runs when extras actually exist. The delete uses a
-     * derived-table + ROW_NUMBER() form (see inline note) so it is portable across every driver OBP
-     * ships, including MySQL/MariaDB, instead of the MySQL-incompatible `NOT IN (SELECT MIN ...)`.
-     */
-    private def deduplicateNaturalKeyDups(tableName: String, idCol: String, groupCols: List[String],
-                                          keepFirst: Option[String] = None): Unit = {
-      if (DbFunction.tableExistsByName(tableName)) {
-        val groupBy = groupCols.mkString(", ")
-        val keepOrder = (keepFirst.toList :+ s"$idCol ASC").mkString(", ")
-        val hasDups = DB.use(net.liftweb.util.DefaultConnectionIdentifier) { conn =>
-          val st = conn.createStatement()
-          try {
-            val rs = st.executeQuery(s"SELECT 1 FROM $tableName GROUP BY $groupBy HAVING COUNT(*) > 1")
-            try rs.next() finally rs.close()
-          } finally st.close()
-        }
-        if (hasDups) {
-          logger.warn(s"deduplicateBeforeUniqueIndexSchemify: duplicates found in $tableName – removing extras (keeping the first by [$keepOrder] per [$groupBy])")
-          // Delete-set shape (target only the few extras), deliberately NOT survivor-set
-          // (`... NOT IN (SELECT MIN(id) FROM sameTable ...)`): the survivor-set form has the
-          // subquery's FROM name the very table being deleted, which throws MySQL/MariaDB
-          // ERROR 1093 ("can't specify target table for update in FROM clause") — and MySQL is a
-          // first-class OBP target (driver shipped, per-vendor branches throughout this package).
-          // Wrapping ROW_NUMBER() in a derived table (`(...) tmp`, no AS — Oracle-safe) is the one
-          // form portable across every driver OBP ships: the derived table is materialised, which
-          // sidesteps 1093, and window functions are supported by all of PostgreSQL, H2 2.x,
-          // MySQL 8+/MariaDB 10.2+, SQL Server and Oracle. `ORDER BY $keepOrder` + `rn > 1` deletes
-          // all but the first row per group; without `keepFirst` that is the lowest id.
-          val deleteSql =
-            s"""DELETE FROM $tableName WHERE $idCol IN (
-               |  SELECT $idCol FROM (
-               |    SELECT $idCol, ROW_NUMBER() OVER (PARTITION BY $groupBy ORDER BY $keepOrder) AS rn FROM $tableName
-               |  ) tmp WHERE rn > 1
-               |)""".stripMargin
-          val deleted = DB.use(net.liftweb.util.DefaultConnectionIdentifier) { conn =>
-            val st = conn.createStatement()
-            try {
-              st.executeUpdate(deleteSql)
-            } finally st.close()
-          }
-          logger.warn(s"deduplicateBeforeUniqueIndexSchemify: removed $deleted duplicate row(s) from $tableName")
-        }
-      }
     }
 
     private def dummyScript(): Boolean = {
@@ -606,7 +353,10 @@ object Migration extends MdcLoggable {
       }
     }
     private def alterTableMappedUserAuthContextUpdate(): Boolean = {
-      val name = nameOf(MappedUserAuthContextUpdate)
+      // Was nameOf(MappedUserAuthContextUpdate) before that Lift entity was deleted - this is the
+      // literal string the macro produced, kept as-is because it is the key already recorded in
+      // migration_script_log on every environment that has run this migration.
+      val name = "MappedUserAuthContextUpdate"
       runOnce(name) {
         MigrationOfMappedUserAuthContextUpdate.dropUniqueIndex(name)
       }
@@ -745,20 +495,6 @@ object Migration extends MdcLoggable {
     // Retire the fast-firehose SQL views (firehose -> account directory + ABAC). Runs after the create
     // migrations above, so a fresh DB creates-then-drops them and an existing DB just drops them. See
     // MigrationOfDropFastFireHoseViews.
-    private def alterDynamicResourceDocBodyFieldsLength(): Boolean = {
-      val name = nameOf(alterDynamicResourceDocBodyFieldsLength())
-      runOnce(name) {
-        MigrationOfDynamicResourceDocBodyFieldsLength.alterColumnsType(name)
-      }
-    }
-
-    // description / tags / roles of a Dynamic Resource Doc: varchar(255) -> text (see the migration object).
-    private def alterDynamicResourceDocTextFieldsLength(): Boolean = {
-      val name = nameOf(alterDynamicResourceDocTextFieldsLength())
-      runOnce(name) {
-        MigrationOfDynamicResourceDocTextFieldsLength.alterColumnsType(name)
-      }
-    }
 
     private def dropFastFirehoseAccountsViews(startedBeforeSchemifier: Boolean): Boolean = {
       if(startedBeforeSchemifier == true) {
@@ -943,19 +679,7 @@ object Migration extends MdcLoggable {
       }
     }
 
-    private def addCompositeIndexOnMetricUserIdDate(): Boolean = {
-      val name = nameOf(addCompositeIndexOnMetricUserIdDate())
-      runOnce(name) {
-        MigrationOfActivityDashboardIndexes.addCompositeIndexOnMetricUserIdDate(name)
-      }
-    }
 
-    private def addIndexOnResourceUserCreatedByConsentId(): Boolean = {
-      val name = nameOf(addIndexOnResourceUserCreatedByConsentId())
-      runOnce(name) {
-        MigrationOfActivityDashboardIndexes.addIndexOnResourceUserCreatedByConsentId(name)
-      }
-    }
     
     private def alterRoleNameLength(): Boolean = {
       val name = nameOf(alterRoleNameLength())
@@ -1072,13 +796,6 @@ object Migration extends MdcLoggable {
       }
     }
 
-    private def alterDynamicDataIdLength(): Boolean = {
-      val name = nameOf(alterDynamicDataIdLength())
-      runOnce(name) {
-        MigrationOfDynamicDataIdFieldLength.alterColumnDynamicDataIdLength(name)
-      }
-    }
-
     private def alterMetricColumnConsumerIdLength(): Boolean = {
       val name = nameOf(alterMetricColumnConsumerIdLength())
       runOnce(name) {
@@ -1160,17 +877,6 @@ object Migration extends MdcLoggable {
       }
     }
 
-    private def migrateMetricAuthType(startedBeforeSchemifier: Boolean): Boolean = {
-      if(startedBeforeSchemifier == true) {
-        logger.warn(s"Migration.database.migrateMetricAuthType(true) cannot be run before Schemifier.")
-        true
-      } else {
-        val name = nameOf(migrateMetricAuthType(startedBeforeSchemifier))
-        runOnce(name) {
-          MigrationOfMetricAuthType.migrate(name)
-        }
-      }
-    }
 
     private def migrateMetricCertificateTrust(startedBeforeSchemifier: Boolean): Boolean = {
       if(startedBeforeSchemifier == true) {
@@ -1238,30 +944,19 @@ object Migration extends MdcLoggable {
         theVar.close()
       }
     }
+
     /**
       * This function is copied from the module "net.liftweb.mapper.Schemifier".
-      * The purpose is to provide answer does a table exist at a database instance.
-      * For instance migration scripts needs to differentiate update of an instance from build a new one from scratch.
-     *  note: 07.05.2024 now. we get the connection from HikariDatasource.ds instead of Liftweb.
+      * The purpose is to provide the schema to look tables up under: the connection's own
+      * schema if it has one, else the driver's default, else the instance-wide default,
+      * else (as a last resort) the JDBC user name - the same fallback chain Schemifier used.
       */
-    def tableExists (table: BaseMetaMapper, actualTableNames: HashMap[String, String] = new HashMap[String, String]()): Boolean = {
-      DB.use(net.liftweb.util.DefaultConnectionIdentifier) {
-        conn =>
-          val md = conn.getMetaData
-          val schema =  getDefaultSchemaName(conn)
-      
-          using(md.getTables(null, schema, null, null)){ rs =>
-            def hasTable(rs: ResultSet): Boolean =
-              if (!rs.next) false
-              else rs.getString(3) match {
-                case s if s.toLowerCase == table._dbTableNameLC.toLowerCase => actualTableNames(table._dbTableNameLC) = s; true
-                case _ => hasTable(rs)
-              }
-    
-            hasTable(rs)
-          }
-      }
-    }
+    def getDefaultSchemaName(conn: SuperConnection): String =
+      conn.schemaName
+        .or(conn.driverType.defaultSchemaName)
+        .or(DB.globalDefaultSchemaName)
+        .openOr(conn.getMetaData.getUserName)
+
     def tableExistsByName(tableName: String): Boolean = {
       DB.use(net.liftweb.util.DefaultConnectionIdentifier) { conn =>
         val md = conn.getMetaData
@@ -1347,6 +1042,87 @@ object Migration extends MdcLoggable {
     }
 
     /**
+      * SQL Server only. A T-SQL batch that changes the type of `tableName.columnName` to `newType`
+      * while indexes depend on the column.
+      *
+      * SQL Server refuses ALTER COLUMN on an indexed column when the change is more than widening
+      * a column of the same type (for example NVARCHAR to VARCHAR). Liquibase creates the indexes
+      * before the migrations run, so a migration that alters an indexed column meets this on every
+      * SQL Server database. The batch drops each index that uses the column,
+      * alters the column, and creates the indexes again with the same name, columns, order,
+      * uniqueness, included columns and filter. The column keeps its NULL or NOT NULL.
+      *
+      * The batch runs in one transaction with XACT_ABORT on, so if any statement fails, the
+      * indexes and the column are left as they were. Indexes behind a PRIMARY KEY or UNIQUE
+      * constraint are not touched; if one uses the column, the ALTER fails and nothing changes.
+      */
+    def sqlServerAlterIndexedColumn(tableName: String, columnName: String, newType: String): String = {
+      case class IndexColumn(index: String, unique: Boolean, clustered: Boolean, filter: Option[String],
+                             column: String, descending: Boolean, included: Boolean)
+      val (indexColumns, allowsNull) = DB.use(net.liftweb.util.DefaultConnectionIdentifier) { conn =>
+        val indexSql =
+          """SELECT i.name, i.is_unique, i.type, i.filter_definition, c.name, ic.is_descending_key, ic.is_included_column
+            |FROM sys.indexes i
+            |JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+            |JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+            |WHERE i.object_id = OBJECT_ID(?)
+            |  AND i.is_primary_key = 0 AND i.is_unique_constraint = 0 AND i.is_hypothetical = 0
+            |  AND i.type IN (1, 2)
+            |  AND EXISTS (SELECT 1 FROM sys.index_columns x
+            |              JOIN sys.columns xc ON xc.object_id = x.object_id AND xc.column_id = x.column_id
+            |              WHERE x.object_id = i.object_id AND x.index_id = i.index_id AND xc.name = ?)
+            |ORDER BY i.name, ic.is_included_column, ic.key_ordinal, ic.index_column_id""".stripMargin
+        val indexStatement = conn.prepareStatement(indexSql)
+        val found = try {
+          indexStatement.setString(1, tableName)
+          indexStatement.setString(2, columnName)
+          using(indexStatement.executeQuery()) { rs =>
+            val rows = scala.collection.mutable.ListBuffer.empty[IndexColumn]
+            while (rs.next()) {
+              rows += IndexColumn(rs.getString(1), rs.getBoolean(2), rs.getInt(3) == 1, Option(rs.getString(4)),
+                rs.getString(5), rs.getBoolean(6), rs.getBoolean(7))
+            }
+            rows.toList
+          }
+        } finally indexStatement.close()
+        val nullStatement = conn.prepareStatement("SELECT COLUMNPROPERTY(OBJECT_ID(?), ?, 'AllowsNull')")
+        val nullable = try {
+          nullStatement.setString(1, tableName)
+          nullStatement.setString(2, columnName)
+          using(nullStatement.executeQuery()) { rs =>
+            rs.next()
+            val value = rs.getInt(1)
+            // NULL means the column was not found; leave the ALTER without a NULL clause then.
+            if (rs.wasNull) None else Some(value == 1)
+          }
+        } finally nullStatement.close()
+        (found, nullable)
+      }
+
+      val indexes = indexColumns.groupBy(_.index).toList.sortBy(_._1).map { case (name, cols) =>
+        val first = cols.head
+        val keys = cols.filterNot(_.included).map(c => s"[${c.column}]" + (if (c.descending) " DESC" else ""))
+        val includes = cols.filter(_.included).map(c => s"[${c.column}]")
+        val create =
+          s"CREATE ${if (first.unique) "UNIQUE " else ""}${if (first.clustered) "CLUSTERED" else "NONCLUSTERED"} " +
+            s"INDEX [$name] ON $tableName (${keys.mkString(", ")})" +
+            (if (includes.nonEmpty) s" INCLUDE (${includes.mkString(", ")})" else "") +
+            first.filter.map(f => s" WHERE $f").getOrElse("") + ";"
+        (s"DROP INDEX [$name] ON $tableName;", create)
+      }
+      val nullClause = allowsNull match {
+        case Some(false) => " NOT NULL"
+        case Some(true) => " NULL"
+        case None => ""
+      }
+      (List("SET XACT_ABORT ON;", "BEGIN TRANSACTION;") ++
+        indexes.map(_._1) ++
+        List(s"ALTER TABLE $tableName ALTER COLUMN $columnName $newType$nullClause;") ++
+        indexes.map(_._2) ++
+        List("COMMIT TRANSACTION;")).mkString("\n")
+    }
+
+    /**
       * The purpose is to provide answer does a procedure exist at a database instance.
       */
     def procedureExists(name: String): Boolean = {
@@ -1382,23 +1158,28 @@ object Migration extends MdcLoggable {
 
     /**
       * This function is copied from the module "net.liftweb.mapper.Schemifier".
-      * 
+      *
       * Creates an SQL command and optionally executes it.
       *
+      * The logging callback Schemifier's original took (`infoF`) is gone: every one of this
+      * method's ~64 call sites across the migration scripts passed the same thing
+      * (`Schemifier.infoF _`, later `DbFunction.infoF _`), which was never anything but
+      * `logger.info(msg)`. A parameter with zero call-site variance is not an abstraction,
+      * so it is inlined below instead of carried as a symbol every caller has to know about.
+      *
       * @param performWrite Whether the SQL command should be executed.
-      * @param logFunc Logger.
       * @param connection Database connection.
       * @param makeSql Factory for SQL command.
       *
       * @return SQL command.
       */
-    def maybeWrite(performWrite: Boolean, logFunc: (=> AnyRef) => Unit) (makeSql: () => String) : String ={
+    def maybeWrite(performWrite: Boolean) (makeSql: () => String) : String ={
       DB.use(net.liftweb.util.DefaultConnectionIdentifier) {
         conn =>
           val ct = makeSql()
           logger.trace("maybeWrite DDL: " + ct)
           if (performWrite) {
-            logFunc(ct)
+            logger.info(ct)
             val st = conn.createStatement
             try {
               st.execute(ct)
@@ -1411,15 +1192,14 @@ object Migration extends MdcLoggable {
     }
 
     /**
-      * This function makes a copy on an table
-      * @param table The table we want to back up
-      * @return true in case of success or false otherwise
-      */
-    def makeBackUpOfTable(table: BaseMetaMapper): Boolean ={
+     * Makes a copy of a table. Used to be two overloads - one taking a Lift MetaMapper, one a
+     * plain name for tables that had already moved off Lift Mapper - now that no entity is left
+     * anywhere, only the by-name form remains.
+     */
+    def makeBackUpOfTableByName(tableName: String): Boolean ={
       DB.use(net.liftweb.util.DefaultConnectionIdentifier) {
         conn =>
           try {
-            val tableName = table.dbTableName
             val sdf = new SimpleDateFormat("yyyy_MM_dd_HH_mm_ss_SSS")
             val resultDate = new Date(System.currentTimeMillis())
             val dbDriver = APIUtil.getPropsValue("db.driver","org.h2.Driver")

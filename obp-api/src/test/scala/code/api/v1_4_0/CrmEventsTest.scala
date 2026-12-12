@@ -32,7 +32,7 @@ import java.util.Date
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.CanGetCrmEvents
 import code.api.util.ErrorMessages.{AuthenticatedUserIsRequired, UserHasMissingRoles}
-import code.crm.MappedCrmEvent
+import code.crm.DoobieCrmEventProvider
 import code.entitlement.Entitlement
 import code.setup.{APIResponse, DefaultUsers}
 import org.json4s._
@@ -45,12 +45,12 @@ class CrmEventsTest extends V140ServerSetup with DefaultUsers {
 
   override def beforeEach(): Unit = {
     super.beforeEach()
-    MappedCrmEvent.bulkDelete_!!()
+    DoobieCrmEventProvider.bulkDelete()
   }
 
   override def afterEach(): Unit = {
     super.afterEach()
-    MappedCrmEvent.bulkDelete_!!()
+    DoobieCrmEventProvider.bulkDelete()
   }
 
   private def crmEventsAt(bankId: String) = (v1_4Request / "banks" / bankId / "crm-events").GET
@@ -58,30 +58,29 @@ class CrmEventsTest extends V140ServerSetup with DefaultUsers {
   private def messageOf(response: APIResponse): String = (response.body \ "message").extractOpt[String].getOrElse("")
 
   private def createCrmEvent(crmEventId: String, bankId: String, customerName: String) =
-    MappedCrmEvent.create
-      .mCrmEventId(crmEventId)
-      .mBankId(bankId)
-      .mUserId(resourceUser2)
-      .mCustomerName(customerName)
-      .mCustomerNumber("1234")
-      .mScheduledDate(new Date(12340000))
-      .mActualDate(new Date(12340000))
-      .mChannel("PHONE")
-      .mDetail("Call about mortgage")
-      .mResult("No answer")
-      .mCategory("Category X")
-      .saveMe()
+    DoobieCrmEventProvider.createEvent(
+      bankId = bankId,
+      crmEventId = crmEventId,
+      category = "Category X",
+      detail = "Call about mortgage",
+      channel = "PHONE",
+      actualDate = new Date(12340000),
+      customerName = customerName,
+      customerNumber = "1234",
+      userIdPrimaryKey = resourceUser2.id,
+      scheduledDate = new Date(12340000),
+      result = "No answer")
 
-  feature("getCrmEvents needs authentication and the Role CanGetCrmEvents") {
+  Feature("getCrmEvents needs authentication and the Role CanGetCrmEvents") {
 
-    scenario("an anonymous caller is refused with 401") {
+    Scenario("an anonymous caller is refused with 401") {
       createCrmEvent("CRM-EVENT-1", testBankId1.value, "Customer One")
       val response = makeGetRequest(crmEventsAt(testBankId1.value))
       response.code should equal(401)
       messageOf(response) should include(AuthenticatedUserIsRequired)
     }
 
-    scenario("a User without the Role is refused with 403") {
+    Scenario("a User without the Role is refused with 403") {
       createCrmEvent("CRM-EVENT-1", testBankId1.value, "Customer One")
       val response = makeGetRequest(crmEventsAt(testBankId1.value) <@ (user1))
       response.code should equal(403)
@@ -89,13 +88,13 @@ class CrmEventsTest extends V140ServerSetup with DefaultUsers {
       messageOf(response) should include(CanGetCrmEvents.toString)
     }
 
-    scenario("a User with the Role at another bank is refused with 403") {
+    Scenario("a User with the Role at another bank is refused with 403") {
       Entitlement.entitlement.vend.addEntitlement(testBankId2.value, resourceUser1.userId, CanGetCrmEvents.toString)
       val response = makeGetRequest(crmEventsAt(testBankId1.value) <@ (user1))
       response.code should equal(403)
     }
 
-    scenario("a User with the Role at the bank gets that bank's events only") {
+    Scenario("a User with the Role at the bank gets that bank's events only") {
       createCrmEvent("CRM-EVENT-1", testBankId1.value, "Customer One")
       createCrmEvent("CRM-EVENT-2", testBankId2.value, "Customer Two")
       Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, CanGetCrmEvents.toString)

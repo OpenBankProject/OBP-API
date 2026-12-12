@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v7_0_0
 
+import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.{CanGetAllScopes, CanGetReachableRoles, CanGetTelemetry}
 import code.api.util.ErrorMessages.{AuthenticatedUserIsRequired, UserHasMissingRoles}
@@ -60,49 +61,49 @@ class GrantsEndpointTest extends V600ServerSetup {
   }
 
   private def withScope[T](role: String)(body: => T): T = {
-    val scope = Scope.scope.vend.addScope("", testConsumer2.id.get.toString, role)
+    val scope = Scope.scope.vend.addScope("", testConsumer2.id.toString, role)
     try body finally Scope.scope.vend.deleteScope(scope)
   }
 
-  feature(s"Get all Scopes - GET /obp/v7.0.0/scopes - $VersionOfApi") {
+  Feature(s"Get all Scopes - GET /obp/v7.0.0/scopes - $VersionOfApi") {
 
-    scenario("Anonymous access fails with 401", GetAllScopes, VersionOfApi) {
+    Scenario("Anonymous access fails with 401", GetAllScopes, VersionOfApi) {
       val response = makeGetRequest(scopesRequest.GET)
       response.code should equal(401)
       response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
 
-    scenario("A logged-in user without CanGetAllScopes gets 403", GetAllScopes, VersionOfApi) {
+    Scenario("A logged-in user without CanGetAllScopes gets 403", GetAllScopes, VersionOfApi) {
       val response = makeGetRequest(scopesRequest.GET <@ (user1))
       response.code should equal(403)
       response.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanGetAllScopes)
     }
 
-    scenario("A user with CanGetAllScopes sees every Consumer's Scopes", GetAllScopes, VersionOfApi) {
+    Scenario("A user with CanGetAllScopes sees every Consumer's Scopes", GetAllScopes, VersionOfApi) {
       val response = withScope(CanGetTelemetry.toString) {
         withEntitlement(CanGetAllScopes.toString) { makeGetRequest(scopesRequest.GET <@ (user1)) }
       }
       response.code should equal(200)
       response.body.extract[ScopesJsonV700].scopes should contain(
-        ScopeJsonV700(bank_id = "", role_name = CanGetTelemetry.toString, consumer_id = testConsumer2.id.get.toString))
+        ScopeJsonV700(bank_id = "", role_name = CanGetTelemetry.toString, consumer_id = testConsumer2.id.toString))
     }
   }
 
-  feature(s"Get Reachable Roles - GET /obp/v7.0.0/reachable-roles - $VersionOfApi") {
+  Feature(s"Get Reachable Roles - GET /obp/v7.0.0/reachable-roles - $VersionOfApi") {
 
-    scenario("Anonymous access fails with 401", GetReachableRoles, VersionOfApi) {
+    Scenario("Anonymous access fails with 401", GetReachableRoles, VersionOfApi) {
       val response = makeGetRequest(reachableRequest.GET)
       response.code should equal(401)
       response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
 
-    scenario("A logged-in user without CanGetReachableRoles gets 403", GetReachableRoles, VersionOfApi) {
+    Scenario("A logged-in user without CanGetReachableRoles gets 403", GetReachableRoles, VersionOfApi) {
       val response = makeGetRequest(reachableRequest.GET <@ (user1))
       response.code should equal(403)
       response.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanGetReachableRoles)
     }
 
-    scenario("A Consumer holding it as a Scope gets the Role names held as Entitlements and Scopes, each once", GetReachableRoles, VersionOfApi) {
+    Scenario("A Consumer holding it as a Scope gets the Role names held as Entitlements and Scopes, each once", GetReachableRoles, VersionOfApi) {
       Given("user1 holds CanGetTelemetry as an Entitlement, and testConsumer2 holds it and CanGetReachableRoles as Scopes")
       val response = withEntitlement(CanGetTelemetry.toString) {
         withScope(CanGetTelemetry.toString) {

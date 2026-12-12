@@ -38,12 +38,12 @@ import com.github.dwickern.macros.NameOf.nameOf
 import net.liftweb.common.{Box, Failure}
 import java.lang.reflect.{InvocationHandler, Method}
 import code.api.util.{CallContext, DynamicUtil}
+import com.openbankproject.commons.util.ScalaSource
+import com.openbankproject.commons.util.ScalaSource.{SourceMember, SourceType}
 import org.apache.commons.lang3.StringUtils
 import org.apache.commons.text.StringEscapeUtils
 import com.github.dwickern.macros.NameOf.{nameOf, qualifiedNameOfType}
-import com.openbankproject.commons.util.ReflectUtils
 
-import scala.reflect.runtime.universe.{MethodSymbol, TermSymbol, typeOf}
 
 /**
  * InternalConnector is actually the dynamic connector, if set method to `internal`. this allows the developer to use `Create Connector Method`
@@ -88,8 +88,8 @@ object InternalConnector {
   /**
    * Whether dynamic code can supply this method at all. It is the key set of methodNameToSignature,
    * named separately because the handler asks a different question of it than its builder answers:
-   * that map is decls filtered by `!t.isVal && !t.isVar`, so on top of ConnectorProxy's inherited
-   * members it also excludes Connector's own vals - messageDocs among them. Everything it excludes
+   * that map holds only the public defs Connector declares itself, so on top of ConnectorProxy's
+   * inherited members it also excludes Connector's own vals - messageDocs among them. Everything it excludes
    * is answered by the empty stub, which for a val means the stub's own instance.
    */
   private def isDynamicallyImplementable(methodName: String): Boolean =
@@ -233,13 +233,13 @@ object InternalConnector {
   def createFunction(methodName: String, methodBody:String, programmingLang: String): Box[AnyRef] = programmingLang match {
     case "js" | "Js" | "javascript" | "JavaScript" =>
       // just the value: "code.api.util.DynamicUtil.createJsFunction"
-      val jsFunctionCreator = s"${ReflectUtils.getType(DynamicUtil).typeSymbol.fullName}.${nameOf(DynamicUtil.createJsFunction _)}"
+      val jsFunctionCreator = s"${DynamicUtil.getClass.getName.stripSuffix("$")}.${nameOf(DynamicUtil.createJsFunction _)}"
       val jsMethodBody = buildDynamicMethodBody(methodName, methodBody, jsFunctionCreator)
       createScalaFunction(methodName, jsMethodBody)
 
     case "Java" | "java" =>
       // just the value: "code.api.util.DynamicUtil.createJavaFunction"
-      val javaFunctionCreator = s"${ReflectUtils.getType(DynamicUtil).typeSymbol.fullName}.${nameOf(DynamicUtil.createJavaFunction _)}"
+      val javaFunctionCreator = s"${DynamicUtil.getClass.getName.stripSuffix("$")}.${nameOf(DynamicUtil.createJavaFunction _)}"
       val javaMethodBody = buildDynamicMethodBody(methodName, methodBody, javaFunctionCreator)
       createScalaFunction(methodName, javaMethodBody)
 
@@ -257,7 +257,7 @@ object InternalConnector {
     methodNameToSignature.get(methodName)  match {
       case Some(signature) =>
         val cc = getCallContextParamName(signature)
-        val postProcessorName = s"${ReflectUtils.getType(InternalConnector).typeSymbol.fullName}.${nameOf(InternalConnector.postProcessConnectorMethodResult _)}"
+        val postProcessorName = s"${InternalConnector.getClass.getName.stripSuffix("$")}.${nameOf(InternalConnector.postProcessConnectorMethodResult _)}"
         val method = s"""
                         |def $methodName $signature = {
                         |  ${DynamicUtil.importStatements}
@@ -284,35 +284,57 @@ object InternalConnector {
      case _ => value
   }
 
-  private def callableMethods: Map[String, MethodSymbol] = {
-    val dynamicMethods: Map[String, MethodSymbol] = ConnectorMethodProvider.provider.vend.getAll().map {
+  private def callableMethods: Map[String, java.lang.reflect.Method] = {
+    val dynamicMethods: Map[String, java.lang.reflect.Method] = ConnectorMethodProvider.provider.vend.getAll().map {
       case v: JsonConnectorMethod =>
         val methodName = v.methodName
-        methodName -> Box(methodNameToSymbols.get(methodName)).openOrThrowException(s"method name $methodName does not exist in the Connector")
+        val method = classOf[Connector].getDeclaredMethods.find { it =>
+          scala.reflect.NameTransformer.decode(it.getName) == methodName && !java.lang.reflect.Modifier.isStatic(it.getModifiers)
+        }
+        methodName -> Box(method.filter(_ => methodNameToSymbols.contains(methodName)))
+          .openOrThrowException(s"method name $methodName does not exist in the Connector")
     }.toMap
 
     dynamicMethods
   }
 
-  private lazy val methodNameToSymbols: Map[String, MethodSymbol] = typeOf[Connector].decls.collect {
-    case t: TermSymbol if t.isMethod && t.isPublic && !t.isConstructor && !t.isVal && !t.isVar =>
-      val methodName = t.name.decodedName.toString.trim
-      val method = t.asMethod
-      methodName -> method
-  }.toMap
+  // Connector's members as its source declares them, read from its TASTy: a val is told apart from a
+  // def, and a protected helper such as boxToTuple from the public API. Every method dynamic code can
+  // implement operates on some entity (BankId, AccountId, ...) plus CallContext, so it takes at least
+  // one parameter - the same convention Connector.scala's own connectorMethods filters on.
+  private lazy val methodNameToSymbols: Map[String, SourceMember] =
+    ScalaSource.sourceMembers(classOf[Connector], expandAliases = true)
+      .getOrElse(throw new IllegalStateException("the TASTy of code.bankconnectors.Connector is not on the classpath"))
+      .filter(it => it.isDef && !it.isNonPublic && it.parameterLists.headOption.exists(_.nonEmpty))
+      .map(it => it.name -> it)
+      .toMap
+
+  // A type as the runtime-compiled method writes it: its full name, except for the classes every
+  // Scala file sees by their short names. The full name keeps the object a value of an enumeration
+  // belongs to (TransactionRequestStatus.Value), which the class, scala.Enumeration#Value, loses. A
+  // type parameter has no full name to write. The regexes above match this text.
+  private def typeText(tp: SourceType): String = {
+    val name = (if (tp.className.contains('.')) tp.fullName else tp.className) match {
+      case "java.lang.String" => "String"
+      case "java.lang.Object" => "Object"
+      case "scala.collection.immutable.List" => "List"
+      case scalaName if scalaName.startsWith("scala.") && !scalaName.substring("scala.".length).contains('.') =>
+        scalaName.substring("scala.".length)
+      case other => other
+    }
+    if (name.matches("""Tuple\d+""")) tp.args.map(typeText).mkString("(", ", ", ")")
+    else if (tp.args.isEmpty) name
+    else tp.args.map(typeText).mkString(s"$name[", ",", "]")
+  }
 
   lazy val methodNameToSignature: Map[String, String] = methodNameToSymbols.map {
-    case (methodName, methodSymbol) =>
-      val signature = methodSymbol.typeSignature.toString
-      val returnType = methodSymbol.returnType.toString
-      // Strip any colon the parameter part already ends with before adding one back. 2.12 rendered
-      // a method type as "(params)ReturnType" and 2.13 renders it as "(params): ReturnType", so
-      // appending unconditionally produced "(params): : ReturnType" - which the runtime compiler
-      // rejected with "identifier expected but ':' found", failing every dynamic connector method.
-      val paramsPart = StringUtils.substringBeforeLast(signature, returnType).trim.stripSuffix(":")
+    case (methodName, method) =>
+      val typeParameters = if (method.typeParameters.isEmpty) "" else method.typeParameters.mkString("[", ", ", "]")
+      val parameters = method.parameterLists
+        .map(_.map { case (name, tp) => s"$name: ${typeText(tp)}" }.mkString("(", ", ", ")"))
+        .mkString
       // No space after the colon: the boxRegx/futureRegx/obpReturnTypeRegx patterns above match
       // ")\\s*:" immediately followed by the type name.
-      val methodSignature = s"$paramsPart:$returnType"
-      methodName -> methodSignature
+      methodName -> s"$typeParameters$parameters:${typeText(method.resultType)}"
   }
 }

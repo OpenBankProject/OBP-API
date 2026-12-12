@@ -83,6 +83,11 @@ class CustomDBVendor(driverName: String,
         config.setJdbcUrl(dbUrl)
     }
 
+    // Oracle's driver binds a double as a decimal NUMBER unless told otherwise, which keeps about 15 significant
+    // digits; with this it sends the IEEE 754 value, which the BINARY_DOUBLE columns store exactly.
+    if (code.api.util.DBUtil.isOracle) config.addDataSourceProperty("SetFloatAndDoubleUseBinary", "true")
+    if (code.api.util.DBUtil.isMySql) config.setConnectionInitSql(code.api.util.DBUtil.mySqlConnectionInitSql)
+
     config.addDataSourceProperty("cachePrepStmts", "true")
     config.addDataSourceProperty("prepStmtCacheSize", "250")
     config.addDataSourceProperty("prepStmtCacheSqlLimit", "2048")
@@ -93,7 +98,11 @@ class CustomDBVendor(driverName: String,
     // Every connection taken from the pool, whichever way it is taken (Lift Mapper, Doobie, the
     // request transaction), passes through here, so DatabaseConnectionHoldWatch sees them all.
     val ds: HikariDataSource = new HikariDataSource(config) {
-      override def getConnection(): Connection = DatabaseConnectionHoldWatch.watch(super.getConnection())
+      override def getConnection(): Connection = {
+        val connection = DatabaseConnectionHoldWatch.watch(super.getConnection())
+        // Oracle reads '' as NULL; OracleEmptyStrings keeps the two apart, as every other database does.
+        if (code.api.util.DBUtil.isOracle) code.api.util.OracleEmptyStrings.wrap(connection) else connection
+      }
     }
     DatabaseConnectionHoldWatch.pool = Some(ds)
 

@@ -84,32 +84,32 @@ class ConsumerRedirectUrlValidationTest extends V510ServerSetup {
     (response.body \ "consumer_id").extract[String]
   }
 
-  feature("Creating a Consumer with a redirect URL that breaks the rules is rejected") {
+  Feature("Creating a Consumer with a redirect URL that breaks the rules is rejected") {
 
-    scenario("v5.1.0 createConsumer") {
+    Scenario("v5.1.0 createConsumer") {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canCreateConsumer.toString)
       shouldBeRejected(makePostRequest((v5_1_0_Request / "management" / "consumers").POST <@ (user1), write(createConsumerRequestJson(badRedirectUrl))))
     }
 
-    scenario("v5.1.0 createMyConsumer") {
+    Scenario("v5.1.0 createMyConsumer") {
       shouldBeRejected(makePostRequest((v5_1_0_Request / "my" / "consumers").POST <@ (user1), write(createConsumerRequestJson(badRedirectUrl))))
     }
 
     // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
     // Commented out: this scenario only exercises an endpoint that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-    // scenario("v4.0.0 createConsumer") {
+    // Scenario("v4.0.0 createConsumer") {
       // Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canCreateConsumer.toString)
       // shouldBeRejected(makePostRequest((v4_0_0 / "management" / "consumers").POST <@ (user1), write(consumerPostJson(badRedirectUrl))))
     // }
 
     // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
     // Commented out: this scenario only exercises an endpoint that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-    // scenario("v2.2.0 createConsumer") {
+    // Scenario("v2.2.0 createConsumer") {
       // Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canCreateConsumer.toString)
       // shouldBeRejected(makePostRequest((v2_2_0 / "management" / "consumers").POST <@ (user1), write(consumerPostJson(badRedirectUrl))))
     // }
 
-    scenario("an allowed redirect URL is still accepted") {
+    Scenario("an allowed redirect URL is still accepted") {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canCreateConsumer.toString)
       val response = makePostRequest((v5_1_0_Request / "management" / "consumers").POST <@ (user1),
         write(createConsumerRequestJson("https://app.example.com/cb http://localhost:5173/cb com.example.app:/cb")))
@@ -117,16 +117,16 @@ class ConsumerRedirectUrlValidationTest extends V510ServerSetup {
     }
   }
 
-  feature("redirect_url_allowed_hosts limits the hosts a Consumer redirect URL may point to") {
+  Feature("redirect_url_allowed_hosts limits the hosts a Consumer redirect URL may point to") {
 
-    scenario("with the prop unset, any host that meets the rules is accepted") {
+    Scenario("with the prop unset, any host that meets the rules is accepted") {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canCreateConsumer.toString)
       val response = makePostRequest((v5_1_0_Request / "management" / "consumers").POST <@ (user1),
         write(createConsumerRequestJson("https://any-third-party.example/cb")))
       response.code should equal(201)
     }
 
-    scenario("with the prop set, an unlisted host is refused with RedirectUrlHostNotAllowed and a listed one is accepted") {
+    Scenario("with the prop set, an unlisted host is refused with RedirectUrlHostNotAllowed and a listed one is accepted") {
       setPropsValues("redirect_url_allowed_hosts" -> ".bank.example")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canCreateConsumer.toString)
 
@@ -141,9 +141,9 @@ class ConsumerRedirectUrlValidationTest extends V510ServerSetup {
     }
   }
 
-  feature("Updating a Consumer's redirect URL to one that breaks the rules is rejected") {
+  Feature("Updating a Consumer's redirect URL to one that breaks the rules is rejected") {
 
-    scenario("v5.1.0 updateConsumerRedirectURL") {
+    Scenario("v5.1.0 updateConsumerRedirectURL") {
       val consumerId = createConsumerOwnedByUser1("https://app.example.com/cb")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canUpdateConsumerRedirectUrl.toString)
       shouldBeRejected(makePutRequest((v5_1_0_Request / "management" / "consumers" / consumerId / "consumer" / "redirect_url").PUT <@ (user1),
@@ -152,7 +152,7 @@ class ConsumerRedirectUrlValidationTest extends V510ServerSetup {
 
     // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
     // Commented out: this scenario only exercises an endpoint that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-    // scenario("v2.1.0 updateConsumerRedirectUrl") {
+    // Scenario("v2.1.0 updateConsumerRedirectUrl") {
       // val consumerId = createConsumerOwnedByUser1("https://app.example.com/cb")
       // val primaryId = Consumers.consumers.vend.getConsumerByConsumerId(consumerId).map(_.id.get).openOrThrowException("consumer just created")
       // Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canUpdateConsumerRedirectUrl.toString)
@@ -161,14 +161,20 @@ class ConsumerRedirectUrlValidationTest extends V510ServerSetup {
     // }
   }
 
-  feature("The OIDC client endpoints leave out stored entries that break the rules") {
+  Feature("The OIDC client endpoints leave out stored entries that break the rules") {
 
-    scenario("getOidcClient returns only the allowed entries of a redirect URL saved before the rules existed") {
+    Scenario("getOidcClient returns only the allowed entries of a redirect URL saved before the rules existed") {
       // Saved without validation, as a Consumer written before the redirect URL rules existed would be.
       val key = randomString(40).toLowerCase
-      Consumer.create.key(key).secret(randomString(40).toLowerCase).name("legacy-" + randomString(8))
-        .description("legacy").isActive(true)
-        .redirectURL("https://app.example.com/cb,javascript:alert(1) http://public.example.com/cb").saveMe()
+      Consumers.consumers.vend.createConsumer(
+        Some(key), Some(randomString(40).toLowerCase), Some(true), Some("legacy-" + randomString(8)), None,
+        Some("legacy"), Some("legacy@example.com"), None, None, None, None, None).openOrThrowException("consumer not created")
+      {
+        import doobie.implicits._
+        val legacyRedirectUrl = "https://app.example.com/cb,javascript:alert(1) http://public.example.com/cb"
+        code.api.util.DoobieUtil.runUpdate(
+          sql"UPDATE consumer SET redirecturl = $legacyRedirectUrl WHERE key_c = $key".update.run)
+      }
 
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canGetOidcClient.toString)
       val response = makeGetRequest((v6_0_0 / "oidc" / "clients" / key).GET <@ (user1))

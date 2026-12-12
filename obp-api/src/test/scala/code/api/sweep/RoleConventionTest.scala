@@ -43,9 +43,9 @@ class RoleConventionTest extends ServerSetupWithTestData {
   // Endpoints whose roles the framework enforces, so the doc's roles are the real gate.
   private def checked = EndpointCatalog.all.filter(EndpointCatalog.roleSkipReason(_).isEmpty)
 
-  feature("Every delete endpoint asks for a delete Role") {
+  Feature("Every delete endpoint asks for a delete Role") {
 
-    scenario("no DELETE endpoint accepts a Role that is not a delete Role", RoleConventionTag) {
+    Scenario("no DELETE endpoint accepts a Role that is not a delete Role", RoleConventionTag) {
       val violations = checked
         .filterNot(doc => RoleConvention.allowedExceptions.contains(doc.operationId))
         .flatMap(RoleConvention.deleteViolations)
@@ -57,7 +57,7 @@ class RoleConventionTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("the probe's mistake on Delete IP Penalty is reported", RoleConventionTag) {
+    Scenario("the probe's mistake on Delete IP Penalty is reported", RoleConventionTag) {
       val doc = EndpointCatalog.all.find(_.operationId == "OBPv7.0.0-deleteIpPenalty")
       withClue("OBPv7.0.0-deleteIpPenalty is no longer in the catalog, so update this test: ") {
         doc should not be empty
@@ -70,7 +70,7 @@ class RoleConventionTest extends ServerSetupWithTestData {
       reported.head should include("CanGetIpPenalties")
     }
 
-    scenario("every allowed exception still names a delete endpoint that needs it", RoleConventionTag) {
+    Scenario("every allowed exception still names a delete endpoint that needs it", RoleConventionTag) {
       val byId = EndpointCatalog.all.map(doc => doc.operationId -> doc).toMap
       RoleConvention.allowedExceptions.keys.foreach { operationId =>
         withClue(s"$operationId is in RoleConvention.allowedExceptions but is not in the catalog " +
@@ -85,9 +85,9 @@ class RoleConventionTest extends ServerSetupWithTestData {
     }
   }
 
-  feature("No endpoint that changes data accepts a read Role") {
+  Feature("No endpoint that changes data accepts a read Role") {
 
-    scenario("no POST, PUT or PATCH endpoint accepts a read Role", RoleConventionTag) {
+    Scenario("no POST, PUT or PATCH endpoint accepts a read Role", RoleConventionTag) {
       val violations = checked
         .filterNot(doc => RoleConvention.allowedReadRolesOnWrite.contains(doc.operationId))
         .flatMap(RoleConvention.writeViolations)
@@ -99,7 +99,7 @@ class RoleConventionTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("a read Role on Create IP Penalty is reported", RoleConventionTag) {
+    Scenario("a read Role on Create IP Penalty is reported", RoleConventionTag) {
       val doc = EndpointCatalog.all.find(_.operationId == "OBPv7.0.0-createIpPenalty")
       withClue("OBPv7.0.0-createIpPenalty is no longer in the catalog, so update this test: ") {
         doc should not be empty
@@ -112,7 +112,7 @@ class RoleConventionTest extends ServerSetupWithTestData {
       reported.head should include("CanGetIpPenalties")
     }
 
-    scenario("every allowed read Role on a write endpoint is still needed", RoleConventionTag) {
+    Scenario("every allowed read Role on a write endpoint is still needed", RoleConventionTag) {
       val byId = EndpointCatalog.all.map(doc => doc.operationId -> doc).toMap
       RoleConvention.allowedReadRolesOnWrite.keys.foreach { operationId =>
         withClue(s"$operationId is in RoleConvention.allowedReadRolesOnWrite but is not in the " +

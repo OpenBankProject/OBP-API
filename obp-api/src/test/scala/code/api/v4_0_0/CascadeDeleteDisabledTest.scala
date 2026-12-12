@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v4_0_0
 
+import org.json4s.jvalue2monadic
 import code.api.util.ErrorMessages.InvalidUri
 import code.api.util.APIUtil.OAuth._
 import com.openbankproject.commons.util.ApiVersion
@@ -46,26 +47,26 @@ class CascadeDeleteDisabledTest extends V400ServerSetup {
   private def v6_0_0_Request = baseRequest / "obp" / "v6.0.0"
   private def v7_0_0_Request = baseRequest / "obp" / "v7.0.0"
 
-  feature("allow_cascade_delete=false") {
-    scenario("The prop is off in this JVM", PropGatedPublicEndpoint, VersionOfApi) {
+  Feature("allow_cascade_delete=false") {
+    Scenario("The prop is off in this JVM", PropGatedPublicEndpoint, VersionOfApi) {
       CascadeDeleteEndpoints.enabled should be(false)
     }
 
-    scenario("No cascade-delete endpoint is routed or listed in the Resource Docs", PropGatedPublicEndpoint, VersionOfApi) {
+    Scenario("No cascade-delete endpoint is routed or listed in the Resource Docs", PropGatedPublicEndpoint, VersionOfApi) {
       CascadeDeleteEndpoints.gated.foreach { case (where, names) =>
         withClue(where) { names should be(empty) }
       }
     }
 
-    scenario("The cascade-delete roles are not offered", PropGatedPublicEndpoint, VersionOfApi) {
+    Scenario("The cascade-delete roles are not offered", PropGatedPublicEndpoint, VersionOfApi) {
       CascadeDeleteEndpoints.offeredRoles should be(empty)
     }
 
-    scenario("The Dynamic Entity cascade deletes stay routed", PropGatedPublicEndpoint, VersionOfApi) {
+    Scenario("The Dynamic Entity cascade deletes stay routed", PropGatedPublicEndpoint, VersionOfApi) {
       CascadeDeleteEndpoints.dynamicEntityCascadesRouted should be(true)
     }
 
-    scenario("A request to any cascade-delete path gets 404", PropGatedPublicEndpoint, VersionOfApi) {
+    Scenario("A request to any cascade-delete path gets 404", PropGatedPublicEndpoint, VersionOfApi) {
       val bankId = testBankId1.value
       val requests = List(
         v4_0_0_Request / "management" / "cascading" / "banks" / bankId / "accounts" / "ACCOUNT_ID" / "transactions" / "TRANSACTION_ID",
@@ -84,7 +85,7 @@ class CascadeDeleteDisabledTest extends V400ServerSetup {
         withClue(request.baseUrl) {
           response.code should equal(404)
           (response.body \ "message") match {
-            case JString(message) => message should startWith(InvalidUri)
+            case JString(msg) => msg should startWith(InvalidUri)
             case other => fail(s"no message in $other")
           }
         }

@@ -38,22 +38,22 @@ import code.api.util.ApiRole.{canAttachOpenCorridorPromise, canConfigureAmqpBank
 import code.api.util.ErrorMessages.{NotPositiveAmount, AccountIdAlreadyExists,AuthenticatedUserIsRequired, BankNotFound, DuplicateUsername, EntitlementAlreadyExists, InvalidAccountRoutings, InvalidJsonFormat, InvalidJsonValue, InvalidTenantIdFormat, InvalidPhoneNumber, InvalidRoutingSchemeName, UserFilterParametersNotSupported, InvalidTransactionRequestId, MessageOutboxRowNotFound, MessageOutboxRowNotSticky, MobileWalletDestinationNotFound, MobileWalletInvalidMsisdn, NotificationWebhookNotFound, AmqpBankBrokerNotConfigured, OpenCorridorDisabled, OpenCorridorPromiseEvidenceConflict, OpenCorridorPromiseNotPending, OpenCorridorPromiseTypeMismatch, OpenCorridorSameBankNotAllowed, OpenCorridorSettlementAddressMissing, OpenCorridorSignerWalletMissing, OpenCorridorSettlementNotFound, TenantAlreadyExists, TenantNotFound, PayeeLookupAddressMismatch, PayeeLookupIdentifierTypeNotRegistered, PayeeNotFound, RoutingSchemeAlreadyExists, RoutingSchemeExampleAddressMismatch, RoutingSchemeNotFound, SelfServiceBankCreationDisabled, SelfServiceBankLimitReached, SystemViewNotFound, UserHasMissingRoles, UserNotFoundByUserId, UtilityIdentifierTypeWrongCategory, UtilityInvalidIdentifier, UtilityTransactionRequestNotFound, OpenCorridorNetBelowMinimum, InvalidUtilityCallbackUrl}
 import code.utilitypayment.{UtilityCallbackStatus, UtilityPaymentCallbacks}
 import code.scheduler.JobScheduler
-import net.liftweb.mapper.By
 import code.api.Constant.SYSTEM_AUDITOR_VIEW_ID
 import code.views.MapperViews
 import code.api.util.ErrorMessages.{InsufficientAuthorisationToCreateTransactionRequest, PayeeLookupLimitReached}
-import code.payeelookup.{PayeeLookup, PayeeLookups}
+import code.payeelookup.PayeeLookups
 import code.views.system.ViewPermission
 import com.openbankproject.commons.model.ViewId
 import code.routingscheme.RoutingSchemes
-import code.model.dataAccess.{AuthUser, BankAccountRouting}
+import code.bankconnectors.DoobieBankAccountRoutingQueries
+import code.model.dataAccess.AuthUser
 import net.liftweb.util.Helpers.randomString
 import code.metrics.MappedMetric
 import code.customer.CustomerX
 import code.entitlement.Entitlement
 import code.tenant.Tenants
 import code.metadata.counterparties.Counterparties
-import com.openbankproject.commons.model.{BankId => CommBankId, CreditLimit, CreditRating, CustomerFaceImage}
+import com.openbankproject.commons.model.{AccountId, BankId => CommBankId, CreditLimit, CreditRating, CustomerFaceImage}
 import fs2.Stream
 import org.http4s.{Header, Headers, Method, Request, Uri}
 import org.typelevel.ci.CIString
@@ -181,9 +181,9 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
 
   // ─── root ────────────────────────────────────────────────────────────────────
 
-  feature("Http4s700 root endpoint") {
+  Feature("Http4s700 root endpoint") {
 
-    scenario("Return API info JSON with all required fields", Http4s700RoutesTag) {
+    Scenario("Return API info JSON with all required fields", Http4s700RoutesTag) {
       Given("GET /obp/v7.0.0/root request")
       When("Making HTTP request to server")
       val (statusCode, json, _) = makeHttpRequest("/obp/v7.0.0/root")
@@ -202,7 +202,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("resource_docs_requires_role field reflects prop value", Http4s700RoutesTag) {
+    Scenario("resource_docs_requires_role field reflects prop value", Http4s700RoutesTag) {
       Given("resource_docs_requires_role prop is false")
       setPropsValues("resource_docs_requires_role" -> "false")
 
@@ -219,7 +219,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Unauthenticated access to root returns 200 (public endpoint)", Http4s700RoutesTag) {
+    Scenario("Unauthenticated access to root returns 200 (public endpoint)", Http4s700RoutesTag) {
       Given("GET /obp/v7.0.0/root request with no auth")
       val (statusCode, _, _) = makeHttpRequest("/obp/v7.0.0/root")
       Then("Response is 200 — root is public")
@@ -229,9 +229,9 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
 
   // ─── password policy ─────────────────────────────────────────────────────────
 
-  feature("Http4s700 getPasswordPolicy endpoint") {
+  Feature("Http4s700 getPasswordPolicy endpoint") {
 
-    scenario("Anonymous GET returns the published password policy", Http4s700RoutesTag) {
+    Scenario("Anonymous GET returns the published password policy", Http4s700RoutesTag) {
       Given("GET /obp/v7.0.0/public/password-config with no auth")
       val (statusCode, json, _) = makeHttpRequest("/obp/v7.0.0/public/password-config")
 
@@ -264,9 +264,9 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
 
   // ─── cross-cutting middleware ─────────────────────────────────────────────────
 
-  feature("Http4s700 response headers") {
+  Feature("Http4s700 response headers") {
 
-    scenario("All responses include Correlation-Id header", Http4s700RoutesTag) {
+    Scenario("All responses include Correlation-Id header", Http4s700RoutesTag) {
       Given("GET /obp/v7.0.0/root")
       val (statusCode, _, headers) = makeHttpRequest("/obp/v7.0.0/root")
 
@@ -275,7 +275,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       hasHeader(headers, ResponseHeader.`Correlation-Id`) shouldBe true
     }
 
-    scenario("X-Request-ID is echoed back as Correlation-Id", Http4s700RoutesTag) {
+    Scenario("X-Request-ID is echoed back as Correlation-Id", Http4s700RoutesTag) {
       Given("GET /obp/v7.0.0/root with X-Request-ID header")
       val requestId = java.util.UUID.randomUUID().toString
       val (statusCode, _, headers) = makeHttpRequest(
@@ -289,7 +289,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
         .map(_._2) shouldBe Some(requestId)
     }
 
-    scenario("All responses include Cache-Control header", Http4s700RoutesTag) {
+    Scenario("All responses include Cache-Control header", Http4s700RoutesTag) {
       Given("GET /obp/v7.0.0/root")
       val (_, _, headers) = makeHttpRequest("/obp/v7.0.0/root")
 
@@ -297,7 +297,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       hasHeader(headers, ResponseHeader.`Cache-Control`) shouldBe true
     }
 
-    scenario("All responses include X-Frame-Options header", Http4s700RoutesTag) {
+    Scenario("All responses include X-Frame-Options header", Http4s700RoutesTag) {
       Given("GET /obp/v7.0.0/root")
       val (_, _, headers) = makeHttpRequest("/obp/v7.0.0/root")
 
@@ -307,7 +307,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
         .map(_._2) shouldBe Some("DENY")
     }
 
-    scenario("All responses include X-Content-Type-Options: nosniff", Http4s700RoutesTag) {
+    Scenario("All responses include X-Content-Type-Options: nosniff", Http4s700RoutesTag) {
       Given("GET /obp/v7.0.0/root")
       val (_, _, headers) = makeHttpRequest("/obp/v7.0.0/root")
 
@@ -316,7 +316,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
         .map(_._2) shouldBe Some("nosniff")
     }
 
-    scenario("Error responses also include X-Content-Type-Options: nosniff", Http4s700RoutesTag) {
+    Scenario("Error responses also include X-Content-Type-Options: nosniff", Http4s700RoutesTag) {
       Given("DELETE /obp/v7.0.0/entitlements/no-such-id without auth (will 401)")
       val (statusCode, _, headers) = makeHttpRequestWithMethod("DELETE", "/obp/v7.0.0/entitlements/no-such-id")
 
@@ -326,7 +326,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
         .map(_._2) shouldBe Some("nosniff")
     }
 
-    scenario("Error responses also include Correlation-Id header", Http4s700RoutesTag) {
+    Scenario("Error responses also include Correlation-Id header", Http4s700RoutesTag) {
       Given("DELETE /obp/v7.0.0/entitlements/no-such-id without auth (will 401)")
       val (statusCode, _, headers) = makeHttpRequestWithMethod("DELETE", "/obp/v7.0.0/entitlements/no-such-id")
 
@@ -342,9 +342,9 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
 
   // ─── unknown paths and wrong methods ─────────────────────────────────────────
 
-  feature("Http4s700 routing edge cases") {
+  Feature("Http4s700 routing edge cases") {
 
-    scenario("Unknown path under v7.0.0 prefix does not silently bridge to Lift", Http4s700RoutesTag) {
+    Scenario("Unknown path under v7.0.0 prefix does not silently bridge to Lift", Http4s700RoutesTag) {
       Given("GET /obp/v7.0.0/nonexistent-endpoint")
       val (statusCode, _, _) = makeHttpRequest("/obp/v7.0.0/nonexistent-endpoint")
 
@@ -352,7 +352,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       statusCode should not be 200
     }
 
-    scenario("POST to a GET-only endpoint returns non-200", Http4s700RoutesTag) {
+    Scenario("POST to a GET-only endpoint returns non-200", Http4s700RoutesTag) {
       Given("POST /obp/v7.0.0/root — method not allowed (root is a native GET-only v7 endpoint)")
       val (statusCode, _, _) = makeHttpRequestWithMethod("POST", "/obp/v7.0.0/root")
 
@@ -363,9 +363,9 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
 
   // ─── deleteEntitlement ────────────────────────────────────────────────────────
 
-  feature("Http4s700 deleteEntitlement endpoint") {
+  Feature("Http4s700 deleteEntitlement endpoint") {
 
-    scenario("Reject unauthenticated DELETE to /entitlements/ENTITLEMENT_ID", Http4s700RoutesTag) {
+    Scenario("Reject unauthenticated DELETE to /entitlements/ENTITLEMENT_ID", Http4s700RoutesTag) {
       Given("DELETE /obp/v7.0.0/entitlements/some-id with no auth")
       val (statusCode, json, _) = makeHttpRequestWithMethod("DELETE", "/obp/v7.0.0/entitlements/some-id")
 
@@ -381,7 +381,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 403 when authenticated but missing canDeleteEntitlementAtAnyBank role", Http4s700RoutesTag) {
+    Scenario("Return 403 when authenticated but missing canDeleteEntitlementAtAnyBank role", Http4s700RoutesTag) {
       Given("DELETE /obp/v7.0.0/entitlements/some-id without the required role")
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
       val (statusCode, json, _) = makeHttpRequestWithMethod("DELETE", "/obp/v7.0.0/entitlements/some-id", headers)
@@ -400,7 +400,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 204 when authenticated with role and entitlement exists", Http4s700RoutesTag) {
+    Scenario("Return 204 when authenticated with role and entitlement exists", Http4s700RoutesTag) {
       Given("An entitlement created for resourceUser1 and canDeleteEntitlementAtAnyBank granted")
       addEntitlement("", resourceUser1.userId, canDeleteEntitlementAtAnyBank.toString)
       val targetEntitlement = Entitlement.entitlement.vend
@@ -416,7 +416,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       statusCode shouldBe 204
     }
 
-    scenario("Return 204 even when entitlement ID does not exist (idempotent)", Http4s700RoutesTag) {
+    Scenario("Return 204 even when entitlement ID does not exist (idempotent)", Http4s700RoutesTag) {
       Given("canDeleteEntitlementAtAnyBank role granted and a non-existent entitlement ID")
       addEntitlement("", resourceUser1.userId, canDeleteEntitlementAtAnyBank.toString)
 
@@ -461,9 +461,9 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       case _ => fail("Expected account_routings array")
     }
 
-  feature("Http4s700 createAccount endpoints") {
+  Feature("Http4s700 createAccount endpoints") {
 
-    scenario("Reject unauthenticated POST to /banks/BANK_ID/accounts", Http4s700RoutesTag) {
+    Scenario("Reject unauthenticated POST to /banks/BANK_ID/accounts", Http4s700RoutesTag) {
       Given("POST with no auth")
       val (statusCode, json, _) = makeHttpRequestWithBody(
         "POST", s"/obp/v7.0.0/banks/${testBankId1.value}/accounts", createAccountBody())
@@ -476,7 +476,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Reject an explicit OBP routing in account_routings", Http4s700RoutesTag) {
+    Scenario("Reject an explicit OBP routing in account_routings", Http4s700RoutesTag) {
       Given("A body carrying scheme OBP — the routing is implicit in v7.0.0")
       addEntitlement(testBankId1.value, resourceUser1.userId, canCreateAccount.toString)
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
@@ -494,7 +494,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Reject OBP_ACCOUNT_ID scheme case-insensitively", Http4s700RoutesTag) {
+    Scenario("Reject OBP_ACCOUNT_ID scheme case-insensitively", Http4s700RoutesTag) {
       Given("A body carrying scheme obp_account_id in lower case")
       addEntitlement(testBankId1.value, resourceUser1.userId, canCreateAccount.toString)
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
@@ -510,7 +510,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("POST creates a caller-owned account with a generated id and the implicit OBP routing", Http4s700RoutesTag) {
+    Scenario("POST creates a caller-owned account with a generated id and the implicit OBP routing", Http4s700RoutesTag) {
       Given("CanCreateAccount granted and a valid body with one IBAN routing, no user_id (owner defaults to the caller)")
       addEntitlement(testBankId1.value, resourceUser1.userId, canCreateAccount.toString)
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
@@ -534,7 +534,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       pairs should contain(("IBAN", iban))
     }
 
-    scenario("Return 403 without CanCreateAccount — even when creating for yourself", Http4s700RoutesTag) {
+    Scenario("Return 403 without CanCreateAccount — even when creating for yourself", Http4s700RoutesTag) {
       Given("resourceUser2 (no roles granted anywhere in this suite) creates with no user_id in the body")
       val headers = Map("DirectLogin" -> s"token=${token2.value}")
       val (statusCode, json, _) = makeHttpRequestWithBody(
@@ -550,7 +550,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Create for another user with CanCreateAccount at the bank", Http4s700RoutesTag) {
+    Scenario("Create for another user with CanCreateAccount at the bank", Http4s700RoutesTag) {
       Given("resourceUser1 holds CanCreateAccount at the bank and targets resourceUser2")
       addEntitlement(testBankId1.value, resourceUser1.userId, canCreateAccount.toString)
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
@@ -563,7 +563,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       (json \ "user_id") shouldBe JString(resourceUser2.userId)
     }
 
-    scenario("PUT creates the account under the chosen id; a second PUT is refused", Http4s700RoutesTag) {
+    Scenario("PUT creates the account under the chosen id; a second PUT is refused", Http4s700RoutesTag) {
       Given("CanCreateAccount granted and a caller-chosen account id")
       addEntitlement(testBankId1.value, resourceUser1.userId, canCreateAccount.toString)
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
@@ -591,24 +591,24 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
 
   // ─── getAccountDirectory ──────────────────────────────────────────────────────
 
-  feature("Http4s700 getAccountDirectory endpoint") {
+  Feature("Http4s700 getAccountDirectory endpoint") {
 
     def accountDirectoryPath = s"/obp/v7.0.0/banks/${testBankId1.value}/account-directory"
 
-    scenario("Reject an unauthenticated request", Http4s700RoutesTag) {
+    Scenario("Reject an unauthenticated request", Http4s700RoutesTag) {
       val (statusCode, json, _) = makeHttpRequest(accountDirectoryPath)
       statusCode shouldBe 401
       messageOf(json) should include(AuthenticatedUserIsRequired)
     }
 
-    scenario("Return 403 without CanGetAccountDirectoryAtOneBank", Http4s700RoutesTag) {
+    Scenario("Return 403 without CanGetAccountDirectoryAtOneBank", Http4s700RoutesTag) {
       val (statusCode, json, _) = makeHttpRequest(accountDirectoryPath, Map("DirectLogin" -> s"token=${token2.value}"))
       statusCode shouldBe 403
       messageOf(json) should include(UserHasMissingRoles)
       messageOf(json) should include(canGetAccountDirectoryAtOneBank.toString)
     }
 
-    scenario("List an account created through v7.0.0 with who created it, and one without a creation record without metadata", Http4s700RoutesTag) {
+    Scenario("List an account created through v7.0.0 with who created it, and one without a creation record without metadata", Http4s700RoutesTag) {
       Given("resourceUser1 creates an account through v7.0.0 Create Account, and holds CanGetAccountDirectoryAtOneBank")
       addEntitlement(testBankId1.value, resourceUser1.userId, canCreateAccount.toString)
       addEntitlement(testBankId1.value, resourceUser1.userId, canGetAccountDirectoryAtOneBank.toString)
@@ -637,16 +637,18 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       (fixtureAccount \ "metadata") shouldBe JNothing
     }
 
-    scenario("Show only the attributes of this bank's account when another bank has an account with the same id", Http4s700RoutesTag) {
+    Scenario("Show only the attributes of this bank's account when another bank has an account with the same id", Http4s700RoutesTag) {
       Given("testAccount0 exists at two banks, each with its own attribute")
       addEntitlement(testBankId1.value, resourceUser1.userId, canGetAccountDirectoryAtOneBank.toString)
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
       val ownValue = s"own-${APIUtil.generateUUID().take(12)}"
       val otherValue = s"other-${APIUtil.generateUUID().take(12)}"
-      code.accountattribute.MappedAccountAttribute.create.mBankIdId(testBankId1.value)
-        .mAccountId(testAccountId0.value).mCode("P1").mName("SAME_ID").mType("STRING").mValue(ownValue).saveMe()
-      code.accountattribute.MappedAccountAttribute.create.mBankIdId(testBankId2.value)
-        .mAccountId(testAccountId0.value).mCode("P1").mName("SAME_ID").mType("STRING").mValue(otherValue).saveMe()
+      scala.concurrent.Await.result(code.accountattribute.AccountAttributeX.accountAttributeProvider.vend.createOrUpdateAccountAttribute(
+        testBankId1, testAccountId0, com.openbankproject.commons.model.ProductCode("P1"), None, "SAME_ID",
+        com.openbankproject.commons.model.enums.AccountAttributeType.STRING, ownValue, None), scala.concurrent.duration.Duration(10, "seconds"))
+      scala.concurrent.Await.result(code.accountattribute.AccountAttributeX.accountAttributeProvider.vend.createOrUpdateAccountAttribute(
+        testBankId2, testAccountId0, com.openbankproject.commons.model.ProductCode("P1"), None, "SAME_ID",
+        com.openbankproject.commons.model.enums.AccountAttributeType.STRING, otherValue, None), scala.concurrent.duration.Duration(10, "seconds"))
 
       When("GET /banks/BANK_ID/account-directory at the first bank")
       val (statusCode, json, _) = makeHttpRequest(s"$accountDirectoryPath?limit=1000", headers)
@@ -663,9 +665,9 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
 
   // ─── same-bank corridor guard ─────────────────────────────────────────────────
 
-  feature("Http4s700 OPEN_CORRIDOR same-bank guard") {
+  Feature("Http4s700 OPEN_CORRIDOR same-bank guard") {
 
-    scenario("Refuse an OPEN_CORRIDOR promise whose beneficiary bank is the sending bank", Http4s700RoutesTag) {
+    Scenario("Refuse an OPEN_CORRIDOR promise whose beneficiary bank is the sending bank", Http4s700RoutesTag) {
       setPropsValues("open_corridor_enabled" -> "true")
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
       val currency = code.bankconnectors.Connector.connector.vend
@@ -679,7 +681,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       messageOf(json) should include(OpenCorridorSameBankNotAllowed)
     }
 
-    scenario("Refuse a settle whose pair is the same bank twice", Http4s700RoutesTag) {
+    Scenario("Refuse a settle whose pair is the same bank twice", Http4s700RoutesTag) {
       setPropsValues("open_corridor_enabled" -> "true")
       addEntitlement(testBankId1.value, resourceUser1.userId, canSettleOpenCorridor.toString)
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
@@ -704,9 +706,9 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
   private def marketOrderPath(orderId: String): String =
     s"/obp/v7.0.0/banks/${testBankId1.value}/accounts/${testAccountId0.value}/views/$SYSTEM_OWNER_VIEW_ID/market/orders/$orderId"
 
-  feature("Http4s700 market orders are scoped to the account in the path") {
+  Feature("Http4s700 market orders are scoped to the account in the path") {
 
-    scenario("Refuse to cancel an order of another account (404 OrderNotFound)", Http4s700RoutesTag) {
+    Scenario("Refuse to cancel an order of another account (404 OrderNotFound)", Http4s700RoutesTag) {
       val orderId = createTestMarketOrder(settlementAccountId = "another-account")
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
       val (statusCode, json, _) = makeHttpRequestWithMethod("DELETE", marketOrderPath(orderId), headers)
@@ -714,7 +716,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       messageOf(json) should include(code.api.util.ErrorMessages.OrderNotFound)
     }
 
-    scenario("Refuse to get an order of another account (404 OrderNotFound)", Http4s700RoutesTag) {
+    Scenario("Refuse to get an order of another account (404 OrderNotFound)", Http4s700RoutesTag) {
       val orderId = createTestMarketOrder(settlementAccountId = "another-account")
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
       val (statusCode, json, _) = makeHttpRequest(marketOrderPath(orderId), headers)
@@ -722,7 +724,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       messageOf(json) should include(code.api.util.ErrorMessages.OrderNotFound)
     }
 
-    scenario("Cancel an order of the account in the path", Http4s700RoutesTag) {
+    Scenario("Cancel an order of the account in the path", Http4s700RoutesTag) {
       val orderId = createTestMarketOrder(settlementAccountId = testAccountId0.value)
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
       val (statusCode, json, _) = makeHttpRequestWithMethod("DELETE", marketOrderPath(orderId), headers)
@@ -750,7 +752,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
     def marketTradePath(tradeId: String): String =
       s"/obp/v7.0.0/banks/${testBankId1.value}/accounts/${testAccountId0.value}/views/$SYSTEM_OWNER_VIEW_ID/market/trades/$tradeId"
 
-    scenario("Refuse to get a trade of another account (404 TradeNotFound)", Http4s700RoutesTag) {
+    Scenario("Refuse to get a trade of another account (404 TradeNotFound)", Http4s700RoutesTag) {
       val tradeId = createTestMarketTrade(settlementAccountId = "another-account")
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
       val (statusCode, json, _) = makeHttpRequest(marketTradePath(tradeId), headers)
@@ -758,7 +760,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       messageOf(json) should include(code.api.util.ErrorMessages.TradeNotFound)
     }
 
-    scenario("Get a trade of the account in the path", Http4s700RoutesTag) {
+    Scenario("Get a trade of the account in the path", Http4s700RoutesTag) {
       val tradeId = createTestMarketTrade(settlementAccountId = testAccountId0.value)
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
       val (statusCode, json, _) = makeHttpRequest(marketTradePath(tradeId), headers)
@@ -767,7 +769,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
     }
 
     // a settlement needs a trade of the account in the path, so an unknown trade_id is refused as not found
-    scenario("Refuse to request settlement of an unknown trade (404 TradeNotFound)", Http4s700RoutesTag) {
+    Scenario("Refuse to request settlement of an unknown trade (404 TradeNotFound)", Http4s700RoutesTag) {
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
       val (statusCode, json, _) = makeHttpRequestWithBody("POST",
         s"/obp/v7.0.0/banks/${testBankId1.value}/accounts/${testAccountId0.value}/views/$SYSTEM_OWNER_VIEW_ID/market/settlements",
@@ -785,26 +787,30 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       s"subject-${APIUtil.generateUUID().take(8)}",
       code.messageoutbox.MessageOutbox.SUBJECT_TYPE_TRANSACTION_REQUEST_ID,
       "obp_credit_notification", testBankId2.value, "{}")
-    if (status != code.messageoutbox.MessageOutbox.STATUS_PENDING)
-      row.Status(status).LastError("OBP-BANK-NODE-COMMITMENT-MISMATCH").saveMe()
-    else row
+    if (status != code.messageoutbox.MessageOutbox.STATUS_PENDING) {
+      // The only non-PENDING status these scenarios seed is STICKY, which is what the
+      // operator retry endpoint acts on.
+      code.messageoutbox.MessageOutbox.markSticky(row.id, row.attempts, "OBP-BANK-NODE-COMMITMENT-MISMATCH")
+      code.messageoutbox.MessageOutbox.findById(row.id)
+        .openOrThrowException("the row just seeded must be readable")
+    } else row
   }
 
-  feature("Http4s700 message outbox operator endpoints") {
+  Feature("Http4s700 message outbox operator endpoints") {
 
-    scenario("Reject unauthenticated GET /management/message-outbox", Http4s700RoutesTag) {
+    Scenario("Reject unauthenticated GET /management/message-outbox", Http4s700RoutesTag) {
       val (statusCode, _, _) = makeHttpRequest("/obp/v7.0.0/management/message-outbox")
       statusCode shouldBe 401
     }
 
-    scenario("Return 403 without CanGetMessageOutbox", Http4s700RoutesTag) {
+    Scenario("Return 403 without CanGetMessageOutbox", Http4s700RoutesTag) {
       val headers = Map("DirectLogin" -> s"token=${token2.value}")
       val (statusCode, json, _) = makeHttpRequest("/obp/v7.0.0/management/message-outbox", headers)
       statusCode shouldBe 403
       messageOf(json) should include(canGetMessageOutbox.toString)
     }
 
-    scenario("List STICKY rows with filters", Http4s700RoutesTag) {
+    Scenario("List STICKY rows with filters", Http4s700RoutesTag) {
       addEntitlement("", resourceUser1.userId, canGetMessageOutbox.toString)
       val sticky = seedOutboxRow(code.messageoutbox.MessageOutbox.STATUS_STICKY)
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
@@ -813,7 +819,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       statusCode shouldBe 200
       (json \ "rows") match {
         case JArray(rows) =>
-          val row = rows.find(r => (r \ "outbox_id") == JInt(sticky.id.get))
+          val row = rows.find(r => (r \ "outbox_id") == JInt(sticky.id))
             .getOrElse(fail("seeded sticky row should be listed"))
           (row \ "outbox_type") shouldBe JString("OPEN_CORRIDOR")
           (row \ "subject_id_type") shouldBe JString("transaction_request_id")
@@ -827,20 +833,20 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Retry re-queues a STICKY row; refuses non-STICKY and unknown ids", Http4s700RoutesTag) {
+    Scenario("Retry re-queues a STICKY row; refuses non-STICKY and unknown ids", Http4s700RoutesTag) {
       addEntitlement("", resourceUser1.userId, canRetryMessageOutbox.toString)
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
 
       val sticky = seedOutboxRow(code.messageoutbox.MessageOutbox.STATUS_STICKY)
       val (retryCode, retryJson, _) = makeHttpRequestWithMethod(
-        "POST", s"/obp/v7.0.0/management/message-outbox/${sticky.id.get}/retry", headers)
+        "POST", s"/obp/v7.0.0/management/message-outbox/${sticky.id}/retry", headers)
       retryCode shouldBe 200
       (retryJson \ "status") shouldBe JString("PENDING")
       (retryJson \ "attempts") shouldBe JInt(0)
 
       val pendingRow = seedOutboxRow(code.messageoutbox.MessageOutbox.STATUS_PENDING)
       val (notStickyCode, notStickyJson, _) = makeHttpRequestWithMethod(
-        "POST", s"/obp/v7.0.0/management/message-outbox/${pendingRow.id.get}/retry", headers)
+        "POST", s"/obp/v7.0.0/management/message-outbox/${pendingRow.id}/retry", headers)
       notStickyCode shouldBe 400
       messageOf(notStickyJson) should include(MessageOutboxRowNotSticky)
 
@@ -855,18 +861,18 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
 
   /** Remove every jobscheduler lock row so a scenario starts from a clean table. */
   private def clearJobLocks(): Unit =
-    JobScheduler.findAll().foreach(JobScheduler.delete_!)
+    JobScheduler.deleteAll()
 
   /** Seed one jobscheduler lock row and return its job id. */
   private def seedJobLock(name: String = "MetricsArchiveScheduler", apiInstanceId: String = "test-node"): String = {
     val jobId = APIUtil.generateUUID()
-    JobScheduler.create.JobId(jobId).Name(name).ApiInstanceId(apiInstanceId).saveMe()
+    JobScheduler.createJob(jobId, name, apiInstanceId)
     jobId
   }
 
-  feature("Http4s700 getSchedulerJobLocks endpoint") {
+  Feature("Http4s700 getSchedulerJobLocks endpoint") {
 
-    scenario("Reject unauthenticated GET to /management/system/scheduler/job-locks", Http4s700RoutesTag) {
+    Scenario("Reject unauthenticated GET to /management/system/scheduler/job-locks", Http4s700RoutesTag) {
       Given("GET /obp/v7.0.0/management/system/scheduler/job-locks with no auth")
       val (statusCode, json, _) = makeHttpRequest("/obp/v7.0.0/management/system/scheduler/job-locks")
 
@@ -882,7 +888,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 403 when authenticated but missing canGetSchedulerJobLocks role", Http4s700RoutesTag) {
+    Scenario("Return 403 when authenticated but missing canGetSchedulerJobLocks role", Http4s700RoutesTag) {
       Given("DirectLogin without the required role")
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
       val (statusCode, json, _) = makeHttpRequest("/obp/v7.0.0/management/system/scheduler/job-locks", headers)
@@ -901,7 +907,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 200 with an empty list when no locks are held", Http4s700RoutesTag) {
+    Scenario("Return 200 with an empty list when no locks are held", Http4s700RoutesTag) {
       Given("canGetSchedulerJobLocks granted and the lock table cleared")
       addEntitlement("", resourceUser1.userId, canGetSchedulerJobLocks.toString)
       clearJobLocks()
@@ -924,7 +930,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 200 listing a held lock with its fields", Http4s700RoutesTag) {
+    Scenario("Return 200 listing a held lock with its fields", Http4s700RoutesTag) {
       Given("canGetSchedulerJobLocks granted, the table cleared, and one seeded lock")
       addEntitlement("", resourceUser1.userId, canGetSchedulerJobLocks.toString)
       clearJobLocks()
@@ -958,9 +964,9 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
     }
   }
 
-  feature("Http4s700 deleteSchedulerJobLock endpoint") {
+  Feature("Http4s700 deleteSchedulerJobLock endpoint") {
 
-    scenario("Reject unauthenticated DELETE to /management/system/scheduler/job-locks/JOB_ID", Http4s700RoutesTag) {
+    Scenario("Reject unauthenticated DELETE to /management/system/scheduler/job-locks/JOB_ID", Http4s700RoutesTag) {
       Given("DELETE /obp/v7.0.0/management/system/scheduler/job-locks/some-id with no auth")
       val (statusCode, json, _) = makeHttpRequestWithMethod(
         "DELETE", "/obp/v7.0.0/management/system/scheduler/job-locks/some-id")
@@ -977,7 +983,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 403 when authenticated but missing canDeleteSchedulerJobLock role", Http4s700RoutesTag) {
+    Scenario("Return 403 when authenticated but missing canDeleteSchedulerJobLock role", Http4s700RoutesTag) {
       Given("DELETE without the required role")
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
       val (statusCode, json, _) = makeHttpRequestWithMethod(
@@ -997,11 +1003,11 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 204 and clear the lock when authenticated with role and the lock exists", Http4s700RoutesTag) {
+    Scenario("Return 204 and clear the lock when authenticated with role and the lock exists", Http4s700RoutesTag) {
       Given("canDeleteSchedulerJobLock granted and one seeded lock")
       addEntitlement("", resourceUser1.userId, canDeleteSchedulerJobLock.toString)
       val seededJobId = seedJobLock()
-      JobScheduler.find(By(JobScheduler.JobId, seededJobId)).isDefined shouldBe true
+      JobScheduler.findByJobId(seededJobId).isDefined shouldBe true
 
       When("DELETE /obp/v7.0.0/management/system/scheduler/job-locks/{jobId} with DirectLogin header")
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
@@ -1010,10 +1016,10 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
 
       Then("Response is 204 and the lock row is gone")
       statusCode shouldBe 204
-      JobScheduler.find(By(JobScheduler.JobId, seededJobId)).isDefined shouldBe false
+      JobScheduler.findByJobId(seededJobId).isDefined shouldBe false
     }
 
-    scenario("Return 204 even when the job id does not exist (idempotent)", Http4s700RoutesTag) {
+    Scenario("Return 204 even when the job id does not exist (idempotent)", Http4s700RoutesTag) {
       Given("canDeleteSchedulerJobLock role granted and a non-existent job id")
       addEntitlement("", resourceUser1.userId, canDeleteSchedulerJobLock.toString)
 
@@ -1029,9 +1035,9 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
 
   // ─── addEntitlement ───────────────────────────────────────────────────────────
 
-  feature("Http4s700 addEntitlement endpoint") {
+  Feature("Http4s700 addEntitlement endpoint") {
 
-    scenario("Reject unauthenticated POST to /users/USER_ID/entitlements", Http4s700RoutesTag) {
+    Scenario("Reject unauthenticated POST to /users/USER_ID/entitlements", Http4s700RoutesTag) {
       Given("POST /obp/v7.0.0/users/USER_ID/entitlements with no auth")
       val body = s"""{"bank_id":"${testBankId1.value}","role_name":"CanGetAnyUser"}"""
       val (statusCode, json, _) = makeHttpRequestWithBody(
@@ -1049,7 +1055,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 403 when authenticated but missing canCreateEntitlementAtAnyBank role", Http4s700RoutesTag) {
+    Scenario("Return 403 when authenticated but missing canCreateEntitlementAtAnyBank role", Http4s700RoutesTag) {
       Given("POST /obp/v7.0.0/users/USER_ID/entitlements without the required role")
       val body = s"""{"bank_id":"","role_name":"CanGetAnyUser"}"""
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
@@ -1068,7 +1074,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 201 with entitlement JSON when authenticated with role and valid body", Http4s700RoutesTag) {
+    Scenario("Return 201 with entitlement JSON when authenticated with role and valid body", Http4s700RoutesTag) {
       Given("canCreateEntitlementAtAnyBank role granted to resourceUser1")
       addEntitlement("", resourceUser1.userId, canCreateEntitlementAtAnyBank.toString)
 
@@ -1093,7 +1099,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 400 when role_name is not a valid API role", Http4s700RoutesTag) {
+    Scenario("Return 400 when role_name is not a valid API role", Http4s700RoutesTag) {
       Given("canCreateEntitlementAtAnyBank role granted and an invalid role_name in body")
       addEntitlement("", resourceUser1.userId, canCreateEntitlementAtAnyBank.toString)
 
@@ -1107,7 +1113,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       statusCode shouldBe 400
     }
 
-    scenario("Return 409 when the entitlement already exists for the user", Http4s700RoutesTag) {
+    Scenario("Return 409 when the entitlement already exists for the user", Http4s700RoutesTag) {
       Given("canCreateEntitlementAtAnyBank role granted and the target entitlement already created")
       addEntitlement("", resourceUser1.userId, canCreateEntitlementAtAnyBank.toString)
       addEntitlement("", resourceUser1.userId, canGetAnyUser.toString)
@@ -1133,9 +1139,9 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
 
   // ─── getAccountAccessTrace ────────────────────────────────────────────────────
 
-  feature("Http4s700 getAccountAccessTrace endpoint") {
+  Feature("Http4s700 getAccountAccessTrace endpoint") {
 
-    scenario("Reject unauthenticated GET to account-access-trace", Http4s700RoutesTag) {
+    Scenario("Reject unauthenticated GET to account-access-trace", Http4s700RoutesTag) {
       Given("GET account-access-trace with no auth")
       val bankId    = testBankId1.value
       val accountId = testAccountId0.value
@@ -1156,7 +1162,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 403 when authenticated but missing canGetAccountAccessTrace role", Http4s700RoutesTag) {
+    Scenario("Return 403 when authenticated but missing canGetAccountAccessTrace role", Http4s700RoutesTag) {
       Given("DirectLogin without the required role")
       val bankId    = testBankId1.value
       val accountId = testAccountId0.value
@@ -1178,7 +1184,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 404 when target user does not exist", Http4s700RoutesTag) {
+    Scenario("Return 404 when target user does not exist", Http4s700RoutesTag) {
       Given("canGetAccountAccessTrace granted to caller, missing target user_id in path")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canGetAccountAccessTrace.toString)
       val bankId    = testBankId1.value
@@ -1200,7 +1206,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 200 with explanation showing ACCOUNT_ACCESS as final source for owner view holder", Http4s700RoutesTag) {
+    Scenario("Return 200 with explanation showing ACCOUNT_ACCESS as final source for owner view holder", Http4s700RoutesTag) {
       Given("canGetAccountAccessTrace granted; target user (resourceUser1) has the system owner view")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canGetAccountAccessTrace.toString)
       val bankId    = testBankId1.value
@@ -1251,9 +1257,9 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
 
   // ─── getUserByUserId ──────────────────────────────────────────────────────────
 
-  feature("Http4s700 getUserByUserId endpoint") {
+  Feature("Http4s700 getUserByUserId endpoint") {
 
-    scenario("Reject unauthenticated access to /users/user-id/USER_ID", Http4s700RoutesTag) {
+    Scenario("Reject unauthenticated access to /users/user-id/USER_ID", Http4s700RoutesTag) {
       Given("GET /obp/v7.0.0/users/user-id/USER_ID with no auth headers")
       val (statusCode, json, _) = makeHttpRequest(s"/obp/v7.0.0/users/user-id/${resourceUser1.userId}")
 
@@ -1269,7 +1275,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 403 when authenticated but missing canGetAnyUser role", Http4s700RoutesTag) {
+    Scenario("Return 403 when authenticated but missing canGetAnyUser role", Http4s700RoutesTag) {
       Given("GET /obp/v7.0.0/users/user-id/USER_ID with DirectLogin header but no role")
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
       val (statusCode, json, _) = makeHttpRequest(s"/obp/v7.0.0/users/user-id/${resourceUser1.userId}", headers)
@@ -1288,16 +1294,16 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 200 with user fields when authenticated with canGetAnyUser role", Http4s700RoutesTag) {
+    Scenario("Return 200 with user fields when authenticated with canGetAnyUser role", Http4s700RoutesTag) {
       Given("canGetAnyUser role granted to resourceUser1, who has a mobile phone number")
       addEntitlement("", resourceUser1.userId, canGetAnyUser.toString)
-      code.model.dataAccess.ResourceUser.find(
-        By(code.model.dataAccess.ResourceUser.userId_, resourceUser1.userId)
-      ).openOrThrowException("resourceUser1 must exist")
-        .MobilePhoneNumber("+49123456789")
-        .MobilePhoneNumberIsValidated(true)
-        .MobilePhoneNumberValidatedDate(new Date())
-        .save
+      val ruWithPhone = code.model.dataAccess.ResourceUser
+        .findByUserId(resourceUser1.userId)
+        .openOrThrowException("resourceUser1 must exist")
+      code.model.dataAccess.ResourceUser.update(ruWithPhone.copy(
+        mobilePhoneNumber = Some("+49123456789"),
+        mobilePhoneNumberIsValidated = Some(true),
+        mobilePhoneNumberValidatedDate = Some(new Date())))
 
       When(s"GET /obp/v7.0.0/users/user-id/${resourceUser1.userId} with DirectLogin header")
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
@@ -1325,7 +1331,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 404 when USER_ID does not exist", Http4s700RoutesTag) {
+    Scenario("Return 404 when USER_ID does not exist", Http4s700RoutesTag) {
       Given("canGetAnyUser role granted to resourceUser1")
       addEntitlement("", resourceUser1.userId, canGetAnyUser.toString)
 
@@ -1348,9 +1354,9 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
 
   // ─── getCurrentUser (v7 native — adds the user's mobile phone fields) ─────────
 
-  feature("Http4s700 getCurrentUser endpoint") {
+  Feature("Http4s700 getCurrentUser endpoint") {
 
-    scenario("Reject unauthenticated access to /users/current", Http4s700RoutesTag) {
+    Scenario("Reject unauthenticated access to /users/current", Http4s700RoutesTag) {
       Given("GET /obp/v7.0.0/users/current with no auth headers")
       val (statusCode, json, _) = makeHttpRequest("/obp/v7.0.0/users/current")
 
@@ -1366,15 +1372,13 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 200 with mobile phone fields served natively by v7", Http4s700RoutesTag) {
+    Scenario("Return 200 with mobile phone fields served natively by v7", Http4s700RoutesTag) {
       Given("resourceUser1 has a validated mobile phone number")
-      val ru = code.model.dataAccess.ResourceUser.find(
-        By(code.model.dataAccess.ResourceUser.userId_, resourceUser1.userId)
-      ).openOrThrowException("resourceUser1 must exist")
-      ru.MobilePhoneNumber("+49123456789")
-        .MobilePhoneNumberIsValidated(true)
-        .MobilePhoneNumberValidatedDate(new Date())
-        .save
+      val ru = code.model.dataAccess.ResourceUser.findByUserId(resourceUser1.userId).openOrThrowException("resourceUser1 must exist")
+      code.model.dataAccess.ResourceUser.update(ru.copy(
+        mobilePhoneNumber = Some("+49123456789"),
+        mobilePhoneNumberIsValidated = Some(true),
+        mobilePhoneNumberValidatedDate = Some(new Date())))
 
       When("GET /obp/v7.0.0/users/current with DirectLogin header")
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
@@ -1400,7 +1404,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
 
   // ─── createUser (v7 native — adds the optional mobile_phone_number) ───────────
 
-  feature("Http4s700 createUser endpoint") {
+  Feature("Http4s700 createUser endpoint") {
 
     val strongPassword = "StrongP@ssw0rd123!" // NOSONAR — a made-up password for the test
 
@@ -1412,9 +1416,9 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
     def newUsername(): String = "v7reg" + randomString(10).toLowerCase + "@example.com"
 
     def deleteAuthUser(username: String): Unit =
-      AuthUser.find(By(AuthUser.username, username)).foreach(_.delete_!)
+      AuthUser.deleteAllByUsername(username)
 
-    scenario("Create a user with a mobile phone number, stored unverified, served natively by v7", Http4s700RoutesTag) {
+    Scenario("Create a user with a mobile phone number, stored unverified, served natively by v7", Http4s700RoutesTag) {
       Given("email validation is skipped and a fresh username")
       setPropsValues("authUser.skipEmailValidation" -> "true")
       val username = newUsername()
@@ -1443,8 +1447,8 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
 
       And("the ResourceUser carries the number, unverified")
-      val authUser = AuthUser.find(By(AuthUser.username, username)).openOrThrowException("user must have been created")
-      val ru = code.model.dataAccess.ResourceUser.find(By(code.model.dataAccess.ResourceUser.id, authUser.user.get))
+      val authUser = AuthUser.findByUsername(username).openOrThrowException("user must have been created")
+      val ru = code.model.dataAccess.ResourceUser.findByPrimaryKey(authUser.user)
         .openOrThrowException("resource user must exist")
       ru.mobilePhoneNumber shouldBe Some("+49 170 5556677")
       ru.mobilePhoneNumberIsValidated shouldBe Some(false)
@@ -1453,7 +1457,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       deleteAuthUser(username)
     }
 
-    scenario("Create a user without a mobile phone number", Http4s700RoutesTag) {
+    Scenario("Create a user without a mobile phone number", Http4s700RoutesTag) {
       Given("email validation is skipped and a fresh username")
       setPropsValues("authUser.skipEmailValidation" -> "true")
       val username = newUsername()
@@ -1474,7 +1478,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       deleteAuthUser(username)
     }
 
-    scenario("Reject a malformed mobile phone number without creating the user", Http4s700RoutesTag) {
+    Scenario("Reject a malformed mobile phone number without creating the user", Http4s700RoutesTag) {
       Given("a fresh username")
       setPropsValues("authUser.skipEmailValidation" -> "true")
       val username = newUsername()
@@ -1493,10 +1497,10 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
           }
         case _ => fail("Expected JSON object")
       }
-      AuthUser.find(By(AuthUser.username, username)).isDefined shouldBe false
+      AuthUser.findByUsername(username).isDefined shouldBe false
     }
 
-    scenario("Reject a duplicate username with 409", Http4s700RoutesTag) {
+    Scenario("Reject a duplicate username with 409", Http4s700RoutesTag) {
       Given("a user that already exists")
       setPropsValues("authUser.skipEmailValidation" -> "true")
       val username = newUsername()
@@ -1523,9 +1527,9 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
 
   // ─── updateMyMobilePhoneNumber ────────────────────────────────────────────────
 
-  feature("Http4s700 updateMyMobilePhoneNumber endpoint") {
+  Feature("Http4s700 updateMyMobilePhoneNumber endpoint") {
 
-    scenario("Reject unauthenticated PUT to /my/user/mobile-phone-number", Http4s700RoutesTag) {
+    Scenario("Reject unauthenticated PUT to /my/user/mobile-phone-number", Http4s700RoutesTag) {
       Given("PUT /obp/v7.0.0/my/user/mobile-phone-number with no auth headers")
       val body = """{"mobile_phone_number":"+49123456789"}"""
       val (statusCode, json, _) = makeHttpRequestWithBody("PUT", "/obp/v7.0.0/my/user/mobile-phone-number", body)
@@ -1542,15 +1546,13 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Setting a different number resets the validated flag but keeps the validated date", Http4s700RoutesTag) {
+    Scenario("Setting a different number resets the validated flag but keeps the validated date", Http4s700RoutesTag) {
       Given("resourceUser1 has a validated mobile phone number")
-      val ru = code.model.dataAccess.ResourceUser.find(
-        By(code.model.dataAccess.ResourceUser.userId_, resourceUser1.userId)
-      ).openOrThrowException("resourceUser1 must exist")
-      ru.MobilePhoneNumber("+49123456789")
-        .MobilePhoneNumberIsValidated(true)
-        .MobilePhoneNumberValidatedDate(new Date())
-        .save
+      val ru = code.model.dataAccess.ResourceUser.findByUserId(resourceUser1.userId).openOrThrowException("resourceUser1 must exist")
+      code.model.dataAccess.ResourceUser.update(ru.copy(
+        mobilePhoneNumber = Some("+49123456789"),
+        mobilePhoneNumberIsValidated = Some(true),
+        mobilePhoneNumberValidatedDate = Some(new Date())))
 
       When("PUT /obp/v7.0.0/my/user/mobile-phone-number with a new number")
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
@@ -1572,23 +1574,19 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
 
       And("the database reflects the new number with the flag reset")
-      val reloaded = code.model.dataAccess.ResourceUser.find(
-        By(code.model.dataAccess.ResourceUser.userId_, resourceUser1.userId)
-      ).openOrThrowException("resourceUser1 must exist")
+      val reloaded = code.model.dataAccess.ResourceUser.findByUserId(resourceUser1.userId).openOrThrowException("resourceUser1 must exist")
       reloaded.mobilePhoneNumber shouldBe Some("+49 170 5556677")
       reloaded.mobilePhoneNumberIsValidated shouldBe Some(false)
       reloaded.mobilePhoneNumberValidatedDate.isDefined shouldBe true
     }
 
-    scenario("Re-submitting the same number keeps the validated flag", Http4s700RoutesTag) {
+    Scenario("Re-submitting the same number keeps the validated flag", Http4s700RoutesTag) {
       Given("resourceUser1 has a validated mobile phone number")
-      val ru = code.model.dataAccess.ResourceUser.find(
-        By(code.model.dataAccess.ResourceUser.userId_, resourceUser1.userId)
-      ).openOrThrowException("resourceUser1 must exist")
-      ru.MobilePhoneNumber("+49123456789")
-        .MobilePhoneNumberIsValidated(true)
-        .MobilePhoneNumberValidatedDate(new Date())
-        .save
+      val ru = code.model.dataAccess.ResourceUser.findByUserId(resourceUser1.userId).openOrThrowException("resourceUser1 must exist")
+      code.model.dataAccess.ResourceUser.update(ru.copy(
+        mobilePhoneNumber = Some("+49123456789"),
+        mobilePhoneNumberIsValidated = Some(true),
+        mobilePhoneNumberValidatedDate = Some(new Date())))
 
       When("PUT /obp/v7.0.0/my/user/mobile-phone-number with the same number")
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
@@ -1606,7 +1604,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Reject an invalid phone number with 400", Http4s700RoutesTag) {
+    Scenario("Reject an invalid phone number with 400", Http4s700RoutesTag) {
       When("PUT /obp/v7.0.0/my/user/mobile-phone-number with a non-numeric value")
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
       val body = """{"mobile_phone_number":"not-a-phone-number"}"""
@@ -1627,23 +1625,36 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
 
   // ─── getMyMetrics ─────────────────────────────────────────────────────────────
 
-  feature("Http4s700 getMyMetrics endpoint") {
+  Feature("Http4s700 getMyMetrics endpoint") {
 
     def createTestMetric(userId: String, userName: String, partialFunctionName: String): Unit =
-      MappedMetric.create
-        .userId(userId)
-        .userName(userName)
-        .url("/obp/v7.0.0/my/metrics-test")
-        .date(new Date())
-        .duration(42)
-        .appName("Http4s700RoutesTestApp")
-        .verb("GET")
-        .implementedByPartialFunction(partialFunctionName)
-        .implementedInVersion("v7.0.0")
-        .correlationId(java.util.UUID.randomUUID().toString)
-        .save
+      // Doobie: the store writes through the batch writer, so flush before reading back.
+      code.metrics.APIMetrics.apiMetrics.vend.saveMetric(
+        userId = userId,
+        url = "/obp/v7.0.0/my/metrics-test",
+        date = new Date(),
+        duration = 42L,
+        userName = userName,
+        appName = "Http4s700RoutesTestApp",
+        developerEmail = "",
+        consumerId = "",
+        implementedByPartialFunction = partialFunctionName,
+        implementedInVersion = "v7.0.0",
+        verb = "GET",
+        httpCode = None,
+        correlationId = java.util.UUID.randomUUID().toString,
+        responseBody = "",
+        sourceIp = "",
+        targetIp = "",
+        forwardedFor = "",
+        apiInstanceId = "",
+        consentReferenceId = null,
+        certificateTrust = null,
+        certificateTrustDetail = null,
+        authType = null)
+      code.metrics.MetricBatchWriter.flush()
 
-    scenario("Reject unauthenticated access to /my/metrics", Http4s700RoutesTag) {
+    Scenario("Reject unauthenticated access to /my/metrics", Http4s700RoutesTag) {
       Given("GET /obp/v7.0.0/my/metrics with no auth headers")
       val (statusCode, json, _) = makeHttpRequest("/obp/v7.0.0/my/metrics")
 
@@ -1659,7 +1670,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Reject a user_id filter with 400 UserFilterParametersNotSupported", Http4s700RoutesTag) {
+    Scenario("Reject a user_id filter with 400 UserFilterParametersNotSupported", Http4s700RoutesTag) {
       When("GET /obp/v7.0.0/my/metrics with a user_id filter pointing at resourceUser2")
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
       val (statusCode, json, _) =
@@ -1679,7 +1690,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Reject username and anon filters with 400", Http4s700RoutesTag) {
+    Scenario("Reject username and anon filters with 400", Http4s700RoutesTag) {
       When("GET /obp/v7.0.0/my/metrics with username and anon filters")
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
       val (statusCode, json, _) =
@@ -1700,7 +1711,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return only the logged in user's own metrics", Http4s700RoutesTag) {
+    Scenario("Return only the logged in user's own metrics", Http4s700RoutesTag) {
       Given("a metric row for resourceUser1 and one for resourceUser2")
       createTestMetric(resourceUser1.userId, resourceUser1.name, "getMyMetricsTestOwn")
       createTestMetric(resourceUser2.userId, resourceUser2.name, "getMyMetricsTestOther")
@@ -1717,7 +1728,16 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
             case Some(JArray(rows)) =>
               rows should not be empty
               val userIds = rows.collect { case JObject(f) => toFieldMap(f).get("user_id") }.flatten
-              userIds.foreach(_ shouldBe JString(resourceUser1.userId))
+              // The server-locked user set is the whole point of this endpoint: a caller may only
+              // ever see their own calls. It was silently dropped once (OBPUserIds was not
+              // collected by MetricQuery), and nothing failed except this line - so name the
+              // other user explicitly, or the diagnosis is "some uuid did not equal some uuid".
+              withClue(s"GET /my/metrics returned rows belonging to another user. " +
+                       s"logged in as ${resourceUser1.userId}, also present: " +
+                       s"${userIds.distinct.collect { case JString(v) if v != resourceUser1.userId => v }} " +
+                       s"(resourceUser2 is ${resourceUser2.userId}) ") {
+                userIds.distinct should equal(List(JString(resourceUser1.userId)))
+              }
               val partialFunctions = rows.collect { case JObject(f) => toFieldMap(f).get("implemented_by_partial_function") }.flatten
               partialFunctions should contain(JString("getMyMetricsTestOwn"))
               partialFunctions should not contain JString("getMyMetricsTestOther")
@@ -1728,9 +1748,9 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
     }
   }
 
-  feature("Http4s700 createTenant endpoint") {
+  Feature("Http4s700 createTenant endpoint") {
 
-    scenario("Reject unauthenticated POST to /tenants", Http4s700RoutesTag) {
+    Scenario("Reject unauthenticated POST to /tenants", Http4s700RoutesTag) {
       Given("POST /obp/v7.0.0/tenants with no auth")
       val body = """{"tenant_id":"test-org-401","name":"X"}"""
       val (statusCode, json, _) = makeHttpRequestWithBody("POST", "/obp/v7.0.0/tenants", body)
@@ -1747,7 +1767,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 403 when authenticated but missing canCreateTenant role", Http4s700RoutesTag) {
+    Scenario("Return 403 when authenticated but missing canCreateTenant role", Http4s700RoutesTag) {
       Given("DirectLogin without the required role")
       val body = """{"tenant_id":"test-org-403","name":"X"}"""
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
@@ -1765,7 +1785,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 201 with tenant JSON when authenticated with role and valid body", Http4s700RoutesTag) {
+    Scenario("Return 201 with tenant JSON when authenticated with role and valid body", Http4s700RoutesTag) {
       Given("canCreateTenant granted to caller")
       addEntitlement("", resourceUser1.userId, canCreateTenant.toString)
       val orgId = s"test-org-${APIUtil.generateUUID().take(8)}"
@@ -1788,7 +1808,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 400 when tenant_id format is invalid", Http4s700RoutesTag) {
+    Scenario("Return 400 when tenant_id format is invalid", Http4s700RoutesTag) {
       Given("canCreateTenant granted; tenant_id contains an invalid character")
       addEntitlement("", resourceUser1.userId, canCreateTenant.toString)
       val body = """{"tenant_id":"bad id with spaces","name":"X"}"""
@@ -1809,7 +1829,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 409 when tenant already exists", Http4s700RoutesTag) {
+    Scenario("Return 409 when tenant already exists", Http4s700RoutesTag) {
       Given("an tenant already exists; canCreateTenant granted")
       addEntitlement("", resourceUser1.userId, canCreateTenant.toString)
       val orgId = s"dup-org-${APIUtil.generateUUID().take(8)}"
@@ -1833,9 +1853,9 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
     }
   }
 
-  feature("Http4s700 getTenants endpoint") {
+  Feature("Http4s700 getTenants endpoint") {
 
-    scenario("Reject unauthenticated GET to /tenants", Http4s700RoutesTag) {
+    Scenario("Reject unauthenticated GET to /tenants", Http4s700RoutesTag) {
       Given("GET /obp/v7.0.0/tenants with no auth")
       val (statusCode, json, _) = makeHttpRequest("/obp/v7.0.0/tenants")
 
@@ -1851,7 +1871,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 200 with tenants array for an authenticated user", Http4s700RoutesTag) {
+    Scenario("Return 200 with tenants array for an authenticated user", Http4s700RoutesTag) {
       Given("an tenant exists")
       val orgId = s"list-org-${APIUtil.generateUUID().take(8)}"
       createTestOrg(orgId)
@@ -1873,9 +1893,9 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
     }
   }
 
-  feature("Http4s700 getTenant endpoint") {
+  Feature("Http4s700 getTenant endpoint") {
 
-    scenario("Reject unauthenticated GET to /tenants/TENANT_ID", Http4s700RoutesTag) {
+    Scenario("Reject unauthenticated GET to /tenants/TENANT_ID", Http4s700RoutesTag) {
       Given("GET /obp/v7.0.0/tenants/anything with no auth")
       val (statusCode, json, _) = makeHttpRequest("/obp/v7.0.0/tenants/anything")
 
@@ -1891,7 +1911,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 404 when tenant does not exist", Http4s700RoutesTag) {
+    Scenario("Return 404 when tenant does not exist", Http4s700RoutesTag) {
       Given("an authenticated user; tenant_id that does not exist")
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
 
@@ -1910,7 +1930,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 200 with tenant JSON for an existing public tenant", Http4s700RoutesTag) {
+    Scenario("Return 200 with tenant JSON for an existing public tenant", Http4s700RoutesTag) {
       Given("a public tenant exists")
       val orgId = s"get-org-${APIUtil.generateUUID().take(8)}"
       createTestOrg(orgId, visibility = "public")
@@ -1931,9 +1951,9 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
     }
   }
 
-  feature("Http4s700 updateTenant endpoint") {
+  Feature("Http4s700 updateTenant endpoint") {
 
-    scenario("Reject unauthenticated PUT to /tenants/TENANT_ID", Http4s700RoutesTag) {
+    Scenario("Reject unauthenticated PUT to /tenants/TENANT_ID", Http4s700RoutesTag) {
       Given("PUT /obp/v7.0.0/tenants/anything with no auth")
       val body = """{"name":"New Name"}"""
       val (statusCode, json, _) = makeHttpRequestWithBody("PUT", "/obp/v7.0.0/tenants/anything", body)
@@ -1950,7 +1970,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 403 when authenticated but missing canUpdateTenant role", Http4s700RoutesTag) {
+    Scenario("Return 403 when authenticated but missing canUpdateTenant role", Http4s700RoutesTag) {
       Given("DirectLogin without the required role")
       val body = """{"name":"New Name"}"""
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
@@ -1968,7 +1988,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 200 with updated tenant JSON when authenticated with role", Http4s700RoutesTag) {
+    Scenario("Return 200 with updated tenant JSON when authenticated with role", Http4s700RoutesTag) {
       Given("an tenant exists; canUpdateTenant granted")
       addEntitlement("", resourceUser1.userId, canUpdateTenant.toString)
       val orgId = s"upd-org-${APIUtil.generateUUID().take(8)}"
@@ -1991,9 +2011,9 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
     }
   }
 
-  feature("Http4s700 deleteTenant endpoint") {
+  Feature("Http4s700 deleteTenant endpoint") {
 
-    scenario("Reject unauthenticated DELETE to /tenants/TENANT_ID", Http4s700RoutesTag) {
+    Scenario("Reject unauthenticated DELETE to /tenants/TENANT_ID", Http4s700RoutesTag) {
       Given("DELETE /obp/v7.0.0/tenants/anything with no auth")
       val (statusCode, _, _) = makeHttpRequestWithMethod("DELETE", "/obp/v7.0.0/tenants/anything")
 
@@ -2001,7 +2021,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       statusCode shouldBe 401
     }
 
-    scenario("Return 403 when authenticated but missing canDeleteTenant role", Http4s700RoutesTag) {
+    Scenario("Return 403 when authenticated but missing canDeleteTenant role", Http4s700RoutesTag) {
       Given("DirectLogin without the required role")
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
       val (statusCode, json, _) = makeHttpRequestWithMethod("DELETE", "/obp/v7.0.0/tenants/anything", headers)
@@ -2018,7 +2038,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 204 when authenticated with role and tenant exists", Http4s700RoutesTag) {
+    Scenario("Return 204 when authenticated with role and tenant exists", Http4s700RoutesTag) {
       Given("an tenant exists; canDeleteTenant granted")
       addEntitlement("", resourceUser1.userId, canDeleteTenant.toString)
       val orgId = s"del-org-${APIUtil.generateUUID().take(8)}"
@@ -2033,7 +2053,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
     }
   }
 
-  feature("Http4s700 Tenants belong to no bank") {
+  Feature("Http4s700 Tenants belong to no bank") {
 
     def messageOf(json: JValue): String = json match {
       case JObject(fields) => toFieldMap(fields).get("message") match {
@@ -2054,7 +2074,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
 
     val headers = Map("DirectLogin" -> s"token=${token1.value}")
 
-    scenario("A Tenant Role granted at a bank authorises nothing: they are system Roles", Http4s700RoutesTag) {
+    Scenario("A Tenant Role granted at a bank authorises nothing: they are system Roles", Http4s700RoutesTag) {
       Given("canCreateTenant granted at a bank only")
       addEntitlement(testBankId2.value, resourceUser1.userId, canCreateTenant.toString)
       val body = s"""{"tenant_id":"other-${APIUtil.generateUUID().take(8)}","name":"X"}"""
@@ -2067,7 +2087,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       messageOf(json) should include(UserHasMissingRoles)
     }
 
-    scenario("A Tenant names no bank", Http4s700RoutesTag) {
+    Scenario("A Tenant names no bank", Http4s700RoutesTag) {
       Given("a public Tenant")
       val orgId = s"no-bank-${APIUtil.generateUUID().take(8)}"
       createTestOrg(orgId)
@@ -2083,7 +2103,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("A private Tenant needs CanGetTenant", Http4s700RoutesTag) {
+    Scenario("A private Tenant needs CanGetTenant", Http4s700RoutesTag) {
       Given("a private Tenant")
       val orgId = s"priv-org-${APIUtil.generateUUID().take(8)}"
       createTestOrg(orgId, visibility = "private")
@@ -2127,15 +2147,15 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
   private def freshSchemeName(prefix: String = "TST"): String =
     s"TZ.${prefix}_${APIUtil.generateUUID().take(6).toUpperCase}"
 
-  feature("Http4s700 createRoutingScheme endpoint") {
+  Feature("Http4s700 createRoutingScheme endpoint") {
 
-    scenario("Reject unauthenticated POST to /routing-schemes", Http4s700RoutesTag) {
+    Scenario("Reject unauthenticated POST to /routing-schemes", Http4s700RoutesTag) {
       val body = """{"scheme":"TZ.X1","country":"TZ","category":"ACCOUNT","address_pattern":"^[0-9]+$","example_address":"123","description":"x"}"""
       val (statusCode, _, _) = makeHttpRequestWithBody("POST", "/obp/v7.0.0/routing-schemes", body)
       statusCode shouldBe 401
     }
 
-    scenario("Return 403 when authenticated but missing canCreateRoutingScheme role", Http4s700RoutesTag) {
+    Scenario("Return 403 when authenticated but missing canCreateRoutingScheme role", Http4s700RoutesTag) {
       val body = """{"scheme":"TZ.X2","country":"TZ","category":"ACCOUNT","address_pattern":"^[0-9]+$","example_address":"123","description":"x"}"""
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
       val (statusCode, json, _) = makeHttpRequestWithBody("POST", "/obp/v7.0.0/routing-schemes", body, headers)
@@ -2150,7 +2170,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 201 with full routing scheme JSON on happy path", Http4s700RoutesTag) {
+    Scenario("Return 201 with full routing scheme JSON on happy path", Http4s700RoutesTag) {
       addEntitlement("", resourceUser1.userId, canCreateRoutingScheme.toString)
       val scheme = freshSchemeName("OK")
       val body = s"""{"scheme":"$scheme","country":"TZ","category":"ACCOUNT","address_pattern":"^255[0-9]{9}$$","example_address":"255778300336","description":"Test MSISDN","downstream_rails":["TIPS"]}"""
@@ -2170,7 +2190,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 400 when scheme name does not match country-qualified convention", Http4s700RoutesTag) {
+    Scenario("Return 400 when scheme name does not match country-qualified convention", Http4s700RoutesTag) {
       addEntitlement("", resourceUser1.userId, canCreateRoutingScheme.toString)
       val body = """{"scheme":"msisdn_tz","country":"TZ","category":"ACCOUNT","address_pattern":"^[0-9]+$","example_address":"123","description":"x"}"""
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
@@ -2186,7 +2206,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 400 when example_address does not match address_pattern", Http4s700RoutesTag) {
+    Scenario("Return 400 when example_address does not match address_pattern", Http4s700RoutesTag) {
       addEntitlement("", resourceUser1.userId, canCreateRoutingScheme.toString)
       val scheme = freshSchemeName("MIS")
       // Pattern requires exactly 9 digits; example is letters.
@@ -2204,7 +2224,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 409 when scheme already exists", Http4s700RoutesTag) {
+    Scenario("Return 409 when scheme already exists", Http4s700RoutesTag) {
       addEntitlement("", resourceUser1.userId, canCreateRoutingScheme.toString)
       val scheme = freshSchemeName("DUP")
       createTestRoutingScheme(scheme)
@@ -2224,9 +2244,9 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
     }
   }
 
-  feature("Http4s700 getRoutingSchemes endpoint") {
+  Feature("Http4s700 getRoutingSchemes endpoint") {
 
-    scenario("Public — returns 200 without authentication", Http4s700RoutesTag) {
+    Scenario("Public — returns 200 without authentication", Http4s700RoutesTag) {
       val scheme = freshSchemeName("LST")
       createTestRoutingScheme(scheme)
 
@@ -2245,7 +2265,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
     }
 
     // The rail filter must apply before paging, so every page holds matches and total counts only that rail.
-    scenario("With rail set, pages and total count only schemes of that rail", Http4s700RoutesTag) {
+    Scenario("With rail set, pages and total count only schemes of that rail", Http4s700RoutesTag) {
       val rail = s"RAIL_${APIUtil.generateUUID().take(6).toUpperCase}"
       (1 to 3).foreach { i =>
         RoutingSchemes.routingScheme.vend.createRoutingScheme(
@@ -2272,9 +2292,9 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
     }
   }
 
-  feature("Http4s700 getRoutingScheme endpoint") {
+  Feature("Http4s700 getRoutingScheme endpoint") {
 
-    scenario("Return 200 for an existing scheme (no auth required)", Http4s700RoutesTag) {
+    Scenario("Return 200 for an existing scheme (no auth required)", Http4s700RoutesTag) {
       val scheme = freshSchemeName("GET")
       createTestRoutingScheme(scheme)
 
@@ -2287,7 +2307,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 404 when scheme does not exist", Http4s700RoutesTag) {
+    Scenario("Return 404 when scheme does not exist", Http4s700RoutesTag) {
       val (statusCode, json, _) = makeHttpRequest("/obp/v7.0.0/routing-schemes/TZ.DOES_NOT_EXIST")
       statusCode shouldBe 404
       json match {
@@ -2301,20 +2321,20 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
     }
   }
 
-  feature("Http4s700 updateRoutingScheme endpoint") {
+  Feature("Http4s700 updateRoutingScheme endpoint") {
 
-    scenario("Reject unauthenticated PUT", Http4s700RoutesTag) {
+    Scenario("Reject unauthenticated PUT", Http4s700RoutesTag) {
       val (statusCode, _, _) = makeHttpRequestWithBody("PUT", "/obp/v7.0.0/routing-schemes/TZ.ANY", """{"status":"DEPRECATED"}""")
       statusCode shouldBe 401
     }
 
-    scenario("Return 403 when missing canUpdateRoutingScheme", Http4s700RoutesTag) {
+    Scenario("Return 403 when missing canUpdateRoutingScheme", Http4s700RoutesTag) {
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
       val (statusCode, _, _) = makeHttpRequestWithBody("PUT", "/obp/v7.0.0/routing-schemes/TZ.ANY", """{"status":"DEPRECATED"}""", headers)
       statusCode shouldBe 403
     }
 
-    scenario("Return 200 and persist new status when authenticated with role", Http4s700RoutesTag) {
+    Scenario("Return 200 and persist new status when authenticated with role", Http4s700RoutesTag) {
       addEntitlement("", resourceUser1.userId, canUpdateRoutingScheme.toString)
       val scheme = freshSchemeName("UPD")
       createTestRoutingScheme(scheme)
@@ -2333,14 +2353,14 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
     }
   }
 
-  feature("Http4s700 deleteRoutingScheme endpoint") {
+  Feature("Http4s700 deleteRoutingScheme endpoint") {
 
-    scenario("Reject unauthenticated DELETE", Http4s700RoutesTag) {
+    Scenario("Reject unauthenticated DELETE", Http4s700RoutesTag) {
       val (statusCode, _, _) = makeHttpRequestWithMethod("DELETE", "/obp/v7.0.0/routing-schemes/TZ.ANY")
       statusCode shouldBe 401
     }
 
-    scenario("Return 204 and soft-delete (status flips to RETIRED) when role granted", Http4s700RoutesTag) {
+    Scenario("Return 204 and soft-delete (status flips to RETIRED) when role granted", Http4s700RoutesTag) {
       addEntitlement("", resourceUser1.userId, canDeleteRoutingScheme.toString)
       val scheme = freshSchemeName("DEL")
       createTestRoutingScheme(scheme)
@@ -2388,22 +2408,22 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
     created.openOrThrowException("could not create the bank notification webhook fixture").webhookId
   }
 
-  feature("Http4s700 deleteSystemAccountNotificationWebhook endpoint") {
+  Feature("Http4s700 deleteSystemAccountNotificationWebhook endpoint") {
 
-    scenario("Reject unauthenticated DELETE", Http4s700RoutesTag) {
+    Scenario("Reject unauthenticated DELETE", Http4s700RoutesTag) {
       val (statusCode, _, _) = makeHttpRequestWithMethod(
         "DELETE", "/obp/v7.0.0/web-hooks/account/notifications/on-create-transaction/does-not-matter")
       statusCode shouldBe 401
     }
 
-    scenario("Return 403 when missing canDeleteSystemAccountNotificationWebhook", Http4s700RoutesTag) {
+    Scenario("Return 403 when missing canDeleteSystemAccountNotificationWebhook", Http4s700RoutesTag) {
       val headers = Map("DirectLogin" -> s"token=${token2.value}")
       val (statusCode, _, _) = makeHttpRequestWithMethod(
         "DELETE", "/obp/v7.0.0/web-hooks/account/notifications/on-create-transaction/does-not-matter", headers)
       statusCode shouldBe 403
     }
 
-    scenario("Return 404 for an unknown webhook id", Http4s700RoutesTag) {
+    Scenario("Return 404 for an unknown webhook id", Http4s700RoutesTag) {
       addEntitlement("", resourceUser1.userId, canDeleteSystemAccountNotificationWebhook.toString)
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
       val (statusCode, json, _) = makeHttpRequestWithMethod(
@@ -2412,7 +2432,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       messageOf(json) should startWith(NotificationWebhookNotFound)
     }
 
-    scenario("Return 204 and remove the row when role granted", Http4s700RoutesTag) {
+    Scenario("Return 204 and remove the row when role granted", Http4s700RoutesTag) {
       addEntitlement("", resourceUser1.userId, canDeleteSystemAccountNotificationWebhook.toString)
       val webhookId = createSystemNotificationWebhook()
 
@@ -2434,16 +2454,16 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
     }
   }
 
-  feature("Http4s700 deleteBankAccountNotificationWebhook endpoint") {
+  Feature("Http4s700 deleteBankAccountNotificationWebhook endpoint") {
 
-    scenario("Reject unauthenticated DELETE", Http4s700RoutesTag) {
+    Scenario("Reject unauthenticated DELETE", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val (statusCode, _, _) = makeHttpRequestWithMethod(
         "DELETE", s"/obp/v7.0.0/banks/$bankId/web-hooks/account/notifications/on-create-transaction/does-not-matter")
       statusCode shouldBe 401
     }
 
-    scenario("Return 403 when missing canDeleteAccountNotificationWebhookAtOneBank", Http4s700RoutesTag) {
+    Scenario("Return 403 when missing canDeleteAccountNotificationWebhookAtOneBank", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val headers = Map("DirectLogin" -> s"token=${token2.value}")
       val (statusCode, _, _) = makeHttpRequestWithMethod(
@@ -2451,7 +2471,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       statusCode shouldBe 403
     }
 
-    scenario("Return 204 and remove the row when role granted", Http4s700RoutesTag) {
+    Scenario("Return 204 and remove the row when role granted", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       addEntitlement(bankId, resourceUser1.userId, canDeleteAccountNotificationWebhookAtOneBank.toString)
       val webhookId = createBankNotificationWebhook(bankId)
@@ -2468,7 +2488,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       fetched.isDefined shouldBe false
     }
 
-    scenario("A webhook belonging to another bank reads as not found, not forbidden", Http4s700RoutesTag) {
+    Scenario("A webhook belonging to another bank reads as not found, not forbidden", Http4s700RoutesTag) {
       val ownerBankId = testBankId1.value
       val otherBankId = testBankId2.value
       addEntitlement(otherBankId, resourceUser1.userId, canDeleteAccountNotificationWebhookAtOneBank.toString)
@@ -2488,15 +2508,15 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
     }
   }
 
-  feature("Http4s700 getBankSupportedRoutingSchemes endpoint") {
+  Feature("Http4s700 getBankSupportedRoutingSchemes endpoint") {
 
-    scenario("Reject unauthenticated GET", Http4s700RoutesTag) {
+    Scenario("Reject unauthenticated GET", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val (statusCode, _, _) = makeHttpRequest(s"/obp/v7.0.0/banks/$bankId/supported-routing-schemes")
       statusCode shouldBe 401
     }
 
-    scenario("Return 200 with empty/populated list for authenticated user", Http4s700RoutesTag) {
+    Scenario("Return 200 with empty/populated list for authenticated user", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
       val (statusCode, json, _) = makeHttpRequest(s"/obp/v7.0.0/banks/$bankId/supported-routing-schemes", headers)
@@ -2514,22 +2534,22 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
     }
   }
 
-  feature("Http4s700 putBankSupportedRoutingScheme endpoint") {
+  Feature("Http4s700 putBankSupportedRoutingScheme endpoint") {
 
-    scenario("Reject unauthenticated PUT", Http4s700RoutesTag) {
+    Scenario("Reject unauthenticated PUT", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val (statusCode, _, _) = makeHttpRequestWithBody("PUT", s"/obp/v7.0.0/banks/$bankId/supported-routing-schemes/TZ.ANY", """{"enabled":true}""")
       statusCode shouldBe 401
     }
 
-    scenario("Return 403 when missing canUpdateBankSupportedRoutingScheme role", Http4s700RoutesTag) {
+    Scenario("Return 403 when missing canUpdateBankSupportedRoutingScheme role", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
       val (statusCode, _, _) = makeHttpRequestWithBody("PUT", s"/obp/v7.0.0/banks/$bankId/supported-routing-schemes/TZ.ANY", """{"enabled":true}""", headers)
       statusCode shouldBe 403
     }
 
-    scenario("Return 404 when scheme does not exist in the registry", Http4s700RoutesTag) {
+    Scenario("Return 404 when scheme does not exist in the registry", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, canUpdateBankSupportedRoutingScheme.toString)
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
@@ -2545,7 +2565,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 200 when scheme exists and bank role granted; enabled=true persists notes", Http4s700RoutesTag) {
+    Scenario("Return 200 when scheme exists and bank role granted; enabled=true persists notes", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, canUpdateBankSupportedRoutingScheme.toString)
       val scheme = freshSchemeName("BNK")
@@ -2580,18 +2600,13 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       exampleAddress = address, description = "Test", downstreamRails = Nil,
       status = "ACTIVE", createdByUserId = resourceUser1.userId
     )
-    BankAccountRouting.create
-      .BankId(destBankId)
-      .AccountId(destAccountId)
-      .AccountRoutingScheme(scheme)
-      .AccountRoutingAddress(address)
-      .saveMe()
+    DoobieBankAccountRoutingQueries.create(CommBankId(destBankId), AccountId(destAccountId), scheme, address)
     scheme
   }
 
-  feature("Http4s700 createPayeeLookup endpoint") {
+  Feature("Http4s700 createPayeeLookup endpoint") {
 
-    scenario("Reject unauthenticated POST to /payees/lookup", Http4s700RoutesTag) {
+    Scenario("Reject unauthenticated POST to /payees/lookup", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val accountId = testAccountId0.value
       val body = """{"identifier":{"scheme":"TZ.MSISDN","value":"255778300336"}}"""
@@ -2599,7 +2614,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       statusCode shouldBe 401
     }
 
-    scenario("Return 400 when identifier.scheme is not registered", Http4s700RoutesTag) {
+    Scenario("Return 400 when identifier.scheme is not registered", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val accountId = testAccountId0.value
       val body = """{"identifier":{"scheme":"TZ.UNKNOWN_SCHEME","value":"123"}}"""
@@ -2616,7 +2631,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 400 when identifier.value does not match the scheme's address_pattern", Http4s700RoutesTag) {
+    Scenario("Return 400 when identifier.value does not match the scheme's address_pattern", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val accountId = testAccountId0.value
       // Create a strict scheme then send an address that doesn't match.
@@ -2641,7 +2656,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 404 when no account has the requested routing", Http4s700RoutesTag) {
+    Scenario("Return 404 when no account has the requested routing", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val accountId = testAccountId0.value
       // Registered scheme, valid pattern match, but no account_routings row.
@@ -2666,7 +2681,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 201 with lookup_id and payee details when account_routing resolves", Http4s700RoutesTag) {
+    Scenario("Return 201 with lookup_id and payee details when account_routing resolves", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val accountId = testAccountId0.value
       val address = s"2557${(System.currentTimeMillis() % 100000000L).toString.reverse.padTo(8, '0').reverse}"
@@ -2693,7 +2708,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 403 when the view cannot pay from the account", Http4s700RoutesTag) {
+    Scenario("Return 403 when the view cannot pay from the account", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val accountId = testAccountId0.value
       // the auditor view can read the account but not pay from it
@@ -2715,7 +2730,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 429 when the user has reached the hourly lookup limit", Http4s700RoutesTag) {
+    Scenario("Return 429 when the user has reached the hourly lookup limit", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val accountId = testAccountId0.value
       val limit = APIUtil.getPropsAsIntValue("payee_lookup.max_per_user_per_hour", 30)
@@ -2742,17 +2757,19 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
         }
       } finally {
         // remove the seeded lookups so later scenarios are not limited
-        PayeeLookup.findAll(By(PayeeLookup.CreatedByUserId, resourceUser1.userId))
-          .filter(_.lookupId.startsWith(prefix)).foreach(_.delete_!)
+        import doobie.implicits._
+        code.api.util.DoobieUtil.runUpdate(
+          sql"DELETE FROM payeelookup WHERE createdbyuserid = ${Option(resourceUser1.userId)} AND lookupid LIKE ${Option(s"$prefix%")}"
+            .update.run)
       }
     }
   }
 
   // ─── MOBILE_WALLET transaction request ────────────────────────────────────
 
-  feature("Http4s700 createTransactionRequestMobileWallet endpoint") {
+  Feature("Http4s700 createTransactionRequestMobileWallet endpoint") {
 
-    scenario("Reject unauthenticated POST", Http4s700RoutesTag) {
+    Scenario("Reject unauthenticated POST", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val accountId = testAccountId0.value
       val body = """{"to":{"msisdn":"255778300336"},"value":{"currency":"TZS","amount":"1000"},"description":"x"}"""
@@ -2760,7 +2777,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       statusCode shouldBe 401
     }
 
-    scenario("Return 400 when country-qualified MSISDN scheme is not in the registry", Http4s700RoutesTag) {
+    Scenario("Return 400 when country-qualified MSISDN scheme is not in the registry", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val accountId = testAccountId0.value
       // country_code=ZZ ⇒ scheme=ZZ.MSISDN which we never register.
@@ -2778,7 +2795,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 400 when msisdn does not match the scheme's address_pattern", Http4s700RoutesTag) {
+    Scenario("Return 400 when msisdn does not match the scheme's address_pattern", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val accountId = testAccountId0.value
       // Use country_code=XW so the scheme is XW.MSISDN — register it with a strict pattern.
@@ -2809,7 +2826,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
     }
 
     // A negative amount is refused with 400 NotPositiveAmount, so a payer cannot pull money out of a wallet it names by phone number.
-    scenario("Return 400 NotPositiveAmount when value.amount is negative", Http4s700RoutesTag) {
+    Scenario("Return 400 NotPositiveAmount when value.amount is negative", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val accountId = testAccountId0.value
       // Register XN.MSISDN and route a fresh MSISDN to a wallet at the other bank, so the destination resolves.
@@ -2826,12 +2843,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
           )
       }
       val msisdn = "9" + System.nanoTime().toString.takeRight(11)
-      BankAccountRouting.create
-        .BankId(testBankId2.value)
-        .AccountId(testAccountId1.value)
-        .AccountRoutingScheme(schemeName)
-        .AccountRoutingAddress(msisdn)
-        .saveMe()
+      DoobieBankAccountRoutingQueries.create(CommBankId(testBankId2.value), AccountId(testAccountId1.value), schemeName, msisdn)
       val body = s"""{"to":{"msisdn":"$msisdn"},"value":{"currency":"EUR","amount":"-1000"},"description":"x","country_code":"$country"}"""
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
       val (statusCode, json, _) = makeHttpRequestWithBody("POST", s"/obp/v7.0.0/banks/$bankId/accounts/$accountId/owner/transaction-request-types/MOBILE_WALLET/transaction-requests", body, headers)
@@ -2888,16 +2900,16 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
   private def openCorridorPromisePath(bankId: String, accountId: String): String =
     s"/obp/v7.0.0/banks/$bankId/accounts/$accountId/owner/transaction-request-types/OPEN_CORRIDOR_PROMISE/transaction-requests"
 
-  feature("Http4s700 createTransactionRequestOpenCorridor (OPEN_CORRIDOR_PROMISE) endpoint") {
+  Feature("Http4s700 createTransactionRequestOpenCorridor (OPEN_CORRIDOR_PROMISE) endpoint") {
 
-    scenario("Reject unauthenticated POST", Http4s700RoutesTag) {
+    Scenario("Reject unauthenticated POST", Http4s700RoutesTag) {
       val (statusCode, _, _) = makeHttpRequestWithBody("POST",
         openCorridorPromisePath(testBankId1.value, testAccountId0.value),
         openCorridorPromiseBody("EUR"))
       statusCode shouldBe 401
     }
 
-    scenario("Return 400 OpenCorridorDisabled when open_corridor_enabled is not set", Http4s700RoutesTag) {
+    Scenario("Return 400 OpenCorridorDisabled when open_corridor_enabled is not set", Http4s700RoutesTag) {
       val acctCurrency = code.bankconnectors.Connector.connector.vend
         .getBankAccountLegacy(testBankId1, testAccountId0, None)
         .map(_._1.currency).openOrThrowException("test account")
@@ -2909,7 +2921,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       messageOf(json) should include(OpenCorridorDisabled)
     }
 
-    scenario("OPEN_CORRIDOR_PROMISE is advertised exactly when open_corridor_enabled is true", Http4s700RoutesTag) {
+    Scenario("OPEN_CORRIDOR_PROMISE is advertised exactly when open_corridor_enabled is true", Http4s700RoutesTag) {
       setPropsValues("transactionRequests_supported_types" -> "SIMPLE, OPEN_CORRIDOR_PROMISE,SEPA")
       APIUtil.advertisedTransactionRequestTypes shouldBe List("SIMPLE", "SEPA")
 
@@ -2917,7 +2929,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       APIUtil.advertisedTransactionRequestTypes shouldBe List("SIMPLE", "SEPA", "OPEN_CORRIDOR_PROMISE")
     }
 
-    scenario("Return 400 InvalidJsonFormat when the originator block is missing", Http4s700RoutesTag) {
+    Scenario("Return 400 InvalidJsonFormat when the originator block is missing", Http4s700RoutesTag) {
       setPropsValues("open_corridor_enabled" -> "true")
       // Same shape but no `originator` field — extraction to the OPEN_CORRIDOR_PROMISE body class must fail.
       val body =
@@ -2947,7 +2959,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 400 InvalidJsonValue when originator.name is empty", Http4s700RoutesTag) {
+    Scenario("Return 400 InvalidJsonValue when originator.name is empty", Http4s700RoutesTag) {
       setPropsValues("open_corridor_enabled" -> "true")
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
       val (statusCode, json, _) = makeHttpRequestWithBody("POST",
@@ -2964,7 +2976,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 400 InvalidJsonValue when originator.account_routing.address is empty", Http4s700RoutesTag) {
+    Scenario("Return 400 InvalidJsonValue when originator.account_routing.address is empty", Http4s700RoutesTag) {
       setPropsValues("open_corridor_enabled" -> "true")
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
       val (statusCode, json, _) = makeHttpRequestWithBody("POST",
@@ -2981,7 +2993,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 201 with type OPEN_CORRIDOR_PROMISE and the originator echoed as explicit", Http4s700RoutesTag) {
+    Scenario("Return 201 with type OPEN_CORRIDOR_PROMISE and the originator echoed as explicit", Http4s700RoutesTag) {
       setPropsValues("open_corridor_enabled" -> "true")
       val bankId = testBankId1.value
       val accountId = testAccountId0.value
@@ -3034,7 +3046,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 201 when the beneficiary account exists only at the far bank's CBS (not in OBP-API)", Http4s700RoutesTag) {
+    Scenario("Return 201 when the beneficiary account exists only at the far bank's CBS (not in OBP-API)", Http4s700RoutesTag) {
       setPropsValues("open_corridor_enabled" -> "true")
       val acctCurrency = code.bankconnectors.Connector.connector.vend
         .getBankAccountLegacy(testBankId1, testAccountId0, None)
@@ -3061,13 +3073,13 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       // The far bank id is stamped on the row — the settle-pair netting selects
       // promises by mTo_BankId, so a CBS-only beneficiary must still net.
       val row = code.transactionrequests.MappedTransactionRequest
-        .find(By(code.transactionrequests.MappedTransactionRequest.mTransactionRequestId, trId))
+        .findByTransactionRequestId(trId)
         .openOrThrowException("promise TR row should exist")
-      row.mTo_BankId.get shouldBe testBankId2.value
-      row.mTo_AccountId.get shouldBe cbsOnlyAccountId
+      row.toBankId shouldBe testBankId2.value
+      row.toAccountId shouldBe cbsOnlyAccountId
     }
 
-    scenario("Return 404 BankNotFound when the beneficiary bank is not registered", Http4s700RoutesTag) {
+    Scenario("Return 404 BankNotFound when the beneficiary bank is not registered", Http4s700RoutesTag) {
       setPropsValues("open_corridor_enabled" -> "true")
       val acctCurrency = code.bankconnectors.Connector.connector.vend
         .getBankAccountLegacy(testBankId1, testAccountId0, None)
@@ -3080,7 +3092,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       messageOf(json) should include("OBP-30001")
     }
 
-    scenario("A RETURN promise (return_of) is accepted and relayed onto its credit notification", Http4s700RoutesTag) {
+    Scenario("A RETURN promise (return_of) is accepted and relayed onto its credit notification", Http4s700RoutesTag) {
       setPropsValues("open_corridor_enabled" -> "true")
       val acctCurrency = code.bankconnectors.Connector.connector.vend
         .getBankAccountLegacy(testBankId1, testAccountId0, None)
@@ -3125,10 +3137,8 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
   /** The path to report a promise. A bank must have published its wallet before it can report one, so this
     * publishes a test wallet for the bank first when it has none. */
   private def promiseEvidencePath(bankId: String, accountId: String, transactionRequestId: String): String = {
-    val published = BankAccountRouting.find(
-      By(BankAccountRouting.BankId, bankId),
-      By(BankAccountRouting.AccountId, code.api.Constant.INCOMING_SETTLEMENT_ACCOUNT_ID),
-      By(BankAccountRouting.AccountRoutingScheme, "CARDANO")).isDefined
+    val published = DoobieBankAccountRoutingQueries.findByBankAccountScheme(
+      CommBankId(bankId), AccountId(code.api.Constant.INCOMING_SETTLEMENT_ACCOUNT_ID), "CARDANO").isDefined
     if (!published) setIncomingSettlementCardanoAddress(bankId, s"addr_test_$bankId")
     promiseEvidencePathWithoutWallet(bankId, accountId, transactionRequestId)
   }
@@ -3189,9 +3199,9 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
   }
 
   // ─── Dynamic-code provenance (v7.0.0 read-only) ──────────────────────────────
-  feature("Http4s700 dynamic-code provenance endpoints") {
+  Feature("Http4s700 dynamic-code provenance endpoints") {
 
-    scenario("Dynamic Resource Docs: 401 unauth, 403 no role, 200 with role exposes provenance", Http4s700RoutesTag) {
+    Scenario("Dynamic Resource Docs: 401 unauth, 403 no role, 200 with role exposes provenance", Http4s700RoutesTag) {
       Given("A dynamic resource doc seeded with resourceUser1 as creator")
       val seeded = code.dynamicResourceDoc.DynamicResourceDocProvider.provider.vend.create(
         None,
@@ -3240,7 +3250,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       (byIdJson \ "provenance" \ "method_body_hash") shouldBe JString(expectedHash)
     }
 
-    scenario("Connector Methods: GET by id exposes provenance", Http4s700RoutesTag) {
+    Scenario("Connector Methods: GET by id exposes provenance", Http4s700RoutesTag) {
       val seeded = code.connectormethod.ConnectorMethodProvider.provider.vend.create(
         code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON.jsonScalaConnectorMethod.copy(
           connectorMethodId = None, methodName = "getBanks"),
@@ -3258,7 +3268,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       (json \ "provenance" \ "method_body_hash") shouldBe JString(expectedHash)
     }
 
-    scenario("Dynamic Message Docs: GET by id exposes provenance", Http4s700RoutesTag) {
+    Scenario("Dynamic Message Docs: GET by id exposes provenance", Http4s700RoutesTag) {
       val seeded = code.dynamicMessageDoc.DynamicMessageDocProvider.provider.vend.create(
         None,
         code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON.jsonDynamicMessageDoc.copy(
@@ -3278,16 +3288,16 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
     }
   }
 
-  feature("Http4s700 attachOpenCorridorPromise (promise report-back) endpoint") {
+  Feature("Http4s700 attachOpenCorridorPromise (promise report-back) endpoint") {
 
-    scenario("Reject unauthenticated POST", Http4s700RoutesTag) {
+    Scenario("Reject unauthenticated POST", Http4s700RoutesTag) {
       val (statusCode, _, _) = makeHttpRequestWithBody("POST",
         promiseEvidencePath(testBankId1.value, testAccountId0.value, "some-tr-id"),
         promiseEvidenceBody())
       statusCode shouldBe 401
     }
 
-    scenario("Return 403 when authenticated without CanAttachOpenCorridorPromise", Http4s700RoutesTag) {
+    Scenario("Return 403 when authenticated without CanAttachOpenCorridorPromise", Http4s700RoutesTag) {
       val headers = Map("DirectLogin" -> s"token=${token2.value}")
       val (statusCode, json, _) = makeHttpRequestWithBody("POST",
         promiseEvidencePath(testBankId1.value, testAccountId0.value, "some-tr-id"),
@@ -3297,11 +3307,11 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       messageOf(json) should include("CanAttachOpenCorridorPromise")
     }
 
-    scenario("A Consumer holding CanAttachOpenCorridorPromise as a Scope may attach evidence as itself; its own User is recorded", Http4s700RoutesTag) {
+    Scenario("A Consumer holding CanAttachOpenCorridorPromise as a Scope may attach evidence as itself; its own User is recorded", Http4s700RoutesTag) {
       Given("testConsumer2 holds the Scope at the bank; user2, a person, signs with it but holds no Entitlement")
       val transactionRequestId = createPendingPromise()
       val granted = code.scope.Scope.scope.vend.addScope(
-        testBankId1.value, testConsumer2.id.get.toString, canAttachOpenCorridorPromise.toString)
+        testBankId1.value, testConsumer2.id.toString, canAttachOpenCorridorPromise.toString)
       val path = promiseEvidencePath(testBankId1.value, testAccountId0.value, transactionRequestId)
       val ((personCode, _, _), (statusCode, json, _)) = try {
         (makeHttpRequestWithBody("POST", path, promiseEvidenceBody(), Map("DirectLogin" -> s"token=${token2.value}")),
@@ -3314,7 +3324,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       And("testConsumer2 acting as itself attaches the evidence, recorded as its own User")
       statusCode shouldBe 201
       val applicationsOwnUserId = code.model.UserX.findByProviderId(
-        code.api.OAuth2Login.OBPOIDC.clientCredentialsProvider, testConsumer2.key.get).map(_.userId).openOrThrowException("own User")
+        code.api.OAuth2Login.OBPOIDC.clientCredentialsProvider, testConsumer2.key).map(_.userId).openOrThrowException("own User")
       json match {
         case JObject(fields) =>
           toFieldMap(fields).get("reported_by_user_id") shouldBe Some(JString(applicationsOwnUserId))
@@ -3322,10 +3332,10 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("A CanAttachOpenCorridorPromise Scope at another bank does not authorize this bank's URL", Http4s700RoutesTag) {
+    Scenario("A CanAttachOpenCorridorPromise Scope at another bank does not authorize this bank's URL", Http4s700RoutesTag) {
       val headers = Map("DirectLogin" -> s"token=${ensurePlatformApp(testConsumer2); tokenApplication2.value}")
       val granted = code.scope.Scope.scope.vend.addScope(
-        testBankId2.value, testConsumer2.id.get.toString, canAttachOpenCorridorPromise.toString)
+        testBankId2.value, testConsumer2.id.toString, canAttachOpenCorridorPromise.toString)
       val (statusCode, json, _) = try makeHttpRequestWithBody("POST",
         promiseEvidencePath(testBankId1.value, testAccountId0.value, "some-tr-id"),
         promiseEvidenceBody(), headers)
@@ -3334,15 +3344,14 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       messageOf(json) should include("CanAttachOpenCorridorPromise")
     }
 
-    scenario("Attach evidence: refused while the bank has not published its wallet", Http4s700RoutesTag) {
+    Scenario("Attach evidence: refused while the bank has not published its wallet", Http4s700RoutesTag) {
       Given("A PENDING OPEN_CORRIDOR_PROMISE, the role granted, and no CARDANO routing on the bank's incoming settlement account")
       addEntitlement(testBankId1.value, resourceUser1.userId, canAttachOpenCorridorPromise.toString)
       val transactionRequestId = createPendingPromise()
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
-      val publishedBefore = BankAccountRouting.find(
-        By(BankAccountRouting.BankId, testBankId1.value),
-        By(BankAccountRouting.AccountId, code.api.Constant.INCOMING_SETTLEMENT_ACCOUNT_ID),
-        By(BankAccountRouting.AccountRoutingScheme, "CARDANO")).map(_.AccountRoutingAddress.get)
+      val publishedBefore = DoobieBankAccountRoutingQueries.findByBankAccountScheme(
+        CommBankId(testBankId1.value), AccountId(code.api.Constant.INCOMING_SETTLEMENT_ACCOUNT_ID), "CARDANO")
+        .map(_.accountRouting.address)
       setIncomingSettlementCardanoAddress(testBankId1.value, "")
 
       When("The bank's node reports the promise")
@@ -3357,7 +3366,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       publishedBefore.foreach(address => setIncomingSettlementCardanoAddress(testBankId1.value, address))
     }
 
-    scenario("Attach evidence: 201, idempotent re-post, conflict refused", Http4s700RoutesTag) {
+    Scenario("Attach evidence: 201, idempotent re-post, conflict refused", Http4s700RoutesTag) {
       Given("A PENDING OPEN_CORRIDOR_PROMISE and the role granted")
       addEntitlement(testBankId1.value, resourceUser1.userId, canAttachOpenCorridorPromise.toString)
       val transactionRequestId = createPendingPromise()
@@ -3413,7 +3422,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       messageOf(conflictJson) should include(OpenCorridorPromiseEvidenceConflict)
     }
 
-    scenario("Return 400 InvalidJsonValue when tx_hash is empty", Http4s700RoutesTag) {
+    Scenario("Return 400 InvalidJsonValue when tx_hash is empty", Http4s700RoutesTag) {
       addEntitlement(testBankId1.value, resourceUser1.userId, canAttachOpenCorridorPromise.toString)
       val transactionRequestId = createPendingPromise()
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
@@ -3424,7 +3433,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       messageOf(json) should include(InvalidJsonValue)
     }
 
-    scenario("Return 400 InvalidTransactionRequestId for an unknown Transaction Request", Http4s700RoutesTag) {
+    Scenario("Return 400 InvalidTransactionRequestId for an unknown Transaction Request", Http4s700RoutesTag) {
       addEntitlement(testBankId1.value, resourceUser1.userId, canAttachOpenCorridorPromise.toString)
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
       val (statusCode, json, _) = makeHttpRequestWithBody("POST",
@@ -3434,7 +3443,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       messageOf(json) should include(InvalidTransactionRequestId)
     }
 
-    scenario("Return 400 when the Transaction Request is not OPEN_CORRIDOR_PROMISE", Http4s700RoutesTag) {
+    Scenario("Return 400 when the Transaction Request is not OPEN_CORRIDOR_PROMISE", Http4s700RoutesTag) {
       Given("A PENDING Transaction Request of type SIMPLE created via the provider")
       addEntitlement(testBankId1.value, resourceUser1.userId, canAttachOpenCorridorPromise.toString)
       val fromAccount = code.bankconnectors.Connector.connector.vend
@@ -3467,7 +3476,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       messageOf(json) should include(OpenCorridorPromiseTypeMismatch)
     }
 
-    scenario("Return 400 when the promise is no longer PENDING", Http4s700RoutesTag) {
+    Scenario("Return 400 when the promise is no longer PENDING", Http4s700RoutesTag) {
       Given("A promise flipped to COMPLETED via the provider (as the settle step will do)")
       addEntitlement(testBankId1.value, resourceUser1.userId, canAttachOpenCorridorPromise.toString)
       val transactionRequestId = createPendingPromise()
@@ -3501,8 +3510,8 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
   private def ensureSettlementAccounts(bankId: String, currency: String): Unit = {
     import code.model.dataAccess.MappedBankAccount
     List(code.api.Constant.INCOMING_SETTLEMENT_ACCOUNT_ID, code.api.Constant.OUTGOING_SETTLEMENT_ACCOUNT_ID).foreach { accountId =>
-      if (MappedBankAccount.find(By(MappedBankAccount.bank, bankId), By(MappedBankAccount.theAccountId, accountId)).isEmpty) {
-        MappedBankAccount.create.bank(bankId).theAccountId(accountId).accountCurrency(currency).saveMe()
+      if (MappedBankAccount.find(bankId, accountId).isEmpty) {
+        MappedBankAccount.insert(bankId, accountId, accountCurrency = currency)
       }
     }
   }
@@ -3510,18 +3519,14 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
   /** The bank's settlement address is the CARDANO routing on its incoming
     * settlement account; empty address removes the routing. */
   private def setIncomingSettlementCardanoAddress(bankId: String, address: String): Unit = {
-    val existing = BankAccountRouting.find(
-      By(BankAccountRouting.BankId, bankId),
-      By(BankAccountRouting.AccountId, code.api.Constant.INCOMING_SETTLEMENT_ACCOUNT_ID),
-      By(BankAccountRouting.AccountRoutingScheme, "CARDANO"))
-    if (address.isEmpty) existing.foreach(_.delete_!)
-    else existing
-      .getOrElse(BankAccountRouting.create
-        .BankId(bankId)
-        .AccountId(code.api.Constant.INCOMING_SETTLEMENT_ACCOUNT_ID)
-        .AccountRoutingScheme("CARDANO"))
-      .AccountRoutingAddress(address)
-      .saveMe()
+    val incomingAccountId = AccountId(code.api.Constant.INCOMING_SETTLEMENT_ACCOUNT_ID)
+    val existing = DoobieBankAccountRoutingQueries.findByBankAccountScheme(CommBankId(bankId), incomingAccountId, "CARDANO")
+    if (address.isEmpty) {
+      existing.foreach(_ => DoobieBankAccountRoutingQueries.deleteByBankAccountScheme(CommBankId(bankId), incomingAccountId, "CARDANO"))
+    } else existing match {
+      case Some(_) => DoobieBankAccountRoutingQueries.updateAddress(CommBankId(bankId), incomingAccountId, "CARDANO", address)
+      case None => DoobieBankAccountRoutingQueries.create(CommBankId(bankId), incomingAccountId, "CARDANO", address)
+    }
   }
 
   private def promiseStatus(transactionRequestId: String): String =
@@ -3539,21 +3544,21 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
     ).openOrThrowException("attributes should load").map(a => a.name -> a.value).toMap
   }
 
-  feature("Http4s700 Open Corridor bank broker registry endpoints") {
+  Feature("Http4s700 Open Corridor bank broker registry endpoints") {
 
-    scenario("Reject unauthenticated PUT", Http4s700RoutesTag) {
+    Scenario("Reject unauthenticated PUT", Http4s700RoutesTag) {
       val (statusCode, _, _) = makeHttpRequestWithBody("PUT", brokerPath(testBankId1.value), brokerBody())
       statusCode shouldBe 401
     }
 
-    scenario("Return 403 without CanConfigureAmqpBankBroker", Http4s700RoutesTag) {
+    Scenario("Return 403 without CanConfigureAmqpBankBroker", Http4s700RoutesTag) {
       val headers = Map("DirectLogin" -> s"token=${token2.value}")
       val (statusCode, json, _) = makeHttpRequestWithBody("PUT", brokerPath(testBankId1.value), brokerBody(), headers)
       statusCode shouldBe 403
       messageOf(json) should include("CanConfigureAmqpBankBroker")
     }
 
-    scenario("Return 403 when CanConfigureAmqpBankBroker was granted at another bank", Http4s700RoutesTag) {
+    Scenario("Return 403 when CanConfigureAmqpBankBroker was granted at another bank", Http4s700RoutesTag) {
       // The coordinates registered here decide where OBP publishes one bank's settlement and credit
       // messages, so the Role that writes them belongs to that bank. A grant at another bank must
       // not reach this one.
@@ -3564,7 +3569,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       messageOf(json) should include("CanConfigureAmqpBankBroker")
     }
 
-    scenario("Broker registry CRUD round-trip; password is never echoed", Http4s700RoutesTag) {
+    Scenario("Broker registry CRUD round-trip; password is never echoed", Http4s700RoutesTag) {
       addEntitlement(testBankId1.value, resourceUser1.userId, canConfigureAmqpBankBroker.toString)
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
 
@@ -3609,7 +3614,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
     }
   }
 
-  feature("Http4s700 createOpenCorridorSettlement endpoint (bilateral netting)") {
+  Feature("Http4s700 createOpenCorridorSettlement endpoint (bilateral netting)") {
 
     def settlementsPath(bankId: String): String =
       s"/obp/v7.0.0/banks/$bankId/open-corridor/settlements"
@@ -3626,22 +3631,22 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       setIncomingSettlementCardanoAddress(testBankId2.value, "addr_test_bank_b")
     }
 
-    scenario("Reject unauthenticated POST", Http4s700RoutesTag) {
+    Scenario("Reject unauthenticated POST", Http4s700RoutesTag) {
       val (statusCode, _, _) = makeHttpRequestWithBody("POST", settlementsPath(testBankId1.value), settleBody("EUR"))
       statusCode shouldBe 401
     }
 
-    scenario("Return 403 without CanSettleOpenCorridor", Http4s700RoutesTag) {
+    Scenario("Return 403 without CanSettleOpenCorridor", Http4s700RoutesTag) {
       val headers = Map("DirectLogin" -> s"token=${token2.value}")
       val (statusCode, json, _) = makeHttpRequestWithBody("POST", settlementsPath(testBankId1.value), settleBody("EUR"), headers)
       statusCode shouldBe 403
       messageOf(json) should include("CanSettleOpenCorridor")
     }
 
-    scenario("A Consumer holding CanSettleOpenCorridor as a Scope at the bank passes the Role check as itself", Http4s700RoutesTag) {
+    Scenario("A Consumer holding CanSettleOpenCorridor as a Scope at the bank passes the Role check as itself", Http4s700RoutesTag) {
       Given("testConsumer2 holds the Scope at the bank; user2, a person, signs with it but holds no Entitlement")
       val granted = code.scope.Scope.scope.vend.addScope(
-        testBankId1.value, testConsumer2.id.get.toString, canSettleOpenCorridor.toString)
+        testBankId1.value, testConsumer2.id.toString, canSettleOpenCorridor.toString)
       val ((personCode, _, _), (statusCode, json, _)) = try {
         (makeHttpRequestWithBody("POST", settlementsPath(testBankId1.value), settleBody("EUR"),
            Map("DirectLogin" -> s"token=${token2.value}")),
@@ -3657,10 +3662,10 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       messageOf(json) should include(OpenCorridorDisabled)
     }
 
-    scenario("A CanSettleOpenCorridor Scope at another bank does not authorize this bank's URL", Http4s700RoutesTag) {
+    Scenario("A CanSettleOpenCorridor Scope at another bank does not authorize this bank's URL", Http4s700RoutesTag) {
       val headers = Map("DirectLogin" -> s"token=${ensurePlatformApp(testConsumer2); tokenApplication2.value}")
       val granted = code.scope.Scope.scope.vend.addScope(
-        testBankId2.value, testConsumer2.id.get.toString, canSettleOpenCorridor.toString)
+        testBankId2.value, testConsumer2.id.toString, canSettleOpenCorridor.toString)
       val (statusCode, json, _) = try makeHttpRequestWithBody("POST",
         settlementsPath(testBankId1.value), settleBody("EUR"), headers)
       finally code.scope.Scope.scope.vend.deleteScope(granted)
@@ -3668,7 +3673,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       messageOf(json) should include("CanSettleOpenCorridor")
     }
 
-    scenario("The role is bank-scoped: a grant at another bank does not authorize this bank's URL", Http4s700RoutesTag) {
+    Scenario("The role is bank-scoped: a grant at another bank does not authorize this bank's URL", Http4s700RoutesTag) {
       addEntitlement(testBankId1.value, resourceUser1.userId, canSettleOpenCorridor.toString)
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
       val (statusCode, json, _) = makeHttpRequestWithBody("POST",
@@ -3677,7 +3682,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       messageOf(json) should include("CanSettleOpenCorridor")
     }
 
-    scenario("Return 400 when open_corridor_enabled is not set", Http4s700RoutesTag) {
+    Scenario("Return 400 when open_corridor_enabled is not set", Http4s700RoutesTag) {
       addEntitlement(testBankId1.value, resourceUser1.userId, canSettleOpenCorridor.toString)
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
       val (statusCode, json, _) = makeHttpRequestWithBody("POST", settlementsPath(testBankId1.value), settleBody("EUR"), headers)
@@ -3685,7 +3690,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       messageOf(json) should include(OpenCorridorDisabled)
     }
 
-    scenario("Net a pair: N promises collapse into one settlement, evidence relayed via outbox", Http4s700RoutesTag) {
+    Scenario("Net a pair: N promises collapse into one settlement, evidence relayed via outbox", Http4s700RoutesTag) {
       setPropsValues("open_corridor_enabled" -> "true")
       addEntitlement(testBankId1.value, resourceUser1.userId, canSettleOpenCorridor.toString)
       addEntitlement(testBankId1.value, resourceUser1.userId, canAttachOpenCorridorPromise.toString)
@@ -3705,13 +3710,13 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       And("Three pending promises: A→B 5.00 + 2.00, B→A 3.00")
       def assertPromiseRow(trId: String, fromBank: String, toBank: String): Unit = {
         val row = code.transactionrequests.MappedTransactionRequest
-          .find(By(code.transactionrequests.MappedTransactionRequest.mTransactionRequestId, trId))
+          .findByTransactionRequestId(trId)
           .openOrThrowException("promise TR row should exist")
-        withClue(s"TR $trId row: from=${row.mFrom_BankId.get} to=${row.mTo_BankId.get} " +
-          s"currency=${row.mBody_Value_Currency.get} status=${row.mStatus.get} type=${row.mType.get} — ") {
-          row.mFrom_BankId.get shouldBe fromBank
-          row.mTo_BankId.get shouldBe toBank
-          row.mBody_Value_Currency.get shouldBe currency
+        withClue(s"TR $trId row: from=${row.fromBankId} to=${row.toBankId} " +
+          s"currency=${row.bodyValueCurrency} status=${row.status} type=${row.transactionType} — ") {
+          row.fromBankId shouldBe fromBank
+          row.toBankId shouldBe toBank
+          row.bodyValueCurrency shouldBe currency
         }
       }
       val promise1 = createPendingPromise(amount = "5.00")
@@ -3878,12 +3883,11 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
 
       And("The settle accrued a platform fee per covered promise, owed by the originator")
       import code.opencorridorfees.OpenCorridorFeeAccrual
-      def accrualFor(trId: String) = OpenCorridorFeeAccrual.find(
-        net.liftweb.mapper.By(OpenCorridorFeeAccrual.TransactionRequestId, trId))
+      def accrualFor(trId: String) = OpenCorridorFeeAccrual.find(trId)
       def chargeOf(trId: String): BigDecimal = BigDecimal(
         code.transactionrequests.MappedTransactionRequest
-          .find(net.liftweb.mapper.By(code.transactionrequests.MappedTransactionRequest.mTransactionRequestId, trId))
-          .map(_.mCharge_Amount.get).openOrThrowException("promise TR row"))
+          .findByTransactionRequestId(trId)
+          .map(_.chargeAmount).openOrThrowException("promise TR row"))
       List(promise1 -> testBankId1.value, promise2 -> testBankId1.value, promise3 -> testBankId2.value)
         .foreach { case (trId, originator) =>
           val accrual = accrualFor(trId).openOrThrowException(s"accrual for $trId should exist")
@@ -3939,7 +3943,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Exactly offsetting flows discharge at net zero with no Transaction", Http4s700RoutesTag) {
+    Scenario("Exactly offsetting flows discharge at net zero with no Transaction", Http4s700RoutesTag) {
       setPropsValues("open_corridor_enabled" -> "true")
       addEntitlement(testBankId1.value, resourceUser1.userId, canSettleOpenCorridor.toString)
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
@@ -3999,7 +4003,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("A net below the currency's minimum settlement amount is not settled; its promises carry over to a later settle", Http4s700RoutesTag) {
+    Scenario("A net below the currency's minimum settlement amount is not settled; its promises carry over to a later settle", Http4s700RoutesTag) {
       setPropsValues("open_corridor_enabled" -> "true")
       addEntitlement(testBankId1.value, resourceUser1.userId, canSettleOpenCorridor.toString)
       addEntitlement(testBankId1.value, resourceUser1.userId, canAttachOpenCorridorPromise.toString)
@@ -4066,9 +4070,9 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
   private def freshBatchReference(): String =
     s"BATCH-${APIUtil.generateUUID().take(12)}"
 
-  feature("Http4s700 createTransactionRequestBulk endpoint") {
+  Feature("Http4s700 createTransactionRequestBulk endpoint") {
 
-    scenario("Reject unauthenticated POST", Http4s700RoutesTag) {
+    Scenario("Reject unauthenticated POST", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val accountId = testAccountId0.value
       val body =
@@ -4082,7 +4086,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       statusCode shouldBe 401
     }
 
-    scenario("Return 400 when payments array is empty", Http4s700RoutesTag) {
+    Scenario("Return 400 when payments array is empty", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val accountId = testAccountId0.value
       val body =
@@ -4105,7 +4109,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 400 when an item currency does not match the source account", Http4s700RoutesTag) {
+    Scenario("Return 400 when an item currency does not match the source account", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val accountId = testAccountId0.value
       // Pick a currency unlikely to match the test account's currency.
@@ -4129,7 +4133,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 400 when end_to_end_id is duplicated in the batch", Http4s700RoutesTag) {
+    Scenario("Return 400 when end_to_end_id is duplicated in the batch", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val accountId = testAccountId0.value
       // Read account currency from the system to construct a matching body.
@@ -4161,7 +4165,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
 
     // A negative item amount would move money from the routed destination to the source account,
     // so the batch is refused with 400 NotPositiveAmount before any payment runs.
-    scenario("Return 400 when an item amount is negative", Http4s700RoutesTag) {
+    Scenario("Return 400 when an item amount is negative", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val accountId = testAccountId0.value
       val acctCurrency = code.bankconnectors.Connector.connector.vend
@@ -4188,7 +4192,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
     }
 
     // A zero item amount is refused the same way, since only amounts above zero are payments.
-    scenario("Return 400 when an item amount is zero", Http4s700RoutesTag) {
+    Scenario("Return 400 when an item amount is zero", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val accountId = testAccountId0.value
       val acctCurrency = code.bankconnectors.Connector.connector.vend
@@ -4217,7 +4221,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 409 when batch_reference is reused on the same source account", Http4s700RoutesTag) {
+    Scenario("Return 409 when batch_reference is reused on the same source account", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val accountId = testAccountId0.value
       val acctCurrency = code.bankconnectors.Connector.connector.vend
@@ -4250,7 +4254,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 201 with PARTIALLY_COMPLETED when one item destination resolves and another does not", Http4s700RoutesTag) {
+    Scenario("Return 201 with PARTIALLY_COMPLETED when one item destination resolves and another does not", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val accountId = testAccountId0.value
       val acctCurrency = code.bankconnectors.Connector.connector.vend
@@ -4292,7 +4296,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
   }
 
   // A scheme retired with DELETE /routing-schemes/SCHEME is refused as unregistered for payments.
-  feature("Http4s700 a retired routing scheme cannot be used to pay") {
+  Feature("Http4s700 a retired routing scheme cannot be used to pay") {
 
     def retire(scheme: String): Unit =
       RoutingSchemes.routingScheme.vend.deleteRoutingScheme(scheme) shouldBe net.liftweb.common.Full(true)
@@ -4305,7 +4309,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       case _ => fail("Expected JSON object")
     }
 
-    scenario("Payee Lookup returns 400 for a retired scheme", Http4s700RoutesTag) {
+    Scenario("Payee Lookup returns 400 for a retired scheme", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val accountId = testAccountId0.value
       val address = s"RET-${APIUtil.generateUUID().take(8)}"
@@ -4318,7 +4322,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       messageOf(json) should include(PayeeLookupIdentifierTypeNotRegistered)
     }
 
-    scenario("MOBILE_WALLET returns 400 for a retired MSISDN scheme", Http4s700RoutesTag) {
+    Scenario("MOBILE_WALLET returns 400 for a retired MSISDN scheme", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val accountId = testAccountId0.value
       val country = "XR"
@@ -4334,12 +4338,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
           )
       }
       val msisdn = "8" + System.nanoTime().toString.takeRight(11)
-      BankAccountRouting.create
-        .BankId(testBankId2.value)
-        .AccountId(testAccountId1.value)
-        .AccountRoutingScheme(schemeName)
-        .AccountRoutingAddress(msisdn)
-        .saveMe()
+      DoobieBankAccountRoutingQueries.create(CommBankId(testBankId2.value), AccountId(testAccountId1.value), schemeName, msisdn)
       retire(schemeName)
       val body = s"""{"to":{"msisdn":"$msisdn"},"value":{"currency":"EUR","amount":"1"},"description":"x","country_code":"$country"}"""
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
@@ -4348,7 +4347,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       messageOf(json) should include(PayeeLookupIdentifierTypeNotRegistered)
     }
 
-    scenario("UTILITY returns 400 for a retired biller scheme", Http4s700RoutesTag) {
+    Scenario("UTILITY returns 400 for a retired biller scheme", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val accountId = testAccountId0.value
       val meter = s"247${(System.nanoTime() % 100000000L).toString.reverse.padTo(8, '0').reverse}"
@@ -4361,7 +4360,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       messageOf(json) should include(PayeeLookupIdentifierTypeNotRegistered)
     }
 
-    scenario("BULK records a FAILED payment for a retired scheme", Http4s700RoutesTag) {
+    Scenario("BULK records a FAILED payment for a retired scheme", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val accountId = testAccountId0.value
       val acctCurrency = code.bankconnectors.Connector.connector.vend
@@ -4399,18 +4398,13 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       exampleAddress = address, description = "Test biller", downstreamRails = Nil,
       status = "ACTIVE", createdByUserId = resourceUser1.userId
     )
-    BankAccountRouting.create
-      .BankId(destBankId)
-      .AccountId(destAccountId)
-      .AccountRoutingScheme(scheme)
-      .AccountRoutingAddress(address)
-      .saveMe()
+    DoobieBankAccountRoutingQueries.create(CommBankId(destBankId), AccountId(destAccountId), scheme, address)
     scheme
   }
 
-  feature("Http4s700 createTransactionRequestUtility endpoint") {
+  Feature("Http4s700 createTransactionRequestUtility endpoint") {
 
-    scenario("Reject unauthenticated POST", Http4s700RoutesTag) {
+    Scenario("Reject unauthenticated POST", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val accountId = testAccountId0.value
       val body = """{"to":{"scheme":"TZ.UTILITY_METER","value":"24730238417"},"value":{"currency":"TZS","amount":"1000"},"description":"utility"}"""
@@ -4418,7 +4412,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       statusCode shouldBe 401
     }
 
-    scenario("Return 400 when identifier scheme is not registered", Http4s700RoutesTag) {
+    Scenario("Return 400 when identifier scheme is not registered", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val accountId = testAccountId0.value
       val body = """{"to":{"scheme":"TZ.UNKNOWN_BILLER","value":"24730238417"},"value":{"currency":"TZS","amount":"1000"},"description":"utility"}"""
@@ -4435,7 +4429,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 400 when identifier scheme category is not UTILITY or BILL", Http4s700RoutesTag) {
+    Scenario("Return 400 when identifier scheme category is not UTILITY or BILL", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val accountId = testAccountId0.value
       // Register an ACCOUNT-category scheme — valid pattern, wrong category for a UTILITY payment.
@@ -4460,7 +4454,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 400 when identifier value does not match the scheme's address_pattern", Http4s700RoutesTag) {
+    Scenario("Return 400 when identifier value does not match the scheme's address_pattern", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val accountId = testAccountId0.value
       // UTILITY-category scheme with a strict numeric pattern; send a non-numeric value.
@@ -4485,7 +4479,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 201 with a registered callback when the biller resolves", Http4s700RoutesTag) {
+    Scenario("Return 201 with a registered callback when the biller resolves", Http4s700RoutesTag) {
       val bankId = testBankId1.value
       val accountId = testAccountId0.value
       val acctCurrency = code.bankconnectors.Connector.connector.vend
@@ -4559,16 +4553,16 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 400 when callback_url points at a private or link-local address", Http4s700RoutesTag) {
+    Scenario("Return 400 when callback_url points at a private or link-local address", Http4s700RoutesTag) {
       utilityCallbackRefused("https://169.254.169.254/latest/meta-data")
       utilityCallbackRefused("https://127.0.0.1:8080/obp/v7.0.0/root")
     }
 
-    scenario("Return 400 when callback_url uses plain http", Http4s700RoutesTag) {
+    Scenario("Return 400 when callback_url uses plain http", Http4s700RoutesTag) {
       utilityCallbackRefused("http://example.com/utility/callback")
     }
 
-    scenario("Return 400 when callback_url's host is not in utility_payment.callback_allowed_hosts", Http4s700RoutesTag) {
+    Scenario("Return 400 when callback_url's host is not in utility_payment.callback_allowed_hosts", Http4s700RoutesTag) {
       setPropsValues("utility_payment.callback_allowed_hosts" -> "callbacks.biller.example.com")
       utilityCallbackRefused("https://example.com/utility/callback")
     }
@@ -4606,17 +4600,17 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
     }
   }
 
-  feature("Http4s700 createUtilityVendResult endpoint") {
+  Feature("Http4s700 createUtilityVendResult endpoint") {
 
     val vendBody =
       """{"status":"COMPLETED","token":"1234 5678 9012 3456 7890","rcpt_num":"202306141018422348674","units":"46.5","provider_reference":"REF800930701197"}"""
 
-    scenario("Reject unauthenticated POST", Http4s700RoutesTag) {
+    Scenario("Reject unauthenticated POST", Http4s700RoutesTag) {
       val (statusCode, _, _) = makeHttpRequestWithBody("POST", s"/obp/v7.0.0/banks/${testBankId1.value}/utility-payments/any-tr-id/vend-result", vendBody)
       statusCode shouldBe 401
     }
 
-    scenario("Return 403 when authenticated but missing canCreateUtilityVendResult role", Http4s700RoutesTag) {
+    Scenario("Return 403 when authenticated but missing canCreateUtilityVendResult role", Http4s700RoutesTag) {
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
       val (statusCode, json, _) = makeHttpRequestWithBody("POST", s"/obp/v7.0.0/banks/${testBankId1.value}/utility-payments/any-tr-id/vend-result", vendBody, headers)
       statusCode shouldBe 403
@@ -4629,7 +4623,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 404 when the transaction request does not exist", Http4s700RoutesTag) {
+    Scenario("Return 404 when the transaction request does not exist", Http4s700RoutesTag) {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canCreateUtilityVendResult.toString)
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
       val (statusCode, json, _) = makeHttpRequestWithBody("POST", s"/obp/v7.0.0/banks/${testBankId1.value}/utility-payments/does-not-exist/vend-result", vendBody, headers)
@@ -4643,7 +4637,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 200 and persist the vend result (token) against the transaction request", Http4s700RoutesTag) {
+    Scenario("Return 200 and persist the vend result (token) against the transaction request", Http4s700RoutesTag) {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canCreateUtilityVendResult.toString)
       val trId = createUtilityTrWithCallback()
 
@@ -4678,9 +4672,9 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
 
   // ─── factoryResetSystemView ───────────────────────────────────────────────
 
-  feature("Http4s700 factoryResetSystemView endpoint") {
+  Feature("Http4s700 factoryResetSystemView endpoint") {
 
-    scenario("Reject unauthenticated POST to /management/system-views/VIEW_ID/factory-reset", Http4s700RoutesTag) {
+    Scenario("Reject unauthenticated POST to /management/system-views/VIEW_ID/factory-reset", Http4s700RoutesTag) {
       Given("POST /obp/v7.0.0/management/system-views/auditor/factory-reset with no auth")
       val (statusCode, json, _) = makeHttpRequestWithBody(
         "POST", "/obp/v7.0.0/management/system-views/auditor/factory-reset", "")
@@ -4697,7 +4691,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 403 when authenticated but missing canUpdateSystemView role", Http4s700RoutesTag) {
+    Scenario("Return 403 when authenticated but missing canUpdateSystemView role", Http4s700RoutesTag) {
       Given("POST /obp/v7.0.0/management/system-views/auditor/factory-reset without the required role")
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
       val (statusCode, json, _) = makeHttpRequestWithBody(
@@ -4717,7 +4711,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 200 and reset permissions when entitled and view exists", Http4s700RoutesTag) {
+    Scenario("Return 200 and reset permissions when entitled and view exists", Http4s700RoutesTag) {
       Given("the auditor system view exists, with an extra non-default permission")
       MapperViews.getOrCreateSystemView(SYSTEM_AUDITOR_VIEW_ID)
       ViewPermission.createSystemViewPermission(
@@ -4751,7 +4745,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 404 when system view does not exist", Http4s700RoutesTag) {
+    Scenario("Return 404 when system view does not exist", Http4s700RoutesTag) {
       Given("canUpdateSystemView role granted and a non-existent view id")
       addEntitlement("", resourceUser1.userId, canUpdateSystemView.toString)
 
@@ -4778,12 +4772,12 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
   // We assert the response shape and (separately, via DB / log inspection if
   // wanted) that the right server-side branch was taken. Here we just confirm
   // the contract: 201 + standard message for every input that parses.
-  feature("POST /obp/v7.0.0/users/validation-emails — anonymous resend validation email") {
+  Feature("POST /obp/v7.0.0/users/validation-emails — anonymous resend validation email") {
 
     val expectedMessage =
       "If an unvalidated account exists for this username and email, a validation email has been sent."
 
-    scenario("Returns 201 standard message for an unknown user (no enumeration)", Http4s700RoutesTag) {
+    Scenario("Returns 201 standard message for an unknown user (no enumeration)", Http4s700RoutesTag) {
       When("we POST a (username, email) pair that does not match any user")
       val body = """{"username":"definitely-not-a-real-user","email":"nobody@example.com"}"""
       val (statusCode, json, _) = makeHttpRequestWithBody(
@@ -4800,17 +4794,15 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Returns 201 standard message for an already-validated user (no enumeration)", Http4s700RoutesTag) {
+    Scenario("Returns 201 standard message for an already-validated user (no enumeration)", Http4s700RoutesTag) {
       Given("a validated local-provider user")
       val username = "already-validated-" + System.currentTimeMillis()
       val email = s"$username@example.com"
-      val u = code.model.dataAccess.AuthUser.create
-        .username(username)
-        .email(email)
-        .provider(code.api.Constant.localIdentityProvider)
-        .password("Aa1!" + java.util.UUID.randomUUID().toString)
-        .validated(true)
-        .saveMe()
+      val u = code.model.dataAccess.AuthUser(
+        username = username,
+        email = email,
+        provider = code.api.Constant.localIdentityProvider,
+        validated = true).withPassword("Aa1!" + java.util.UUID.randomUUID().toString).saveMe()
       try {
         When("we POST the resend request")
         val body = s"""{"username":"$username","email":"$email"}"""
@@ -4829,17 +4821,15 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       } finally u.delete_!
     }
 
-    scenario("Returns 201 standard message for an unvalidated user (mail.test.mode logs the would-be send)", Http4s700RoutesTag) {
+    Scenario("Returns 201 standard message for an unvalidated user (mail.test.mode logs the would-be send)", Http4s700RoutesTag) {
       Given("an unvalidated local-provider user (validation email enabled)")
       val username = "needs-validation-" + System.currentTimeMillis()
       val email = s"$username@example.com"
-      val u = code.model.dataAccess.AuthUser.create
-        .username(username)
-        .email(email)
-        .provider(code.api.Constant.localIdentityProvider)
-        .password("Aa1!" + java.util.UUID.randomUUID().toString)
-        .validated(false)
-        .saveMe()
+      val u = code.model.dataAccess.AuthUser(
+        username = username,
+        email = email,
+        provider = code.api.Constant.localIdentityProvider,
+        validated = false).withPassword("Aa1!" + java.util.UUID.randomUUID().toString).saveMe()
       try {
         When("we POST the resend request")
         val body = s"""{"username":"$username","email":"$email"}"""
@@ -4858,7 +4848,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       } finally u.delete_!
     }
 
-    scenario("Returns 400 InvalidJsonFormat for a malformed body (not anti-enumeration territory)", Http4s700RoutesTag) {
+    Scenario("Returns 400 InvalidJsonFormat for a malformed body (not anti-enumeration territory)", Http4s700RoutesTag) {
       When("we POST a body that cannot parse")
       val (statusCode, _, _) = makeHttpRequestWithBody(
         "POST", "/obp/v7.0.0/users/validation-emails", "not json at all")
@@ -4866,7 +4856,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       statusCode shouldBe 400
     }
 
-    scenario("Returns 201 standard message when username and email are blank (silently no-ops)", Http4s700RoutesTag) {
+    Scenario("Returns 201 standard message when username and email are blank (silently no-ops)", Http4s700RoutesTag) {
       When("we POST empty strings")
       val (statusCode, json, _) = makeHttpRequestWithBody(
         "POST", "/obp/v7.0.0/users/validation-emails", """{"username":"","email":""}""")
@@ -4885,11 +4875,11 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
 
   // ─── getMetricsDiagnostics ────────────────────────────────────────────────────
 
-  feature("Http4s700 getMetricsDiagnostics endpoint") {
+  Feature("Http4s700 getMetricsDiagnostics endpoint") {
 
     val diagnosticsPath = "/obp/v7.0.0/management/system/diagnostics/metrics"
 
-    scenario("Reject unauthenticated access to the metrics diagnostics", Http4s700RoutesTag) {
+    Scenario("Reject unauthenticated access to the metrics diagnostics", Http4s700RoutesTag) {
       Given("GET the diagnostics path with no auth headers")
       val (statusCode, json, _) = makeHttpRequest(diagnosticsPath)
 
@@ -4905,7 +4895,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 403 when authenticated but missing canGetMetricsDiagnostics role", Http4s700RoutesTag) {
+    Scenario("Return 403 when authenticated but missing canGetMetricsDiagnostics role", Http4s700RoutesTag) {
       Given("GET the diagnostics path with DirectLogin header but no role")
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
       val (statusCode, json, _) = makeHttpRequest(diagnosticsPath, headers)
@@ -4924,7 +4914,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 200 with diagnostics shape when authenticated with canGetMetricsDiagnostics role", Http4s700RoutesTag) {
+    Scenario("Return 200 with diagnostics shape when authenticated with canGetMetricsDiagnostics role", Http4s700RoutesTag) {
       Given("canGetMetricsDiagnostics role granted to resourceUser1")
       addEntitlement("", resourceUser1.userId, canGetMetricsDiagnostics.toString)
 
@@ -4996,11 +4986,11 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
 
   // ─── triggerMetricsArchiveRun ─────────────────────────────────────────────────
 
-  feature("Http4s700 triggerMetricsArchiveRun endpoint") {
+  Feature("Http4s700 triggerMetricsArchiveRun endpoint") {
 
     val triggerPath = "/obp/v7.0.0/management/system/diagnostics/metrics/run"
 
-    scenario("Reject unauthenticated trigger of a metrics archive run", Http4s700RoutesTag) {
+    Scenario("Reject unauthenticated trigger of a metrics archive run", Http4s700RoutesTag) {
       Given("POST the trigger path with no auth headers")
       val (statusCode, json, _) = makeHttpRequestWithMethod("POST", triggerPath)
 
@@ -5016,7 +5006,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 403 when authenticated but missing canCreateMetricsArchiveRun role", Http4s700RoutesTag) {
+    Scenario("Return 403 when authenticated but missing canCreateMetricsArchiveRun role", Http4s700RoutesTag) {
       Given("POST the trigger path with DirectLogin header but no role")
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
       val (statusCode, json, _) = makeHttpRequestWithMethod("POST", triggerPath, headers)
@@ -5035,7 +5025,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("Return 200 and run the archive when authenticated with canCreateMetricsArchiveRun role", Http4s700RoutesTag) {
+    Scenario("Return 200 and run the archive when authenticated with canCreateMetricsArchiveRun role", Http4s700RoutesTag) {
       Given("canCreateMetricsArchiveRun role granted to resourceUser1")
       addEntitlement("", resourceUser1.userId, canCreateMetricsArchiveRun.toString)
 
@@ -5075,7 +5065,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
 
   // ─── /my/banks — self-service bank creation ─────────────────────────────────
 
-  feature("Http4s700 self-service bank creation — /my/banks") {
+  Feature("Http4s700 self-service bank creation — /my/banks") {
 
     def extractMessage(json: JValue): String = json match {
       case JObject(fields) =>
@@ -5086,7 +5076,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       case _ => fail("Expected JSON object error response")
     }
 
-    scenario("Unauthenticated POST /my/banks returns 401", Http4s700RoutesTag) {
+    Scenario("Unauthenticated POST /my/banks returns 401", Http4s700RoutesTag) {
       Given("self_service_bank_creation.limit is 1 but no auth is supplied")
       setPropsValues("self_service_bank_creation.limit" -> "1")
       val (statusCode, json, _) = makeHttpRequestWithMethod("POST", "/obp/v7.0.0/my/banks")
@@ -5095,13 +5085,13 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       extractMessage(json) should include(AuthenticatedUserIsRequired)
     }
 
-    scenario("Unauthenticated GET /my/banks returns 401", Http4s700RoutesTag) {
+    Scenario("Unauthenticated GET /my/banks returns 401", Http4s700RoutesTag) {
       val (statusCode, json, _) = makeHttpRequest("/obp/v7.0.0/my/banks")
       statusCode shouldBe 401
       extractMessage(json) should include(AuthenticatedUserIsRequired)
     }
 
-    scenario("POST /my/banks returns 400 when self-service creation is disabled (default limit 0)", Http4s700RoutesTag) {
+    Scenario("POST /my/banks returns 400 when self-service creation is disabled (default limit 0)", Http4s700RoutesTag) {
       Given("self_service_bank_creation.limit is 0 (the default)")
       setPropsValues("self_service_bank_creation.limit" -> "0")
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
@@ -5111,7 +5101,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       extractMessage(json) should include(SelfServiceBankCreationDisabled)
     }
 
-    scenario("POST /my/banks with a non-empty body returns 400", Http4s700RoutesTag) {
+    Scenario("POST /my/banks with a non-empty body returns 400", Http4s700RoutesTag) {
       Given("self_service_bank_creation.limit is 1 and a body is supplied")
       setPropsValues("self_service_bank_creation.limit" -> "1")
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
@@ -5122,7 +5112,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       extractMessage(json) should include(InvalidJsonFormat)
     }
 
-    scenario("POST /my/banks creates a generated bank; second POST is 403; GET /my/banks lists it", Http4s700RoutesTag) {
+    Scenario("POST /my/banks creates a generated bank; second POST is 403; GET /my/banks lists it", Http4s700RoutesTag) {
       Given("self_service_bank_creation.limit is 1")
       setPropsValues("self_service_bank_creation.limit" -> "1")
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
@@ -5184,11 +5174,11 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       extractMessage(secondJson) should include(SelfServiceBankLimitReached)
     }
 
-    scenario("Different consent-agents and the human itself create banks — all listed, one shared quota", Http4s700RoutesTag) {
+    Scenario("Different consent-agents and the human itself create banks — all listed, one shared quota", Http4s700RoutesTag) {
 
       /** Simulate a consent granted by the human minting an agent user which creates a bank. */
       def createBankViaNewConsentAgent(humanUserId: String): String = {
-        val consent = code.consent.MappedConsent.create.mUserId(humanUserId).saveMe()
+        val consent = code.consent.MappedConsent.insertWithConsentId(APIUtil.generateUUID(), userId = humanUserId)
         val agentUser = code.users.Users.users.vend.createResourceUser(
           provider = "test-consent-issuer",
           providerId = Some(APIUtil.generateUUID()),
@@ -5201,12 +5191,13 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
           lastMarketingAgreementSignedDate = None
         ).openOrThrowException("Expected agent user to be created")
         val agentBankId = s"agent-made-${APIUtil.generateUUID().take(8)}"
-        code.model.dataAccess.MappedBank.create
-          .permalink(agentBankId)
-          .fullBankName("Agent Made Bank")
-          .shortBankName("Agent Made")
-          .CreatedByUserId(agentUser.userId)
-          .saveMe()
+        code.model.dataAccess.MappedBank.insert(
+          bankId = agentBankId,
+          fullBankName = "Agent Made Bank",
+          shortBankName = "Agent Made",
+          logoURL = "", websiteURL = "", swiftBIC = "", nationalIdentifier = "",
+          bankRoutingScheme = "", bankRoutingAddress = "",
+          createdByUserId = agentUser.userId)
         // What Create My Bank records, and what its quota counts.
         code.model.dataAccess.SelfServiceBank.record(agentBankId, agentUser.userId)
         agentBankId
@@ -5243,7 +5234,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       extractMessage(secondPostJson) should include(SelfServiceBankLimitReached)
     }
 
-    scenario("Each user has an independent self-service quota", Http4s700RoutesTag) {
+    Scenario("Each user has an independent self-service quota", Http4s700RoutesTag) {
       Given("user1 has exhausted their quota but user2 has not")
       setPropsValues("self_service_bank_creation.limit" -> "1")
       val headers = Map("DirectLogin" -> s"token=${token2.value}")

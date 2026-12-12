@@ -27,68 +27,40 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.cache
 
-import org.scalatest.{FlatSpec, Matchers}
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 import java.util.Base64
 import scala.io.Source
-import scala.util.Try
 
 /**
- * What the OLD chill wrote, the NEW chill must not silently misread.
+ * Entries written by the old encoder must never reach the new one.
  *
- * PR #2890 moves chill 0.9.3 -> 0.9.5 (and chill-bijection 0.9.1 -> 0.9.5), and a chill upgrade
- * carries a Kryo upgrade. The commit that made the move says what that means for a live system:
+ * The Redis cache used to encode values with chill (Kryo 4). The Scala 3 build encodes them with
+ * scala-kryo-serialization (Kryo 5), and Kryo 5 does not reliably reject Kryo 4 bytes: it reads
+ * some of them as a DIFFERENT value and reports success. Measured on the two fixtures below,
+ * written by chill 0.9.3 on the 2.12 classpath:
  *
- *   "the entries already in Redis were written by the old one, so some of them will fail to
- *    decode after the rollout. A test environment never shows this, because it starts from an
- *    empty cache."
+ *   double 3.25          reads back as 1.2964E-320
+ *   List(a, b, c)        reads back as List(a, b)
+ *   an empty ArrayList   reads back as null
+ *   Map(k1 -> v1)        reads back as an empty map
  *
- * That last sentence is the problem this file exists for. The only other Kryo test in the suite,
- * RedisDeserializeMissTest, round-trips through `encode` and `decode` -- BOTH of which run on
- * whichever chill is on the classpath. A format change is invisible to it by construction: the
- * new encoder and the new decoder agree with each other no matter what they agree on.
- *
- * So the fixtures had to be produced from outside the current build. Two of them, both encoded on
- * the pre-migration 2.12 classpath by the real chill 0.9.3, neither regenerable once every
- * checkout carries 0.9.5:
+ * A wrong value served from a cache is worse than a miss, because nothing fails and nothing is
+ * logged. So the protection is not the decoder but the key: `Redis.serializationNamespace` names
+ * the encoder on the Scala 3 build (`-kryo5`), and no key this build composes can equal a key
+ * written under a namespace chill used. This file asserts that, and keeps the fixtures to show
+ * why it matters.
  *
  *   kryo_golden_chill_0_9_3.txt          ten Java values      name<TAB>base64
  *   kryo_scala_golden_chill_0_9_3.tsv    eleven Scala values  name<TAB>base64<TAB>runtime class
  *
- * ── Why the second fixture, and why it records a class ──
- *
- * The first version of this file held Java collections only and compared with `==`. It could not
- * have caught the defect it was written to catch, for two independent reasons, and both were
- * found the hard way -- by the defect reaching a running instance.
- *
- * What OBP-API actually caches is Scala collections; `java.util.ArrayList` appears nowhere in
- * the memoized providers. And under `==` a Scala `List()` EQUALS a `Queue()`: both are `Seq`, and
- * Seq equality is element-wise, so an empty one of each compares equal. An empty `List` written
- * by 0.9.3 decodes under 0.9.5 into a `scala.collection.immutable.Queue`, which the old assertion
- * would have waved through -- while every call site whose signature says `List` fails with
- *
- *     class scala.collection.immutable.Queue cannot be cast to
- *     class scala.collection.immutable.List
- *
- * Measured on GET /management/dynamic-message-docs and GET /management/connector-methods: 200 on
- * 2.12, 500 on 2.13 reading 2.12's entry, for the whole TTL, because a read that throws does not
- * evict the key.
- *
- * So the Scala fixture records the runtime class each value was written as, and this file asserts
- * on THAT. Equality is not enough; the class is what the call site depends on.
- *
- * ── The four outcomes ──
- *
- *   decodes to the same value, same class    fine
- *   fails to decode                          fine -- a cold cache, which the upgrade note accepts
- *   decodes to a DIFFERENT value             asserted against from the start
- *   decodes to an equal value of another CLASS   the one that got through, now asserted
- *
- * Survival counts are reported rather than bounded: how many of the values survive is a fact
- * about two third-party libraries, not something this branch controls, and an assertion on it
- * would freeze a number nobody could act on. What the run is for is the last two outcomes.
+ * The second fixture records the runtime class each value was written as. A round trip must keep
+ * that class, not just an equal value: under `==` an empty `List` equals an empty `Queue`, while a
+ * call site whose signature says `List` fails with a ClassCastException on the Queue. That
+ * happened once, between chill 0.9.3 and 0.9.5.
  */
-class KryoGoldenCompatTest extends FlatSpec with Matchers {
+class KryoGoldenCompatTest extends AnyFlatSpec with Matchers {
 
   private val JAVA_FIXTURE  = "/kryo_golden_chill_0_9_3.txt"
   private val SCALA_FIXTURE = "/kryo_scala_golden_chill_0_9_3.tsv"
@@ -108,12 +80,12 @@ class KryoGoldenCompatTest extends FlatSpec with Matchers {
   private lazy val javaGolden: List[(String, Array[Byte])] =
     readFixture(JAVA_FIXTURE).map(f => f(0) -> Base64.getDecoder.decode(f(1)))
 
-  /** name -> (bytes, the runtime class the value had WHEN WRITTEN). */
-  private lazy val scalaGolden: List[(String, Array[Byte], String)] =
-    readFixture(SCALA_FIXTURE).map(f => (f(0), Base64.getDecoder.decode(f(1)), f(2)))
+  /** name -> the runtime class the value had when chill wrote it. */
+  private lazy val scalaWrittenAs: Map[String, String] =
+    readFixture(SCALA_FIXTURE).map(f => f(0) -> f(2)).toMap
 
   /** The values the Java bytes are supposed to mean. Written out here, not derived. */
-  private val expected: Map[String, Any] = Map(
+  private val expectedJava: Map[String, Any] = Map(
     "string"       -> "a-cached-string",
     "int"          -> 42,
     "long"         -> 1234567890123L,
@@ -128,126 +100,99 @@ class KryoGoldenCompatTest extends FlatSpec with Matchers {
     "byte-array"   -> Array[Byte](1, 2, 3, 4)
   )
 
+  /** The Scala values the second fixture holds, by the same names. */
+  private val expectedScala: Map[String, Any] = Map(
+    "scala-list-string" -> List("a", "b", "c"),
+    "scala-list-empty"  -> List.empty[String],
+    "scala-list-int"    -> List(1, 2, 3),
+    "scala-vector"      -> Vector(1, 2, 3),
+    "scala-map"         -> Map("k1" -> "v1", "k2" -> "v2"),
+    "scala-set"         -> Set("a", "b"),
+    "scala-seq"         -> Seq("a", "b"),
+    "scala-option-some" -> Some("x"),
+    "scala-option-none" -> None,
+    "scala-tuple"       -> ("a", 1),
+    "scala-nested-list" -> List(List("x"), List("y", "z"))
+  )
+
   private def sameValue(a: Any, b: Any): Boolean = (a, b) match {
     case (x: Array[_], y: Array[_]) => x.sameElements(y)
     case (x, y)                     => x == y
   }
 
-  // ── fixtures present ───────────────────────────────────────────────────────────────
+  private def className(v: Any): String = if (v == null) "null" else v.getClass.getName
 
   "both fixtures" should "be present and non-trivial" in {
-    // A fixture that failed to load would make every assertion below vacuous.
-    withClue("kryo_golden_chill_0_9_3.txt is missing or empty -- without it this file asserts " +
-             "nothing at all. It cannot be regenerated from this branch; recover it from git. ") {
+    withClue("kryo_golden_chill_0_9_3.txt is missing or empty. It cannot be regenerated; recover " +
+             "it from git. ") {
       javaGolden.size should be >= 8
     }
-    withClue("kryo_scala_golden_chill_0_9_3.tsv is missing or empty. This is the fixture that " +
-             "covers what OBP-API actually caches; without it the Java values alone would pass " +
-             "while the Scala ones drift, which is exactly what happened once already. ") {
-      scalaGolden.size should be >= 8
+    withClue("kryo_scala_golden_chill_0_9_3.tsv is missing or empty. ") {
+      scalaWrittenAs.size should be >= 8
     }
-    scalaGolden.map(_._1).toSet should contain allOf ("scala-list-empty", "scala-map", "scala-option-none")
+    scalaWrittenAs.keySet shouldBe expectedScala.keySet
   }
 
-  // ── the assertion the first version was missing ────────────────────────────────────
+  "a key this build composes" should "never equal a key chill wrote" in {
+    val manual = Redis.serializationNamespace.stripPrefix("obpser").takeWhile(_ != '-')
+    // Every namespace an instance that encoded with chill could have used: develop on 2.12 and
+    // 2.13, and the Scala 3 builds of this branch before the encoder changed.
+    val chillNamespaces = Seq("2.12", "2.13", "3-lib2.13").map(b => s"obpser$manual-scala$b")
+    val callerKey = "code.api.cache.Redis.memoizeSyncWithRedis(Some(probe))"
+    val current = Redis.namespacedKey(Redis.serializationNamespace, callerKey)
 
-  /**
-   * Class drift that is known, and the reason it can no longer reach a caller.
-   *
-   * A signed-off baseline rather than a hard zero, for the same reason the contract suite keeps
-   * pr90-base.accepted.json: this is a property of two third-party libraries, not something this
-   * branch can change, and a permanently red suite is a suite people learn to ignore. What must
-   * stay red is drift that nobody has looked at -- so anything NOT listed here fails, and adding
-   * a line means writing down why it is safe.
-   */
-  private val knownDrift: Map[String, String] = Map(
-    "scala-list-empty" ->
-      ("Nil$ decodes as Queue under chill 0.9.5. Mitigated by Redis.serializationNamespace: the " +
-       "cache key carries the Scala binary version, so a 2.13 instance cannot address the entry " +
-       "a 2.12 instance wrote and it expires on its own TTL. CacheSerializationNamespaceTest " +
-       "pins that isolation; remove it and this becomes reachable again.")
-  )
-
-  it should "never decode a Scala value into a DIFFERENT runtime class, except where recorded" in {
-    import com.twitter.chill.KryoInjection
-
-    val drifted = scalaGolden.flatMap { case (name, bytes, writtenAs) =>
-      KryoInjection.invert(bytes).toOption.flatMap { v =>
-        val nowIs = if (v == null) "null" else v.getClass.getName
-        // Subclassing is not drift: a Vector written as `Vector` and read back as `Vector1` is
-        // still assignable to every signature that named Vector, and nothing at a call site can
-        // tell. What breaks is a class that is merely EQUAL -- List() == Queue() is true, and a
-        // `List` signature still throws ClassCastException on it.
-        val assignable =
-          try Class.forName(writtenAs).isInstance(v) catch { case _: Throwable => nowIs == writtenAs }
-        if (assignable) None
-        else Some(s"$name: written as <$writtenAs>, decodes under this chill as <$nowIs>" +
-                  (if (v.isInstanceOf[Iterable[_]]) " -- equal by value, so an == comparison " +
-                     "would call this correct while every call site declaring the original type " +
-                     "fails with ClassCastException" else ""))
+    if (Redis.isScala3Runtime) {
+      Redis.serializationNamespace should endWith("-kryo5")
+      chillNamespaces.foreach { ns =>
+        withClue(s"namespace <${Redis.serializationNamespace}> reaches entries chill wrote under <$ns> ") {
+          Redis.namespacedKey(ns, callerKey) should not equal current
+        }
       }
-    }
-
-    val unexplained = drifted.filterNot(line => knownDrift.keys.exists(k => line.startsWith(k + ":")))
-    drifted.foreach { line =>
-      knownDrift.collectFirst { case (k, why) if line.startsWith(k + ":") =>
-        info(s"known drift -- $line")
-        info(s"   mitigation: $why")
-      }
-    }
-
-    withClue(s"${unexplained.size} Scala value(s) drift into a class the original signature cannot " +
-             s"hold, and are not in knownDrift. This is not a cold cache -- the read SUCCEEDS and " +
-             s"the caller gets a ClassCastException for the whole TTL, with nothing in any log to " +
-             s"say so. Either mitigate it or add it to knownDrift with the reason it cannot reach " +
-             s"a caller:\n${unexplained.mkString("\n")}\n") {
-      unexplained shouldBe empty
-    }
-
-    // The baseline must not outlive what it describes. A name listed here that no longer drifts
-    // is a line nobody will delete, and the next reader takes it as still true.
-    val staleEntries = knownDrift.keys.filterNot(k => drifted.exists(_.startsWith(k + ":"))).toList
-    withClue(s"knownDrift lists ${staleEntries.mkString(", ")}, which no longer drift. Remove " +
-             s"them, or the baseline documents a hazard that stopped existing. ") {
-      staleEntries shouldBe empty
     }
   }
 
-  it should "never decode old bytes into a DIFFERENT value" in {
-    import com.twitter.chill.KryoInjection
-
-    val misread = javaGolden.flatMap { case (name, bytes) =>
-      KryoInjection.invert(bytes) match {
-        case scala.util.Success(v) if !sameValue(v, expected(name)) =>
-          Some(s"$name: old bytes decoded to <$v> (${v.getClass.getName}) but were written as " +
-               s"<${expected(name)}> (${expected(name).getClass.getName})")
-        case _ => None   // decoded correctly, or failed -- both acceptable, see the header
+  "the current encoder" should "keep every Scala value and its runtime class through a round trip" in {
+    val broken = expectedScala.toList.sortBy(_._1).flatMap { case (name, value) =>
+      val writtenAs = scalaWrittenAs(name)
+      Redis.decode[Any](Redis.encode(value)) match {
+        case None =>
+          Some(s"$name: did not decode")
+        case Some(v) if !sameValue(v, value) =>
+          Some(s"$name: <$value> came back as <$v>")
+        case Some(v) if !(try Class.forName(writtenAs).isInstance(v) catch { case _: Throwable => false }) =>
+          Some(s"$name: written as <$writtenAs>, came back as <${className(v)}>")
+        case _ => None
       }
     }
-
-    withClue(s"${misread.size} value(s) written by chill 0.9.3 decode under this chill into " +
-             s"something OTHER than what was written:\n${misread.mkString("\n")}\n") {
-      misread shouldBe empty
+    withClue(s"a round trip through Redis.encode / decode changed these values:\n${broken.mkString("\n")}\n") {
+      broken shouldBe empty
     }
   }
 
-  it should "report how much of an existing cache survives the upgrade" in {
-    import com.twitter.chill.KryoInjection
+  it should "keep every Java value through a round trip" in {
+    val broken = expectedJava.toList.sortBy(_._1).flatMap { case (name, value) =>
+      Redis.decode[Any](Redis.encode(value)) match {
+        case Some(v) if sameValue(v, value) => None
+        case other => Some(s"$name: <$value> came back as <${other.map(String.valueOf).getOrElse("nothing")}>")
+      }
+    }
+    withClue(s"${broken.mkString("\n")}\n") {
+      broken shouldBe empty
+    }
+  }
 
-    val (jOk, jFailed) = javaGolden.partition { case (name, bytes) =>
-      Try(KryoInjection.invert(bytes)).toOption.flatMap(_.toOption).exists(sameValue(_, expected(name)))
+  "bytes chill wrote" should "be reported when the current decoder misreads them" in {
+    // Informational: this is why the key carries the encoder. Old entries are unreachable, so
+    // what the decoder does with them is a fact about two libraries, not a defect here.
+    val (ok, rest) = javaGolden.partition { case (name, bytes) =>
+      Redis.decode[Any](bytes).exists(sameValue(_, expectedJava(name)))
     }
-    val (sOk, sFailed) = scalaGolden.partition { case (_, bytes, writtenAs) =>
-      KryoInjection.invert(bytes).toOption.exists(v =>
-        try Class.forName(writtenAs).isInstance(v) catch { case _: Throwable => false })
+    val misread = rest.flatMap { case (name, bytes) =>
+      Redis.decode[Any](bytes).map(v => s"$name -> <$v> (${className(v)})")
     }
-    // Informational on purpose -- see the header. The rollout consequence of a failure is a
-    // recompute, which is a cost rather than a defect, and pinning the number would freeze a
-    // property of two third-party libraries.
-    info(s"java  ${jOk.size}/${javaGolden.size} values written by chill 0.9.3 still decode correctly")
-    info(s"scala ${sOk.size}/${scalaGolden.size} values still decode into an assignable class")
-    if (jFailed.nonEmpty) info(s"cold on rollout (java):  ${jFailed.map(_._1).mkString(", ")}")
-    if (sFailed.nonEmpty) info(s"cold on rollout (scala): ${sFailed.map(_._1).mkString(", ")}")
+    info(s"${ok.size}/${javaGolden.size} values chill wrote decode correctly; " +
+         s"${misread.size} decode into a different value")
+    misread.foreach(m => info(s"misread: $m"))
     succeed
   }
 }

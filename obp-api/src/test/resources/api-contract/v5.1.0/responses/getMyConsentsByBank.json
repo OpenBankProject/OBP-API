@@ -8,7 +8,7 @@
     "last_action_date":"<CONSENT_LAST_ACTION_DATE>",
     "last_usage_date":"<NOW>",
     "jwt":"<CONSENT_JWT>",
-    "jwt_payload":"{\"entitlements\":[],\"createdByUserId\":\"<USER_ID>\",\"sub\":\"<CONSENT_JWT_SUBJECT>\",\"aud\":\"<CONSUMER_ID>\",\"nbf\":<CONSENT_JWT_NOT_BEFORE>,\"iss\":\"http://localhost:8016\",\"request_headers\":[],\"exp\":<CONSENT_JWT_EXPIRES>,\"iat\":<CONSENT_JWT_ISSUED_AT>,\"jti\":\"<CONSENT_ID>\",\"views\":[{\"bank_id\":\"contract-bank\",\"account_id\":\"contract-account\",\"view_id\":\"owner\"}]}",
+    "jwt_payload":"{\"entitlements\":[],\"createdByUserId\":\"<USER_ID>\",\"sub\":\"<CONSENT_JWT_SUBJECT>\",\"aud\":\"<CONSUMER_ID>\",\"nbf\":<CONSENT_JWT_NOT_BEFORE>,\"iss\":\"<HOST_NAME>\",\"request_headers\":[],\"exp\":<CONSENT_JWT_EXPIRES>,\"iat\":<CONSENT_JWT_ISSUED_AT>,\"jti\":\"<CONSENT_ID>\",\"views\":[{\"bank_id\":\"contract-bank\",\"account_id\":\"contract-account\",\"view_id\":\"owner\"}]}",
     "api_standard":"obp",
     "api_version":"",
     "jwt_expires_at":"<CONSENT_JWT_EXPIRES_AT>"

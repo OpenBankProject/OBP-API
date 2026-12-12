@@ -39,7 +39,6 @@ import code.api.v3_1_0.Http4s310.Implementations3_1_0
 import code.api.cache.Caching
 import code.consumer.Consumers
 import code.ratelimiting.RateLimiting
-import net.liftweb.mapper.By
 import code.entitlement.Entitlement
 import code.setup.PropsReset
 import com.github.dwickern.macros.NameOf.nameOf
@@ -164,10 +163,10 @@ class RateLimitTest extends V310ServerSetup with PropsReset {
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Rate Limit - " + ApiEndpoint + " - " + VersionOfApi)
+  // Feature("Rate Limit - " + ApiEndpoint + " - " + VersionOfApi)
   // {
 
-    // scenario("We will try to set calls limit per minute for a Consumer - unauthorized access", ApiEndpoint, VersionOfApi) {
+    // Scenario("We will try to set calls limit per minute for a Consumer - unauthorized access", ApiEndpoint, VersionOfApi) {
       // When("We make a request v3.1.0")
       // val Some((c, _)) = user1
       // val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(c.key).map(_.consumerId.get).getOrElse("")
@@ -178,7 +177,7 @@ class RateLimitTest extends V310ServerSetup with PropsReset {
       // And("error should be " + AuthenticatedUserIsRequired)
       // response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     // }
-    // scenario("We will try to set calls limit per minute without a proper Role " + ApiRole.canUpdateRateLimits, ApiEndpoint, VersionOfApi) {
+    // Scenario("We will try to set calls limit per minute without a proper Role " + ApiRole.canUpdateRateLimits, ApiEndpoint, VersionOfApi) {
       // When("We make a request v3.1.0 without a Role " + ApiRole.canUpdateRateLimits)
       // val Some((c, _)) = user1
       // val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(c.key).map(_.consumerId.get).getOrElse("")
@@ -189,7 +188,7 @@ class RateLimitTest extends V310ServerSetup with PropsReset {
       // And("error should be " + UserHasMissingRoles + CanUpdateRateLimits)
       // response310.body.extract[ErrorMessage].message should equal (UserHasMissingRoles + CanUpdateRateLimits)
     // }
-    // scenario("We will try to set calls limit per minute with a proper Role " + ApiRole.canUpdateRateLimits, ApiEndpoint, VersionOfApi) {
+    // Scenario("We will try to set calls limit per minute with a proper Role " + ApiRole.canUpdateRateLimits, ApiEndpoint, VersionOfApi) {
       // When("We make a request v3.1.0 with a Role " + ApiRole.canUpdateRateLimits)
       // val Some((c, _)) = user1
       // val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(c.key).map(_.consumerId.get).getOrElse("")
@@ -200,7 +199,7 @@ class RateLimitTest extends V310ServerSetup with PropsReset {
       // response310.code should equal(200)
       // response310.body.extract[CallLimitJson]
     // }
-    // scenario("We will set calls limit per second for a Consumer", ApiEndpoint, VersionOfApi) {
+    // Scenario("We will set calls limit per second for a Consumer", ApiEndpoint, VersionOfApi) {
      
       // When("We make a request v3.1.0 with a Role " + ApiRole.canUpdateRateLimits)
         // val Some((c, _)) = user1
@@ -238,7 +237,7 @@ class RateLimitTest extends V310ServerSetup with PropsReset {
       // "week" -> callLimitWeekJson,
       // "month" -> callLimitMonthJson
     // ).foreach { case (period, callLimitJson) =>
-      // scenario(s"We will set calls limit per $period for a Consumer", ApiEndpoint, VersionOfApi) {
+      // Scenario(s"We will set calls limit per $period for a Consumer", ApiEndpoint, VersionOfApi) {
         // When("We make a request v3.1.0 with a Role " + ApiRole.canUpdateRateLimits)
         // val Some((c, _)) = user1
         // val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(c.key).map(_.consumerId.get).getOrElse("")
@@ -266,12 +265,11 @@ class RateLimitTest extends V310ServerSetup with PropsReset {
     // }
   // }
 
-  feature("Rate Limit - " + ApiEndpoint2 + " - " + VersionOfApi)
-  {
-    scenario("We will try to get calls limit per minute for a Consumer - unauthorized access", ApiEndpoint2, VersionOfApi) {
+  Feature("Rate Limit - " + ApiEndpoint2 + " - " + VersionOfApi) {
+    Scenario("We will try to get calls limit per minute for a Consumer - unauthorized access", ApiEndpoint2, VersionOfApi) {
       When("We make a request v3.1.0")
       val Some((c, _)) = user1
-      val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(c.key).map(_.consumerId.get).getOrElse("")
+      val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(c.key).map(_.consumerId).getOrElse("")
       val request310 = (v3_1_0_Request / "management" / "consumers" / consumerId / "consumer" / callLimitsPath).GET
       val response310 = makeGetRequest(request310)
       Then("We should get a 401")
@@ -279,10 +277,10 @@ class RateLimitTest extends V310ServerSetup with PropsReset {
       And("error should be " + AuthenticatedUserIsRequired)
       response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
-    scenario("We will try to get calls limit per minute without a proper Role " + ApiRole.canReadCallLimits, ApiEndpoint2, VersionOfApi) {
+    Scenario("We will try to get calls limit per minute without a proper Role " + ApiRole.canReadCallLimits, ApiEndpoint2, VersionOfApi) {
       When("We make a request v3.1.0 without a Role " + ApiRole.canReadCallLimits)
       val Some((c, _)) = user1
-      val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(c.key).map(_.consumerId.get).getOrElse("")
+      val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(c.key).map(_.consumerId).getOrElse("")
       val request310 = (v3_1_0_Request / "management" / "consumers" / consumerId / "consumer" / callLimitsPath).GET <@(user1)
       val response310 = makeGetRequest(request310)
       Then("We should get a 403")
@@ -290,10 +288,10 @@ class RateLimitTest extends V310ServerSetup with PropsReset {
       And("error should be " + UserHasMissingRoles + CanReadCallLimits)
       response310.body.extract[ErrorMessage].message should equal (UserHasMissingRoles + CanReadCallLimits)
     }
-    scenario("We will try to get calls limit per minute with a proper Role " + ApiRole.canReadCallLimits, ApiEndpoint2, VersionOfApi) {
+    Scenario("We will try to get calls limit per minute with a proper Role " + ApiRole.canReadCallLimits, ApiEndpoint2, VersionOfApi) {
       When("We make a request v3.1.0 with a Role " + ApiRole.canReadCallLimits)
       val Some((c, _)) = user1
-      val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(c.key).map(_.consumerId.get).getOrElse("")
+      val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(c.key).map(_.consumerId).getOrElse("")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.CanReadCallLimits.toString)
       val request310 = (v3_1_0_Request / "management" / "consumers" / consumerId / "consumer" / callLimitsPath).GET <@(user1)
       val response310 = makeGetRequest(request310)

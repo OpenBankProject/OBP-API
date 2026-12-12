@@ -50,9 +50,9 @@ class ChatRoomDeleteTest extends V600ServerSetup {
     ChatRoomTrait.chatRoomProvider.vend.createChatRoom(
       bankId, s"room-${java.util.UUID.randomUUID()}", "a room", resourceUser2.userId).openOrThrowException("room")
 
-  feature(s"Delete Bank Chat Room - DELETE /obp/v6.0.0/banks/BANK_ID/chat-rooms/CHAT_ROOM_ID - $VersionOfApi") {
+  Feature(s"Delete Bank Chat Room - DELETE /obp/v6.0.0/banks/BANK_ID/chat-rooms/CHAT_ROOM_ID - $VersionOfApi") {
 
-    scenario("A room of another bank is refused with 404 and kept", ApiEndpointDeleteBank, VersionOfApi) {
+    Scenario("A room of another bank is refused with 404 and kept", ApiEndpointDeleteBank, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, canDeleteBankChatRoom.toString)
       val room = createRoom(testBankId2.value)
       val request = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / room.chatRoomId).DELETE <@ (user1)
@@ -62,7 +62,7 @@ class ChatRoomDeleteTest extends V600ServerSetup {
       ChatRoomTrait.chatRoomProvider.vend.getChatRoom(room.chatRoomId).isDefined should equal(true)
     }
 
-    scenario("A system room is refused with 404 and kept", ApiEndpointDeleteBank, VersionOfApi) {
+    Scenario("A system room is refused with 404 and kept", ApiEndpointDeleteBank, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, canDeleteBankChatRoom.toString)
       val room = createRoom("")
       val request = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / room.chatRoomId).DELETE <@ (user1)
@@ -72,7 +72,7 @@ class ChatRoomDeleteTest extends V600ServerSetup {
       ChatRoomTrait.chatRoomProvider.vend.getChatRoom(room.chatRoomId).isDefined should equal(true)
     }
 
-    scenario("A room of the bank in the path is deleted with 204", ApiEndpointDeleteBank, VersionOfApi) {
+    Scenario("A room of the bank in the path is deleted with 204", ApiEndpointDeleteBank, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, canDeleteBankChatRoom.toString)
       val room = createRoom(testBankId1.value)
       val request = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / room.chatRoomId).DELETE <@ (user1)

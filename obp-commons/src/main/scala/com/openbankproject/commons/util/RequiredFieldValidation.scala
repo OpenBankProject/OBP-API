@@ -29,43 +29,20 @@ package com.openbankproject.commons.util
 
 import org.json4s._
 import java.util.Objects
+import scala.jdk.CollectionConverters._
 
 import com.openbankproject.commons.util.ApiVersion.allVersion
 import org.json4s.JsonAST.{JArray, JField, JNothing, JNull, JObject, JString}
 
-import scala.annotation.StaticAnnotation
-import scala.reflect.runtime.universe._
+import java.lang.reflect.{GenericArrayType, ParameterizedType, TypeVariable, WildcardType, Type => JavaType}
+
+import scala.jdk.CollectionConverters._
+import scala.reflect.NameTransformer
 import Functions.Implicits._
 import org.json4s.{Formats, JValue}
 import org.json4s.JsonDSL._
 
-/**
- * Mark given type's field or constructor variable is required for some apiVersion
- *
- * Only the follow three style be legal
- * example:
- *  required for all versions: [allVersion]
- *  > @OBPRequired
- *
- *  required for some versions except some versions: [v3_0_0, v4_1_0]
- *  > @OBPRequired(Array(ApiVersion.v3_0_0, ApiVersion.v4_1_0))
- *
- *  required for all versions except some versions: [-v3_0_0, -v4_1_0]
- *  > @OBPRequired(value=Array(ApiVersion.allVersion), exclude=Array(ApiVersion.v3_0_0, ApiVersion.v4_1_0))
- *
- * Note: The include and exclude parameter should not change order, because this is not a real class, it is annotation, scala's
- * annotation not allowed switch parameter's order as these:
- *    > @OBPRequired(exclude = Array(ApiVersion.allVersion), value = Array(ApiVersion.v3_0_0)
- *    > @OBPRequired(exclude = Array(ApiVersion.allVersion))
- *
- * @param value do validate for these apiVersions
- * @param exclude not do validate for these apiVersions
- */
-@scala.annotation.meta.field
-@scala.annotation.meta.param
-class OBPRequired(value: Array[ApiVersion] = Array(ApiVersion.allVersion),
-                  exclude: Array[ApiVersion] = Array.empty
-                 ) extends StaticAnnotation
+// The OBPRequired annotation is in OBPRequired.java.
 
 
 sealed class RequiredFields
@@ -76,7 +53,10 @@ sealed class RequiredFields
 object FieldNameApiVersions extends RequiredFields with JsonAble {
   val `data.bankId`: List[String] = List(ApiVersion.v2_2_0.toString, ApiVersion.v3_1_0.toString)
 
-  override def toJValue(implicit format: Formats): JObject = "data.bankId" -> JArray(this.`data.bankId`.map(JString(_)))
+  // Signature uses the json.* aliases, not org.json4s directly - see ApiVersion.scala's toJValue
+  // override for why (a ScalaSig-pickled signature naming org.json4s.JsonAST.JValue directly
+  // becomes unreadable once json4s-native_2.13 is off obp-api's classpath).
+  override def toJValue(implicit format: json.Formats): json.JObject = "data.bankId" -> JArray(this.`data.bankId`.map(JString(_)))
 }
 
 /**
@@ -85,7 +65,7 @@ object FieldNameApiVersions extends RequiredFields with JsonAble {
  */
 case class RequiredInfo(requiredArgs: Seq[RequiredArgs]) extends RequiredFields with JsonAble {
 
-  override def toJValue(implicit format: Formats): JObject = {
+  override def toJValue(implicit format: json.Formats): json.JObject = {
     val jFields = requiredArgs
         .toList
         .map(info => JField(
@@ -178,8 +158,8 @@ case class RequiredInfo(requiredArgs: Seq[RequiredArgs]) extends RequiredFields 
       val scannedPathValue: Any = prePathValue match {
           case null => null
           case arr: Array[_] => arr.filterNot(null == _)
-            .map(ele => ReflectUtils.getField(ele.asInstanceOf[AnyRef], currentPath))
-          case any: AnyRef => ReflectUtils.getField(any, currentPath)
+            .map(ele => JavaReflectUtils.getFieldValue(ele.asInstanceOf[AnyRef], currentPath))
+          case any: AnyRef => JavaReflectUtils.getFieldValue(any, currentPath)
         }
 
       map(scannedPath) = flatten(scannedPathValue)
@@ -265,7 +245,7 @@ case class RequiredArgs(fieldPath:String, include: Array[ApiVersion],
     case RequiredArgs(path, inc, exc) => Objects.equals(fieldPath, path) && include.sameElements(inc) && exclude.sameElements(exc)
     case _ => false
   }
-  override def toJValue(implicit format: Formats): JArray = toJson
+  override def toJValue(implicit format: json.Formats): json.JArray = toJson
 
   private val toJson: JArray = (include, exclude) match {
     case (_, Array()) =>
@@ -284,102 +264,102 @@ case class RequiredArgs(fieldPath:String, include: Array[ApiVersion],
 object RequiredFieldValidation {
   val OBP_REQUIRED_NAME = classOf[OBPRequired].getSimpleName()
 
-  //OBPRequired's first default param and second default param name, they are end with 1 and 2 accordingly
-  val defaultParam = """\$lessinit\$greater\$default\$([1,2])""".r
-
-  private def getVersions(tree: Tree): Array[ApiVersion] = tree match {
-    // match default parameter value
-    case Select(Select(_: Tree, TermName(OBP_REQUIRED_NAME)), TermName(defaultParam(num))) => {
-      if(num == "1") Array(allVersion) else Array.empty
-    }
-    // match Array.empty
-    case Apply(TypeApply(Select(Select(Ident(TermName("scala")),TermName("Array")), TermName("empty")) , _: List[Tree]), _) => {
-      Array.empty
-    }
-    // match Array() and Array(...)
-    case Apply(Apply(TypeApply(Select(Select(Ident(TermName("scala")),TermName("Array")), TermName("apply")), TypeTree()::Nil), versionList:List[Tree]), _) => {
-      versionList.toArray.map({
-        case Select(Select(packageName: Select, TermName(typeName)), TermName(versionName)) =>
-          ReflectUtils.getField(s"$packageName.$typeName", versionName).asInstanceOf[ApiVersion]
-
-        case Select(outer: Ident, TermName(versionName)) =>
-          val outerName = outer.tpe.toString.replace(".type", "")
-          ReflectUtils.getField(outerName, versionName).asInstanceOf[ApiVersion]
-
-        case ident: Ident =>
-          ReflectUtils.getObject(ident.tpe.toString).asInstanceOf[ApiVersion]
-
-        case _ => throw new IllegalArgumentException(s"$OBP_REQUIRED_NAME's parameter not correct: $versionList")
-      })
-    }
-    // match include and exclude order exchanged
-    case Ident(TermName("x$1")) | Ident(TermName("x$2")) => throw new IllegalArgumentException(s"$OBP_REQUIRED_NAME's parameter order should not be changed, the first parameter must be [include]'")
-    case _ => throw new IllegalArgumentException(s"$OBP_REQUIRED_NAME's parameter not correct.")
+  // A version as OBPRequired names it: "allVersion", or a fully qualified version such as
+  // "OBPv3.0.0". Reading allVersion has initialised ApiVersion, so its versions are registered.
+  private def toApiVersions(names: Array[String]): Array[ApiVersion] = names.map { name =>
+    if (name == allVersion.toString) allVersion
+    else ApiVersion.allScannedApiVersion.asScala.find(_.fullyQualifiedVersion == name).getOrElse(
+      throw new IllegalArgumentException(
+        s"$OBP_REQUIRED_NAME names an unknown API version: $name. Give a fully qualified version, such as OBPv3.0.0, or allVersion."))
   }
 
+  private def sourceName(name: String): String = NameTransformer.decode(name).trim
 
+  // The superclasses and interfaces of a class, nearest first, without Object.
+  private def ancestors(clazz: Class[_]): List[Class[_]] = {
+    val direct = (Option(clazz.getSuperclass).toList ++ clazz.getInterfaces.toList).filterNot(_ == classOf[Object])
+    (direct ++ direct.flatMap(ancestors)).distinct
+  }
+
+  // The constructors of a class, the primary one first.
+  private def constructors(clazz: Class[_]): List[java.lang.reflect.Constructor[_]] = {
+    val primary = JavaReflectUtils.primaryConstructor(clazz)
+    // Java gives constructors in no fixed order, so the others are sorted, those with most parameters first.
+    primary.toList ++ clazz.getDeclaredConstructors.toList.filterNot(it => primary.contains(it)).sortBy(-_.getParameterCount)
+  }
 
   /**
-   * get all field name to OBPRequired annotation info
-   * @param tp to process type
-   * @return map of field name to RequiredArgs
+   * The members of a class that carry OBPRequired. These are the parameters of its constructors,
+   * its fields and its methods without parameters. Then come those of its superclasses and interfaces.
+   * When a member is annotated more than once, the annotation nearest the class is used.
+   * @param clazz the class to read
+   * @return the field name and versions of each annotated member
    */
-  def getAnnotations(tp: Type): Iterable[RequiredArgs] = {
+  def getAnnotations(clazz: Class[_]): Iterable[RequiredArgs] = {
+    def annotated(name: String, element: java.lang.reflect.AnnotatedElement): Option[(String, OBPRequired)] =
+      Option(element.getAnnotation(classOf[OBPRequired])).map(sourceName(name) -> _)
 
-    def isField(symbol: TermSymbol): Boolean =
-      symbol.isVal || symbol.isLazy || (symbol.isMethod && symbol.asMethod.paramLists.isEmpty)
+    def declaredMembers(c: Class[_]): List[(String, OBPRequired)] =
+      c.getDeclaredFields.toList.flatMap(field => annotated(field.getName, field)) ++
+        c.getDeclaredMethods.toList.filter(_.getParameterCount == 0).flatMap(method => annotated(method.getName, method))
 
-    // constructor's parameters and fields
-    val members: Iterable[Symbol] =
-        tp.decls.filter(_.isConstructor).flatMap(_.asMethod.paramLists.head) ++
-        tp.members
-        .collect({
-          case t: TermSymbol if isField(t) => t
-        })
+    val constructorParameters = constructors(clazz)
+      .flatMap(_.getParameters.toList)
+      .flatMap(parameter => annotated(parameter.getName, parameter))
 
-    val directAnnotated = members.map(member => getAnnotation(member.name.decodedName.toString.trim, member, false))
-      .collect({case Some(requiredArgs) => requiredArgs})
-      .distinctBy(_.fieldPath)
-
-    val directAnnotatedNames = directAnnotated.map(_.fieldPath).toSet
-
-    val inDirectAnnotated = members.collect({
-        case member if !directAnnotatedNames.contains(member.name.decodedName.toString.trim) =>
-          getAnnotation(member.name.decodedName.toString.trim, member, true)
-      })
-      .collect({case Some(requiredArgs) => requiredArgs})
-      .distinctBy(_.fieldPath)
-    directAnnotated ++ inDirectAnnotated
+    (constructorParameters ++ declaredMembers(clazz) ++ ancestors(clazz).flatMap(declaredMembers))
+      .distinctBy(_._1)
+      .map { case (fieldName, required) =>
+        RequiredArgs(fieldName, toApiVersions(required.value), toApiVersions(required.exclude))
+      }
   }
 
-  private def getAnnotation(fieldName: String, symbol: Symbol, findOverrides: Boolean): Option[RequiredArgs] = {
-    val annotation: Option[Annotation] =
-      if(findOverrides) {
-        symbol.overrides.
-          flatMap(_.annotations)
-          .find(_.tree.tpe <:< typeOf[OBPRequired])
-      } else {
-        symbol.annotations
-          .find(_.tree.tpe <:< typeOf[OBPRequired])
-      }
-
-    annotation.map { (it: Annotation) =>
-      it.tree.children.tail match {
-        case (include: Tree)::(exclude: Tree)::Nil => RequiredArgs(fieldName, getVersions(include), getVersions(exclude))
-      }
-    }
+  // The class a value of this type holds, taking the first type argument at each level, so
+  // List[Option[Bank]] gives Bank and Array[Bank] gives Bank.
+  private def nestFirstTypeArg(tp: JavaType): Option[Class[_]] = tp match {
+    case parameterized: ParameterizedType => parameterized.getActualTypeArguments.headOption.flatMap(nestFirstTypeArg)
+    case array: GenericArrayType => nestFirstTypeArg(array.getGenericComponentType)
+    case clazz: Class[_] if clazz.isArray => nestFirstTypeArg(clazz.getComponentType)
+    case clazz: Class[_] => Some(clazz)
+    case wildcard: WildcardType => wildcard.getUpperBounds.headOption.flatMap(nestFirstTypeArg)
+    case variable: TypeVariable[_] => variable.getBounds.headOption.flatMap(nestFirstTypeArg)
+    case _ => None
   }
 
-  def getAllNestedRequiredInfo(tp: Type,
-                               predicate: Type => Boolean = Functions.isOBPType,
+  // The name and type of each value a class holds: its fields and those of its superclasses,
+  // and the parameters of its primary constructor. A constructor parameter the class body never
+  // uses compiles to no field, but it is still part of the class.
+  private def memberTypes(clazz: Class[_]): List[(String, Class[_])] = {
+    val fields = (clazz :: ancestors(clazz)).flatMap(_.getDeclaredFields.toList)
+      .filterNot(field => java.lang.reflect.Modifier.isStatic(field.getModifiers) || field.isSynthetic)
+      .map(field => sourceName(field.getName) -> field.getGenericType)
+    val parameters = constructors(clazz).headOption.toList
+      .flatMap(_.getParameters.toList)
+      .filter(_.isNamePresent)
+      .map(parameter => sourceName(parameter.getName) -> parameter.getParameterizedType)
+    (fields ++ parameters)
+      .filterNot(_._1.contains('$'))
+      .flatMap { case (name, tp) => nestFirstTypeArg(tp).map(name -> _) }
+  }
+
+  def getAllNestedRequiredInfo(clazz: Class[_],
+                               predicate: Class[_] => Boolean = Functions.isOBPClass,
                                fieldName: String = null
+  ): Seq[RequiredArgs] = nestedRequiredInfo(clazz, predicate, fieldName, Set.empty)
+
+  // `path` holds the classes already being walked above this one. A class that holds a value of
+  // its own class, such as a Lift Mapper field typed MappedDateTime[Owner], is not walked again.
+  private def nestedRequiredInfo(clazz: Class[_],
+                                 predicate: Class[_] => Boolean,
+                                 fieldName: String,
+                                 path: Set[Class[_]]
   ): Seq[RequiredArgs] = {
 
-    if(!predicate(tp)) {
+    if(!predicate(clazz) || path.contains(clazz)) {
       return Nil
     }
 
-    val fieldToRequiredInfo: Iterable[RequiredArgs] = getAnnotations(tp)
+    val fieldToRequiredInfo: Iterable[RequiredArgs] = getAnnotations(clazz)
 
     // current type's fields full path to RequiredInfo
     val currentPathToRequiredInfo = fieldName match {
@@ -388,27 +368,20 @@ object RequiredFieldValidation {
     }
 
     // find all sub fields RequiredInfo
-    val subPathToRequiredInfo: Iterable[RequiredArgs] = tp.members.collect {
-      case m: TermSymbol if m.isLazy=> {
-        (m.name.decodedName.toString.trim, ReflectUtils.getNestFirstTypeArg(m.asMethod.returnType))
-      }
-      case m: TermSymbol if m.isVal || m.isVar => {
-        (m.name.decodedName.toString.trim, ReflectUtils.getNestFirstTypeArg(m.info))
-      }
-    } .collect({case tuple @(_, fieldType) if predicate(fieldType) => tuple})
+    val subPathToRequiredInfo: Iterable[RequiredArgs] = memberTypes(clazz)
+      .collect({case tuple @(_, fieldType) if predicate(fieldType) => tuple})
       .distinctBy(_._1)
       .flatMap(pair => {
-        val (memberName, membersType) = pair
+        val (memberName, memberType) = pair
         val subFieldName = if(fieldName == null) memberName else s"$fieldName.$memberName"
-        getAllNestedRequiredInfo(membersType, predicate, subFieldName)
+        nestedRequiredInfo(memberType, predicate, subFieldName, path + clazz)
       })
 
     (currentPathToRequiredInfo ++ subPathToRequiredInfo).toSeq.sortBy(_.fieldPath)
   }
 
-  def getRequiredInfo(tp: Type, predicate: Type => Boolean = Functions.isOBPType): RequiredInfo = {
-    val requiredArgs = RequiredFieldValidation.getAllNestedRequiredInfo(tp, predicate)
+  def getRequiredInfo(clazz: Class[_], predicate: Class[_] => Boolean = Functions.isOBPClass): RequiredInfo = {
+    val requiredArgs = RequiredFieldValidation.getAllNestedRequiredInfo(clazz, predicate)
     RequiredInfo(requiredArgs)
   }
 }
-

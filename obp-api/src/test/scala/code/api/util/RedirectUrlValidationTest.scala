@@ -27,16 +27,18 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.util
 
-import code.setup.PropsReset
-import org.scalatest.{FeatureSpec, GivenWhenThen, Matchers}
+import code.setup.{EnvVarOverride, PropsReset}
+import org.scalatest.GivenWhenThen
+import org.scalatest.featurespec.AnyFeatureSpec
+import org.scalatest.matchers.should.Matchers
 
 /**
  * This suite checks the redirect URL rules that every Consumer redirect URL must meet before it is stored.
  */
-class RedirectUrlValidationTest extends FeatureSpec with Matchers with GivenWhenThen with PropsReset {
+class RedirectUrlValidationTest extends AnyFeatureSpec with Matchers with GivenWhenThen with PropsReset with EnvVarOverride {
 
-  feature("RedirectUrlValidation accepts the allowed forms") {
-    scenario("https, loopback http, reverse-domain app schemes, several entries and an empty value") {
+  Feature("RedirectUrlValidation accepts the allowed forms") {
+    Scenario("https, loopback http, reverse-domain app schemes, several entries and an empty value") {
       List(
         "https://a.com/cb",
         "https://a.com:8443/cb?x=1",
@@ -55,8 +57,8 @@ class RedirectUrlValidationTest extends FeatureSpec with Matchers with GivenWhen
     }
   }
 
-  feature("RedirectUrlValidation rejects everything else") {
-    scenario("script schemes, wildcards, user information, fragments, public http and missing schemes") {
+  Feature("RedirectUrlValidation rejects everything else") {
+    Scenario("script schemes, wildcards, user information, fragments, public http and missing schemes") {
       List(
         "javascript:alert(1)",
         "data:text/html;base64,PHNjcmlwdD4=",
@@ -75,27 +77,29 @@ class RedirectUrlValidationTest extends FeatureSpec with Matchers with GivenWhen
       }
     }
 
-    scenario("the problem names the rejected entry") {
+    Scenario("the problem names the rejected entry") {
       RedirectUrlValidation.firstProblem("https://a.com/cb javascript:alert(1)").get should startWith("'javascript:alert(1)'")
     }
   }
 
-  feature("RedirectUrlValidation.validEntries") {
-    scenario("keeps only the allowed entries of a stored value") {
+  Feature("RedirectUrlValidation.validEntries") {
+    Scenario("keeps only the allowed entries of a stored value") {
       RedirectUrlValidation.validEntries("https://a.com/cb,javascript:x http://example.com http://localhost/cb") shouldBe
         List("https://a.com/cb", "http://localhost/cb")
     }
   }
 
-  feature("redirect_url_allowed_hosts") {
-    scenario("unset or empty, it puts no limit on hosts") {
+  Feature("redirect_url_allowed_hosts") {
+    Scenario("unset or empty, it puts no limit on hosts") {
       setPropsValues("redirect_url_allowed_hosts" -> "")
       RedirectUrlValidation.allowedHosts shouldBe Nil
       RedirectUrlValidation.consumerRedirectUrlError("https://any-third-party.example/cb", applyHostList = true) shouldBe None
       RedirectUrlValidation.allowedHostsDescription should include("any host")
     }
 
-    scenario("set, it allows listed hosts, hosts under a listed domain, app schemes and the API's own host") {
+    Scenario("set, it allows listed hosts, hosts under a listed domain, app schemes and the API's own host") {
+      // OBP_HOSTNAME, which run_tests_parallel.sh sets, outranks the hostname prop below, so it is pinned too.
+      withEnvOverride("OBP_HOSTNAME" -> "https://api.example.org") {
       setPropsValues(
         "redirect_url_allowed_hosts" -> "portal.example.com, .bank.example",
         "hostname" -> "https://api.example.org"
@@ -112,9 +116,11 @@ class RedirectUrlValidationTest extends FeatureSpec with Matchers with GivenWhen
         withClue(value) { RedirectUrlValidation.consumerRedirectUrlError(value, applyHostList = true) shouldBe None }
       }
       RedirectUrlValidation.allowedHostsDescription should include("portal.example.com")
+      }
     }
 
-    scenario("set, it refuses other hosts with RedirectUrlHostNotAllowed") {
+    Scenario("set, it refuses other hosts with RedirectUrlHostNotAllowed") {
+      withEnvOverride("OBP_HOSTNAME" -> "https://api.example.org") {
       setPropsValues(
         "redirect_url_allowed_hosts" -> "portal.example.com, .bank.example",
         "hostname" -> "https://api.example.org"
@@ -129,9 +135,10 @@ class RedirectUrlValidationTest extends FeatureSpec with Matchers with GivenWhen
           RedirectUrlValidation.consumerRedirectUrlError(value, applyHostList = true).get should startWith(ErrorMessages.RedirectUrlHostNotAllowed)
         }
       }
+      }
     }
 
-    scenario("set, it is not applied where applyHostList is false, and a rule break still wins") {
+    Scenario("set, it is not applied where applyHostList is false, and a rule break still wins") {
       setPropsValues("redirect_url_allowed_hosts" -> "portal.example.com")
       RedirectUrlValidation.consumerRedirectUrlError("https://tpp.example/cb", applyHostList = false) shouldBe None
       RedirectUrlValidation.consumerRedirectUrlError("javascript:alert(1)", applyHostList = true).get should startWith(ErrorMessages.InvalidRedirectUrl)

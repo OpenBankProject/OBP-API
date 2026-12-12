@@ -27,6 +27,8 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.sweep
 
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 import java.io.File
 import java.util.Date
 
@@ -113,7 +115,8 @@ class ExplicitTargetConsentUserSweepTest extends ServerSetupWithTestData with De
 
   /** A user minted by a Consent: CreatedByConsentId set, which is what isConsentUser reads. */
   private def newConsentUser(): ResourceUser = {
-    val consent = code.consent.MappedConsent.create.mUserId(resourceUser1.userId).saveMe()
+    val consent = code.consent.MappedConsent.insert(userId = resourceUser1.userId, consumerId = "",
+      status = code.consent.ConsentStatus.ACCEPTED.toString)
     Users.users.vend.createResourceUser(
       provider = "explicit-target-sweep-provider",
       providerId = Some(generateUUID()),
@@ -178,9 +181,9 @@ class ExplicitTargetConsentUserSweepTest extends ServerSetupWithTestData with De
 
   // ── the probes ─────────────────────────────────────────────────────────────
 
-  feature("An explicit user id naming a consent user is refused with 400 OBP-30107") {
+  Feature("An explicit user id naming a consent user is refused with 400 OBP-30107") {
 
-    scenario("entitlements and group membership", ExplicitTargetGuard) {
+    Scenario("entitlements and group membership", ExplicitTargetGuard) {
       val agentId = newConsentUser().userId
       sweep(List(
         Probe("OBPv2.0.0-addEntitlement", "POST", s"/obp/v2.0.0/users/$agentId/entitlements",
@@ -194,7 +197,7 @@ class ExplicitTargetConsentUserSweepTest extends ServerSetupWithTestData with De
       ))
     }
 
-    scenario("customer creation", ExplicitTargetGuard) {
+    Scenario("customer creation", ExplicitTargetGuard) {
       val agentId = newConsentUser().userId
       def v200Body = CreateCustomerJson(
         title = "Dr", branchId = "", nameSuffix = "", user_id = agentId,
@@ -222,7 +225,7 @@ class ExplicitTargetConsentUserSweepTest extends ServerSetupWithTestData with De
       ))
     }
 
-    scenario("user-customer links", ExplicitTargetGuard) {
+    Scenario("user-customer links", ExplicitTargetGuard) {
       val agentId = newConsentUser().userId
       // customer_id is present but nonexistent: both versions check the user before the customer,
       // which is what makes a link to an agent identity impossible to create even by accident.
@@ -235,7 +238,7 @@ class ExplicitTargetConsentUserSweepTest extends ServerSetupWithTestData with De
       ))
     }
 
-    scenario("file access", ExplicitTargetGuard) {
+    Scenario("file access", ExplicitTargetGuard) {
       val agentId = newConsentUser().userId
       // Only a file's owner gives access to it, so the file is stored for the caller (resourceUser1).
       val fileId = code.files.Files.provider.vend.createFile(
@@ -248,7 +251,7 @@ class ExplicitTargetConsentUserSweepTest extends ServerSetupWithTestData with De
       ))
     }
 
-    scenario("account creation", ExplicitTargetGuard) {
+    Scenario("account creation", ExplicitTargetGuard) {
       val agentId = newConsentUser().userId
       def v310Body = CreateAccountRequestJsonV310(
         user_id = agentId, label = "explicit target sweep", product_code = "1234BW",
@@ -289,7 +292,7 @@ class ExplicitTargetConsentUserSweepTest extends ServerSetupWithTestData with De
       ))
     }
 
-    scenario("account applications, including one already stored against a consent user", ExplicitTargetGuard) {
+    Scenario("account applications, including one already stored against a consent user", ExplicitTargetGuard) {
       val agentId = newConsentUser().userId
 
       // The update-side guard reads the application's user, not the request, so the row has to
@@ -309,7 +312,7 @@ class ExplicitTargetConsentUserSweepTest extends ServerSetupWithTestData with De
       ))
     }
 
-    scenario("account access, including a request already stored against a consent user", ExplicitTargetGuard) {
+    Scenario("account access, including a request already stored against a consent user", ExplicitTargetGuard) {
       val agentId = newConsentUser().userId
 
       // requestorUserId is user2 so the approval probe passes the maker/checker check as user1,
@@ -339,7 +342,7 @@ class ExplicitTargetConsentUserSweepTest extends ServerSetupWithTestData with De
 
   // ── completeness ───────────────────────────────────────────────────────────
 
-  feature("Every explicit-target guard in the codebase is probed above") {
+  Feature("Every explicit-target guard in the codebase is probed above") {
 
     /**
      * The scenarios above are a hand-written table, and a hand-written table of twenty
@@ -352,7 +355,7 @@ class ExplicitTargetConsentUserSweepTest extends ServerSetupWithTestData with De
      * carry no error code. Counting is enough -- WHICH guards exist is pinned by the probes
      * themselves, each of which fails if its endpoint stops refusing.
      */
-    scenario("the guard count in main matches the number of probes", ExplicitTargetGuard) {
+    Scenario("the guard count in main matches the number of probes", ExplicitTargetGuard) {
       val root = List(new File("src/main/scala/code/api"), new File("obp-api/src/main/scala/code/api"))
         .find(_.isDirectory)
         .getOrElse(fail("cannot locate the api sources - this guard must not pass by failing to look"))
@@ -366,7 +369,10 @@ class ExplicitTargetConsentUserSweepTest extends ServerSetupWithTestData with De
       val guardLines = scalaFilesUnder(root).flatMap { f =>
         val source = Source.fromFile(f, "UTF-8")
         try source.getLines().toList.zipWithIndex
-          .filter { case (line, _) => line.contains(consentUserPhrase) && line.contains("InvalidUserId") }
+          // "The caller is a consent user" is a guard on who is calling (the mobile phone number is an
+          // authentication channel), not on a user id the caller named, so it is not probed here.
+          .filter { case (line, _) => line.contains(consentUserPhrase) && line.contains("InvalidUserId") &&
+            !line.contains("The caller is a consent user") }
           .map { case (_, i) => s"${f.getPath}:${i + 1}" }
         finally source.close()
       }

@@ -28,8 +28,9 @@ TESOBE (http://www.tesobe.com/)
 package code.api.v4_0_0
 
 import code.api.Constant.{PARAM_LOCALE, PARAM_TIMESTAMP}
+import scala.concurrent.Await
+import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
-import code.accountattribute.MappedAccountAttribute
 import code.api.util.{APIUtil, ApiRole}
 import code.api.util.ApiRole.CanUseAccountFirehoseAtAnyBank
 import code.api.util.ErrorMessages.AccountFirehoseNotAllowedOnThisInstance
@@ -53,8 +54,8 @@ class FirehoseTest extends V400ServerSetup  with PropsReset{
   object ApiEndpoint1 extends Tag(nameOf(Implementations4_0_0.getFirehoseAccountsAtOneBank))
   object ApiEndpoint2 extends Tag(nameOf(Implementations4_0_0.getFastFirehoseAccountsAtOneBank))
 
-  feature(s"test $ApiEndpoint1  version $VersionOfApi - Authorized access") {
-    scenario("We will call the endpoint with user credentials", VersionOfApi, ApiEndpoint1) {
+  Feature(s"test $ApiEndpoint1  version $VersionOfApi - Authorized access") {
+    Scenario("We will call the endpoint with user credentials", VersionOfApi, ApiEndpoint1) {
       setPropsValues("allow_account_firehose" -> "true")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.CanUseAccountFirehoseAtAnyBank.toString)
       When("We send the request")
@@ -64,7 +65,7 @@ class FirehoseTest extends V400ServerSetup  with PropsReset{
       response.code should equal(200)
       response.body.extract[ModeratedFirehoseAccountsJsonV400]
     }
-    scenario("We will call the endpoint with user credentials, props alias", VersionOfApi, ApiEndpoint1) {
+    Scenario("We will call the endpoint with user credentials, props alias", VersionOfApi, ApiEndpoint1) {
       setPropsValues("allow_firehose_views" -> "true")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.CanUseAccountFirehoseAtAnyBank.toString)
       When("We send the request")
@@ -75,7 +76,7 @@ class FirehoseTest extends V400ServerSetup  with PropsReset{
       response.body.extract[ModeratedFirehoseAccountsJsonV400]
     }
 
-    scenario("We will call the endpoint missing role", VersionOfApi, ApiEndpoint1) {
+    Scenario("We will call the endpoint missing role", VersionOfApi, ApiEndpoint1) {
       setPropsValues("allow_account_firehose" -> "true")
       When("We send the request")
       val request = (v4_0_0_Request / "banks" / testBankId1.value / "firehose" / "accounts" / "views" / "firehose").GET <@ (user1)
@@ -85,7 +86,7 @@ class FirehoseTest extends V400ServerSetup  with PropsReset{
       response.body.toString contains (CanUseAccountFirehoseAtAnyBank.toString()) should be(true)
     }
 
-    scenario("We will call the endpoint missing props ", VersionOfApi, ApiEndpoint1) {
+    Scenario("We will call the endpoint missing props ", VersionOfApi, ApiEndpoint1) {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.CanUseAccountFirehoseAtAnyBank.toString)
       When("We send the request")
       val request = (v4_0_0_Request / "banks" / testBankId1.value /"firehose" / "accounts" / "views"/ "firehose").GET <@ (user1)
@@ -95,7 +96,7 @@ class FirehoseTest extends V400ServerSetup  with PropsReset{
       response.body.toString contains (AccountFirehoseNotAllowedOnThisInstance) should be (true)
     }
 
-    scenario("We will test the endpoint URL Params", VersionOfApi, ApiEndpoint1) {
+    Scenario("We will test the endpoint URL Params", VersionOfApi, ApiEndpoint1) {
       setPropsValues("allow_account_firehose" -> "true")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.CanUseAccountFirehoseAtAnyBank.toString)
       When("We send the request")
@@ -136,8 +137,8 @@ class FirehoseTest extends V400ServerSetup  with PropsReset{
     
   }
   
-  feature(s"test $ApiEndpoint2  version $VersionOfApi - Authorized access") {
-    scenario("We will call the endpoint with user credentials", VersionOfApi, ApiEndpoint1) {
+  Feature(s"test $ApiEndpoint2  version $VersionOfApi - Authorized access") {
+    Scenario("We will call the endpoint with user credentials", VersionOfApi, ApiEndpoint1) {
       setPropsValues("allow_account_firehose" -> "true")
 
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.CanUseAccountFirehoseAtAnyBank.toString)
@@ -181,15 +182,17 @@ class FirehoseTest extends V400ServerSetup  with PropsReset{
       }
     }
 
-    scenario("We will see only this bank's attributes on an account id that also exists at another bank", VersionOfApi, ApiEndpoint2) {
+    Scenario("We will see only this bank's attributes on an account id that also exists at another bank", VersionOfApi, ApiEndpoint2) {
       setPropsValues("allow_account_firehose" -> "true")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.CanUseAccountFirehoseAtAnyBank.toString)
       val ownValue = s"own-${APIUtil.generateUUID().take(12)}"
       val otherValue = s"other-${APIUtil.generateUUID().take(12)}"
-      MappedAccountAttribute.create.mBankIdId(testBankId1.value)
-        .mAccountId(testAccountId0.value).mCode("P1").mName("SAME_ID").mType("STRING").mValue(ownValue).saveMe()
-      MappedAccountAttribute.create.mBankIdId(testBankId2.value)
-        .mAccountId(testAccountId0.value).mCode("P1").mName("SAME_ID").mType("STRING").mValue(otherValue).saveMe()
+      Await.result(code.accountattribute.AccountAttributeX.accountAttributeProvider.vend.createOrUpdateAccountAttribute(
+        testBankId1, testAccountId0, com.openbankproject.commons.model.ProductCode("P1"), None, "SAME_ID",
+        com.openbankproject.commons.model.enums.AccountAttributeType.STRING, ownValue, None), scala.concurrent.duration.Duration(10, "seconds"))
+      Await.result(code.accountattribute.AccountAttributeX.accountAttributeProvider.vend.createOrUpdateAccountAttribute(
+        testBankId2, testAccountId0, com.openbankproject.commons.model.ProductCode("P1"), None, "SAME_ID",
+        com.openbankproject.commons.model.enums.AccountAttributeType.STRING, otherValue, None), scala.concurrent.duration.Duration(10, "seconds"))
       When("We send the request")
       val params = ("limit", "1000") :: Nil
       val request = (v4_0_0_Request /"management" / "banks" / testBankId1.value /"fast-firehose" / "accounts" ).GET <@ (user1) <<? params
@@ -202,7 +205,7 @@ class FirehoseTest extends V400ServerSetup  with PropsReset{
       account.account_attributes.map(_.value) should not contain otherValue
     }
 
-    scenario("We will call the endpoint missing role", VersionOfApi, ApiEndpoint1) {
+    Scenario("We will call the endpoint missing role", VersionOfApi, ApiEndpoint1) {
       setPropsValues("allow_account_firehose" -> "true")
       When("We send the request")
       val request = (v4_0_0_Request /"management" / "banks" / testBankId1.value /"fast-firehose" / "accounts" ).GET <@ (user1)
@@ -212,7 +215,7 @@ class FirehoseTest extends V400ServerSetup  with PropsReset{
       response.body.toString contains (CanUseAccountFirehoseAtAnyBank.toString()) should be(true)
     }
 
-    scenario("We will call the endpoint missing props ", VersionOfApi, ApiEndpoint1) {
+    Scenario("We will call the endpoint missing props ", VersionOfApi, ApiEndpoint1) {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.CanUseAccountFirehoseAtAnyBank.toString)
       When("We send the request")
       val request = (v4_0_0_Request /"management" / "banks" / testBankId1.value /"fast-firehose" / "accounts" ).GET <@ (user1)

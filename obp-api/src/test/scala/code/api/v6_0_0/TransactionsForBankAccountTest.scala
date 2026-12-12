@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import org.json4s.jvalue2extractable
 import code.api.Constant.SYSTEM_OWNER_VIEW_ID
 import code.api.attributedefinition.AttributeDefinitionDI
 import code.api.util.APIUtil
@@ -51,10 +52,10 @@ class TransactionsForBankAccountTest extends V600ServerSetup {
   object VersionOfApi extends Tag(ApiVersion.v6_0_0.toString)
   object ApiEndpoint1 extends Tag(nameOf(Implementations6_0_0.getTransactionsForBankAccount))
 
-  feature(s"Get Transactions for Account - $VersionOfApi") {
+  Feature(s"Get Transactions for Account - $VersionOfApi") {
 
     // an attribute is shown on a view only when its Attribute Definition lists that view
-    scenario("Only attributes defined as seen on the view are returned", ApiEndpoint1, VersionOfApi) {
+    Scenario("Only attributes defined as seen on the view are returned", ApiEndpoint1, VersionOfApi) {
       val bankId = testBankId1.value
       val accountId = testAccountId1.value
       val request = (v6_0_0_Request / "banks" / bankId / "accounts" / accountId / SYSTEM_OWNER_VIEW_ID / "transactions").GET <@ (user1)

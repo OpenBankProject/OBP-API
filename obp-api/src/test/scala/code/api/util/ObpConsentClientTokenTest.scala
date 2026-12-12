@@ -114,24 +114,26 @@ class ObpConsentClientTokenTest extends ServerSetup with DefaultUsers {
 
   /** A Consumer as OBP-API creates it on first sight of a token: a generated key, the client id in azp. */
   private def consumerFor(clientId: String, issuer: String): ModelConsumer =
-    Consumers.consumers.vend.createConsumer(
+    Consumers.consumers.vend.getOrCreateConsumer(
+      consumerId = None,
       key = Some(randomString(40).toLowerCase),
       secret = Some(randomString(40).toLowerCase),
+      aud = None,
+      azp = Some(clientId),
+      iss = Some(issuer),
+      sub = None,
       isActive = Some(true),
       name = Some(s"client $clientId"),
       appType = None,
       description = Some("consumer created on first sight of a token"),
       developerEmail = Some("eveline@example.com"),
       redirectURL = None,
-      createdByUserId = Some(resourceUser1.userId),
-      None,
-      None,
-      None
-    ).openOrThrowException("test consumer creation failed").azp(clientId).iss(issuer).saveMe()
+      createdByUserId = Some(resourceUser1.userId)
+    ).openOrThrowException("test consumer creation failed")
 
   /** An OBP consent for `createdBy`, created and signed as the consent endpoints do, and accepted. */
   private def acceptedConsentOf(createdBy: ModelConsumer): String = {
-    val consumerId = createdBy.consumerId.get
+    val consumerId = createdBy.consumerId
     val consent = Consents.consentProvider.vend
       .createObpConsent(resourceUser1, Consent.challengeAnswerAtTestEnvironment, None, Some(createdBy))
       .openOrThrowException("test consent creation failed")
@@ -162,9 +164,9 @@ class ObpConsentClientTokenTest extends ServerSetup with DefaultUsers {
   private def refusal(result: Either[String, Any]): String =
     result.fold(identity, accepted => fail(s"expected a refusal, got $accepted"))
 
-  feature("An OBP consent read with the TPP's own client-credentials token") {
+  Feature("An OBP consent read with the TPP's own client-credentials token") {
 
-    scenario("the consent's own client is accepted even though its Consumer key is not its client id", ObpConsentClientToken) {
+    Scenario("the consent's own client is accepted even though its Consumer key is not its client id", ObpConsentClientToken) {
       useTestIdentityProvider()
       val clientId = "tpp-" + randomString(10).toLowerCase
       val tpp = consumerFor(clientId, realm)
@@ -173,10 +175,10 @@ class ObpConsentClientTokenTest extends ServerSetup with DefaultUsers {
       val callContext = read(consentId, Some(token(realm, clientId)), Some(clientId))
         .fold(message => fail(s"expected acceptance, got $message"), identity)
 
-      callContext.flatMap(_.consumer).map(_.consumerId.get) shouldBe Full(tpp.consumerId.get)
+      callContext.flatMap(_.consumer).map(_.consumerId) shouldBe Full(tpp.consumerId)
     }
 
-    scenario("another TPP's client token is refused for this consent", ObpConsentClientToken) {
+    Scenario("another TPP's client token is refused for this consent", ObpConsentClientToken) {
       useTestIdentityProvider()
       val clientId = "tpp-" + randomString(10).toLowerCase
       val otherClientId = "tpp-" + randomString(10).toLowerCase
@@ -187,7 +189,7 @@ class ObpConsentClientTokenTest extends ServerSetup with DefaultUsers {
       refusal(read(consentId, Some(token(realm, otherClientId)), Some(clientId))) should include(ErrorMessages.ConsentNotFound)
     }
 
-    scenario("the same client id at another issuer is a different TPP", ObpConsentClientToken) {
+    Scenario("the same client id at another issuer is a different TPP", ObpConsentClientToken) {
       useTestIdentityProvider()
       val clientId = "tpp-" + randomString(10).toLowerCase
       val consentId = acceptedConsentOf(consumerFor(clientId, realm))
@@ -197,19 +199,19 @@ class ObpConsentClientTokenTest extends ServerSetup with DefaultUsers {
       read(consentId, Some(token(realm, clientId)), None).isRight shouldBe true
     }
 
-    scenario("a token issued to a person proves no TPP: it is ignored, as before, and Consumer-Key decides", ObpConsentClientToken) {
+    Scenario("a token issued to a person proves no TPP: it is ignored, as before, and Consumer-Key decides", ObpConsentClientToken) {
       useTestIdentityProvider()
       val clientId = "tpp-" + randomString(10).toLowerCase
       val tpp = consumerFor(clientId, realm)
       val consentId = acceptedConsentOf(tpp)
       val persons = token(realm, clientId, person = Some(resourceUser1Name))
 
-      read(consentId, Some(persons), Some(tpp.key.get)).isRight shouldBe true
+      read(consentId, Some(persons), Some(tpp.key)).isRight shouldBe true
       And("and it does not stand in for a wrong key")
       read(consentId, Some(persons), Some("not-a-key")).isLeft shouldBe true
     }
 
-    scenario("a client token does not stand in for the certificate this instance checks a consent's TPP by", ObpConsentClientToken) {
+    Scenario("a client token does not stand in for the certificate this instance checks a consent's TPP by", ObpConsentClientToken) {
       useTestIdentityProvider()
       setPropsValues("consumer_validation_method_for_consent" -> "CONSUMER_CERTIFICATE")
       val clientId = "tpp-" + randomString(10).toLowerCase
@@ -218,7 +220,7 @@ class ObpConsentClientTokenTest extends ServerSetup with DefaultUsers {
       read(consentId, Some(token(realm, clientId)), None).isLeft shouldBe true
     }
 
-    scenario("an expired token is refused", ObpConsentClientToken) {
+    Scenario("an expired token is refused", ObpConsentClientToken) {
       useTestIdentityProvider()
       val clientId = "tpp-" + randomString(10).toLowerCase
       val consentId = acceptedConsentOf(consumerFor(clientId, realm))
@@ -226,7 +228,7 @@ class ObpConsentClientTokenTest extends ServerSetup with DefaultUsers {
       read(consentId, Some(token(realm, clientId, expiresInSeconds = -120)), Some(clientId)).isLeft shouldBe true
     }
 
-    scenario("without a token, Consumer-Key still decides as before", ObpConsentClientToken) {
+    Scenario("without a token, Consumer-Key still decides as before", ObpConsentClientToken) {
       useTestIdentityProvider()
       val clientId = "tpp-" + randomString(10).toLowerCase
       val tpp = consumerFor(clientId, realm)
@@ -236,7 +238,7 @@ class ObpConsentClientTokenTest extends ServerSetup with DefaultUsers {
       refusal(read(consentId, None, Some(clientId))) should include(ErrorMessages.ConsentNotFound)
 
       And("the Consumer's real key is accepted")
-      read(consentId, None, Some(tpp.key.get)).isRight shouldBe true
+      read(consentId, None, Some(tpp.key)).isRight shouldBe true
     }
   }
 }

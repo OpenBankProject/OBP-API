@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v7_0_0
 
+import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.{CanCreateCustomer, CanCreateUserCustomerLink, CanSendEmailToCustomerAtOneBank}
 import code.api.v2_0_0.CreateUserCustomerLinkJson
@@ -51,13 +52,13 @@ class CustomerOnboardingTest extends V600ServerSetup {
   private lazy val bankId = testBankId2.value
 
   private def withScopes[T](roles: String*)(f: => T): T = {
-    val added = roles.map(role => Scope.scope.vend.addScope(bankId, testConsumer2.id.get.toString, role))
+    val added = roles.map(role => Scope.scope.vend.addScope(bankId, testConsumer2.id.toString, role))
     try f finally added.foreach(Scope.scope.vend.deleteScope)
   }
 
-  feature("An application onboards a person as a Customer, and emails them") {
+  Feature("An application onboards a person as a Customer, and emails them") {
 
-    scenario("With the Scopes, an application acting as itself creates a Customer, links a User, and emails the Customer", Onboarding, VersionOfApi) {
+    Scenario("With the Scopes, an application acting as itself creates a Customer, links a User, and emails the Customer", Onboarding, VersionOfApi) {
       setPropsValues("customer_emails.sender_address" -> "cohort@example.com")
       val body = write(PostCustomerJsonV600(legal_name = "Ali Example", mobile_phone_number = "+968 9000 0000",
         email = Some("ali@example.com")))

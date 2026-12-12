@@ -86,7 +86,7 @@ class OrganisationTest extends ServerSetupWithTestData {
     redirectURL = None,
     createdByUserId = Some(ownerUserId),
     None, None, None
-  ).map(_.consumerId.get).openOrThrowException("could not create test consumer")
+  ).map(_.consumerId).openOrThrowException("could not create test consumer")
 
   def createOrganisation(name: String, as: Option[(Consumer, Token)]): MyOrganisationJsonV700 = {
     val response = makePostRequest((v7 / "my" / "organisations").POST <@ (as),
@@ -109,8 +109,8 @@ class OrganisationTest extends ServerSetupWithTestData {
     response.body.extract[MyConsumersJsonV700].consumers.map(_.consumer_id)
   }
 
-  feature("Organisations and their members") {
-    scenario("Anyone logged in creates an Organisation and is its admin; outsiders get 404; anonymous 401",
+  Feature("Organisations and their members") {
+    Scenario("Anyone logged in creates an Organisation and is its admin; outsiders get 404; anonymous 401",
       CreateMyOrganisation, GetMyOrganisations, GetMyOrganisation, VersionOfApi) {
       makePostRequest((v7 / "my" / "organisations").POST, write(PostOrganisationJsonV700("x", None, None))).code should equal(401)
       val blank = makePostRequest((v7 / "my" / "organisations").POST <@ (user1), write(PostOrganisationJsonV700("  ", None, None)))
@@ -140,7 +140,7 @@ class OrganisationTest extends ServerSetupWithTestData {
       errorOf(outsider) should startWith(OrganisationNotFound)
     }
 
-    scenario("Admins manage members; members cannot; the last admin stays",
+    Scenario("Admins manage members; members cannot; the last admin stays",
       AddMyOrganisationMember, UpdateMyOrganisationMember, RemoveMyOrganisationMember, GetMyOrganisationMembers, UpdateMyOrganisation, VersionOfApi) {
       val organisation = createOrganisation("Fintech B", user1)
       val organisationId = organisation.organisation_id
@@ -181,8 +181,8 @@ class OrganisationTest extends ServerSetupWithTestData {
     }
   }
 
-  feature("Consumers of an Organisation, and /my/consumers") {
-    scenario("A personal Consumer is its creator's; in an Organisation it is the members'",
+  Feature("Consumers of an Organisation, and /my/consumers") {
+    Scenario("A personal Consumer is its creator's; in an Organisation it is the members'",
       GetMyConsumers, GetMyConsumer, UpdateMyConsumerOrganisation, DeleteMyOrganisation, VersionOfApi) {
       val consumerId = createOwnedConsumer(resourceUser1.userId, "user1")
       myConsumerIds(user1) should contain(consumerId)
@@ -221,7 +221,7 @@ class OrganisationTest extends ServerSetupWithTestData {
       makeDeleteRequest((v7 / "my" / "organisations" / organisationId).DELETE <@ (user1)).code should equal(204)
     }
 
-    scenario("The creator no longer acts alone once the Consumer belongs to an Organisation they left",
+    Scenario("The creator no longer acts alone once the Consumer belongs to an Organisation they left",
       GetMyConsumer, VersionOfApi) {
       val consumerId = createOwnedConsumer(resourceUser1.userId, "leaver")
       val organisation = createOrganisation("Fintech D", user1)
@@ -232,7 +232,7 @@ class OrganisationTest extends ServerSetupWithTestData {
       makeGetRequest((v7 / "my" / "consumers" / consumerId).GET <@ (user2)).code should equal(200)
     }
 
-    scenario("A disabled Consumer is shown with enabled false; usage, Scopes and subscriptions are readable; no secret",
+    Scenario("A disabled Consumer is shown with enabled false; usage, Scopes and subscriptions are readable; no secret",
       GetMyConsumer, GetMyConsumerUsage, GetMyConsumerScopes, GetMyConsumerApiProductSubscriptions, VersionOfApi) {
       val consumerId = createOwnedConsumer(resourceUser1.userId, "disabled", enabled = false)
       val consumer = makeGetRequest((v7 / "my" / "consumers" / consumerId).GET <@ (user1))
@@ -261,8 +261,8 @@ class OrganisationTest extends ServerSetupWithTestData {
     }
   }
 
-  feature("Staff") {
-    scenario("Staff Roles are held at the Organisation's bank_id; a suspended Organisation's members cannot act for its Consumers",
+  Feature("Staff") {
+    Scenario("Staff Roles are held at the Organisation's bank_id; a suspended Organisation's members cannot act for its Consumers",
       GetOrganisations, UpdateOrganisationStatus, VersionOfApi) {
       val organisation = createOrganisation("Fintech E", user1)
       val consumerId = createOwnedConsumer(resourceUser1.userId, "suspended")
@@ -291,7 +291,7 @@ class OrganisationTest extends ServerSetupWithTestData {
       makeGetRequest((v7 / "my" / "consumers" / consumerId).GET <@ (user1)).code should equal(200)
     }
 
-    scenario("Staff create an Organisation with a first admin, and read its members", CreateOrganisation, GetOrganisationMembers, VersionOfApi) {
+    Scenario("Staff create an Organisation with a first admin, and read its members", CreateOrganisation, GetOrganisationMembers, VersionOfApi) {
       val body = write(PostManagementOrganisationJsonV700(Some(testBankId2.value), "Participant Bank", None, None, resourceUser2.userId))
       makePostRequest((v7 / "management" / "organisations").POST <@ (user1), body).code should equal(403)
       Entitlement.entitlement.vend.addEntitlement(testBankId2.value, resourceUser1.userId, CanCreateOrganisationAtOneBank.toString)

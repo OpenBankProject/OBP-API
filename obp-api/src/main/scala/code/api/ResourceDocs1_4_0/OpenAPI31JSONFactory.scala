@@ -31,14 +31,13 @@ import code.api.util.ErrorMessages._
 import code.api.util._
 import code.api.v1_4_0.JSONFactory1_4_0.ResourceDocJson
 import com.openbankproject.commons.model.ListResult
-import com.openbankproject.commons.util.{ApiVersion, JsonAble, JsonUtils, ReflectUtils}
+import com.openbankproject.commons.util.{ApiVersion, JsonAble, JsonUtils}
 import org.json4s.JsonAST.{JArray, JObject, JValue}
 import org.json4s._
 import com.openbankproject.commons.util.JsonAliases._
 import org.json4s.Extraction
 
 import scala.collection.immutable.ListMap
-import scala.reflect.runtime.universe._
 import java.lang.{Boolean => XBoolean, Double => XDouble, Float => XFloat, Integer => XInt, Long => XLong, String => XString}
 import java.math.{BigDecimal => JBigDecimal}
 import java.time.LocalDateTime
@@ -756,7 +755,7 @@ object OpenAPI31JSONFactory extends MdcLoggable {
         val schemaType = fieldMap.get("type").collect { case JString(t) => t }
         val format = fieldMap.get("format").collect { case JString(f) => f }
 
-        val enumValues = fieldMap.get("enum").collect {
+        val `enum` = fieldMap.get("enum").collect {
           case JArray(values) => values
         }
 
@@ -785,7 +784,7 @@ object OpenAPI31JSONFactory extends MdcLoggable {
           properties = properties,
           items = items,
           required = required,
-          `enum` = enumValues,
+          `enum` = `enum`,
           minItems = minItems,
           maxItems = maxItems
         )

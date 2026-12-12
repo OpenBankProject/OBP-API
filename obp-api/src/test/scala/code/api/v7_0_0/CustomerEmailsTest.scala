@@ -26,11 +26,13 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v7_0_0
 
+import org.json4s.jvalue2extractable
 import java.util.Date
 
 import code.api.util.APIUtil.OAuth._
 import code.api.util.APIUtil.generateUUID
 import code.api.util.ApiRole.CanSendEmailToCustomerAtOneBank
+import code.api.util.DoobieUtil
 import code.api.util.ErrorMessages._
 import code.api.v6_0_0.V600ServerSetup
 import code.customer.CustomerX
@@ -40,7 +42,7 @@ import code.model.dataAccess.SelfServiceBank
 import code.setup.APIResponse
 import com.openbankproject.commons.model.{BankId, CustomerFaceImage, ErrorMessage}
 import com.openbankproject.commons.util.ApiVersion
-import net.liftweb.mapper.By
+import doobie.implicits._
 import org.json4s.native.Serialization.write
 import org.scalatest.Tag
 import org.json4s.jvalue2extractable
@@ -84,19 +86,25 @@ class CustomerEmailsTest extends V600ServerSetup {
     write(PostCustomerEmailJsonV700(subject, "Thank you for applying.", reference))
   private def message(response: APIResponse): String = response.body.extract[ErrorMessage].message
 
-  feature(s"Send Email to Customer - POST /banks/BANK_ID/customers/CUSTOMER_ID/emails - $VersionOfApi") {
+  /** Removes the self-service record of one bank; the store has no per-bank delete. */
+  private def forgetSelfServiceBank(bank: String): Unit = {
+    DoobieUtil.runUpdate(sql"DELETE FROM selfservicebank WHERE bankid = $bank".update.run)
+    ()
+  }
 
-    scenario("Customers of a self-service bank are not emailed", CustomerEmails, VersionOfApi) {
+  Feature(s"Send Email to Customer - POST /banks/BANK_ID/customers/CUSTOMER_ID/emails - $VersionOfApi") {
+
+    Scenario("Customers of a self-service bank are not emailed", CustomerEmails, VersionOfApi) {
       enable()
       val (customerId, _) = customer()
       SelfServiceBank.record(bankId, resourceUser1.userId)
       val response = try withRole { makePostRequest(emails(customerId).POST <@ (user1), body()) }
-        finally SelfServiceBank.findAll(By(SelfServiceBank.BankId, bankId)).foreach(_.delete_!)
+        finally forgetSelfServiceBank(bankId)
       response.code should equal(403)
       message(response) should include(CustomerEmailsNotInSelfServiceBank)
     }
 
-    scenario("It needs the Role", CustomerEmails, VersionOfApi) {
+    Scenario("It needs the Role", CustomerEmails, VersionOfApi) {
       enable()
       val (customerId, _) = customer()
       val response = makePostRequest(emails(customerId).POST <@ (user1), body())
@@ -104,7 +112,7 @@ class CustomerEmailsTest extends V600ServerSetup {
       message(response) should include(UserHasMissingRoles)
     }
 
-    scenario("It queues the email in the outbox, to the Customer's address, without returning it", CustomerEmails, VersionOfApi) {
+    Scenario("It queues the email in the outbox, to the Customer's address, without returning it", CustomerEmails, VersionOfApi) {
       enable()
       val (customerId, address) = customer()
       val response = withRole { makePostRequest(emails(customerId).POST <@ (user1), body()) }
@@ -116,17 +124,17 @@ class CustomerEmailsTest extends V600ServerSetup {
       response.body.toString should not include address
 
       And("the outbox row is an email to the Customer's address, saying which application sent it")
-      val row = MessageOutbox.find(By(MessageOutbox.id, queued.message_id.toLong)).openOrThrowException("row")
+      val row = MessageOutbox.findById(queued.message_id.toLong).openOrThrowException("row")
       row.outboxType should equal(MessageOutbox.TYPE_EMAIL)
       row.targetId should equal(address)
       val payload = MessageOutbox.emailPayload(row)
       payload.subject should equal("Your application was received")
       payload.text_content.getOrElse("") should include("Thank you for applying.")
       payload.text_content.getOrElse("") should include("Sent by")
-      row.MetadataJson.get should include("app:1")
+      row.metadataJson should include("app:1")
     }
 
-    scenario("Only the space's own Customers are emailed", CustomerEmails, VersionOfApi) {
+    Scenario("Only the space's own Customers are emailed", CustomerEmails, VersionOfApi) {
       enable()
       val (otherBanksCustomer, _) = customer(bank = testBankId2.value)
       withRole {
@@ -135,7 +143,7 @@ class CustomerEmailsTest extends V600ServerSetup {
       }
     }
 
-    scenario("A Customer without a usable address, and a subject over more than one line, are refused", CustomerEmails, VersionOfApi) {
+    Scenario("A Customer without a usable address, and a subject over more than one line, are refused", CustomerEmails, VersionOfApi) {
       enable()
       val (noAddress, _) = customer(email = Some(""))
       val (customerId, _) = customer()
@@ -147,7 +155,7 @@ class CustomerEmailsTest extends V600ServerSetup {
       }
     }
 
-    scenario("At most customer_emails.max_per_customer_per_day emails are queued for a Customer", CustomerEmails, VersionOfApi) {
+    Scenario("At most customer_emails.max_per_customer_per_day emails are queued for a Customer", CustomerEmails, VersionOfApi) {
       enable("customer_emails.max_per_customer_per_day" -> "2")
       val (customerId, _) = customer()
       val codes = withRole { (1 to 3).map(_ => makePostRequest(emails(customerId).POST <@ (user1), body()).code) }
