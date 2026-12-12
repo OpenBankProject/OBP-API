@@ -544,6 +544,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       responseDelete.code should equal(404)
       val errorMessages = responseDelete.body.extract[ErrorMessagesBG]
       errorMessages.tppMessages.head.text should include("PAYMENT_PRODUCT in the URL.")
+      errorMessages.tppMessages.head.code should equal("PRODUCT_UNKNOWN")
       errorMessages.tppMessages.head.text should include("instant-sepa-credit-transfers")
     }
 

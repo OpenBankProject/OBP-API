@@ -264,6 +264,36 @@ object DoobieUtil extends MdcLoggable {
   def forUpdate: Fragment = if (isSqlServer) Fragment.empty else fr"FOR UPDATE"
 
   /**
+   * Runs a SELECT that locks the row it finds and waits at most `maxWaitSeconds` for it; after that it fails. The
+   * transaction can go on after a failure.
+   */
+  def lockWithin[A: Read](select: Fragment, maxWaitSeconds: Int): ConnectionIO[Option[A]] =
+    select.query[A].inspect { (sql, prepare) =>
+      val limited = for {
+        _ <- prepare
+        _ <- HPS.setQueryTimeout(maxWaitSeconds)
+        row <- HPS.executeQuery(HRS.getOption[A])
+      } yield row
+      // On H2 the limit would stay on the connection after the statement, so it is taken off again.
+      val statement = HC.prepareStatement(sql)(FPS.WeakAsyncPreparedStatementIO.guarantee(limited, HPS.setQueryTimeout(0)))
+      for {
+        // The statement runs on the driver's own connection. The pool closes a connection of its own when a statement
+        // on it times out, and the request could then not be answered as it should.
+        driverConnection <- FC.unwrap(classOf[java.sql.Connection])
+        autoCommit <- FC.getAutoCommit
+        // On PostgreSQL a failed statement ends the transaction, unless it is rolled back to a savepoint.
+        savepoint <- if (autoCommit) FC.pure(Option.empty[java.sql.Savepoint]) else FC.setSavepoint.map(Option(_))
+        outcome <- FC.WeakAsyncConnectionIO.attempt(FC.embed(driverConnection, statement))
+        row <- outcome match {
+          case Right(found) => FC.pure(found)
+          case Left(error) =>
+            savepoint.fold(FC.unit)(sp => FC.WeakAsyncConnectionIO.attempt(FC.rollback(sp)).map(_ => ()))
+              .flatMap(_ => FC.raiseError[Option[A]](error))
+        }
+      } yield row
+    }
+
+  /**
    * Get database URL for checking database type
    */
   def dbUrl: String = DBUtil.dbUrl

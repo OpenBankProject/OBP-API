@@ -27,12 +27,15 @@ TESOBE (http://www.tesobe.com/)
 
 package code.scheduler
 
+import code.api.util.http4s.RequestScopeConnection
+import code.util.Helper.MdcLoggable
 import code.util.MappedUUID
 import net.liftweb.common.{Box, Failure, Full}
 import net.liftweb.mapper._
 import net.liftweb.util.DefaultConnectionIdentifier
 
 import java.util.Date
+import java.util.concurrent.{Executors, ScheduledExecutorService, TimeUnit}
 import scala.util.control.NonFatal
 
 class JobScheduler extends JobSchedulerTrait with LongKeyedMapper[JobScheduler] with IdPK with CreatedUpdated {
@@ -50,7 +53,7 @@ class JobScheduler extends JobSchedulerTrait with LongKeyedMapper[JobScheduler] 
   
 }
 
-object JobScheduler extends JobScheduler with LongKeyedMetaMapper[JobScheduler] {
+object JobScheduler extends JobScheduler with LongKeyedMetaMapper[JobScheduler] with MdcLoggable {
   /**
    * A job takes its lock by inserting a row named after itself, so UniqueIndex(Name) is what makes
    * the table a lock: of several inserts for the same job name the database accepts exactly one.
@@ -61,8 +64,8 @@ object JobScheduler extends JobScheduler with LongKeyedMetaMapper[JobScheduler] 
   /**
    * Take the lock of `jobName` for this instance.
    *
-   * Full(row) means the caller holds the lock and must delete the row when the job ends, in a
-   * finally. A Failure means the lock was not taken, almost always because another instance, or
+   * Full(row) means the caller holds the lock and does its work in `whileHeld`, which keeps the lock and
+   * gives it back when the work ends. A Failure means the lock was not taken, almost always because another instance, or
    * another thread of this one, holds it; its message carries the database's reason. The caller must
    * not run the job. It never throws. The row is inserted without looking first: the unique index on Name
    * decides who gets the lock, so a read followed by an insert cannot let two callers through.
@@ -105,24 +108,50 @@ object JobScheduler extends JobScheduler with LongKeyedMetaMapper[JobScheduler] 
     }
 
   /**
-   * Remove the lock rows no running job can be holding, when a scheduler starts: the rows of
-   * `apiInstanceId`, since this instance has only just started and runs no job yet, and every row
-   * created at or before `olderThan`, since no job runs that long. A row left behind by a killed
-   * process would otherwise stop its job from running anywhere.
+   * A running job writes to its lock row this often. A row nobody has written to for `AbandonedAfterMillis` belongs to
+   * a process that was killed, and the next instance that wants the lock removes it.
    *
-   * Constant.ApiInstanceId ends in a new UUID at every start unless the configured api_instance_id
-   * ends in "final", so the rows of an earlier run of this instance only match in that case; the
-   * age cutoff removes the others.
-   *
-   * Returns how many rows each rule removed: (own rows, rows past the cutoff).
+   * The instance id says nothing about this: several replicas may carry the same one. The limit is many times the
+   * interval, so that a slow database or clocks that differ by a few minutes do not take the lock from a running job.
    */
-  def clearStaleLocksAtStartup(apiInstanceId: String, olderThan: Date): (Int, Int) = {
-    val ownLeftovers = findAll(By(JobScheduler.ApiInstanceId, apiInstanceId))
-    ownLeftovers.foreach(delete_!)
-    val agedOut = findAll(By_<=(JobScheduler.createdAt, olderThan))
-    agedOut.foreach(delete_!)
-    (ownLeftovers.size, agedOut.size)
+  private val HeartbeatMillis = 60 * 1000L
+  private[code] val AbandonedAfterMillis: Long = 15 * 60 * 1000L
+
+  /** The row of the job that holds the lock of `jobName` now. Removes a row left behind by a killed process first. */
+  def currentHolder(jobName: String): Box[JobScheduler] = {
+    val abandonedBefore = new Date(System.currentTimeMillis() - AbandonedAfterMillis)
+    findAll(By(JobScheduler.Name, jobName), By_<(JobScheduler.updatedAt, abandonedBefore)).foreach { row =>
+      logger.warn(s"Removing the lock of $jobName: job ${row.JobId.get} of instance ${row.ApiInstanceId.get} last wrote to it at ${row.updatedAt.get}")
+      // The time is checked again by the DELETE, so a job that has just written to its row keeps it.
+      bulkDelete_!!(By(JobScheduler.JobId, row.JobId.get), By_<(JobScheduler.updatedAt, abandonedBefore))
+    }
+    find(By(JobScheduler.Name, jobName))
   }
+
+  private lazy val heartbeats: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { (task: Runnable) =>
+    val thread = new Thread(task, "job-lock-heartbeat")
+    thread.setDaemon(true)
+    thread
+  }
+
+  /** Does the work of `job`, which holds its lock, and gives the lock back at the end. */
+  def whileHeld[A](job: JobScheduler)(work: => A): A = whileHeld(job, HeartbeatMillis)(work)
+
+  private[code] def whileHeld[A](job: JobScheduler, heartbeatMillis: Long)(work: => A): A = {
+    val heartbeat = heartbeats.scheduleWithFixedDelay(() => writeHeartbeat(job.JobId.get), heartbeatMillis, heartbeatMillis, TimeUnit.MILLISECONDS)
+    try work
+    finally {
+      heartbeat.cancel(false)
+      delete_!(job)
+    }
+  }
+
+  private def writeHeartbeat(jobId: String): Unit =
+    // An error must not end the heartbeat: the next one may get through.
+    try RequestScopeConnection.outsideRequestTransaction {
+      find(By(JobScheduler.JobId, jobId)).foreach(_.updatedAt(new Date()).save)
+    }
+    catch { case NonFatal(e) => logger.warn(s"The lock row of job $jobId could not be refreshed", e) }
 
   /** Why a `tryAcquire` result is not a lock, for the caller's log line. */
   def whyNotAcquired(result: Box[JobScheduler]): String = result match {
@@ -136,7 +165,7 @@ object JobScheduler extends JobScheduler with LongKeyedMetaMapper[JobScheduler] 
    * Note: `jobscheduler` is a lock table, not a job-history log — a row exists
    * only while a job holds the lock and is deleted when the job finishes. In
    * healthy operation this returns an empty list; any rows present are either
-   * currently running or stale locks left by a dead JVM.
+   * currently running or stale locks left by a dead JVM, which `currentHolder` removes.
    */
   def mostRecent(limit: Int): List[JobScheduler] =
     findAll(OrderBy(JobScheduler.createdAt, Descending), MaxRows(limit))

@@ -216,6 +216,46 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
       }
     }
 
+    Scenario("an answer for a payment another request keeps locked is told to try again", BerlinGroupV13PaymentCancellation) {
+      val paymentId = bookedPayment()
+      val authorisationId = cancellationAuthorisationOf(paymentId)
+      val holder = code.api.util.APIUtil.vendor.HikariDatasource.ds.getConnection()
+      val whileLocked = try {
+        holder.setAutoCommit(false)
+        val lock = holder.prepareStatement("UPDATE mappedtransactionrequest SET mstatus = mstatus WHERE mtransactionrequestid = ?")
+        lock.setString(1, paymentId)
+        lock.executeUpdate() should equal(1)
+        answerCancellation(paymentId, authorisationId)
+      } finally { holder.rollback(); holder.close() }
+
+      withClue(s"body ${whileLocked.body}: ") {
+        whileLocked.code should equal(500)
+        whileLocked.body.toString should include(BgOpenAuthorisations.LockFailed)
+      }
+      answerCancellation(paymentId, authorisationId).code should equal(200)
+    }
+
+    Scenario("an adapter that cannot carry out cancellations has refused it, because the bank was never asked", BerlinGroupV13PaymentCancellation) {
+      val neverAsked: List[(String, net.liftweb.common.Box[Boolean])] = List(
+        "the adapter's database has no such procedure" ->
+          net.liftweb.common.Failure("OBP-60015: Adapter Function Not Implemented. The database has no stored procedure obp_confirm_payment_cancellation."),
+        "the adapter answered 501" ->
+          net.liftweb.common.ParamFailure("Not Implemented", code.api.APIFailureNewStyle("Not Implemented", 501)))
+
+      neverAsked.foreach { case (what, answer) =>
+        val paymentId = bookedPayment()
+        val authorisationId = cancellationAuthorisationOf(paymentId)
+        val answered = withConnectorAnswering {
+          case ("confirmPaymentCancellation", args) => scala.concurrent.Future.successful((answer, args(3)))
+        }(answerCancellation(paymentId, authorisationId))
+        withClue(s"$what, body ${answered.body}: ") {
+          answered.code should equal(400)
+          answered.body.toString should include("OBP-50224")
+          storedStatusOf(paymentId) should equal("COMPLETED")
+        }
+      }
+    }
+
     Scenario("a cancellation the core banking system gave no answer to is not reported as refused", BerlinGroupV13PaymentCancellation) {
       val noAnswers: List[(String, Array[AnyRef] => AnyRef)] = List(
         "the connector says the adapter timed out" -> (args => scala.concurrent.Future.successful(
@@ -283,6 +323,24 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
         refused.body.toString should include("OBP-50224")
       }
 
+      // Cancelled: the TPP is told so, not that the payment is unknown.
+      val cancelledPayment = bookedPayment()
+      val cancelledAuthorisation = cancellationAuthorisationOf(cancelledPayment)
+      List[Array[AnyRef] => AnyRef](
+        _ => scala.concurrent.Future.failed(new Exception("the status cannot be saved")),
+        args => scala.concurrent.Future.successful((net.liftweb.common.Failure("the status cannot be saved"), args(2)))
+      ).zip(List(cancelledPayment -> cancelledAuthorisation, { val id = bookedPayment(); id -> cancellationAuthorisationOf(id) }))
+        .foreach { case (save, (id, authorisation)) =>
+          val cancelled = withConnectorAnswering {
+            case ("saveTransactionRequestStatusImpl", args) => save(args)
+            case ("confirmPaymentCancellation", args) => scala.concurrent.Future.successful((Full(true), args(3)))
+          }(answerCancellation(id, authorisation))
+          withClue(s"cancelled, body ${cancelled.body}: ") {
+            cancelled.code should equal(500)
+            cancelled.body.toString should include("OBP-50226")
+          }
+        }
+
       // No answer, after an earlier refusal has put the payment back: it cannot be set to wait again.
       val paymentId = bookedPayment()
       val first = cancellationAuthorisationOf(paymentId)
@@ -341,7 +399,7 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
           scala.concurrent.Future.successful((Full(true), args(3)))
       } {
         import scala.concurrent.ExecutionContext.Implicits.global
-        val both = List(first, second).map(id => scala.concurrent.Future(answerCancellation(paymentId, id)))
+        val both = List(first, second).map(id => scala.concurrent.Future(scala.concurrent.blocking(answerCancellation(paymentId, id))))
         scala.concurrent.Await.result(scala.concurrent.Future.sequence(both), scala.concurrent.duration.Duration(60, "s"))
       }
 
@@ -367,9 +425,9 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
         case ("validateChallengeAnswerC4", args) if args(2) == wrong => failedValidation(args)
       } {
         import scala.concurrent.ExecutionContext.Implicits.global
-        val cancelling = scala.concurrent.Future(answerCancellation(paymentId, right))
+        val cancelling = scala.concurrent.Future(scala.concurrent.blocking(answerCancellation(paymentId, right)))
         Thread.sleep(200)
-        val failing = scala.concurrent.Future(answerCancellation(paymentId, wrong))
+        val failing = scala.concurrent.Future(scala.concurrent.blocking(answerCancellation(paymentId, wrong)))
         scala.concurrent.Await.result(scala.concurrent.Future.sequence(List(cancelling, failing)), scala.concurrent.duration.Duration(60, "s"))
       }
 
@@ -394,7 +452,7 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
         change.executeUpdate() should equal(1)
         change.close()
         import scala.concurrent.ExecutionContext.Implicits.global
-        val asked = scala.concurrent.Future(makeDeleteRequest(payment(paymentId).DELETE <@ (user1)))
+        val asked = scala.concurrent.Future(scala.concurrent.blocking(makeDeleteRequest(payment(paymentId).DELETE <@ (user1))))
         // Long enough for the cancellation to have read the payment, short of H2's lock timeout.
         Thread.sleep(600)
         other.commit()

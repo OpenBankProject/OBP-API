@@ -74,33 +74,29 @@ object RetentionScheduler extends MdcLoggable {
 
   def start(intervalInSeconds: Long): Unit = {
     logger.info(s"RetentionScheduler.start: every $intervalInSeconds seconds")
-    // This instance cannot have a run in progress at boot, so a lock row of its own is a leftover.
-    JobScheduler.findAll(By(JobScheduler.ApiInstanceId, apiInstanceId), By(JobScheduler.Name, jobName)).foreach(_.delete_!)
     scheduler.schedule(
       initialDelay = Duration(intervalInSeconds, TimeUnit.SECONDS),
       interval = Duration(intervalInSeconds, TimeUnit.SECONDS),
-      runnable = new Runnable {
-        def run(): Unit = { runOnce(); () }
-      }
+      runnable = SchedulerUtil.tick(jobName)(runOnce())
     )
   }
 
   /** One tick. Returns false when it was skipped because another tick holds the lock. */
   def runOnce(): Boolean =
-    JobScheduler.find(By(JobScheduler.Name, jobName)) match {
+    JobScheduler.currentHolder(jobName) match {
       case Full(job) =>
         logger.info(s"RetentionScheduler.runOnce skipped: job ${job.JobId.get} started at ${job.createdAt.get} on ${job.ApiInstanceId.get} is in progress")
         false
       case _ =>
         JobScheduler.tryAcquire(jobName, apiInstanceId, generateUUID()) match {
           case Full(job) =>
-            try {
-              RetentionPolicy.findAll(By(RetentionPolicy.Enabled, true)).foreach(runPolicy)
-              if (RetentionProps.deleteEnabled) RetentionEngine.deleteAllDueFromArchive()
-            } catch {
-              case NonFatal(e) => logger.error("RetentionScheduler.runOnce failed", e)
-            } finally {
-              JobScheduler.delete_!(job)
+            JobScheduler.whileHeld(job) {
+              try {
+                RetentionPolicy.findAll(By(RetentionPolicy.Enabled, true)).foreach(runPolicy)
+                if (RetentionProps.deleteEnabled) RetentionEngine.deleteAllDueFromArchive()
+              } catch {
+                case NonFatal(e) => logger.error("RetentionScheduler.runOnce failed", e)
+              }
             }
             true
           case notTaken =>

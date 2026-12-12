@@ -125,6 +125,25 @@ class JavaReflectUtilsTestMembers extends JavaReflectUtilsTestMembersTrait {
   protected def hidden: String = "hidden"
 }
 
+trait JavaReflectUtilsTestOverridden {
+  val kind: String = "trait"
+  var count: Int = 0
+}
+
+class JavaReflectUtilsTestOverriding extends JavaReflectUtilsTestOverridden {
+  override val kind: String = "own"
+  val `dotted.id`: String = "dotted"
+}
+
+case class JavaReflectUtilsTestOverridingCommons(kind: String)
+
+class JavaReflectUtilsTestOverloads {
+  def find(id: String): String = id
+  protected def find(id: String, limit: Int): String = id * limit
+  protected def convert[A](value: A): A = value
+  def all[A](): List[A] = Nil
+}
+
 class JavaReflectUtilsTest extends AnyFlatSpec with Matchers {
 
   private val testObject = JavaReflectUtilsTestObject
@@ -250,5 +269,25 @@ class JavaReflectUtilsTest extends AnyFlatSpec with Matchers {
   it should "keep a case class as it is" in {
     val commons = JavaReflectUtilsTestBaseCommons("x", 2L)
     JavaReflectUtils.toValueObject(Full(commons)).asInstanceOf[AnyRef] should be theSameInstanceAs commons
+  }
+
+  "a val the class overrides from its trait" should "count as the class's own, and a var of the trait not" in {
+    val clazz = classOf[JavaReflectUtilsTestOverriding]
+    JavaReflectUtils.sourceMethodsAndVals(clazz).map(_.getName).toSet shouldBe Set("kind")
+    JavaReflectUtils.declaredValValues(new JavaReflectUtilsTestOverriding) shouldBe Map("kind" -> "own", "dotted.id" -> "dotted")
+    JavaReflectUtils.toOther(new JavaReflectUtilsTestOverriding, classOf[JavaReflectUtilsTestOverridingCommons]) shouldBe
+      JavaReflectUtilsTestOverridingCommons("own")
+  }
+
+  "toOther" should "give null for null" in {
+    JavaReflectUtils.toOther(null, classOf[JavaReflectUtilsTestBaseCommons]) shouldBe null
+  }
+
+  "ScalaPickle" should "tell a public method from a protected overload and look through type parameters" in {
+    val clazz = classOf[JavaReflectUtilsTestOverloads]
+    ScalaPickle.isNonPublicMethod(clazz, "find", 1) shouldBe false
+    ScalaPickle.isNonPublicMethod(clazz, "find", 2) shouldBe true
+    ScalaPickle.isNonPublicMethod(clazz, "convert", 1) shouldBe true
+    ScalaPickle.emptyParenMethods(clazz).asScala shouldBe Set("all")
   }
 }

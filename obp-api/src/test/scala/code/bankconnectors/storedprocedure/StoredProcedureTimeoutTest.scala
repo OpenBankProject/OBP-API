@@ -1,6 +1,6 @@
 package code.bankconnectors.storedprocedure
 
-import code.api.util.ErrorMessages.AdapterTimeOurError
+import code.api.util.ErrorMessages.{AdapterFunctionNotImplemented, AdapterTimeOurError}
 import org.h2.tools.SimpleResultSet
 import org.scalatest.featurespec.AnyFeatureSpec
 import org.scalatest.matchers.should.Matchers
@@ -55,6 +55,32 @@ class StoredProcedureTimeoutTest extends AnyFeatureSpec with Matchers {
       } finally {
         conn.close()
       }
+    }
+  }
+
+  Feature("The stored procedure connector says when the database has no such procedure") {
+
+    Scenario("A missing procedure is reported as an adapter function that is not implemented") {
+      val conn = DriverManager.getConnection("jdbc:h2:mem:sp_missing_test")
+      try {
+        val error = scala.util.Try(StoredProcedureUtils.callOnConnection(conn, "obp_confirm_payment_cancellation", "{}", 5)).failed.get
+        error shouldBe a[StoredProcedureMissingException]
+        error.getMessage should startWith(AdapterFunctionNotImplemented)
+      } finally conn.close()
+    }
+
+    Scenario("Each database's own error for a missing procedure is recognised, and only for the procedure that was called") {
+      val name = "obp_confirm_payment_cancellation"
+      def missing(message: String, state: String, code: Int) =
+        StoredProcedureUtils.saysProcedureMissing(new java.sql.SQLException(message, state, code), name)
+
+      missing(s"Could not find stored procedure '$name'.", "S00062", 2812) shouldBe true
+      missing(s"ERROR: procedure $name(character varying) does not exist", "42883", 0) shouldBe true
+      missing(s"PROCEDURE obp.$name does not exist", "42000", 1305) shouldBe true
+      missing(s"ORA-06550: line 1, column 7: PLS-00201: identifier '${name.toUpperCase}' must be declared", "65000", 6550) shouldBe true
+      // The procedure exists and has run up to a call of one that does not.
+      missing("Could not find stored procedure 'some_other_procedure'.", "S00062", 2812) shouldBe false
+      missing(s"$name: deadlock victim", "40001", 1205) shouldBe false
     }
   }
 }

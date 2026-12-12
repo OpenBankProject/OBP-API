@@ -549,15 +549,18 @@ object OAuth2Login extends MdcLoggable {
       *                "scope": "https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email",
       *                "refresh_token": "<the refresh token>"
       *                }
+      * @param isIdToken whether jwtToken is an ID token, whose audience names the client
       * @return an existing or a new consumer
       */
-    def getOrCreateConsumer(jwtToken: String, userId: Box[String], description: Option[String]): Box[Consumer] = {
-      val aud = Some(JwtUtil.getAudience(jwtToken).mkString(","))
+    def getOrCreateConsumer(jwtToken: String, userId: Box[String], description: Option[String], isIdToken: Boolean = false): Box[Consumer] = {
+      val audiences = JwtUtil.getAudience(jwtToken)
+      val aud = Some(audiences.mkString(","))
+      val iss = getClaim(name = "iss", jwtToken = jwtToken)
       // azp identifies the OAuth client. Some IdPs put the client only in client_id (RFC 9068),
       // e.g. on client_credentials tokens, so fall back to that.
       val azp = getClaim(name = "azp", jwtToken = jwtToken).filter(_.nonEmpty)
         .orElse(getClaim(name = "client_id", jwtToken = jwtToken).filter(_.nonEmpty))
-      val iss = getClaim(name = "iss", jwtToken = jwtToken)
+        .orElse(if (isIdToken) clientFromAudience(audiences, iss) else Empty)
       val sub = getClaim(name = "sub", jwtToken = jwtToken)
       val email = getClaim(name = "email", jwtToken = jwtToken)
       val name = getClaim(name = "name", jwtToken = jwtToken).orElse(description)
@@ -584,6 +587,16 @@ object OAuth2Login extends MdcLoggable {
         createdByUserId = userId.toOption
       )
 
+    }
+
+    /**
+     * The client an ID token was made for. Its audience has to hold the client id, and azp is optional when there is
+     * only this one audience (OpenID Connect Core, section 2), so some providers leave azp out. The audience of an
+     * access token is the API it is meant for, so this must not be used there.
+     */
+    private def clientFromAudience(audiences: List[String], iss: Option[String]): Option[String] = audiences match {
+      case clientId :: Nil if clientId.trim.nonEmpty && !iss.contains(clientId) => Some(clientId)
+      case _ => None
     }
 
     def applyIdTokenRules(token: String, cc: CallContext): (Box[User], Some[CallContext]) = {
@@ -613,7 +626,7 @@ object OAuth2Login extends MdcLoggable {
           validateAudience(token) match {
             case Full(_) =>
               val user = getOrCreateResourceUser(token)
-              userWithConsumer(user, getOrCreateConsumer(token, user.map(_.userId), Some("OpenID Connect")), cc)
+              userWithConsumer(user, getOrCreateConsumer(token, user.map(_.userId), Some("OpenID Connect"), isIdToken = true), cc)
             case audienceFailure: Failure => (audienceFailure, Some(cc))
             case _ => (Failure(Oauth2TokenAudienceNotAllowed), Some(cc))
           }

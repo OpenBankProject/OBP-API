@@ -43,6 +43,7 @@ public final class ScalaPickle {
     private static final int LAST_SYMBOL_REF_TAG = 10; // EXTMODCLASSref
     private static final int TYPE_REF_TYPE = 16;
     private static final int METHOD_TYPE = 20;
+    private static final int POLY_TYPE = 21; // the type of a method with type parameters
     private static final int ANNOTATED_TYPE = 42;
     private static final int EXISTENTIAL_TYPE = 48;
 
@@ -111,6 +112,18 @@ public final class ScalaPickle {
         return INFO.get(clazz).nonPublicMembers;
     }
 
+    /**
+     * Whether the class declares a method of this name, with this many parameters, that is private, protected or
+     * private to a package or class. An overload that is public and takes another number of parameters is told apart.
+     */
+    public static boolean isNonPublicMethod(Class<?> clazz, String name, int parameterCount) {
+        return INFO.get(clazz).nonPublicMethods.contains(methodKey(name, parameterCount));
+    }
+
+    private static String methodKey(String name, int parameterCount) {
+        return name + "/" + parameterCount;
+    }
+
     // The answers for each class, read once. A class's signature does not change, and decoding it is too slow to
     // repeat for each value a response holds. A ClassValue lets a class that is no longer used be unloaded.
     private static final ClassValue<Info> INFO = new ClassValue<Info>() {
@@ -124,19 +137,27 @@ public final class ScalaPickle {
         final Set<String> emptyParenMethods;
         final Set<String> declaredMembers;
         final Set<String> nonPublicMembers;
+        final Set<String> nonPublicMethods;
         final List<List<List<Parameter>>> constructors;
 
         Info(Pickle pickle) {
             Set<String> emptyParen = new HashSet<>();
             Set<String> declared = new HashSet<>();
             Set<String> nonPublic = new HashSet<>();
+            Set<String> nonPublicWithCount = new HashSet<>();
             List<List<List<Parameter>>> inits = new ArrayList<>();
             if (pickle != null) {
                 for (Member member : pickle.members()) {
                     declared.add(member.name);
+                    int methodType = pickle.withoutTypeParameters(member.infoRef);
                     // The field of a val is always private; the access of the val is on its getter.
                     if (!member.isField && ((member.flags & (PRIVATE | PROTECTED)) != 0 || member.hasPrivateWithin)) {
                         nonPublic.add(member.name);
+                        int parameterCount = 0;
+                        for (List<Parameter> list : pickle.parameterLists(methodType)) {
+                            parameterCount += list.size();
+                        }
+                        nonPublicWithCount.add(methodKey(member.name, parameterCount));
                     }
                     if (member.name.equals("<init>")) {
                         List<List<Parameter>> lists = new ArrayList<>();
@@ -144,8 +165,8 @@ public final class ScalaPickle {
                             lists.add(Collections.unmodifiableList(list));
                         }
                         inits.add(Collections.unmodifiableList(lists));
-                    } else if (pickle.tag(member.infoRef) == METHOD_TYPE) {
-                        Reader type = new Reader(pickle.bytes, pickle.start[member.infoRef] + 1);
+                    } else if (pickle.tag(methodType) == METHOD_TYPE) {
+                        Reader type = new Reader(pickle.bytes, pickle.start[methodType] + 1);
                         int length = type.nat();
                         int end = type.position + length;
                         type.nat(); // the result type
@@ -157,6 +178,7 @@ public final class ScalaPickle {
             }
             this.emptyParenMethods = Collections.unmodifiableSet(emptyParen);
             this.nonPublicMembers = Collections.unmodifiableSet(nonPublic);
+            this.nonPublicMethods = nonPublicWithCount;
             this.declaredMembers = pickle == null ? null : Collections.unmodifiableSet(declared);
             this.constructors = pickle == null ? null : Collections.unmodifiableList(inits);
         }
@@ -282,6 +304,11 @@ public final class ScalaPickle {
             return reader.position + length;
         }
 
+        // the type of a method without its type parameters; any other type is given back as it is
+        int withoutTypeParameters(int infoRef) {
+            return tag(infoRef) == POLY_TYPE ? new Reader(bytes, dataStart(bytes, start, infoRef)).nat() : infoRef;
+        }
+
         List<List<Parameter>> parameterLists(int infoRef) {
             List<List<Parameter>> lists = new ArrayList<>();
             int ref = infoRef;
@@ -376,8 +403,11 @@ public final class ScalaPickle {
                     infoRef = reader.nat(); // the first reference was the private-within symbol
                 }
                 String name = name(bytes, start, nameRef);
+                // The signature has the encoded name, such as data$u002Eid for `data.id`; the answers have the source's.
                 // scalac names the field of a val after the val with a space at the end
-                result.add(new Member(name.trim(), name.endsWith(" "), flags, hasPrivateWithin, infoRef));
+                // decode turns <init> into "this", so a constructor keeps its name as it is.
+                String sourceName = name.equals("<init>") ? name : scala.reflect.NameTransformer.decode(name.trim());
+                result.add(new Member(sourceName, name.endsWith(" "), flags, hasPrivateWithin, infoRef));
             }
             return result;
         }

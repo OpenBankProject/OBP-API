@@ -84,17 +84,10 @@ object MetricsArchiveScheduler extends MdcLoggable {
   def start(intervalInSeconds: Long): Unit = {
     logger.info("Hello from MetricsArchiveScheduler.start")
 
-    // Lock rows left by a killed process (kill -9, OOM, container eviction) would stop archiving.
-    val fiveDaysAgo: Date = new Date(new Date().getTime - (oneDayInMillis * 5))
-    val (ownRemoved, agedRemoved) = JobScheduler.clearStaleLocksAtStartup(apiInstanceId, fiveDaysAgo)
-    logger.info(s"Removed $ownRemoved lock row(s) of api_instance_id=$apiInstanceId and $agedRemoved lock row(s) older than 5 days")
-
     scheduler.schedule(
       initialDelay = Duration(intervalInSeconds, TimeUnit.SECONDS),
       interval = Duration(intervalInSeconds, TimeUnit.SECONDS),
-      runnable = new Runnable {
-        def run(): Unit = { runOnce(); () }
-      }
+      runnable = SchedulerUtil.tick(jobName)(runOnce())
     )
     logger.info("Bye from MetricsArchiveScheduler.start")
   }
@@ -116,14 +109,14 @@ object MetricsArchiveScheduler extends MdcLoggable {
     RequestScopeConnection.outsideRequestTransaction(runOnceOutsideRequest())
 
   private def runOnceOutsideRequest(): RunOutcome = {
-    JobScheduler.find(By(JobScheduler.Name, jobName)) match {
+    JobScheduler.currentHolder(jobName) match {
       case Full(job) => // There is an ongoing/hanging job
         logger.info(s"MetricsArchiveScheduler.runOnce skipped due to ongoing job. Job ID: ${job.JobId.get}, started at: ${job.createdAt.get}, api_instance_id: ${job.ApiInstanceId.get}")
         RunSkippedAlreadyInProgress(job.JobId.get, job.ApiInstanceId.get, job.createdAt.get)
       case _ => // Start a new job, unless another instance takes the lock first
         val uniqueId = generateUUID()
         JobScheduler.tryAcquire(jobName, apiInstanceId, uniqueId) match {
-          case Full(job) => runWithLock(job, uniqueId)
+          case Full(job) => JobScheduler.whileHeld(job)(runWithLock(uniqueId))
           case notTaken =>
             // Usually another instance, or the timer racing the manual trigger, inserted its lock row
             // between the read above and this insert. Read the holder only to report it.
@@ -149,8 +142,8 @@ object MetricsArchiveScheduler extends MdcLoggable {
       case _ => RunNotStarted(JobScheduler.whyNotAcquired(notTaken))
     }
 
-  /** One archive run, made while `job` holds the lock. The lock is released on the way out. */
-  private def runWithLock(job: JobScheduler, uniqueId: String): RunOutcome = {
+  /** One archive run, made while the job `uniqueId` holds the lock. */
+  private def runWithLock(uniqueId: String): RunOutcome = {
     logger.info(s"Starting Job ID: $uniqueId")
     val startedAt = new Date()
     var rowsMoved = 0
@@ -176,7 +169,6 @@ object MetricsArchiveScheduler extends MdcLoggable {
           rowsMoved, rowsDeleted, success = false, Some(Option(e.getMessage).getOrElse(e.toString)))
         RunCompleted(run)
     } finally {
-      JobScheduler.delete_!(job) // Allow future jobs
       logger.info(s"End of Job ID: $uniqueId (rows moved to archive: $rowsMoved, outdated archive rows deleted: $rowsDeleted)")
     }
   }

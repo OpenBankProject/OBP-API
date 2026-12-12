@@ -304,7 +304,7 @@ object FiledRenameSerializer extends Serializer[JsonFieldReName] {
   // check given object is some Id, only type name ends with "Id" and have a single param constructor
   private def isSomeId(obj: Any) = obj match {
     case null => false
-    case _ => obj.getClass.getSimpleName.endsWith("Id") && JavaReflectUtils.primaryConstructor(obj.getClass).exists(_.getParameterCount == 1)
+    case _ => obj.getClass.getSimpleName.endsWith("Id") && JavaReflectUtils.primaryConstructorParameters(obj.getClass).size == 1
   }
   private def isSomeIdType(clazz: Class[_]) =
     clazz.getSimpleName.endsWith("Id") && !clazz.isInterface && JavaReflectUtils.primaryConstructorParameters(clazz).size == 1

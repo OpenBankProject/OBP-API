@@ -29,7 +29,6 @@ package com.openbankproject.commons.util
 
 import java.lang.invoke.MethodType
 import java.lang.reflect.{Constructor, Field, Method, Modifier, Parameter}
-import java.util.concurrent.ConcurrentHashMap
 
 import net.liftweb.common.{Box, Empty, Full}
 
@@ -134,8 +133,13 @@ object JavaReflectUtils {
     val lazyNames = methodNames.collect {
       case name if name.endsWith("$lzycompute") => name.stripSuffix("$lzycompute")
     }.toSet
-    // a val of a trait is a field of the class too; scalac gives it a "...$_setter_$name_$eq" method
-    def isFromTrait(field: Field) = methodNames.exists(_.endsWith("$_setter_$" + field.getName + "_$eq"))
+    // A val or var of a trait is a field of the class too. The Scala signature tells which ones the class writes
+    // itself. Without a signature, a trait's val is known by the "...$_setter_$name_$eq" method scalac gives it.
+    val declared = Option(ScalaPickle.declaredMembers(clazz)).map(_.asScala)
+    def isFromTrait(field: Field) = declared match {
+      case Some(names) => !names.contains(sourceName(field.getName))
+      case None => methodNames.exists(_.endsWith("$_setter_$" + field.getName + "_$eq"))
+    }
     sourceFields(clazz)
       .filterNot(field => lazyNames.contains(field.getName) || isFromTrait(field))
       .map { field =>
@@ -188,17 +192,22 @@ object JavaReflectUtils {
   /**
    * The methods written in the source of `clazz`, as sourceMethods gives them, with the accessors
    * of the vals, lazy vals and vars written in it. The class also holds those it gets from a
-   * trait, but they are not written in it, so they are left out. A trait val comes with a
-   * "..$_setter_$name_$eq" method. A trait lazy val is computed by the trait (see
-   * MixinForwarders.mixedInLazyVals).
+   * trait, but they are not written in it, so they are left out. The Scala signature of the class
+   * tells the two apart. Without a signature, a trait val is known by its "..$_setter_$name_$eq"
+   * method, and a trait lazy val by being computed by the trait (see MixinForwarders.mixedInLazyVals).
    */
   def sourceMethodsAndVals(clazz: Class[_]): List[Method] = {
-    val setterMarker = "$_setter_$"
-    val traitVals = clazz.getDeclaredMethods.map(_.getName).collect {
-      case name if name.contains(setterMarker) && name.endsWith("_$eq") =>
-        name.substring(name.indexOf(setterMarker) + setterMarker.length, name.length - "_$eq".length)
-    }.toSet ++ MixinForwarders.mixedInLazyVals(clazz).asScala
-    sourceMethods(clazz, keepValAccessors = true).filterNot(it => traitVals.contains(it.getName))
+    val methods = sourceMethods(clazz, keepValAccessors = true)
+    Option(ScalaPickle.declaredMembers(clazz)).map(_.asScala) match {
+      case Some(declared) => methods.filter(it => declared.contains(sourceName(it.getName)))
+      case None =>
+        val setterMarker = "$_setter_$"
+        val traitVals = clazz.getDeclaredMethods.map(_.getName).collect {
+          case name if name.contains(setterMarker) && name.endsWith("_$eq") =>
+            name.substring(name.indexOf(setterMarker) + setterMarker.length, name.length - "_$eq".length)
+        }.toSet ++ MixinForwarders.mixedInLazyVals(clazz).asScala
+        methods.filterNot(it => traitVals.contains(it.getName))
+    }
   }
 
   /** Whether a class is a case class or a case object: scalac writes productArity in its class. */
@@ -232,13 +241,9 @@ object JavaReflectUtils {
       case v if isCaseClass(v.getClass) => v
       case obpObj: AnyRef if ReflectUtils.isObpObject(obpObj) =>
         val clazz = obpObj.getClass
-        val nonPublic = ScalaPickle.nonPublicMembers(clazz).asScala
-        // only the members the class declares, not those its traits mix in (such as a var of a trait)
-        val declared = Option(ScalaPickle.declaredMembers(clazz)).map(_.asScala)
         sourceMethodsAndVals(clazz)
           .filter(it => it.getParameterCount == 0 && Modifier.isPublic(it.getModifiers) &&
-            it.getName != "getSingleton" && !nonPublic.contains(sourceName(it.getName)) &&
-            declared.forall(_.contains(sourceName(it.getName))))
+            it.getName != "getSingleton" && !ScalaPickle.isNonPublicMethod(clazz, sourceName(it.getName), 0))
           .map { method =>
             method.setAccessible(true)
             var value = method.invoke(obpObj)
@@ -256,7 +261,7 @@ object JavaReflectUtils {
    * Builds an instance of `clazz` from `t`, an instance of a sibling class. Each constructor
    * parameter of `clazz` takes the value of the member of the same name in t's class.
    * When t's class has no such member, the parameter takes the value of t's `attributes`.
-   * If `t` already is an instance of `clazz`, it is returned as it is. For example:
+   * If `t` already is an instance of `clazz`, it is returned as it is, and so is null. For example:
    * {{{
    * trait Base { def value: String }
    * class SomeImp extends Base { override def value: String = "some value" }
@@ -265,7 +270,7 @@ object JavaReflectUtils {
    * }}}
    */
   def toOther[T](t: Any, clazz: Class[T]): T = {
-    if (clazz.isInstance(t)) {
+    if (t == null || clazz.isInstance(t)) {
       return t.asInstanceOf[T]
     }
     if (clazz.isInterface || Modifier.isAbstract(clazz.getModifiers)) {
@@ -349,21 +354,27 @@ object JavaReflectUtils {
     if (candidates.isEmpty) Nil else candidates.maxBy(_.size)
   }
 
-  private val forwarderCache = new ConcurrentHashMap[Class[_], Set[String]]()
+  // Read once for each class. A ClassValue lets a class that is no longer used be unloaded, such as one compiled
+  // for a dynamic endpoint.
+  private val forwarderCache = new ClassValue[Set[String]] {
+    override protected def computeValue(clazz: Class[_]): Set[String] = MixinForwarders.of(clazz).asScala.toSet
+  }
 
   /** The name and descriptor of each mixin forwarder of `clazz`; see MixinForwarders. */
   private def mixinForwarders(clazz: Class[_]): Set[String] =
-    forwarderCache.computeIfAbsent(clazz, (it: Class[_]) => MixinForwarders.of(it).asScala.toSet)
+    forwarderCache.get(clazz)
 
   /** Whether a method of a class is a mixin forwarder: one scalac adds to call a trait's method; see MixinForwarders. */
   def isMixinForwarder(method: Method): Boolean =
     mixinForwarders(method.getDeclaringClass).contains(method.getName + " " + descriptor(method))
 
-  private val methodOrderCache = new ConcurrentHashMap[Class[_], Map[String, Int]]()
+  private val methodOrderCache = new ClassValue[Map[String, Int]] {
+    override protected def computeValue(clazz: Class[_]): Map[String, Int] = MixinForwarders.methodOrder(clazz).asScala.zipWithIndex.toMap
+  }
 
   /** The declared methods of `clazz` in the order they are written in. */
   private def declaredMethodsInOrder(clazz: Class[_]): List[Method] = {
-    val position = methodOrderCache.computeIfAbsent(clazz, (it: Class[_]) => MixinForwarders.methodOrder(it).asScala.zipWithIndex.toMap)
+    val position = methodOrderCache.get(clazz)
     clazz.getDeclaredMethods.toList.sortBy(method => position.getOrElse(method.getName + " " + descriptor(method), Int.MaxValue))
   }
 

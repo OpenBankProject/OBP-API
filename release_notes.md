@@ -3,6 +3,23 @@
 ### Most recent changes at top of file
 ```
 Date          Commit        Action
+12/12/2026    TBD           CHANGED: cancelling a payment, for ADAPTERS. When the PSU has authorised the cancellation
+                            of a booked payment, OBP-API asks the bank to carry it out, with the new connector method
+                            confirmPaymentCancellation. Please add it to your adapter: the stored procedure
+                            obp_confirm_payment_cancellation, or the message or path of the same name for RabbitMQ,
+                            gRPC, REST and Akka. Until then no such cancellation succeeds. A database without the
+                            procedure answers the PSU OBP-50224: the payment is not cancelled. An adapter that
+                            does not answer gives OBP-50225: the outcome is unknown.
+                            With connector=star and no method routing of its own, confirmPaymentCancellation goes to
+                            the connector that cancelPaymentV400 is routed to.
+                            OBP-50226 is new: the bank has cancelled the payment, but OBP could not save its status.
+                            CHANGED: a request that waits for a payment, consent or signing basket another request
+                            has locked gives up after 10 seconds and asks the caller to try again.
+                            Only a few requests wait for the same one, the others are asked to try again at once.
+                            OPERATORS: give all replicas on one database the same api_instance_id, because the Redis
+                            keys begin with it. A scheduled job now keeps its lock by writing to it every minute. The
+                            lock of a process that was killed is removed after 15 minutes, whatever its instance id.
+                            FIXED: an ID token without azp is accepted again when its audience is a single client id.
 12/12/2026    TBD           FIXED: on SQL Server the indexes authuser_username_provider and
                             mappeduserauthcontext_muserid_mkey_createdat are unique again. Two migrations had created
                             them again without UNIQUE. The new migration restoreUniqueIndexesOnSqlServer repairs a

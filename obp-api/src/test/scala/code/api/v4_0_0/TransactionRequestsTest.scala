@@ -775,6 +775,25 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     }
   }
 
+  Feature("a payment above the challenge threshold whose number of required answers cannot be read") {
+
+    Scenario("it is refused and stored as failed, not left waiting for a challenge nobody gets", ApiEndpoint1) {
+      val helper = defaultSetup(COUNTERPARTY.toString)
+      val amt = "30000.00"
+      helper.setCurrencyAndAmt("AED", "INR", amt)
+      helper.bodyValue = AmountOfMoneyJsonV121("AED", amt)
+      helper.transactionRequestBodyCounterparty = helper.transactionRequestBodyCounterparty.copy(value = helper.bodyValue)
+      createAccountAttributeViaEndpoint(helper.bankId.value, helper.accountId1.value, "REQUIRED_CHALLENGE_ANSWERS", "0",
+        "INTEGER", Some(UUID.randomUUID().toString))
+
+      val refused = helper.makeCreateTransReqRequestCounterparty
+
+      withClue(s"body ${refused.body}: ") { refused.code should equal(400) }
+      (helper.makeGetTransReqRequest.body \ "transaction_requests" \ "status").extract[List[String]] should equal(
+        List(TransactionRequestStatus.FAILED.toString))
+    }
+  }
+
   /** A COUNTERPARTY payment above the challenge threshold on an account whose owner and `signers` may answer, two
    * answers required and challenges sent by e-mail; only the `reachable` users are linked to a customer with an
    * e-mail address. */

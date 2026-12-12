@@ -1249,6 +1249,7 @@ object ErrorMessages {
   val InvalidConnectorResponseForGetAccountDirectory = "OBP-50223: Connector did not return the account directory we requested."
   val InvalidConnectorResponseForConfirmPaymentCancellation = "OBP-50224: The bank did not cancel the payment. It is left as it was."
   val PaymentCancellationOutcomeUnknown = "OBP-50225: The bank did not say whether it cancelled the payment. Check with the bank, or authorise the cancellation again."
+  val PaymentCancelledStatusNotSaved = "OBP-50226: The bank has cancelled the payment, but OBP could not save its new status. Do not send the payment again before you have checked with the bank."
 
   // Adapter Exceptions (OBP-6XXXX)
   // Also used for connector == mapped, and show it as the Internal errors.
