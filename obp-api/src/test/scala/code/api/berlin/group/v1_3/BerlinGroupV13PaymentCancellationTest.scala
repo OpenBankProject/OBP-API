@@ -281,6 +281,31 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
     }
   }
 
+  Feature("a failed authorisation of a payment that another authorisation has booked") {
+
+    Scenario("the payment stays booked", BerlinGroupV13PaymentCancellation) {
+      val paymentId = receivedPayment()
+      val started = makePostRequest((payment(paymentId) / "authorisations").POST <@ (user1), StartAuthorisationBody)
+      started.code should equal(201)
+      val authorisationId = (started.body \ "authorisationId").extract[String]
+
+      val answered = withConnectorAnswering {
+        case ("validateChallengeAnswerC4", args) =>
+          // Another authorisation is answered correctly, and the payment booked, while this one is being checked.
+          code.transactionrequests.MappedTransactionRequest
+            .find(By(code.transactionrequests.MappedTransactionRequest.mTransactionRequestId, paymentId))
+            .openOrThrowException("the payment must be stored").mStatus("COMPLETED").saveMe()
+          failedValidation(args)
+      }(makePutRequest((payment(paymentId) / "authorisations" / authorisationId).PUT <@ (user1), CorrectAnswerBody))
+
+      answered.code should equal(200)
+      (answered.body \ "scaStatus").extract[String] should equal("failed")
+      withClue("the payment was booked, yet it was reported rejected: ") {
+        statusOf(paymentId) should equal("ACCP")
+      }
+    }
+  }
+
   Feature("a failed cancellation authorisation leaves the payment as it was") {
 
     Scenario("a booked payment whose cancellation authorisation failed is still booked, and can be cancelled again", BerlinGroupV13PaymentCancellation) {

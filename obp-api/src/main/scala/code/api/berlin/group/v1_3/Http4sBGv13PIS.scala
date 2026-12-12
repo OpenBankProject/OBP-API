@@ -1177,7 +1177,15 @@ object Http4sBGv13PIS extends MdcLoggable {
                   Helper.booleanToFuture(failMsg = CannotUpdatePSUData, failCode = 409, cc = callContext)(booked)
                 }
               case Some(status) if status == StrongCustomerAuthenticationStatus.failed =>
-                NewStyle.function.saveTransactionRequestStatusImpl(existingTransactionRequest.id, REJECTED.toString, callContext)
+                // Only a payment that still waits for its authorisation is rejected: another authorisation may
+                // have booked it, or it may have been cancelled, in the meantime.
+                for {
+                  (current, _) <- lockOwnPayment(paymentId, callContext)
+                  saved <-
+                    if (current.status == TransactionStatus.RCVD.code)
+                      NewStyle.function.saveTransactionRequestStatusImpl(current.id, REJECTED.toString, callContext)
+                    else Future.successful(Full(true))
+                } yield saved
               case _ =>
                 Future(Full(true))
             }
