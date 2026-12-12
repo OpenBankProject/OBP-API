@@ -58,4 +58,9 @@ class BerlinGroupErrorTest extends AnyFlatSpec with Matchers {
   it should "give a Date header outside the allowed skew TIMESTAMP_INVALID" in {
     translateToBerlinGroupError("400", DateHeaderOutsideAllowedSkew) shouldBe "TIMESTAMP_INVALID"
   }
+
+  it should "not call a refused cancellation a FORMAT_ERROR" in {
+    translateToBerlinGroupError("400", InvalidConnectorResponseForConfirmPaymentCancellation) shouldBe "SERVICE_INVALID"
+    translateToBerlinGroupError("400", TransactionRequestCannotBeCancelled) shouldBe "SERVICE_INVALID"
+  }
 }
