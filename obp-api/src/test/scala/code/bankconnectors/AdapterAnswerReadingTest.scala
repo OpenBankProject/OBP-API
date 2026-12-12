@@ -27,18 +27,25 @@ TESOBE (http://www.tesobe.com/)
 
 package code.bankconnectors
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import code.api.util.CustomJsonFormats
 import code.api.v5_1_0.V510ServerSetup
 import code.bankconnectors.storedprocedure.StoredProcedureConnector_vDec2019
+import code.setup.PropsReset
 import com.openbankproject.commons.dto.{InBoundGetBank, InBoundUpdateAccountLabel}
 import com.openbankproject.commons.util.{JsonAliases, ReflectUtils}
 import net.liftweb.common.{Empty, Failure, Full}
 import org.json4s.native.Serialization
+import org.slf4j.LoggerFactory
+
+import scala.jdk.CollectionConverters._
 
 /**
  * Reading an adapter's answer. AdapterAnswerShapeTest covers the comparison itself.
  */
-class AdapterAnswerReadingTest extends V510ServerSetup {
+class AdapterAnswerReadingTest extends V510ServerSetup with PropsReset {
 
   private val bank =
     """{"bankId": {"value": "bank-1"}, "shortName": "One", "fullName": "Bank One", "logoUrl": "", "websiteUrl": "",
@@ -63,6 +70,38 @@ class AdapterAnswerReadingTest extends V510ServerSetup {
         case Full(inBound) => inBound.data.bankId.value should equal("bank-1")
         case other => fail(s"expected the bank, got $other")
       }
+    }
+  }
+
+  feature("An answer that is read although it deviates") {
+
+    def warningsWhileReading(data: String): List[String] = {
+      val warnings = new ListAppender[ILoggingEvent]()
+      val shapeLogger = LoggerFactory.getLogger(AdapterAnswerShape.getClass.getName).asInstanceOf[Logger]
+      warnings.start()
+      shapeLogger.addAppender(warnings)
+      try {
+        Connector.extractAdapterResponse[InBoundGetBank](answer(data), Empty, "obp_get_bank").isDefined should be(true)
+        Thread.sleep(500) // log lines are written by another thread
+        warnings.list.asScala.toList.map(_.getFormattedMessage)
+      } finally shapeLogger.detachAppender(warnings)
+    }
+    val bankWithoutName = bank.replace("\"fullName\": \"Bank One\", ", "")
+
+    scenario("is logged once with paths and types when the prop is on") {
+      setPropsValues("connector.log_answer_deviations" -> "true")
+      warningsWhileReading(bankWithoutName) should equal(
+        List("The answer of obp_get_bank deviates from its message: data.fullName: string expected, missing"))
+      val List(wrapped) = warningsWhileReading(s"[$bank]")
+      wrapped should include("data: object expected, got array")
+      wrapped should not include "bank-1"
+    }
+
+    scenario("is not logged when it fits, or when the prop is off") {
+      setPropsValues("connector.log_answer_deviations" -> "true")
+      warningsWhileReading(bank) should equal(Nil)
+      setPropsValues("connector.log_answer_deviations" -> "false")
+      warningsWhileReading(bankWithoutName) should equal(Nil)
     }
   }
 

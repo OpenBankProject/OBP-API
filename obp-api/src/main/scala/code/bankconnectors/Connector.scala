@@ -139,6 +139,8 @@ object Connector extends SimpleInjector {
       case Full(Full(jValue)) =>
         // a problem in describing the answer must not stop it from being read
         lazy val deviations = tryo(AdapterAnswerShape.deviations[T](jValue)).getOrElse(Nil)
+        if (APIUtil.getPropsAsBoolValue("connector.log_answer_deviations", false) && deviations.nonEmpty)
+          AdapterAnswerShape.warn(messageName, deviations)
         tryo {
           jValue.extract[T](CustomJsonFormats.nullTolerateFormats, manifest[T])
         } match {

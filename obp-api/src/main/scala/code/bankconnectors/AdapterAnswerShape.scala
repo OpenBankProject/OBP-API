@@ -28,6 +28,7 @@ TESOBE (http://www.tesobe.com/)
 package code.bankconnectors
 
 import code.api.util.CustomJsonFormats
+import code.util.Helper.MdcLoggable
 import com.openbankproject.commons.model.JsonFieldReName
 import com.openbankproject.commons.model.enums.SimpleEnum
 import com.openbankproject.commons.util.{EnumValue, ReflectUtils, optional}
@@ -48,7 +49,7 @@ import scala.reflect.runtime.{universe => ru}
  * Not a deviation: null, a missing `Option`, `@optional` or defaulted field, a field the class does not have, a
  * number or boolean where a string belongs (it is read as its text), and `data` in an answer that reports an error.
  */
-object AdapterAnswerShape {
+object AdapterAnswerShape extends MdcLoggable {
 
   case class Deviation(path: String, expected: String, actual: String) {
     override def toString: String = {
@@ -65,6 +66,9 @@ object AdapterAnswerShape {
     val rest = deviations.size - maxDescribed
     deviations.take(maxDescribed).mkString("; ") + (if (rest > 0) s"; and $rest more" else "")
   }
+
+  def warn(messageName: String, deviations: List[Deviation]): Unit =
+    logger.warn(s"The answer of $messageName deviates from its message: ${describe(deviations)}")
 
   def deviations[T](answer: JValue)(implicit m: Manifest[T]): List[Deviation] =
     deviations(answer, ReflectUtils.classToType(m.runtimeClass))
