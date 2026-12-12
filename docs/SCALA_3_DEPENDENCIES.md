@@ -218,7 +218,7 @@ OBP-API pull request #135 (hongwei1/OBP-API) carried out all seven items on 2.13
 - scala-nameof moves to 6.0.0, and ScalaTest and Scalactic to 3.2.20.
 - scalacache and our `scala-macros` are gone. `Redis.scala` and `InMemory.scala` memoize directly, and each call site builds its key with `CacheKey`, in the shape the macro produced.
 - ScalaPB moves to 0.11.21, and `scripts/regenerate_grpc.sh` regenerates the gRPC classes.
-- `lift-persistence` is pinned to v1.0.10 from the hongwei1 fork.
+- `lift-persistence` is pinned to v1.0.10 from the hongwei1 fork. On 12 December 2026 the same Scala 3 build was merged into OpenBankProject/lift-persistence and tagged v1.1.0, and the pin moved there.
 - json4s moves to `io.github.json4s` 4.1.1. The contract snapshot tests of SCALA_3.md step 5 show the same responses, byte for byte. In the resource docs, `\uXXXX` escapes now use upper case hex digits, which decode to the same string.
 - json4s 4 also reads arrays differently. Looking up a field in an array in which no item has it gives `JNothing`, where 3.6.12 gave an empty array. `JsonUtils.getValueByPath` turns it back into an empty array.
 

@@ -33,6 +33,6 @@ The `mapper`, `json` and `macros` checks print `OK` lines when they work, and a 
 
 - Another Scala 3 compiler: `-Dscala3.version=3.7.2`. From Scala 3.8 the standard library is published as `scala-library` 3.8, so also pass `-Dscala3.stdlib.version=3.8.4` with `-Dscala3.version=3.8.4`.
 - The Scala 3 build of `lift-persistence`: `-Dlift.binary=3`.
-- The `lift-persistence` OBP-API used before December 2026: `-Dlift.group=com.github.OpenBankProject.lift-persistence -Dlift.version=v1.0.5`.
+- The `lift-persistence` OBP-API used before December 2026: `-Dlift.version=v1.0.5`.
 - The Scala 3 build of json4s: `-Djson4s.binary=3`, with `-Pscala3,json4s-staging` to add the `scala3-staging` library it needs.
 - The json4s OBP-API used before December 2026: `-Djson4s.group=org.json4s -Djson4s.version=3.6.12`.
