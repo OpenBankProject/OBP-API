@@ -627,7 +627,7 @@ object LocalMappedConnector extends Connector with MdcLoggable {
     def failure(message: String, status: Int): Box[Int] =
       ParamFailure(message, Empty, Empty, code.api.APIFailureNewStyle(message, status))
     attributes match {
-      case Failure(msg, _, _) if !msg.startsWith(NotImplemented) =>
+      case Failure(msg, _, _) if !Option(msg).exists(_.startsWith(NotImplemented)) =>
         // The connector's own text may describe its internals, so it is logged and not returned.
         logger.warn(s"requiredChallengeAnswersOf: the account attribute REQUIRED_CHALLENGE_ANSWERS of $account could not be read: $msg")
         failure(s"$InvalidConnectorResponse The account attribute REQUIRED_CHALLENGE_ANSWERS could not be read.", 500)
@@ -5437,7 +5437,17 @@ object LocalMappedConnector extends Connector with MdcLoggable {
               challengeRecipient <- Future { paymentChallengeRecipient(transactionRequest, initiator) } map {
                 unboxFullOrFail(_, callContext, PaymentChallengeHasNoOnBehalfOfUser, 400)
               }
-              requiredAnswers <- requiredChallengeAnswers(fromAccount.bankId, fromAccount.accountId, callContext)
+              // The request is stored already. Without this number no challenge can be raised, so it is marked
+              // failed, as it is when too few people may answer; otherwise it would wait for ever.
+              requiredAnswers <- requiredChallengeAnswers(fromAccount.bankId, fromAccount.accountId, callContext) recoverWith {
+                case notRead =>
+                  Future.unit.flatMap(_ =>
+                    saveTransactionRequestStatusImpl(transactionRequest.id, TransactionRequestStatus.FAILED.toString, callContext)
+                  ).transformWith { saved =>
+                    saved.failed.foreach(error => logger.error(s"Transaction request ${transactionRequest.id.value} could not be marked failed", error))
+                    Future.failed(notRead)
+                  }
+              }
               //if challenge necessary, create a new one
               users <- getUsersForChallenges(fromAccount.bankId, fromAccount.accountId, challengeRecipient, requiredAnswers)
               //now we support multiple challenges. We can support multiple people to answer the challenges.
