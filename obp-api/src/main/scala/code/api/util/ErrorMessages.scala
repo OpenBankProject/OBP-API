@@ -725,6 +725,9 @@ object ErrorMessages {
   val PayeeLookupAddressMismatch = "OBP-30528: identifier does not match the address_pattern of the identifier_type."
   val PayeeNotFound = "OBP-30529: No payee was found for the given identifier."
   val PayeeLookupCreateError = "OBP-30530: Could not create payee lookup."
+  val InvalidGateyLimit = "OBP-30660: Invalid Gatey limit. "
+  val GateyLimitNotFound = "OBP-30661: Gatey limit not found. Please specify a valid value for GATEY_LIMIT_ID for this CONSUMER_ID."
+  val InvalidGateyLimitBankId = "OBP-30662: Invalid bank_id for a Gatey limit. Use the id of a bank that exists, or SYS for requests that name no bank, or leave it out for every request."
   val PayeeLookupLimitReached = "OBP-30651: This User has made too many payee lookups in the last hour. Please try again later."
 
   // Mobile-Wallet transaction-request (OBP-30531 .. OBP-30535)

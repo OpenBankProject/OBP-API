@@ -695,6 +695,10 @@ object ApiRole extends MdcLoggable{
   case class CanGetDynamicEntityAuditChain(requiresBankId: Boolean = true) extends ApiRole
   lazy val canGetDynamicEntityAuditChain = CanGetDynamicEntityAuditChain()
 
+  // Gatey, the OBP AI Gateway: may the caller send requests through it. Held at a bank id for requests about that bank, or at SYS for requests that name no bank. SYS does not cover every bank.
+  case class CanUseGatey(requiresBankId: Boolean = true) extends ApiRole
+  lazy val canUseGatey = CanUseGatey()
+
   // The root audit chain covers the chains of every space, so its Roles are held at no bank.
   case class CanGetDynamicEntityAuditRootChain(requiresBankId: Boolean = false) extends ApiRole
   lazy val canGetDynamicEntityAuditRootChain = CanGetDynamicEntityAuditRootChain()
