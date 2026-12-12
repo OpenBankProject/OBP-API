@@ -582,13 +582,13 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       val requestDelete = (V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / paymentId).DELETE <@ (user1)
       val responseDelete: APIResponse = makeDeleteRequest(requestDelete)
       
-      Then("If payment cannot be cancelled, we should get 400 or 405")
+      Then("If payment cannot be cancelled, we should get 405")
       // Note: Response depends on actual payment status
-      // 202/204 = can cancel, 400/405 = cannot cancel
-      responseDelete.code should (equal(202) or equal(204) or equal(400) or equal(405))
+      // 202/204 = can cancel, 405 = cannot cancel
+      responseDelete.code should (equal(202) or equal(204) or equal(405))
       
       And("If error, message should indicate payment cannot be cancelled")
-      if (responseDelete.code == 400 || responseDelete.code == 405) {
+      if (responseDelete.code == 405) {
         val errorMessages = responseDelete.body.extract[ErrorMessagesBG]
         errorMessages.tppMessages.head.text should (
           include("cannot be cancelled") or 

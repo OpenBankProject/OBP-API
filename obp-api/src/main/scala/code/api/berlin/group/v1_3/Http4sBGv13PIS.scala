@@ -672,6 +672,7 @@ object Http4sBGv13PIS extends MdcLoggable {
           }
           _ <- Helper.booleanToFuture(
             failMsg = s"$TransactionRequestCannotBeCancelled Payment status: $mappedStatus. Only payments in RCVD, ACCP, PDNG, or CANC status can be cancelled.",
+            failCode = 405,
             cc = callContext
           ) { canBeCancelled == true }
           (updatedTransactionRequest, _) <- getOwnPaymentImpl(paymentId, callContext)
@@ -1360,7 +1361,7 @@ or * access method is generally applicable, but further authorisation processes 
           startAuthorisation = LinkHrefJson(s"/v1.3/payments/sepa-credit-transfers/1234-wertiq-983/cancellation-authorisations")
         )
       ),
-      List(AuthenticatedUserIsRequired, InvalidTransactionRequestType, UnknownError),
+      List(AuthenticatedUserIsRequired, InvalidTransactionRequestType, TransactionRequestCannotBeCancelled, UnknownError),
       apiTagPSD2PIS :: Nil,
       http4sPartialFunction = Some(cancelPayment)
     )

@@ -158,6 +158,34 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
       .getTransactionRequestImpl(TransactionRequestId(paymentId), None).map(_._1)
       .openOrThrowException("the payment must be stored").transaction_ids
 
+  Feature("a payment that cannot be cancelled") {
+
+    /** Berlin Group 1.3.12, chapter 14.11.2: "The addressed payment is not cancellable", with HTTP 405. */
+    def saysNotCancellable(answered: APIResponse): Unit = withClue(s"body ${answered.body}: ") {
+      answered.code should equal(405)
+      val error = answered.body.extract[JSONFactory_BERLIN_GROUP_1_3.ErrorMessagesBG].tppMessages.head
+      error.code should equal("CANCELLATION_INVALID")
+      error.text should include("OBP-40023")
+    }
+
+    Scenario("the bank says that the payment can no longer be cancelled", BerlinGroupV13PaymentCancellation) {
+      val paymentId = bookedPayment()
+      saysNotCancellable(withConnectorAnswering {
+        case ("cancelPaymentV400", args) => scala.concurrent.Future.successful(
+          (Full(com.openbankproject.commons.model.CancelPayment(canBeCancelled = false, startSca = None)), args(1)))
+      }(makeDeleteRequest(payment(paymentId).DELETE <@ (user1))))
+      statusOf(paymentId) should equal("ACCP")
+    }
+
+    Scenario("the payment was rejected", BerlinGroupV13PaymentCancellation) {
+      val paymentId = receivedPayment()
+      code.transactionrequests.MappedTransactionRequest
+        .find(By(code.transactionrequests.MappedTransactionRequest.mTransactionRequestId, paymentId))
+        .foreach(_.mStatus("REJECTED").save)
+      saysNotCancellable(makeDeleteRequest(payment(paymentId).DELETE <@ (user1)))
+    }
+  }
+
   Feature("an authorised cancellation is carried out by the core banking system") {
 
     Scenario("the connector is asked to cancel the payment once the PSU has authorised it, and the payment is then cancelled", BerlinGroupV13PaymentCancellation) {
@@ -464,7 +492,7 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
 
       withClue(s"answered ${cancelling.code} ${cancelling.body}: the cancellation overwrote the status another request had just written: ") {
         statusOf(paymentId) should equal("RJCT")
-        cancelling.code should equal(400)
+        cancelling.code should equal(405)
       }
     }
   }
