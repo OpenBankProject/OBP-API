@@ -87,9 +87,7 @@ object MetricsArchiveScheduler extends MdcLoggable {
     scheduler.schedule(
       initialDelay = Duration(intervalInSeconds, TimeUnit.SECONDS),
       interval = Duration(intervalInSeconds, TimeUnit.SECONDS),
-      runnable = new Runnable {
-        def run(): Unit = { runOnce(); () }
-      }
+      runnable = SchedulerUtil.tick(jobName)(runOnce())
     )
     logger.info("Bye from MetricsArchiveScheduler.start")
   }

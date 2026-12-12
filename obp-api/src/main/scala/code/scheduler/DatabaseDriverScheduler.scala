@@ -47,9 +47,7 @@ object DatabaseDriverScheduler extends MdcLoggable {
     scheduler.schedule(
       initialDelay = Duration(interval, TimeUnit.SECONDS),
       interval = Duration(interval, TimeUnit.SECONDS),
-      runnable = new Runnable {
-        def run(): Unit = clearAllMessages()
-      }
+      runnable = SchedulerUtil.tick("DatabaseDriverScheduler")(clearAllMessages())
     )
   }
   

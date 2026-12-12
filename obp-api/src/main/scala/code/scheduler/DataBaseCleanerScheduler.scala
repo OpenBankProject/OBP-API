@@ -56,27 +56,26 @@ object DataBaseCleanerScheduler extends MdcLoggable {
     scheduler.schedule(
       initialDelay = Duration(intervalInSeconds, TimeUnit.SECONDS),
       interval = Duration(intervalInSeconds, TimeUnit.SECONDS),
-      runnable = new Runnable {
-        def run(): Unit = {
-          JobScheduler.currentHolder(jobName) match {
-            case Full(job) => // There is an ongoing/hanging job
-              logger.info(s"Cannot start $jobName.start.run due to ongoing job. Job ID: ${job.JobId}")
-            case _ => // Start a new job, unless another instance takes the lock first
-              val uniqueId = generateUUID()
-              JobScheduler.tryAcquire(jobName, apiInstanceId, uniqueId) match {
-                case Full(job) =>
-                  logger.info(s"Starting $jobName.Job ID: $uniqueId")
-                  try JobScheduler.whileHeld(job)(deleteExpiredTokensAndNonces())
-                  finally logger.info(s"End of $jobName.Job ID: $uniqueId")
-                case notTaken =>
-                  logger.info(s"Cannot start $jobName.start.run. ${JobScheduler.whyNotAcquired(notTaken)}")
-              }
-          }
-        }
-      }
+      runnable = SchedulerUtil.tick(jobName)(runOnce())
     )
     logger.info(s"Bye from $jobName.start")
   }
+
+  private def runOnce(): Unit =
+    JobScheduler.currentHolder(jobName) match {
+      case Full(job) => // There is an ongoing/hanging job
+        logger.info(s"Cannot start $jobName.start.run due to ongoing job. Job ID: ${job.JobId}")
+      case _ => // Start a new job, unless another instance takes the lock first
+        val uniqueId = generateUUID()
+        JobScheduler.tryAcquire(jobName, apiInstanceId, uniqueId) match {
+          case Full(job) =>
+            logger.info(s"Starting $jobName.Job ID: $uniqueId")
+            try JobScheduler.whileHeld(job)(deleteExpiredTokensAndNonces())
+            finally logger.info(s"End of $jobName.Job ID: $uniqueId")
+          case notTaken =>
+            logger.info(s"Cannot start $jobName.start.run. ${JobScheduler.whyNotAcquired(notTaken)}")
+        }
+    }
 
   def deleteExpiredTokensAndNonces() = {
     //looks for expired tokens and nonces and deletes them
