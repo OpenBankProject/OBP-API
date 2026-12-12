@@ -156,6 +156,35 @@ class MetricCorrelationIdLengthMigrationTest extends ServerSetup {
     }
   }
 
+  Feature("A migration whose SQL fails half way says so") {
+
+    Scenario("an error of a later statement is not lost", MetricCorrelationIdLength) {
+      // As SQL Server's driver does it: the first result arrives, the error waits behind it.
+      val later = new java.sql.SQLException("the second statement failed")
+      val statement = java.lang.reflect.Proxy.newProxyInstance(getClass.getClassLoader, Array(classOf[java.sql.Statement]),
+        (_: AnyRef, method: java.lang.reflect.Method, _: Array[AnyRef]) => method.getName match {
+          case "execute" => Boolean.box(false)
+          case "getUpdateCount" => Int.box(0)
+          case "getMoreResults" => throw later
+        }).asInstanceOf[java.sql.Statement]
+      the[java.sql.SQLException] thrownBy DbFunction.executeToTheEnd(statement, "two statements") shouldBe later
+    }
+
+    Scenario("on SQL Server, the column and its index stay as they were, and so does the connection", MetricCorrelationIdLength) {
+      assume(isSqlServer, "the batch is written for SQL Server")
+      val before = columnShape()
+      // An XML column cannot have this index, so the batch fails after it has dropped the index.
+      withConnection { _ =>
+        a[java.sql.SQLException] should be thrownBy DbFunction.maybeWrite(true, Schemifier.infoF _) { () =>
+          DbFunction.sqlServerAlterIndexedColumn(metricTable, column, "XML")
+        }
+        DB.runQuery("SELECT @@OPTIONS & 16384")._2.flatten shouldBe List("0")
+      }
+      columnShape() shouldBe before
+      indexExists() shouldBe true
+    }
+  }
+
   feature("Widening metricarchive.correlationid keeps the column's type and its NOT NULL") {
 
     scenario("on the schema the current model creates, the migration succeeds and changes nothing", MetricCorrelationIdLength) {

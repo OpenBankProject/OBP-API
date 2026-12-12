@@ -1380,7 +1380,8 @@ object Migration extends MdcLoggable {
       * uniqueness, included columns and filter. The column keeps its NULL or NOT NULL.
       *
       * The batch runs in one transaction with XACT_ABORT on, so if any statement fails, the
-      * indexes and the column are left as they were. Indexes behind a PRIMARY KEY or UNIQUE
+      * indexes and the column are left as they were. XACT_ABORT is turned off again at the end,
+      * because the connection goes back to the pool with the setting it has then. Indexes behind a PRIMARY KEY or UNIQUE
       * constraint are not touched; if one uses the column, the ALTER fails and nothing changes.
       */
     def sqlServerAlterIndexedColumn(tableName: String, columnName: String, newType: String): String = {
@@ -1442,11 +1443,12 @@ object Migration extends MdcLoggable {
         case Some(true) => " NULL"
         case None => ""
       }
-      (List("SET XACT_ABORT ON;", "BEGIN TRANSACTION;") ++
+      (List("SET XACT_ABORT ON;", "BEGIN TRY", "BEGIN TRANSACTION;") ++
         indexes.map(_._1) ++
         List(s"ALTER TABLE $tableName ALTER COLUMN $columnName $newType$nullClause;") ++
         indexes.map(_._2) ++
-        List("COMMIT TRANSACTION;")).mkString("\n")
+        List("COMMIT TRANSACTION;", "SET XACT_ABORT OFF;", "END TRY", "BEGIN CATCH",
+          "IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;", "SET XACT_ABORT OFF;", "THROW;", "END CATCH;")).mkString("\n")
     }
 
     /**
@@ -1484,6 +1486,16 @@ object Migration extends MdcLoggable {
     }
 
     /**
+      * Runs `sql`, which may hold several statements, and reads the result of every one of them. SQL Server's driver
+      * reports an error of a later statement only when its result is read, so without this the batch would look as if
+      * it had succeeded.
+      */
+    private[migration] def executeToTheEnd(statement: java.sql.Statement, sql: String): Unit = {
+      var isResultSet = statement.execute(sql)
+      while (isResultSet || statement.getUpdateCount != -1) isResultSet = statement.getMoreResults
+    }
+
+    /**
       * This function is copied from the module "net.liftweb.mapper.Schemifier".
       * 
       * Creates an SQL command and optionally executes it.
@@ -1503,11 +1515,8 @@ object Migration extends MdcLoggable {
           if (performWrite) {
             logFunc(ct)
             val st = conn.createStatement
-            try {
-              st.execute(ct)
-            } finally {
-              st.close()
-            }
+            try executeToTheEnd(st, ct)
+            finally st.close()
           }
           ct
       }
