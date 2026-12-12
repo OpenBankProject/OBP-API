@@ -552,6 +552,11 @@ This applies in the following scenarios:
           // The members are checked again against the caller, as they were when the basket was created: a
           // basket stored before that check, or one whose payments changed hands since, books nothing.
           _ <- SigningBasketNewStyle.admitPayments(paymentIds, callContext)
+          // Every payment is locked before the first is booked, and always in the same order. Booking one locks its
+          // account, so a basket that then waited for its next payment could deadlock with an answer to that
+          // payment's own authorisation, or with another basket that lists the same payments.
+          _ <- booleanToFuture(s"$UnknownError ${BgOpenAuthorisations.LockFailed}", failCode = 500, cc = callContext)(
+            paymentIds.sorted.forall(BgOpenAuthorisations.lockPayment))
           payments <- Future(paymentIds.map(id => Connector.connector.vend.getTransactionRequestImpl(TransactionRequestId(id), callContext)))
           _ <- booleanToFuture(SigningBasketMemberNotFound, failCode = 400, cc = callContext)(payments.forall(_.isDefined))
           // Every payment has to be waiting for SCA now, so that the answer does not book some of them and then stop.
