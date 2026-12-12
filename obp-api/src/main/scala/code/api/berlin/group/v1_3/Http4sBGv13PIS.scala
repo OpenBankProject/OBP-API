@@ -1062,6 +1062,7 @@ object Http4sBGv13PIS extends MdcLoggable {
             _ <- challenge.scaStatus match {
               // The PSU has authorised the cancellation, so the bank carries it out. The payment is marked
               // cancelled only once the bank says it is; a refusal is answered with an error and changes nothing.
+              // When no answer comes, the bank may have cancelled it, so it keeps waiting for its cancellation.
               // Two cancellation authorisations can be answered correctly at the same moment: the lock lets one
               // reach the bank, and the other then finds the payment already cancelled. If the bank refuses, the
               // payment is put back as it was before its cancellation was asked for.
@@ -1073,12 +1074,17 @@ object Http4sBGv13PIS extends MdcLoggable {
                   }
                   _ <- NewStyle.function.confirmPaymentCancellation(current.id,
                     TransactionId(Option(current.transaction_ids).getOrElse("")), challenge.challengeId, callContext
-                  ).recoverWith { case refused =>
-                    val restored =
-                      if (current.status == TransactionRequestStatus.CANCELLATION_PENDING.toString)
-                        NewStyle.function.saveTransactionRequestStatusImpl(current.id, statusBeforeCancellation(current).toString, callContext)
-                      else Future.successful(Full(true))
-                    restored.flatMap(_ => Future.failed(refused))
+                  ).recoverWith {
+                    case unknown if Option(unknown.getMessage).exists(_.contains(PaymentCancellationOutcomeUnknown.takeWhile(_ != ':'))) =>
+                      logger.error(s"The bank gave no answer to the cancellation of payment $paymentId and may have cancelled it; " +
+                        s"it is left ${current.status}. Check with the bank.", unknown)
+                      Future.failed(unknown)
+                    case refused =>
+                      val restored =
+                        if (current.status == TransactionRequestStatus.CANCELLATION_PENDING.toString)
+                          NewStyle.function.saveTransactionRequestStatusImpl(current.id, statusBeforeCancellation(current).toString, callContext)
+                        else Future.successful(Full(true))
+                      restored.flatMap(_ => Future.failed(refused))
                   }
                   saved <- NewStyle.function.saveTransactionRequestStatusImpl(current.id, CANCELLED.toString, callContext)
                 } yield saved

@@ -195,6 +195,35 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
       makeDeleteRequest(payment(paymentId).DELETE <@ (user1)).code should equal(202)
     }
 
+    Scenario("a cancellation the core banking system gave no answer to is not reported as refused", BerlinGroupV13PaymentCancellation) {
+      def storedStatusOf(paymentId: String): String = code.transactionrequests.MappedTransactionRequest
+        .find(By(code.transactionrequests.MappedTransactionRequest.mTransactionRequestId, paymentId))
+        .map(_.mStatus.get).openOrThrowException("the payment must be stored")
+      val noAnswers: List[(String, Array[AnyRef] => AnyRef)] = List(
+        "the connector says the adapter timed out" -> (args => scala.concurrent.Future.successful(
+          (net.liftweb.common.Failure("OBP-60014: Adapter Timeout Error. No answer within 50 seconds."), args(3)))),
+        "a gateway in front of the adapter answered 504" -> (args => scala.concurrent.Future.successful(
+          (net.liftweb.common.ParamFailure("Gateway Timeout", code.api.APIFailureNewStyle("Gateway Timeout", 504)), args(3)))),
+        "the connection to the adapter was lost" -> (_ => scala.concurrent.Future.failed(new Exception("connection reset"))))
+
+      noAnswers.foreach { case (what, noAnswer) =>
+        val paymentId = bookedPayment()
+        val authorisationId = cancellationAuthorisationOf(paymentId)
+
+        val answered = withConnectorAnswering {
+          case ("confirmPaymentCancellation", args) => noAnswer(args)
+        }(answerCancellation(paymentId, authorisationId))
+
+        withClue(s"$what, body ${answered.body}: ") {
+          answered.code should equal(500)
+          answered.body.toString should include("OBP-50225")
+          storedStatusOf(paymentId) should equal("CANCELLATION_PENDING")
+          // The cancellation can be authorised again, which asks the bank again.
+          makePostRequest((payment(paymentId) / "cancellation-authorisations").POST <@ (user1), StartAuthorisationBody).code should equal(201)
+        }
+      }
+    }
+
     Scenario("two cancellation authorisations answered at the same moment reach the core banking system once", BerlinGroupV13PaymentCancellation) {
       val paymentId = bookedPayment()
       val first = cancellationAuthorisationOf(paymentId)

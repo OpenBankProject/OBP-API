@@ -1845,11 +1845,27 @@ object NewStyle extends MdcLoggable{
       }
     }
 
+    /**
+     * Fails with InvalidConnectorResponseForConfirmPaymentCancellation when the bank refused, and with
+     * PaymentCancellationOutcomeUnknown when no answer came: then the bank may have cancelled the payment.
+     */
     def confirmPaymentCancellation(transactionRequestId: TransactionRequestId, transactionId: TransactionId,
                                    challengeId: String, callContext: Option[CallContext]): OBPReturnType[Boolean] = {
-      Connector.connector.vend.confirmPaymentCancellation(transactionRequestId, transactionId, challengeId, callContext) map { i =>
-        // A connector that answers false has not cancelled the payment, which is no different from a refusal.
-        (unboxFullOrFail(i._1.filter(identity), callContext, s"$InvalidConnectorResponseForConfirmPaymentCancellation ", 400), i._2)
+      // A connector reports an answer that never came as a failed Future, as a Failure with one of these codes, or,
+      // for the REST connector, as the 5xx a gateway or the adapter itself answered with.
+      val noAnswerCodes = List(AdapterUnknownError, AdapterTimeOurError).map(_.takeWhile(_ != ':'))
+      def isNoAnswer(failure: Failure): Boolean = failure match {
+        case ParamFailure(_, _, _, http: APIFailureNewStyle) if http.failCode >= 500 => true
+        case _ => noAnswerCodes.exists(code => Option(failure.msg).exists(_.contains(code)))
+      }
+      Connector.connector.vend.confirmPaymentCancellation(transactionRequestId, transactionId, challengeId, callContext).recover {
+        case error => (Failure(s"$AdapterUnknownError ${error.getMessage}", Full(error), Empty), callContext)
+      } map {
+        case (noAnswer: Failure, _) if isNoAnswer(noAnswer) =>
+          (unboxFullOrFail(noAnswer, callContext, s"$PaymentCancellationOutcomeUnknown ", 500), callContext)
+        case (answer, updatedCallContext) =>
+          // A connector that answers false has not cancelled the payment, which is no different from a refusal.
+          (unboxFullOrFail(answer.filter(identity), callContext, s"$InvalidConnectorResponseForConfirmPaymentCancellation ", 400), updatedCallContext)
       }
     }
 
