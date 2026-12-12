@@ -64,6 +64,10 @@ class TransactionSchedulerTest extends ServerSetup {
       val booked = payment("COMPLETED", minutesAgo = 10)
       TransactionScheduler.outdatedBerlinGroupTransactions(limitInSeconds)
       statusOf(outdated) shouldBe "RJCT"
+      withClue("the payment says when it was rejected: ") {
+        val changed = MappedTransactionRequest.find(By(MappedTransactionRequest.mTransactionRequestId, outdated)).map(_.updatedAt.get.getTime)
+        changed.openOr(0L) should be > (new Date().getTime - 5 * 60000L)
+      }
       statusOf(recent) shouldBe "RCVD"
       statusOf(booked) shouldBe "COMPLETED"
     }
