@@ -230,7 +230,7 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
 
       withClue(s"body ${whileLocked.body}: ") {
         whileLocked.code should equal(500)
-        whileLocked.body.toString should include(BgOpenAuthorisations.LockFailed)
+        whileLocked.body.toString should include(code.api.util.RowLocks.LockFailed)
       }
       answerCancellation(paymentId, authorisationId).code should equal(200)
     }

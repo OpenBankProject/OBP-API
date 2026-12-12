@@ -1,12 +1,9 @@
-package code.api.berlin.group.v1_3
+package code.api.util
 
-import code.api.util.{APIUtil, DoobieUtil}
-import code.api.util.APIUtil.OAuth._
-import code.setup.DefaultUsers
+import code.setup.ServerSetup
 import code.transactionrequests.MappedTransactionRequest
 import doobie._
 import doobie.implicits._
-import org.scalatest.Tag
 
 import scala.concurrent.{Await, Future}
 import scala.concurrent.duration._
@@ -15,9 +12,7 @@ import scala.concurrent.duration._
  * Requests that wait for the lock of one payment must leave the threads free that the request holding the lock needs
  * to go on, and must not wait for ever.
  */
-class BgLockWaitTest extends BerlinGroupServerSetupV1_3 with DefaultUsers {
-
-  object BgLockWait extends Tag("BgLockWait")
+class RowLocksTest extends ServerSetup {
 
   /** Runs `body` while another connection holds the lock of a stored payment. */
   private def whileLocked[A](paymentId: String)(body: => A): A = {
@@ -38,28 +33,28 @@ class BgLockWaitTest extends BerlinGroupServerSetupV1_3 with DefaultUsers {
 
   Feature("waiting for the lock of a payment") {
 
-    Scenario("the threads that requests run on stay free while many requests wait for one payment", BgLockWait) {
+    Scenario("the threads that requests run on stay free while many requests wait for one payment") {
       import com.openbankproject.commons.ExecutionContext.Implicits.global
       val paymentId = APIUtil.generateUUID()
       whileLocked(paymentId) {
-        val waiting = (1 to Runtime.getRuntime.availableProcessors()).map(_ => BgOpenAuthorisations.lockPayment(paymentId))
+        val waiting = (1 to Runtime.getRuntime.availableProcessors()).map(_ => RowLocks.lockTransactionRequest(paymentId))
         withClue("the request that holds the lock could not go on: ")(Await.result(Future("went on"), 500.millis) should equal("went on"))
         Await.result(Future.sequence(waiting), 60.seconds).toSet should equal(Set(false))
       }
     }
 
-    Scenario("only a few requests wait for one payment, the others are told at once to try again", BgLockWait) {
+    Scenario("only a few requests wait for one payment, the others are told at once to try again") {
       import com.openbankproject.commons.ExecutionContext.Implicits.global
       val paymentId = APIUtil.generateUUID()
       whileLocked(paymentId) {
-        val requests = (1 to 40).map(_ => BgOpenAuthorisations.lockPayment(paymentId))
+        val requests = (1 to 40).map(_ => RowLocks.lockTransactionRequest(paymentId))
         Thread.sleep(500)
-        requests.count(!_.isCompleted) should equal(BgOpenAuthorisations.MaxWaitingPerResource)
+        requests.count(!_.isCompleted) should equal(RowLocks.MaxWaitingPerResource)
         Await.result(Future.sequence(requests), 60.seconds).toSet should equal(Set(false))
       }
     }
 
-    Scenario("requests waiting for other payments do not turn away the first request for a payment", BgLockWait) {
+    Scenario("requests waiting for other payments do not turn away the first request for a payment") {
       val waiters = new LockWaiters(maxPerResource = 2, maxInTotal = 3)
       waiters.waitFor("a")(waiters.waitFor("a")(waiters.waitFor("a")(true))) should equal(false)
       waiters.waitFor("a")(waiters.waitFor("a")(waiters.waitFor("b") {
@@ -70,7 +65,7 @@ class BgLockWaitTest extends BerlinGroupServerSetupV1_3 with DefaultUsers {
       withClue("everyone has left again: ")(waiters.waitFor("a")(waiters.waitFor("a")(true)) should equal(true))
     }
 
-    Scenario("a wait for a lock ends after the time given, and the transaction can go on", BgLockWait) {
+    Scenario("a wait for a lock ends after the time given, and the transaction can go on") {
       val paymentId = APIUtil.generateUUID()
       whileLocked(paymentId) {
         val select = fr"SELECT mstatus FROM mappedtransactionrequest" ++ DoobieUtil.lockHint ++

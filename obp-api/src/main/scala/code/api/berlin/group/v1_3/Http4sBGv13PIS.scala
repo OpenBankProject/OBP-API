@@ -40,7 +40,7 @@ import code.api.util.ErrorMessages._
 import code.api.util.CustomJsonFormats
 import code.api.util.APIUtil.OBPReturnType
 import code.api.RequestHeader
-import code.api.util.{CallContext, Consent, NewStyle, RequestHeadersUtil}
+import code.api.util.{CallContext, Consent, NewStyle, RequestHeadersUtil, RowLocks}
 import code.api.util.http4s.Http4sRequestAttributes.{EndpointHelpers, RequestOps}
 import code.api.util.http4s.{ErrorResponseConverter, RequestScopeConnection}
 import code.bankconnectors.DoobieTransactionRequestQueries
@@ -517,8 +517,8 @@ object Http4sBGv13PIS extends MdcLoggable {
    */
   private def lockOwnPayment(paymentId: String, callContext: Option[CallContext]): OBPReturnType[TransactionRequest] =
     for {
-      hasLock <- BgOpenAuthorisations.lockPayment(paymentId)
-      _ <- Helper.booleanToFuture(s"$UnknownError ${BgOpenAuthorisations.LockFailed}", 500, callContext)(hasLock)
+      hasLock <- RowLocks.lockTransactionRequest(paymentId)
+      _ <- Helper.booleanToFuture(s"$UnknownError ${RowLocks.LockFailed}", 500, callContext)(hasLock)
       locked <- getOwnPaymentImpl(paymentId, callContext)
     } yield locked
 

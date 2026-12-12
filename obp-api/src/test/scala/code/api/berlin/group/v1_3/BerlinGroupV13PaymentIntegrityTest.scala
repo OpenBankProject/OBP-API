@@ -504,10 +504,10 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
     /** Books a payment the way v4.0.0 does, in a request that has locked the payment's row. */
     def bookWithRowLocked(debited: MappedBankAccount, payment: TransactionRequest): scala.concurrent.Future[Any] = {
       import code.api.util.NewStyle
-      import code.bankconnectors.DoobieTransactionRequestQueries
+      import code.api.util.RowLocks
       import code.transactionrequests.PaymentBooking
       import com.openbankproject.commons.ExecutionContext.Implicits.global
-      scala.concurrent.Future(DoobieTransactionRequestQueries.lockTransactionRequest(payment.id.value)).flatMap { _ =>
+      RowLocks.lockTransactionRequest(payment.id.value).flatMap { _ =>
         PaymentBooking.bookPaymentInMappedStore(debited.bankId, payment.id, PaymentBooking.BookingMethodsV210) {
           NewStyle.function.createTransactionAfterChallengeV210(debited, payment, None)
         }

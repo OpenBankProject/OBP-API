@@ -44,7 +44,7 @@ import code.api.util.CallContext
 import code.api.util.ApiTag._
 import code.api.util.CustomJsonFormats
 import code.api.util.ErrorMessages._
-import code.api.util.{ApiTag, Consent, NewStyle}
+import code.api.util.{ApiTag, Consent, NewStyle, RowLocks}
 import code.api.util.newstyle.ViewNewStyle
 import code.api.util.http4s.Http4sRequestAttributes.{EndpointHelpers, RequestOps}
 import code.consent.{ConsentStatus, ConsentTrait, Consents}
@@ -631,8 +631,8 @@ object Http4sBGv13AIS extends MdcLoggable {
    */
   private def lockAndGetConsent(consentId: String, callContext: Option[CallContext]): Future[ConsentTrait] =
     for {
-      hasLock <- BgOpenAuthorisations.lockConsent(consentId)
-      _ <- booleanToFuture(failMsg = s"$UnknownError ${BgOpenAuthorisations.LockFailed}", failCode = 500, cc = callContext)(hasLock)
+      hasLock <- RowLocks.lockConsent(consentId)
+      _ <- booleanToFuture(failMsg = s"$UnknownError ${RowLocks.LockFailed}", failCode = 500, cc = callContext)(hasLock)
       consent <- Future(Consents.consentProvider.vend.getConsentByConsentId(consentId)) map {
         unboxFullOrFail(_, callContext, ConsentNotFound, 403)
       }
