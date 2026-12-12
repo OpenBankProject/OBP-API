@@ -343,7 +343,6 @@ jobs:
           echo transactionRequests_enabled=true >> obp-api/src/main/resources/props/test.default.props
           echo transactionRequests_supported_types=SEPA,SANDBOX_TAN,FREE_FORM,COUNTERPARTY,ACCOUNT,SIMPLE >> obp-api/src/main/resources/props/test.default.props
           echo SIMPLE_OTP_INSTRUCTION_TRANSPORT=dummy >> obp-api/src/main/resources/props/test.default.props
-          echo openredirects.hostname.whitlelist=http://127.0.0.1,http://localhost >> obp-api/src/main/resources/props/test.default.props
           echo remotedata.secret = foobarbaz >> obp-api/src/main/resources/props/test.default.props
           echo allow_public_views=true >> obp-api/src/main/resources/props/test.default.props
           echo SIMPLE_OTP_INSTRUCTION_TRANSPORT=dummy >> obp-api/src/main/resources/props/test.default.props
