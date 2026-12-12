@@ -23,7 +23,8 @@ http4s server suites in HTTP4S_INTEGRATION_SUITES. Everything else is unit/pure.
 Usage:
     python3 test_speed_report.py <reports-root-dir>
 
-<reports-root-dir> should contain the extracted artifacts from all shards.
+<reports-root-dir> should contain the extracted artifacts from all shards. It
+must be below the current directory.
 Override the source root (used only for integration detection) with
 OBP_TEST_SRC_ROOT; if sources are not found, the execution-model split degrades
 gracefully (suites counted as integration) and the by-version table still prints.
@@ -232,7 +233,14 @@ if __name__ == "__main__":
     src_root = os.environ.get("OBP_TEST_SRC_ROOT", DEFAULT_SRC_ROOT)
     fqmap, scan_ok = build_integration_map(src_root)
 
-    by_model, by_version = collect(sys.argv[1], fqmap)
+    # Only read reports below the current directory, whatever path is given.
+    base_dir = os.path.realpath(os.getcwd())
+    reports_root = os.path.realpath(sys.argv[1])
+    if not reports_root.startswith(base_dir + os.sep):
+        print(f"{sys.argv[1]} is not below the current directory", file=sys.stderr)
+        sys.exit(1)
+
+    by_model, by_version = collect(reports_root, fqmap)
     if not by_model and not by_version:
         print("No matching surefire XML reports found.", file=sys.stderr)
         sys.exit(0)
