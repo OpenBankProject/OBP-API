@@ -93,7 +93,6 @@ object BerlinGroupError {
       case "401" if message.contains("OBP-20204") => "TOKEN_EXPIRED"
       case "401" if message.contains("OBP-20215") => "TOKEN_INVALID"
       case "401" if message.contains("OBP-20205") => "TOKEN_INVALID"
-      case "401" if message.contains("OBP-20204") => "TOKEN_INVALID"
 
       case "401" if message.contains("OBP-35003") => "CONSENT_EXPIRED"
 
