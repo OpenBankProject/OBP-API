@@ -38,7 +38,7 @@ import code.api.dynamic.endpoint.helper.DynamicEndpointHelper
 import code.api.dynamic.entity.helper.{DynamicEntityHelper, DynamicEntityInfo}
 import code.api.util.APIUtil._
 import code.api.util.ErrorMessages.{InsufficientAuthorisationToCreateTransactionRequest, _}
-import code.api.{APIFailureNewStyle, Constant, JsonResponseException}
+import code.api.{APIFailure, APIFailureNewStyle, Constant, JsonResponseException}
 import code.apicollection.{ApiCollectionTrait, DoobieApiCollectionsProvider}
 import code.apiproduct.{ApiProductTrait, MappedApiProductsProvider}
 import code.apiproductattribute.{ApiProductAttributeTrait, DoobieApiProductAttributesProvider}
@@ -150,6 +150,7 @@ object NewStyle extends MdcLoggable{
 
   object function {
 
+    import com.openbankproject.commons.ExecutionContext
     import com.openbankproject.commons.ExecutionContext.Implicits.global
 
 
@@ -1850,17 +1851,28 @@ object NewStyle extends MdcLoggable{
      */
     def confirmPaymentCancellation(transactionRequestId: TransactionRequestId, transactionId: TransactionId,
                                    challengeId: String, callContext: Option[CallContext]): OBPReturnType[Boolean] = {
-      // A connector reports an answer that never came as a failed Future, as a Failure with one of these codes, or,
-      // for the REST connector, as the 5xx a gateway or the adapter itself answered with.
+      // A refusal is an answer OBP could read, or a connector that never asked the bank because it does not implement
+      // this. Anything else leaves it open whether the bank cancelled: a failed Future, an empty or unreadable
+      // answer (its message starts with INTERNAL-), a timeout, or a 5xx the bank, the adapter or a gateway gave.
+      // Codes above 599 are the bank's own, so they come with an answer and say why it refused.
       val noAnswerCodes = List(AdapterUnknownError, AdapterTimeOurError).map(_.takeWhile(_ != ':'))
-      def isNoAnswer(failure: Failure): Boolean = failure match {
-        case ParamFailure(_, _, _, http: APIFailureNewStyle) if http.failCode >= 500 => true
-        case _ => noAnswerCodes.exists(code => Option(failure.msg).exists(_.contains(code)))
+      def saysNothing(httpCode: Int, message: String): Boolean =
+        (500 to 599).contains(httpCode) || httpCode == 408 || Option(message).exists(_.startsWith("INTERNAL-"))
+      def isNoAnswer(answer: Box[Boolean]): Boolean = answer match {
+        case Full(_) => false
+        case Empty => true
+        case ParamFailure(_, _, _, failure: APIFailureNewStyle) if saysNothing(failure.failCode, failure.failMsg) => true
+        case ParamFailure(_, _, _, failure: APIFailure) if saysNothing(failure.responseCode, failure.msg) => true
+        case Failure(message, _, _) => noAnswerCodes.exists(code => Option(message).exists(_.contains(code)))
       }
-      Connector.connector.vend.confirmPaymentCancellation(transactionRequestId, transactionId, challengeId, callContext).recover {
-        case error => (Failure(s"$AdapterUnknownError ${error.getMessage}", Full(error), Empty), callContext)
+      // flatMap, so that an error thrown by the call itself is handled as a failed Future is. The request may hold
+      // the payment's lock, so what follows has to stay on its connection, whichever thread the answer comes in on.
+      val answered = Future.unit.flatMap(_ =>
+        Connector.connector.vend.confirmPaymentCancellation(transactionRequestId, transactionId, challengeId, callContext))
+      ExecutionContext.keepThreadLocals(answered).recover {
+        case error => (Failure(ErrorUtil.adapterUnknownError(error), Full(error), Empty), callContext)
       } map {
-        case (noAnswer: Failure, _) if isNoAnswer(noAnswer) =>
+        case (noAnswer, _) if isNoAnswer(noAnswer) =>
           (unboxFullOrFail(noAnswer, callContext, s"$PaymentCancellationOutcomeUnknown ", 500), callContext)
         case (answer, updatedCallContext) =>
           // A connector that answers false has not cancelled the payment, which is no different from a refusal.

@@ -1010,6 +1010,15 @@ object Http4sBGv13PIS extends MdcLoggable {
     if (Option(transactionRequest.transaction_ids).exists(_.trim.nonEmpty)) TransactionRequestStatus.COMPLETED
     else TransactionRequestStatus.PENDING
 
+  /**
+   * Fails with what the bank did to a cancellation, also when the payment's status could not be saved: the caller has
+   * to know whether the bank refused or gave no answer. The status that could not be saved is logged.
+   */
+  private def bankOutcome(paymentId: String, saved: scala.util.Try[Any], outcome: Throwable): Future[Nothing] = {
+    saved.failed.foreach(error => logger.error(s"The status of payment $paymentId could not be saved after its cancellation was not confirmed", error))
+    Future.failed(outcome)
+  }
+
   lazy val updatePaymentCancellationPsuDataAll: Http4sRoute = Http4sRoute {
     case req @ PUT -> `bgV13Prefix` / paymentService / paymentProduct / paymentId / `CancellationAuthorisations` / authorisationId =>
       EndpointHelpers.executeAndRespond(req) { cc =>
@@ -1067,14 +1076,18 @@ object Http4sBGv13PIS extends MdcLoggable {
                   ).recoverWith {
                     case unknown if Option(unknown.getMessage).exists(_.contains(PaymentCancellationOutcomeUnknown.takeWhile(_ != ':'))) =>
                       logger.error(s"The bank gave no answer to the cancellation of payment $paymentId and may have cancelled it; " +
-                        s"it is left ${current.status}. Check with the bank.", unknown)
-                      Future.failed(unknown)
+                        s"it is left ${CANCELLATION_PENDING.toString}. Check with the bank.", unknown)
+                      // An earlier refusal may have put the payment back already.
+                      val waiting =
+                        if (current.status == CANCELLATION_PENDING.toString) Future.successful(Full(true))
+                        else NewStyle.function.saveTransactionRequestStatusImpl(current.id, CANCELLATION_PENDING.toString, callContext)
+                      waiting.transformWith(saved => bankOutcome(paymentId, saved, unknown))
                     case refused =>
                       val restored =
                         if (current.status == TransactionRequestStatus.CANCELLATION_PENDING.toString)
                           NewStyle.function.saveTransactionRequestStatusImpl(current.id, statusBeforeCancellation(current).toString, callContext)
                         else Future.successful(Full(true))
-                      restored.flatMap(_ => Future.failed(refused))
+                      restored.transformWith(saved => bankOutcome(paymentId, saved, refused))
                   }
                   saved <- NewStyle.function.saveTransactionRequestStatusImpl(current.id, CANCELLED.toString, callContext)
                 } yield saved

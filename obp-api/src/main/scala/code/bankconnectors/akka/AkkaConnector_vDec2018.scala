@@ -29,7 +29,7 @@ package code.bankconnectors.akka
 
 import org.json4s._
 import java.util.Date
-import org.apache.pekko.pattern.ask
+import org.apache.pekko.actor.ActorSelection
 import code.actorsystem.ObpLookupSystem
 import code.api.ResourceDocs1_4_0.MessageDocsSwaggerDefinitions
 import code.api.ResourceDocs1_4_0.MessageDocsSwaggerDefinitions.{bankAccountCommons, bankCommons, transaction, _}
@@ -57,6 +57,15 @@ object AkkaConnector_vDec2018 extends Connector with AkkaConnectorActorInit {
   val messageFormat: String = "Dec2018"
 
   lazy val southSideActor = ObpLookupSystem.getAkkaConnectorActor(AkkaConnectorHelperActor.actorName)
+
+  /**
+   * Asks the adapter. The answer comes in on a thread of the actor system. keepThreadLocals brings the request's
+   * values back for the work that follows, so that work stays on the request's database connection.
+   */
+  private implicit class AskAdapter(adapter: ActorSelection) {
+    def ?(message: Any): Future[Any] =
+      com.openbankproject.commons.ExecutionContext.keepThreadLocals(org.apache.pekko.pattern.ask(adapter, message))
+  }
 
   private def recoverFunction[U]: PartialFunction[Throwable, Future[U]] = {
     case e: ClassCastException =>
@@ -3726,7 +3735,10 @@ object AkkaConnector_vDec2018 extends Connector with AkkaConnectorActorInit {
     messageFormat = messageFormat,
     description = "Carry out the cancellation of a payment once the PSU has authorised it. " +
       "Sent after cancelPaymentV400 asked for an authorisation (startSca) and that authorisation was finalised. " +
-      "data true means the payment is cancelled at the bank; anything else leaves the payment as it was.",
+      "data true means the payment is cancelled at the bank. " +
+      "data false, or a status with an errorCode below 500, means the bank refused and the payment is left as it was. " +
+      "An errorCode from 500 to 599 means it is not known whether the bank cancelled the payment. " +
+      "The message can be sent again after an answer was lost, so answer true for a payment that is cancelled already.",
     outboundTopic = None,
     inboundTopic = None,
     exampleOutboundMessage = (

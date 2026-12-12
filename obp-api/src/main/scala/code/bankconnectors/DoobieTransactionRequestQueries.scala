@@ -83,13 +83,15 @@ object DoobieTransactionRequestQueries extends MdcLoggable {
    * This is a guarantee of the mapped store. A connector that keeps transaction requests elsewhere has to
    * give the same one itself.
    */
-  def compareAndSetStatus(transReqId: String, from: String, to: String): Box[Boolean] =
+  def compareAndSetStatus(transReqId: String, from: String, to: String): Box[Boolean] = {
+    val now = new Timestamp(System.currentTimeMillis())
     tryo {
       DoobieUtil.runUpdate(
-        sql"""UPDATE mappedtransactionrequest SET mstatus = $to
+        sql"""UPDATE mappedtransactionrequest SET mstatus = $to, updatedat = $now
               WHERE mtransactionrequestid = $transReqId AND mstatus = $from""".update.run
       ) == 1
     }
+  }
 
   /**
    * Claims a payment that the mapped store does not hold for booking, by inserting its row into

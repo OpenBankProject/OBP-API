@@ -56,6 +56,10 @@ class TransactionSchedulerTest extends ServerSetup {
   private def statusOf(paymentId: String): String =
     MappedTransactionRequest.findByTransactionRequestId(paymentId).map(_.status).openOr("missing")
 
+  private def updatedAtOf(paymentId: String): Timestamp =
+    DoobieUtil.runQuery(
+      sql"SELECT updatedat FROM mappedtransactionrequest WHERE mtransactionrequestid = $paymentId".query[Timestamp].unique)
+
   Feature("Rejecting Berlin Group payments that stay RCVD") {
 
     Scenario("A payment RCVD for longer than the limit is rejected; a recent one and a booked one are left alone") {
@@ -64,6 +68,9 @@ class TransactionSchedulerTest extends ServerSetup {
       val booked = payment("COMPLETED", minutesAgo = 10)
       TransactionScheduler.outdatedBerlinGroupTransactions(limitInSeconds)
       statusOf(outdated) shouldBe "RJCT"
+      withClue("the payment says when it was rejected: ") {
+        updatedAtOf(outdated).getTime should be > (System.currentTimeMillis() - 5 * 60000L)
+      }
       statusOf(recent) shouldBe "RCVD"
       statusOf(booked) shouldBe "COMPLETED"
     }
