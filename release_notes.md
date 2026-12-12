@@ -3,6 +3,14 @@
 ### Most recent changes at top of file
 ```
 Date          Commit        Action
+12/12/2026    TBD           FIXED: on SQL Server the indexes authuser_username_provider and
+                            mappeduserauthcontext_muserid_mkey_createdat are unique again. Two migrations had created
+                            them again without UNIQUE. The new migration restoreUniqueIndexesOnSqlServer repairs a
+                            database they have already run on. It needs migration_scripts.enabled=true, and
+                            migration_scripts.execute_all=true or its name in list_of_migration_scripts_to_execute.
+                            OPERATORS: if a table holds rows with the same key, the migration changes nothing in it.
+                            OBP-API still starts, and the error log and the table migrationscriptlog name the keys.
+                            Remove or change the extra rows; the next start then makes the index unique.
 10/11/2026    TBD           REMOVED: endpoint auth modes (authMode: UserOnly, ApplicationOnly, UserXORApplication,
                             UserAndApplication). Who is acting on each request now decides where a Role comes from,
                             the same way on every endpoint. A person needs the Role as an Entitlement. An
