@@ -27,8 +27,10 @@ TESOBE (http://www.tesobe.com/)
 package code.api.util.migration
 
 import code.api.util.APIUtil
+import code.migration.MigrationScriptLog
 import code.setup.ServerSetup
 import net.liftweb.db.{DB, SuperConnection}
+import net.liftweb.mapper.By
 import net.liftweb.util.DefaultConnectionIdentifier
 import org.scalatest.Tag
 
@@ -114,6 +116,87 @@ class SqlServerUniqueIndexTest extends ServerSetup {
           if (!isUnique(one).contains(true)) Try(recreateIndex(one, unique = true))
         }
       }
+    }
+  }
+
+  /** The migration log entry of this name: whether it was successful, and its remark. */
+  private def logEntry(name: String): Option[(Boolean, String)] =
+    MigrationScriptLog.find(By(MigrationScriptLog.Name, name)).map(log => (log.IsSuccessful.get, log.Remark.get))
+
+  private def rowsOf(provider: String): Int = withConnection { connection =>
+    val statement = connection.createStatement()
+    try {
+      val rs = statement.executeQuery(s"SELECT COUNT(*) FROM authuser WHERE provider = '$provider'")
+      rs.next()
+      rs.getInt(1)
+    } finally statement.close()
+  }
+
+  Feature("A database that an earlier build left with plain indexes gets its unique indexes back") {
+
+    Scenario("both plain indexes are unique after the migration", SqlServerUniqueIndex) {
+      assume(isSqlServer, "only SQL Server databases were left with plain indexes")
+      val name = s"sqlServerUniqueIndexTest_repair_${APIUtil.generateUUID().take(8)}"
+      try {
+        Given("both indexes as an earlier build left them")
+        bothCases.foreach(recreateIndex(_, unique = false))
+        bothCases.map(isUnique) shouldBe List(Some(false), Some(false))
+
+        When("the migration runs")
+        MigrationOfSqlServerUniqueIndexes.makeUniqueAgain(name) shouldBe true
+
+        Then("both are unique, and the migration is recorded as successful")
+        bothCases.map(isUnique) shouldBe List(Some(true), Some(true))
+        logEntry(name).map(_._1) shouldBe Some(true)
+      } finally bothCases.filterNot(isUnique(_).contains(true)).foreach(one => Try(recreateIndex(one, unique = true)))
+    }
+
+    Scenario("repeated keys are written down and not removed, and the migration works once they are gone", SqlServerUniqueIndex) {
+      assume(isSqlServer, "only SQL Server databases were left with plain indexes")
+      val run = APIUtil.generateUUID().take(8)
+      val name = s"sqlServerUniqueIndexTest_repeated_$run"
+      val provider = s"provider-$run"
+      try {
+        Given("plain indexes, and two users with the same username and provider")
+        bothCases.foreach(recreateIndex(_, unique = false))
+        // SQL Server's default collation ignores case, and so does the unique index.
+        addAuthUser(s"user-$run", provider)
+        addAuthUser(s"USER-$run", provider)
+        addAuthUser(s"other-$run", provider)
+
+        When("the migration runs")
+        MigrationOfSqlServerUniqueIndexes.makeUniqueAgain(name) shouldBe false
+
+        Then("no row is removed and the index of that table is still there")
+        rowsOf(provider) shouldBe 3
+        isUnique(authUser) shouldBe Some(false)
+
+        And("the other table has its unique index back")
+        isUnique(userAuthContext) shouldBe Some(true)
+
+        And("the migration log names the repeated key, and only that one")
+        val Some((successful, remark)) = logEntry(name)
+        successful shouldBe false
+        remark.toLowerCase should include(s"username=user-$run, provider=$provider] 2 rows")
+        remark should not include s"other-$run"
+
+        When("the extra user is gone and the migration runs again")
+        execute(s"DELETE FROM authuser WHERE provider = '$provider'")
+        MigrationOfSqlServerUniqueIndexes.makeUniqueAgain(name) shouldBe true
+
+        Then("the index is unique")
+        isUnique(authUser) shouldBe Some(true)
+      } finally {
+        Try(execute(s"DELETE FROM authuser WHERE provider = '$provider'"))
+        bothCases.filterNot(isUnique(_).contains(true)).foreach(one => Try(recreateIndex(one, unique = true)))
+      }
+    }
+
+    Scenario("other databases have nothing to repair", SqlServerUniqueIndex) {
+      assume(!isSqlServer, "this is about the other databases")
+      val name = s"sqlServerUniqueIndexTest_other_${APIUtil.generateUUID().take(8)}"
+      MigrationOfSqlServerUniqueIndexes.makeUniqueAgain(name) shouldBe true
+      logEntry(name).map(_._1) shouldBe Some(true)
     }
   }
 }

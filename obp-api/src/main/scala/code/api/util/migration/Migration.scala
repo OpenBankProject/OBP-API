@@ -201,6 +201,7 @@ object Migration extends MdcLoggable {
       upperCaseStoredCurrencyCodes()
       renameOrganisationsToTenants(startedBeforeSchemifier)
       markSelfServiceBanks(startedBeforeSchemifier)
+      restoreUniqueIndexesOnSqlServer(startedBeforeSchemifier)
       ensureConsentViewExists()
     }
 
@@ -1057,6 +1058,19 @@ object Migration extends MdcLoggable {
         val name = nameOf(markSelfServiceBanks(startedBeforeSchemifier))
         runOnce(name) {
           MigrationOfSelfServiceBanks.markAndHoldFiles(name)
+        }
+      }
+    }
+
+    /** Comes after the two migrations that used to create these indexes again without UNIQUE. */
+    private def restoreUniqueIndexesOnSqlServer(startedBeforeSchemifier: Boolean): Boolean = {
+      if (startedBeforeSchemifier) {
+        logger.warn(s"Migration.database.restoreUniqueIndexesOnSqlServer(true) cannot be run before Schemifier.")
+        true
+      } else {
+        val name = nameOf(restoreUniqueIndexesOnSqlServer(startedBeforeSchemifier))
+        runOnce(name) {
+          MigrationOfSqlServerUniqueIndexes.makeUniqueAgain(name)
         }
       }
     }
