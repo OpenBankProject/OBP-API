@@ -45,12 +45,12 @@ class ConsentItemStorageTest extends ServerSetup {
 
   object ConsentItemStorage extends Tag("ConsentItemStorage")
 
-  private def storeTokenNaming(bankId: String) = {
+  private def storeTokenNaming(bankIds: String*) = {
     val consent = MappedConsent.create.mStatus("received").saveMe()
     val now = System.currentTimeMillis() / 1000
     val claims = ConsentJWT(createdByUserId = "", sub = APIUtil.generateUUID(), iss = "", aud = "", jti = consent.consentId,
       iat = now, nbf = now, exp = now + 3600, request_headers = Nil, name = None, email = None, entitlements = Nil,
-      views = List(ConsentView(bankId, "account-1", "owner", None)), access = None)
+      views = bankIds.toList.map(ConsentView(_, "account-1", "owner", None)), access = None)
     val json = compactRender(Extraction.decompose(claims)(DefaultFormats))
     val token = CertificateUtil.jwtWithHmacProtection(JWTClaimsSet.parse(json), consent.secret)
     (consent, Consents.consentProvider.vend.setJsonWebToken(consent.consentId, token))
@@ -60,6 +60,14 @@ class ConsentItemStorageTest extends ServerSetup {
 
     scenario("the consent item is written", ConsentItemStorage) {
       val (consent, stored) = storeTokenNaming("bank-1")
+      stored.map(_.consentId).toOption shouldBe Some(consent.consentId)
+      ConsentItem.findAll(By(ConsentItem.consentReferenceId, consent.consentReferenceId)).map(_.bankId.get) shouldBe List("bank-1")
+    }
+
+    scenario("a view without a bank gets no item, and the other views still do", ConsentItemStorage) {
+      When("the token holds views without a bank, as UK Open Banking's permissions are kept")
+      val (consent, stored) = storeTokenNaming(null, "", "bank-1")
+      Then("the consent is stored, with an item for the view that names a bank")
       stored.map(_.consentId).toOption shouldBe Some(consent.consentId)
       ConsentItem.findAll(By(ConsentItem.consentReferenceId, consent.consentReferenceId)).map(_.bankId.get) shouldBe List("bank-1")
     }

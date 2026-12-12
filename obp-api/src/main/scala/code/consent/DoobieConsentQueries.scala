@@ -202,12 +202,15 @@ object DoobieConsentQueries {
     dataQuery.query[ConsentRow].to[List]
   }
 
+  /** UK Open Banking keeps a consent's permissions as views without a bank (null); a System Role has an empty bank id. */
+  private def namesABank(bankId: String): Boolean = bankId != null && bankId.nonEmpty
+
   /**
    * Insert consent items from the consent's views and entitlements.
    * Called at consent creation time after the JWT is set.
    */
   def insertConsentItems(consentReferenceId: String, consentJWT: code.api.util.ConsentJWT): Unit = {
-    val viewInserts = consentJWT.views.filter(_.bank_id.nonEmpty).map { view =>
+    val viewInserts = consentJWT.views.filter(x => namesABank(x.bank_id)).map { view =>
       val consentItemId = java.util.UUID.randomUUID().toString
       val itemType = "VIEW"
       val bankId = view.bank_id
@@ -216,7 +219,7 @@ object DoobieConsentQueries {
       fr"""INSERT INTO consent_item (consent_item_id, consent_reference_id, item_type, bank_id, account_id, view_id)
            VALUES ($consentItemId, $consentReferenceId, $itemType, $bankId, $accountId, $viewId)""".update.run
     }
-    val entitlementInserts = consentJWT.entitlements.filter(_.bank_id.nonEmpty).map { role =>
+    val entitlementInserts = consentJWT.entitlements.filter(x => namesABank(x.bank_id)).map { role =>
       val consentItemId = java.util.UUID.randomUUID().toString
       val itemType = "ENTITLEMENT"
       val bankId = role.bank_id
