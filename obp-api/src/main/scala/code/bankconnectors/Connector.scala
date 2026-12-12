@@ -290,7 +290,8 @@ trait Connector extends MdcLoggable {
 
   protected def convertToTuple[T](callContext: Option[CallContext])(inbound: Box[InBoundTrait[T]]): (Box[T], Option[CallContext]) = {
     val boxedResult = inbound match {
-      case Full(in) if (in.status.hasNoError) => Full(in.data)
+      // an adapter can answer `"data": null` without an error: nothing was found
+      case Full(in) if (in.status.hasNoError) => Box !! in.data
       case Full(inbound) if (inbound.status.hasError) => {
         val errorMessage = s"CoreBank - Status.errorCode: ${inbound.status.errorCode}. Error.details:" + inbound.status.backendMessages
         val errorCode: Int = try {
@@ -300,7 +301,7 @@ trait Connector extends MdcLoggable {
         }
         ParamFailure(errorMessage, Empty, Empty, APIFailure(errorMessage, errorCode))
       }
-      case failureOrEmpty: Failure => failureOrEmpty
+      case failureOrEmpty: EmptyBox => failureOrEmpty
     }
 
     (boxedResult, callContext)
