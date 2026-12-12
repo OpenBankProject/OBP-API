@@ -136,6 +136,30 @@ class BerlinGroupV13PaymentLinksTest extends BerlinGroupServerSetupV1_3 with Def
     }
   }
 
+  Feature("the links of a payment addressed as another payment service than payments") {
+
+    Scenario("they stay under that payment service", BerlinGroupV13PaymentLinks) {
+      val periodic = "/v1.3/periodic-payments/sepa-credit-transfers"
+      def periodicPayment(paymentId: String) = V1_3_BG / "periodic-payments" / sepa / paymentId
+      def started(paymentId: String, kind: String) = {
+        val response = makePostRequest((periodicPayment(paymentId) / kind).POST <@ (user1), """{"scaAuthenticationData":""}""")
+        withClue(s"$kind, body ${response.body}: ")(response.code should equal(201))
+        ((response.body \ "authorisationId").extract[String], hrefOf(response.body \ "_links" \ "scaStatus"))
+      }
+
+      val received = receivedPayment()
+      val (authorisationId, href) = started(received, "authorisations")
+      href should equal(s"$periodic/$received/authorisations/$authorisationId")
+
+      val booked = bookedPayment()
+      val cancelled = makeDeleteRequest(periodicPayment(booked).DELETE <@ (user1))
+      cancelled.code should equal(202)
+      hrefOf(cancelled.body \ "_links" \ "startAuthorisation") should equal(s"$periodic/$booked/cancellation-authorisations")
+      val (cancellationId, cancellationHref) = started(booked, "cancellation-authorisations")
+      cancellationHref should equal(s"$periodic/$booked/cancellation-authorisations/$cancellationId")
+    }
+  }
+
   Feature("reading a payment") {
 
     Scenario("the list of its authorisations holds their ids", BerlinGroupV13PaymentLinks) {

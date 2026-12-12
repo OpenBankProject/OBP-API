@@ -677,7 +677,7 @@ object Http4sBGv13PIS extends MdcLoggable {
           (updatedTransactionRequest, _) <- getOwnPaymentImpl(paymentId, callContext)
         } yield {
           startSca.getOrElse(false) match {
-            case true  => Some(createCancellationTransactionRequestJson(updatedTransactionRequest))
+            case true  => Some(createCancellationTransactionRequestJson(updatedTransactionRequest, paymentService, paymentProduct))
             case false => None
           }
         }
@@ -938,7 +938,7 @@ object Http4sBGv13PIS extends MdcLoggable {
               challenges.head
             }
           } yield {
-            JSONFactory_BERLIN_GROUP_1_3.createStartPaymentAuthorisationJson(paymentId, challenge)
+            JSONFactory_BERLIN_GROUP_1_3.createStartPaymentAuthorisationJson(paymentId, challenge, paymentService, paymentProduct)
           }
         } else if (checkUpdatePsuAuthentication(parsedJson) || checkSelectPsuAuthenticationMethod(parsedJson)) {
           // Steps of the Embedded approach, which OBP does not implement. They are refused, not answered
@@ -1219,7 +1219,7 @@ object Http4sBGv13PIS extends MdcLoggable {
                 Future(Full(true))
             }
           } yield {
-            JSONFactory_BERLIN_GROUP_1_3.createUpdatePaymentPsuDataTransactionAuthorisationJson(paymentId, challenge)
+            JSONFactory_BERLIN_GROUP_1_3.createUpdatePaymentPsuDataTransactionAuthorisationJson(paymentId, challenge, paymentService, paymentProduct)
           }
         } else if (checkUpdatePsuAuthentication(parsedJson) || checkSelectPsuAuthenticationMethod(parsedJson) ||
             checkAuthorisationConfirmation(parsedJson)) {

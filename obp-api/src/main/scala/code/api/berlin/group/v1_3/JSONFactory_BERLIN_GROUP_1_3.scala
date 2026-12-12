@@ -846,36 +846,41 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
       )
     )
   }
-  def createCancellationTransactionRequestJson(transactionRequest : TransactionRequest) : CancelPaymentResponseJson = {
+  def createCancellationTransactionRequestJson(transactionRequest : TransactionRequest, paymentService: String, paymentProduct: String) : CancelPaymentResponseJson = {
     val paymentId = transactionRequest.id.value
     CancelPaymentResponseJson(
       "ACTC",
       _links = CancelPaymentResponseLinks(
-        self = LinkHrefJson(s"/${ConstantsBG.berlinGroupVersion1.apiShortVersion}/payments/sepa-credit-transfers/$paymentId"),
-        status = LinkHrefJson(s"/${ConstantsBG.berlinGroupVersion1.apiShortVersion}/payments/sepa-credit-transfers/$paymentId/status"),
-        startAuthorisation = LinkHrefJson(s"/${ConstantsBG.berlinGroupVersion1.apiShortVersion}/payments/sepa-credit-transfers/$paymentId/cancellation-authorisations")
+        self = LinkHrefJson(paymentUrl(paymentService, paymentProduct, paymentId)),
+        status = LinkHrefJson(s"${paymentUrl(paymentService, paymentProduct, paymentId)}/status"),
+        startAuthorisation = LinkHrefJson(s"${paymentUrl(paymentService, paymentProduct, paymentId)}/cancellation-authorisations")
       )
     )
   }
 
-  /** Where the SCA status of a payment's authorisation is read. */
-  private def paymentAuthorisationScaStatusUrl(paymentId: String, authorisationId: String): String =
-    s"/${ConstantsBG.berlinGroupVersion1.apiShortVersion}/payments/sepa-credit-transfers/$paymentId/authorisations/$authorisationId"
+  /**
+   * Where a payment is read, under the payment service and product the TPP has used for it. OBP also takes names with
+   * underscores, and the product in capitals; the link has them as the standard writes them.
+   */
+  private def paymentUrl(paymentService: String, paymentProduct: String, paymentId: String): String = {
+    def inStandard(name: String) = name.replace('_', '-')
+    s"/${ConstantsBG.berlinGroupVersion1.apiShortVersion}/${inStandard(paymentService)}/${inStandard(paymentProduct).toLowerCase}/$paymentId"
+  }
 
-  def createStartPaymentAuthorisationJson(paymentId: String, challenge: ChallengeTrait) = {
+  def createStartPaymentAuthorisationJson(paymentId: String, challenge: ChallengeTrait, paymentService: String, paymentProduct: String) = {
       StartPaymentAuthorisationJson(
         scaStatus = challenge.scaStatus.map(_.toString).getOrElse(""),
         authorisationId = challenge.challengeId,
         psuMessage = "Please check your SMS at a mobile device.",
-        _links = StartPaymentAuthorisationLinks(LinkHrefJson(paymentAuthorisationScaStatusUrl(paymentId, challenge.challengeId)))
+        _links = StartPaymentAuthorisationLinks(LinkHrefJson(s"${paymentUrl(paymentService, paymentProduct, paymentId)}/authorisations/${challenge.challengeId}"))
       )
   }
 
-  def createUpdatePaymentPsuDataTransactionAuthorisationJson(paymentId: String, challenge: ChallengeTrait) = {
+  def createUpdatePaymentPsuDataTransactionAuthorisationJson(paymentId: String, challenge: ChallengeTrait, paymentService: String, paymentProduct: String) = {
     ScaStatusResponse(
       scaStatus = challenge.scaStatus.map(_.toString).getOrElse(""),
       psuMessage = Some("Please check your SMS at a mobile device."),
-      _links = Some(LinksAll(scaStatus = Some(HrefType(Some(paymentAuthorisationScaStatusUrl(paymentId, challenge.challengeId)))))
+      _links = Some(LinksAll(scaStatus = Some(HrefType(Some(s"${paymentUrl(paymentService, paymentProduct, paymentId)}/authorisations/${challenge.challengeId}"))))
       )
     )
   }
@@ -887,7 +892,7 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
     ScaStatusResponse(
         scaStatus = challenge.scaStatus.map(_.toString).getOrElse(""),
         psuMessage = Some("Please check your SMS at a mobile device."),
-        _links = Some(LinksAll(scaStatus = Some(HrefType(Some(s"/${ConstantsBG.berlinGroupVersion1.apiShortVersion}/payments/sepa-credit-transfers/$paymentId/cancellation-authorisations/${challenge.challengeId}"))))
+        _links = Some(LinksAll(scaStatus = Some(HrefType(Some(s"${paymentUrl(paymentService, paymentProduct, paymentId)}/cancellation-authorisations/${challenge.challengeId}"))))
       )
     )
   }
@@ -903,7 +908,7 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
         authorisationId = Some(challenge.challengeId),
         psuMessage = Some("Please check your SMS at a mobile device."),
         _links = Some(LinksUpdatePsuAuthentication(
-          scaStatus = Some(HrefType(Some(s"/${ConstantsBG.berlinGroupVersion1.apiShortVersion}/payments/sepa-credit-transfers/$paymentId/cancellation-authorisations/${challenge.challengeId}"))))
+          scaStatus = Some(HrefType(Some(s"${paymentUrl(paymentService, paymentProduct, paymentId)}/cancellation-authorisations/${challenge.challengeId}"))))
         )
       )
   }
