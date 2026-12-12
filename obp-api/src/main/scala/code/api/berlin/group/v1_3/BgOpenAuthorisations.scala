@@ -90,25 +90,67 @@ object BgOpenAuthorisations {
   val MaxLockWaitSeconds = 10
 
   /**
+   * Most requests of this instance that may wait for the lock of one resource at the same time.
+   *
+   * A waiting request keeps its database connection. With no limit, enough of them take every connection, and the
+   * request that holds the lock cannot go on. A request over the limit is told at once to try again.
+   */
+  val MaxWaitingPerResource = 4
+
+  /** The same limit over all resources: half of the connections stay free for the requests that hold a lock. */
+  private lazy val waiters =
+    new LockWaiters(MaxWaitingPerResource, APIUtil.vendor.HikariDatasource.maximumPoolSize / 2)
+
+  /**
    * Waiting for a lock blocks its thread. It must not be a thread of the pool the request holding the lock needs to
    * go on, or enough waiters stop that request and none of them ever gets the lock.
    */
-  private def waitForLock(lock: => Boolean): Future[Boolean] = Future(lock)(BlockingIoExecutionContext.requestEc)
+  private def waitForLocks(resourceIds: List[String])(lock: String => Boolean): Future[Boolean] =
+    Future(resourceIds.forall(id => waiters.waitFor(id)(lock(id))))(BlockingIoExecutionContext.requestEc)
 
   /** Locks the consent's row for the rest of the request; false only when the lock could not be taken. */
   def lockConsent(consentId: String): Future[Boolean] =
-    waitForLock(DoobieConsentQueries.lockConsent(consentId, MaxLockWaitSeconds).isDefined)
+    waitForLocks(List(consentId))(DoobieConsentQueries.lockConsent(_, MaxLockWaitSeconds).isDefined)
 
   /** Locks the payment's row for the rest of the request; false only when the lock could not be taken. */
   def lockPayment(paymentId: String): Future[Boolean] = lockPayments(List(paymentId))
 
   /** Locks these payments' rows one after another, always in the same order; false when one could not be locked. */
-  def lockPayments(paymentIds: List[String]): Future[Boolean] = waitForLock(paymentIds.sorted.forall(id =>
-    DoobieTransactionRequestQueries.lockTransactionRequest(id, Some(MaxLockWaitSeconds)).isDefined))
+  def lockPayments(paymentIds: List[String]): Future[Boolean] =
+    waitForLocks(paymentIds.sorted)(DoobieTransactionRequestQueries.lockTransactionRequest(_, Some(MaxLockWaitSeconds)).isDefined)
 
   /** Locks the signing basket's row for the rest of the request; false only when the lock could not be taken. */
   def lockSigningBasket(basketId: String): Future[Boolean] =
-    waitForLock(DoobieSigningBasketQueries.lockSigningBasket(basketId, MaxLockWaitSeconds).isDefined)
+    waitForLocks(List(basketId))(DoobieSigningBasketQueries.lockSigningBasket(_, MaxLockWaitSeconds).isDefined)
 
   val LockFailed = "Another request is using the same payment, consent or signing basket. Try the request again."
+}
+
+/**
+ * Limits how many requests of this instance wait for a lock at the same time, for one resource and in total.
+ *
+ * The first request for a resource is always let through: most often nobody holds the lock, and requests that wait for
+ * other resources must not turn it away.
+ */
+private[v1_3] class LockWaiters(maxPerResource: Int, maxInTotal: Int) {
+
+  private var waiting = Map.empty[String, Int]
+
+  private def enter(resourceId: String): Boolean = synchronized {
+    val sameResource = waiting.getOrElse(resourceId, 0)
+    val allowed = sameResource == 0 || (sameResource < maxPerResource && waiting.values.sum < maxInTotal)
+    if (allowed) waiting += resourceId -> (sameResource + 1)
+    allowed
+  }
+
+  private def leave(resourceId: String): Unit = synchronized {
+    waiting(resourceId) match {
+      case 1 => waiting -= resourceId
+      case several => waiting += resourceId -> (several - 1)
+    }
+  }
+
+  /** Runs `lock`, which may wait, or answers false at once when too many requests wait already. */
+  def waitFor(resourceId: String)(lock: => Boolean): Boolean =
+    enter(resourceId) && (try lock finally leave(resourceId))
 }

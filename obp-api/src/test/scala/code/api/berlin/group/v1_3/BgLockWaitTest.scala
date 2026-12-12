@@ -43,11 +43,31 @@ class BgLockWaitTest extends BerlinGroupServerSetupV1_3 with DefaultUsers {
       val paymentId = APIUtil.generateUUID()
       whileLocked(paymentId) {
         val waiting = (1 to Runtime.getRuntime.availableProcessors()).map(_ => BgOpenAuthorisations.lockPayment(paymentId))
-        Thread.sleep(200)
-        withClue("no waiter may have the lock already: ")(waiting.exists(_.isCompleted) should equal(false))
         withClue("the request that holds the lock could not go on: ")(Await.result(Future("went on"), 500.millis) should equal("went on"))
         Await.result(Future.sequence(waiting), 60.seconds).toSet should equal(Set(false))
       }
+    }
+
+    Scenario("only a few requests wait for one payment, the others are told at once to try again", BgLockWait) {
+      import com.openbankproject.commons.ExecutionContext.Implicits.global
+      val paymentId = APIUtil.generateUUID()
+      whileLocked(paymentId) {
+        val requests = (1 to 40).map(_ => BgOpenAuthorisations.lockPayment(paymentId))
+        Thread.sleep(500)
+        requests.count(!_.isCompleted) should equal(BgOpenAuthorisations.MaxWaitingPerResource)
+        Await.result(Future.sequence(requests), 60.seconds).toSet should equal(Set(false))
+      }
+    }
+
+    Scenario("requests waiting for other payments do not turn away the first request for a payment", BgLockWait) {
+      val waiters = new LockWaiters(maxPerResource = 2, maxInTotal = 3)
+      waiters.waitFor("a")(waiters.waitFor("a")(waiters.waitFor("a")(true))) should equal(false)
+      waiters.waitFor("a")(waiters.waitFor("a")(waiters.waitFor("b") {
+        withClue("the limit in total: ")(waiters.waitFor("b")(true) should equal(false))
+        waiters.waitFor("c")(true)
+      })) should equal(true)
+      an[IllegalStateException] should be thrownBy waiters.waitFor("a")(throw new IllegalStateException("lock failed"))
+      withClue("everyone has left again: ")(waiters.waitFor("a")(waiters.waitFor("a")(true)) should equal(true))
     }
 
     Scenario("a wait for a lock ends after the time given, and the transaction can go on", BgLockWait) {

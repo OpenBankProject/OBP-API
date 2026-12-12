@@ -15,6 +15,7 @@ Date          Commit        Action
                             OBP-50226 is new: the bank has cancelled the payment, but OBP could not save its status.
                             CHANGED: a request that waits for a payment, consent or signing basket another request
                             has locked gives up after 10 seconds and asks the caller to try again.
+                            Only a few requests wait for the same one, the others are asked to try again at once.
                             OPERATORS: give all replicas on one database the same api_instance_id, because the Redis
                             keys begin with it. A scheduled job now keeps its lock by writing to it every minute. The
                             lock of a process that was killed is removed after 15 minutes, whatever its instance id.
