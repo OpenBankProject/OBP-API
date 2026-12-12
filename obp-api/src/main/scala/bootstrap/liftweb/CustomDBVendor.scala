@@ -93,7 +93,15 @@ class CustomDBVendor(driverName: String,
     // Every connection taken from the pool, whichever way it is taken (Lift Mapper, Doobie, the
     // request transaction), passes through here, so DatabaseConnectionHoldWatch sees them all.
     val ds: HikariDataSource = new HikariDataSource(config) {
-      override def getConnection(): Connection = DatabaseConnectionHoldWatch.watch(super.getConnection())
+      override def getConnection(): Connection = {
+        // A thread of the shared pool that has to wait says so, and the pool starts another one in its place. Without
+        // it, enough waiting threads leave none for the requests that hold the connections, which then never give
+        // them back.
+        val connection =
+          if (getHikariPoolMXBean.getIdleConnections > 0) super.getConnection()
+          else scala.concurrent.blocking(super.getConnection())
+        DatabaseConnectionHoldWatch.watch(connection)
+      }
     }
     DatabaseConnectionHoldWatch.pool = Some(ds)
 
