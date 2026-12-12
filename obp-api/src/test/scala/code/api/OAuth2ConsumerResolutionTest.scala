@@ -181,6 +181,34 @@ class OAuth2ConsumerResolutionTest extends ServerSetup {
     }
   }
 
+  Feature("ID tokens that name their client only in the audience") {
+
+    def tokenFor(audiences: String*): String = {
+      val jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), new JWTClaimsSet.Builder().issuer(googleIssuer)
+        .subject("user-" + APIUtil.generateUUID()).audience(java.util.Arrays.asList(audiences: _*)).build())
+      jwt.sign(new MACSigner("0123456789abcdef0123456789abcdef"))
+      jwt.serialize()
+    }
+
+    Scenario("one audience stands in for azp, and later logins reuse its consumer", OAuth2ConsumerResolution) {
+      val clientId = freshClientId()
+      List(1, 2).foreach { _ =>
+        val (user, cc) = idTokenProvider.applyIdTokenRules(tokenFor(clientId), CallContext())
+        user should not be a[Failure]
+        cc.get.consumer.map(_.azp.get) should equal(Full(clientId))
+      }
+      Consumer.findAll(By(Consumer.azp, clientId)).size should equal(1)
+    }
+
+    Scenario("several audiences do not say which one is the client", OAuth2ConsumerResolution) {
+      idTokenProvider.applyIdTokenRules(tokenFor(freshClientId(), freshClientId()), CallContext())._1 shouldBe a[Failure]
+    }
+
+    Scenario("the audience of an access token is not its client", OAuth2ConsumerResolution) {
+      oidcProvider.getOrCreateConsumer(tokenFor("https://api.example.com"), Empty, Some("OpenID Connect")) shouldBe a[Failure]
+    }
+  }
+
   Feature("auto-created consumer metadata") {
 
     Scenario("the consumer is named from the token's name claim, falling back to the description") {

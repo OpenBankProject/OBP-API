@@ -74,7 +74,8 @@ OBP resolves the token to a Consumer keyed by the **`(azp, iss)` pair**
 Consumer per OAuth client per issuer**, auto-created on first login. (The
 original implementation keyed Consumers by `<sub, azp>` — one per *user* per
 client; that is no longer the case, the `sub` claim is stored on the Consumer
-but is not part of the lookup key.) A **pre-registered** Consumer whose `key`
+but is not part of the lookup key.) An ID token without an `azp` claim names its
+client in `aud`, as long as that holds one value. A **pre-registered** Consumer whose `key`
 equals the OAuth2 client ID takes priority over auto-creation (its
 `azp`/`iss` are populated on first use), so the operator can register one
 Consumer per Google client up front. Everything OBP hangs off a Consumer —
