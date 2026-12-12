@@ -1315,6 +1315,9 @@ featured_apis=elasticSearchWarehouseV300
 # rate_limiting_per_day = -1
 # rate_limiting_per_week = -1
 # rate_limiting_per_month = -1
+# A Consumer's rate limits hold for its calls to every bank, so an API Product subscription only sets them
+# (its limits when active, zeros when suspended) for products of the banks listed here. Comma separated; none by default.
+# api_product_subscription.rate_limit_bank_ids=
 #
 # -- Three rate limiters --
 # OBP has three rate limiters. Each answers 429 with its own error code so a client knows which one it hit:
