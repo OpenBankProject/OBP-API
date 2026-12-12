@@ -27,7 +27,11 @@ TESOBE (http://www.tesobe.com/)
 package code.concurrency
 
 import code.scheduler.JobScheduler
+import net.liftweb.db.DB
 import net.liftweb.mapper.By
+import net.liftweb.util.DefaultConnectionIdentifier
+import org.scalatest.concurrent.Eventually
+import org.scalatest.time.{Millis, Seconds, Span}
 
 import java.util.{Date, UUID}
 import scala.util.Success
@@ -46,11 +50,22 @@ import scala.util.Success
  *  K2. Under a barrier fan-out exactly one of N simultaneous acquirers wins, and the losers
  *      come back with a verdict rather than an escaped exception — the constraint violation
  *      has to read as "someone else got there first", not as a crashed scheduler tick.
- *  K3. The boot-time self-heal removes this instance's own orphaned locks and leaves other
- *      instances' locks alone. `DataBaseCleanerScheduler` used to match `Name` against the
- *      api_instance_id, which can never match, so its self-heal did nothing at all.
+ *  K3. The lock of a process that was killed is removed once nobody has written to it for a while,
+ *      whatever instance id it carries, and a lock that is in use stays.
+ *  K4. A running job writes to its lock row, so a long run is not taken for a killed process.
  */
-class ConcurrentSchedulerLockRaceTest extends ConcurrentRaceSetup {
+class ConcurrentSchedulerLockRaceTest extends ConcurrentRaceSetup with Eventually {
+
+  /** Makes the lock row of `jobName` look as if its job last wrote to it at `time`. */
+  private def lastWrittenAt(jobName: String, time: Date): Unit =
+    // Mapper's save() sets updatedAt to the present time, so this writes the column directly.
+    DB.use(DefaultConnectionIdentifier) { connection =>
+      DB.prepareStatement("UPDATE jobscheduler SET updatedat = ? WHERE name = ?", connection) { statement =>
+        statement.setTimestamp(1, new java.sql.Timestamp(time.getTime))
+        statement.setString(2, jobName)
+        statement.executeUpdate() should equal(1)
+      }
+    }
 
   /** A job name unique to one scenario, so suites sharing this JVM's H2 never collide. */
   private def freshJobName(prefix: String): String = s"$prefix-${UUID.randomUUID()}"
@@ -115,40 +130,37 @@ class ConcurrentSchedulerLockRaceTest extends ConcurrentRaceSetup {
       winners.foreach(w => JobScheduler.delete_!(w.openOrThrowException("winner must have produced a row")))
     }
 
-    Scenario("K3: startup self-heal clears this instance's orphaned locks and nobody else's", ConcurrencyRace) {
-      val ourInstanceId = s"instance-self-${UUID.randomUUID()}"
-      val otherInstanceId = s"instance-other-${UUID.randomUUID()}"
-      val ourJobA = freshJobName("SelfHealOursA")
-      val ourJobB = freshJobName("SelfHealOursB")
-      val theirJob = freshJobName("SelfHealTheirs")
+    Scenario("K3: the lock of a killed process is taken over, the lock of a running job is not", ConcurrencyRace) {
+      val abandoned = freshJobName("LockAbandoned")
+      val running = freshJobName("LockRunning")
+      // Replicas may carry the same instance id, so it must not decide whose lock is removed.
+      val sharedInstanceId = "obp_shared_final"
+      List(abandoned, running).foreach(JobScheduler.tryAcquire(_, sharedInstanceId, UUID.randomUUID().toString).isDefined should equal(true))
 
-      Given("two locks orphaned by this instance's previous life, and one held by another node")
-      JobScheduler.tryAcquire(ourJobA, ourInstanceId, UUID.randomUUID().toString).isDefined should equal(true)
-      JobScheduler.tryAcquire(ourJobB, ourInstanceId, UUID.randomUUID().toString).isDefined should equal(true)
-      JobScheduler.tryAcquire(theirJob, otherInstanceId, UUID.randomUUID().toString).isDefined should equal(true)
+      Given("a row nobody has written to for longer than the limit, and one written to just now")
+      lastWrittenAt(abandoned, new Date(System.currentTimeMillis() - JobScheduler.AbandonedAfterMillis - 60000))
 
-      When("this instance boots and runs the self-heal")
-      // An age cutoff in the distant past isolates the api_instance_id matching: the age sweep
-      // must remove nothing, so anything that disappears did so because of its instance id.
-      val (ownRemoved, agedRemoved) = JobScheduler.clearStaleLocksAtStartup(ourInstanceId, new Date(0L))
+      Then("the first job has no holder any more and the second still has its own")
+      JobScheduler.currentHolder(abandoned).isDefined should equal(false)
+      lockRowCount(abandoned) should equal(0L)
+      JobScheduler.currentHolder(running).isDefined should equal(true)
 
-      Then("its own two orphans are gone")
-      withClue(
-        "clearStaleLocksAtStartup removed no rows for this instance. DataBaseCleanerScheduler used " +
-        "to look these up with By(JobScheduler.Name, apiInstanceId) — Name holds the job name, not " +
-        "the instance id, so the query could never match and a redeploy could not recover a lock " +
-        "orphaned by a kill -9 — "
-      ) {
-        ownRemoved should equal(2)
+      JobScheduler.findAll(By(JobScheduler.Name, running)).foreach(JobScheduler.delete_!)
+    }
+
+    Scenario("K4: a job that runs longer than the limit keeps its lock, and gives it back at the end", ConcurrencyRace) {
+      val jobName = freshJobName("LockLongJob")
+      val lock = JobScheduler.tryAcquire(jobName, "obp_shared_final", UUID.randomUUID().toString)
+        .openOrThrowException("the lock is free")
+      JobScheduler.whileHeld(lock, heartbeatMillis = 100) {
+        lastWrittenAt(jobName, new Date(System.currentTimeMillis() - JobScheduler.AbandonedAfterMillis - 60000))
+        eventually(timeout(Span(10, Seconds)), interval(Span(50, Millis))) {
+          JobScheduler.find(By(JobScheduler.Name, jobName)).map(_.updatedAt.get.getTime).getOrElse(0L) should be >
+            (System.currentTimeMillis() - 60000)
+        }
+        JobScheduler.currentHolder(jobName).isDefined should equal(true)
       }
-      agedRemoved should equal(0)
-      lockRowCount(ourJobA) should equal(0L)
-      lockRowCount(ourJobB) should equal(0L)
-
-      And("the other node's live lock is untouched")
-      lockRowCount(theirJob) should equal(1L)
-
-      JobScheduler.findAll(By(JobScheduler.Name, theirJob)).foreach(JobScheduler.delete_!)
+      lockRowCount(jobName) should equal(0L)
     }
   }
 }
