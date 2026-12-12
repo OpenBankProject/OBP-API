@@ -319,12 +319,12 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
     _links: ScaStatusJsonV13
   )
 
+  // No scaStatus: the standard allows that link only once an authorisation exists, and initiating a payment starts none.
   case class InitiatePaymentResponseLinks(
     scaRedirect: Option[LinkHrefJson],
     self: LinkHrefJson,
-    status: LinkHrefJson,
-    scaStatus: LinkHrefJson
-  )  
+    status: LinkHrefJson
+  )
   case class CancelPaymentResponseLinks(
                                          self: LinkHrefJson,
                                          status: LinkHrefJson,
@@ -791,7 +791,7 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
     )
   }
 
-  def createTransactionRequestJson(transactionRequest : TransactionRequestBGV1) : InitiatePaymentResponseJson = {
+  def createTransactionRequestJson(transactionRequest : TransactionRequestBGV1, paymentService: String, paymentProduct: String) : InitiatePaymentResponseJson = {
 //    - 'ACCC': 'AcceptedSettlementCompleted' -
 //      Settlement on the creditor's account has been completed.
 //      - 'ACCP': 'AcceptedCustomerProfile' -
@@ -840,9 +840,8 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
       paymentId = paymentId,
       _links = InitiatePaymentResponseLinks(
         scaRedirect = scaRedirectUrl.map(LinkHrefJson(_)),
-        self = LinkHrefJson(s"/${ConstantsBG.berlinGroupVersion1.apiShortVersion}/payments/sepa-credit-transfers/$paymentId"),
-        status = LinkHrefJson(s"/${ConstantsBG.berlinGroupVersion1.apiShortVersion}/payments/sepa-credit-transfers/$paymentId/status"),
-        scaStatus = LinkHrefJson(s"/${ConstantsBG.berlinGroupVersion1.apiShortVersion}/payments/$paymentId/authorisations/${paymentId}")
+        self = LinkHrefJson(paymentUrl(paymentService, paymentProduct, paymentId)),
+        status = LinkHrefJson(s"${paymentUrl(paymentService, paymentProduct, paymentId)}/status")
       )
     )
   }
