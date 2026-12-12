@@ -29,7 +29,7 @@ package code.bankconnectors.akka
 
 import org.json4s._
 import java.util.Date
-import org.apache.pekko.pattern.ask
+import org.apache.pekko.actor.ActorSelection
 import code.actorsystem.ObpLookupSystem
 import code.api.ResourceDocs1_4_0.MessageDocsSwaggerDefinitions
 import code.api.ResourceDocs1_4_0.MessageDocsSwaggerDefinitions.{bankAccountCommons, bankCommons, transaction, _}
@@ -57,6 +57,15 @@ object AkkaConnector_vDec2018 extends Connector with AkkaConnectorActorInit {
   val messageFormat: String = "Dec2018"
 
   lazy val southSideActor = ObpLookupSystem.getAkkaConnectorActor(AkkaConnectorHelperActor.actorName)
+
+  /**
+   * Asks the adapter. The answer comes in on a thread of the actor system. keepThreadLocals brings the request's
+   * values back for the work that follows, so that work stays on the request's database connection.
+   */
+  private implicit class AskAdapter(adapter: ActorSelection) {
+    def ?(message: Any): Future[Any] =
+      com.openbankproject.commons.ExecutionContext.keepThreadLocals(org.apache.pekko.pattern.ask(adapter, message))
+  }
 
   private def recoverFunction[U]: PartialFunction[Throwable, Future[U]] = {
     case e: ClassCastException =>

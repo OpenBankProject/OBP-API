@@ -1688,8 +1688,10 @@ trait RestConnector_vMar2019 extends Connector with CommonConnectorMessageDocs w
     }
     val request = prepareHttpRequest(url, method, HttpProtocol("HTTP/1.1"), outBoundJson).withHeaders(buildHeaders(url, outBoundJson, callContext))
     logger.debug(s"RestConnector_vMar2019 request is : $request")
+    // The answer comes in on a thread of the client's own. keepThreadLocals brings the request's values back for the
+    // work that follows, so that work stays on the request's database connection.
     val responseFuture = makeHttpRequest(request)
-    responseFuture.map {
+    com.openbankproject.commons.ExecutionContext.keepThreadLocals(responseFuture.map {
       case HttpResponse(status, _, entity@_, _) => (status, entity)
     }.flatMap {
       case (status, entity) if status.isSuccess() => extractEntity[T](entity, inBoundMapping)
@@ -1715,7 +1717,7 @@ trait RestConnector_vMar2019 extends Connector with CommonConnectorMessageDocs w
       //Can not catch the `StreamTcpException` here, so I used the contains to show the error.
       case e: Exception if (e.getMessage.contains(s"$httpRequestTimeout seconds")) => Future.failed(new Exception(s"$AdapterTimeOurError Please Check Adapter Side, the response should be returned to OBP-Side in $httpRequestTimeout seconds. Details: ${e.getMessage}", e))
       case e: Exception => Future.failed(new Exception(ErrorUtil.adapterUnknownError(e), e))
-    }
+    })
   }
 
   private[this] def extractBody(responseEntity: ResponseEntity): Future[String] = responseEntity.toStrict(2.seconds) flatMap { e =>

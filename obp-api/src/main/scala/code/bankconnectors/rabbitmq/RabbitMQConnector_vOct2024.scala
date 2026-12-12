@@ -1638,8 +1638,9 @@ trait RabbitMQConnector_vOct2024 extends Connector with CommonConnectorMessageDo
   private[this] def sendRequest[T <: InBoundTrait[_]: Manifest](process: String, outBound: TopicTrait, callContext: Option[CallContext]): Future[Box[T]] = {
     //transfer accountId to accountReference and customerId to customerReference in outBound
     Helper.convertToReference(outBound)
-    RabbitMQUtils
-      .sendRequestUndGetResponseFromRabbitMQ[T](process, outBound)
+    // The answer comes in on a thread of the client's own. keepThreadLocals brings the request's values back for the
+    // work that follows, so that work stays on the request's database connection.
+    com.openbankproject.commons.ExecutionContext.keepThreadLocals(RabbitMQUtils.sendRequestUndGetResponseFromRabbitMQ[T](process, outBound))
       .map(Helper.convertToId(_))
       .recoverWith {
         case e: Exception => Future(Failure(ErrorUtil.adapterUnknownError(e)))
