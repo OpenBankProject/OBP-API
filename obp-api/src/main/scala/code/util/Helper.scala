@@ -724,15 +724,19 @@ object Helper extends Loggable {
   }
 
 
-  def createIndexIfNotExists(dbDriver: String, tableName: String, index: String) = {
+  /**
+   * Creates a unique index. The column names come from the index name: what follows the first underscore, split at
+   * each underscore. Migrations that drop a unique index to change its columns use this to put it back.
+   */
+  def createUniqueIndexIfNotExists(dbDriver: String, tableName: String, index: String) = {
     if (dbDriver.contains("com.microsoft.sqlserver.jdbc.SQLServerDriver"))
       s"""
          |IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = '$index' AND object_id = OBJECT_ID('$tableName'))
          |BEGIN
-         |    CREATE INDEX $index on $tableName(${index.split("_").drop(1).mkString(",")});
+         |    CREATE UNIQUE INDEX $index on $tableName(${index.split("_").drop(1).mkString(",")});
          |END""".stripMargin
     else
-      s"CREATE INDEX IF NOT EXISTS $index on $tableName(${index.split("_").drop(1).mkString(",")});"
+      s"CREATE UNIQUE INDEX IF NOT EXISTS $index on $tableName(${index.split("_").drop(1).mkString(",")});"
   }
 
 
