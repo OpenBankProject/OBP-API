@@ -104,4 +104,13 @@ class ConnectorAnswerWithoutDataTest extends V510ServerSetup {
       } finally Connector.connector.default.set(original)
     }
   }
+
+  feature("The text of a failed connector call") {
+
+    scenario("holds the adapter's message and nothing about OBP-API's classes") {
+      val text = Consent.handleBox(readProduct(answer("null", "404")))
+      text should include("Status.errorCode: 404")
+      text should not include "APIFailure"
+    }
+  }
 }

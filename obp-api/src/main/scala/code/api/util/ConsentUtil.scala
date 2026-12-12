@@ -2858,6 +2858,8 @@ object Consent extends MdcLoggable {
       s"Success: $value"
     case Empty =>
       "Error: Box is empty"
+    case ParamFailure(msg, _, _, _: APIFailure | _: APIFailureNewStyle) => // holds the same message and its code
+      s"Error: $msg"
     case ParamFailure(msg, _, _, param) =>
       s"Error: $msg (Parameter: $param)"
     case Failure(msg, _, _) =>
