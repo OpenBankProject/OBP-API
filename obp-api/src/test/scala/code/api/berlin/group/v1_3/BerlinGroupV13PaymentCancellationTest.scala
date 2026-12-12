@@ -399,7 +399,7 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
           scala.concurrent.Future.successful((Full(true), args(3)))
       } {
         import scala.concurrent.ExecutionContext.Implicits.global
-        val both = List(first, second).map(id => scala.concurrent.Future(answerCancellation(paymentId, id)))
+        val both = List(first, second).map(id => scala.concurrent.Future(scala.concurrent.blocking(answerCancellation(paymentId, id))))
         scala.concurrent.Await.result(scala.concurrent.Future.sequence(both), scala.concurrent.duration.Duration(60, "s"))
       }
 
@@ -425,9 +425,9 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
         case ("validateChallengeAnswerC4", args) if args(2) == wrong => failedValidation(args)
       } {
         import scala.concurrent.ExecutionContext.Implicits.global
-        val cancelling = scala.concurrent.Future(answerCancellation(paymentId, right))
+        val cancelling = scala.concurrent.Future(scala.concurrent.blocking(answerCancellation(paymentId, right)))
         Thread.sleep(200)
-        val failing = scala.concurrent.Future(answerCancellation(paymentId, wrong))
+        val failing = scala.concurrent.Future(scala.concurrent.blocking(answerCancellation(paymentId, wrong)))
         scala.concurrent.Await.result(scala.concurrent.Future.sequence(List(cancelling, failing)), scala.concurrent.duration.Duration(60, "s"))
       }
 
@@ -452,7 +452,7 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
         change.executeUpdate() should equal(1)
         change.close()
         import scala.concurrent.ExecutionContext.Implicits.global
-        val asked = scala.concurrent.Future(makeDeleteRequest(payment(paymentId).DELETE <@ (user1)))
+        val asked = scala.concurrent.Future(scala.concurrent.blocking(makeDeleteRequest(payment(paymentId).DELETE <@ (user1))))
         // Long enough for the cancellation to have read the payment, short of H2's lock timeout.
         Thread.sleep(600)
         other.commit()
