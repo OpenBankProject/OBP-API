@@ -304,6 +304,24 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
         refused.body.toString should include("OBP-50224")
       }
 
+      // Cancelled: the TPP is told so, not that the payment is unknown.
+      val cancelledPayment = bookedPayment()
+      val cancelledAuthorisation = cancellationAuthorisationOf(cancelledPayment)
+      List[Array[AnyRef] => AnyRef](
+        _ => scala.concurrent.Future.failed(new Exception("the status cannot be saved")),
+        args => scala.concurrent.Future.successful((net.liftweb.common.Failure("the status cannot be saved"), args(2)))
+      ).zip(List(cancelledPayment -> cancelledAuthorisation, { val id = bookedPayment(); id -> cancellationAuthorisationOf(id) }))
+        .foreach { case (save, (id, authorisation)) =>
+          val cancelled = withConnectorAnswering {
+            case ("saveTransactionRequestStatusImpl", args) => save(args)
+            case ("confirmPaymentCancellation", args) => scala.concurrent.Future.successful((Full(true), args(3)))
+          }(answerCancellation(id, authorisation))
+          withClue(s"cancelled, body ${cancelled.body}: ") {
+            cancelled.code should equal(500)
+            cancelled.body.toString should include("OBP-50226")
+          }
+        }
+
       // No answer, after an earlier refusal has put the payment back: it cannot be set to wait again.
       val paymentId = bookedPayment()
       val first = cancellationAuthorisationOf(paymentId)

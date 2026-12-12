@@ -1097,7 +1097,15 @@ object Http4sBGv13PIS extends MdcLoggable {
                         else Future.successful(Full(true))
                       restored.transformWith(saved => bankOutcome(paymentId, saved, refused))
                   }
-                  saved <- NewStyle.function.saveTransactionRequestStatusImpl(current.id, CANCELLED.toString, callContext)
+                  // The authorisation is used up and the bank has cancelled the payment, so an error here must not
+                  // read as if nothing had happened.
+                  saved <- Future.unit.flatMap(_ =>
+                    NewStyle.function.saveTransactionRequestStatusImpl(current.id, CANCELLED.toString, callContext)
+                  ).recoverWith { case notSaved =>
+                    logger.error(s"The bank has cancelled payment $paymentId, but the status ${CANCELLED.toString} could not be saved. " +
+                      s"The payment is still shown as ${current.status}; set its status by hand.", notSaved)
+                    Helper.booleanToFuture(PaymentCancelledStatusNotSaved, 500, callContext)(false)
+                  }
                 } yield saved
               // A failed cancellation leaves the payment as it was before its cancellation was asked for.
               // It was booked if it has a transaction, and pending otherwise; it can be cancelled again.
