@@ -93,5 +93,5 @@ object BgOpenAuthorisations {
   def lockSigningBasket(basketId: String): Boolean =
     DoobieSigningBasketQueries.lockSigningBasket(basketId).isDefined
 
-  val LockFailed = "The authorisations already started could not be counted. Try the request again."
+  val LockFailed = "Another request is using the same payment, consent or signing basket. Try the request again."
 }

@@ -92,6 +92,18 @@ object Http4sBGv13SigningBaskets extends MdcLoggable {
     } yield true
   }
 
+  /**
+   * Locks the caller's basket for the rest of the request and then reads it. A request that starts or answers an
+   * authorisation begins with this, so the basket's status cannot change under it. Taking this lock before touching
+   * an authorisation also keeps two requests from waiting for each other.
+   */
+  private def lockOwnBasket(basketId: String, callContext: Option[CallContext]) =
+    for {
+      _ <- booleanToFuture(s"$UnknownError ${BgOpenAuthorisations.LockFailed}", failCode = 500, cc = callContext)(
+        BgOpenAuthorisations.lockSigningBasket(basketId))
+      basket <- SigningBasketNewStyle.getOwnBasket(basketId, callContext)
+    } yield basket
+
   /** The authorisation, if it is one of this basket's. */
   private def getBasketAuthorisation(basketId: String, authorisationId: String, callContext: Option[CallContext]): Future[ChallengeTrait] =
     for {
@@ -359,7 +371,7 @@ Returns the status of a signing basket object.
         val callContext = Some(cc)
         for {
           _ <- passesPsd2Pisp(callContext)
-          basket <- SigningBasketNewStyle.getOwnBasket(basketId, callContext)
+          basket <- lockOwnBasket(basketId, callContext)
           // An authorisation that could never be answered must not send the PSU a passcode either.
           _ <- booleanToFuture(SigningBasketAuthorisationDisabled, failCode = 403, cc = callContext) {
             getPropsAsBoolValue("signing_basket_authorisation_enabled", false)
@@ -372,8 +384,6 @@ Returns the status of a signing basket object.
           }
           // Every authorisation started sends the PSU a code, so a basket has at most as many open at once
           // as a payment or a consent.
-          _ <- booleanToFuture(s"$UnknownError ${BgOpenAuthorisations.LockFailed}", failCode = 500, cc = callContext)(
-            BgOpenAuthorisations.lockSigningBasket(basketId))
           (startedChallenges, _) <- NewStyle.function.getChallengesByBasketId(basketId, callContext)
           _ <- booleanToFuture(TooManyOpenAuthorisations, failCode = 409, cc = callContext)(
             BgOpenAuthorisations.roomForAnother(startedChallenges))
@@ -521,7 +531,7 @@ This applies in the following scenarios:
           _ <- booleanToFuture(SigningBasketAuthorisationDisabled, failCode = 403, cc = callContext) {
             getPropsAsBoolValue("signing_basket_authorisation_enabled", false)
           }
-          basket <- SigningBasketNewStyle.getOwnBasket(basketId, callContext)
+          basket <- lockOwnBasket(basketId, callContext)
           startedChallenge <- getBasketAuthorisation(basketId, authorisationId, callContext)
           failMsg = s"$InvalidJsonFormat The Json body should be the $UpdatePaymentPsuDataJson "
           _ <- requireSupportedAuthorisationBody(cc.httpBody.getOrElse(""), answering = true, failMsg, callContext)
