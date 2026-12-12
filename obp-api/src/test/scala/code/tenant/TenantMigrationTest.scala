@@ -32,10 +32,32 @@ import code.api.util.migration.MigrationOfOrganisationToTenant
 import code.entitlement.MappedEntitlement
 import code.group.Group
 import code.setup.ServerSetup
-import net.liftweb.db.DB
-import net.liftweb.mapper.By
-import net.liftweb.util.DefaultConnectionIdentifier
+import net.liftweb.mapper._
 import org.scalatest.Tag
+
+/**
+ * The old table Organisation, with the columns its Mapper class stored. That class is gone from the build, so the
+ * test declares the table here and lets Schemifier create it. Schemifier writes the DDL for the database the suite
+ * runs on, which hand-written DDL cannot do: each database has its own way to number the id column.
+ */
+class OldOrganisation extends LongKeyedMapper[OldOrganisation] with IdPK {
+  def getSingleton: OldOrganisation.type = OldOrganisation
+  object OrganisationId extends MappedString(this, 64)
+  object BankId extends MappedString(this, 255)
+  object Name extends MappedString(this, 255)
+  object Website extends MappedString(this, 1024)
+  object LogoUrl extends MappedString(this, 1024)
+  object OrganisationType extends MappedString(this, 64)
+  object Status extends MappedString(this, 32)
+  object Visibility extends MappedString(this, 32)
+  object CreatedByUserId extends MappedString(this, 255)
+  object CreationDate extends MappedDateTime(this)
+  object LastUpdate extends MappedDateTime(this)
+}
+
+object OldOrganisation extends OldOrganisation with LongKeyedMetaMapper[OldOrganisation] {
+  override def dbTableName = "organisation"
+}
 
 /**
  * The migration from Organisation to Tenant: rows of the old table are copied into Tenant without their bank id, the Organisation Roles held at SYS or the empty bank id become the Tenant system Roles, one held at a bank
@@ -48,29 +70,8 @@ class TenantMigrationTest extends ServerSetup {
   private val suffix = APIUtil.generateUUID().take(8)
   private val userId = s"tenant-migration-user-$suffix"
 
-  private def sql(statement: String, values: Any*): Unit =
-    DB.use(DefaultConnectionIdentifier) { connection =>
-      val prepared = connection.prepareStatement(statement)
-      try {
-        values.zipWithIndex.foreach {
-          case (v: String, i) => prepared.setString(i + 1, v)
-          case (v: Boolean, i) => prepared.setBoolean(i + 1, v)
-          case (v, i) => prepared.setObject(i + 1, v)
-        }
-        prepared.executeUpdate()
-      } finally prepared.close()
-    }
-
-  /** The old tables, as Organisation and OrganisationMember stored them. */
-  private def oldTables(): Unit = {
-    sql("CREATE TABLE IF NOT EXISTS organisation (id BIGINT AUTO_INCREMENT PRIMARY KEY, organisationid VARCHAR(64), " +
-      "bankid VARCHAR(255), name VARCHAR(255), website VARCHAR(1024), logourl VARCHAR(1024), organisationtype VARCHAR(64), " +
-      "status VARCHAR(32), visibility VARCHAR(32), createdbyuserid VARCHAR(255), creationdate TIMESTAMP, lastupdate TIMESTAMP)")
-    sql("CREATE TABLE IF NOT EXISTS organisationmember (id BIGINT AUTO_INCREMENT PRIMARY KEY, organisationmemberid VARCHAR(36), " +
-      "organisationid VARCHAR(64), userid VARCHAR(255), memberrole VARCHAR(32), title VARCHAR(255), status VARCHAR(32), " +
-      "isprimary BOOLEAN, createdbyuserid VARCHAR(255), createdbyonbehalfofuserid VARCHAR(255), updatedbyuserid VARCHAR(255), " +
-      "updatedbyonbehalfofuserid VARCHAR(255), creationdate TIMESTAMP, lastupdate TIMESTAMP)")
-  }
+  /** The old table, as Organisation stored it. */
+  private def oldTable(): Unit = Schemifier.schemify(true, Schemifier.infoF _, OldOrganisation)
 
   private def giveEntitlement(bankId: String, roleName: String): Unit =
     MappedEntitlement.create.mBankId(bankId).mUserId(userId).mRoleName(roleName)
@@ -82,12 +83,12 @@ class TenantMigrationTest extends ServerSetup {
   Feature("Organisation becomes Tenant") {
 
     Scenario("Organisations are copied into the Tenant table, once", TenantMigration) {
-      oldTables()
+      oldTable()
       val orgId = s"old-org-$suffix"
-      val now = new java.sql.Timestamp(System.currentTimeMillis())
-      sql("INSERT INTO organisation (organisationid, bankid, name, website, logourl, organisationtype, status, visibility, " +
-        "createdbyuserid, creationdate, lastupdate) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        orgId, DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, "Old Org", "https://example.com", "", "startup", "active", "public", userId, now, now)
+      val now = new java.util.Date()
+      OldOrganisation.create.OrganisationId(orgId).BankId(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID).Name("Old Org")
+        .Website("https://example.com").LogoUrl("").OrganisationType("startup").Status("active").Visibility("public")
+        .CreatedByUserId(userId).CreationDate(now).LastUpdate(now).saveMe()
 
       MigrationOfOrganisationToTenant.migrate(s"testTenantRows_$suffix") shouldBe true
       val tenant = Tenants.tenant.vend.getTenant(orgId).openOrThrowException("tenant should exist")
