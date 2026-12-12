@@ -301,9 +301,22 @@ package object bankconnectors extends MdcLoggable {
           }
       }
     }
-    val connectorName: String = methodRouting.map(_.connectorName).getOrElse("mapped")
-    (methodRouting, connectorName)
+    methodRouting match {
+      case Full(routing) => (methodRouting, routing.connectorName)
+      case _ if routedWith.contains(methodName) =>
+        // Only the connector is taken over. The routing's URL and mappings are those of the other method's message.
+        val (_, connectorName) = getConnectorNameAndMethodRouting(routedWith(methodName), argNameToValue)
+        (Empty, connectorName)
+      case _ => (methodRouting, "mapped")
+    }
   }
+
+  /**
+   * Methods that go to the connector of another method when they have no routing of their own. confirmPaymentCancellation
+   * is the second step of a cancellation that cancelPaymentV400 begins. If it went to the mapped connector, a payment
+   * would be marked cancelled in OBP without its bank being asked.
+   */
+  private val routedWith = Map("confirmPaymentCancellation" -> "cancelPaymentV400")
 
   private[this] object BankIdExtractor {
     /**
