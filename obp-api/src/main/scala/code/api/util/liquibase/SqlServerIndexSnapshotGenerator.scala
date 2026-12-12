@@ -37,27 +37,36 @@ class SqlServerIndexSnapshotGenerator extends IndexSnapshotGenerator {
   override protected def snapshotObject(example: DatabaseObject, snapshot: DatabaseSnapshot): DatabaseObject = {
     example match {
       case index: Index =>
+        val table = Option(index.getRelation).filter(_.getName != null)
         for {
           indexName <- Option(index.getName)
-          table <- Option(index.getRelation)
-          tableName <- Option(table.getName)
-          storedName <- storedIndexName(snapshot.getDatabase, Option(table.getSchema).map(_.getName).orNull, tableName, indexName)
+          storedName <- storedIndexName(
+            snapshot.getDatabase,
+            table.flatMap(it => Option(it.getSchema)).flatMap(schema => Option(schema.getName)).filter(_.nonEmpty),
+            table.map(_.getName),
+            indexName)
         } index.setName(storedName)
       case _ => ()
     }
     super.snapshotObject(example, snapshot)
   }
 
-  private def storedIndexName(database: Database, schemaName: String, tableName: String, indexName: String): Option[String] =
+  /** Many preconditions name the index only. Then any table of the default schema may have it. */
+  private def storedIndexName(database: Database, schemaName: Option[String], tableName: Option[String], indexName: String): Option[String] =
     database.getConnection match {
       case connection: JdbcConnection =>
-        val qualifiedTable = (Option(schemaName).filter(_.nonEmpty).toList :+ tableName)
-          .map(name => "[" + name.replace("]", "]]") + "]").mkString(".")
+        val (condition, value) = tableName match {
+          case Some(table) =>
+            val qualifiedTable = (schemaName.toList :+ table).map(name => "[" + name.replace("]", "]]") + "]").mkString(".")
+            ("i.object_id = OBJECT_ID(?)", qualifiedTable)
+          case None =>
+            ("i.object_id IN (SELECT t.object_id FROM sys.tables t WHERE t.schema_id = SCHEMA_ID(?))", database.getDefaultSchemaName)
+        }
         try {
           val statement = connection.getUnderlyingConnection.prepareStatement(
-            "SELECT name FROM sys.indexes WHERE object_id = OBJECT_ID(?) AND name = ?")
+            s"SELECT i.name FROM sys.indexes i WHERE $condition AND i.name = ?")
           try {
-            statement.setString(1, qualifiedTable)
+            statement.setString(1, value)
             statement.setString(2, indexName)
             val result = statement.executeQuery()
             try if (result.next()) Option(result.getString(1)) else None

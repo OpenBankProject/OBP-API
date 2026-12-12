@@ -1,6 +1,6 @@
 package code.api.util.liquibase
 
-import code.api.util.{APIUtil, DBUtil}
+import code.api.util.APIUtil
 import code.setup.ServerSetup
 import liquibase.database.{Database, DatabaseFactory}
 import liquibase.database.core.{H2Database, MSSQLDatabase, MySQLDatabase, OracleDatabase, PostgresDatabase}
@@ -33,9 +33,9 @@ class SqlServerIndexSnapshotGeneratorTest extends ServerSetup {
     try statement.execute(sql) finally statement.close()
   }
 
-  private def indexExists(database: Database, tableName: String, indexName: String): Boolean = {
+  private def indexExists(database: Database, tableName: Option[String], indexName: String): Boolean = {
     val precondition = new IndexExistsPrecondition()
-    precondition.setTableName(tableName)
+    tableName.foreach(precondition.setTableName)
     precondition.setIndexName(indexName)
     Try(precondition.check(database, null, null, null)).isSuccess
   }
@@ -55,20 +55,23 @@ class SqlServerIndexSnapshotGeneratorTest extends ServerSetup {
       }
     }
 
-    Scenario("the index precondition of the changelog finds an index created with capitals in its name") {
-      if (!DBUtil.isSqlServer) cancel("SQL Server keeps the case of a name and compares names without it; this runs only there")
-      withConnection { connection =>
-        execute(connection, s"IF OBJECT_ID('$table') IS NOT NULL DROP TABLE $table")
-        execute(connection, s"CREATE TABLE $table (id INT NOT NULL, name NVARCHAR(50))")
-        execute(connection, s"CREATE INDEX $index ON $table (name)")
-        if (!connection.getAutoCommit) connection.commit()
-        try {
-          val database = DatabaseFactory.getInstance.findCorrectDatabaseImplementation(new JdbcConnection(connection))
-          indexExists(database, table.toLowerCase, index.toLowerCase) shouldBe true
-          indexExists(database, table.toLowerCase, "obpindexcaseprobe_other") shouldBe false
-        } finally {
-          execute(connection, s"DROP TABLE $table")
+    // Most changesets name the table in the precondition, and many name the index only. Every database has to find
+    // the index both ways. H2, Postgres and Oracle do so because they change the case of a name themselves.
+    List("with" -> Some(table.toLowerCase), "without" -> None).foreach { case (label, tableName) =>
+      Scenario(s"the index precondition of the changelog, $label a table name, finds an index created with capitals in its name") {
+        withConnection { connection =>
+          execute(connection, s"CREATE TABLE $table (id INT NOT NULL, name VARCHAR(50))")
           if (!connection.getAutoCommit) connection.commit()
+          try {
+            execute(connection, s"CREATE INDEX $index ON $table (name)")
+            if (!connection.getAutoCommit) connection.commit()
+            val database = DatabaseFactory.getInstance.findCorrectDatabaseImplementation(new JdbcConnection(connection))
+            indexExists(database, tableName, index.toLowerCase) shouldBe true
+            indexExists(database, tableName, "obpindexcaseprobe_other") shouldBe false
+          } finally {
+            execute(connection, s"DROP TABLE $table")
+            if (!connection.getAutoCommit) connection.commit()
+          }
         }
       }
     }
