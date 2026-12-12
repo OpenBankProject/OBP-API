@@ -33,6 +33,9 @@ class DuplicateRowsUpgradeTest extends ServerSetup {
     Case("dedup-consent_item", "consent_item", "consent_item_consent_item_id", List("consent_item_id"), None)
   )
 
+  private val resourceUsers =
+    Case("give-resource-users-their-own-user-id", "resourceuser", "resourceuser_userid_unique", List("userid_"), Some("providerid"))
+
   private def withConnection[A](work: Connection => A): A = {
     val connection = APIUtil.vendor.HikariDatasource.ds.getConnection
     try {
@@ -112,6 +115,23 @@ class DuplicateRowsUpgradeTest extends ServerSetup {
 
           rows(one, one.key.head, key) shouldBe before.take(1)
         }
+      }
+    }
+
+    Scenario("resourceuser: no user is deleted, and each one without a user id of its own gets one") {
+      val run = s"upgrade-${APIUtil.generateUUID().take(8)}"
+      val shared = APIUtil.generateUUID()
+      withoutIndex(resourceUsers, "providerid", s"$run%") {
+        List(Some(shared), Some(shared), None, None).zipWithIndex.foreach { case (userId, n) => insert(resourceUsers, userId, s"$run-$n") }
+        val before = rows(resourceUsers, "providerid", s"$run%")
+        before.size shouldBe 4
+
+        upgrade(resourceUsers)
+
+        val after = rows(resourceUsers, "providerid", s"$run%")
+        after.map(_._1) shouldBe before.map(_._1)
+        withClue("the oldest user keeps the shared user id: ")(after.head._2 shouldBe Some(shared))
+        after.flatMap(_._2).distinct.size shouldBe 4
       }
     }
   }

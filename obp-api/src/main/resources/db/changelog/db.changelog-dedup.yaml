@@ -268,3 +268,21 @@ databaseChangeLog:
                     AND accountpermalink IS NOT NULL
                 ) tmp WHERE rn > 1
               )
+  - changeSet:
+      id: give-resource-users-their-own-user-id
+      author: obp
+      comment: >-
+        Gives a user id of its own to each resource user that has none or shares one, before the unique
+        index on userid_ is created. No user is deleted, because other tables point at the row. The user
+        with the lowest row id keeps a shared user id. The log names each user whose id changed.
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: resourceuser
+        - not:
+            - indexExists:
+                indexName: resourceuser_userid_unique
+                tableName: resourceuser
+      changes:
+        - customChange:
+            class: code.api.util.liquibase.GiveResourceUsersTheirOwnUserId
