@@ -39,6 +39,8 @@ import org.json4s._
 import com.openbankproject.commons.util.JsonAliases._
 import RequiredFieldValidation.getRequiredInfo
 
+class RequiredFieldValidationTestRanked[T <: Comparable[T]](val top: T, val name: String)
+
 class RequiredFieldValidationTest extends AnyFlatSpec with Matchers {
   object tag extends Tag("RequiredFieldValidation")
 
@@ -59,6 +61,10 @@ class RequiredFieldValidationTest extends AnyFlatSpec with Matchers {
   "an auxiliary constructor with more parameters" should "be read before one with fewer" taggedAs tag in {
     val symbols = RequiredFieldValidation.getAnnotations(classOf[RequiredFieldValidationTestAuxiliary]).toMapByKey(_.fieldPath)
     symbols("name") should equal(RequiredArgs("name", Array(v4_0_0), Array.empty))
+  }
+
+  "a type parameter bounded by itself" should "not be followed for ever" taggedAs tag in {
+    RequiredFieldValidation.getAllNestedRequiredInfo(classOf[RequiredFieldValidationTestRanked[String]], _ => true) shouldBe empty
   }
 
   "method RequiredFieldValidation.getAllNestedRequiredInfo" should "extract all nested required info" taggedAs tag in {

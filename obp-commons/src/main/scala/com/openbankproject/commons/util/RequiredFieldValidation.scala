@@ -312,13 +312,15 @@ object RequiredFieldValidation {
 
   // The class a value of this type holds, taking the first type argument at each level, so
   // List[Option[Bank]] gives Bank and Array[Bank] gives Bank.
-  private def nestFirstTypeArg(tp: JavaType): Option[Class[_]] = tp match {
-    case parameterized: ParameterizedType => parameterized.getActualTypeArguments.headOption.flatMap(nestFirstTypeArg)
-    case array: GenericArrayType => nestFirstTypeArg(array.getGenericComponentType)
-    case clazz: Class[_] if clazz.isArray => nestFirstTypeArg(clazz.getComponentType)
+  // `seen` holds the type variables already looked through: the bound of T in `T <: Comparable[T]` is T again.
+  private def nestFirstTypeArg(tp: JavaType, seen: Set[JavaType] = Set.empty): Option[Class[_]] = tp match {
+    case parameterized: ParameterizedType => parameterized.getActualTypeArguments.headOption.flatMap(nestFirstTypeArg(_, seen))
+    case array: GenericArrayType => nestFirstTypeArg(array.getGenericComponentType, seen)
+    case clazz: Class[_] if clazz.isArray => nestFirstTypeArg(clazz.getComponentType, seen)
     case clazz: Class[_] => Some(clazz)
-    case wildcard: WildcardType => wildcard.getUpperBounds.headOption.flatMap(nestFirstTypeArg)
-    case variable: TypeVariable[_] => variable.getBounds.headOption.flatMap(nestFirstTypeArg)
+    case wildcard: WildcardType => wildcard.getUpperBounds.headOption.flatMap(nestFirstTypeArg(_, seen))
+    case variable: TypeVariable[_] if seen.contains(variable) => None
+    case variable: TypeVariable[_] => variable.getBounds.headOption.flatMap(nestFirstTypeArg(_, seen + variable))
     case _ => None
   }
 
