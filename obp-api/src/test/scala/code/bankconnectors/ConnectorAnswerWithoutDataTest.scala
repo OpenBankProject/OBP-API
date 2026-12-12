@@ -54,7 +54,7 @@ class ConnectorAnswerWithoutDataTest extends V510ServerSetup {
     s"""{"inboundAdapterCallContext": {"correlationId": "c1"},
        | "status": {"errorCode": "$errorCode", "backendMessages": []}, "data": $data}""".stripMargin
   private def readProduct(json: String): Box[ProductCommons] =
-    Reader.read(Connector.extractAdapterResponse[InBoundGetProduct](json, Empty))
+    Reader.read(Connector.extractAdapterResponse[InBoundGetProduct](json, Empty, "obp_get_product"))
 
   feature("Reading an adapter's answer without an error") {
 
@@ -63,7 +63,7 @@ class ConnectorAnswerWithoutDataTest extends V510ServerSetup {
     }
 
     scenario("no data for a list is an empty list") {
-      Reader.read(Connector.extractAdapterResponse[InBoundGetProducts](answer("null"), Empty)) should equal(Full(Nil))
+      Reader.read(Connector.extractAdapterResponse[InBoundGetProducts](answer("null"), Empty, "obp_get_products")) should equal(Full(Nil))
     }
 
     scenario("data is passed on") {

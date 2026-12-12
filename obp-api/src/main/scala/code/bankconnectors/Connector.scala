@@ -119,7 +119,8 @@ object Connector extends SimpleInjector {
 
   }
 
-  def extractAdapterResponse[T: Manifest](responseJson: String, inBoundMapping: Box[JObject]): Box[T] = {
+  /** Reads an adapter's answer. `messageName` says in an error which procedure or message gave it. */
+  def extractAdapterResponse[T: Manifest](responseJson: String, inBoundMapping: Box[JObject], messageName: String): Box[T] = {
     val clazz = manifest[T].runtimeClass
     val boxJValue: Box[Box[JValue]] = tryo {
       val jValue = inBoundMapping match {
@@ -136,9 +137,16 @@ object Connector extends SimpleInjector {
 
     boxJValue match {
       case Full(Full(jValue)) =>
+        // a problem in describing the answer must not stop it from being read
+        lazy val deviations = tryo(AdapterAnswerShape.deviations[T](jValue)).getOrElse(Nil)
         tryo {
           jValue.extract[T](CustomJsonFormats.nullTolerateFormats, manifest[T])
-        } ~> APIFailureNewStyle(s"INTERNAL-$InvalidJsonFormat The Json body should be the ${clazz.getName} ", 400)
+        } match {
+          case read: Full[T] => read
+          case failure =>
+            val details = if (deviations.isEmpty) "" else s"$messageName: ${AdapterAnswerShape.describe(deviations)}"
+            failure ~> APIFailureNewStyle(s"INTERNAL-$InvalidJsonFormat The Json body should be the ${clazz.getName} $details", 400)
+        }
 
       case Full(failure) => failure.asInstanceOf[Box[T]]
       case empty: EmptyBox => empty
