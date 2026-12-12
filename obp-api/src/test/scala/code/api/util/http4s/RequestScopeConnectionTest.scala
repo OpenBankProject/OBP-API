@@ -45,6 +45,7 @@ import scala.concurrent.{ExecutionContext, Future}
  *   - RequestScopeConnection.makeProxy  — lifecycle methods are no-ops
  *   - RequestAwareConnectionManager     — proxy vs. delegate selection
  *   - RequestScopeConnection.fromFuture — TTL propagation to Future workers
+ *   - ExecutionContext.keepThreadLocals — the request's connection kept across a foreign thread
  *   - RequestScopeConnection.afterCommit — actions held until the transaction succeeds
  *
  * All tests use JDK dynamic proxy to build trackable mock Connections; no
@@ -377,6 +378,69 @@ class RequestScopeConnectionTest extends AnyFeatureSpec with Matchers with Given
 
       Then("The returned value matches the Future's result")
       result shouldBe 42
+    }
+  }
+
+  // ─── ExecutionContext.keepThreadLocals ───────────────────────────────────────
+
+  Feature("ExecutionContext.keepThreadLocals — the work after a call answered elsewhere keeps the request") {
+
+    Scenario("Work after a call answered on a thread outside the OBP ExecutionContext keeps the proxy") {
+      Given("A request proxy, and a call that a thread of a client library answers")
+      val proxy = RequestScopeConnection.makeProxy(trackingConn(new ConnectionTracker))
+      val call = scala.concurrent.Promise[Unit]()
+      val waiting = new java.util.concurrent.CountDownLatch(2)
+      def observedAfter(keep: Future[Unit] => Future[Unit]): IO[Connection] =
+        RequestScopeConnection.fromFuture {
+          val observed = keep(call.future).map(_ => Thread.sleep(20)).map(_ => RequestScopeConnection.currentProxy.get())
+          waiting.countDown()
+          observed
+        }
+
+      When("The call is answered while the request waits for it")
+      val (kept, lost) = (for {
+        _ <- RequestScopeConnection.requestProxyLocal.set(Some(proxy))
+        kept <- observedAfter(com.openbankproject.commons.ExecutionContext.keepThreadLocals(_)).start
+        lost <- observedAfter(identity).start
+        _ <- IO.blocking(waiting.await())
+        seenByClient <- IO.async_[Connection] { done =>
+          val client = new Thread(() => {
+            call.success(())
+            done(Right(RequestScopeConnection.currentProxy.get()))
+          })
+          client.start()
+        }
+        _ = withClue("the client's own thread was left with the request's proxy: ") { seenByClient shouldBe null }
+        k <- kept.joinWithNever
+        l <- lost.joinWithNever
+      } yield (k, l)).unsafeRunSync()
+
+      Then("The work after it sees the request's proxy only when the thread locals were kept")
+      kept shouldBe theSameInstanceAs(proxy)
+      lost shouldBe null
+    }
+
+    Scenario("The completing thread is left as it was") {
+      Given("A thread that works for another request")
+      val proxy = RequestScopeConnection.makeProxy(trackingConn(new ConnectionTracker))
+      val otherProxy = RequestScopeConnection.makeProxy(trackingConn(new ConnectionTracker))
+      val promise = scala.concurrent.Promise[String]()
+      RequestScopeConnection.currentProxy.set(proxy)
+      val kept = com.openbankproject.commons.ExecutionContext.keepThreadLocals(promise.future)
+
+      When("That thread completes the future")
+      RequestScopeConnection.currentProxy.set(otherProxy)
+      promise.success("answer")
+
+      Then("It still has its own request's connection, and the answer is passed on")
+      RequestScopeConnection.currentProxy.get() should be theSameInstanceAs otherProxy
+      scala.concurrent.Await.result(kept, scala.concurrent.duration.Duration(5, "seconds")) shouldBe "answer"
+    }
+
+    Scenario("A failed call stays failed") {
+      val failure = new IllegalStateException("the core banking system refused")
+      val kept = com.openbankproject.commons.ExecutionContext.keepThreadLocals(Future.failed[String](failure))
+      scala.concurrent.Await.ready(kept, scala.concurrent.duration.Duration(5, "seconds")).value.get.failed.get shouldBe failure
     }
   }
 
