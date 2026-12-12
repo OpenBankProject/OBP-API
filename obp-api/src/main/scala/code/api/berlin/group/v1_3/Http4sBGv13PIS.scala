@@ -1075,8 +1075,12 @@ object Http4sBGv13PIS extends MdcLoggable {
                   ).recoverWith {
                     case unknown if Option(unknown.getMessage).exists(_.contains(PaymentCancellationOutcomeUnknown.takeWhile(_ != ':'))) =>
                       logger.error(s"The bank gave no answer to the cancellation of payment $paymentId and may have cancelled it; " +
-                        s"it is left ${current.status}. Check with the bank.", unknown)
-                      Future.failed(unknown)
+                        s"it is left ${CANCELLATION_PENDING.toString}. Check with the bank.", unknown)
+                      // An earlier refusal may have put the payment back already.
+                      val waiting =
+                        if (current.status == CANCELLATION_PENDING.toString) Future.successful(Full(true))
+                        else NewStyle.function.saveTransactionRequestStatusImpl(current.id, CANCELLATION_PENDING.toString, callContext)
+                      waiting.flatMap(_ => Future.failed(unknown))
                     case refused =>
                       val restored =
                         if (current.status == TransactionRequestStatus.CANCELLATION_PENDING.toString)

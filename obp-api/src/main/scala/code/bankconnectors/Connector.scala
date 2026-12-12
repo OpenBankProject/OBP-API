@@ -1056,7 +1056,8 @@ trait Connector extends MdcLoggable {
    * cancelPaymentV400 only says whether a payment can be cancelled and whether the PSU has to authorise that.
    * When they have to, this is called once the authorisation is finalised, with the challenge that authorised it.
    * Full(true) means the payment is cancelled at the bank; Full(false) or a Failure means the bank refused and the
-   * payment is left as it was. It can be called again for the same payment when an earlier answer was lost, so a
+   * payment is left as it was. A Failure that says no answer came (a timeout, a 5xx, an answer that cannot be read)
+   * or a failed Future means it is not known whether the bank cancelled. It can be called again for the same payment when an earlier answer was lost, so a
    * payment the bank has cancelled already is answered with Full(true) too.
    */
   def confirmPaymentCancellation(transactionRequestId: TransactionRequestId,

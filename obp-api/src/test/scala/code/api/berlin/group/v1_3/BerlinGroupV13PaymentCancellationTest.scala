@@ -149,6 +149,10 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
     scala.concurrent.Future.successful((Full(failed), args(5)))
   }
 
+  private def storedStatusOf(paymentId: String): String = code.transactionrequests.MappedTransactionRequest
+    .find(By(code.transactionrequests.MappedTransactionRequest.mTransactionRequestId, paymentId))
+    .map(_.mStatus.get).openOrThrowException("the payment must be stored")
+
   private def transactionIdsOf(paymentId: String): String =
     code.bankconnectors.Connector.connector.vend
       .getTransactionRequestImpl(TransactionRequestId(paymentId), None).map(_._1)
@@ -196,15 +200,20 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
     }
 
     Scenario("a cancellation the core banking system gave no answer to is not reported as refused", BerlinGroupV13PaymentCancellation) {
-      def storedStatusOf(paymentId: String): String = code.transactionrequests.MappedTransactionRequest
-        .find(By(code.transactionrequests.MappedTransactionRequest.mTransactionRequestId, paymentId))
-        .map(_.mStatus.get).openOrThrowException("the payment must be stored")
       val noAnswers: List[(String, Array[AnyRef] => AnyRef)] = List(
         "the connector says the adapter timed out" -> (args => scala.concurrent.Future.successful(
           (net.liftweb.common.Failure("OBP-60014: Adapter Timeout Error. No answer within 50 seconds."), args(3)))),
         "a gateway in front of the adapter answered 504" -> (args => scala.concurrent.Future.successful(
           (net.liftweb.common.ParamFailure("Gateway Timeout", code.api.APIFailureNewStyle("Gateway Timeout", 504)), args(3)))),
-        "the connection to the adapter was lost" -> (_ => scala.concurrent.Future.failed(new Exception("connection reset"))))
+        "the adapter says the bank answered it with 504" -> (args => scala.concurrent.Future.successful(
+          (net.liftweb.common.ParamFailure("CoreBank - Status.errorCode: 504.", net.liftweb.common.Empty, net.liftweb.common.Empty,
+            code.api.APIFailure("CoreBank - Status.errorCode: 504.", 504)), args(3)))),
+        "the adapter's answer cannot be read" -> (args => scala.concurrent.Future.successful(
+          (code.bankconnectors.Connector.extractAdapterResponse[com.openbankproject.commons.dto.InBoundConfirmPaymentCancellation](
+            "<html>", net.liftweb.common.Empty).map(_.data), args(3)))),
+        "the connector gives an empty answer" -> (args => scala.concurrent.Future.successful((net.liftweb.common.Empty, args(3)))),
+        "the connection to the adapter was lost" -> (_ => scala.concurrent.Future.failed(new Exception("connection reset"))),
+        "the message could not be sent" -> (_ => throw new Exception("no broker")))
 
       noAnswers.foreach { case (what, noAnswer) =>
         val paymentId = bookedPayment()
@@ -221,6 +230,48 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
           // The cancellation can be authorised again, which asks the bank again.
           makePostRequest((payment(paymentId) / "cancellation-authorisations").POST <@ (user1), StartAuthorisationBody).code should equal(201)
         }
+      }
+    }
+
+    Scenario("a cancellation the bank refused once and then gave no answer to keeps waiting", BerlinGroupV13PaymentCancellation) {
+      val paymentId = bookedPayment()
+      val first = cancellationAuthorisationOf(paymentId)
+      val second = (makePostRequest((payment(paymentId) / "cancellation-authorisations").POST <@ (user1),
+        StartAuthorisationBody).body \ "authorisationId").extract[String]
+
+      withConnectorAnswering {
+        case ("confirmPaymentCancellation", args) => scala.concurrent.Future.successful((Full(false), args(3)))
+      }(answerCancellation(paymentId, first)).code should equal(400)
+      storedStatusOf(paymentId) should equal("COMPLETED")
+
+      withConnectorAnswering {
+        case ("confirmPaymentCancellation", _) => scala.concurrent.Future.failed(new Exception("connection reset"))
+      }(answerCancellation(paymentId, second)).code should equal(500)
+      storedStatusOf(paymentId) should equal("CANCELLATION_PENDING")
+    }
+
+    Scenario("an answer that comes in on a thread of the connector's own is stored", BerlinGroupV13PaymentCancellation) {
+      List(true -> "CANCELLED", false -> "COMPLETED").foreach { case (cancelled, expectedStatus) =>
+        val paymentId = bookedPayment()
+        val authorisationId = cancellationAuthorisationOf(paymentId)
+        val threads = java.util.concurrent.Executors.newSingleThreadExecutor()
+        try {
+          // Started before the request, so the thread carries nothing of it.
+          threads.submit(new Runnable { override def run(): Unit = () }).get()
+          val answered = withConnectorAnswering {
+            case ("confirmPaymentCancellation", args) =>
+              val answer = scala.concurrent.Promise[(net.liftweb.common.Box[Boolean], AnyRef)]()
+              threads.submit(new Runnable {
+                override def run(): Unit = { Thread.sleep(200); answer.success((Full(cancelled), args(3))) }
+              })
+              answer.future
+          }(answerCancellation(paymentId, authorisationId))
+
+          withClue(s"bank answered $cancelled, body ${answered.body}: ") {
+            answered.code should equal(if (cancelled) 200 else 400)
+            storedStatusOf(paymentId) should equal(expectedStatus)
+          }
+        } finally threads.shutdown()
       }
     }
 
