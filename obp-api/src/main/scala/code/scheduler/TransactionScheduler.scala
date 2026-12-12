@@ -29,6 +29,7 @@ package code.scheduler
 
 import code.api.berlin.group.v1_3.model.TransactionStatus
 import code.api.util.APIUtil
+import code.bankconnectors.DoobieTransactionRequestQueries
 import code.transactionrequests.MappedTransactionRequest
 import code.util.Helper.MdcLoggable
 import net.liftweb.common.Full
@@ -53,7 +54,7 @@ object TransactionScheduler extends MdcLoggable {
     }
   }
 
-  private def outdatedBerlinGroupTransactions(seconds: Int): Unit = {
+  private[scheduler] def outdatedBerlinGroupTransactions(seconds: Int): Unit = {
     Try {
       logger.debug("|---> Checking for OUTDATED Berlin Group TRANSACTIONS...")
 
@@ -64,8 +65,16 @@ object TransactionScheduler extends MdcLoggable {
 
       outdatedTransactions.foreach { transaction =>
         Try {
-          MappedTransactionRequest.setStatus(transaction.transactionRequestId, TransactionStatus.RJCT.toString)
-          logger.warn(s"|---> Changed status to ${TransactionStatus.RJCT.toString} for transaction ID: ${transaction.transactionRequestId}")
+          // One conditional update: a payment booked or cancelled since it was read keeps its new status.
+          DoobieTransactionRequestQueries.compareAndSetStatus(transaction.transactionRequestId,
+            TransactionStatus.RCVD.toString, TransactionStatus.RJCT.toString) match {
+            case Full(true) =>
+              logger.warn(s"|---> Changed status to ${TransactionStatus.RJCT.toString} for transaction ID: ${transaction.transactionRequestId}")
+            case Full(false) =>
+              logger.debug(s"|---> Transaction ID: ${transaction.transactionRequestId} is no longer ${TransactionStatus.RCVD.toString}, left as it is")
+            case other =>
+              logger.error(s"Failed to update transaction ID: ${transaction.transactionRequestId}: $other")
+          }
         } match {
           case Failure(ex) => logger.error(s"Failed to update transaction ID: ${transaction.transactionRequestId}", ex)
           case Success(_) => // Already logged

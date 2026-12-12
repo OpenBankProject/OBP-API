@@ -42,7 +42,7 @@ import org.json4s.jvalue2monadic
 import org.scalatest.Tag
 
 /**
- * What answering a payment's cancellation authorisation does to the payment.
+ * What asking for a payment's cancellation, and answering an authorisation of the payment, does to the payment.
  *
  * The mapped challenge store refuses a wrong answer with an error instead of recording the authorisation as
  * failed, so the outcomes a core banking system reports through its own connector are simulated here by a
@@ -79,16 +79,22 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
   private def statusOf(paymentId: String): String =
     (makeGetRequest((payment(paymentId) / "status").GET <@ (user1)).body \ "transactionStatus").extract[String]
 
-  /** A payment that is booked (ACCP) and large enough for its cancellation to need an authorisation. */
-  private def bookedPayment(): String = {
+  /** Initiates a payment of `amount` euros that is then in `status`; returns its id. */
+  private def paymentOf(amount: String, status: String): String = {
     val from = ibanAccounts.head
     mayPayFrom(from)
-    val lodged = makePostRequest((V1_3_BG / payments / sepa).POST <@ (user1), paymentBody(from, ibanAccounts.last, "123"))
+    val lodged = makePostRequest((V1_3_BG / payments / sepa).POST <@ (user1), paymentBody(from, ibanAccounts.last, amount))
     lodged.code should equal(201)
     val paymentId = lodged.body.extract[InitiatePaymentResponseJson].paymentId
-    statusOf(paymentId) should equal("ACCP")
+    statusOf(paymentId) should equal(status)
     paymentId
   }
+
+  /** A payment that is booked (ACCP) and large enough for its cancellation to need an authorisation. */
+  private def bookedPayment(): String = paymentOf("123", "ACCP")
+
+  /** A payment that waits for the PSU's authorisation (RCVD). */
+  private def receivedPayment(): String = paymentOf("2001", "RCVD")
 
   /** Asks for the payment's cancellation and starts its cancellation authorisation; returns the authorisation's id. */
   private def cancellationAuthorisationOf(paymentId: String): String = {
@@ -188,6 +194,35 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
       makeDeleteRequest(payment(paymentId).DELETE <@ (user1)).code should equal(202)
     }
 
+    Scenario("a cancellation the core banking system gave no answer to is not reported as refused", BerlinGroupV13PaymentCancellation) {
+      def storedStatusOf(paymentId: String): String = code.transactionrequests.MappedTransactionRequest
+        .findByTransactionRequestId(paymentId)
+        .map(_.status).openOrThrowException("the payment must be stored")
+      val noAnswers: List[(String, Array[AnyRef] => AnyRef)] = List(
+        "the connector says the adapter timed out" -> (args => scala.concurrent.Future.successful(
+          (net.liftweb.common.Failure("OBP-60014: Adapter Timeout Error. No answer within 50 seconds."), args(3)))),
+        "a gateway in front of the adapter answered 504" -> (args => scala.concurrent.Future.successful(
+          (net.liftweb.common.ParamFailure("Gateway Timeout", code.api.APIFailureNewStyle("Gateway Timeout", 504)), args(3)))),
+        "the connection to the adapter was lost" -> (_ => scala.concurrent.Future.failed(new Exception("connection reset"))))
+
+      noAnswers.foreach { case (what, noAnswer) =>
+        val paymentId = bookedPayment()
+        val authorisationId = cancellationAuthorisationOf(paymentId)
+
+        val answered = withConnectorAnswering {
+          case ("confirmPaymentCancellation", args) => noAnswer(args)
+        }(answerCancellation(paymentId, authorisationId))
+
+        withClue(s"$what, body ${answered.body}: ") {
+          answered.code should equal(500)
+          answered.body.toString should include("OBP-50225")
+          storedStatusOf(paymentId) should equal("CANCELLATION_PENDING")
+          // The cancellation can be authorised again, which asks the bank again.
+          makePostRequest((payment(paymentId) / "cancellation-authorisations").POST <@ (user1), StartAuthorisationBody).code should equal(201)
+        }
+      }
+    }
+
     Scenario("two cancellation authorisations answered at the same moment reach the core banking system once", BerlinGroupV13PaymentCancellation) {
       val paymentId = bookedPayment()
       val first = cancellationAuthorisationOf(paymentId)
@@ -239,6 +274,62 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
       withClue(s"answers ${answers.map(a => a.code -> a.body)}: the bank cancelled the payment, yet it was reported booked again: ") {
         answers.head.code should equal(200)
         statusOf(paymentId) should equal("CANC")
+      }
+    }
+  }
+
+  Feature("a cancellation asked for while another request is changing the payment") {
+
+    Scenario("the cancellation waits for that change and then decides on the payment's new status", BerlinGroupV13PaymentCancellation) {
+      val paymentId = receivedPayment()
+      // Another request has changed the payment's status and not committed yet, as one that is booking it does.
+      val other = code.api.util.APIUtil.vendor.HikariDatasource.ds.getConnection()
+      val cancelling = try {
+        other.setAutoCommit(false)
+        val change = other.prepareStatement("UPDATE mappedtransactionrequest SET mstatus = ? WHERE mtransactionrequestid = ?")
+        change.setString(1, "REJECTED")
+        change.setString(2, paymentId)
+        change.executeUpdate() should equal(1)
+        change.close()
+        import scala.concurrent.ExecutionContext.Implicits.global
+        val asked = scala.concurrent.Future(makeDeleteRequest(payment(paymentId).DELETE <@ (user1)))
+        // Long enough for the cancellation to have read the payment, short of H2's lock timeout.
+        Thread.sleep(600)
+        other.commit()
+        scala.concurrent.Await.result(asked, scala.concurrent.duration.Duration(60, "s"))
+      } finally {
+        other.rollback()
+        other.close()
+      }
+
+      withClue(s"answered ${cancelling.code} ${cancelling.body}: the cancellation overwrote the status another request had just written: ") {
+        statusOf(paymentId) should equal("RJCT")
+        cancelling.code should equal(400)
+      }
+    }
+  }
+
+  Feature("a failed authorisation of a payment that another authorisation has booked") {
+
+    Scenario("the payment stays booked", BerlinGroupV13PaymentCancellation) {
+      val paymentId = receivedPayment()
+      val started = makePostRequest((payment(paymentId) / "authorisations").POST <@ (user1), StartAuthorisationBody)
+      started.code should equal(201)
+      val authorisationId = (started.body \ "authorisationId").extract[String]
+
+      val answered = withConnectorAnswering {
+        case ("validateChallengeAnswerC4", args) =>
+          // Another authorisation is answered correctly, and the payment booked, while this one is being checked.
+          withClue("the payment must be stored: ") {
+            code.transactionrequests.MappedTransactionRequest.setStatus(paymentId, "COMPLETED") should equal(true)
+          }
+          failedValidation(args)
+      }(makePutRequest((payment(paymentId) / "authorisations" / authorisationId).PUT <@ (user1), CorrectAnswerBody))
+
+      answered.code should equal(200)
+      (answered.body \ "scaStatus").extract[String] should equal("failed")
+      withClue("the payment was booked, yet it was reported rejected: ") {
+        statusOf(paymentId) should equal("ACCP")
       }
     }
   }

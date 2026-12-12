@@ -496,6 +496,21 @@ object Http4sBGv13PIS extends MdcLoggable {
       charge.summary, charge.value.amount, charge.value.currency)
 
   /**
+   * Locks the payment for the rest of the request and then reads it. Every request that changes a payment or its
+   * authorisations starts with this: until it ends, no other request can book or cancel the payment. Taking this
+   * lock before touching an authorisation also keeps two requests from waiting for each other.
+   *
+   * A payment that a connector keeps elsewhere has no row here to lock, so its status is read again before it is
+   * changed.
+   */
+  private def lockOwnPayment(paymentId: String, callContext: Option[CallContext]): OBPReturnType[TransactionRequest] =
+    for {
+      _ <- Helper.booleanToFuture(s"$UnknownError ${BgOpenAuthorisations.LockFailed}", 500, callContext)(
+        BgOpenAuthorisations.lockPayment(paymentId))
+      locked <- getOwnPaymentImpl(paymentId, callContext)
+    } yield locked
+
+  /**
    * Shared business logic for all three initiate-payment variants (payments / periodic-payments /
    * bulk-payments). Mirrors `initiatePaymentImplementation` from the Lift builder; auth is handled
    * by middleware (the error list names ApplicationNotIdentified), so no inline applicationAccess call.
@@ -598,7 +613,8 @@ object Http4sBGv13PIS extends MdcLoggable {
           _ <- Helper.booleanToFuture(checkPaymentProductError(paymentProduct), 404, callContext) {
             transactionRequestTypes == TransactionRequestTypes.SEPA_CREDIT_TRANSFERS
           }
-          (transactionRequest, _) <- getOwnPaymentImpl(paymentId, callContext)
+          // Another request may be booking or cancelling the payment, so its status is read under the lock.
+          (transactionRequest, _) <- lockOwnPayment(paymentId, callContext)
           // the payment must be of the product named in the path
           _ <- Helper.booleanToFuture(checkPaymentProductError(paymentProduct), 404, callContext) {
             transactionRequest.`type` == transactionRequestTypes.toString
@@ -880,9 +896,7 @@ object Http4sBGv13PIS extends MdcLoggable {
             _ <- NewStyle.function.tryons(checkPaymentProductError(paymentProduct), 404, callContext) {
               TransactionRequestTypes.withName(paymentProduct.replaceAll("-", "_").toUpperCase)
             }
-            (payment, _) <- getOwnPaymentImpl(paymentId, callContext)
-            _ <- Helper.booleanToFuture(s"$UnknownError ${BgOpenAuthorisations.LockFailed}", 500, callContext)(
-              BgOpenAuthorisations.lockPayment(paymentId))
+            (payment, _) <- lockOwnPayment(paymentId, callContext)
             (startedChallenges, _) <- NewStyle.function.getChallengesByTransactionRequestId(paymentId, callContext)
             _ <- Helper.booleanToFuture(TooManyOpenAuthorisations, 409, callContext)(
               BgOpenAuthorisations.roomForAnother(challengesOfKind(startedChallenges, InitiationChallenge)))
@@ -946,12 +960,10 @@ object Http4sBGv13PIS extends MdcLoggable {
             _ <- NewStyle.function.tryons(checkPaymentProductError(paymentProduct), 404, callContext) {
               TransactionRequestTypes.withName(paymentProduct.replaceAll("-", "_").toUpperCase)
             }
-            (transactionRequest, _) <- getOwnPaymentImpl(paymentId, callContext)
+            (transactionRequest, _) <- lockOwnPayment(paymentId, callContext)
             _ <- Helper.booleanToFuture(failMsg = CannotStartTheAuthorisationProcessForTheCancellation, cc = callContext) {
               transactionRequest.status == TransactionRequestStatus.CANCELLATION_PENDING.toString
             }
-            _ <- Helper.booleanToFuture(s"$UnknownError ${BgOpenAuthorisations.LockFailed}", 500, callContext)(
-              BgOpenAuthorisations.lockPayment(paymentId))
             (startedChallenges, _) <- NewStyle.function.getChallengesByTransactionRequestId(paymentId, callContext)
             _ <- Helper.booleanToFuture(TooManyOpenAuthorisations, 409, callContext)(
               BgOpenAuthorisations.roomForAnother(challengesOfKind(startedChallenges, CancellationChallenge)))
@@ -1017,11 +1029,10 @@ object Http4sBGv13PIS extends MdcLoggable {
               TransactionRequestTypes.withName(paymentProduct.replaceAll("-", "_").toUpperCase)
             }
             transactionRequestId = TransactionRequestId(paymentId)
-            (existingTransactionRequest, _) <- getOwnPaymentImpl(transactionRequestId.value, callContext)
+            (existingTransactionRequest, _) <- lockOwnPayment(transactionRequestId.value, callContext)
             _ <- Helper.booleanToFuture(failMsg = CannotUpdatePSUDataCancellation, cc = callContext) {
               cancellableStatuses.contains(existingTransactionRequest.status)
             }
-            (_, _) <- getOwnPaymentImpl(paymentId, callContext)
             (startedChallenge, _) <- NewStyle.function.getChallenge(authorisationId, callContext)
             _ <- requireChallengeOfPayment(startedChallenge, authorisationId, paymentId, CancellationChallenge, 400, callContext)
             (challenge, _) <- NewStyle.function.validateChallengeAnswerC4(
@@ -1041,37 +1052,39 @@ object Http4sBGv13PIS extends MdcLoggable {
             _ <- challenge.scaStatus match {
               // The PSU has authorised the cancellation, so the bank carries it out. The payment is marked
               // cancelled only once the bank says it is; a refusal is answered with an error and changes nothing.
-              // Two cancellation authorisations can be answered correctly at the same moment: the lock lets one
-              // reach the bank, and the other then finds the payment already cancelled. If the bank refuses, the
+              // When no answer comes, the bank may have cancelled it, so it keeps waiting for its cancellation.
+              // Two cancellation authorisations can be answered correctly at the same moment: the lock taken above
+              // lets one reach the bank, and the other then finds the payment already cancelled. If the bank refuses, the
               // payment is put back as it was before its cancellation was asked for.
               case Some(status) if status == StrongCustomerAuthenticationStatus.finalised =>
                 for {
-                  _ <- Helper.booleanToFuture(s"$UnknownError ${BgOpenAuthorisations.LockFailed}", 500, callContext)(
-                    BgOpenAuthorisations.lockPayment(paymentId))
                   (current, _) <- getOwnPaymentImpl(paymentId, callContext)
                   _ <- Helper.booleanToFuture(failMsg = CannotUpdatePSUDataCancellation, cc = callContext) {
                     cancellableStatuses.contains(current.status)
                   }
                   _ <- NewStyle.function.confirmPaymentCancellation(current.id,
                     TransactionId(Option(current.transaction_ids).getOrElse("")), challenge.challengeId, callContext
-                  ).recoverWith { case refused =>
-                    val restored =
-                      if (current.status == TransactionRequestStatus.CANCELLATION_PENDING.toString)
-                        NewStyle.function.saveTransactionRequestStatusImpl(current.id, statusBeforeCancellation(current).toString, callContext)
-                      else Future.successful(Full(true))
-                    restored.flatMap(_ => Future.failed(refused))
+                  ).recoverWith {
+                    case unknown if Option(unknown.getMessage).exists(_.contains(PaymentCancellationOutcomeUnknown.takeWhile(_ != ':'))) =>
+                      logger.error(s"The bank gave no answer to the cancellation of payment $paymentId and may have cancelled it; " +
+                        s"it is left ${current.status}. Check with the bank.", unknown)
+                      Future.failed(unknown)
+                    case refused =>
+                      val restored =
+                        if (current.status == TransactionRequestStatus.CANCELLATION_PENDING.toString)
+                          NewStyle.function.saveTransactionRequestStatusImpl(current.id, statusBeforeCancellation(current).toString, callContext)
+                        else Future.successful(Full(true))
+                      restored.flatMap(_ => Future.failed(refused))
                   }
                   saved <- NewStyle.function.saveTransactionRequestStatusImpl(current.id, CANCELLED.toString, callContext)
                 } yield saved
               // A failed cancellation leaves the payment as it was before its cancellation was asked for.
               // It was booked if it has a transaction, and pending otherwise; it can be cancelled again.
-              // Under the payment's lock, and only if the payment is still waiting for its cancellation: a
-              // cancellation another authorisation has just carried out is not undone.
+              // Only if the payment is still waiting for its cancellation: a cancellation another authorisation has
+              // just carried out is not undone.
               case Some(status) if status == StrongCustomerAuthenticationStatus.failed &&
                 existingTransactionRequest.status == TransactionRequestStatus.CANCELLATION_PENDING.toString =>
                 for {
-                  _ <- Helper.booleanToFuture(s"$UnknownError ${BgOpenAuthorisations.LockFailed}", 500, callContext)(
-                    BgOpenAuthorisations.lockPayment(paymentId))
                   (current, _) <- getOwnPaymentImpl(paymentId, callContext)
                   restored <-
                     if (current.status == TransactionRequestStatus.CANCELLATION_PENDING.toString)
@@ -1124,7 +1137,7 @@ object Http4sBGv13PIS extends MdcLoggable {
               TransactionRequestTypes.withName(paymentProduct.replaceAll("-", "_").toUpperCase)
             }
             transactionRequestId = TransactionRequestId(paymentId)
-            (existingTransactionRequest, _) <- getOwnPaymentImpl(transactionRequestId.value, callContext)
+            (existingTransactionRequest, _) <- lockOwnPayment(transactionRequestId.value, callContext)
             _ <- Helper.booleanToFuture(failMsg = CannotUpdatePSUData, cc = callContext) {
               existingTransactionRequest.status == TransactionStatus.RCVD.code
             }
@@ -1160,7 +1173,15 @@ object Http4sBGv13PIS extends MdcLoggable {
                   Helper.booleanToFuture(failMsg = CannotUpdatePSUData, failCode = 409, cc = callContext)(booked)
                 }
               case Some(status) if status == StrongCustomerAuthenticationStatus.failed =>
-                NewStyle.function.saveTransactionRequestStatusImpl(existingTransactionRequest.id, REJECTED.toString, callContext)
+                // Only a payment that still waits for its authorisation is rejected: another authorisation may
+                // have booked it, or it may have been cancelled, in the meantime.
+                for {
+                  (current, _) <- getOwnPaymentImpl(paymentId, callContext)
+                  saved <-
+                    if (current.status == TransactionStatus.RCVD.code)
+                      NewStyle.function.saveTransactionRequestStatusImpl(current.id, REJECTED.toString, callContext)
+                    else Future.successful(Full(true))
+                } yield saved
               case _ =>
                 Future(Full(true))
             }
@@ -1422,7 +1443,7 @@ Check the transaction status of a payment initiation.""",
       "_links": {
         "scaRedirect": {"href": "$getServerUrl/otp?flow=payment&paymentService=payments&paymentProduct=sepa_credit_transfers&paymentId=b0472c21-6cea-4ee0-b036-3e253adb3b0b"},
         "self": {"href": "/v1.3/payments/sepa-credit-transfers/1234-wertiq-983"},
-        "status": {"href": "/v1.3/payments/1234-wertiq-983/status"},
+        "status": {"href": "/v1.3/payments/sepa-credit-transfers/1234-wertiq-983/status"},
         "scaStatus": {"href": "/v1.3/payments/1234-wertiq-983/authorisations/123auth456"}
       }
     }"""))
@@ -1463,7 +1484,7 @@ $generalPaymentSummaryText""",
         "_links": {
           "scaRedirect": {"href": "$getServerUrl/otp?flow=payment&paymentService=payments&paymentProduct=sepa_credit_transfers&paymentId=b0472c21-6cea-4ee0-b036-3e253adb3b0b"},
           "self": {"href": "/v1.3/periodic-payments/instant-sepa-credit-transfer/1234-wertiq-983"},
-          "status": {"href": "/v1.3/periodic-payments/1234-wertiq-983/status"},
+          "status": {"href": "/v1.3/periodic-payments/instant-sepa-credit-transfer/1234-wertiq-983/status"},
           "scaStatus": {"href": "/v1.3/periodic-payments/1234-wertiq-983/authorisations/123auth456"}
         }
       }""")),
@@ -1498,7 +1519,7 @@ $generalPaymentSummaryText""",
         "_links": {
           "scaRedirect": {"href": "$getServerUrl/otp?flow=payment&paymentService=payments&paymentProduct=sepa_credit_transfers&paymentId=b0472c21-6cea-4ee0-b036-3e253adb3b0b"},
           "self": {"href": "/v1.3/bulk-payments/sepa-credit-transfers/1234-wertiq-983"},
-          "status": {"href": "/v1.3/bulk-payments/1234-wertiq-983/status"},
+          "status": {"href": "/v1.3/bulk-payments/sepa-credit-transfers/1234-wertiq-983/status"},
           "scaStatus": {"href": "/v1.3/bulk-payments/1234-wertiq-983/authorisations/123auth456"}
         }
       }""")),
