@@ -39,7 +39,7 @@ import code.api.util.APIUtil
 import code.util.Helper.MdcLoggable
 import java.lang.reflect.{InvocationHandler, Method, Proxy => JProxy}
 import java.sql.Connection
-import scala.concurrent.{ExecutionContext, Future, Promise}
+import scala.concurrent.Future
 
 /**
  * Request-scoped transaction support for Http4s native endpoints.
@@ -258,42 +258,6 @@ object RequestScopeConnection extends MdcLoggable {
         }
       }
     }
-
-  /**
-   * Gives a future with the result of `future` whose callbacks run with the request's connection.
-   *
-   * The OBP ExecutionContext hands the request's connection to a callback from the thread that submits it,
-   * and for a future that is still running that is the thread which completes it. A connector that gets its
-   * answer on a thread of its own (RabbitMQ, gRPC) completes the future where no connection is set. The code
-   * after the call would then take a second connection: its writes are outside the request's transaction, and
-   * it waits for ever for a row the request has locked, because the request waits for that code.
-   *
-   * Call it on a thread that has the request's connection. Outside a request it gives `future` back.
-   */
-  def keepRequestScope[A](future: Future[A]): Future[A] = {
-    val proxy = currentProxy.get()
-    val afterCommitActions = currentAfterCommit.get()
-    if (proxy == null && afterCommitActions == null) future
-    else {
-      val answered = Promise[A]()
-      future.onComplete { result =>
-        val threadProxy = currentProxy.get()
-        val threadActions = currentAfterCommit.get()
-        setOrRemove(currentProxy, proxy)
-        setOrRemove(currentAfterCommit, afterCommitActions)
-        // Completing the promise submits its callbacks from this thread, which is when they take the connection.
-        try answered.complete(result)
-        finally {
-          setOrRemove(currentProxy, threadProxy)
-          setOrRemove(currentAfterCommit, threadActions)
-        }
-      }(ExecutionContext.parasitic)
-      answered.future
-    }
-  }
-
-  private def setOrRemove[A <: AnyRef](local: TransmittableThreadLocal[A], value: A): Unit =
-    if (value == null) local.remove() else local.set(value)
 
   /**
    * Run `body` on this thread without the request's connection, so the database work in it

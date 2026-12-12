@@ -30,9 +30,9 @@ package code.transactionrequests
 import code.api.util.CallContext
 import code.api.util.ErrorMessages.UnknownError
 import code.api.util.NewStyle
-import code.api.util.http4s.RequestScopeConnection
 import code.bankconnectors.DoobieTransactionRequestQueries
 import code.util.Helper.MdcLoggable
+import com.openbankproject.commons.ExecutionContext
 import com.openbankproject.commons.ExecutionContext.Implicits.global
 import com.openbankproject.commons.model.{BankId, TransactionRequest, TransactionRequestId}
 import com.openbankproject.commons.model.enums.TransactionRequestStatus.{COMPLETED, INITIATED, NEXT_CHALLENGE_PENDING, PENDING}
@@ -95,8 +95,9 @@ object PaymentBooking extends MdcLoggable {
         case other => logger.error(s"Payment ${paymentId.value} could not be marked $status in the mapped store: $other")
       }
     // The caller may hold a lock on the payment's row, so the status is changed on the request's own
-    // connection, whichever thread the connector answers on.
-    RequestScopeConnection.keepRequestScope(Future.unit.flatMap(_ => book)).transformWith {
+    // connection, whichever thread the connector answers on. The star connector does this for its calls
+    // already; a connector configured without it does not.
+    ExecutionContext.keepThreadLocals(Future.unit.flatMap(_ => book)).transformWith {
       case scala.util.Success(booked @ (request, _)) =>
         if (runsInThisDatabase(bankId, bookingMethods)) Future.successful(booked)
         else Future {

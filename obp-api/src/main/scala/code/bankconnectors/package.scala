@@ -33,7 +33,6 @@ import java.util.regex.Pattern
 import org.apache.pekko.http.scaladsl.model.HttpMethod
 import code.api.{APIFailureNewStyle, ApiVersionHolder}
 import code.api.util.{CallContext, FutureUtil, NewStyle}
-import code.api.util.http4s.RequestScopeConnection
 import code.api.util.APIUtil.{canOpenFuture, fullBoxOrException, getCorrelationId, getPropsAsBoolValue}
 import code.api.util.ErrorMessages.{InvalidConnectorResponseForMissingRequiredValues, ServiceIsTooBusy}
 import code.methodrouting.{MethodRouting, MethodRoutingT}
@@ -41,6 +40,7 @@ import code.metrics.{ConnectorTraceProvider, ConnectorMetricsProvider, Connector
 import code.util.Helper
 import code.util.Helper.MdcLoggable
 import com.openbankproject.commons.model.{AccountId, BankId}
+import com.openbankproject.commons.ExecutionContext
 import com.openbankproject.commons.ExecutionContext.Implicits.global
 import net.liftweb.common.{Box, Empty, EmptyBox, Failure, Full, ParamFailure}
 import net.liftweb.util.Helpers.now
@@ -159,12 +159,17 @@ package object bankconnectors extends MdcLoggable {
       }
       logger.debug(s"do required field validation for ${connectorMethod.toGenericString}")
       val apiVersion = ApiVersionHolder.getApiVersion
-      // A connector may answer on a thread of its own; what the caller does next belongs to its request.
-      val resultInRequestScope = connectorMethodResult match {
-        case future: Future[_] => RequestScopeConnection.keepRequestScope(future)
+      // A connector that calls a system outside OBP answers on a thread of its client library (HTTP, RabbitMQ,
+      // gRPC), which does not know the request's database connection. Without it, the caller's work after the
+      // call would take another connection. That one is outside the request's transaction, and it waits for ever
+      // for a row the request has changed and not committed yet.
+      // Only the caller's Future is completed this way. The metrics and traces above are written without
+      // waiting for them, so after such a call they stay on a connection of their own.
+      val resultForCaller: AnyRef = connectorMethodResult match {
+        case future: Future[_] => ExecutionContext.keepThreadLocals(future)
         case other => other
       }
-      validateRequiredFields(resultInRequestScope, connectorMethod.getGenericReturnType, apiVersion)
+      validateRequiredFields(resultForCaller, connectorMethod.getGenericReturnType, apiVersion)
     }
 
     val intercept: InvocationHandler = new InvocationHandler {

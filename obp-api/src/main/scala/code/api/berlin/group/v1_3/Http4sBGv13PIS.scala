@@ -49,6 +49,7 @@ import code.transactionrequests.{PaymentBooking, TransactionRequests}
 import code.util.Helper
 import code.util.Helper.{MdcLoggable, booleanToFuture}
 import com.github.dwickern.macros.NameOf.nameOf
+import com.openbankproject.commons.ExecutionContext
 import com.openbankproject.commons.ExecutionContext.Implicits.global
 import com.openbankproject.commons.model._
 import com.openbankproject.commons.model.enums.TransactionRequestStatus._
@@ -280,7 +281,7 @@ object Http4sBGv13PIS extends MdcLoggable {
         // must not go back to awaitingStatus, where it could be claimed and booked again.
         // The claim locks the payment's row until the request commits, so the status is read and changed on
         // the request's own connection, whichever thread the connector answers on.
-        RequestScopeConnection.keepRequestScope(book()).recoverWith { case error =>
+        ExecutionContext.keepThreadLocals(book()).recoverWith { case error =>
           Future {
             if (transactionRecordedFor(payment.id))
               logger.error(s"Booking payment $paymentId failed after its transaction was recorded; it is left ${PENDING.toString}.", error)
