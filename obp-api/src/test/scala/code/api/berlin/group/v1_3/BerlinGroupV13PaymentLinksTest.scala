@@ -62,8 +62,8 @@ class BerlinGroupV13PaymentLinksTest extends BerlinGroupServerSetupV1_3 with Def
 
   private def payment(paymentId: String) = V1_3_BG / payments / sepa / paymentId
 
-  /** Initiates a payment of `amount` euros; returns its id. */
-  private def paymentOf(amount: String): String = {
+  /** Initiates a payment of `amount` euros. */
+  private def lodgePayment(amount: String): APIResponse = {
     val from = ibanAccounts.head
     mayPayFrom(from)
     val lodged = makePostRequest((V1_3_BG / payments / sepa).POST <@ (user1),
@@ -74,8 +74,11 @@ class BerlinGroupV13PaymentLinksTest extends BerlinGroupServerSetupV1_3 with Def
          | "creditorName": "70charname"
          |}""".stripMargin)
     lodged.code should equal(201)
-    lodged.body.extract[InitiatePaymentResponseJson].paymentId
+    lodged
   }
+
+  /** Initiates a payment of `amount` euros; returns its id. */
+  private def paymentOf(amount: String): String = lodgePayment(amount).body.extract[InitiatePaymentResponseJson].paymentId
 
   /** A payment that waits for the PSU's authorisation (RCVD). */
   private def receivedPayment(): String = paymentOf("2001")
@@ -90,6 +93,17 @@ class BerlinGroupV13PaymentLinksTest extends BerlinGroupServerSetupV1_3 with Def
   }
 
   private def hrefOf(link: JValue): String = (link \ "href").extract[String]
+
+  Feature("the links of an initiated payment") {
+
+    Scenario("the status link is where the payment's status is read", BerlinGroupV13PaymentLinks) {
+      val lodged = lodgePayment("2001")
+      val paymentId = (lodged.body \ "paymentId").extract[String]
+
+      hrefOf(lodged.body \ "_links" \ "self") should equal(s"$Prefix/$paymentId")
+      hrefOf(lodged.body \ "_links" \ "status") should equal(s"$Prefix/$paymentId/status")
+    }
+  }
 
   Feature("the links of a payment's authorisation") {
 
