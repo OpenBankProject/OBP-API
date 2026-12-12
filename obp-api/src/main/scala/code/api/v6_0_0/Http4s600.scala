@@ -14113,10 +14113,9 @@ object Http4s600 {
       )
       // Intentional drift from Lift's APIMethods600.scala source-of-truth:
       // description reworded to mention "config" explicitly (searchability), post-migration, and
-      // corrected to state the key list is a fixed code-defined set rather than an open scan of the
-      // configuration (getAppDiscoveryPairs reads getConfigPropsPairs, whose keys come from
-      // registeredDefaults — i.e. only props read in code with a default, in practice the
-      // APIUtil.publicAppUrlDefaults set — never the raw props file / env).
+      // to say which keys are listed: the known public app URL props (APIUtil.publicAppUrlDefaults),
+      // and every other public_*_url prop the operator sets in the props file or the environment
+      // (APIUtil.operatorPublicAppUrlPropNames), so a project's own app can be listed.
       resourceDocs += ResourceDoc(
         implementedInApiVersion,
         nameOf(getAppDirectory),
@@ -14129,9 +14128,11 @@ object Http4s600 {
         |Sandbox Populator, OIDC, Keycloak, Hola, MCP, Opey) and agents can use to discover
         |endpoints in the OBP ecosystem.
         |
-        |The list of keys is a **fixed set defined in the OBP-API code** — it is not an open scan of
-        |the configuration. Only the known public app URL props listed below are returned; an
-        |operator-added `public_..._url` prop that is not in this list is NOT automatically included.
+        |Two kinds of key are returned. The first are the known public app URL props listed below,
+        |which have defaults in the OBP-API code. The second are any other `public_..._url` props the
+        |operator sets, such as `public_my_app_url` for a project's own app. So an app can be listed
+        |here without a change to OBP-API. A key must be lower case letters, digits and underscores,
+        |starting with `public_` and ending with `_url`.
         |
         |Each value can be supplied either as an environment variable (for example
         |`OBP_PUBLIC_OBP_MCP_URL`, the usual style for container / Kubernetes deployments) or as a

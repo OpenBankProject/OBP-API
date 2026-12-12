@@ -3910,10 +3910,9 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
   def redactConsumerKey(consumerKey: String): String = RedactedConsumerKey
 
   // Convention-based public app URL props.
-  // Every key registered here appears in getConfigPropsPairs and so in the App Directory.
-  // The set is fixed in code: an operator-added public_*_url prop is NOT picked up
-  // automatically, because getConfigPropsPairs reads getRegisteredDefaults rather than
-  // scanning the props file.
+  // Every key registered here appears in getConfigPropsPairs and so in the App Directory, with its default.
+  // The App Directory also lists any other public_*_url prop the operator sets (see
+  // operatorPublicAppUrlPropNames), so a project's own app can be listed without naming it in this code.
   // Note: public_obp_api_url falls back to hostname prop if not explicitly set.
   // Note: public_obp_portal_url falls back to portal_external_url if not explicitly set.
   val publicAppUrlDefaults: Map[String, String] = Map(
@@ -3946,12 +3945,38 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
 
   // Returns config props matching the public_*_url convention.
   // Empty values are excluded (prop not configured).
+  /** Whether a prop name is a public app URL: public_<something>_url, in lower case letters, digits and underscores. */
+  def isPublicAppUrlPropName(name: String): Boolean =
+    name.matches("public_[a-z0-9_]+_url")
+
+  /**
+   * The public_*_url props the operator set, whether or not this code knows them: the props file's keys, and the
+   * environment variables written the usual way (OBP_PUBLIC_OGCR_APP_URL for public_ogcr_app_url, with
+   * system_environment_property_name_prefix in place of OBP_ when it is set).
+   */
+  def operatorPublicAppUrlPropNames(propsFileNames: Iterable[String], environmentNames: Iterable[String], environmentPrefix: String): Set[String] = {
+    val fromPropsFile = propsFileNames.filter(isPublicAppUrlPropName)
+    val fromEnvironment = environmentNames.filter(_.startsWith(environmentPrefix))
+      .map(_.stripPrefix(environmentPrefix).toLowerCase)
+      .filter(isPublicAppUrlPropName)
+    (fromPropsFile ++ fromEnvironment).toSet
+  }
+
+  /**
+   * The App Directory: the public app URL props this code knows (with their defaults), and every other public_*_url
+   * prop the operator set. Unset or empty values are left out, and a value that looks sensitive is masked.
+   */
   def getAppDiscoveryPairs: List[(String, String)] = {
-    getConfigPropsPairs
-      .filter { case (key, _) =>
-        key.startsWith("public_") && key.endsWith("_url")
-      }
+    val known = getConfigPropsPairs.filter { case (key, _) => isPublicAppUrlPropName(key) }
+    val knownNames = known.map(_._1).toSet
+    val environmentPrefix = Props.get("system_environment_property_name_prefix").openOr("OBP_")
+    val operatorSet = operatorPublicAppUrlPropNames(Props.props.keys, sys.env.keys, environmentPrefix)
+      .filterNot(knownNames.contains)
+      .toList
+      .map(name => (name, getPropsValue(name).openOr("")))
+    (known ++ operatorSet)
       .filter { case (_, value) => value.nonEmpty }
+      .sortBy(_._1)
       .map { case (key, value) => (key, maskSensitivePropValue(key, value)) }
   }
 
