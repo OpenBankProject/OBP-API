@@ -211,7 +211,15 @@ object MappedConsumersProvider extends ConsumersProvider with MdcLoggable {
         case None =>
       }
 
-      clientCertificate.filter(StringUtils.isNotBlank).foreach(c.clientCertificate(_))
+      // a certificate names one Consumer only, so refuse one another Consumer holds
+      clientCertificate.filter(StringUtils.isNotBlank).foreach { pem =>
+        val normalised = CertificateUtil.normalizePemX509Certificate(pem)
+        val taken = Consumer.findAll(NotBy(Consumer.clientCertificate, "")).exists(other =>
+          StringUtils.isNotBlank(other.clientCertificate.get) &&
+            CertificateUtil.normalizePemX509Certificate(other.clientCertificate.get) == normalised)
+        if (taken) throw new Error(ErrorMessages.ConsumerCertificateAlreadyExists)
+        c.clientCertificate(pem)
+      }
 
       if(c.validate.isEmpty) {
         c.saveMe()

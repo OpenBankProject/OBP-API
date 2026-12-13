@@ -2939,25 +2939,25 @@
       "version": "v5_1_0",
       "endpoint": "createConsumer",
       "field": "errorResponseBodies",
-      "reason": "Adds RedirectUrlHostNotAllowed (OBP-20109) for instances that set redirect_url_allowed_hosts, alongside InvalidRedirectUrl (OBP-20108): the redirect URL is checked against the redirect URL rules before it is stored.",
+      "reason": "Adds RedirectUrlHostNotAllowed (OBP-20109) for instances that set redirect_url_allowed_hosts, alongside InvalidRedirectUrl (OBP-20108): the redirect URL is checked against the redirect URL rules before it is stored. Adds ConsumerCertificateAlreadyExists (OBP-35069): a client certificate that another Consumer already holds is refused, so a certificate always identifies one Consumer.",
       "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
-      "http4s_digest": "f1a3eab881d039a14b768fca036adc44759cc99d416fc176c8eea09829037ccf"
+      "http4s_digest": "50ff4148c3feccf599450e6534fbefb0d383c3f038543a546c7159407b10513e"
     },
     {
       "version": "v5_1_0",
       "endpoint": "createMyConsumer",
       "field": "errorResponseBodies",
-      "reason": "Adds RedirectUrlHostNotAllowed (OBP-20109) for instances that set redirect_url_allowed_hosts, alongside InvalidRedirectUrl (OBP-20108): the redirect URL is checked against the redirect URL rules before it is stored.",
+      "reason": "Adds RedirectUrlHostNotAllowed (OBP-20109) for instances that set redirect_url_allowed_hosts, alongside InvalidRedirectUrl (OBP-20108): the redirect URL is checked against the redirect URL rules before it is stored. Adds ConsumerCertificateAlreadyExists (OBP-35069): a client certificate that another Consumer already holds is refused, so a certificate always identifies one Consumer.",
       "lift_digest": "ab6b9a504c9dafbcc134976d9f0b976cbe222c9054b9c811c5570adfb79ae6ce",
-      "http4s_digest": "8aea0f733a9dab1db64f8bcdc5e240c17467c6eee80d468b48c76dd8f7be81d3"
+      "http4s_digest": "74f781192b6aca4174cb1848ae740215265aac52190d152eb39b5f04240513de"
     },
     {
       "version": "v5_1_0",
       "endpoint": "createConsumerDynamicRegistration",
       "field": "errorResponseBodies",
-      "reason": "Adds InvalidRedirectUrl (OBP-20108): the redirect URL is now checked against the redirect URL rules (https, http only for loopback, reverse-domain app schemes; no wildcard, user information or fragment) before it is stored.",
+      "reason": "Adds InvalidRedirectUrl (OBP-20108): the redirect URL is now checked against the redirect URL rules (https, http only for loopback, reverse-domain app schemes; no wildcard, user information or fragment) before it is stored. Adds ConsumerCertificateAlreadyExists (OBP-35069): a client certificate that another Consumer already holds is refused, so a certificate always identifies one Consumer.",
       "lift_digest": "4e74e64b929f5a2a290113b4f8bfabd520ea39ad6fa4fe1a498fe76bbb805631",
-      "http4s_digest": "64c74c1413b68ad5553717d6ee442ed730ff08a383c419d597c5ddda9b711b72"
+      "http4s_digest": "9cc6cd0e01f36003d8306cce13295889030887e017f630fdbf7558e5e7979068"
     },
     {
       "version": "v5_1_0",
