@@ -29,7 +29,7 @@ package code.concurrency
 import code.api.util.APIUtil
 import code.setup.ServerSetup
 
-import scala.concurrent.{Await, Future}
+import scala.concurrent.{Await, BlockContext, CanAwait, Future}
 import scala.concurrent.duration._
 
 /**
@@ -54,6 +54,19 @@ class DatabaseConnectionWaitTest extends ServerSetup {
           waiting
         } finally held.foreach(_.close())
       Await.result(Future.sequence(waiting), 30.seconds)
+    }
+
+    Scenario("the pool is told of every wait, also when a connection seems to be free") {
+      // Another thread can take the free connection first, and this one then waits after all.
+      val dataSource = APIUtil.vendor.HikariDatasource.ds
+      dataSource.getConnection().close()
+      withClue("idle connections: ")(dataSource.getHikariPoolMXBean.getIdleConnections should be > 0)
+      var told = 0
+      val counting = new BlockContext {
+        override def blockOn[T](thunk: => T)(implicit permission: CanAwait): T = { told += 1; thunk }
+      }
+      BlockContext.withBlockContext(counting)(dataSource.getConnection().close())
+      told should equal(1)
     }
   }
 }

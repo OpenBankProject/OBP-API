@@ -49,14 +49,11 @@ object DoobieTransactionRequestQueries extends MdcLoggable {
    * the caller can let the downstream lookup return the correct 404 instead of a misleading
    * "lock failed" 400.
    */
-  def atomicallyLockTransactionRequest(transReqId: String, maxWaitSeconds: Option[Int] = None): ConnectionIO[Option[String]] = {
+  def atomicallyLockTransactionRequest(transReqId: String, maxWaitSeconds: Int): ConnectionIO[Option[String]] = {
     val selectLock =
       fr"SELECT mstatus FROM mappedtransactionrequest" ++ DoobieUtil.lockHint ++
         fr"WHERE mtransactionrequestid = $transReqId" ++ DoobieUtil.forUpdate
-    maxWaitSeconds match {
-      case Some(seconds) => DoobieUtil.lockWithin[String](selectLock, seconds)
-      case None => selectLock.query[String].option
-    }
+    DoobieUtil.lockWithin[String](selectLock, maxWaitSeconds)
   }
 
   /**
@@ -64,9 +61,10 @@ object DoobieTransactionRequestQueries extends MdcLoggable {
    * (query ran cleanly); Failure = a genuine DB/lock error. Callers check `.isDefined` on the
    * Box, so only a real lock failure short-circuits with 400 — a missing row falls through.
    *
-   * With `maxWaitSeconds` a lock that another request still holds after that time is a Failure.
+   * A lock that another request still holds after `maxWaitSeconds` is a Failure. Requests take the lock through
+   * `RowLocks`, which also limits how many of them wait.
    */
-  def lockTransactionRequest(transReqId: String, maxWaitSeconds: Option[Int] = None): Box[Option[String]] = {
+  def lockTransactionRequest(transReqId: String, maxWaitSeconds: Int): Box[Option[String]] = {
     // The FOR UPDATE lock is only useful when it is HELD after this method returns, which requires
     // the request-scoped transaction. Outside a request scope, runUpdate falls back to a standalone
     // transactor that commits (and releases the lock) immediately — a silent no-op lock. Warn loudly

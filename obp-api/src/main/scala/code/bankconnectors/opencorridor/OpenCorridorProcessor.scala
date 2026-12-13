@@ -31,7 +31,7 @@ import org.json4s._
 import code.api.ChargePolicy
 import code.api.util.APIUtil.getScaMethodAtInstance
 import code.api.util.ErrorMessages._
-import code.api.util.{APIUtil, CallContext, NewStyle}
+import code.api.util.{APIUtil, CallContext, NewStyle, RowLocks}
 import code.api.v1_2_1.BankRoutingJsonV121
 import code.api.v7_0_0.Http4s700RoutingPolicy
 import code.api.v7_0_0.JSONFactory700.{OpenCorridorBeneficiaryBankJsonV700, OpenCorridorPromiseJsonV700, OpenCorridorRouteJsonV700, PostOpenCorridorPromiseJsonV700, TransactionRequestBodyOpenCorridorJsonV700}
@@ -369,9 +369,8 @@ object OpenCorridorProcessor {
       (tr, callContext) <- NewStyle.function.getTransactionRequestImpl(transactionRequestId, callContext)
       // Row lock for the rest of the request transaction: closes the race where two
       // concurrent report-backs both see "no evidence yet" and both write.
-      _ <- Helper.booleanToFuture(TransactionRequestLockFailed, cc = callContext) {
-        code.bankconnectors.DoobieTransactionRequestQueries.lockTransactionRequest(transactionRequestId.value).isDefined
-      }
+      hasLock <- RowLocks.lockTransactionRequest(transactionRequestId.value)
+      _ <- Helper.booleanToFuture(TransactionRequestLockFailed, cc = callContext)(hasLock)
       _ <- Helper.booleanToFuture(
         s"$InvalidTransactionRequestId Transaction Request ${transactionRequestId.value} does not belong to BANK_ID ${bankId.value} and ACCOUNT_ID ${accountId.value}.",
         cc = callContext) {

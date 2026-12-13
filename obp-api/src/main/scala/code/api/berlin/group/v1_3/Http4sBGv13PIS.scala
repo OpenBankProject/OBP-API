@@ -40,7 +40,7 @@ import code.api.util.ErrorMessages._
 import code.api.util.CustomJsonFormats
 import code.api.util.APIUtil.OBPReturnType
 import code.api.RequestHeader
-import code.api.util.{CallContext, Consent, NewStyle, RequestHeadersUtil}
+import code.api.util.{CallContext, Consent, NewStyle, RequestHeadersUtil, RowLocks}
 import code.api.util.http4s.Http4sRequestAttributes.{EndpointHelpers, RequestOps}
 import code.api.util.http4s.{ErrorResponseConverter, RequestScopeConnection}
 import code.bankconnectors.DoobieTransactionRequestQueries
@@ -517,8 +517,8 @@ object Http4sBGv13PIS extends MdcLoggable {
    */
   private def lockOwnPayment(paymentId: String, callContext: Option[CallContext]): OBPReturnType[TransactionRequest] =
     for {
-      hasLock <- BgOpenAuthorisations.lockPayment(paymentId)
-      _ <- Helper.booleanToFuture(s"$UnknownError ${BgOpenAuthorisations.LockFailed}", 500, callContext)(hasLock)
+      hasLock <- RowLocks.lockTransactionRequest(paymentId)
+      _ <- Helper.booleanToFuture(s"$UnknownError ${RowLocks.LockFailed}", 500, callContext)(hasLock)
       locked <- getOwnPaymentImpl(paymentId, callContext)
     } yield locked
 
@@ -600,7 +600,7 @@ object Http4sBGv13PIS extends MdcLoggable {
         recordTppRedirects(createdTransactionRequest.id, callContext)
       else Future.successful(())
     } yield {
-      LiftExtraction.decompose(JSONFactory_BERLIN_GROUP_1_3.createTransactionRequestJson(createdTransactionRequest))
+      LiftExtraction.decompose(JSONFactory_BERLIN_GROUP_1_3.createTransactionRequestJson(createdTransactionRequest, paymentService, paymentProduct))
     }
   }
 
@@ -672,6 +672,7 @@ object Http4sBGv13PIS extends MdcLoggable {
           }
           _ <- Helper.booleanToFuture(
             failMsg = s"$TransactionRequestCannotBeCancelled Payment status: $mappedStatus. Only payments in RCVD, ACCP, PDNG, or CANC status can be cancelled.",
+            failCode = 405,
             cc = callContext
           ) { canBeCancelled == true }
           (updatedTransactionRequest, _) <- getOwnPaymentImpl(paymentId, callContext)
@@ -1360,7 +1361,7 @@ or * access method is generally applicable, but further authorisation processes 
           startAuthorisation = LinkHrefJson(s"/v1.3/payments/sepa-credit-transfers/1234-wertiq-983/cancellation-authorisations")
         )
       ),
-      List(AuthenticatedUserIsRequired, InvalidTransactionRequestType, UnknownError),
+      List(AuthenticatedUserIsRequired, InvalidTransactionRequestType, TransactionRequestCannotBeCancelled, UnknownError),
       apiTagPSD2PIS :: Nil,
       http4sPartialFunction = Some(cancelPayment)
     )
@@ -1476,8 +1477,7 @@ Check the transaction status of a payment initiation.""",
       "_links": {
         "scaRedirect": {"href": "$getServerUrl/otp?flow=payment&paymentService=payments&paymentProduct=sepa_credit_transfers&paymentId=b0472c21-6cea-4ee0-b036-3e253adb3b0b"},
         "self": {"href": "/v1.3/payments/sepa-credit-transfers/1234-wertiq-983"},
-        "status": {"href": "/v1.3/payments/sepa-credit-transfers/1234-wertiq-983/status"},
-        "scaStatus": {"href": "/v1.3/payments/1234-wertiq-983/authorisations/123auth456"}
+        "status": {"href": "/v1.3/payments/sepa-credit-transfers/1234-wertiq-983/status"}
       }
     }"""))
 
@@ -1517,8 +1517,7 @@ $generalPaymentSummaryText""",
         "_links": {
           "scaRedirect": {"href": "$getServerUrl/otp?flow=payment&paymentService=payments&paymentProduct=sepa_credit_transfers&paymentId=b0472c21-6cea-4ee0-b036-3e253adb3b0b"},
           "self": {"href": "/v1.3/periodic-payments/instant-sepa-credit-transfer/1234-wertiq-983"},
-          "status": {"href": "/v1.3/periodic-payments/instant-sepa-credit-transfer/1234-wertiq-983/status"},
-          "scaStatus": {"href": "/v1.3/periodic-payments/1234-wertiq-983/authorisations/123auth456"}
+          "status": {"href": "/v1.3/periodic-payments/instant-sepa-credit-transfer/1234-wertiq-983/status"}
         }
       }""")),
       List(ApplicationNotIdentified, UnknownError),
@@ -1552,8 +1551,7 @@ $generalPaymentSummaryText""",
         "_links": {
           "scaRedirect": {"href": "$getServerUrl/otp?flow=payment&paymentService=payments&paymentProduct=sepa_credit_transfers&paymentId=b0472c21-6cea-4ee0-b036-3e253adb3b0b"},
           "self": {"href": "/v1.3/bulk-payments/sepa-credit-transfers/1234-wertiq-983"},
-          "status": {"href": "/v1.3/bulk-payments/sepa-credit-transfers/1234-wertiq-983/status"},
-          "scaStatus": {"href": "/v1.3/bulk-payments/1234-wertiq-983/authorisations/123auth456"}
+          "status": {"href": "/v1.3/bulk-payments/sepa-credit-transfers/1234-wertiq-983/status"}
         }
       }""")),
       List(ApplicationNotIdentified, UnknownError),

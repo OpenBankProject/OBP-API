@@ -174,10 +174,10 @@ object BerlinGroupError {
       case "400" if message.contains("OBP-40008") => "FORMAT_ERROR"
 
       case "400" if message.contains("OBP-50221") => "PAYMENT_FAILED"
-      // A payment that cannot be cancelled, or that the bank did not cancel. The request itself was well formed.
-      case "400" if message.contains("OBP-40023") => "SERVICE_INVALID"
+      // The bank did not cancel the payment, for whatever reason. The request itself was well formed.
       case "400" if message.contains("OBP-50224") => "SERVICE_INVALID"
 
+      case "405" if message.contains("OBP-40023") => "CANCELLATION_INVALID"
       case "405" if message.contains("OBP-10404") => "SERVICE_INVALID"
 
       case "429" if message.contains("OBP-10018") => "ACCESS_EXCEEDED"

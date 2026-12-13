@@ -63,15 +63,15 @@ class BerlinGroupV13PaymentLinksTest extends BerlinGroupServerSetupV1_3 with Def
   private def payment(paymentId: String) = V1_3_BG / payments / sepa / paymentId
 
   /** Initiates a payment of `amount` euros. */
-  private def lodgePayment(amount: String): APIResponse = {
+  private def lodgePayment(amount: String, paymentService: String = payments, moreFields: String = ""): APIResponse = {
     val from = ibanAccounts.head
     mayPayFrom(from)
-    val lodged = makePostRequest((V1_3_BG / payments / sepa).POST <@ (user1),
+    val lodged = makePostRequest((V1_3_BG / paymentService / sepa).POST <@ (user1),
       s"""{
          | "debtorAccount": { "iban": "${from.accountRouting.address}" },
          | "instructedAmount": { "currency": "EUR", "amount": "$amount" },
          | "creditorAccount": { "iban": "${ibanAccounts.last.accountRouting.address}" },
-         | "creditorName": "70charname"
+         | "creditorName": "70charname"$moreFields
          |}""".stripMargin)
     lodged.code should equal(201)
     lodged
@@ -102,6 +102,18 @@ class BerlinGroupV13PaymentLinksTest extends BerlinGroupServerSetupV1_3 with Def
 
       hrefOf(lodged.body \ "_links" \ "self") should equal(s"$Prefix/$paymentId")
       hrefOf(lodged.body \ "_links" \ "status") should equal(s"$Prefix/$paymentId/status")
+    }
+
+    Scenario("there is no scaStatus link while no authorisation has been started", BerlinGroupV13PaymentLinks) {
+      lodgePayment("2001").body \ "_links" \ "scaStatus" should equal(org.json4s.JNothing)
+    }
+
+    Scenario("the links name the payment service and the product the TPP has used", BerlinGroupV13PaymentLinks) {
+      val lodged = lodgePayment("2001", "periodic-payments", """, "startDate": "2030-01-01", "frequency": "Monthly"""")
+      val paymentId = (lodged.body \ "paymentId").extract[String]
+
+      hrefOf(lodged.body \ "_links" \ "self") should equal(s"/v1.3/periodic-payments/sepa-credit-transfers/$paymentId")
+      hrefOf(lodged.body \ "_links" \ "status") should equal(s"/v1.3/periodic-payments/sepa-credit-transfers/$paymentId/status")
     }
   }
 

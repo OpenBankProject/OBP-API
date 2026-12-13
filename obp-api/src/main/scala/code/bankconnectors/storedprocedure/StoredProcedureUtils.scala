@@ -216,18 +216,22 @@ object StoredProcedureUtils extends MdcLoggable{
   }
 
   /**
-   * Whether the database refused the call because it has no procedure of this name, so nothing was run. The error has
-   * to name the procedure: one that exists can fail with the same code because it calls another that does not.
+   * Whether the database refused the call because it has no procedure of this name, so nothing was run. One that
+   * exists can fail with the same code, because it calls another that does not. So only the line that says what is
+   * missing is read, and it has to hold the whole name: the lines after it can name the procedure that made the call.
    */
   private[storedprocedure] def saysProcedureMissing(error: java.sql.SQLException, procedureName: String): Boolean = {
-    val message = Option(error.getMessage).getOrElse("").toLowerCase
-    val missing =
+    val lines = Option(error.getMessage).getOrElse("").toLowerCase.linesIterator.toList
+    val codes =
       error.getErrorCode == 2812 ||                       // SQL Server: could not find stored procedure
         error.getSQLState == "42883" ||                   // PostgreSQL: undefined_function
         error.getErrorCode == 1305 ||                     // MySQL and MariaDB: PROCEDURE does not exist
-        message.contains("pls-00201") ||                  // Oracle: identifier must be declared
         error.getErrorCode == 90022                       // H2: function not found
-    missing && message.contains(procedureName.toLowerCase)
+    val whatIsMissing =
+      if (codes) lines.headOption
+      else lines.find(_.contains("pls-00201"))            // Oracle: identifier must be declared
+    val wholeName = ("(?<![\\w$#@])" + java.util.regex.Pattern.quote(procedureName.toLowerCase) + "(?![\\w$#@])").r
+    whatIsMissing.exists(line => wholeName.findFirstIn(line).isDefined)
   }
 
   private def procedureMissing(error: java.sql.SQLException, procedureName: String) =
