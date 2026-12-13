@@ -16,6 +16,13 @@ Date          Commit        Action
                             CHANGED: a request that waits for a payment, consent or signing basket another request
                             has locked gives up after 10 seconds and asks the caller to try again.
                             Only a few requests wait for the same one, the others are asked to try again at once.
+                            CHANGED: Berlin Group v1.3 payments, for TPPs. DELETE of a payment that cannot be
+                            cancelled answers HTTP 405 with the code CANCELLATION_INVALID. Before, it answered HTTP
+                            400 with the code "400". The text still begins with OBP-40023.
+                            The answer to a payment initiation has no scaStatus link, because no authorisation
+                            exists yet. Its self and status links name the payment service and product of the
+                            request. Before, self always named payments/sepa-credit-transfers, and status always
+                            named payments and left the product out.
                             OPERATORS: give all replicas on one database the same api_instance_id, because the Redis
                             keys begin with it. A scheduled job now keeps its lock by writing to it every minute. The
                             lock of a process that was killed is removed after 15 minutes, whatever its instance id.
