@@ -101,19 +101,14 @@ trait TestConnectorSetup {
     val systemFirehoseView = getOrCreateSystemView(SYSTEM_FIREHOSE_VIEW_ID)
     val manageCustomViews = getOrCreateSystemView(SYSTEM_MANAGE_CUSTOM_VIEWS_VIEW_ID)
     
-    accounts.foreach(account => {
-      Views.views.vend.grantAccessToSystemView(account.bankId, account.accountId, systemOwnerView, user)
-      Views.views.vend.grantAccessToSystemView(account.bankId, account.accountId, systemAuditorView, user)
-      Views.views.vend.grantAccessToSystemView(account.bankId, account.accountId, systemAccountantView, user)
-      Views.views.vend.grantAccessToSystemView(account.bankId, account.accountId, systemFirehoseView, user)
-      Views.views.vend.grantAccessToSystemView(account.bankId, account.accountId, manageCustomViews, user)
-      
-      val customPublicView = createPublicView(account.bankId, account.accountId) 
-      Views.views.vend.grantAccessToCustomView(customPublicView.uid, user)
-      
-      val customRandomView = createCustomRandomView(account.bankId, account.accountId) 
-      Views.views.vend.grantAccessToCustomView(customRandomView.uid, user)
+    val systemViews = List(systemOwnerView, systemAuditorView, systemAccountantView, systemFirehoseView, manageCustomViews)
+
+    val views = accounts.toList.flatMap(account => {
+      val customPublicView = createPublicView(account.bankId, account.accountId)
+      val customRandomView = createCustomRandomView(account.bankId, account.accountId)
+      (systemViews ++ List(customPublicView, customRandomView)).map(view => (account.bankId, account.accountId, view.viewId))
     })
+    TestDatabase.grantAccess(user, views)
 
     accounts
   }
