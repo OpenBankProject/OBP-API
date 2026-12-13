@@ -4543,26 +4543,35 @@ object Http4s600 {
         }
     }
 
+    // only a panel of the mandate in the path, whose mandate is of the bank in the path
+    private def getSignatoryPanelInPath(bankId: String, mandateId: String, panelId: String,
+                                        cc: CallContext): Future[code.mandate.SignatoryPanelTrait] =
+      for {
+        (panelBox, _) <- BankConnector.connector.vend.getSignatoryPanelById(panelId, Some(cc))
+        (mandateBox, _) <- BankConnector.connector.vend.getMandateById(mandateId, Some(cc))
+        _ <- Helper.booleanToFuture(s"$SignatoryPanelNotFound Current PANEL_ID($panelId)", 404, cc = Some(cc)) {
+          panelBox.exists(_.mandateId == mandateId) && mandateBox.exists(_.bankId == bankId)
+        }
+      } yield panelBox.openOrThrowException(attemptedToOpenAnEmptyBox)
+
     lazy val getSignatoryPanel: Http4sRoute = Http4sRoute {
-      case req @ GET -> `prefixPath` / "banks" / _ / "mandates" / _ / "signatory-panels" / panelId =>
-        EndpointHelpers.withUserAndBank(req) { (_, _, cc) =>
+      case req @ GET -> `prefixPath` / "banks" / _ / "mandates" / mandateId / "signatory-panels" / panelId =>
+        EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
           for {
-            (panelBox, _) <- BankConnector.connector.vend.getSignatoryPanelById(
-              panelId, Some(cc)).map(i => (i._1, i._2))
-            panel <- Future(unboxFullOrFail(panelBox, Some(cc),
-              s"Signatory panel not found. Panel ID: $panelId", 404))
+            panel <- getSignatoryPanelInPath(bank.bankId.value, mandateId, panelId, cc)
           } yield JSONFactory600.createSignatoryPanelJsonV600(panel)
         }
     }
 
     lazy val updateSignatoryPanel: Http4sRoute = Http4sRoute {
-      case req @ PUT -> `prefixPath` / "banks" / _ / "mandates" / _ / "signatory-panels" / panelId =>
+      case req @ PUT -> `prefixPath` / "banks" / bankId / "mandates" / mandateId / "signatory-panels" / panelId =>
         EndpointHelpers.executeAndRespond(req) { implicit cc =>
           val rawBody = cc.httpBody.getOrElse("")
           for {
             updateJson <- NewStyle.function.tryons(InvalidJsonFormat, 400, Some(cc)) {
               com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[UpdateSignatoryPanelJsonV600]
             }
+            _ <- getSignatoryPanelInPath(bankId, mandateId, panelId, cc)
             (panelBox, _) <- BankConnector.connector.vend.updateSignatoryPanel(
               panelId, updateJson.panel_name, updateJson.description,
               updateJson.user_ids.mkString(","), Some(cc))
@@ -4574,9 +4583,10 @@ object Http4s600 {
     }
 
     lazy val deleteSignatoryPanel: Http4sRoute = Http4sRoute {
-      case req @ DELETE -> `prefixPath` / "banks" / _ / "mandates" / _ / "signatory-panels" / panelId =>
+      case req @ DELETE -> `prefixPath` / "banks" / bankId / "mandates" / mandateId / "signatory-panels" / panelId =>
         EndpointHelpers.executeDelete(req) { cc =>
           for {
+            _ <- getSignatoryPanelInPath(bankId, mandateId, panelId, cc)
             (delBox, _) <- BankConnector.connector.vend.deleteSignatoryPanel(
               panelId, Some(cc)).map(i => (i._1, i._2))
             _ <- Future(unboxFullOrFail(delBox, Some(cc),
@@ -12889,7 +12899,7 @@ object Http4s600 {
             description = "Board directors authorised to sign",
             user_ids = List("user-id-1", "user-id-2", "user-id-3")
           ),
-          List($AuthenticatedUserIsRequired, UserHasMissingRoles, $BankNotFound, UnknownError),
+          List($AuthenticatedUserIsRequired, UserHasMissingRoles, $BankNotFound, SignatoryPanelNotFound, UnknownError),
           apiTagMandate :: Nil,
           Some(canGetSignatoryPanel :: Nil),
           http4sPartialFunction = Some(getSignatoryPanel)
@@ -12917,7 +12927,7 @@ object Http4s600 {
             user_ids = List("user-id-1", "user-id-2", "user-id-4")
           ),
           List($AuthenticatedUserIsRequired, UserHasMissingRoles, $BankNotFound,
-          InvalidJsonFormat, UnknownError),
+          InvalidJsonFormat, SignatoryPanelNotFound, UnknownError),
           apiTagMandate :: Nil,
           Some(canUpdateSignatoryPanel :: Nil),
           http4sPartialFunction = Some(updateSignatoryPanel)
@@ -12934,7 +12944,7 @@ object Http4s600 {
           |""",
           EmptyBody,
           EmptyBody,
-          List($AuthenticatedUserIsRequired, UserHasMissingRoles, $BankNotFound, UnknownError),
+          List($AuthenticatedUserIsRequired, UserHasMissingRoles, $BankNotFound, SignatoryPanelNotFound, UnknownError),
           apiTagMandate :: Nil,
           Some(canDeleteSignatoryPanel :: Nil),
           http4sPartialFunction = Some(deleteSignatoryPanel)

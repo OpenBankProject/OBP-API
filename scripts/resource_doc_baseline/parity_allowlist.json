@@ -913,6 +913,30 @@
   "field_mismatches": [
     {
       "version": "v6_0_0",
+      "endpoint": "getSignatoryPanel",
+      "field": "errorResponseBodies",
+      "reason": "Added SignatoryPanelNotFound: a panel not of the mandate and bank in the path answers 404.",
+      "lift_digest": "45fbeae1b62c137cf97de74c7a65561721c688588696145d1b0b00eb149b0cb6",
+      "http4s_digest": "797071963313f03d90ff2718373d5a5e673d489ebaebb12abc620dc3f4a180be"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "updateSignatoryPanel",
+      "field": "errorResponseBodies",
+      "reason": "Added SignatoryPanelNotFound: a panel not of the mandate and bank in the path answers 404.",
+      "lift_digest": "afa2f28a2d44b130dfa42a02777f442983ae13304b937d1d12c94c8d496908e3",
+      "http4s_digest": "6b3f979f5ea8633cc18f519ad289c9820d63222971c8765610cd9ae842c45a81"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "deleteSignatoryPanel",
+      "field": "errorResponseBodies",
+      "reason": "Added SignatoryPanelNotFound: a panel not of the mandate and bank in the path answers 404.",
+      "lift_digest": "45fbeae1b62c137cf97de74c7a65561721c688588696145d1b0b00eb149b0cb6",
+      "http4s_digest": "797071963313f03d90ff2718373d5a5e673d489ebaebb12abc620dc3f4a180be"
+    },
+    {
+      "version": "v6_0_0",
       "endpoint": "verifyUserCredentials",
       "field": "errorResponseBodies",
       "reason": "Added UserEmailNotValidated and TooManyRequestsAuth, which the endpoint returns for an unvalidated email and a login rate-limit trip",
