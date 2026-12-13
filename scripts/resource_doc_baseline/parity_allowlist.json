@@ -1689,6 +1689,14 @@
     },
     {
       "version": "v3_1_0",
+      "endpoint": "createAccountApplication",
+      "field": "errorResponseBodies",
+      "reason": "Added the login, consent-user, Role and customer errors: only bank staff may apply for another user or with a customer not linked to them, and the customer must be at the bank in the path.",
+      "lift_digest": "4e74e64b929f5a2a290113b4f8bfabd520ea39ad6fa4fe1a498fe76bbb805631",
+      "http4s_digest": "76fb5f089f7f6f923d51445ba8199b9c9db2691e0ec387996b258fdf18b6816d"
+    },
+    {
+      "version": "v3_1_0",
       "endpoint": "createCardAttribute",
       "field": "errorResponseBodies",
       "reason": "Added UserHasMissingRoles: canCreateCardsForBank is now required at BANK_ID so only bank staff can write card attributes",
