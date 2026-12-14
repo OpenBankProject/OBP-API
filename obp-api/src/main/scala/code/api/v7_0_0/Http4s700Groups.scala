@@ -295,9 +295,15 @@ object Http4s700Groups {
     case req @ POST -> `prefixPath` / "management" / "users" / userId / "sync-groups" =>
       EndpointHelpers.withUser(req) { (user, cc) =>
         val dryRun = isDryRun(req)
+        // the caller must manage Group members at some bank before any user is read
+        val mayManageSomewhere = APIUtil.isSuperAdmin(user.userId) ||
+          Entitlement.entitlement.vend.getEntitlementsByUserId(user.userId).toList.flatten
+            .filter(_.roleName == canAddUserToGroupAtOneBank.toString).map(e => Some(e.bankId)).distinct
+            .exists(mayAddAndRemove(_, user.userId, cc))
         for {
+          _ <- Helper.booleanToFuture(missingRolesMessage, failCode = 403, cc = Some(cc))(mayManageSomewhere)
           _ <- NewStyle.function.findByUserId(userId, Some(cc))
-          held = Entitlement.entitlement.vend.getEntitlementsByUserId(userId).toList.flatten
+          held =Entitlement.entitlement.vend.getEntitlementsByUserId(userId).toList.flatten
           found = GroupMemberships.groupIdsOfUser(userId).map(id => id -> GroupTrait.group.vend.getGroup(id))
           groups = found.collect { case (_, Full(g)) if g.isEnabled => g }
           deleted = found.collect { case (id, Empty) => id -> held.filter(_.groupId.contains(id)) }.filter(_._2.nonEmpty)

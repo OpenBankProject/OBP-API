@@ -290,6 +290,22 @@ class GroupMembershipSyncTest extends V600ServerSetup {
   }
 
   Feature("Sync User Groups") {
+    Scenario("a user in no Group, by a caller without the Roles", SyncUserGroups, VersionOfApi) {
+      Then("the caller is refused with 403, and is not told the user's username")
+      val noGroups = makePostRequest(syncUser(resourceUser3.userId).POST <@ (user1), "")
+      noGroups.code should equal(403)
+      message(noGroups) should startWith(UserHasMissingRoles)
+      noGroups.body.toString should not include resourceUser3.name
+
+      Then("an unknown user is refused with 403 too, not 404")
+      makePostRequest(syncUser("no-such-user").POST <@ (user1), "").code should equal(403)
+
+      Then("with both Roles at a bank, the same request succeeds")
+      grant(canAddUserToGroupAtOneBank, bankId)
+      grant(canRemoveUserFromGroupAtOneBank, bankId)
+      makePostRequest(syncUser(resourceUser3.userId).POST <@ (user1), "").code should equal(200)
+    }
+
     Scenario("every Group of a user, including one that was deleted", SyncUserGroups, VersionOfApi) {
       grant(canAddUserToGroupAtOneBank, bankId)
       grant(canRemoveUserFromGroupAtOneBank, bankId)
