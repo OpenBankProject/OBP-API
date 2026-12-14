@@ -3344,6 +3344,22 @@
       "http4s_digest": "a97a9ad582711880fdb3926fe967f5d2e67a975bcc3781973acf1fdf41943318"
     },
     {
+      "version": "v5_0_0",
+      "endpoint": "getConsentRequest",
+      "field": "description",
+      "reason": "Says that only the creating consumer or the consumer named in consumer_id can read a Consent Request, which the endpoint now checks",
+      "lift_digest": "83a49c945e7123fbb11b55b5c69c0c6eb4b0ce907fb2ed9e72b2e76b6e3be2f0",
+      "http4s_digest": "257eb7c2d567e9d6b11be77ca7c2a77e496e8deeb3b30ef316eb171ddebdd30e"
+    },
+    {
+      "version": "v5_0_0",
+      "endpoint": "getConsentRequest",
+      "field": "errorResponseBodies",
+      "reason": "Adds ConsentRequestNotFound, returned when the id does not exist or the caller's consumer did not create it and is not named in it",
+      "lift_digest": "546eed2a77f24c370844784aa5c599733463f46e9793cd3896b25cfa90fa9f5f",
+      "http4s_digest": "81f5891cc4288759c5085f24d1c6b2565e53cd00f5e63478552d3567555846e9"
+    },
+    {
       "version": "v6_0_0",
       "endpoint": "directLoginEndpoint",
       "field": "description",
