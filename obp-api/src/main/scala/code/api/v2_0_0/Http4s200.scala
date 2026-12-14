@@ -559,7 +559,7 @@ object Http4s200 {
       "Add KYC Document",
       "Add a KYC document for the customer specified by CUSTOMER_ID. KYC Documents contain the document type (e.g. passport), place of issue, expiry etc. ",
       postKycDocumentJSON, kycDocumentJSON,
-      List(AuthenticatedUserIsRequired, InvalidJsonFormat, BankNotFound, CustomerNotFoundByCustomerId,"Server error: could not add KycDocument", UnknownError),
+      List(AuthenticatedUserIsRequired, InvalidJsonFormat, BankNotFound, CustomerNotFoundByCustomerId, KycDocumentIdAlreadyUsed, "Server error: could not add KycDocument", UnknownError),
       List(apiTagKyc, apiTagCustomer),
       Some(List(canAddKycDocument)),
       http4sPartialFunction = Some(addKycDocument))

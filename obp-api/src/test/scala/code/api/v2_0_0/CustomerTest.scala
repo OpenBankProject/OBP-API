@@ -228,6 +228,26 @@ class CustomerTest extends V200ServerSetup with DefaultUsers {
       And("No KYC check is stored for that customer")
       KycChecks.kycCheckProvider.vend.getKycChecks(customer.customerId) should equal(Nil)
     }
+
+    scenario("Add KYC Document with the KYC_DOCUMENT_ID of another bank's customer - v2.0.0") {
+      // a document of a customer at the second bank, then a PUT with its id at the first
+      val otherBankCustomer = createCustomerAtBank(testBankId2.value)
+      val documentId = APIUtil.generateUUID()
+      KycDocuments.kycDocumentProvider.vend.addKycDocuments(testBankId2.value, otherBankCustomer.customerId, documentId,
+        otherBankCustomer.number, "passport", "ORIGINAL", new Date(), "Berlin", new Date())
+      val ownCustomer = createCustomerAtBank(testBankId1.value)
+      Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, ApiRole.canAddKycDocument.toString)
+      val request = (v2_0Request / "banks" / testBankId1.value / "customers" / ownCustomer.customerId / "kyc_documents" / documentId).PUT <@ (user1)
+      val response = makePutRequest(request, write(SwaggerDefinitionsJSON.postKycDocumentJSON))
+      Then("We should get a 400")
+      response.code should equal(400)
+      And("We should get a message: " + ErrorMessages.KycDocumentIdAlreadyUsed)
+      response.body.extract[ErrorMessage].message should include (ErrorMessages.KycDocumentIdAlreadyUsed)
+      And("The document still belongs to the other bank's customer, unchanged")
+      val documents = KycDocuments.kycDocumentProvider.vend.getKycDocuments(otherBankCustomer.customerId)
+      documents.map(d => (d.bankId, d.number)) should equal(List((testBankId2.value, "ORIGINAL")))
+      KycDocuments.kycDocumentProvider.vend.getKycDocuments(ownCustomer.customerId) should equal(Nil)
+    }
   }
 
 }

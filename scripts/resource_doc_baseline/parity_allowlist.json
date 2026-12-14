@@ -3008,6 +3008,14 @@
       "http4s_digest": "1d1f9536224866d3f4d11a060aaa903f0b53c9b144763d0ec44632ebbd78b729"
     },
     {
+      "version": "v2_0_0",
+      "endpoint": "addKycDocument",
+      "field": "errorResponseBodies",
+      "reason": "Added KycDocumentIdAlreadyUsed: the endpoint now refuses to overwrite a KYC document that belongs to another customer",
+      "lift_digest": "dce179f327c4fd8d9b5c2ab1349d50e84fa3dcaf76f1b63ce1eac1c402bc63d8",
+      "http4s_digest": "135f219167f0f4cac0bb6f6245dbfce43221ac739b262fa9219bbe4de7048125"
+    },
+    {
       "version": "v5_1_0",
       "endpoint": "createConsumer",
       "field": "errorResponseBodies",

@@ -29,7 +29,8 @@ package code.kycdocuments
 
 import java.util.Date
 
-import net.liftweb.common.{Box, Full}
+import net.liftweb.common.{Box, Failure, Full}
+import code.api.util.ErrorMessages.KycDocumentIdAlreadyUsed
 import code.model.dataAccess.ResourceUser
 import code.util.UUIDString
 import com.openbankproject.commons.model.KycDocument
@@ -47,6 +48,9 @@ object MappedKycDocumentsProvider extends KycDocumentProvider {
 
   override def addKycDocuments(bankId: String, customerId: String, id: String, customerNumber: String, `type`: String, number: String, issueDate: Date, issuePlace: String, expiryDate: Date): Box[MappedKycDocument] = {
     val kyc_document = MappedKycDocument.find(By(MappedKycDocument.mId, id)) match {
+      // only the same customer at the same bank may update a document
+      case Full(document) if document.mBankId.get != bankId || document.mCustomerId.get != customerId =>
+        return Failure(KycDocumentIdAlreadyUsed)
       case Full(document) => document
         .mBankId(bankId)
         .mCustomerId(customerId)
