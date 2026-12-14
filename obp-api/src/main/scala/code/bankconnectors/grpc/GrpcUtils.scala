@@ -100,7 +100,7 @@ object GrpcUtils extends MdcLoggable {
       response.jsonPayload
     }.map { responseJson =>
       logger.debug(s"${GrpcConnector_vFeb2026.toString} inBoundJson: $processName = $responseJson")
-      Connector.extractAdapterResponse[T](responseJson, Empty)
+      Connector.extractAdapterResponse[T](responseJson, Empty, processName)
     }
   }
 }

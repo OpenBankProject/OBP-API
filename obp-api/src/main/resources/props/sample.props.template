@@ -304,6 +304,10 @@ jwt.use.ssl=false
 write_connector_metrics=false
 ## Enable writing connector traces (full outbound/inbound message payloads per call) to RDBMS table `connector_trace`. Verbose — keep off in prod unless debugging.
 write_connector_trace=false
+## Log a warning for each adapter answer (stored procedure, RabbitMQ, REST, gRPC) that differs from its InBound message,
+## with the JSON path and the types, never the values. Reading an answer tolerates many differences, so a field can be
+## lost while the endpoint answers normally. Useful while an adapter is being built. Default is false.
+# connector.log_answer_deviations=false
 
 ## Client addresses behind a proxy. By default OBP-API takes the client address from the TCP peer,
 ## which behind a reverse proxy, load balancer or server-side application is the proxy's address: every
