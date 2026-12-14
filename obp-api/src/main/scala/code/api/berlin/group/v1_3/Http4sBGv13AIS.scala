@@ -192,7 +192,7 @@ object Http4sBGv13AIS extends MdcLoggable {
           _ <- booleanToFuture(failMsg2, 400, callContext) {
             failMsg2.isEmpty
           }
-          _ <- NewStyle.function.getBankAccountsByIban(consentJson.access.accounts.getOrElse(Nil).map(_.iban.getOrElse("")), callContext)
+          (knownAccounts, _) <- NewStyle.function.getBankAccountsByIban(consentJson.access.accounts.getOrElse(Nil).map(_.iban.getOrElse("")), callContext)
           createdConsent <- Future(Consents.consentProvider.vend.createBerlinGroupConsent(
             createdByUser,
             callContext.flatMap(_.consumer),
@@ -212,7 +212,8 @@ object Http4sBGv13AIS extends MdcLoggable {
             createdConsent.consentId,
             callContext.flatMap(_.consumer).map(_.consumerId.get),
             Some(validUntil),
-            callContext
+            callContext,
+            knownAccounts
           ) map {
             i => connectorEmptyResponse(i, callContext)
           }

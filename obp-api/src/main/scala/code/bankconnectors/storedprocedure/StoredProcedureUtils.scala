@@ -212,7 +212,7 @@ object StoredProcedureUtils extends MdcLoggable{
       FC.raw(conn => callOnConnection(conn, procedureName, procedureParam, queryTimeoutSeconds))
         .transact(spTransactor).unsafeRunSync()
     logger.debug(s"${StoredProcedureConnector_vDec2019.toString} inBoundJson: $procedureName = $responseJson" )
-    Connector.extractAdapterResponse[T](responseJson, Empty)
+    Connector.extractAdapterResponse[T](responseJson, Empty, procedureName)
   }
 
   private[storedprocedure] def callOnConnection(conn: java.sql.Connection, procedureName: String,

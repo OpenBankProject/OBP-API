@@ -1720,7 +1720,7 @@ trait RestConnector_vMar2019 extends Connector with CommonConnectorMessageDocs w
     this.extractBody(responseEntity)
       .map({
         case null => Empty
-        case str => Connector.extractAdapterResponse[T](str, inBoundMapping)
+        case str => Connector.extractAdapterResponse[T](str, inBoundMapping, manifest[T].runtimeClass.getSimpleName)
       })
   }
 
