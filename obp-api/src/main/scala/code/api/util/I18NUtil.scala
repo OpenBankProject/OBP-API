@@ -43,11 +43,27 @@ object I18NUtil extends MdcLoggable {
     formattedDate
   }
 
-  def getDefaultLocale(): Locale = Locale.getAvailableLocales().toList.filter { l =>
-    l.toString == ApiPropsWithAlias.defaultLocale || // this will support underscore
-      l.toLanguageTag == ApiPropsWithAlias.defaultLocale // this will support hyphen
-  }.headOption.getOrElse(new Locale(ApiPropsWithAlias.defaultLocale))
-  
+  // The Locale found for the last value of the default_locale prop. Every error answer asks for the
+  // default locale, and finding it means searching the more than one thousand Locales Java knows.
+  @volatile private var lastDefaultLocale: Option[(String, Locale)] = None
+
+  /** The Locale named by the default_locale prop. The prop is read on every call, so a changed value is followed. */
+  def getDefaultLocale(): Locale = {
+    val configured = ApiPropsWithAlias.defaultLocale
+    lastDefaultLocale match {
+      case Some((`configured`, locale)) => locale
+      case _ =>
+        val locale = findLocale(configured)
+        lastDefaultLocale = Some((configured, locale))
+        locale
+    }
+  }
+
+  private def findLocale(name: String): Locale = Locale.getAvailableLocales().find { l =>
+    l.toString == name || // this will support underscore
+      l.toLanguageTag == name // this will support hyphen
+  }.getOrElse(new Locale(name))
+
   def currentLocale() : Locale = {
     ObpS.param(PARAM_LOCALE) match {
       // Use query parameter as a source of truth if any
