@@ -1207,8 +1207,8 @@ trait ResourceDocsAPIMethods extends MdcLoggable {
       yamlString
     }
 
-    def convertResourceDocsToOpenAPI31JvalueAndSetCache(cacheKey: String, requestedApiVersionString: String, resourceDocsJson: List[JSONFactory1_4_0.ResourceDocJson], setCache: (String, String) => Unit = Caching.setStaticSwaggerDocCache) : JValue = {
-      logger.debug(s"Generating OpenAPI 3.1-convertResourceDocsToOpenAPI31JvalueAndSetCache requestedApiVersion is $requestedApiVersionString")
+    def convertResourceDocsToOpenAPI31JsonStringAndSetCache(cacheKey: String, requestedApiVersionString: String, resourceDocsJson: List[JSONFactory1_4_0.ResourceDocJson], setCache: (String, String) => Unit = Caching.setStaticSwaggerDocCache) : String = {
+      logger.debug(s"Generating OpenAPI 3.1-convertResourceDocsToOpenAPI31JsonStringAndSetCache requestedApiVersion is $requestedApiVersionString")
       val hostname = HostName
       val openApiDoc = code.api.ResourceDocs1_4_0.OpenAPI31JSONFactory.createOpenAPI31Json(resourceDocsJson, requestedApiVersionString, hostname)
       val openApiJValue = code.api.ResourceDocs1_4_0.OpenAPI31JSONFactory.OpenAPI31JsonFormats.toJValue(openApiDoc)
@@ -1216,17 +1216,17 @@ trait ResourceDocsAPIMethods extends MdcLoggable {
       val jsonString = json.compactRender(openApiJValue)
       setCache(cacheKey, jsonString)
 
-      openApiJValue
+      jsonString
     }
 
-    def convertResourceDocsToSwaggerJvalueAndSetCache(cacheKey: String, requestedApiVersionString: String,  resourceDocsJson: List[JSONFactory1_4_0.ResourceDocJson], setCache: (String, String) => Unit = Caching.setStaticSwaggerDocCache) : JValue = {
-      logger.debug(s"Generating Swagger-getResourceDocsSwaggerAndSetCache requestedApiVersion is $requestedApiVersionString")
+    def convertResourceDocsToSwaggerJsonStringAndSetCache(cacheKey: String, requestedApiVersionString: String,  resourceDocsJson: List[JSONFactory1_4_0.ResourceDocJson], setCache: (String, String) => Unit = Caching.setStaticSwaggerDocCache) : String = {
+      logger.debug(s"Generating Swagger-convertResourceDocsToSwaggerJsonStringAndSetCache requestedApiVersion is $requestedApiVersionString")
       val swaggerDocJsonJValue = getResourceDocsSwagger(requestedApiVersionString, resourceDocsJson).head
 
       val jsonString = json.compactRender(swaggerDocJsonJValue)
       setCache(cacheKey, jsonString)
 
-      swaggerDocJsonJValue
+      jsonString
     }
 
     // if not supply resourceDocs parameter, just get dynamic ResourceDocs swagger
