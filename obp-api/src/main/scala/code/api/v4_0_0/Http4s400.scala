@@ -6606,6 +6606,10 @@ object Http4s400 {
       case req @ GET -> `prefixPath` / "banks" / _ / "products" / _ / "fees" / productFeeId =>
         EndpointHelpers.executeAndRespond(req) { cc =>
           for {
+            // a login is needed when products are not public
+            _ <- if (!getProductsIsPublic)
+                   code.util.Helper.booleanToFuture(AuthenticatedUserIsRequired, failCode = 401, cc = Some(cc)) { cc.user.isDefined }
+                 else Future.unit
             (productFee, _) <- NewStyle.function.getProductFeeById(productFeeId, Some(cc))
           } yield JSONFactory400.createProductFeeJson(productFee)
         }
@@ -6832,12 +6836,12 @@ object Http4s400 {
         |
         |Get one product fee by its id.
         |
-        |${userAuthenticationMessage(false)}
+        |${userAuthenticationMessage(!getProductsIsPublic)}
         |
         |""",
         EmptyBody,
         productFeeResponseJsonV400,
-        List($BankNotFound, UnknownError),
+        (if (getProductsIsPublic) Nil else List(AuthenticatedUserIsRequired)) ::: List($BankNotFound, UnknownError),
         List(apiTagProduct),
         None,
         http4sPartialFunction = Some(getProductFee)

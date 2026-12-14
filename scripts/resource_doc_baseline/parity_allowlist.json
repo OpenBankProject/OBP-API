@@ -1089,6 +1089,22 @@
     },
     {
       "version": "v4_0_0",
+      "endpoint": "getProductFee",
+      "field": "description",
+      "reason": "Says a login is needed when getProductsIsPublic is false, as the endpoint now requires one, as Lift did",
+      "lift_digest": "f0db15c8569c094d3000a54299d992d6f33e680eddf3ab7a1141448fda37689e",
+      "http4s_digest": "5557647220b5daceba8adf8a4cb749c3641718ddd6d12a568680583cfbbcd5af"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "getProductFee",
+      "field": "errorResponseBodies",
+      "reason": "Adds AuthenticatedUserIsRequired when getProductsIsPublic is false, as the endpoint now returns it, as Lift did",
+      "lift_digest": "ad61d5a742fbbdb23c6f9c1b5a094c268b229b3489f9a36a5d38c24a42e7b39d",
+      "http4s_digest": "ec15fdc2692e038b0d18d747fe89d0399c133b0b8c422d1f11b9eefb83b077be"
+    },
+    {
+      "version": "v4_0_0",
       "endpoint": "createBankLevelDynamicEndpoint",
       "field": "errorResponseBodies",
       "reason": "Added InvalidBankLevelDynamicEndpointHost: a bank level dynamic endpoint's host must not be in this instance's own network",
