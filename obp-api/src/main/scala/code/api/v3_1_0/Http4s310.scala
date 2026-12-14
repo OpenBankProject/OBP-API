@@ -3376,7 +3376,9 @@ object Http4s310 {
 
     val createAccountApplication: Http4sRoute = Http4sRoute {
       case req @ POST -> `prefixPath` / "banks" / _ / "account-applications" =>
-        EndpointHelpers.withUserAndBankAndBodyCreated[AccountApplicationJson, Any](req) { (_, bank, postedData, cc) =>
+        EndpointHelpers.withUserAndBankAndBodyCreated[AccountApplicationJson, Any](req) { (loggedInUser, bank, postedData, cc) =>
+          val isBankStaff = APIUtil.hasEntitlement(bank.bankId.value, loggedInUser.userId, canGetCustomersAtOneBank)
+          val customerNotFound = s"$CustomerNotFoundByCustomerId. Current CustomerId(${postedData.customer_id.getOrElse("")})"
           for {
             _ <- NewStyle.function.tryons(s"$InvalidJsonFormat product_code should not be empty.", 400, Some(cc)) {
               org.apache.commons.lang3.Validate.notBlank(postedData.product_code)
@@ -3391,7 +3393,17 @@ object Http4s310 {
             _ <- code.util.Helper.booleanToFuture(
               s"$InvalidUserId user_id names a consent user (an agent identity minted by a Consent). Accounts are held by humans - use the granting user's USER_ID.",
               failCode = 400, cc = Some(cc))(!appUser.exists(_.isConsentUser))
+            // only bank staff may apply on behalf of another user
+            _ <- code.util.Helper.booleanToFuture(s"$UserHasMissingRoles$canGetCustomersAtOneBank", failCode = 403, cc = Some(cc)) {
+                   isBankStaff || postedData.user_id.forall(_ == loggedInUser.userId)
+                 }
             customer <- unboxOptionOBPReturnType(postedData.customer_id.map(NewStyle.function.getCustomerByCustomerId(_, Some(cc))))
+            // the customer must be at this bank and, for others than staff, linked to the caller
+            _ <- code.util.Helper.booleanToFuture(customerNotFound, 404, Some(cc)) {
+                   customer.forall(c => c.bankId == bank.bankId.value && (isBankStaff ||
+                     code.usercustomerlinks.UserCustomerLink.userCustomerLink.vend
+                       .getUserCustomerLink(loggedInUser.userId, c.customerId).isDefined))
+                 }
             (accountApplication, _) <- NewStyle.function.createAccountApplication(
               productCode = ProductCode(postedData.product_code),
               userId = postedData.user_id,
@@ -3414,7 +3426,7 @@ object Http4s310 {
       |""",
       accountApplicationJson,
       accountApplicationResponseJson,
-      List(InvalidJsonFormat, UnknownError),
+      List(AuthenticatedUserIsRequired, InvalidJsonFormat, InvalidUserId, UserHasMissingRoles, CustomerNotFoundByCustomerId, UnknownError),
       List(apiTagAccountApplication, apiTagAccount),
       None,
       http4sPartialFunction = Some(createAccountApplication)

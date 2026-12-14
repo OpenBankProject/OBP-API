@@ -230,7 +230,9 @@ object Http4sBGv13PIS extends MdcLoggable {
    * claimed in OBP's own database instead (see DoobieTransactionRequestQueries.claimPaymentHeldElsewhere).
    */
   def claimForBooking(paymentId: String, awaitingStatus: String): Box[BookingClaim] =
-    DoobieTransactionRequestQueries.compareAndSetStatus(paymentId, awaitingStatus, PENDING.toString).flatMap {
+    // only a payment still waiting for SCA can be claimed, never one being booked
+    if (!code.api.util.newstyle.SigningBasketNewStyle.awaitingScaPaymentStatuses.contains(awaitingStatus)) Full(BookingClaim.TakenAlready)
+    else DoobieTransactionRequestQueries.compareAndSetStatus(paymentId, awaitingStatus, PENDING.toString).flatMap {
       case true => Full(BookingClaim.Claimed)
       case false if TransactionRequests.transactionRequestProvider.vend
         .getMappedTransactionRequest(TransactionRequestId(paymentId)).isDefined => Full(BookingClaim.TakenAlready)

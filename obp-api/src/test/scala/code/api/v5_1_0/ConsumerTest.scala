@@ -29,7 +29,7 @@ import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole._
-import code.api.util.ErrorMessages.{InvalidJsonFormat, AuthenticatedUserIsRequired, ApplicationNotIdentified, UserHasMissingRoles, UserNoPermissionUpdateConsumer}
+import code.api.util.ErrorMessages.{ConsumerCertificateAlreadyExists, InvalidJsonFormat, AuthenticatedUserIsRequired, ApplicationNotIdentified, UserHasMissingRoles, UserNoPermissionUpdateConsumer}
 import code.api.v2_1_0.ConsumerRedirectUrlJSON
 import code.api.v3_1_0.ConsumerJsonV310
 import code.api.v5_1_0.Http4s510.Implementations5_1_0
@@ -58,6 +58,10 @@ class ConsumerTest extends V510ServerSetup {
   object UpdateConsumerCertificate extends Tag(nameOf(Implementations5_1_0.updateConsumerCertificate))
   object GetConsumer extends Tag(nameOf(Implementations5_1_0.getConsumer))
   object CreateMyConsumer extends Tag(nameOf(Implementations5_1_0.createMyConsumer))
+
+  // a certificate fits one Consumer, and the Consumer table survives between runs
+  private def ownCertificate(json: CreateConsumerRequestJsonV510) = json.copy(client_certificate =
+    Some(s"-----BEGIN CERTIFICATE-----\n${java.util.UUID.randomUUID}\n-----END CERTIFICATE-----"))
 
   feature("Test all error cases ") {
     scenario("We test the authentication errors", UpdateConsumerName, GetConsumer, CreateConsumer, GetConsumers, UpdateConsumerRedirectURL, UpdateConsumerLogoURL, UpdateConsumerCertificate,  VersionOfApi) {
@@ -204,7 +208,7 @@ class ConsumerTest extends V510ServerSetup {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canUpdateConsumerName.toString)
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canUpdateConsumerCertificate.toString)
 
-      lazy val createConsumerRequestJsonV510 = SwaggerDefinitionsJSON.createConsumerRequestJsonV510
+      lazy val createConsumerRequestJsonV510 = ownCertificate(SwaggerDefinitionsJSON.createConsumerRequestJsonV510)
       lazy val consumerRedirectUrlJSON = SwaggerDefinitionsJSON.consumerRedirectUrlJSON
       lazy val consumerLogoUrlJson = SwaggerDefinitionsJSON.consumerLogoUrlJson
       lazy val consumerNameJson = SwaggerDefinitionsJSON.consumerNameJson
@@ -264,7 +268,7 @@ class ConsumerTest extends V510ServerSetup {
 
       // A Consumer name that is already taken gets a random suffix, and the Consumer table survives
       // between runs, so this Consumer gets a name no earlier run can have used.
-      val myConsumerRequestJson = createConsumerRequestJsonV510.copy(app_name = "myConsumer" + java.util.UUID.randomUUID.toString)
+      val myConsumerRequestJson = ownCertificate(createConsumerRequestJsonV510).copy(app_name = "myConsumer" + java.util.UUID.randomUUID.toString)
       // only an instance that enables consumers by default lets the creator ask for an enabled Consumer
       setPropsValues("consumers_enabled_by_default" -> "true")
       val requestApiEndpoint6 = (v5_1_0_Request / "my" / "consumers").POST<@ (user1)
@@ -276,14 +280,14 @@ class ConsumerTest extends V510ServerSetup {
       consumerJson6.description shouldBe createConsumerRequestJsonV510.description
       consumerJson6.developer_email shouldBe createConsumerRequestJsonV510.developer_email
       consumerJson6.enabled shouldBe createConsumerRequestJsonV510.enabled
-      consumerJson6.certificate_pem shouldBe createConsumerRequestJsonV510.client_certificate.head
+      consumerJson6.certificate_pem shouldBe myConsumerRequestJson.client_certificate.head
 
     }
 
     scenario("A user creates their own Consumer asking for it enabled, on an instance that does not enable consumers by default", CreateMyConsumer, VersionOfApi) {
       // the body's enabled flag used to be taken as is, so any logged-in user got a working key without an admin
       setPropsValues("consumers_enabled_by_default" -> "false")
-      val myConsumerRequestJson = SwaggerDefinitionsJSON.createConsumerRequestJsonV510.copy(
+      val myConsumerRequestJson = ownCertificate(SwaggerDefinitionsJSON.createConsumerRequestJsonV510).copy(
         app_name = "myConsumer" + java.util.UUID.randomUUID.toString, enabled = true)
       When("We create the Consumer with POST /my/consumers")
       val request = (v5_1_0_Request / "my" / "consumers").POST <@ (user1)
@@ -291,6 +295,22 @@ class ConsumerTest extends V510ServerSetup {
       Then("The Consumer is created but stays disabled until an admin enables it")
       response.code should equal(201)
       response.body.extract[ConsumerJsonOnlyForPostResponseV510].enabled shouldBe false
+    }
+
+    scenario("A user cannot create a Consumer with a client certificate another Consumer holds", CreateConsumer, CreateMyConsumer, VersionOfApi) {
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canCreateConsumer.toString)
+      val first = ownCertificate(SwaggerDefinitionsJSON.createConsumerRequestJsonV510)
+        .copy(app_name = "certHolder" + java.util.UUID.randomUUID.toString)
+      makePostRequest((v5_1_0_Request / "management" / "consumers").POST <@ (user1), write(first)).code should equal(201)
+
+      When("user2 creates their own Consumer with the same certificate, written on one line")
+      val sameCertificate = first.client_certificate.map(_.replace("\n", ""))
+      val second = first.copy(app_name = "certCopy" + java.util.UUID.randomUUID.toString, client_certificate = sameCertificate)
+      val response = makePostRequest((v5_1_0_Request / "my" / "consumers").POST <@ (user2), write(second))
+
+      Then("The Consumer is not created")
+      response.code should equal(400)
+      (response.body \ "message").extract[String] should include(ConsumerCertificateAlreadyExists)
     }
   }
 
@@ -301,7 +321,7 @@ class ConsumerTest extends V510ServerSetup {
     def consumerCreatedByUser1(): String = {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canCreateConsumer.toString)
       val created = makePostRequest((v5_1_0_Request / "management" / "consumers").POST <@ (user1),
-        write(SwaggerDefinitionsJSON.createConsumerRequestJsonV510.copy(app_name = "redirect" + java.util.UUID.randomUUID.toString)))
+        write(ownCertificate(SwaggerDefinitionsJSON.createConsumerRequestJsonV510).copy(app_name = "redirect" + java.util.UUID.randomUUID.toString)))
       created.code should equal(201)
       created.body.extract[ConsumerJsonV510].consumer_id
     }

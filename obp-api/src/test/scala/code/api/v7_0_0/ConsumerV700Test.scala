@@ -59,7 +59,9 @@ class ConsumerV700Test extends V600ServerSetup {
   private def createConsumerAsUser1(): (String, String) = {
     Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canCreateConsumer.toString)
     val response = makePostRequest((v5_1_0_Request / "management" / "consumers").POST <@ (user1),
-      write(SwaggerDefinitionsJSON.createConsumerRequestJsonV510))
+      // a certificate fits one Consumer, and the Consumer table survives between runs
+      write(SwaggerDefinitionsJSON.createConsumerRequestJsonV510.copy(client_certificate =
+        Some(s"-----BEGIN CERTIFICATE-----\n${java.util.UUID.randomUUID}\n-----END CERTIFICATE-----"))))
     response.code should equal(201)
     val created = response.body.extract[ConsumerJsonV510]
     (created.consumer_id, created.consumer_key)

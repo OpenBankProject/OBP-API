@@ -28,7 +28,7 @@ TESOBE (http://www.tesobe.com/)
 package code.apiproductsubscription
 
 import code.api.util.APIUtil.ResourceDoc
-import code.api.util.ApiRole
+import code.api.util.{APIUtil, ApiRole}
 import code.api.util.RoleCombination
 import code.apicollectionendpoint.MappedApiCollectionEndpointsProvider
 import code.apiproduct.{ApiProductTrait, MappedApiProductsProvider}
@@ -48,8 +48,9 @@ import scala.concurrent.Future
  * auto-activation and the DELETE route also go through). Only three statuses touch anything:
  *
  *   active     - one RateLimiting row for the consumer with the product's six limits (-1 copied as
- *                -1 = unlimited), and a Scope for each Role required by the endpoints in the
- *                product's API Collection
+ *                -1 = unlimited), and a Scope for each bank Role required by the endpoints in the
+ *                product's API Collection. Rows are written only for banks in
+ *                api_product_subscription.rate_limit_bank_ids (see mayGovernLimits)
  *   suspended  - the same row rewritten to six zeros. Rows are summed, so the row grants nothing:
  *                a consumer with no other active row is blocked (sum 0, 429); Scopes are kept so
  *                reinstatement is a limits-only change
@@ -91,12 +92,20 @@ object ApiProductSubscriptionEnforcer extends MdcLoggable {
     product.perDayCallLimit, product.perWeekCallLimit, product.perMonthCallLimit
   )
 
+  /**
+   * A Consumer's RateLimiting rows hold for every call it makes, at any bank, so only products of the banks
+   * named in the prop api_product_subscription.rate_limit_bank_ids (comma separated, none by default) may write one.
+   */
+  def mayGovernLimits(bankId: String): Boolean =
+    APIUtil.getPropsValue("api_product_subscription.rate_limit_bank_ids", "")
+      .split(",").map(_.trim).filter(_.nonEmpty).contains(bankId)
+
   private def applyActive(subscription: ApiProductSubscriptionTrait): Future[Unit] =
     MappedApiProductsProvider.getApiProductByBankIdAndCode(subscription.bankId, subscription.apiProductCode) match {
       case Full(product) =>
         val limits = limitsOf(product)
         // A product with no limits at all (all -1) needs no row; but a row may exist from `suspended`, so remove it.
-        val rowDone = if (limits.exists(_ != -1L)) writeRow(subscription, limits) else deleteRow(subscription)
+        val rowDone = if (limits.exists(_ != -1L) && governsLimits(subscription)) writeRow(subscription, limits) else deleteRow(subscription)
         rowDone.map(_ => grantScopes(subscription, product))
       case _ =>
         logger.warn(s"ApiProductSubscriptionEnforcer: product ${subscription.bankId}/${subscription.apiProductCode} not found for subscription ${subscription.apiProductSubscriptionId}; nothing enforced")
@@ -104,7 +113,14 @@ object ApiProductSubscriptionEnforcer extends MdcLoggable {
     }
 
   private def applySuspended(subscription: ApiProductSubscriptionTrait): Future[Unit] =
-    writeRow(subscription, List.fill(6)(0L))
+    if (governsLimits(subscription)) writeRow(subscription, List.fill(6)(0L)) else deleteRow(subscription)
+
+  // leave the Consumer's limits alone unless its product's bank may set them
+  private def governsLimits(subscription: ApiProductSubscriptionTrait): Boolean = {
+    val allowed = mayGovernLimits(subscription.bankId)
+    if (!allowed) logger.info(s"ApiProductSubscriptionEnforcer: bank ${subscription.bankId} is not in api_product_subscription.rate_limit_bank_ids; subscription ${subscription.apiProductSubscriptionId} sets no rate limits")
+    allowed
+  }
 
   private def applyCancelled(subscription: ApiProductSubscriptionTrait): Future[Unit] =
     deleteRow(subscription).map(_ => revokeScopes(subscription))
@@ -149,14 +165,17 @@ object ApiProductSubscriptionEnforcer extends MdcLoggable {
     }
 
   /**
-   * Add a Scope per required Role at the product's bank (or "" for roles that are not bank-scoped) and
-   * record each one added. A Scope that already exists, whether granted by hand or by an earlier
-   * activation of this subscription, is left alone and not recorded.
+   * Add a Scope per required bank Role at the product's bank and record each one added. A Scope that
+   * already exists, whether granted by hand or by an earlier activation of this subscription, is left
+   * alone and not recorded.
    */
   private def grantScopes(subscription: ApiProductSubscriptionTrait, product: ApiProductTrait): Unit =
     requiredRoles(product).foreach { role =>
-      val scopeBankId = if (role.requiresBankId) product.bankId else ""
-      scopes.getScope(scopeBankId, subscription.consumerId, role.toString) match {
+      val scopeBankId = product.bankId
+      // a bank's product never grants a Role that holds for the whole instance
+      if (!role.requiresBankId)
+        logger.warn(s"ApiProductSubscriptionEnforcer: system role $role of product ${product.bankId}/${product.apiProductCode} not granted to subscription ${subscription.apiProductSubscriptionId}")
+      else scopes.getScope(scopeBankId, subscription.consumerId, role.toString) match {
         case Full(_) => ()
         case _ =>
           scopes.addScope(scopeBankId, subscription.consumerId, role.toString)

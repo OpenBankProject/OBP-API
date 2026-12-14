@@ -913,6 +913,30 @@
   "field_mismatches": [
     {
       "version": "v6_0_0",
+      "endpoint": "getSignatoryPanel",
+      "field": "errorResponseBodies",
+      "reason": "Added SignatoryPanelNotFound: a panel not of the mandate and bank in the path answers 404.",
+      "lift_digest": "45fbeae1b62c137cf97de74c7a65561721c688588696145d1b0b00eb149b0cb6",
+      "http4s_digest": "797071963313f03d90ff2718373d5a5e673d489ebaebb12abc620dc3f4a180be"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "updateSignatoryPanel",
+      "field": "errorResponseBodies",
+      "reason": "Added SignatoryPanelNotFound: a panel not of the mandate and bank in the path answers 404.",
+      "lift_digest": "afa2f28a2d44b130dfa42a02777f442983ae13304b937d1d12c94c8d496908e3",
+      "http4s_digest": "6b3f979f5ea8633cc18f519ad289c9820d63222971c8765610cd9ae842c45a81"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "deleteSignatoryPanel",
+      "field": "errorResponseBodies",
+      "reason": "Added SignatoryPanelNotFound: a panel not of the mandate and bank in the path answers 404.",
+      "lift_digest": "45fbeae1b62c137cf97de74c7a65561721c688588696145d1b0b00eb149b0cb6",
+      "http4s_digest": "797071963313f03d90ff2718373d5a5e673d489ebaebb12abc620dc3f4a180be"
+    },
+    {
+      "version": "v6_0_0",
       "endpoint": "verifyUserCredentials",
       "field": "errorResponseBodies",
       "reason": "Added UserEmailNotValidated and TooManyRequestsAuth, which the endpoint returns for an unvalidated email and a login rate-limit trip",
@@ -1665,6 +1689,14 @@
     },
     {
       "version": "v3_1_0",
+      "endpoint": "createAccountApplication",
+      "field": "errorResponseBodies",
+      "reason": "Added the login, consent-user, Role and customer errors: only bank staff may apply for another user or with a customer not linked to them, and the customer must be at the bank in the path.",
+      "lift_digest": "4e74e64b929f5a2a290113b4f8bfabd520ea39ad6fa4fe1a498fe76bbb805631",
+      "http4s_digest": "76fb5f089f7f6f923d51445ba8199b9c9db2691e0ec387996b258fdf18b6816d"
+    },
+    {
+      "version": "v3_1_0",
       "endpoint": "createCardAttribute",
       "field": "errorResponseBodies",
       "reason": "Added UserHasMissingRoles: canCreateCardsForBank is now required at BANK_ID so only bank staff can write card attributes",
@@ -2059,9 +2091,9 @@
       "version": "v6_0_0",
       "endpoint": "getAppDirectory",
       "field": "description",
-      "reason": "Additive clarification, nothing removed.",
+      "reason": "Additive: says config, adds Cohort, and lists operator-set public_*_url props.",
       "lift_digest": "d92aec65916179b76ddfe8cc8040465ac06c69dff9fea5a0ed7aea28c0f926a3",
-      "http4s_digest": "1064d2f7004266c3de9988421983a019cf3c4c14531365e5f18a4fe5cec179d6"
+      "http4s_digest": "d216699f4f81cb506306bef05d080583723736e89869dfb31f4c48d6cbbdfee6"
     },
     {
       "version": "v6_0_0",
@@ -2603,9 +2635,9 @@
       "version": "v4_0_0",
       "endpoint": "answerTransactionRequestChallenge",
       "field": "errorResponseBodies",
-      "reason": "Adds ChallengeNotAddressedToCaller (OBP-40063): a payment challenge is answered by the person the payment is for, so an agent acting under a Consent is refused rather than allowed to relay a code it was never sent. See ON_BEHALF_OF_USER_ID_PLAN.md Decision 9. Lists InvalidTransactionRequestId, returned when the transaction request does not involve the BANK_ID / ACCOUNT_ID in the URL.",
+      "reason": "Adds ChallengeNotAddressedToCaller (OBP-40063): a payment challenge is answered by the person the payment is for, so an agent acting under a Consent is refused rather than allowed to relay a code it was never sent. See ON_BEHALF_OF_USER_ID_PLAN.md Decision 9. Lists InvalidTransactionRequestId, returned when the transaction request does not pay from the BANK_ID / ACCOUNT_ID in the URL (or, for a REFUND, pay to it). Adds InvalidChallengeChallengeId (OBP-40022), returned when the answer names a challenge that is not one of this transaction request's challenges.",
       "lift_digest": "13648f17562c1654881963b4978024f82e1edcdb92729397a2b015b291939ddb",
-      "http4s_digest": "82c6ce31f384147541e77f70a52e17ab45e7230c8543a92eaf9df446070317b2"
+      "http4s_digest": "40966afd38d3f8756c8070b00a1fe20d5dfdd870c3541b6b279ce84398fcfada"
     },
     {
       "version": "v4_0_0",
@@ -2939,25 +2971,25 @@
       "version": "v5_1_0",
       "endpoint": "createConsumer",
       "field": "errorResponseBodies",
-      "reason": "Adds RedirectUrlHostNotAllowed (OBP-20109) for instances that set redirect_url_allowed_hosts, alongside InvalidRedirectUrl (OBP-20108): the redirect URL is checked against the redirect URL rules before it is stored.",
+      "reason": "Adds RedirectUrlHostNotAllowed (OBP-20109) for instances that set redirect_url_allowed_hosts, alongside InvalidRedirectUrl (OBP-20108): the redirect URL is checked against the redirect URL rules before it is stored. Adds ConsumerCertificateAlreadyExists (OBP-35069): a client certificate that another Consumer already holds is refused, so a certificate always identifies one Consumer.",
       "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
-      "http4s_digest": "f1a3eab881d039a14b768fca036adc44759cc99d416fc176c8eea09829037ccf"
+      "http4s_digest": "50ff4148c3feccf599450e6534fbefb0d383c3f038543a546c7159407b10513e"
     },
     {
       "version": "v5_1_0",
       "endpoint": "createMyConsumer",
       "field": "errorResponseBodies",
-      "reason": "Adds RedirectUrlHostNotAllowed (OBP-20109) for instances that set redirect_url_allowed_hosts, alongside InvalidRedirectUrl (OBP-20108): the redirect URL is checked against the redirect URL rules before it is stored.",
+      "reason": "Adds RedirectUrlHostNotAllowed (OBP-20109) for instances that set redirect_url_allowed_hosts, alongside InvalidRedirectUrl (OBP-20108): the redirect URL is checked against the redirect URL rules before it is stored. Adds ConsumerCertificateAlreadyExists (OBP-35069): a client certificate that another Consumer already holds is refused, so a certificate always identifies one Consumer.",
       "lift_digest": "ab6b9a504c9dafbcc134976d9f0b976cbe222c9054b9c811c5570adfb79ae6ce",
-      "http4s_digest": "8aea0f733a9dab1db64f8bcdc5e240c17467c6eee80d468b48c76dd8f7be81d3"
+      "http4s_digest": "74f781192b6aca4174cb1848ae740215265aac52190d152eb39b5f04240513de"
     },
     {
       "version": "v5_1_0",
       "endpoint": "createConsumerDynamicRegistration",
       "field": "errorResponseBodies",
-      "reason": "Adds InvalidRedirectUrl (OBP-20108): the redirect URL is now checked against the redirect URL rules (https, http only for loopback, reverse-domain app schemes; no wildcard, user information or fragment) before it is stored.",
+      "reason": "Adds InvalidRedirectUrl (OBP-20108): the redirect URL is now checked against the redirect URL rules (https, http only for loopback, reverse-domain app schemes; no wildcard, user information or fragment) before it is stored. Adds ConsumerCertificateAlreadyExists (OBP-35069): a client certificate that another Consumer already holds is refused, so a certificate always identifies one Consumer.",
       "lift_digest": "4e74e64b929f5a2a290113b4f8bfabd520ea39ad6fa4fe1a498fe76bbb805631",
-      "http4s_digest": "64c74c1413b68ad5553717d6ee442ed730ff08a383c419d597c5ddda9b711b72"
+      "http4s_digest": "9cc6cd0e01f36003d8306cce13295889030887e017f630fdbf7558e5e7979068"
     },
     {
       "version": "v5_1_0",
