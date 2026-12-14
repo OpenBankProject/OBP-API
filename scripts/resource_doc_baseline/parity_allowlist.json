@@ -2091,9 +2091,9 @@
       "version": "v6_0_0",
       "endpoint": "getAppDirectory",
       "field": "description",
-      "reason": "Additive clarification, nothing removed.",
+      "reason": "Additive: says config, adds Cohort, and lists operator-set public_*_url props.",
       "lift_digest": "d92aec65916179b76ddfe8cc8040465ac06c69dff9fea5a0ed7aea28c0f926a3",
-      "http4s_digest": "1064d2f7004266c3de9988421983a019cf3c4c14531365e5f18a4fe5cec179d6"
+      "http4s_digest": "d216699f4f81cb506306bef05d080583723736e89869dfb31f4c48d6cbbdfee6"
     },
     {
       "version": "v6_0_0",
