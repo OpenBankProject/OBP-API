@@ -28,7 +28,7 @@ TESOBE (http://www.tesobe.com/)
 package code.bankconnectors.storedprocedure
 
 import code.api.util.{APIUtil, CustomJsonFormats}
-import code.api.util.ErrorMessages.AdapterUnknownError
+import code.api.util.ErrorMessages.{AdapterFunctionNotImplemented, AdapterUnknownError}
 import code.model.dataAccess.internalMapping.MappedAccountIdMappingProvider
 import code.setup.{PropsReset, ServerSetup}
 import com.openbankproject.commons.dto.InBoundTrait
@@ -180,14 +180,14 @@ class StoredProcedureConnectorSqlServerTest extends ServerSetup with PropsReset 
 
     Scenario("a SQL error, and a procedure that does not exist") {
       withSqlServer { connection =>
-        def expectAdapterError(): Unit = await(connector.getBank(bankId, None)) match {
-          case failure: Failure => failure.msg should include(AdapterUnknownError)
+        def expectError(message: String): Unit = await(connector.getBank(bankId, None)) match {
+          case failure: Failure => failure.msg should include(message)
           case other => fail(s"expected a failure, got $other")
         }
         createProcedure(connection, "obp_get_bank", "  THROW 50001, N'no login-mapping exists', 1;")
-        expectAdapterError()
+        expectError(AdapterUnknownError)
         execute(connection, "DROP PROCEDURE obp_get_bank")
-        expectAdapterError()
+        expectError(AdapterFunctionNotImplemented)
       }
     }
 
