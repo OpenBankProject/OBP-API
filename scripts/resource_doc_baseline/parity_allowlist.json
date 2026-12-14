@@ -1681,6 +1681,14 @@
     },
     {
       "version": "v3_1_0",
+      "endpoint": "answerConsentChallenge",
+      "field": "errorResponseBodies",
+      "reason": "Added ConsentNotFound: a consent that belongs to another user is answered with 404",
+      "lift_digest": "837babe0c6517335a32569673d5cdf0bdfb1cc40c06f8035e8e2f6099d3a6ab8",
+      "http4s_digest": "3a5849b250c8d548fdfd9bc6503523caa016d5edd4a12514f48cd56ddd8ac1ed"
+    },
+    {
+      "version": "v3_1_0",
       "endpoint": "getAccountApplication",
       "field": "errorResponseBodies",
       "reason": "Added AccountApplicationNotFound: the application is answered as not found when its customer is at another bank than BANK_ID",

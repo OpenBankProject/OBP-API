@@ -4954,8 +4954,15 @@ object Http4s310 {
 
     val answerConsentChallenge: Http4sRoute = Http4sRoute {
       case req @ POST -> `prefixPath` / "banks" / _ / "consents" / consentIdStr / "challenge" =>
-        EndpointHelpers.withUserAndBankAndBodyCreated[PostConsentChallengeJsonV310, Any](req) { (_, _, body, cc) =>
+        EndpointHelpers.withUserAndBankAndBodyCreated[PostConsentChallengeJsonV310, Any](req) { (user, _, body, cc) =>
           for {
+            existing <- Future(Consents.consentProvider.vend.getConsentByConsentId(consentIdStr)) map {
+              i => unboxFullOrFail(i, Some(cc), s"$ConsentNotFound ($consentIdStr)", 404)
+            }
+            // only the consent's own user may answer its challenge
+            _ <- code.util.Helper.booleanToFuture(s"$ConsentNotFound ($consentIdStr)", 404, Some(cc)) {
+              existing.userId == user.userId
+            }
             consent <- Future(Consents.consentProvider.vend.checkAnswer(consentIdStr, body.answer)) map {
               i => connectorEmptyResponse(i, Some(cc))
             }
@@ -4988,7 +4995,7 @@ object Http4s310 {
         status = "INITIATED"
       ),
       List(AuthenticatedUserIsRequired, BankNotFound, InvalidJsonFormat,
-      InvalidConnectorResponse, UnknownError),
+      ConsentNotFound, InvalidConnectorResponse, UnknownError),
       apiTagConsent :: apiTagPSD2AIS :: apiTagPsd2 :: Nil,
       None,
       http4sPartialFunction = Some(answerConsentChallenge)
