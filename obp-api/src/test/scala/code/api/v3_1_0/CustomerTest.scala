@@ -406,6 +406,39 @@ class CustomerTest extends V310ServerSetup  with PropsReset{
     }
   }
 
+  // A Role at bank A must not update, or read, a customer of bank B through bank A's path
+  feature("Update a Customer v3.1.0 - customer at another bank than the one in the path") {
+    scenario("Every Update Customer endpoint refuses a customer of another bank", ApiEndpoint4, ApiEndpoint5,
+      ApiEndpoint6, ApiEndpoint7, ApiEndpoint8, ApiEndpoint9, ApiEndpoint10, ApiEndpoint11, VersionOfApi) {
+      val bankA = testBankId1.value
+      val bankB = testBankId2.value
+      Entitlement.entitlement.vend.addEntitlement(bankB, resourceUser1.userId, CanCreateCustomer.toString)
+      val customerAtB = makePostRequest((v510Request / "banks" / bankB / "customers").POST <@(user1), write(postCustomerJson))
+      customerAtB.code should equal(201)
+      val customerIdAtB = customerAtB.body.extract[CustomerJsonV310].customer_id
+      val updates = List(
+        ("email", canUpdateCustomerEmail, write(putCustomerUpdateEmailJson)),
+        ("number", canUpdateCustomerNumber, write(putCustomerUpdateNumberJson)),
+        ("mobile-number", canUpdateCustomerMobilePhoneNumber, write(putCustomerUpdateMobileJson)),
+        ("identity", canUpdateCustomerIdentity, write(putCustomerUpdateGeneralDataJson)),
+        ("credit-limit", canUpdateCustomerCreditLimit, write(putUpdateCustomerCreditLimitJsonV310)),
+        ("credit-rating-and-source", canUpdateCustomerCreditRatingAndSource, write(putUpdateCustomerCreditRatingAndSourceJsonV310)),
+        ("branch", canUpdateCustomerBranch, write(putUpdateCustomerBranch)),
+        ("data", canUpdateCustomerData, write(putUpdateCustomerData))
+      )
+      updates.foreach { case (part, role, body) =>
+        Entitlement.entitlement.vend.addEntitlement(bankA, resourceUser1.userId, role.toString)
+        When(s"We update the $part of bank B's customer through bank A's path, holding $role at bank A")
+        val request310 = (v3_1_0_Request / "banks" / bankA / "customers" / customerIdAtB / part).PUT <@(user1)
+        val response310 = makePutRequest(request310, body)
+        Then("We should get a 404")
+        withClue(s"PUT .../$part: ") { response310.code should equal(404) }
+        And(errorShouldBe + CustomerNotFoundByCustomerId)
+        response310.body.extract[ErrorMessage].message should startWith (CustomerNotFoundByCustomerId)
+      }
+    }
+  }
+
 
   Feature("Update the credit rating and source of an Customer v3.1.0 - Unauthorized access") {
     Scenario(withoutUserCredentials, ApiEndpoint3, ApiEndpoint8, VersionOfApi) {

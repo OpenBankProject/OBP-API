@@ -3312,6 +3312,70 @@
       "http4s_digest": "dd24b8929132c699a27a54ec97308a8aefe2c396aa0c03243d0051fe0ad6d730"
     },
     {
+      "version": "v3_1_0",
+      "endpoint": "updateCustomerEmail",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerNotFoundByCustomerId (404): the customer must be at BANK_ID, else a bank-level Role updates customers at any bank",
+      "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
+      "http4s_digest": "3e88e7991ab67e6003f7b61db2d636c2d235017e02312ef328559958dc8dd1c3"
+    },
+    {
+      "version": "v3_1_0",
+      "endpoint": "updateCustomerNumber",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerNotFoundByCustomerId (404): the customer must be at BANK_ID, else a bank-level Role updates customers at any bank",
+      "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
+      "http4s_digest": "3e88e7991ab67e6003f7b61db2d636c2d235017e02312ef328559958dc8dd1c3"
+    },
+    {
+      "version": "v3_1_0",
+      "endpoint": "updateCustomerMobileNumber",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerNotFoundByCustomerId (404): the customer must be at BANK_ID, else a bank-level Role updates customers at any bank",
+      "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
+      "http4s_digest": "3e88e7991ab67e6003f7b61db2d636c2d235017e02312ef328559958dc8dd1c3"
+    },
+    {
+      "version": "v3_1_0",
+      "endpoint": "updateCustomerIdentity",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerNotFoundByCustomerId (404): the customer must be at BANK_ID, else a bank-level Role updates customers at any bank",
+      "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
+      "http4s_digest": "3e88e7991ab67e6003f7b61db2d636c2d235017e02312ef328559958dc8dd1c3"
+    },
+    {
+      "version": "v3_1_0",
+      "endpoint": "updateCustomerCreditLimit",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerNotFoundByCustomerId (404): the customer must be at BANK_ID, else a bank-level Role updates customers at any bank",
+      "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
+      "http4s_digest": "3e88e7991ab67e6003f7b61db2d636c2d235017e02312ef328559958dc8dd1c3"
+    },
+    {
+      "version": "v3_1_0",
+      "endpoint": "updateCustomerCreditRatingAndSource",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerNotFoundByCustomerId (404): the customer must be at BANK_ID, else a bank-level Role updates customers at any bank",
+      "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
+      "http4s_digest": "3e88e7991ab67e6003f7b61db2d636c2d235017e02312ef328559958dc8dd1c3"
+    },
+    {
+      "version": "v3_1_0",
+      "endpoint": "updateCustomerBranch",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerNotFoundByCustomerId (404): the customer must be at BANK_ID, else a bank-level Role updates customers at any bank",
+      "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
+      "http4s_digest": "3e88e7991ab67e6003f7b61db2d636c2d235017e02312ef328559958dc8dd1c3"
+    },
+    {
+      "version": "v3_1_0",
+      "endpoint": "updateCustomerData",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerNotFoundByCustomerId (404): the customer must be at BANK_ID, else a bank-level Role updates customers at any bank",
+      "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
+      "http4s_digest": "3e88e7991ab67e6003f7b61db2d636c2d235017e02312ef328559958dc8dd1c3"
+    },
+    {
       "version": "v5_0_0",
       "endpoint": "createUserAuthContextUpdateRequest",
       "field": "description",

@@ -2920,7 +2920,11 @@ object Http4s310 {
         EndpointHelpers.withUserAndBankAndBody[PutUpdateCustomerEmailJsonV310, Any](req) { (user, bank, putData, cc) =>
           for {
             _ <- NewStyle.function.hasEntitlement(bank.bankId.value, user.userId, canUpdateCustomerEmail, Some(cc))
-            (_, _) <- NewStyle.function.getCustomerByCustomerId(customerIdStr, Some(cc))
+            // only customers of the bank in the path, where the Role is held
+            (existing, _) <- NewStyle.function.getCustomerByCustomerId(customerIdStr, Some(cc))
+            _ <- code.util.Helper.booleanToFuture(CustomerNotFoundByCustomerId, 404, Some(cc)) {
+              existing.bankId == bank.bankId.value
+            }
             (customer, _) <- NewStyle.function.updateCustomerScaData(
               customerIdStr, None, Some(putData.email), None, Some(cc))
           } yield JSONFactory310.createCustomerJson(customer)
@@ -2941,7 +2945,8 @@ object Http4s310 {
       |""",
       putUpdateCustomerEmailJsonV310,
       customerJsonV310,
-      List(AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidJsonFormat, UnknownError),
+      List(AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidJsonFormat, CustomerNotFoundByCustomerId,
+        UnknownError),
       List(apiTagCustomer),
       Some(canUpdateCustomerEmail :: Nil),
       http4sPartialFunction = Some(updateCustomerEmail)
@@ -2954,7 +2959,10 @@ object Http4s310 {
         EndpointHelpers.withUserAndBankAndBody[PutUpdateCustomerNumberJsonV310, Any](req) { (user, bank, putData, cc) =>
           for {
             _ <- NewStyle.function.hasEntitlement(bank.bankId.value, user.userId, canUpdateCustomerNumber, Some(cc))
-            (_, _) <- NewStyle.function.getCustomerByCustomerId(customerIdStr, Some(cc))
+            (existing, _) <- NewStyle.function.getCustomerByCustomerId(customerIdStr, Some(cc))
+            _ <- code.util.Helper.booleanToFuture(CustomerNotFoundByCustomerId, 404, Some(cc)) {
+              existing.bankId == bank.bankId.value
+            }
             (customerNumberIsAvalible, _) <- NewStyle.function.checkCustomerNumberAvailable(bank.bankId, putData.customer_number, Some(cc))
             _ <- code.util.Helper.booleanToFuture(
               failMsg = s"$CustomerNumberAlreadyExists Current customer_number(${putData.customer_number}) and Current bank_id(${bank.bankId.value})",
@@ -2979,7 +2987,8 @@ object Http4s310 {
       |""",
       putUpdateCustomerNumberJsonV310,
       customerJsonV310,
-      List(AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidJsonFormat, UnknownError),
+      List(AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidJsonFormat, CustomerNotFoundByCustomerId,
+        UnknownError),
       List(apiTagCustomer),
       Some(canUpdateCustomerNumber :: Nil),
       http4sPartialFunction = Some(updateCustomerNumber)
@@ -2992,7 +3001,10 @@ object Http4s310 {
         EndpointHelpers.withUserAndBankAndBody[PutUpdateCustomerMobilePhoneNumberJsonV310, Any](req) { (user, bank, putData, cc) =>
           for {
             _ <- NewStyle.function.hasEntitlement(bank.bankId.value, user.userId, canUpdateCustomerMobilePhoneNumber, Some(cc))
-            (_, _) <- NewStyle.function.getCustomerByCustomerId(customerIdStr, Some(cc))
+            (existing, _) <- NewStyle.function.getCustomerByCustomerId(customerIdStr, Some(cc))
+            _ <- code.util.Helper.booleanToFuture(CustomerNotFoundByCustomerId, 404, Some(cc)) {
+              existing.bankId == bank.bankId.value
+            }
             (customer, _) <- NewStyle.function.updateCustomerScaData(
               customerIdStr, Some(putData.mobile_phone_number), None, None, Some(cc))
           } yield JSONFactory310.createCustomerJson(customer)
@@ -3013,7 +3025,8 @@ object Http4s310 {
       |""",
       putUpdateCustomerMobileNumberJsonV310,
       customerJsonV310,
-      List(AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidJsonFormat, UnknownError),
+      List(AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidJsonFormat, CustomerNotFoundByCustomerId,
+        UnknownError),
       List(apiTagCustomer),
       Some(canUpdateCustomerMobilePhoneNumber :: Nil),
       http4sPartialFunction = Some(updateCustomerMobileNumber)
@@ -3026,7 +3039,10 @@ object Http4s310 {
         EndpointHelpers.withUserAndBankAndBody[PutUpdateCustomerIdentityJsonV310, Any](req) { (user, bank, putData, cc) =>
           for {
             _ <- NewStyle.function.hasEntitlement(bank.bankId.value, user.userId, canUpdateCustomerIdentity, Some(cc))
-            (_, _) <- NewStyle.function.getCustomerByCustomerId(customerIdStr, Some(cc))
+            (existing, _) <- NewStyle.function.getCustomerByCustomerId(customerIdStr, Some(cc))
+            _ <- code.util.Helper.booleanToFuture(CustomerNotFoundByCustomerId, 404, Some(cc)) {
+              existing.bankId == bank.bankId.value
+            }
             (customer, _) <- NewStyle.function.updateCustomerGeneralData(
               customerIdStr,
               Some(putData.legal_name), None, Some(putData.date_of_birth),
@@ -3051,7 +3067,8 @@ object Http4s310 {
       |""",
       putUpdateCustomerIdentityJsonV310,
       customerJsonV310,
-      List(AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidJsonFormat, UnknownError),
+      List(AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidJsonFormat, CustomerNotFoundByCustomerId,
+        UnknownError),
       List(apiTagCustomer),
       Some(canUpdateCustomerIdentity :: Nil),
       http4sPartialFunction = Some(updateCustomerIdentity)
@@ -3064,7 +3081,10 @@ object Http4s310 {
         EndpointHelpers.withUserAndBankAndBody[PutUpdateCustomerCreditLimitJsonV310, Any](req) { (user, bank, putData, cc) =>
           for {
             _ <- NewStyle.function.hasEntitlement(bank.bankId.value, user.userId, canUpdateCustomerCreditLimit, Some(cc))
-            (_, _) <- NewStyle.function.getCustomerByCustomerId(customerIdStr, Some(cc))
+            (existing, _) <- NewStyle.function.getCustomerByCustomerId(customerIdStr, Some(cc))
+            _ <- code.util.Helper.booleanToFuture(CustomerNotFoundByCustomerId, 404, Some(cc)) {
+              existing.bankId == bank.bankId.value
+            }
             (customer, _) <- NewStyle.function.updateCustomerCreditData(
               customerIdStr, None, None, Some(putData.credit_limit), Some(cc))
           } yield JSONFactory310.createCustomerJson(customer)
@@ -3085,7 +3105,8 @@ object Http4s310 {
       |""",
       putUpdateCustomerCreditLimitJsonV310,
       customerJsonV310,
-      List(AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidJsonFormat, UnknownError),
+      List(AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidJsonFormat, CustomerNotFoundByCustomerId,
+        UnknownError),
       List(apiTagCustomer),
       Some(canUpdateCustomerCreditLimit :: Nil),
       http4sPartialFunction = Some(updateCustomerCreditLimit)
@@ -3099,7 +3120,10 @@ object Http4s310 {
           for {
             _ <- NewStyle.function.hasAtLeastOneEntitlement(bank.bankId.value, user.userId,
               List(canUpdateCustomerCreditRatingAndSource, canUpdateCustomerCreditRatingAndSourceAtAnyBank), Some(cc))
-            (_, _) <- NewStyle.function.getCustomerByCustomerId(customerIdStr, Some(cc))
+            (existing, _) <- NewStyle.function.getCustomerByCustomerId(customerIdStr, Some(cc))
+            _ <- code.util.Helper.booleanToFuture(CustomerNotFoundByCustomerId, 404, Some(cc)) {
+              existing.bankId == bank.bankId.value
+            }
             (customer, _) <- NewStyle.function.updateCustomerCreditData(
               customerIdStr, Some(putData.credit_rating), Some(putData.credit_source), None, Some(cc))
           } yield JSONFactory310.createCustomerJson(customer)
@@ -3120,7 +3144,8 @@ object Http4s310 {
       |""",
       putUpdateCustomerCreditRatingAndSourceJsonV310,
       customerJsonV310,
-      List(AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidJsonFormat, UnknownError),
+      List(AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidJsonFormat, CustomerNotFoundByCustomerId,
+        UnknownError),
       List(apiTagCustomer),
       Some(canUpdateCustomerCreditRatingAndSource :: canUpdateCustomerCreditRatingAndSourceAtAnyBank :: Nil),
       http4sPartialFunction = Some(updateCustomerCreditRatingAndSource)
@@ -3133,7 +3158,10 @@ object Http4s310 {
         EndpointHelpers.withUserAndBankAndBody[PutUpdateCustomerBranchJsonV310, Any](req) { (user, bank, putData, cc) =>
           for {
             _ <- NewStyle.function.hasEntitlement(bank.bankId.value, user.userId, canUpdateCustomerBranch, Some(cc))
-            (_, _) <- NewStyle.function.getCustomerByCustomerId(customerIdStr, Some(cc))
+            (existing, _) <- NewStyle.function.getCustomerByCustomerId(customerIdStr, Some(cc))
+            _ <- code.util.Helper.booleanToFuture(CustomerNotFoundByCustomerId, 404, Some(cc)) {
+              existing.bankId == bank.bankId.value
+            }
             (customer, _) <- NewStyle.function.updateCustomerGeneralData(
               customerIdStr,
               None, None, None, None, None, None, None,
@@ -3156,7 +3184,8 @@ object Http4s310 {
       |""",
       putCustomerBranchJsonV310,
       customerJsonV310,
-      List(AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidJsonFormat, UnknownError),
+      List(AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidJsonFormat, CustomerNotFoundByCustomerId,
+        UnknownError),
       List(apiTagCustomer),
       Some(canUpdateCustomerBranch :: Nil),
       http4sPartialFunction = Some(updateCustomerBranch)
@@ -3169,7 +3198,10 @@ object Http4s310 {
         EndpointHelpers.withUserAndBankAndBody[PutUpdateCustomerDataJsonV310, Any](req) { (user, bank, putData, cc) =>
           for {
             _ <- NewStyle.function.hasEntitlement(bank.bankId.value, user.userId, canUpdateCustomerData, Some(cc))
-            (_, _) <- NewStyle.function.getCustomerByCustomerId(customerIdStr, Some(cc))
+            (existing, _) <- NewStyle.function.getCustomerByCustomerId(customerIdStr, Some(cc))
+            _ <- code.util.Helper.booleanToFuture(CustomerNotFoundByCustomerId, 404, Some(cc)) {
+              existing.bankId == bank.bankId.value
+            }
             (customer, _) <- NewStyle.function.updateCustomerGeneralData(
               customerIdStr,
               None,
@@ -3198,7 +3230,8 @@ object Http4s310 {
       |""",
       putUpdateCustomerDataJsonV310,
       customerJsonV310,
-      List(AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidJsonFormat, UnknownError),
+      List(AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidJsonFormat, CustomerNotFoundByCustomerId,
+        UnknownError),
       List(apiTagCustomer),
       Some(canUpdateCustomerData :: Nil),
       http4sPartialFunction = Some(updateCustomerData)
