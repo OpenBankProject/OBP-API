@@ -34,6 +34,10 @@ import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.APIUtil.OAuth._
 import code.api.util.{APIUtil, ApiRole, ErrorMessages}
 import code.customer.CustomerX
+import code.kycchecks.KycChecks
+import code.kycdocuments.KycDocuments
+import code.kycmedias.KycMedias
+import code.kycstatuses.KycStatuses
 import code.socialmedia.SocialMediaHandle
 import code.api.v1_4_0.JSONFactory1_4_0.CustomerJsonV140
 import code.entitlement.Entitlement
@@ -183,6 +187,46 @@ class CustomerTest extends V200ServerSetup with DefaultUsers {
       response.code should equal(404)
       And("We should get a message: " + ErrorMessages.CustomerNotFoundByCustomerId)
       response.body.extract[ErrorMessage].message should startWith (ErrorMessages.CustomerNotFoundByCustomerId)
+    }
+  }
+
+  feature("Add KYC Status, Document, Media and Check only write to a customer of the bank in the path - v2.0.0") {
+
+    // puts the body for a customer of the second bank, with the Role at the first bank only
+    def putForOtherBankCustomer(role: ApiRole, path: String => List[String], body: AnyRef) = {
+      val otherBankCustomer = createCustomerAtBank(testBankId2.value)
+      Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, role.toString)
+      val request = path(otherBankCustomer.customerId).foldLeft(v2_0Request / "banks" / testBankId1.value / "customers")(_ / _).PUT <@ (user1)
+      val response = makePutRequest(request, write(body))
+      Then("We should get a 404")
+      response.code should equal(404)
+      And("We should get a message: " + ErrorMessages.CustomerNotFoundByCustomerId)
+      response.body.extract[ErrorMessage].message should startWith (ErrorMessages.CustomerNotFoundByCustomerId)
+      otherBankCustomer
+    }
+
+    scenario("Add KYC Status for a CUSTOMER_ID of another bank - v2.0.0") {
+      val customer = putForOtherBankCustomer(ApiRole.canAddKycStatus, id => List(id, "kyc_statuses"), SwaggerDefinitionsJSON.postKycStatusJSON)
+      And("No KYC status is stored for that customer")
+      KycStatuses.kycStatusProvider.vend.getKycStatuses(customer.customerId) should equal(Nil)
+    }
+
+    scenario("Add KYC Document for a CUSTOMER_ID of another bank - v2.0.0") {
+      val customer = putForOtherBankCustomer(ApiRole.canAddKycDocument, id => List(id, "kyc_documents", APIUtil.generateUUID()), SwaggerDefinitionsJSON.postKycDocumentJSON)
+      And("No KYC document is stored for that customer")
+      KycDocuments.kycDocumentProvider.vend.getKycDocuments(customer.customerId) should equal(Nil)
+    }
+
+    scenario("Add KYC Media for a CUSTOMER_ID of another bank - v2.0.0") {
+      val customer = putForOtherBankCustomer(ApiRole.canAddKycMedia, id => List(id, "kyc_media", APIUtil.generateUUID()), SwaggerDefinitionsJSON.postKycMediaJSON)
+      And("No KYC media is stored for that customer")
+      KycMedias.kycMediaProvider.vend.getKycMedias(customer.customerId) should equal(Nil)
+    }
+
+    scenario("Add KYC Check for a CUSTOMER_ID of another bank - v2.0.0") {
+      val customer = putForOtherBankCustomer(ApiRole.canAddKycCheck, id => List(id, "kyc_check", APIUtil.generateUUID()), SwaggerDefinitionsJSON.postKycCheckJSON)
+      And("No KYC check is stored for that customer")
+      KycChecks.kycCheckProvider.vend.getKycChecks(customer.customerId) should equal(Nil)
     }
   }
 
