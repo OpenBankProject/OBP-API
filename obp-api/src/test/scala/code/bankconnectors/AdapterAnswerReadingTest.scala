@@ -73,15 +73,15 @@ class AdapterAnswerReadingTest extends V510ServerSetup with PropsReset {
     }
   }
 
-  Feature("An answer that is read although it deviates") {
+  Feature("An answer that deviates from its message") {
 
-    def warningsWhileReading(data: String): List[String] = {
+    def warningsWhileReading(data: String, isRead: Boolean = true): List[String] = {
       val warnings = new ListAppender[ILoggingEvent]()
       val shapeLogger = LoggerFactory.getLogger(AdapterAnswerShape.getClass.getName).asInstanceOf[Logger]
       warnings.start()
       shapeLogger.addAppender(warnings)
       try {
-        Connector.extractAdapterResponse[InBoundGetBank](answer(data), Empty, "obp_get_bank").isDefined should be(true)
+        Connector.extractAdapterResponse[InBoundGetBank](answer(data), Empty, "obp_get_bank").isDefined should be(isRead)
         Thread.sleep(500) // log lines are written by another thread
         warnings.list.asScala.toList.map(_.getFormattedMessage)
       } finally shapeLogger.detachAppender(warnings)
@@ -92,7 +92,8 @@ class AdapterAnswerReadingTest extends V510ServerSetup with PropsReset {
       setPropsValues("connector.log_answer_deviations" -> "true")
       warningsWhileReading(bankWithoutName) should equal(
         List("The answer of obp_get_bank deviates from its message: data.fullName: string expected, missing"))
-      val List(wrapped) = warningsWhileReading(s"[$bank]")
+      // json4s 4 finds no swiftBic in the list, so the answer is refused. json4s 3.6 read it as "[]", and the name as ["One"].
+      val List(wrapped) = warningsWhileReading(s"[$bank]", isRead = false)
       wrapped should include("data: object expected, got array")
       wrapped should not include "bank-1"
     }
