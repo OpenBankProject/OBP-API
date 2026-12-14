@@ -476,6 +476,9 @@ object BerlinGroupSigning extends MdcLoggable {
               ) match {
                 case Full(updatedConsumer) =>
                   (forwardResult._1, forwardResult._2.map(_.copy(consumer = Full(updatedConsumer))))
+                // another Consumer holds this certificate, so this TPP is not let in
+                case Failure(ErrorMessages.ConsumerCertificateAlreadyExists, _, _) =>
+                  (ObpApiFailure(ErrorMessages.ConsumerCertificateAlreadyExists, 401, forwardResult._2), forwardResult._2)
                 case error =>
                   logger.debug(error)
                   (Failure(s"${ErrorMessages.CreateConsumerError} Regulated entity: $idno"), forwardResult._2)

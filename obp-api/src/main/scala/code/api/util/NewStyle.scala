@@ -805,7 +805,9 @@ object NewStyle extends MdcLoggable{
                        certificate: Option[String] = None,
                        callContext: Option[CallContext]): Future[Consumer] = {
       Future(Consumers.consumers.vend.updateConsumer(id, key, secret, isActive, name, appType, description, developerEmail, redirectURL, createdByUserId, logoURL, certificate)) map {
-        unboxFullOrFail(_, callContext, UpdateConsumerError, 404)
+        // a certificate another Consumer holds is bad input, not a missing Consumer
+        case taken @ Failure(ConsumerCertificateAlreadyExists, _, _) => unboxFullOrFail(taken, callContext, UpdateConsumerError, 400)
+        case other => unboxFullOrFail(other, callContext, UpdateConsumerError, 404)
       }
     }
     def getConsumerByPrimaryId(id: Long, callContext: Option[CallContext]): Future[Consumer] = {

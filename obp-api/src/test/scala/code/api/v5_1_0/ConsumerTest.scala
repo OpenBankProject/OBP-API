@@ -213,6 +213,7 @@ class ConsumerTest extends V510ServerSetup {
       lazy val consumerLogoUrlJson = SwaggerDefinitionsJSON.consumerLogoUrlJson
       lazy val consumerNameJson = SwaggerDefinitionsJSON.consumerNameJson
       lazy val consumerCertificateJson = SwaggerDefinitionsJSON.consumerCertificateJson
+        .copy(certificate = ownCertificate(createConsumerRequestJsonV510).client_certificate.head)
       val requestApiEndpoint1 = (v5_1_0_Request / "management" / "consumers").POST<@ (user1)
       val responseApiEndpoint1 = makePostRequest(requestApiEndpoint1, write(createConsumerRequestJsonV510))
       val consumerId = responseApiEndpoint1.body.extract[ConsumerJsonV510].consumer_id
@@ -311,6 +312,57 @@ class ConsumerTest extends V510ServerSetup {
       Then("The Consumer is not created")
       response.code should equal(400)
       (response.body \ "message").extract[String] should include(ConsumerCertificateAlreadyExists)
+    }
+
+    scenario("A user cannot give a Consumer a client certificate another Consumer holds", UpdateConsumerCertificate, VersionOfApi) {
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canCreateConsumer.toString)
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canUpdateConsumerCertificate.toString)
+      def create(json: CreateConsumerRequestJsonV510) = {
+        val response = makePostRequest((v5_1_0_Request / "management" / "consumers").POST <@ (user1),
+          write(json.copy(app_name = "certUpdate" + java.util.UUID.randomUUID.toString)))
+        response.code should equal(201)
+        response.body.extract[ConsumerJsonV510].consumer_id
+      }
+      val first = ownCertificate(SwaggerDefinitionsJSON.createConsumerRequestJsonV510)
+      create(first)
+      val secondConsumerId = create(ownCertificate(SwaggerDefinitionsJSON.createConsumerRequestJsonV510))
+
+      When("the second Consumer's certificate is changed to the first one's")
+      val response = makePutRequest(
+        (v5_1_0_Request / "management" / "consumers" / secondConsumerId / "consumer" / "certificate").PUT <@ (user1),
+        write(SwaggerDefinitionsJSON.consumerCertificateJson.copy(certificate = first.client_certificate.head)))
+
+      Then("the change is refused and the second Consumer keeps its own certificate")
+      response.code should equal(400)
+      (response.body \ "message").extract[String] should include(ConsumerCertificateAlreadyExists)
+      Consumers.consumers.vend.getConsumerByConsumerId(secondConsumerId)
+        .openOrThrowException("the test consumer is gone").clientCertificate.get should not equal(first.client_certificate.head)
+    }
+
+    scenario("A Berlin Group TPP's new Consumer does not get a certificate another Consumer holds", VersionOfApi) {
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canCreateConsumer.toString)
+      val first = ownCertificate(SwaggerDefinitionsJSON.createConsumerRequestJsonV510)
+        .copy(app_name = "certHolder" + java.util.UUID.randomUUID.toString)
+      makePostRequest((v5_1_0_Request / "management" / "consumers").POST <@ (user1), write(first)).code should equal(201)
+      val pem = first.client_certificate.head
+
+      When("the TPP's Consumer is made and then given the certificate, as a signed Berlin Group request does")
+      val tppConsumer = Consumers.consumers.vend.getOrCreateConsumer(
+        consumerId = None, key = Some(java.util.UUID.randomUUID.toString), secret = Some("secret"), aud = None,
+        azp = Some("TPP" + java.util.UUID.randomUUID.toString), iss = Some("TPP-Signature-Certificate"), sub = None,
+        isActive = Some(true), name = None, appType = None, description = None, developerEmail = None,
+        redirectURL = None, createdByUserId = None, certificate = None, logoUrl = None
+      ).openOrThrowException("the TPP consumer was not made")
+      val updated = Consumers.consumers.vend.updateConsumer(tppConsumer.id.get, certificate = Some(pem))
+
+      Then("the certificate is refused, and a new Consumer cannot be made with it either")
+      updated.asInstanceOf[net.liftweb.common.Failure].msg should equal(ConsumerCertificateAlreadyExists)
+      val created = Consumers.consumers.vend.getOrCreateConsumer(
+        consumerId = None, key = Some(java.util.UUID.randomUUID.toString), secret = Some("secret"), aud = None,
+        azp = Some("TPP" + java.util.UUID.randomUUID.toString), iss = Some("TPP-Signature-Certificate"), sub = None,
+        isActive = Some(true), name = None, appType = None, description = None, developerEmail = None,
+        redirectURL = None, createdByUserId = None, certificate = Some(pem.replace("\n", "")), logoUrl = None)
+      created.asInstanceOf[net.liftweb.common.Failure].msg should equal(ConsumerCertificateAlreadyExists)
     }
   }
 

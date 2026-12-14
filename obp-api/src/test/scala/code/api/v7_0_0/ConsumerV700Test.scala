@@ -109,9 +109,12 @@ class ConsumerV700Test extends V600ServerSetup {
       logo.code should equal(200)
       logo.body.extract[ConsumerJsonV700].logo_url should equal(Some(SwaggerDefinitionsJSON.consumerLogoUrlJson.logo_url))
 
-      val certificate = makePutRequest(consumerPath("certificate").PUT <@ (user1), write(SwaggerDefinitionsJSON.consumerCertificateJson))
+      // a certificate of its own, since no two Consumers may share one
+      val certificateJson = SwaggerDefinitionsJSON.consumerCertificateJson.copy(
+        certificate = s"-----BEGIN CERTIFICATE-----\n${java.util.UUID.randomUUID}\n-----END CERTIFICATE-----")
+      val certificate = makePutRequest(consumerPath("certificate").PUT <@ (user1), write(certificateJson))
       certificate.code should equal(200)
-      certificate.body.extract[ConsumerJsonV700].certificate_pem should equal(SwaggerDefinitionsJSON.consumerCertificateJson.certificate)
+      certificate.body.extract[ConsumerJsonV700].certificate_pem should equal(certificateJson.certificate)
 
       List(name, redirect, logo, certificate).foreach { response =>
         fieldNames(response.body) should not contain("consumer_key")

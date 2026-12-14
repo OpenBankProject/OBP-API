@@ -3013,7 +3013,7 @@ object Http4s510 {
       """.stripMargin,
       consumerCertificateJson,
       consumerJsonV510,
-      List($AuthenticatedUserIsRequired, UserHasMissingRoles, UnknownError),
+      List($AuthenticatedUserIsRequired, UserHasMissingRoles, ConsumerCertificateAlreadyExists, UnknownError),
       List(apiTagConsumer),
       Some(List(canUpdateConsumerCertificate)),
       http4sPartialFunction = Some(updateConsumerCertificate)

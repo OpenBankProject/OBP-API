@@ -2985,6 +2985,14 @@
     },
     {
       "version": "v5_1_0",
+      "endpoint": "updateConsumerCertificate",
+      "field": "errorResponseBodies",
+      "reason": "Adds ConsumerCertificateAlreadyExists (OBP-35069): a client certificate that another Consumer already holds is refused with 400, so a certificate always identifies one Consumer.",
+      "lift_digest": "cb07b8a8074c71a21a64f9030e412d57858383e4f503c2444c6c7000be5f4030",
+      "http4s_digest": "e130563a6d8e099ce3c0a227b58242ee8ab1e04ec6c44bb61ee889c2088b1f13"
+    },
+    {
+      "version": "v5_1_0",
       "endpoint": "createConsumerDynamicRegistration",
       "field": "errorResponseBodies",
       "reason": "Adds InvalidRedirectUrl (OBP-20108): the redirect URL is now checked against the redirect URL rules (https, http only for loopback, reverse-domain app schemes; no wildcard, user information or fragment) before it is stored. Adds ConsumerCertificateAlreadyExists (OBP-35069): a client certificate that another Consumer already holds is refused, so a certificate always identifies one Consumer.",

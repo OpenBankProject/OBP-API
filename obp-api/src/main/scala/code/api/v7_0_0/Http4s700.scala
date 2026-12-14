@@ -1067,7 +1067,8 @@ object Http4s700 {
         |""".stripMargin,
       consumerCertificateJson,
       JSONFactory700.consumersJsonV700Example.consumers.head,
-      List($AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidJsonFormat, ConsumerNotFoundByConsumerId, UnknownError),
+      List($AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidJsonFormat, ConsumerNotFoundByConsumerId,
+        ConsumerCertificateAlreadyExists, UnknownError),
       apiTagConsumer :: Nil,
       Some(List(ApiRole.canUpdateConsumerCertificate)),
       http4sPartialFunction = Some(updateConsumerCertificate)
