@@ -6685,41 +6685,55 @@ object LocalMappedConnector extends Connector with MdcLoggable {
     // Extract audit fields from CallContext
     val userId = callContext.flatMap(_.user.map(_.userId)).getOrElse("SYSTEM")
     val consentId: Option[String] = None  // TODO: Extract from consent when available
-    
-    // Generate match ID
-    val matchId = randomUUID().toString
 
-    // Create match
-    val marketMatch = MarketMatch(
-      matchId = matchId,
-      orderId = orderId,
-      counterOrderId = counterOrderId,
-      amount = amount,
-      price = price,
-      userId = userId,
-      consentId = consentId,
-      createdAt = new Date()
-    )
+    // a buy and a sell order, the first of this account, whose sizes and prices fit
+    val buyAndSell = for {
+      order <- Option(marketOrders.get(orderId)).filter(_.accountId == accountId.value)
+      counter <- Option(marketOrders.get(counterOrderId))
+      if order.side != counter.side
+      if List(order, counter).forall(o => o.status == "active" && amount <= o.quantity)
+      (buy, sell) = if (order.side == "BUY") (order, counter) else (counter, order)
+      if sell.price <= price && price <= buy.price
+    } yield (buy, sell)
 
-    // Store match
-    marketMatches.put(matchId, marketMatch)
+    buyAndSell match {
+      case None => (Empty, callContext)
+      case Some((buy, sell)) =>
+        // Generate match ID
+        val matchId = randomUUID().toString
 
-    // Create corresponding trade
-    val tradeId = randomUUID().toString
-    val trade = MarketTrade(
-      tradeId = tradeId,
-      buyOrderId = orderId,
-      sellOrderId = counterOrderId,
-      amount = amount,
-      price = price,
-      status = "pending",
-      userId = userId,
-      consentId = consentId,
-      createdAt = new Date()
-    )
-    marketTrades.put(tradeId, trade)
+        // Create match
+        val marketMatch = MarketMatch(
+          matchId = matchId,
+          orderId = orderId,
+          counterOrderId = counterOrderId,
+          amount = amount,
+          price = price,
+          userId = userId,
+          consentId = consentId,
+          createdAt = new Date()
+        )
 
-    (Full(marketMatch), callContext)
+        // Store match
+        marketMatches.put(matchId, marketMatch)
+
+        // Create corresponding trade
+        val tradeId = randomUUID().toString
+        val trade = MarketTrade(
+          tradeId = tradeId,
+          buyOrderId = buy.orderId,
+          sellOrderId = sell.orderId,
+          amount = amount,
+          price = price,
+          status = "pending",
+          userId = userId,
+          consentId = consentId,
+          createdAt = new Date()
+        )
+        marketTrades.put(tradeId, trade)
+
+        (Full(marketMatch), callContext)
+    }
   }
 
   override def getMarketTrade(

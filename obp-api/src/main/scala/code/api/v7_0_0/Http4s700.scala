@@ -2396,6 +2396,9 @@ object Http4s700 {
               cc = callContext
             )(createMatchJson.price > 0)
 
+            // only an order of the account in the path can be matched from it
+            _ <- NewStyle.function.getMarketOrder(BankId(bankId), AccountId(accountId), createMatchJson.order_id, callContext)
+
             // Invoke connector
             (matchResult, callContext2) <- NewStyle.function.createMarketMatch(
               BankId(bankId),
@@ -2439,7 +2442,7 @@ object Http4s700 {
         consent_id = None,
         created_at = "2026-04-16T00:40:00Z"
       ),
-      List(InvalidJsonFormat, InvalidMatchParameters, $AuthenticatedUserIsRequired, $BankNotFound, $BankAccountNotFound, UnknownError),
+      List(InvalidJsonFormat, InvalidMatchParameters, OrderNotFound, $AuthenticatedUserIsRequired, $BankNotFound, $BankAccountNotFound, UnknownError),
       apiTagTrading :: apiTagMarket :: Nil,
       http4sPartialFunction = Some(createMarketMatch)
     )

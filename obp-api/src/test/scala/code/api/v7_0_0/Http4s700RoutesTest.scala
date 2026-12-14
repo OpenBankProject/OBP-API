@@ -694,10 +694,10 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
   // ─── market orders scoped to the account in the path ─────────────────────────
 
   /** Store a market order straight in the connector, settled on `settlementAccountId`. Returns its id. */
-  private def createTestMarketOrder(settlementAccountId: String): String =
+  private def createTestMarketOrder(settlementAccountId: String, side: String = "BUY"): String =
     scala.concurrent.Await.result(
       code.bankconnectors.Connector.connector.vend.createMarketOrder(
-        testBankId1, testAccountId0, "BUY", BigDecimal("25.0"), BigDecimal("10.0"), settlementAccountId, None),
+        testBankId1, testAccountId0, side, BigDecimal("25.0"), BigDecimal("10.0"), settlementAccountId, None),
       scala.concurrent.duration.Duration(10, "seconds")
     )._1.openOrThrowException("Expected market order to be created").orderId
 
@@ -733,10 +733,10 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
     /** Store a trade straight in the connector between two orders settled on `settlementAccountId`. Returns its id. */
     def createTestMarketTrade(settlementAccountId: String): String = {
       val buyOrderId = createTestMarketOrder(settlementAccountId)
-      val sellOrderId = createTestMarketOrder(settlementAccountId)
+      val sellOrderId = createTestMarketOrder(settlementAccountId, side = "SELL")
       scala.concurrent.Await.result(
         code.bankconnectors.Connector.connector.vend.createMarketMatch(
-          testBankId1, testAccountId0, buyOrderId, sellOrderId, BigDecimal("5.0"), BigDecimal("25.0"), None),
+          testBankId1, com.openbankproject.commons.model.AccountId(settlementAccountId), buyOrderId, sellOrderId, BigDecimal("5.0"), BigDecimal("25.0"), None),
         scala.concurrent.duration.Duration(10, "seconds")
       )
       // the trade is stored with the match but its id is not returned, so find it by its buy order in the connector's in-memory store
@@ -775,9 +775,41 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       statusCode shouldBe 404
       messageOf(json) should include(code.api.util.ErrorMessages.TradeNotFound)
     }
+
+    def marketMatchPath: String =
+      s"/obp/v7.0.0/banks/${testBankId1.value}/accounts/${testAccountId0.value}/views/$SYSTEM_OWNER_VIEW_ID/market/matches"
+
+    def marketMatchBody(orderId: String, counterOrderId: String): String =
+      s"""{"order_id": "$orderId", "counter_order_id": "$counterOrderId", "amount": "5.0", "price": "25.0"}"""
+
+    scenario("Refuse to match an order of another account (404 OrderNotFound)", Http4s700RoutesTag) {
+      val orderId = createTestMarketOrder(settlementAccountId = "another-account")
+      val counterOrderId = createTestMarketOrder(settlementAccountId = "another-account", side = "SELL")
+      val headers = Map("DirectLogin" -> s"token=${token1.value}")
+      val (statusCode, json, _) = makeHttpRequestWithBody("POST", marketMatchPath, marketMatchBody(orderId, counterOrderId), headers)
+      statusCode shouldBe 404
+      messageOf(json) should include(code.api.util.ErrorMessages.OrderNotFound)
+    }
+
+    scenario("Refuse to match an order with an unknown counter order (400 InvalidMatchParameters)", Http4s700RoutesTag) {
+      val orderId = createTestMarketOrder(settlementAccountId = testAccountId0.value)
+      val headers = Map("DirectLogin" -> s"token=${token1.value}")
+      val (statusCode, json, _) = makeHttpRequestWithBody("POST", marketMatchPath, marketMatchBody(orderId, APIUtil.generateUUID()), headers)
+      statusCode shouldBe 400
+      messageOf(json) should include(code.api.util.ErrorMessages.InvalidMatchParameters)
+    }
+
+    scenario("Match a buy order of the account in the path with a sell order", Http4s700RoutesTag) {
+      val orderId = createTestMarketOrder(settlementAccountId = testAccountId0.value)
+      val counterOrderId = createTestMarketOrder(settlementAccountId = "another-account", side = "SELL")
+      val headers = Map("DirectLogin" -> s"token=${token1.value}")
+      val (statusCode, json, _) = makeHttpRequestWithBody("POST", marketMatchPath, marketMatchBody(orderId, counterOrderId), headers)
+      statusCode shouldBe 201
+      (json \ "order_id") shouldBe JString(orderId)
+    }
   }
 
-  // ─── message outbox (operator) ────────────────────────────────────────────────
+  // ─── message outbox (operator)────────────────────────────────────────────────
 
   private def seedOutboxRow(status: String): code.messageoutbox.MessageOutbox = {
     val row = code.messageoutbox.MessageOutbox.enqueue(
