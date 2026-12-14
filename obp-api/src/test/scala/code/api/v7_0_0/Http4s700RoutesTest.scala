@@ -3999,6 +3999,51 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
     }
 
+    Scenario("A promise whose commitment attribute was written outside Attach Open Corridor Promise Evidence is not settled", Http4s700RoutesTag) {
+      setPropsValues("open_corridor_enabled" -> "true")
+      addEntitlement(testBankId1.value, resourceUser1.userId, canSettleOpenCorridor.toString)
+      addEntitlement(testBankId1.value, resourceUser1.userId, canAttachOpenCorridorPromise.toString)
+      val headers = Map("DirectLogin" -> s"token=${token1.value}")
+      val currency = code.bankconnectors.Connector.connector.vend
+        .getBankAccountLegacy(testBankId1, testAccountId0, None)
+        .map(_._1.currency).openOrThrowException("test account")
+      ensureSettlementAccounts(testBankId1.value, currency)
+      ensureSettlementAccounts(testBankId2.value, currency)
+      registerBrokers()
+
+      Given("One promise with evidence reported properly, and one with only a commitment attribute at its own bank")
+      val reportedPromise = createPendingPromise(amount = "3.00")
+      val forgedPromise = createPendingPromise(amount = "9.00")
+      val (evidenceCode, _, _) = makeHttpRequestWithBody("POST",
+        promiseEvidencePath(testBankId1.value, testAccountId0.value, reportedPromise), promiseEvidenceBody(), headers)
+      evidenceCode shouldBe 201
+      code.transactionRequestAttribute.TransactionRequestAttribute.create
+        .BankId(testBankId1.value)
+        .TransactionRequestId(forgedPromise)
+        .Name(code.bankconnectors.opencorridor.OpenCorridorProcessor.PromiseAttributeCommitment)
+        .Type("STRING")
+        .`Value`("forged")
+        .saveMe()
+      code.messageoutbox.MessageOutbox.bySubjectId(forgedPromise) shouldBe Nil
+
+      When("The pair is settled")
+      val (statusCode, json, _) = makeHttpRequestWithBody("POST",
+        settlementsPath(testBankId1.value), settleBody(currency), headers)
+      statusCode shouldBe 201
+
+      Then("Only the properly reported promise is netted; the other stays PENDING")
+      json match {
+        case JObject(fields) =>
+          toFieldMap(fields).get("covered_transaction_request_ids") match {
+            case Some(JArray(ids)) => ids.collect { case JString(id) => id } shouldBe List(reportedPromise)
+            case _ => fail("covered_transaction_request_ids should be an array")
+          }
+        case _ => fail("Expected JSON object")
+      }
+      promiseStatus(reportedPromise) shouldBe "COMPLETED"
+      promiseStatus(forgedPromise) shouldBe "PENDING"
+    }
+
     Scenario("A net below the currency's minimum settlement amount is not settled; its promises carry over to a later settle", Http4s700RoutesTag) {
       setPropsValues("open_corridor_enabled" -> "true")
       addEntitlement(testBankId1.value, resourceUser1.userId, canSettleOpenCorridor.toString)
