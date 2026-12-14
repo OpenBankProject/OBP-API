@@ -242,6 +242,10 @@ object JoinPlanner {
       other <- entityInfoOf(entity).toRight(QueryError(s"$position: there is no Dynamic Entity '$entity' in this space."))
       _ <- check(callerMayReadEntity(entity), s"$position: you may not read '$entity', so it cannot be joined to '$parentEntityName'.")
       direction <- directionOf(position, parentEntityName, parent, entity, other, request)
+      // joining by a field reveals its value, so the caller must be able to read it
+      onEntity = if (direction == JoinDirection.Forward) parentEntityName else entity
+      _ <- check(callerMayReadField(onEntity, request.on),
+             s"$position: you may not read '${request.on}' on '$onEntity', so it cannot be joined on.")
       _ <- check(direction == JoinDirection.Forward || other.indexedFieldNames.contains(request.on),
              s"$position: '${request.on}' on '$entity' must be declared \"indexed\": true, because the '$entity' records of a page of " +
              s"'$parentEntityName' are looked up by it. Add \"indexed\": true to that field and let the index build.")
