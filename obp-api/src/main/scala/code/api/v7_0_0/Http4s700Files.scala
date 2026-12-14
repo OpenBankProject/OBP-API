@@ -30,7 +30,7 @@ import java.security.MessageDigest
 import java.util.Base64
 
 import cats.effect.IO
-import code.api.Constant.{ApiPathZero, localIdentityProvider}
+import code.api.Constant.{ApiPathZero, DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, localIdentityProvider}
 import code.api.dynamic.entity.helper.{DynamicEntityHelper, DynamicEntitySpace}
 import code.api.util.APIUtil.{EmptyBody, Http4sRoute, ResourceDoc, unboxFullOrFail}
 import code.api.util.ApiRole
@@ -251,8 +251,8 @@ object Http4s700Files {
        |  CanCreatePublicFileAtOneBank at BANK_ID.
        |
        |The file starts with `scan_status` clean, except in a bank made with Create My Bank (self-service), where anyone
-       |can grant themselves the Role: there it starts pending, like a personal file, until a scanner or a holder of
-       |CanUpdateFileScanStatusAtOneBank sets it.
+       |can grant themselves the Role: there it starts pending, like a personal file, until a holder of
+       |CanUpdateFileScanStatusAtOneBank at `SYS`, such as a scanner, sets it clean.
        |
        |**Who may call it.** A User with the Role CanCreateFileAtOneBank at BANK_ID (`SYS` for the system space),
        |or an application acting as itself whose Consumer holds it as a Scope.
@@ -418,6 +418,11 @@ object Http4s700Files {
           _ <- Helper.booleanToFuture(s"$InvalidFile reason must be at most 1000 characters.", 400, Some(cc))(reason.length <= 1000)
           _ <- Future(Files.provider.vend.getFile(bankIdInUrl, fileId))
             .map(unboxFullOrFail(_, Some(cc), s"$FileNotFound Current FILE_ID is $fileId", 404))
+          // In a self-service bank only a system-wide scanner may mark a file clean.
+          _ <- Helper.booleanToFuture(s"$UserHasMissingRoles $canUpdateFileScanStatusAtOneBank at bank_id $DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID. It is needed to set a file clean in a self-service bank.", 403, Some(cc)) {
+            status != ScanStatus.Clean || !SelfServiceBank.isSelfService(bankIdInUrl) ||
+              holdsRole(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, user, cc, canUpdateFileScanStatusAtOneBank)
+          }
           file <- Future(Files.provider.vend.setScanStatus(bankIdInUrl, fileId, status, reason, user.userId))
             .map(unboxFullOrFail(_, Some(cc), s"$UnknownError Could not update the file.", 400))
         } yield JSONFactory700Files.createFileJson(file)
@@ -439,7 +444,8 @@ object Http4s700Files {
        |with `scan_status=pending` lists the files waiting.
        |
        |**Who may call it.** A User with the Role CanUpdateFileScanStatusAtOneBank at BANK_ID, or an application acting
-       |as itself whose Consumer holds it as a Scope.
+       |as itself whose Consumer holds it as a Scope. In a bank made with Create My Bank (self-service), its creator can
+       |grant themselves that Role, so setting a file clean there needs the Role at `SYS` as well.
        |
        |Authentication is Required.""".stripMargin,
     JSONFactory700Files.putFileScanStatusJsonExample,

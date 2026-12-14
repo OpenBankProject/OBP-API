@@ -1324,6 +1324,9 @@ featured_apis=elasticSearchWarehouseV300
 # rate_limiting_per_day = -1
 # rate_limiting_per_week = -1
 # rate_limiting_per_month = -1
+# A Consumer's rate limits hold for its calls to every bank, so an API Product subscription only sets them
+# (its limits when active, zeros when suspended) for products of the banks listed here. Comma separated; none by default.
+# api_product_subscription.rate_limit_bank_ids=
 #
 # -- Three rate limiters --
 # OBP has three rate limiters. Each answers 429 with its own error code so a client knows which one it hit:
@@ -2349,3 +2352,6 @@ securelogging_mask_email=true
 # ASPSP's own front end apart from a second TPP holding a PSU session, so it has to be declared.
 # Leave empty unless you use Redirect SCA: empty keeps the same-TPP rule applying to every caller.
 # berlin_group_sca_front_end_consumer_ids=
+
+# Where OBP-API reaches Gatey, the OBP AI Gateway, for example http://127.0.0.1:8095. When it is set, OBP-API fetches Gatey's own Resource Docs and Glossary Items every five minutes and serves them in v7.0.0: as the version GATEYv1 under /obp/v7.0.0/resource-docs, in /obp/v7.0.0/api/versions and in /obp/v7.0.0/api/glossary. Unset means nothing about Gatey is shown. See the Glossary Item "Gatey Access and Limits".
+# gatey_url=http://127.0.0.1:8095

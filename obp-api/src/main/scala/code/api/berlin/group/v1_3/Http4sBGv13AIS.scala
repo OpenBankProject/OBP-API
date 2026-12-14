@@ -100,7 +100,14 @@ object Http4sBGv13AIS extends MdcLoggable {
     }
   }
 
-  // Transactions from dateFrom to dateTo (whole days), all of them, not a page of 50
+  // The most transactions one Berlin Group transaction list may return
+  private def transactionsMaxRows: Int = APIUtil.getPropsAsIntValue("berlin_group_transactions_max_rows", 5000)
+
+  // Refuse a list cut off at the maximum, so the caller narrows the dates
+  private def checkTransactionListLength(count: Int, callContext: Option[CallContext]) =
+    booleanToFuture(TransactionListTooLong, 400, callContext) { count <= transactionsMaxRows }
+
+  // Transactions from dateFrom to dateTo (whole days), one more than the maximum
   private def transactionListQueries(cc: CallContext): Future[List[OBPQueryParam]] = {
     val callContext = Some(cc)
     def day(name: String): Future[Option[LocalDate]] = getHttpRequestUrlParam(cc.url, name) match {
@@ -124,7 +131,7 @@ object Http4sBGv13AIS extends MdcLoggable {
         case _: OBPFromDate => fromDate.isDefined
         case _: OBPToDate => toDate.isDefined
         case _ => false
-      } ++ fromDate ++ toDate :+ OBPLimit(Int.MaxValue)
+      } ++ fromDate ++ toDate :+ OBPLimit(transactionsMaxRows + 1)
     }
   }
 
@@ -373,6 +380,7 @@ object Http4sBGv13AIS extends MdcLoggable {
           (transactions, callContext) <- code.model.toBankAccountExtended(bankAccount).getModeratedTransactionsFuture(bank, Full(u), view, callContext, params) map {
             x => fullBoxOrException(x ~> APIFailureNewStyle(UnknownError, 400, callContext.map(_.toLight)))
           } map { unboxFull(_) }
+          _ <- checkTransactionListLength(transactions.size, callContext)
         } yield {
           JSONFactory_BERLIN_GROUP_1_3.createCardTransactionsJson(bankAccount, transactions)
         }
@@ -517,6 +525,7 @@ object Http4sBGv13AIS extends MdcLoggable {
           (transactions, callContext) <- bankAccount.getModeratedTransactionsFuture(bank, Full(u), view, callContext, params) map {
             x => fullBoxOrException(x ~> APIFailureNewStyle(UnknownError, 400, callContext.map(_.toLight)))
           } map { unboxFull(_) }
+          _ <- checkTransactionListLength(transactions.size, callContext)
         } yield {
           JSONFactory_BERLIN_GROUP_1_3.createTransactionsJson(bankAccount, transactions, bookingStatus)
         }
@@ -1345,7 +1354,7 @@ Reads account data from a given card account addressed by "account-id".
                       }
                     }
                   }""")),
-      List(AuthenticatedUserIsRequired, InvalidDateFormat, UnknownError),
+      List(AuthenticatedUserIsRequired, InvalidDateFormat, TransactionListTooLong, UnknownError),
       ApiTag("Account Information Service (AIS)") :: apiTagBerlinGroupM :: Nil,
       http4sPartialFunction = Some(getCardAccountTransactionList)
     )
@@ -1460,7 +1469,7 @@ The ASPSP might add balance information, if transaction lists without balances a
                       }
                     }
                   }""")),
-      List(AuthenticatedUserIsRequired, InvalidDateFormat, UnknownError),
+      List(AuthenticatedUserIsRequired, InvalidDateFormat, TransactionListTooLong, UnknownError),
       ApiTag("Account Information Service (AIS)") :: apiTagBerlinGroupM :: Nil,
       http4sPartialFunction = Some(getTransactionList)
     )

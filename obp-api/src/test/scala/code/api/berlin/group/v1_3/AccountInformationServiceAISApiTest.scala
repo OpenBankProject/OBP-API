@@ -888,6 +888,34 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       response.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(InvalidDateFormat)
     }
 
+    Scenario("A transaction list longer than berlin_group_transactions_max_rows is refused with 400", BerlinGroupV1_3, getTransactionList, getCardAccountTransactionList) {
+      grantTransactionsView()
+      setPropsValues("berlin_group_transactions_max_rows" -> "5")
+      // 6 transactions in 2002, a year no other test uses, one day apart from 1 January
+      val firstDay = LocalDate.of(2002, 1, 1)
+      (0 until 6).foreach { i =>
+        val day = Date.from(firstDay.plusDays(i).atTime(12, 0).atZone(java.time.ZoneId.systemDefault).toInstant)
+        code.transaction.MappedTransaction.create
+          .bank(APIUtil.defaultBankId).account(testAccountId1.value).transactionType("SEPA")
+          .tStartDate(day).tFinishDate(day).currency("EUR").amount(100L).newAccountBalance(0L)
+          .description("max rows test").status("COMPLETED")
+          .saveMe
+      }
+      val wholeYear = List(("bookingStatus", "booked"), ("dateFrom", "2002-01-01"), ("dateTo", "2002-12-31"))
+
+      Then("A range holding 6 transactions is refused on both lists, asking for a narrower range")
+      for (path <- List(V1_3_BG / "accounts", V1_3_BG / "card-accounts")) {
+        val response = makeGetRequest((path / testAccountId1.value / "transactions").GET <@ (user1) <<? wholeYear)
+        response.code should equal(400)
+        response.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(TransactionListTooLong)
+      }
+
+      And("A range holding 5 transactions lists all 5")
+      val response = makeGetRequest((V1_3_BG / "accounts" / testAccountId1.value / "transactions").GET <@ (user1) <<? List(("bookingStatus", "booked"), ("dateFrom", "2002-01-01"), ("dateTo", "2002-01-05")))
+      response.code should equal(200)
+      (response.body \ "transactions" \ "booked").children.size should equal(5)
+    }
+
     /** The details of one transaction of testAccountId1, as GET /accounts/ACCOUNT_ID/transactions/TRANSACTIONID answers them. */
     def transactionDetails(transactionId: String): JValue = {
       val response = makeGetRequest((V1_3_BG / "accounts" / testAccountId1.value / "transactions" / transactionId).GET <@ (user1))

@@ -234,6 +234,34 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
     }
   }
 
+  Feature("a payment being booked, or booked already, is not booked again") {
+
+    Scenario("a payment read as PENDING or COMPLETED is not claimed or booked a second time", BerlinGroupV13PaymentIntegrity) {
+      import Http4sBGv13PIS.BookingClaim
+      val lodged = initiateAsPsu("2003")
+      lodged.code should equal(201)
+      val paymentId = lodged.body.extract[InitiatePaymentResponseJson].paymentId
+      val payment = code.bankconnectors.Connector.connector.vend
+        .getTransactionRequestImpl(TransactionRequestId(paymentId), None).map(_._1)
+        .openOrThrowException("the payment must be stored")
+      val debited = ibanAccounts.head
+      val balanceBefore = balanceOf(debited)
+
+      // Another request has claimed the payment and is booking it.
+      Http4sBGv13PIS.claimForBooking(paymentId, "RCVD") should equal(Full(BookingClaim.Claimed))
+      withClue("a caller that read the payment as PENDING booked it as well: ") {
+        Await.result(Http4sBGv13PIS.bookOnce(accountOf(debited), payment, "PENDING", None), 60.seconds) should equal(false)
+        balanceOf(debited) should equal(balanceBefore)
+      }
+
+      code.bankconnectors.DoobieTransactionRequestQueries.compareAndSetStatus(paymentId, "PENDING", "COMPLETED")
+      withClue("a caller that read the payment as COMPLETED booked it again: ") {
+        Await.result(Http4sBGv13PIS.bookOnce(accountOf(debited), payment, "COMPLETED", None), 60.seconds) should equal(false)
+        balanceOf(debited) should equal(balanceBefore)
+      }
+    }
+  }
+
   /** Runs `body` with a connector that fails every attempt to mark a transaction request COMPLETED. */
   private def withConnectorFailingCompletion[A](body: => A): A = {
     val original = code.bankconnectors.Connector.connector.vend

@@ -173,6 +173,8 @@ object UserReference {
   case object RetentionArchive_OwnerUserId                     extends UserReference(UseAuthenticatedUserId, "code.retention.RetentionArchive", List("OwnerUserId"), "copied from the archived resource as it was stored there; never written from the caller")
   case object RetentionRunItem_OwnerUserId                     extends UserReference(UseAuthenticatedUserId, "code.retention.RetentionRunItem", List("OwnerUserId"), "disposal register: copied from the disposed resource as it was stored there; never written from the caller")
   case object OpenCorridorRoutingPolicy_UpdatedByUserId        extends UserReference(UseAuthenticatedUserId, "code.opencorridorroutes.OpenCorridorRoutingPolicy", List("UpdatedByUserId"), "audit: who last replaced the bank's routing policy")
+  case object GateyLimit_CreatedByUserId                       extends UserReference(UseAuthenticatedUserId, "code.gatey.GateyLimit", List("CreatedByUserId"), "audit: who set the Consumer's Gatey limit, as RetentionPolicy_CreatedByUserId")
+  case object GateyLimit_UserId                                extends UserReference(UseAuthenticatedUserId, "code.gatey.GateyLimit", List("UserId"), "explicit target: the User the limit applies to is named in the request and stored as given; never written from the caller")
 
   // ---- UseOnBehalfOfUserId: the row belongs to the person, so it must outlive the Consent that
   // ---- created it. A handful of these tables keep both ids, and those name two fields.
@@ -293,6 +295,8 @@ object UserReference {
     RetentionArchive_OwnerUserId,
     RetentionRunItem_OwnerUserId,
     OpenCorridorRoutingPolicy_UpdatedByUserId,
+    GateyLimit_CreatedByUserId,
+    GateyLimit_UserId,
     TransactionRequest_UserId,
     Entitlement_UserId,
     GroupMembership_UserId,

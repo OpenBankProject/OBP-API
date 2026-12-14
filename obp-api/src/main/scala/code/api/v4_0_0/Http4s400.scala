@@ -3683,6 +3683,13 @@ object Http4s400 {
       paysFrom || paysTo
     }
 
+    // only a REFUND may be answered on the account it pays to
+    private def transactionRequestPaysFromOrRefundsTo(transactionRequest: TransactionRequest, bankId: BankId, accountId: AccountId): Boolean = {
+      val paysFrom = transactionRequest.from.bank_id == bankId.value && transactionRequest.from.account_id == accountId.value
+      paysFrom || (transactionRequest.`type` == TransactionRequestTypes.REFUND.toString &&
+        transactionRequestInvolvesAccount(transactionRequest, bankId, accountId))
+    }
+
     private def answerTransactionRequestChallengeImpl(
       user: User,
       fromAccount: BankAccount,
@@ -3715,9 +3722,9 @@ object Http4s400 {
         (existingTransactionRequest, _) <- NewStyle.function.getTransactionRequestImpl(transReqId, Some(cc))
         // The transaction request is found by its id alone, but the caller was authorised only on the
         // account in the URL, so the request must involve that account: as the account it pays from,
-        // or (for a REFUND the caller asked for) as the account it pays to.
+        // or (only for a REFUND the caller asked for) as the account it pays to.
         _ <- code.util.Helper.booleanToFuture(s"$InvalidTransactionRequestId Current TRANSACTION_REQUEST_ID(${transReqId.value})", cc = Some(cc)) {
-          transactionRequestInvolvesAccount(existingTransactionRequest, fromAccount.bankId, fromAccount.accountId)
+          transactionRequestPaysFromOrRefundsTo(existingTransactionRequest, fromAccount.bankId, fromAccount.accountId)
         }
         _ <- code.util.Helper.booleanToFuture(
           TransactionRequestStatusNotInitiatedOrPendingOrForwarded, cc = Some(cc)) {
@@ -3766,6 +3773,10 @@ object Http4s400 {
       val isOwnChallenge = challenges.find(_.challengeId == challengeAnswerJson.id)
         .exists(_.expectedUserId == user.userId)
       for {
+        // only an answer to one of this request's challenges
+        _ <- code.util.Helper.booleanToFuture(s"$InvalidChallengeChallengeId", cc = Some(cc)) {
+          challenges.exists(_.challengeId == challengeAnswerJson.id)
+        }
         // Where the challenge is somebody else's, the branch below drops the user check, so that
         // an account with several required answers can be worked through. That latitude is for
         // people who share an account. It is not extended to an agent: a payment started on a
@@ -3916,6 +3927,7 @@ object Http4s400 {
         TransactionRequestTypeHasChanged,
         AllowedAttemptsUsedUp,
         ChallengeNotAddressedToCaller,
+        InvalidChallengeChallengeId,
         TransactionDisabled,
         InvalidTransactionRequestId,
           UnknownError

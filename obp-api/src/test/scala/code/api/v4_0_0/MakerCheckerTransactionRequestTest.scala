@@ -297,6 +297,42 @@ class MakerCheckerTransactionRequestTest extends V400ServerSetup with DefaultUse
         }
       }
 
+      // the payee cannot finish an ACCOUNT payment by answering on their own account
+      Scenario("The payee answering an ACCOUNT request on the account it pays to is refused", ApiEndpoint1) {
+        val transactionRequestType = ACCOUNT.toString
+        val bankId = createBank("__mc-test-bank-payee").bankId
+        val payerAccountId = AccountId("__mc_payee_payer__")
+        val payeeAccountId = AccountId("__mc_payee_payee__")
+        createAccountRelevantResource(Some(resourceUser1), bankId, payerAccountId, "AED")
+        createAccountRelevantResource(Some(resourceUser2), bankId, payeeAccountId, "AED")
+        createAccountAttributeViaEndpoint(bankId.value, payerAccountId.value, "REQUIRED_CHALLENGE_ANSWERS", "2", "INTEGER", Some("LKJL98769G"))
+        grantUserAccessToViewViaEndpoint(bankId.value, payerAccountId.value, resourceUser2.userId, user1,
+          PostViewJsonV400(view_id = SYSTEM_OWNER_VIEW_ID, is_system = true))
+
+        val body = TransactionRequestBodyJsonV200(
+          TransactionRequestAccountJsonV140(bankId.value, payeeAccountId.value),
+          AmountOfMoneyJsonV121("AED", "30000.00"), "Payee answer test")
+        val createResponse = makePostRequest((v4_0_0_Request / "banks" / bankId.value / "accounts" / payerAccountId.value /
+          SYSTEM_OWNER_VIEW_ID / "transaction-request-types" / transactionRequestType / "transaction-requests").POST <@(user1), write(body))
+        createResponse.code should equal(201)
+        val created = createResponse.body.extract[TransactionRequestWithChargeJSON400]
+        val challengeOfUser1 = created.challenges.find(_.user_id == resourceUser1.userId).map(_.id).getOrElse(fail("no challenge for user1"))
+        val challengeOfUser2 = created.challenges.find(_.user_id == resourceUser2.userId).map(_.id).getOrElse(fail("no challenge for user2"))
+
+        def answerOn(accountId: AccountId, challengeId: String, consumerAndToken: Option[(Consumer, Token)]) =
+          makePostRequest((v4_0_0_Request / "banks" / bankId.value / "accounts" / accountId.value / SYSTEM_OWNER_VIEW_ID /
+            "transaction-request-types" / transactionRequestType / "transaction-requests" / created.id / "challenge").POST <@(consumerAndToken),
+            write(ChallengeAnswerJson400(id = challengeId, answer = "123")))
+
+        Then("the payer's first approval leaves the request waiting for the second")
+        answerOn(payerAccountId, challengeOfUser1, user1).body.extract[ErrorMessage].message should include(extractErrorMessageCode(NextChallengePending))
+
+        Then("the payee answering on their own account is refused")
+        val payeeResponse = answerOn(payeeAccountId, challengeOfUser2, user2)
+        payeeResponse.code should equal(400)
+        payeeResponse.body.extract[ErrorMessage].message should include(extractErrorMessageCode(InvalidTransactionRequestId))
+      }
+
       // Regression guard for the request-scoped-connection TTL race (formerly ~40% flaky;
       // resolved by the RequestScopeConnection hardening — childValue→null override +
       // stale-proxy isClosed() guard). Each multi-challenge create writes 2

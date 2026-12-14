@@ -236,4 +236,30 @@ class AppDirectoryTest extends V600ServerSetup {
     }
   }
 
+  Feature("Operator-set public app URLs in the App Directory") {
+
+    Scenario("A public_*_url prop the code does not know is picked up from the props file or the environment", VersionOfApi, ApiEndpoint) {
+      When("The operator sets a project's own app URL in the props file and another in the environment")
+      val names = APIUtil.operatorPublicAppUrlPropNames(
+        propsFileNames = List("public_my_app_url", "public_obp_portal_url", "hostname", "public_Bad-Name_url", "my_app_url"),
+        environmentNames = List("OBP_PUBLIC_OTHER_APP_URL", "OBP_HOSTNAME", "PUBLIC_NO_PREFIX_URL", "OBP_PUBLIC_X_URL_EXTRA"),
+        environmentPrefix = "OBP_"
+      )
+
+      Then("Both are listed, with the environment name turned into the prop name")
+      names should contain("public_my_app_url")
+      names should contain("public_other_app_url")
+
+      And("A known prop set by the operator is listed too")
+      names should contain("public_obp_portal_url")
+
+      And("Names that are not public_*_url, or not written in lower case letters, digits and underscores, are not")
+      names should not contain("hostname")
+      names should not contain("public_Bad-Name_url")
+      names should not contain("my_app_url")
+      names should not contain("public_no_prefix_url")
+      names should not contain("public_x_url_extra")
+      names.size should equal(3)
+    }
+  }
 }

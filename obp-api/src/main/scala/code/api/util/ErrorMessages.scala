@@ -206,6 +206,7 @@ object ErrorMessages {
   val FilterDurationFormatError = s"OBP-10029: wrong value for `duration` parameter. Please send a positive integer (=>0)!"
   val FilterIsDeletedFormatError = s"OBP-10036: is_deleted parameter can only take two values: TRUE or FALSE!"
   val AggregateMetricsDateRangeTooLong = "OBP-10069: The date range is too long for aggregate metrics. Set from_date and to_date closer together. "
+  val TransactionListTooLong = "OBP-10070: The account has more transactions in this date range than one response can hold. Set dateFrom and dateTo closer together."
 
   val InvalidApiVersionString = "OBP-00027: Invalid API Version string. We could not find the version specified."
   val IncorrectTriggerName = "OBP-10039: Incorrect Trigger name:"
@@ -685,6 +686,8 @@ object ErrorMessages {
   val RecordAccessOwnOrCreatorEntry = "OBP-30652: You cannot change your own access to this record, or the access of the User who created it."
   val RecordAccessRightNotHeld = "OBP-30653: You cannot give a right on this record that you do not hold yourself."
 
+  val SignatoryPanelNotFound = "OBP-30654: Signatory Panel not found. Please specify a valid value for PANEL_ID of the MANDATE_ID and BANK_ID in the path."
+
   // Data retention (OBP-30582 .. OBP-30596)
   val RetentionPolicyNotFound = "OBP-30609: Retention policy not found in this space. Please specify a valid value for RETENTION_POLICY_ID."
   val InvalidRetentionPolicy = "OBP-30610: Invalid retention policy. "
@@ -725,6 +728,9 @@ object ErrorMessages {
   val PayeeLookupAddressMismatch = "OBP-30528: identifier does not match the address_pattern of the identifier_type."
   val PayeeNotFound = "OBP-30529: No payee was found for the given identifier."
   val PayeeLookupCreateError = "OBP-30530: Could not create payee lookup."
+  val InvalidGateyLimit = "OBP-30660: Invalid Gatey limit. "
+  val GateyLimitNotFound = "OBP-30661: Gatey limit not found. Please specify a valid value for GATEY_LIMIT_ID for this CONSUMER_ID."
+  val InvalidGateyLimitBankId = "OBP-30662: Invalid bank_id for a Gatey limit. Use the id of a bank that exists, or SYS for requests that name no bank, or leave it out for every request."
   val PayeeLookupLimitReached = "OBP-30651: This User has made too many payee lookups in the last hour. Please try again later."
 
   // Mobile-Wallet transaction-request (OBP-30531 .. OBP-30535)
@@ -1047,6 +1053,7 @@ object ErrorMessages {
     "Start the authorisation with {\"scaAuthenticationData\": \"\"} and answer it with {\"scaAuthenticationData\": ...}. "
   val ConsentAccessNotRecorded = "OBP-35067: The use of this consent could not be recorded against its daily allowance. Try the request again. "
   val InvalidPlatformAppDeclaration = "OBP-35048: Invalid Platform App declaration. Send at most 100 required_scopes, each with a known role_name, a bank_id that suits the Role (empty for a system Role), and needed_for between 1 and 1000 characters; version is at most 100 characters."
+  val ConsumerCertificateAlreadyExists = "OBP-35069: Another Consumer already holds this client certificate. A client certificate identifies one Consumer only, so send a different certificate or none. "
 
   //Authorisations
   val AuthorisationNotFound = "OBP-36001: Authorisation not found. Please specify valid values for PAYMENT_ID and AUTHORISATION_ID. "

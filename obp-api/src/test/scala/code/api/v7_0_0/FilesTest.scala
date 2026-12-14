@@ -31,7 +31,7 @@ import java.util.Base64
 
 import code.api.Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
 import code.api.util.APIUtil.OAuth._
-import code.api.util.ApiRole.{CanCreateFileAtOneBank, CanCreatePublicFileAtOneBank, CanGetFileAtOneBank}
+import code.api.util.ApiRole.{CanCreateFileAtOneBank, CanCreatePublicFileAtOneBank, CanGetFileAtOneBank, CanUpdateFileScanStatusAtOneBank}
 import code.api.util.ErrorMessages._
 import code.api.v6_0_0.V600ServerSetup
 import code.entitlement.Entitlement
@@ -131,6 +131,29 @@ class FilesTest extends V600ServerSetup {
       SelfServiceBank.record(bankId, resourceUser1.userId)
       try uploaded().scan_status should equal("pending")
       finally SelfServiceBank.findAll(By(SelfServiceBank.BankId, bankId)).foreach(_.delete_!)
+    }
+
+    Scenario("In a self-service bank only a holder of CanUpdateFileScanStatusAtOneBank at SYS can set a file clean", Files, VersionOfApi) {
+      SelfServiceBank.record(bankId, resourceUser1.userId)
+      try {
+        val stored = uploaded(isPublic = true)
+        def setStatus(status: String) =
+          makePutRequest((files() / stored.file_id / "scan-status").PUT <@ (user1), write(PutFileScanStatusJsonV700(status, None)))
+        withEntitlements((bankId, resourceUser1.userId, CanUpdateFileScanStatusAtOneBank.toString)) {
+          val refused = setStatus("clean")
+          refused.code should equal(403)
+          message(refused) should include(UserHasMissingRoles)
+          message(refused) should include(s"$CanUpdateFileScanStatusAtOneBank at bank_id $SYS")
+
+          Then("the creator may still reject the file")
+          setStatus("rejected").code should equal(200)
+
+          And("a holder of the Role at SYS may set it clean")
+          withEntitlements((SYS, resourceUser1.userId, CanUpdateFileScanStatusAtOneBank.toString)) {
+            setStatus("clean").code should equal(200)
+          }
+        }
+      } finally SelfServiceBank.findAll(By(SelfServiceBank.BankId, bankId)).foreach(_.delete_!)
     }
 
     Scenario("The Role at another bank does not cover this bank, and there is no any-bank Role", Files, VersionOfApi) {

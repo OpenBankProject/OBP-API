@@ -30,12 +30,14 @@ import java.util.Date
 import org.json4s._
 import code.accountapplication.AccountApplicationX
 import code.api.util.APIUtil.OAuth._
-import code.api.util.ApiRole.CanGetAccountApplications
-import code.api.util.ErrorMessages.{AccountApplicationNotFound, UserHasMissingRoles}
+import code.api.util.ApiRole.{CanGetAccountApplications, CanGetCustomersAtOneBank}
+import code.api.util.ErrorMessages.{AccountApplicationNotFound, CustomerNotFoundByCustomerId, UserHasMissingRoles}
 import code.api.v3_1_0.Http4s310.Implementations3_1_0
 import code.customer.CustomerX
 import code.entitlement.Entitlement
+import code.usercustomerlinks.UserCustomerLink
 import com.github.dwickern.macros.NameOf.nameOf
+import org.json4s.native.Serialization.write
 import com.openbankproject.commons.model.{BankId, CustomerFaceImage, ErrorMessage, ProductCode}
 import com.openbankproject.commons.util.ApiVersion
 import org.scalatest.Tag
@@ -116,6 +118,49 @@ class AccountApplicationTest extends V310ServerSetup {
         .find(it => (it \ "account_application_id").extract[String] == applicationId)
       application.isDefined should equal(true)
       (application.get \ "customer" \ "customer_id").extract[String] should equal(customerId)
+    }
+  }
+
+  object ApiEndpoint3 extends Tag(nameOf(Implementations3_1_0.createAccountApplication))
+
+  private def postApplication(bankId: String, userId: Option[String], customerId: Option[String], caller: Option[(Consumer, Token)]) =
+    makePostRequest((v3_1_0_Request / "banks" / bankId / "account-applications").POST <@(caller),
+      write(AccountApplicationJson(product_code = "1234BW", user_id = userId, customer_id = customerId)))
+
+  Feature("Create Account Application v3.1.0") {
+    Scenario("A User without the Role cannot apply for another User", ApiEndpoint3, VersionOfApi) {
+      When("User 2 applies naming User 1")
+      val response = postApplication(testBankId1.value, Some(resourceUser1.userId), None, user2)
+      Then("We should get a 403")
+      response.code should equal(403)
+      response.body.extract[ErrorMessage].message should equal(s"$UserHasMissingRoles$CanGetCustomersAtOneBank")
+
+      When("User 2 has CanGetCustomersAtOneBank at the bank")
+      Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser2.userId, CanGetCustomersAtOneBank.toString)
+      Then("We should get a 201")
+      postApplication(testBankId1.value, Some(resourceUser1.userId), None, user2).code should equal(201)
+    }
+
+    Scenario("A User cannot apply with a customer at another bank, or one not linked to them", ApiEndpoint3, VersionOfApi) {
+      val otherBankCustomerId = createCustomerAt(testBankId2.value)
+      UserCustomerLink.userCustomerLink.vend.getOCreateUserCustomerLink(resourceUser1.userId, otherBankCustomerId, new Date(), true)
+      When("User 1 names a linked customer at another bank")
+      val otherBank = postApplication(testBankId1.value, Some(resourceUser1.userId), Some(otherBankCustomerId), user1)
+      Then("We should get a 404")
+      otherBank.code should equal(404)
+      otherBank.body.extract[ErrorMessage].message should startWith(CustomerNotFoundByCustomerId)
+
+      val customerId = createCustomerAt(testBankId1.value)
+      When("User 1 names a customer at the bank who is not linked to them")
+      val notLinked = postApplication(testBankId1.value, Some(resourceUser1.userId), Some(customerId), user1)
+      Then("We should get a 404")
+      notLinked.code should equal(404)
+      notLinked.body.extract[ErrorMessage].message should startWith(CustomerNotFoundByCustomerId)
+
+      When("The customer is linked to User 1")
+      UserCustomerLink.userCustomerLink.vend.getOCreateUserCustomerLink(resourceUser1.userId, customerId, new Date(), true)
+      Then("We should get a 201")
+      postApplication(testBankId1.value, Some(resourceUser1.userId), Some(customerId), user1).code should equal(201)
     }
   }
 

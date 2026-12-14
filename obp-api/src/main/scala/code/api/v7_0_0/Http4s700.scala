@@ -3822,7 +3822,33 @@ object Http4s700 {
     private val cachedGlossaryEntries =
       new java.util.concurrent.atomic.AtomicReference[Option[(String, List[GlossaryEntry])]](None)
 
+    // Gatey's own Glossary Items (see code.gatey.GateyDocs), rendered once for each copy fetched from Gatey. They follow
+    // OBP-API's own Items. An Item of OBP-API with the same title wins, so Gatey can never replace one.
+    private val cachedGateyGlossaryEntries =
+      new java.util.concurrent.atomic.AtomicReference[Option[(java.util.Date, List[GlossaryEntry])]](None)
+
+    private def gateyGlossaryEntries: List[GlossaryEntry] =
+      code.gatey.GateyDocs.current match {
+        case None => Nil
+        case Some(copy) =>
+          cachedGateyGlossaryEntries.get() match {
+            case Some((fetchedAt, entries)) if fetchedAt == copy.fetchedAt => entries
+            case _ =>
+              val entries = copy.glossaryItems.map { item =>
+                GlossaryEntry(item, None, JSONFactory700.createGlossaryItemDescriptionJsonV700(item, expanded = true))
+              }
+              cachedGateyGlossaryEntries.set(Some((copy.fetchedAt, entries)))
+              entries
+          }
+      }
+
     private def glossaryEntries: List[GlossaryEntry] = {
+      val obpEntries = obpGlossaryEntries
+      val obpTitles = obpEntries.map(_.item.title.toLowerCase).toSet
+      obpEntries ++ gateyGlossaryEntries.filterNot(entry => obpTitles.contains(entry.item.title.toLowerCase))
+    }
+
+    private def obpGlossaryEntries: List[GlossaryEntry] = {
       val version = Glossary.glossaryVersionForCacheKey
       cachedGlossaryEntries.get() match {
         case Some((cachedVersion, entries)) if cachedVersion == version => entries
@@ -7817,6 +7843,9 @@ object Http4s700 {
 
     // One Role as the caller holds it, for services that guard their own data with OBP Roles.
     resourceDocs ++= Http4s700MyRoles.resourceDocs
+
+    // Gatey, the OBP AI Gateway: what a caller may do through it, and the limits Gatey holds it to.
+    resourceDocs ++= Http4s700Gatey.resourceDocs
 
     // IP penalties: an operator's temporary per-minute limit on one address.
     resourceDocs ++= Http4s700IpPenalties.resourceDocs
