@@ -1729,6 +1729,14 @@
     },
     {
       "version": "v3_1_0",
+      "endpoint": "createAccountWebhook",
+      "field": "errorResponseBodies",
+      "reason": "Added InvalidDynamicEntityWebhookUrl: the endpoint now refuses a url that OBP may not send webhook requests to",
+      "lift_digest": "03874bf0b9ffdc9efb2d3127db59563174dfa562b545f42ef57360d3e625d060",
+      "http4s_digest": "bd178da1a92d86d218294213697de9707d89eca1c1abaed9580a25cca1bd1b3e"
+    },
+    {
+      "version": "v3_1_0",
       "endpoint": "getAccountApplication",
       "field": "errorResponseBodies",
       "reason": "Added AccountApplicationNotFound: the application is answered as not found when its customer is at another bank than BANK_ID",

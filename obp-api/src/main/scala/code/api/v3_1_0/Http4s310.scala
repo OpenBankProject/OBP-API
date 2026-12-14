@@ -2615,6 +2615,11 @@ object Http4s310 {
             isActive <- NewStyle.function.tryons(
               s"$InvalidBoolean Possible values of the json field is_active are true or false.",
               400, Some(cc)) { postJson.is_active.toBoolean }
+            // only urls that OBP may send webhook requests to
+            urlProblem = code.messageoutbox.WebhookUrlCheck.problem(postJson.url)
+            _ <- code.util.Helper.booleanToFuture(s"$InvalidDynamicEntityWebhookUrl${urlProblem.getOrElse("")}", 400, Some(cc)) {
+              urlProblem.isEmpty
+            }
             wh <- AccountWebhook.accountWebhook.vend.createAccountWebhookFuture(
               bankId = bank.bankId.value,
               accountId = postJson.account_id,
@@ -2641,7 +2646,7 @@ object Http4s310 {
       |""",
       accountWebhookPostJson,
       accountWebhookJson,
-      List(UnknownError),
+      List(InvalidDynamicEntityWebhookUrl, UnknownError),
       apiTagWebhook :: apiTagBank :: Nil,
       Some(List(canCreateWebhook)),
       http4sPartialFunction = Some(createAccountWebhook)
