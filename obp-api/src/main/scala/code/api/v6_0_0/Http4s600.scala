@@ -6696,6 +6696,11 @@ object Http4s600 {
           val bank = cc.bank.get
           for {
             _ <- NewStyle.function.getApiProductByBankIdAndCode(bank.bankId.value, apiProductCode, Some(cc))
+            attribute <- Future(code.apiproductattribute.MappedApiProductAttributesProvider.getApiProductAttributeById(apiProductAttributeId))
+            // update only an attribute that is in the path's product
+            _ <- Helper.booleanToFuture(s"$ApiProductAttributeNotFound Current API_PRODUCT_ATTRIBUTE_ID($apiProductAttributeId)", 404, cc = Some(cc)) {
+              attribute.exists(a => a.bankId == bank.bankId.value && a.apiProductCode == apiProductCode)
+            }
             postJson <- NewStyle.function.tryons(s"$InvalidJsonFormat The Json body should be the ApiProductAttributeJsonV600", 400, Some(cc)) {
               com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[ApiProductAttributeJsonV600]
             }
