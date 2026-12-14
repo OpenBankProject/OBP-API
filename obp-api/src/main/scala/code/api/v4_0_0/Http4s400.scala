@@ -8641,8 +8641,13 @@ object Http4s400 {
 
     lazy val getUserCustomerLinksByCustomerId: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "banks" / _ / "user_customer_links" / "customers" / customerId =>
-        EndpointHelpers.withUserAndBank(req) { (_, _, cc) =>
+        EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
           for {
+            (customer, _) <- NewStyle.function.getCustomerByCustomerId(customerId, Some(cc))
+            // only a customer of the bank in the path
+            _ <- code.util.Helper.booleanToFuture(CustomerNotFoundByCustomerId, 404, cc = Some(cc)) {
+              customer.bankId == bank.bankId.value
+            }
             (links, _) <- code.api.util.newstyle.UserCustomerLinkNewStyle
               .getUserCustomerLinks(customerId, Some(cc))
           } yield code.api.v2_0_0.JSONFactory200.createUserCustomerLinkJSONs(links)
@@ -9052,7 +9057,7 @@ object Http4s400 {
         |""",
         EmptyBody,
         userCustomerLinksJson,
-        List($AuthenticatedUserIsRequired, $BankNotFound, UnknownError),
+        List($AuthenticatedUserIsRequired, $BankNotFound, CustomerNotFoundByCustomerId, UnknownError),
         List(apiTagCustomer),
         Some(List(canGetUserCustomerLink)),
         http4sPartialFunction = Some(getUserCustomerLinksByCustomerId)
