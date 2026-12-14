@@ -27,7 +27,7 @@ package code.api.v6_0_0
 
 import org.json4s._
 import code.api.util.APIUtil.OAuth._
-import code.api.util.ApiRole.{CanCreateCustomer, CanGetCustomersAtOneBank}
+import code.api.util.ApiRole.{CanCreateCustomer, CanGetCustomerLinks, CanGetCustomersAtOneBank}
 import code.api.util.ErrorMessages._
 import code.api.v6_0_0.Http4s600.Implementations6_0_0
 import code.customer.CustomerX
@@ -67,6 +67,7 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
   object ApiEndpoint6 extends Tag(nameOf(Implementations6_0_0.getCorporateCustomerSubsidiaries))
   object ApiEndpoint7 extends Tag(nameOf(Implementations6_0_0.getRetailCustomerByCustomerId))
   object ApiEndpoint8 extends Tag(nameOf(Implementations6_0_0.getCorporateCustomerByCustomerId))
+  object ApiEndpoint9 extends Tag(nameOf(Implementations6_0_0.getCustomerLinksByCustomerId))
 
   lazy val bankId = testBankId1.value
 
@@ -571,6 +572,29 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
       Entitlement.entitlement.vend.addEntitlement(testBankId2.value, resourceUser1.userId, CanGetCustomersAtOneBank.toString)
       When("We ask for it through bank 2")
       val request = (v6_0_0_Request / "banks" / testBankId2.value / "corporate-customers" / customer.customer_id).GET <@ (user1)
+      val response = makeGetRequest(request)
+      Then("We should get a 404")
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should startWith(CustomerNotFoundByCustomerId)
+    }
+  }
+
+  feature(s"$ApiEndpoint9 - Get Customer Links by CUSTOMER_ID $VersionOfApi") {
+
+    scenario("We will get the customer links of a customer of the bank in the path", ApiEndpoint9, VersionOfApi) {
+      val customer = createTestRetailCustomer("Customer Links Customer")
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetCustomerLinks.toString)
+      val request = (v6_0_0_Request / "banks" / bankId / "customers" / customer.customer_id / "customer-links").GET <@ (user1)
+      val response = makeGetRequest(request)
+      response.code should equal(200)
+    }
+
+    scenario("We will not get the customer links of a customer of another bank", ApiEndpoint9, VersionOfApi) {
+      Given("A customer at bank 1 and the role at bank 2")
+      val customer = createTestRetailCustomer("Other Bank Customer Links Customer")
+      Entitlement.entitlement.vend.addEntitlement(testBankId2.value, resourceUser1.userId, CanGetCustomerLinks.toString)
+      When("We ask for its customer links through bank 2")
+      val request = (v6_0_0_Request / "banks" / testBankId2.value / "customers" / customer.customer_id / "customer-links").GET <@ (user1)
       val response = makeGetRequest(request)
       Then("We should get a 404")
       response.code should equal(404)

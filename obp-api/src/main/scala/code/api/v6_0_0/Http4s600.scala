@@ -1895,10 +1895,14 @@ object Http4s600 {
     // Route: GET /obp/v6.0.0/banks/BANK_ID/customers/CUSTOMER_ID/customer-links
     lazy val getCustomerLinksByCustomerId: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "banks" / _ / "customers" / customerId / "customer-links" =>
-        EndpointHelpers.withUserAndBank(req) { (_, _, cc) =>
+        EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
           for {
-            _ <- NewStyle.function.getCustomerByCustomerId(customerId, Some(cc))
-            (links, _) <- NewStyle.function.getCustomerLinksByCustomerId(customerId, Some(cc))
+            (customer, callContext) <- NewStyle.function.getCustomerByCustomerId(customerId, Some(cc))
+            // only a customer of the bank in the path
+            _ <- Helper.booleanToFuture(CustomerNotFoundByCustomerId, 404, callContext) {
+              customer.bankId == bank.bankId.value
+            }
+            (links, _) <- NewStyle.function.getCustomerLinksByCustomerId(customerId, callContext)
           } yield JSONFactory600.createCustomerLinksJson(links)
         }
     }
