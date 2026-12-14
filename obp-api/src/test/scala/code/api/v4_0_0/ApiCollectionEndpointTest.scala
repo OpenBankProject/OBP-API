@@ -57,8 +57,8 @@ class ApiCollectionEndpointTest extends V400ServerSetup {
   object ApiEndpoint8 extends Tag(nameOf(Implementations4_0_0.deleteMyApiCollectionEndpointByOperationId))
   object ApiEndpoint9 extends Tag(nameOf(Implementations4_0_0.deleteMyApiCollectionEndpointById))
 
-  feature("Test the apiCollection endpoints") {
-    scenario("We create the apiCollection Endpoint", ApiEndpoint1,ApiEndpoint2, ApiEndpoint3, ApiEndpoint4, VersionOfApi) {
+  Feature("Test the apiCollection endpoints") {
+    Scenario("We create the apiCollection Endpoint", ApiEndpoint1,ApiEndpoint2, ApiEndpoint3, ApiEndpoint4, VersionOfApi) {
       
       When("First we need to prepare the apiCollection and then test the select endpoints")
       val request = (v4_0_0_Request / "my" / "api-collections").POST <@ (user1)
@@ -298,7 +298,7 @@ class ApiCollectionEndpointTest extends V400ServerSetup {
     }
 
     // another user must not add endpoints to user1's collection by its id
-    scenario(s"We try $ApiEndpoint6 on another user's collection", ApiEndpoint6, VersionOfApi) {
+    Scenario(s"We try $ApiEndpoint6 on another user's collection", ApiEndpoint6, VersionOfApi) {
       When("user1 creates an apiCollection")
       val request = (v4_0_0_Request / "my" / "api-collections").POST <@ (user1)
       val response = makePostRequest(request, write(SwaggerDefinitionsJSON.postApiCollectionJson400.copy(api_collection_name = "collection-of-user1")))
@@ -314,7 +314,7 @@ class ApiCollectionEndpointTest extends V400ServerSetup {
     }
 
     // another user must not remove endpoints from user1's collection by its id and the operation id
-    scenario(s"We try $ApiEndpoint8 on another user's collection", ApiEndpoint8, VersionOfApi) {
+    Scenario(s"We try $ApiEndpoint8 on another user's collection", ApiEndpoint8, VersionOfApi) {
       When("user1 creates an apiCollection with one endpoint")
       val request = (v4_0_0_Request / "my" / "api-collections").POST <@ (user1)
       val response = makePostRequest(request, write(SwaggerDefinitionsJSON.postApiCollectionJson400.copy(api_collection_name = "collection-of-user1-to-delete-from")))
@@ -338,7 +338,7 @@ class ApiCollectionEndpointTest extends V400ServerSetup {
     }
 
     // another user must not remove endpoints from user1's collection by the collection endpoint id
-    scenario(s"We try $ApiEndpoint9 on another user's collection", ApiEndpoint9, VersionOfApi) {
+    Scenario(s"We try $ApiEndpoint9 on another user's collection", ApiEndpoint9, VersionOfApi) {
       When("user1 creates an apiCollection with one endpoint")
       val request = (v4_0_0_Request / "my" / "api-collections").POST <@ (user1)
       val response = makePostRequest(request, write(SwaggerDefinitionsJSON.postApiCollectionJson400.copy(api_collection_name = "collection-of-user1-to-delete-from-by-id")))
@@ -362,7 +362,7 @@ class ApiCollectionEndpointTest extends V400ServerSetup {
     }
 
     // a user must not remove an endpoint of user1's collection by naming their own collection in the path
-    scenario(s"We try $ApiEndpoint9 with an endpoint of another collection", ApiEndpoint9, VersionOfApi) {
+    Scenario(s"We try $ApiEndpoint9 with an endpoint of another collection", ApiEndpoint9, VersionOfApi) {
       When("user1 creates an apiCollection with one endpoint")
       val request = (v4_0_0_Request / "my" / "api-collections").POST <@ (user1)
       val response = makePostRequest(request, write(SwaggerDefinitionsJSON.postApiCollectionJson400.copy(api_collection_name = "collection-of-user1-endpoint-elsewhere")))

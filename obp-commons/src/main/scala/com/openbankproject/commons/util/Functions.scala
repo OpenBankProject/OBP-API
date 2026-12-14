@@ -58,6 +58,7 @@ object Functions {
 
   private val obpTypeNamePattern = Pattern.compile("""(code|com\.openbankproject\.commons)\..+""")
 
+  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils.isObpObject or test the class name", "1.10.1")
   def isOBPType(tp: Type) = obpTypeNamePattern.matcher(tp.typeSymbol.fullName).matches()
   def isOBPClass(clazz: Class[_]) = obpTypeNamePattern.matcher(clazz.getName).matches()
 
@@ -127,8 +128,7 @@ object Functions {
         /**
          * 2.13 removes TraversableLike, SeqLike, GenSetLike and CanBuildFrom outright, so this had
          * to be rebuilt rather than renamed. It is now written against the collection type itself
-         * plus scala.collection.Factory, which 2.13 has natively and scala-collection-compat
-         * back-ports to 2.12, so one source compiles on both.
+         * plus scala.collection.Factory, which 2.13 has natively.
          *
          * The result type also narrows: CanBuildFrom[Repr, A, That] allowed the result to be a
          * different kind of collection from the source, and none of the call sites ever used that -

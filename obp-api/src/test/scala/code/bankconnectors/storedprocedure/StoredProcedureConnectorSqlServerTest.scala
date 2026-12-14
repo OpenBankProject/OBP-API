@@ -28,7 +28,7 @@ TESOBE (http://www.tesobe.com/)
 package code.bankconnectors.storedprocedure
 
 import code.api.util.{APIUtil, CustomJsonFormats}
-import code.api.util.ErrorMessages.AdapterUnknownError
+import code.api.util.ErrorMessages.{AdapterFunctionNotImplemented, AdapterUnknownError}
 import code.model.dataAccess.internalMapping.MappedAccountIdMappingProvider
 import code.setup.{PropsReset, ServerSetup}
 import com.openbankproject.commons.dto.InBoundTrait
@@ -99,9 +99,9 @@ class StoredProcedureConnectorSqlServerTest extends ServerSetup with PropsReset 
 
   private val bankId = BankId("bank-1")
 
-  feature("The stored procedure connector on SQL Server") {
+  Feature("The stored procedure connector on SQL Server") {
 
-    scenario("a read that answers with an object") {
+    Scenario("a read that answers with an object") {
       withSqlServer { connection =>
         createProcedure(connection, "obp_get_bank",
           s"""  DECLARE @data NVARCHAR(MAX) = (SELECT @bank_id AS [bankId.value], N'One' AS shortName, N'Bank Žürich' AS fullName,
@@ -119,7 +119,7 @@ class StoredProcedureConnectorSqlServerTest extends ServerSetup with PropsReset 
       }
     }
 
-    scenario("a read that answers with a list, longer than an NVARCHAR(4000)") {
+    Scenario("a read that answers with a list, longer than an NVARCHAR(4000)") {
       withSqlServer { connection =>
         createProcedure(connection, "obp_get_banks",
           s"""  DECLARE @data NVARCHAR(MAX) = (SELECT TOP 200 CONCAT('bank-', ROW_NUMBER() OVER (ORDER BY object_id)) AS [bankId.value],
@@ -134,7 +134,7 @@ class StoredProcedureConnectorSqlServerTest extends ServerSetup with PropsReset 
       }
     }
 
-    scenario("a write") {
+    Scenario("a write") {
       withSqlServer { connection =>
         execute(connection, "DROP TABLE IF EXISTS connector_test_label")
         execute(connection, "CREATE TABLE connector_test_label (bank_id NVARCHAR(100), account_id NVARCHAR(100), label NVARCHAR(100))")
@@ -162,7 +162,7 @@ class StoredProcedureConnectorSqlServerTest extends ServerSetup with PropsReset 
       }
     }
 
-    scenario("a business error, which the procedure reports in its status") {
+    Scenario("a business error, which the procedure reports in its status") {
       withSqlServer { connection =>
         createProcedure(connection, "obp_get_bank",
           """  SET @inbound_json = N'{"inboundAdapterCallContext": {"correlationId": ""},
@@ -178,20 +178,20 @@ class StoredProcedureConnectorSqlServerTest extends ServerSetup with PropsReset 
       }
     }
 
-    scenario("a SQL error, and a procedure that does not exist") {
+    Scenario("a SQL error, and a procedure that does not exist") {
       withSqlServer { connection =>
-        def expectAdapterError(): Unit = await(connector.getBank(bankId, None)) match {
-          case failure: Failure => failure.msg should include(AdapterUnknownError)
+        def expectError(message: String): Unit = await(connector.getBank(bankId, None)) match {
+          case failure: Failure => failure.msg should include(message)
           case other => fail(s"expected a failure, got $other")
         }
         createProcedure(connection, "obp_get_bank", "  THROW 50001, N'no login-mapping exists', 1;")
-        expectAdapterError()
+        expectError(AdapterUnknownError)
         execute(connection, "DROP PROCEDURE obp_get_bank")
-        expectAdapterError()
+        expectError(AdapterFunctionNotImplemented)
       }
     }
 
-    scenario("every message: the example of the message docs is sent, and read back unchanged") {
+    Scenario("every message: the example of the message docs is sent, and read back unchanged") {
       withSqlServer { connection =>
         execute(connection, "DROP TABLE IF EXISTS connector_test_answer")
         execute(connection, "CREATE TABLE connector_test_answer (name NVARCHAR(200) PRIMARY KEY, answer NVARCHAR(MAX))")

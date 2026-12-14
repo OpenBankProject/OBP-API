@@ -133,7 +133,8 @@ object ErrorResponseConverter {
   private def toBgErrorBody(statusCode: Int, message: String, callContext: CallContext): String = {
     val pathOpt = Some(callContext.url)
     val codeText = BerlinGroupError.translateToBerlinGroupError(statusCode.toString, message)
-    val errBg = ErrorMessagesBG(tppMessages = List(ErrorMessageBG(category = "ERROR", code = codeText, path = pathOpt, text = message)))
+    val errBg = ErrorMessagesBG(tppMessages = List(ErrorMessageBG(category = "ERROR", code = codeText, path = pathOpt,
+      text = BerlinGroupError.withoutBackendDetails(message))))
     compactRender(Extraction.decompose(errBg))
   }
   

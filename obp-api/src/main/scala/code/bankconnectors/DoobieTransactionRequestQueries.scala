@@ -49,19 +49,22 @@ object DoobieTransactionRequestQueries extends MdcLoggable {
    * the caller can let the downstream lookup return the correct 404 instead of a misleading
    * "lock failed" 400.
    */
-  def atomicallyLockTransactionRequest(transReqId: String): ConnectionIO[Option[String]] = {
+  def atomicallyLockTransactionRequest(transReqId: String, maxWaitSeconds: Int): ConnectionIO[Option[String]] = {
     val selectLock =
       fr"SELECT mstatus FROM mappedtransactionrequest" ++ DoobieUtil.lockHint ++
         fr"WHERE mtransactionrequestid = $transReqId" ++ DoobieUtil.forUpdate
-    selectLock.query[String].option
+    DoobieUtil.lockWithin[String](selectLock, maxWaitSeconds)
   }
 
   /**
    * Box semantics: Full(Some(status)) = row locked; Full(None) = request id does not exist
    * (query ran cleanly); Failure = a genuine DB/lock error. Callers check `.isDefined` on the
    * Box, so only a real lock failure short-circuits with 400 — a missing row falls through.
+   *
+   * A lock that another request still holds after `maxWaitSeconds` is a Failure. Requests take the lock through
+   * `RowLocks`, which also limits how many of them wait.
    */
-  def lockTransactionRequest(transReqId: String): Box[Option[String]] = {
+  def lockTransactionRequest(transReqId: String, maxWaitSeconds: Int): Box[Option[String]] = {
     // The FOR UPDATE lock is only useful when it is HELD after this method returns, which requires
     // the request-scoped transaction. Outside a request scope, runUpdate falls back to a standalone
     // transactor that commits (and releases the lock) immediately — a silent no-op lock. Warn loudly
@@ -71,7 +74,7 @@ object DoobieTransactionRequestQueries extends MdcLoggable {
         "the FOR UPDATE lock is released immediately and provides NO mutual exclusion.")
     }
     tryo {
-      DoobieUtil.runUpdate(atomicallyLockTransactionRequest(transReqId))
+      DoobieUtil.runUpdate(atomicallyLockTransactionRequest(transReqId, maxWaitSeconds))
     }
   }
 
@@ -83,13 +86,15 @@ object DoobieTransactionRequestQueries extends MdcLoggable {
    * This is a guarantee of the mapped store. A connector that keeps transaction requests elsewhere has to
    * give the same one itself.
    */
-  def compareAndSetStatus(transReqId: String, from: String, to: String): Box[Boolean] =
+  def compareAndSetStatus(transReqId: String, from: String, to: String): Box[Boolean] = {
+    val now = new Timestamp(System.currentTimeMillis())
     tryo {
       DoobieUtil.runUpdate(
-        sql"""UPDATE mappedtransactionrequest SET mstatus = $to
+        sql"""UPDATE mappedtransactionrequest SET mstatus = $to, updatedat = $now
               WHERE mtransactionrequestid = $transReqId AND mstatus = $from""".update.run
       ) == 1
     }
+  }
 
   /**
    * Claims a payment that the mapped store does not hold for booking, by inserting its row into

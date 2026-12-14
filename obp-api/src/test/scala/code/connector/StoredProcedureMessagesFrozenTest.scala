@@ -28,7 +28,8 @@ TESOBE (http://www.tesobe.com/)
 package code.connector
 
 import code.bankconnectors.storedprocedure.StoredProcedureConnector_vDec2019
-import org.scalatest.{FlatSpec, Matchers}
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 import java.net.URI
 import java.nio.charset.StandardCharsets.UTF_8
@@ -43,7 +44,7 @@ import scala.reflect.runtime.universe._
  * A bank writes its procedures against these names and types, so a change here is a change for every bank that
  * runs the connector. If it is meant, run StoredProcedureMessagesFrozenUtil and commit the new text file.
  */
-class StoredProcedureMessagesFrozenTest extends FlatSpec with Matchers {
+class StoredProcedureMessagesFrozenTest extends AnyFlatSpec with Matchers {
 
   "The messages of the stored procedure connector" should "keep their fields and types" in {
     val frozen = Files.readAllLines(StoredProcedureMessagesFrozenUtil.path, UTF_8).asScala.toList

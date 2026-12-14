@@ -46,7 +46,7 @@ import com.openbankproject.commons.dto._
 import com.openbankproject.commons.model.enums.StrongCustomerAuthenticationStatus.SCAStatus
 import com.openbankproject.commons.model.enums._
 import com.openbankproject.commons.model.{Meta, _}
-import com.openbankproject.commons.util.{JsonUtils, ReflectUtils}
+import com.openbankproject.commons.util.JsonUtils
 import net.liftweb.common._
 import com.openbankproject.commons.util.json
 import org.json4s.Extraction.decompose
@@ -64,7 +64,6 @@ import scala.collection.mutable.ArrayBuffer
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future}
 import scala.language.postfixOps
-import scala.reflect.runtime.universe._
 
 
 // The message examples (the xDoc defs) come from CommonConnectorMessageDocs
@@ -731,6 +730,15 @@ trait RestConnector_vMar2019 extends Connector with CommonConnectorMessageDocs w
         val req = OutBound(callContext.map(_.toOutboundAdapterCallContext).orNull, transactionId)
         val response: Future[Box[InBound]] = sendRequest[InBound](getUrl(callContext, "cancelPaymentV400"), HttpMethods.POST, req, callContext)
         response.map(convertToTuple[CancelPayment](callContext))
+  }
+
+  messageDocs += confirmPaymentCancellationDoc
+
+  override def confirmPaymentCancellation(transactionRequestId: TransactionRequestId, transactionId: TransactionId, challengeId: String, callContext: Option[CallContext]): OBPReturnType[Box[Boolean]] = {
+        import com.openbankproject.commons.dto.{InBoundConfirmPaymentCancellation => InBound, OutBoundConfirmPaymentCancellation => OutBound}
+        val req = OutBound(callContext.map(_.toOutboundAdapterCallContext).orNull, transactionRequestId, transactionId, challengeId)
+        val response: Future[Box[InBound]] = sendRequest[InBound](getUrl(callContext, "confirmPaymentCancellation"), HttpMethods.POST, req, callContext)
+        response.map(convertToTuple[Boolean](callContext))
   }
 
   messageDocs += getTransactionRequestTypeChargesDoc
@@ -1664,7 +1672,7 @@ trait RestConnector_vMar2019 extends Connector with CommonConnectorMessageDocs w
       .foldLeft(s"$baseUrl/$methodName")((url, pair) => url.concat(s"/${pair._1}/${urlValueConverter(pair._2)}")) + queryParams.getOrElse("")
   }
 
-  private[this] def sendRequest[T <: InBoundTrait[_]: TypeTag : Manifest](url: String, method: HttpMethod, outBound: TopicTrait, callContext: Option[CallContext]): Future[Box[T]] = {
+  private[this] def sendRequest[T <: InBoundTrait[_]: Manifest](url: String, method: HttpMethod, outBound: TopicTrait, callContext: Option[CallContext]): Future[Box[T]] = {
     //transfer accountId to accountReference and customerId to customerReference in outBound
     Helper.convertToReference(outBound)
     val methodRouting = MethodRoutingHolder.methodRouting
@@ -1680,8 +1688,11 @@ trait RestConnector_vMar2019 extends Connector with CommonConnectorMessageDocs w
     }
     val request = prepareHttpRequest(url, method, HttpProtocol("HTTP/1.1"), outBoundJson).withHeaders(buildHeaders(url, outBoundJson, callContext))
     logger.debug(s"RestConnector_vMar2019 request is : $request")
+    // The answer comes in on a thread of the client's own. keepThreadLocals brings the request's values back for the
+    // work that follows, so that work stays on the request's database connection. convertToId is part of that work:
+    // it looks the ids up in the database.
     val responseFuture = makeHttpRequest(request)
-    responseFuture.map {
+    com.openbankproject.commons.ExecutionContext.keepThreadLocals(responseFuture.map {
       case HttpResponse(status, _, entity@_, _) => (status, entity)
     }.flatMap {
       case (status, entity) if status.isSuccess() => extractEntity[T](entity, inBoundMapping)
@@ -1703,7 +1714,7 @@ trait RestConnector_vMar2019 extends Connector with CommonConnectorMessageDocs w
           case e: EmptyBox => e
         }
       }
-    }.map(Helper.convertToId(_)) recoverWith {
+    }).map(Helper.convertToId(_)) recoverWith {
       //Can not catch the `StreamTcpException` here, so I used the contains to show the error.
       case e: Exception if (e.getMessage.contains(s"$httpRequestTimeout seconds")) => Future.failed(new Exception(s"$AdapterTimeOurError Please Check Adapter Side, the response should be returned to OBP-Side in $httpRequestTimeout seconds. Details: ${e.getMessage}", e))
       case e: Exception => Future.failed(new Exception(ErrorUtil.adapterUnknownError(e), e))
@@ -1716,7 +1727,7 @@ trait RestConnector_vMar2019 extends Connector with CommonConnectorMessageDocs w
       .map(_.utf8String)
   }
 
-  private[this] def extractEntity[T: TypeTag: Manifest](responseEntity: ResponseEntity, inBoundMapping: Box[JObject]): Future[Box[T]] = {
+  private[this] def extractEntity[T: Manifest](responseEntity: ResponseEntity, inBoundMapping: Box[JObject]): Future[Box[T]] = {
     this.extractBody(responseEntity)
       .map({
         case null => Empty
@@ -1757,42 +1768,6 @@ trait RestConnector_vMar2019 extends Connector with CommonConnectorMessageDocs w
   private[this] def buildCallContext(boxedInboundAdapterCallContext: Box[InboundAdapterCallContext], callContext: Option[CallContext]): Option[CallContext] = boxedInboundAdapterCallContext match {
     case Full(inboundAdapterCallContext) => buildCallContext(inboundAdapterCallContext, callContext)
     case _ => callContext
-  }
-
-  /**
-   * helper function to convert customerId and accountId in a given instance
-   * @param obj
-   * @param customerIdConverter customerId converter, to or from customerReference
-   * @param accountIdConverter accountId converter, to or from accountReference
-   * @tparam T type of instance
-   * @return modified instance
-   */
-  private def convertId[T](obj: T, customerIdConverter: String=> String, accountIdConverter: String=> String): T = {
-    //1st: We must not convert when connector == mapped. this will ignore the implicitly_convert_ids props.
-    //2rd: if connector != mapped, we still need the `implicitly_convert_ids == true`
-
-    def isCustomerId(fieldName: String, fieldType: Type, fieldValue: Any, ownerType: Type) = {
-        ownerType =:= typeOf[CustomerId] ||
-        (fieldName.equalsIgnoreCase("customerId") && fieldType =:= typeOf[String]) ||
-        (ownerType <:< typeOf[Customer] && fieldName.equalsIgnoreCase("id") && fieldType =:= typeOf[String])
-      }
-
-    def isAccountId(fieldName: String, fieldType: Type, fieldValue: Any, ownerType: Type) = {
-        ownerType <:< typeOf[AccountId] ||
-        (fieldName.equalsIgnoreCase("accountId") && fieldType =:= typeOf[String])||
-        (ownerType <:< typeOf[CoreAccount] && fieldName.equalsIgnoreCase("id") && fieldType =:= typeOf[String])||
-        (ownerType <:< typeOf[AccountBalance] && fieldName.equalsIgnoreCase("id") && fieldType =:= typeOf[String])||
-        (ownerType <:< typeOf[AccountHeld] && fieldName.equalsIgnoreCase("id") && fieldType =:= typeOf[String])
-      }
-
-    if(APIUtil.getPropsValue("connector","mapped") != "mapped" && APIUtil.getPropsAsBoolValue("implicitly_convert_ids",false)){
-      ReflectUtils.resetNestedFields(obj){
-        case (fieldName, fieldType, fieldValue: String, ownerType) if isCustomerId(fieldName, fieldType, fieldValue, ownerType) => customerIdConverter(fieldValue)
-        case (fieldName, fieldType, fieldValue: String, ownerType) if isAccountId(fieldName, fieldType, fieldValue, ownerType) => accountIdConverter(fieldValue)
-      }
-      obj
-    } else
-      obj
   }
 
 }

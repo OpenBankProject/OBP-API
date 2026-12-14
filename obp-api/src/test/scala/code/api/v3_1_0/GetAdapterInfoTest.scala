@@ -51,9 +51,9 @@ class GetAdapterInfoTest extends V310ServerSetup with DefaultUsers {
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Get Adapter Info v3.1.0")
+  // Feature("Get Adapter Info v3.1.0")
   // {
-    // scenario(s"$AuthenticatedUserIsRequired error case", ApiEndpoint, VersionOfApi) {
+    // Scenario(s"$AuthenticatedUserIsRequired error case", ApiEndpoint, VersionOfApi) {
       // When("We make a request v3.1.0")
       // val request310 = (v3_1_0_Request / "adapter").GET
       // val response310 = makeGetRequest(request310)
@@ -62,7 +62,7 @@ class GetAdapterInfoTest extends V310ServerSetup with DefaultUsers {
       // And("error should be " + AuthenticatedUserIsRequired)
       // response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     // }
-    // scenario(s"$UserHasMissingRoles error case", ApiEndpoint, VersionOfApi) {
+    // Scenario(s"$UserHasMissingRoles error case", ApiEndpoint, VersionOfApi) {
       // When("We make a request v3.1.0")
       // val request310 = (v3_1_0_Request / "adapter").GET <@ (user1)
       // val response310 = makeGetRequest(request310)
@@ -71,7 +71,7 @@ class GetAdapterInfoTest extends V310ServerSetup with DefaultUsers {
       // And("error should be " + UserHasMissingRoles + canGetAdapterInfo)
       // response310.body.extract[ErrorMessage].message should equal (UserHasMissingRoles + canGetAdapterInfo)
     // }
-    // scenario("We will try to get adapter info", ApiEndpoint, VersionOfApi) {
+    // Scenario("We will try to get adapter info", ApiEndpoint, VersionOfApi) {
       // Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canGetAdapterInfo.toString)
       // When("We make a request v3.1.0")
       // val request310 = (v3_1_0_Request / "adapter").GET <@ (user1)

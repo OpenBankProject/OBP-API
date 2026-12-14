@@ -75,9 +75,9 @@ class ConsumerGrantTypesTest extends V600ServerSetup {
     signed.serialize()
   }
 
-  feature("The rules") {
+  Feature("The rules") {
 
-    scenario("parsing and the two kinds of Consumer", VersionOfApi) {
+    Scenario("parsing and the two kinds of Consumer", VersionOfApi) {
       def consumer(value: String) = Consumer.create.grantTypes(value)
       ConsumerGrantTypes.parse(" Client_Credentials, ,client_credentials ") should equal(List("client_credentials"))
       ConsumerGrantTypes.unknown(List("client_credentials", "password")) should equal(List("password"))
@@ -100,7 +100,7 @@ class ConsumerGrantTypesTest extends V600ServerSetup {
       ConsumerGrantTypes.allows(both, ConsumerGrantTypes.DirectLogin) should be(false)
     }
 
-    scenario("client-credentials tokens are recognised", VersionOfApi) {
+    Scenario("client-credentials tokens are recognised", VersionOfApi) {
       ConsumerGrantTypes.isClientCredentialsToken(jwt("grant_type" -> "client_credentials", "sub" -> "u1", "azp" -> "app")) should be(true)
       ConsumerGrantTypes.isClientCredentialsToken(jwt("sub" -> "app", "azp" -> "app")) should be(true)
       // Keycloak's service account
@@ -109,7 +109,7 @@ class ConsumerGrantTypesTest extends V600ServerSetup {
       ConsumerGrantTypes.isClientCredentialsToken(jwt("sub" -> "9b1c", "azp" -> "app", "preferred_username" -> "alice")) should be(false)
     }
 
-    scenario("grant types do not decide whether the application acts as itself", VersionOfApi) {
+    Scenario("grant types do not decide whether the application acts as itself", VersionOfApi) {
       ensurePlatformApp(testConsumer2)
       val consumerPk = testConsumer2.id.get.toString
       withGrantTypes("client_credentials") {
@@ -120,9 +120,9 @@ class ConsumerGrantTypesTest extends V600ServerSetup {
     }
   }
 
-  feature("Get and Update Consumer Grant Types") {
+  Feature("Get and Update Consumer Grant Types") {
 
-    scenario("need their Roles", ApiEndpoint1, ApiEndpoint2, VersionOfApi) {
+    Scenario("need their Roles", ApiEndpoint1, ApiEndpoint2, VersionOfApi) {
       val get = makeGetRequest(grantTypesPath(testConsumer2.consumerId.get).GET <@ (user3))
       get.code should equal(403)
       message(get) should include(UserHasMissingRoles)
@@ -131,7 +131,7 @@ class ConsumerGrantTypesTest extends V600ServerSetup {
       message(put) should include(UserHasMissingRoles)
     }
 
-    scenario("set, read and clear them; unknown values are refused", ApiEndpoint1, ApiEndpoint2, VersionOfApi) {
+    Scenario("set, read and clear them; unknown values are refused", ApiEndpoint1, ApiEndpoint2, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanUpdateConsumerGrantTypes.toString)
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetConsumers.toString)
       val path = grantTypesPath(testConsumer2.consumerId.get)
@@ -159,19 +159,19 @@ class ConsumerGrantTypesTest extends V600ServerSetup {
     }
   }
 
-  feature("Calls through a Consumer follow its grant types") {
+  Feature("Calls through a Consumer follow its grant types") {
 
     def currentUser = (v7 / "users" / "current").GET
     def users = (v6_0_0_Request / "users").GET
 
-    scenario("not set: people and the application call through it as before", VersionOfApi) {
+    Scenario("not set: people and the application call through it as before", VersionOfApi) {
       makeGetRequest(currentUser <@ (user2)).code should equal(200)
       val scope = Scope.scope.vend.addScope("", testConsumer2.id.get.toString, CanGetAnyUser.toString)
       try makeGetRequest(users <@ (application2)).code should equal(200)
       finally Scope.scope.vend.deleteScope(scope)
     }
 
-    scenario("client credentials only: a person is refused, the application acts as itself", VersionOfApi) {
+    Scenario("client credentials only: a person is refused, the application acts as itself", VersionOfApi) {
       val scope = Scope.scope.vend.addScope("", testConsumer2.id.get.toString, CanGetAnyUser.toString)
       try withGrantTypes("client_credentials") {
         val person = makeGetRequest(currentUser <@ (user2))
@@ -182,7 +182,7 @@ class ConsumerGrantTypesTest extends V600ServerSetup {
       } finally Scope.scope.vend.deleteScope(scope)
     }
 
-    scenario("no client credentials: the application is refused, a person calls as before", VersionOfApi) {
+    Scenario("no client credentials: the application is refused, a person calls as before", VersionOfApi) {
       // The test requests carry their tokens as DirectLogin, so the person needs direct_login here.
       withGrantTypes("authorization_code", "direct_login") {
         val application = makeGetRequest(users <@ (application2))
@@ -194,9 +194,9 @@ class ConsumerGrantTypesTest extends V600ServerSetup {
     }
   }
 
-  feature("DirectLogin follows the Consumer's grant types") {
+  Feature("DirectLogin follows the Consumer's grant types") {
 
-    scenario("a Consumer without direct_login issues no DirectLogin token", VersionOfApi) {
+    Scenario("a Consumer without direct_login issues no DirectLogin token", VersionOfApi) {
       val key = randomString(40).toLowerCase
       val username = "grant.types." + randomString(8).toLowerCase
       val password = TestPasswordConfig.VALID_PASSWORD

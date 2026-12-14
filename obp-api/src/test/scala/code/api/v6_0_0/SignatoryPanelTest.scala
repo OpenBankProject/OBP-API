@@ -71,9 +71,9 @@ class SignatoryPanelTest extends V600ServerSetup {
   def panelName(panelId: String): String =
     MappedMandateProvider.getSignatoryPanelById(panelId).map(_.panelName).openOr("")
 
-  feature(s"Update Signatory Panel - $VersionOfApi") {
+  Feature(s"Update Signatory Panel - $VersionOfApi") {
 
-    scenario("A panel of a mandate of another bank is not changed, and answers 404", VersionOfApi, ApiEndpoint1) {
+    Scenario("A panel of a mandate of another bank is not changed, and answers 404", VersionOfApi, ApiEndpoint1) {
       val otherMandateId = createMandate(testBankId2.value)
       val panelId = createPanel(otherMandateId)
       grant(testBankId1.value, CanUpdateSignatoryPanel.toString)
@@ -84,7 +84,7 @@ class SignatoryPanelTest extends V600ServerSetup {
       panelName(panelId) should equal("Original")
     }
 
-    scenario("A panel of another mandate of the same bank is not changed, and answers 404", VersionOfApi, ApiEndpoint1) {
+    Scenario("A panel of another mandate of the same bank is not changed, and answers 404", VersionOfApi, ApiEndpoint1) {
       val mandate1 = createMandate(testBankId1.value)
       val mandate2 = createMandate(testBankId1.value)
       val panelId = createPanel(mandate1)
@@ -96,7 +96,7 @@ class SignatoryPanelTest extends V600ServerSetup {
       panelName(panelId) should equal("Original")
     }
 
-    scenario("A panel of the mandate and bank in the path is changed", VersionOfApi, ApiEndpoint1) {
+    Scenario("A panel of the mandate and bank in the path is changed", VersionOfApi, ApiEndpoint1) {
       val mandateId = createMandate(testBankId1.value)
       val panelId = createPanel(mandateId)
       grant(testBankId1.value, CanUpdateSignatoryPanel.toString)

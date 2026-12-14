@@ -69,8 +69,8 @@ class AccountApplicationTest extends V310ServerSetup {
       10.seconds
     ).openOrThrowException("expected the account application to be created").accountApplicationId
 
-  feature("Get Account Application by Id v3.1.0") {
-    scenario("Another User without the Role cannot read a User's application", ApiEndpoint1, VersionOfApi) {
+  Feature("Get Account Application by Id v3.1.0") {
+    Scenario("Another User without the Role cannot read a User's application", ApiEndpoint1, VersionOfApi) {
       val bankId = testBankId1.value
       val applicationId = createApplication(resourceUser1.userId, createCustomerAt(bankId))
       val request = (v3_1_0_Request / "banks" / bankId / "account-applications" / applicationId).GET
@@ -91,7 +91,7 @@ class AccountApplicationTest extends V310ServerSetup {
       makeGetRequest(request <@(user2)).code should equal(200)
     }
 
-    scenario("An application whose customer is at another bank is not found at the bank in the path", ApiEndpoint1, VersionOfApi) {
+    Scenario("An application whose customer is at another bank is not found at the bank in the path", ApiEndpoint1, VersionOfApi) {
       val applicationId = createApplication(resourceUser1.userId, createCustomerAt(testBankId2.value))
       When("The applicant reads it with another bank in the path")
       val response = makeGetRequest((v3_1_0_Request / "banks" / testBankId1.value / "account-applications" / applicationId).GET <@(user1))
@@ -103,8 +103,8 @@ class AccountApplicationTest extends V310ServerSetup {
 
   object ApiEndpoint2 extends Tag(nameOf(Implementations3_1_0.getAccountApplications))
 
-  feature("Get Account Applications v3.1.0") {
-    scenario("Each application is returned with its customer", ApiEndpoint2, VersionOfApi) {
+  Feature("Get Account Applications v3.1.0") {
+    Scenario("Each application is returned with its customer", ApiEndpoint2, VersionOfApi) {
       val bankId = testBankId1.value
       val customerId = createCustomerAt(bankId)
       val applicationId = createApplication(resourceUser1.userId, customerId)
@@ -127,8 +127,8 @@ class AccountApplicationTest extends V310ServerSetup {
     makePostRequest((v3_1_0_Request / "banks" / bankId / "account-applications").POST <@(caller),
       write(AccountApplicationJson(product_code = "1234BW", user_id = userId, customer_id = customerId)))
 
-  feature("Create Account Application v3.1.0") {
-    scenario("A User without the Role cannot apply for another User", ApiEndpoint3, VersionOfApi) {
+  Feature("Create Account Application v3.1.0") {
+    Scenario("A User without the Role cannot apply for another User", ApiEndpoint3, VersionOfApi) {
       When("User 2 applies naming User 1")
       val response = postApplication(testBankId1.value, Some(resourceUser1.userId), None, user2)
       Then("We should get a 403")
@@ -141,7 +141,7 @@ class AccountApplicationTest extends V310ServerSetup {
       postApplication(testBankId1.value, Some(resourceUser1.userId), None, user2).code should equal(201)
     }
 
-    scenario("A User cannot apply with a customer at another bank, or one not linked to them", ApiEndpoint3, VersionOfApi) {
+    Scenario("A User cannot apply with a customer at another bank, or one not linked to them", ApiEndpoint3, VersionOfApi) {
       val otherBankCustomerId = createCustomerAt(testBankId2.value)
       UserCustomerLink.userCustomerLink.vend.getOCreateUserCustomerLink(resourceUser1.userId, otherBankCustomerId, new Date(), true)
       When("User 1 names a linked customer at another bank")

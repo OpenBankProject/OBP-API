@@ -51,13 +51,12 @@ import code.connectormethod.{JsonConnectorMethod, JsonConnectorMethodMethodBody}
 import code.consent.ConsentStatus
 import code.dynamicMessageDoc.JsonDynamicMessageDoc
 import code.dynamicResourceDoc.JsonDynamicResourceDoc
-import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.model
 import com.openbankproject.commons.model.PinResetReason.{FORGOT, GOOD_SECURITY_PRACTICE}
 import com.openbankproject.commons.model._
 import com.openbankproject.commons.model.enums.TransactionRequestTypes._
 import com.openbankproject.commons.model.enums.{AttributeCategory, CardAttributeType, ChallengeType, TransactionRequestStatus}
-import com.openbankproject.commons.util.{ApiVersion, FieldNameApiVersions, ReflectUtils}
+import com.openbankproject.commons.util.{ApiVersion, FieldNameApiVersions}
 import com.openbankproject.commons.util.json
 
 import java.net.URLEncoder
@@ -6564,11 +6563,9 @@ object SwaggerDefinitionsJSON {
   
   lazy val notSupportedYet = NotSupportedYet()
 
-  lazy val allFields: Seq[AnyRef] ={
-    lazy val allFieldsThisFile = ReflectUtils.getValues(this, List(nameOf(allFields)))
-                            .filter(it => it != null && it.isInstanceOf[AnyRef])
-                            .map(_.asInstanceOf[AnyRef])
-    allFieldsThisFile //++ JSONFactoryCustom300.allFields ++ SandboxData.allFields 
-  }
+  // This list used to be built from the vals of this object, and every definition here is a lazy val, which
+  // that lookup left out. So the list has always been empty, and the Swagger definitions come from the example
+  // bodies of the resource docs instead.
+  lazy val allFields: Seq[AnyRef] = Nil
 
 }

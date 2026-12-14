@@ -61,7 +61,7 @@ object MigrationOfUserAuthContextFieldLength {
                     |ALTER TABLE MappedUserAuthContext ALTER COLUMN mKey varchar(4000);
                     |ALTER TABLE MappedUserAuthContext ALTER COLUMN mValue varchar(4000);
                     |
-                    |${Helper.createIndexIfNotExists(dbDriver, "mappeduserauthcontext", "mappeduserauthcontext_muserid_mkey_createdat")}
+                    |${Helper.createUniqueIndexIfNotExists(dbDriver, "mappeduserauthcontext", "mappeduserauthcontext_muserid_mkey_createdat")}
                     |
                     |""".stripMargin
               case _ =>

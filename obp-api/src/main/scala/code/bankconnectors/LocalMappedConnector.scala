@@ -98,7 +98,7 @@ import com.openbankproject.commons.model.enums.StrongCustomerAuthentication.SCA
 import com.openbankproject.commons.model.enums.StrongCustomerAuthenticationStatus.SCAStatus
 import com.openbankproject.commons.model.enums.TransactionRequestTypes._
 import com.openbankproject.commons.model.enums.{TransactionRequestStatus, _}
-import com.tesobe.CacheKeyFromArguments
+import code.api.cache.CacheKey
 import com.tesobe.model.UpdateBankAccount
 import com.twilio.Twilio
 import com.twilio.`type`.PhoneNumber
@@ -613,6 +613,54 @@ object LocalMappedConnector extends Connector with MdcLoggable {
       (Full(Challenges.ChallengeProvider.vend.validateChallenge(challengeId, hashOfSuppliedAnswer, userId).isDefined), callContext)
     } 
   
+  /**
+   * How many people have to answer a payment's challenge: the account attribute REQUIRED_CHALLENGE_ANSWERS,
+   * or 1 when the account does not set it.
+   *
+   * A failed attribute lookup is a Failure, not 1: it does not tell how many answers the account
+   * requires. The one Failure read as "not set" is the connector saying it does not implement account
+   * attributes, because such a connector cannot store the attribute either. Each Failure carries the
+   * status it is answered with: 500 when the attributes could not be read, 400 when the value is not
+   * a whole number of at least 1.
+   */
+  def requiredChallengeAnswersOf(attributes: Box[List[AccountAttribute]], account: String = "an account"): Box[Int] = {
+    def failure(message: String, status: Int): Box[Int] =
+      ParamFailure(message, Empty, Empty, code.api.APIFailureNewStyle(message, status))
+    attributes match {
+      case Failure(msg, _, _) if !Option(msg).exists(_.startsWith(NotImplemented)) =>
+        // The connector's own text may describe its internals, so it is logged and not returned.
+        logger.warn(s"requiredChallengeAnswersOf: the account attribute REQUIRED_CHALLENGE_ANSWERS of $account could not be read: $msg")
+        failure(s"$InvalidConnectorResponse The account attribute REQUIRED_CHALLENGE_ANSWERS could not be read.", 500)
+      case _ =>
+        val value = attributes.toList.flatten.find(_.name == "REQUIRED_CHALLENGE_ANSWERS").map(_.value).getOrElse("1")
+        tryo(value.trim.toInt) match {
+          case Full(number) if number >= 1 => Full(number)
+          case _ =>
+            // The value comes from the connector, so it is logged and not returned.
+            logger.warn(s"requiredChallengeAnswersOf: the account attribute REQUIRED_CHALLENGE_ANSWERS of $account is not a whole number of at least 1: $value")
+            failure(s"$InvalidConnectorResponse The account attribute REQUIRED_CHALLENGE_ANSWERS is not a whole number of at least 1.", 400)
+        }
+    }
+  }
+
+  /**
+   * The number requiredChallengeAnswersOf finds, or the error it carries, thrown with its own status
+   * and with the request's call context.
+   */
+  private def requiredChallengeAnswersOrFail(attributes: Box[List[AccountAttribute]], bankId: BankId, accountId: AccountId,
+                                             callContext: Option[CallContext]): Int =
+    APIUtil.unboxFull(APIUtil.fullBoxOrException(requiredChallengeAnswersOf(attributes, s"account ${accountId.value} at bank ${bankId.value}") match {
+      case ParamFailure(msg, exception, chain, failure: code.api.APIFailureNewStyle) =>
+        ParamFailure(msg, exception, chain, failure.copy(callContextLight = callContext.map(_.toLight)))
+      case other => other
+    }))
+
+  /** requiredChallengeAnswersOf for an account, read through the connector. */
+  def requiredChallengeAnswers(bankId: BankId, accountId: AccountId, callContext: Option[CallContext]): Future[Int] =
+    Connector.connector.vend.getAccountAttributesByAccount(bankId, accountId, callContext) map { case (attributes, _) =>
+      requiredChallengeAnswersOrFail(attributes, bankId, accountId, callContext)
+    }
+
   override def allChallengesSuccessfullyAnswered(
     bankId: BankId,
     accountId: AccountId,
@@ -621,8 +669,8 @@ object LocalMappedConnector extends Connector with MdcLoggable {
   ): OBPReturnType[Box[Boolean]] = {
     for {
       (accountAttributes, callContext) <- Connector.connector.vend.getAccountAttributesByAccount(bankId, accountId, callContext)
+      quorum <- Future(requiredChallengeAnswersOrFail(accountAttributes, bankId, accountId, callContext))
       (challenges, callContext) <-  NewStyle.function.getChallengesByTransactionRequestId(transReqId.value, callContext)
-      quorum = accountAttributes.toList.flatten.find(_.name == "REQUIRED_CHALLENGE_ANSWERS").map(_.value).getOrElse("1").toInt
       challengeSuccess = challenges.count(_.successful == true) match {
         case number if number >= quorum => true
         case _ =>
@@ -836,25 +884,17 @@ object LocalMappedConnector extends Connector with MdcLoggable {
 
     def getTransactionsCached(bankId: BankId, accountId: AccountId, optionalParams: Seq[QueryParam[MappedTransaction]]): Box[List[Transaction]]
     = {
-      /**
-        * Please note that "var cacheKey = (randomUUID().toString, randomUUID().toString, randomUUID().toString)"
-        * is just a temporary value field with UUID values in order to prevent any ambiguity.
-        * The real value will be assigned by Macro during compile time at this line of a code:
-        * https://github.com/OpenBankProject/scala-macros/blob/master/macros/src/main/scala/com/tesobe/CacheKeyFromArgumentsMacro.scala#L49
-        */
-      var cacheKey = (randomUUID().toString, randomUUID().toString, randomUUID().toString)
-      CacheKeyFromArguments.buildCacheKey {
-        Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(getTransactionsTTL millisecond) {
+      val cacheKey = TransactionsCacheKeys.transactions(bankId, accountId, optionalParams)
+      Caching.memoizeSyncWithProvider(Some(cacheKey))(getTransactionsTTL millisecond) {
 
-          //logger.info("Cache miss getTransactionsCached")
+        //logger.info("Cache miss getTransactionsCached")
 
-          val mappedTransactions = MappedTransaction.findAll(mapperParams: _*)
+        val mappedTransactions = MappedTransaction.findAll(mapperParams: _*)
 
-          updateAccountTransactions(bankId, accountId)
+        updateAccountTransactions(bankId, accountId)
 
-          for ((account, callContext) <- getBankAccountLegacy(bankId, accountId, None))
-            yield mappedTransactions.flatMap(_.toTransaction(account)) //each transaction will be modified by account, here we return the `class Transaction` not a trait.
-        }
+        for ((account, callContext) <- getBankAccountLegacy(bankId, accountId, None))
+          yield mappedTransactions.flatMap(_.toTransaction(account)) //each transaction will be modified by account, here we return the `class Transaction` not a trait.
       }
     }
 
@@ -869,23 +909,15 @@ object LocalMappedConnector extends Connector with MdcLoggable {
 
     def getTransactionsCached(bankId: BankId, accountId: AccountId, optionalParams: Seq[QueryParam[MappedTransaction]]): Box[List[TransactionCore]]
     = {
-      /**
-        * Please note that "var cacheKey = (randomUUID().toString, randomUUID().toString, randomUUID().toString)"
-        * is just a temporary value field with UUID values in order to prevent any ambiguity.
-        * The real value will be assigned by Macro during compile time at this line of a code:
-        * https://github.com/OpenBankProject/scala-macros/blob/master/macros/src/main/scala/com/tesobe/CacheKeyFromArgumentsMacro.scala#L49
-        */
-      var cacheKey = (randomUUID().toString, randomUUID().toString, randomUUID().toString)
-      CacheKeyFromArguments.buildCacheKey {
-        Caching.memoizeSyncWithProvider(Some(cacheKey.toString()))(getTransactionsTTL millisecond) {
+      val cacheKey = TransactionsCacheKeys.transactionsCore(bankId, accountId, optionalParams)
+      Caching.memoizeSyncWithProvider(Some(cacheKey))(getTransactionsTTL millisecond) {
 
-          //logger.info("Cache miss getTransactionsCached")
+        //logger.info("Cache miss getTransactionsCached")
 
-          val mappedTransactions = MappedTransaction.findAll(mapperParams: _*)
+        val mappedTransactions = MappedTransaction.findAll(mapperParams: _*)
 
-          for ((account, callContext) <- getBankAccountLegacy(bankId, accountId, None))
-            yield mappedTransactions.flatMap(_.toTransactionCore(account)) //each transaction will be modified by account, here we return the `class Transaction` not a trait.
-        }
+        for ((account, callContext) <- getBankAccountLegacy(bankId, accountId, None))
+          yield mappedTransactions.flatMap(_.toTransactionCore(account)) //each transaction will be modified by account, here we return the `class Transaction` not a trait.
       }
     }
 
@@ -2702,6 +2734,17 @@ object LocalMappedConnector extends Connector with MdcLoggable {
     }
     
     (Full(CancelPayment(canBeCancelled = true, startSca = startSca)), callContext)
+  }
+
+  // The mapped store keeps the payment's status in the transaction request, which the caller marks CANCELLED
+  // once this answers. There is nothing else to undo here, so it only checks that the payment exists. A payment it
+  // does not have was not cancelled here, which is a refusal: an Empty answer would read as "the bank did not say".
+  override def confirmPaymentCancellation(transactionRequestId: TransactionRequestId,
+                                          transactionId: TransactionId,
+                                          challengeId: String,
+                                          callContext: Option[CallContext]): OBPReturnType[Box[Boolean]] = Future {
+    val cancelled = TransactionRequests.transactionRequestProvider.vend.getTransactionRequest(transactionRequestId).map(_ => true)
+    (cancelled ?~ s"$InvalidConnectorResponseForConfirmPaymentCancellation The mapped connector has no transaction request ${transactionRequestId.value}.", callContext)
   }
   
   override def saveTransactionRequestStatusImpl(transactionRequestId: TransactionRequestId, status: String, callContext: Option[CallContext]): OBPReturnType[Box[Boolean]] = 
@@ -5366,39 +5409,29 @@ object LocalMappedConnector extends Connector with MdcLoggable {
           if(transactionRequestType.value ==TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString) {
             Future(transactionRequest, callContext)
           } else {
-            // return the lists of users, who need to be answered the challenges
+            // The users who have to answer the challenges: the payment's own challenge recipient when one
+            // answer is required, otherwise every person who may answer a challenge on this account.
             def getUsersForChallenges(bankId: BankId,
                                       accountId: AccountId,
-                                      challengeRecipient: User) = {
-              Connector.connector.vend.getAccountAttributesByAccount(bankId, accountId, None) map {
-                _._1.map {
-                  x => {
-                    if (x.find(_.name == "REQUIRED_CHALLENGE_ANSWERS").map(_.value).getOrElse("1").toInt > 1) {
-                      for (
-                        permission <- Views.views.vend.permissions(BankIdAccountId(bankId, accountId))
-                      ) yield {
-                        // An agent that holds a view on this account is skipped even when that view
-                        // carries the permission: a payment challenge is answered by a person, and
-                        // an agent identity has no email address or phone number an OTP could reach.
-                        // See paymentChallengeRecipient for the whole argument.
-                        (permission.views.exists(view =>view.view.allowed_actions.exists( _ == CAN_ANSWER_TRANSACTION_REQUEST_CHALLENGE)) &&
-                          permission.user.isOriginalUser)
-                        match {
-                          case true => Some(permission.user)
-                          case _ => None
-                        }
-                      }
-                    } else List(Some(challengeRecipient))
-                  }.flatten.distinct
-                }
-              }
+                                      challengeRecipient: User,
+                                      requiredAnswers: Int): Future[List[User]] = Future {
+              if (requiredAnswers > 1) {
+                (for (
+                  permission <- Views.views.vend.permissions(BankIdAccountId(bankId, accountId))
+                ) yield {
+                  // An agent that holds a view on this account is skipped even when that view
+                  // carries the permission: a payment challenge is answered by a person, and
+                  // an agent identity has no email address or phone number an OTP could reach.
+                  // See paymentChallengeRecipient for the whole argument.
+                  (permission.views.exists(view =>view.view.allowed_actions.exists( _ == CAN_ANSWER_TRANSACTION_REQUEST_CHALLENGE)) &&
+                    permission.user.isOriginalUser)
+                  match {
+                    case true => Some(permission.user)
+                    case _ => None
+                  }
+                }).flatten.distinct
+              } else List(challengeRecipient)
             }
-  
-            // How many of those users have to answer, as getUsersForChallenges reads it.
-            def requiredChallengeAnswers(bankId: BankId, accountId: AccountId): Future[Int] =
-              Connector.connector.vend.getAccountAttributesByAccount(bankId, accountId, None) map {
-                _._1.toList.flatten.find(_.name == "REQUIRED_CHALLENGE_ANSWERS").map(_.value).getOrElse("1").toInt
-              }
 
             for {
               // The challenge belongs to the person the payment is for, who is not the caller when
@@ -5406,13 +5439,23 @@ object LocalMappedConnector extends Connector with MdcLoggable {
               challengeRecipient <- Future { paymentChallengeRecipient(transactionRequest, initiator) } map {
                 unboxFullOrFail(_, callContext, PaymentChallengeHasNoOnBehalfOfUser, 400)
               }
+              // The request is stored already. Without this number no challenge can be raised, so it is marked
+              // failed, as it is when too few people may answer; otherwise it would wait for ever.
+              requiredAnswers <- requiredChallengeAnswers(fromAccount.bankId, fromAccount.accountId, callContext) recoverWith {
+                case notRead =>
+                  Future.unit.flatMap(_ =>
+                    saveTransactionRequestStatusImpl(transactionRequest.id, TransactionRequestStatus.FAILED.toString, callContext)
+                  ).transformWith { saved =>
+                    saved.failed.foreach(error => logger.error(s"Transaction request ${transactionRequest.id.value} could not be marked failed", error))
+                    Future.failed(notRead)
+                  }
+              }
               //if challenge necessary, create a new one
-              users <- getUsersForChallenges(fromAccount.bankId, fromAccount.accountId, challengeRecipient)
-              requiredAnswers <- requiredChallengeAnswers(fromAccount.bankId, fromAccount.accountId)
+              users <- getUsersForChallenges(fromAccount.bankId, fromAccount.accountId, challengeRecipient, requiredAnswers)
               //now we support multiple challenges. We can support multiple people to answer the challenges.
               //So here we return the challengeIds. 
               (challenges, callContext) <- Connector.connector.vend.createChallengesC2(
-                userIds = users.toList.flatten.map(_.userId),
+                userIds = users.map(_.userId),
                 challengeType = challengeTypeValue,
                 transactionRequestId = Some(transactionRequest.id.value),
                 scaMethod = scaMethod,
@@ -5424,7 +5467,7 @@ object LocalMappedConnector extends Connector with MdcLoggable {
                 case (Full(challenges), callContext) if challenges.length >= requiredAnswers => Future.successful((challenges, callContext))
                 case (result, callContext) =>
                   // With fewer challenges than the answers it needs, the request can never be answered.
-                  val mayAnswer = users.toList.flatten.size
+                  val mayAnswer = users.size
                   val failure: Box[List[ChallengeTrait]] = result match {
                     case _ if mayAnswer < requiredAnswers =>
                       Failure(s"$ChallengeAnswerersTooFew $mayAnswer may answer, $requiredAnswers answers are required.")
@@ -6937,4 +6980,17 @@ object LocalMappedConnector extends Connector with MdcLoggable {
     }
   }
 
+}
+
+/**
+ * The cache keys of the transactions of an account. LocalMappedConnector caches them in two
+ * shapes, Transaction and TransactionCore, so each shape has its own key: a shared key would hand
+ * one shape to a caller expecting the other. The Transaction key keeps the shape it always had.
+ */
+private[code] object TransactionsCacheKeys {
+  def transactions(bankId: BankId, accountId: AccountId, optionalParams: Seq[Any]): String =
+    CacheKey("code.bankconnectors.LocalMappedConnector", "getTransactionsCached", bankId, accountId, optionalParams)
+
+  def transactionsCore(bankId: BankId, accountId: AccountId, optionalParams: Seq[Any]): String =
+    CacheKey("code.bankconnectors.LocalMappedConnector", "getTransactionsCoreCached", bankId, accountId, optionalParams)
 }

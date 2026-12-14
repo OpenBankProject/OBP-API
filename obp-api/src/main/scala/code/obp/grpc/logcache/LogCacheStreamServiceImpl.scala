@@ -51,6 +51,27 @@ object LogCacheStreamServiceImpl extends LogCacheStreamServiceGrpc.LogCacheStrea
 
   private implicit val formats: org.json4s.DefaultFormats.type = json.DefaultFormats
 
+  // The wire enum (see log_cache.proto) and the RedisLogger levels name the same six levels.
+  // LOG_LEVEL_UNSPECIFIED, and a number this release does not know, have no RedisLogger level.
+  private def toRedis(level: LogLevel): Option[RedisLogger.LogLevel.LogLevel] = level match {
+    case LogLevel.TRACE   => Some(RedisLogger.LogLevel.TRACE)
+    case LogLevel.DEBUG   => Some(RedisLogger.LogLevel.DEBUG)
+    case LogLevel.INFO    => Some(RedisLogger.LogLevel.INFO)
+    case LogLevel.WARNING => Some(RedisLogger.LogLevel.WARNING)
+    case LogLevel.ERROR   => Some(RedisLogger.LogLevel.ERROR)
+    case LogLevel.ALL     => Some(RedisLogger.LogLevel.ALL)
+    case _                => None
+  }
+
+  private def fromRedis(level: RedisLogger.LogLevel.LogLevel): LogLevel = level match {
+    case RedisLogger.LogLevel.TRACE   => LogLevel.TRACE
+    case RedisLogger.LogLevel.DEBUG   => LogLevel.DEBUG
+    case RedisLogger.LogLevel.INFO    => LogLevel.INFO
+    case RedisLogger.LogLevel.WARNING => LogLevel.WARNING
+    case RedisLogger.LogLevel.ERROR   => LogLevel.ERROR
+    case RedisLogger.LogLevel.ALL     => LogLevel.ALL
+  }
+
   override def streamLogCacheEntries(
     request: StreamLogCacheRequest,
     responseObserver: StreamObserver[LogCacheEntry]
@@ -61,7 +82,7 @@ object LogCacheStreamServiceImpl extends LogCacheStreamServiceGrpc.LogCacheStrea
       return
     }
 
-    val internalLevel = LogLevel.toRedis(request.level) match {
+    val internalLevel = toRedis(request.level) match {
       case Some(l) => l
       case None =>
         responseObserver.onError(Status.INVALID_ARGUMENT
@@ -108,15 +129,15 @@ object LogCacheStreamServiceImpl extends LogCacheStreamServiceGrpc.LogCacheStrea
 
   private def jsonToLogCacheEntry(jv: JValue): LogCacheEntry = {
     val levelStr = (jv \ "level").extractOrElse[String]("")
-    val levelInt = try {
-      LogLevel.fromRedis(RedisLogger.LogLevel.valueOf(levelStr))
-    } catch { case _: Throwable => LogLevel.UNSPECIFIED }
+    val level = try {
+      fromRedis(RedisLogger.LogLevel.valueOf(levelStr))
+    } catch { case _: Throwable => LogLevel.LOG_LEVEL_UNSPECIFIED }
     val ts = (jv \ "ts").extractOrElse[Long](0L)
     val timestamp =
       if (ts > 0) Some(Timestamp(seconds = ts / 1000L, nanos = ((ts % 1000L) * 1000000L).toInt))
       else None
     LogCacheEntry(
-      level = levelInt,
+      level = level,
       message = (jv \ "message").extractOrElse[String](""),
       timestamp = timestamp,
       apiInstanceId = (jv \ "api_instance_id").extractOrElse[String]("")

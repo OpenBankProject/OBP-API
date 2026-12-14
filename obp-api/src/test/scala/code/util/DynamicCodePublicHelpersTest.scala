@@ -73,8 +73,8 @@ class DynamicCodePublicHelpersTest extends ServerSetup {
       |)
       |""".stripMargin
 
-  feature("Public helpers that dynamic Scala code may call") {
-    scenario("dynamic Scala code that refers to each helper compiles", DynamicCodeTag) {
+  Feature("Public helpers that dynamic Scala code may call") {
+    Scenario("dynamic Scala code that refers to each helper compiles", DynamicCodeTag) {
       setPropsValues("allow_user_generated_scala_code" -> "true")
 
       When("the references are compiled as dynamic Scala code")
@@ -86,7 +86,7 @@ class DynamicCodePublicHelpersTest extends ServerSetup {
       }
     }
 
-    scenario("dynamic Scala code can call the list helpers", DynamicCodeTag) {
+    Scenario("dynamic Scala code can call the list helpers", DynamicCodeTag) {
       setPropsValues("allow_user_generated_scala_code" -> "true")
 
       When("dynamic Scala code calls two of the helpers with empty lists")

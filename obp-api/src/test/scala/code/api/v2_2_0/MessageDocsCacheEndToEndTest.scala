@@ -10,8 +10,8 @@ import com.openbankproject.commons.util.JsonAliases.compactRender
  */
 class MessageDocsCacheEndToEndTest extends V220ServerSetup with DefaultUsers {
 
-  feature("GET /obp/v2.2.0/message-docs/CONNECTOR is stable across the cache levels") {
-    scenario("the response is identical whether it was generated or read back from the shared level") {
+  Feature("GET /obp/v2.2.0/message-docs/CONNECTOR is stable across the cache levels") {
+    Scenario("the response is identical whether it was generated or read back from the shared level") {
       MessageDocsJsonCache.invalidateAll()
       val request = (v2_2Request / "message-docs" / "rest_vMar2019").GET
 

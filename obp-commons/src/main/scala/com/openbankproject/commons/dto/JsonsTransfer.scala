@@ -233,6 +233,14 @@ case class InBoundCancelPaymentV400(inboundAdapterCallContext:
 InboundAdapterCallContext,
   status: Status, data: CancelPayment) extends InBoundTrait[CancelPayment]
 
+case class OutBoundConfirmPaymentCancellation(outboundAdapterCallContext: OutboundAdapterCallContext,
+  transactionRequestId: TransactionRequestId,
+  transactionId: TransactionId,
+  challengeId: String) extends TopicTrait
+
+case class InBoundConfirmPaymentCancellation(inboundAdapterCallContext: InboundAdapterCallContext,
+  status: Status, data: Boolean) extends InBoundTrait[Boolean]
+
 
 case class OutBoundCreateTransactionRequestv210(outboundAdapterCallContext: OutboundAdapterCallContext,
   initiator: User, //TODO FIXME

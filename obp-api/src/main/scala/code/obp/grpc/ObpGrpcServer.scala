@@ -220,8 +220,7 @@ class ObpGrpcServer(executionContext: ExecutionContext, port: Int = ObpGrpcServe
         })
     }
 
-    // Temporarily disabled — see api.proto, ApiProto.scala javaDescriptor filter,
-    // and ObpServiceGrpc.scala for the matching changes.
+    // Temporarily disabled, like the methods in api.proto (see the note there).
     //
     //override def getPrivateAccountsAtOneBank(request: BankIdUserIdGrpc): Future[AccountsGrpc] = {
     //  implicit val toBankExtended = code.model.toBankExtended(_)

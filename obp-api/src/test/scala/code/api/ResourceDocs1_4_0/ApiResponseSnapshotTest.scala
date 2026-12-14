@@ -247,9 +247,9 @@ class ApiResponseSnapshotTest extends ServerSetup with DefaultUsers with Default
     "getMyConsentsByBank" -> List("banks", bankId, "my", "consents")
   )
 
-  feature(s"The responses of the most used endpoints of $version do not change") {
+  Feature(s"The responses of the most used endpoints of $version do not change") {
     for ((name, path) <- endpoints) {
-      scenario(s"$name matches its snapshot", ApiResponseSnapshotTag) {
+      Scenario(s"$name matches its snapshot", ApiResponseSnapshotTag) {
         val url = s"/obp/$version/${path.mkString("/")}"
         When(s"GET $url is requested by resourceUser1")
         val request = path.foldLeft(baseRequest / "obp" / version)(_ / _).GET <@ user1

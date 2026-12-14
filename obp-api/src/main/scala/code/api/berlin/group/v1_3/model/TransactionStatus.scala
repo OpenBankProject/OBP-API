@@ -101,9 +101,20 @@ object TransactionStatus extends ApiModel {
       case "INITIATED" => TransactionStatus.RCVD.code
       case "PENDING" => TransactionStatus.PDNG.code
       case "CANCELLED" => TransactionStatus.CANC.code
+      case "REJECTED" | "FAILED" => TransactionStatus.RJCT.code
       case other => other
     }
   }
+
+  /**
+   * The Berlin Group status of a payment stored with `status` and booked as `transactionIds`. A payment whose
+   * cancellation waits for its authorisation keeps the status it had, as Berlin Group has none for that wait:
+   * ACCP when it is booked, else PDNG.
+   */
+  def mapTransactionStatus(status: String, transactionIds: String): String =
+    if (status == "CANCELLATION_PENDING") {
+      if (Option(transactionIds).exists(_.trim.nonEmpty)) TransactionStatus.ACCP.code else TransactionStatus.PDNG.code
+    } else mapTransactionStatus(status)
 
 }
 

@@ -37,6 +37,7 @@ import code.context.MappedUserAuthContextUpdate
 import code.customer.CustomerX
 import code.entitlement.MappedEntitlement
 import code.migration.MigrationScriptLogProvider
+import code.scheduler.JobScheduler
 import code.util.Helper.MdcLoggable
 import com.github.dwickern.macros.NameOf.nameOf
 import net.liftweb.mapper.Schemifier.getDefaultSchemaName
@@ -200,6 +201,7 @@ object Migration extends MdcLoggable {
       upperCaseStoredCurrencyCodes()
       renameOrganisationsToTenants(startedBeforeSchemifier)
       markSelfServiceBanks(startedBeforeSchemifier)
+      restoreUniqueIndexesOnSqlServer(startedBeforeSchemifier)
       ensureConsentViewExists()
     }
 
@@ -372,8 +374,8 @@ object Migration extends MdcLoggable {
 
     /**
      * Remove natural-key duplicate rows so Schemifier's CREATE UNIQUE INDEX on
-     * `mapperaccountholders` (user_c, bank, account) and `mappedentitlement` (bank, user, role)
-     * cannot abort boot on an existing DB that still holds duplicates.
+     * `mapperaccountholders` (user_c, bank, account), `mappedentitlement` (bank, user, role) and
+     * `jobscheduler` (name) cannot abort boot on an existing DB that still holds duplicates.
      *
      * Deliberately invoked directly from `Boot` BEFORE `schemifyAll()` and NOT routed through
      * `executeScripts`/`runOnce`: those passes run AFTER Schemifier (too late — the index DDL has
@@ -406,6 +408,13 @@ object Migration extends MdcLoggable {
         // away a Role the user was also granted directly.
         keepFirst = Some(s"CASE WHEN ${MappedEntitlement.mGroupId.dbColumnName} IS NULL OR " +
           s"${MappedEntitlement.mGroupId.dbColumnName} = '' THEN 0 ELSE 1 END")
+      )
+      // A job's lock row is unique by name. Before that index existed two instances could each
+      // insert a row for the same job; the oldest one is kept, as it is the lock taken first.
+      deduplicateNaturalKeyDups(
+        tableName = JobScheduler._dbTableNameLC,
+        idCol     = JobScheduler.id.dbColumnName,
+        groupCols = List(JobScheduler.Name.dbColumnName)
       )
     }
 
@@ -1053,6 +1062,19 @@ object Migration extends MdcLoggable {
       }
     }
 
+    /** Comes after the two migrations that used to create these indexes again without UNIQUE. */
+    private def restoreUniqueIndexesOnSqlServer(startedBeforeSchemifier: Boolean): Boolean = {
+      if (startedBeforeSchemifier) {
+        logger.warn(s"Migration.database.restoreUniqueIndexesOnSqlServer(true) cannot be run before Schemifier.")
+        true
+      } else {
+        val name = nameOf(restoreUniqueIndexesOnSqlServer(startedBeforeSchemifier))
+        runOnce(name) {
+          MigrationOfSqlServerUniqueIndexes.makeUniqueAgain(name)
+        }
+      }
+    }
+
     private def upperCaseStoredCurrencyCodes(): Boolean = {
       val name = nameOf(upperCaseStoredCurrencyCodes())
       runOnce(name) {
@@ -1347,6 +1369,89 @@ object Migration extends MdcLoggable {
     }
 
     /**
+      * SQL Server only. A T-SQL batch that changes the type of `tableName.columnName` to `newType`
+      * while indexes depend on the column.
+      *
+      * SQL Server refuses ALTER COLUMN on an indexed column when the change is more than widening
+      * a column of the same type (for example NVARCHAR to VARCHAR). Schemifier creates the indexes
+      * a model declares before the migrations run, so a migration that alters an indexed column
+      * meets this on every SQL Server database. The batch drops each index that uses the column,
+      * alters the column, and creates the indexes again with the same name, columns, order,
+      * uniqueness, included columns and filter. The column keeps its NULL or NOT NULL.
+      *
+      * The batch runs in one transaction with XACT_ABORT on, so if any statement fails, the
+      * indexes and the column are left as they were. XACT_ABORT is turned off again at the end,
+      * because the connection goes back to the pool with the setting it has then. Indexes behind a PRIMARY KEY or UNIQUE
+      * constraint are not touched; if one uses the column, the ALTER fails and nothing changes.
+      */
+    def sqlServerAlterIndexedColumn(tableName: String, columnName: String, newType: String): String = {
+      case class IndexColumn(index: String, unique: Boolean, clustered: Boolean, filter: Option[String],
+                             column: String, descending: Boolean, included: Boolean)
+      val (indexColumns, allowsNull) = DB.use(net.liftweb.util.DefaultConnectionIdentifier) { conn =>
+        val indexSql =
+          """SELECT i.name, i.is_unique, i.type, i.filter_definition, c.name, ic.is_descending_key, ic.is_included_column
+            |FROM sys.indexes i
+            |JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+            |JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+            |WHERE i.object_id = OBJECT_ID(?)
+            |  AND i.is_primary_key = 0 AND i.is_unique_constraint = 0 AND i.is_hypothetical = 0
+            |  AND i.type IN (1, 2)
+            |  AND EXISTS (SELECT 1 FROM sys.index_columns x
+            |              JOIN sys.columns xc ON xc.object_id = x.object_id AND xc.column_id = x.column_id
+            |              WHERE x.object_id = i.object_id AND x.index_id = i.index_id AND xc.name = ?)
+            |ORDER BY i.name, ic.is_included_column, ic.key_ordinal, ic.index_column_id""".stripMargin
+        val indexStatement = conn.prepareStatement(indexSql)
+        val found = try {
+          indexStatement.setString(1, tableName)
+          indexStatement.setString(2, columnName)
+          using(indexStatement.executeQuery()) { rs =>
+            val rows = scala.collection.mutable.ListBuffer.empty[IndexColumn]
+            while (rs.next()) {
+              rows += IndexColumn(rs.getString(1), rs.getBoolean(2), rs.getInt(3) == 1, Option(rs.getString(4)),
+                rs.getString(5), rs.getBoolean(6), rs.getBoolean(7))
+            }
+            rows.toList
+          }
+        } finally indexStatement.close()
+        val nullStatement = conn.prepareStatement("SELECT COLUMNPROPERTY(OBJECT_ID(?), ?, 'AllowsNull')")
+        val nullable = try {
+          nullStatement.setString(1, tableName)
+          nullStatement.setString(2, columnName)
+          using(nullStatement.executeQuery()) { rs =>
+            rs.next()
+            val value = rs.getInt(1)
+            // NULL means the column was not found; leave the ALTER without a NULL clause then.
+            if (rs.wasNull) None else Some(value == 1)
+          }
+        } finally nullStatement.close()
+        (found, nullable)
+      }
+
+      val indexes = indexColumns.groupBy(_.index).toList.sortBy(_._1).map { case (name, cols) =>
+        val first = cols.head
+        val keys = cols.filterNot(_.included).map(c => s"[${c.column}]" + (if (c.descending) " DESC" else ""))
+        val includes = cols.filter(_.included).map(c => s"[${c.column}]")
+        val create =
+          s"CREATE ${if (first.unique) "UNIQUE " else ""}${if (first.clustered) "CLUSTERED" else "NONCLUSTERED"} " +
+            s"INDEX [$name] ON $tableName (${keys.mkString(", ")})" +
+            (if (includes.nonEmpty) s" INCLUDE (${includes.mkString(", ")})" else "") +
+            first.filter.map(f => s" WHERE $f").getOrElse("") + ";"
+        (s"DROP INDEX [$name] ON $tableName;", create)
+      }
+      val nullClause = allowsNull match {
+        case Some(false) => " NOT NULL"
+        case Some(true) => " NULL"
+        case None => ""
+      }
+      (List("SET XACT_ABORT ON;", "BEGIN TRY", "BEGIN TRANSACTION;") ++
+        indexes.map(_._1) ++
+        List(s"ALTER TABLE $tableName ALTER COLUMN $columnName $newType$nullClause;") ++
+        indexes.map(_._2) ++
+        List("COMMIT TRANSACTION;", "SET XACT_ABORT OFF;", "END TRY", "BEGIN CATCH",
+          "IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;", "SET XACT_ABORT OFF;", "THROW;", "END CATCH;")).mkString("\n")
+    }
+
+    /**
       * The purpose is to provide answer does a procedure exist at a database instance.
       */
     def procedureExists(name: String): Boolean = {
@@ -1381,6 +1486,16 @@ object Migration extends MdcLoggable {
     }
 
     /**
+      * Runs `sql`, which may hold several statements, and reads the result of every one of them. SQL Server's driver
+      * reports an error of a later statement only when its result is read, so without this the batch would look as if
+      * it had succeeded.
+      */
+    private[migration] def executeToTheEnd(statement: java.sql.Statement, sql: String): Unit = {
+      var isResultSet = statement.execute(sql)
+      while (isResultSet || statement.getUpdateCount != -1) isResultSet = statement.getMoreResults
+    }
+
+    /**
       * This function is copied from the module "net.liftweb.mapper.Schemifier".
       * 
       * Creates an SQL command and optionally executes it.
@@ -1400,11 +1515,8 @@ object Migration extends MdcLoggable {
           if (performWrite) {
             logFunc(ct)
             val st = conn.createStatement
-            try {
-              st.execute(ct)
-            } finally {
-              st.close()
-            }
+            try executeToTheEnd(st, ct)
+            finally st.close()
           }
           ct
       }

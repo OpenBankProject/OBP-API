@@ -71,9 +71,9 @@ class CreateTransactionTypeTest extends V210ServerSetup with DefaultUsers {
     MappedTransactionType.bulkDelete_!!()
   }
 
-  feature("Assuring that endpoint 'Create Transaction Type at bank' works as expected - v2.1.0") {
+  Feature("Assuring that endpoint 'Create Transaction Type at bank' works as expected - v2.1.0") {
 
-    scenario("We try to put data without Authentication - Create Transaction Type...", VersionOfApi210, ApiEndpoint2) {
+    Scenario("We try to put data without Authentication - Create Transaction Type...", VersionOfApi210, ApiEndpoint2) {
       When("We make the request")
       val requestPut = (v2_1Request / "banks" / testBankId1.value / "transaction-types").PUT <@ (user1)
       val responsePut = makePutRequest(requestPut, write(transactionTypeJSON))
@@ -83,7 +83,7 @@ class CreateTransactionTypeTest extends V210ServerSetup with DefaultUsers {
       responsePut.body.extract[ErrorMessage].message should equal (ErrorMessages.InsufficientAuthorisationToCreateTransactionType)
     }
 
-    scenario("We try to get all roles with Authentication - Create Transaction Type...", VersionOfApi, ApiEndpoint1, VersionOfApi210, ApiEndpoint2) {
+    Scenario("We try to get all roles with Authentication - Create Transaction Type...", VersionOfApi, ApiEndpoint1, VersionOfApi210, ApiEndpoint2) {
       Given("The Authentication")
       setCanCreateTransactionType
 
@@ -104,9 +104,9 @@ class CreateTransactionTypeTest extends V210ServerSetup with DefaultUsers {
     }
   }
 
-  feature("Assuring We pass the Authentication - Create Transaction Type... - v2.1.0") {
+  Feature("Assuring We pass the Authentication - Create Transaction Type... - v2.1.0") {
 
-    scenario("We try to insert and update data, call 'Create Transaction Type offered by the bank' correctly ", VersionOfApi210, ApiEndpoint2) {
+    Scenario("We try to insert and update data, call 'Create Transaction Type offered by the bank' correctly ", VersionOfApi210, ApiEndpoint2) {
       Given("The Authentication")
       setCanCreateTransactionType
 
@@ -133,7 +133,7 @@ class CreateTransactionTypeTest extends V210ServerSetup with DefaultUsers {
       responsePut.code should equal(200)
     }
 
-    scenario("We try to insert and update error, call 'Create Transaction Type offered by the bank' correctly ", VersionOfApi210, ApiEndpoint2) {
+    Scenario("We try to insert and update error, call 'Create Transaction Type offered by the bank' correctly ", VersionOfApi210, ApiEndpoint2) {
       Given("The Authentication")
       setCanCreateTransactionType
 
@@ -181,7 +181,7 @@ class CreateTransactionTypeTest extends V210ServerSetup with DefaultUsers {
     }
 
     // the Role is at the BANK_ID in the URL, so a body naming another bank must be refused
-    scenario("We try to create a Transaction Type at another bank than the one in the URL", VersionOfApi210, ApiEndpoint2) {
+    Scenario("We try to create a Transaction Type at another bank than the one in the URL", VersionOfApi210, ApiEndpoint2) {
       Given("The Authentication at testBankId1 only")
       setCanCreateTransactionType
 
@@ -198,7 +198,7 @@ class CreateTransactionTypeTest extends V210ServerSetup with DefaultUsers {
     }
 
     // an existing type is updated by id, so the id of another bank's type must be refused
-    scenario("We try to overwrite a Transaction Type of another bank by its id", VersionOfApi210, ApiEndpoint2) {
+    Scenario("We try to overwrite a Transaction Type of another bank by its id", VersionOfApi210, ApiEndpoint2) {
       Given("A Transaction Type at testBankId2, and the Authentication at testBankId1 only")
       val otherBankType = transactionTypeJSON.copy(id = TransactionTypeId("other-bank-existing"), bank_id = testBankId2.value, short_code = "other")
       TransactionTypeProvider.vend.createOrUpdateTransactionType(otherBankType).isDefined should equal(true)

@@ -180,9 +180,9 @@ class RetentionTest extends V600ServerSetup {
       case _ => Nil
     }
 
-  feature("Retention policies") {
+  Feature("Retention policies") {
 
-    scenario("the Roles are required, at the space named in the URL", CreatePolicy, GetPolicies, Preview, CreateRun, VersionOfApi) {
+    Scenario("the Roles are required, at the space named in the URL", CreatePolicy, GetPolicies, Preview, CreateRun, VersionOfApi) {
       val body = policyBody("chat_message", "delete")
 
       When("an anonymous caller creates a policy")
@@ -208,7 +208,7 @@ class RetentionTest extends V600ServerSetup {
       makeGetRequest((archive(SYS)).GET <@ (user2)).code should equal(403)
     }
 
-    scenario("create, read, list, update and delete a policy at SYS, and refuse invalid ones",
+    Scenario("create, read, list, update and delete a policy at SYS, and refuse invalid ones",
       CreatePolicy, GetPolicies, GetPolicy, UpdatePolicy, DeletePolicy, VersionOfApi) {
       grant(SYS, resourceUser1.userId, allRoles: _*)
       val entityName = s"application_${generateUUID().take(8).replace("-", "")}"
@@ -265,7 +265,7 @@ class RetentionTest extends V600ServerSetup {
       makeGetRequest((policies(SYS) / policyId).GET <@ (user1)).code should equal(404)
     }
 
-    scenario("the preview counts what is due, what is held, and changes nothing", Preview, CreateHold, VersionOfApi) {
+    Scenario("the preview counts what is due, what is held, and changes nothing", Preview, CreateHold, VersionOfApi) {
       grant(SYS, resourceUser1.userId, allRoles: _*)
       allowArchiveAndDelete(archive = false, delete = false)
       val entityName = s"application_${generateUUID().take(8).replace("-", "")}"
@@ -305,7 +305,7 @@ class RetentionTest extends V600ServerSetup {
       int(makeGetRequest((policies(SYS) / laterId / "preview").GET <@ (user1)).body, "matched_count") should equal(0)
     }
 
-    scenario("a run is refused while the props switch archiving or deleting off", CreateRun, GetRun, VersionOfApi) {
+    Scenario("a run is refused while the props switch archiving or deleting off", CreateRun, GetRun, VersionOfApi) {
       grant(SYS, resourceUser1.userId, allRoles: _*)
       allowArchiveAndDelete(archive = false, delete = false)
       val entityName = s"application_${generateUUID().take(8).replace("-", "")}"
@@ -332,7 +332,7 @@ class RetentionTest extends V600ServerSetup {
       makeGetRequest((policies(SYS) / deletePolicy / "preview").GET <@ (user1)).code should equal(200)
     }
 
-    scenario("a run that requires approval waits for a different user", CreateRun, Approval, GetRun, VersionOfApi) {
+    Scenario("a run that requires approval waits for a different user", CreateRun, Approval, GetRun, VersionOfApi) {
       grant(SYS, resourceUser1.userId, allRoles: _*)
       allowArchiveAndDelete(archive = false, delete = true)
       val entityName = s"application_${generateUUID().take(8).replace("-", "")}"
@@ -378,7 +378,7 @@ class RetentionTest extends V600ServerSetup {
       recordExists(entityName, other) should equal(true)
     }
 
-    scenario("a record on hold is skipped until the hold is released", CreateHold, GetHolds, DeleteHold, CreateRun, VersionOfApi) {
+    Scenario("a record on hold is skipped until the hold is released", CreateHold, GetHolds, DeleteHold, CreateRun, VersionOfApi) {
       grant(SYS, resourceUser1.userId, allRoles: _*)
       allowArchiveAndDelete(archive = false, delete = true)
       val entityName = s"application_${generateUUID().take(8).replace("-", "")}"
@@ -417,9 +417,9 @@ class RetentionTest extends V600ServerSetup {
     }
   }
 
-  feature("Disposal") {
+  Feature("Disposal") {
 
-    scenario("archive a dynamic entity record with its file, read the archive, then delete it from the archive",
+    Scenario("archive a dynamic entity record with its file, read the archive, then delete it from the archive",
       CreateRun, RunItems, GetArchive, GetArchiveEntry, VersionOfApi) {
       grant(SYS, resourceUser1.userId, allRoles: _*)
       allowArchiveAndDelete(archive = true, delete = false)
@@ -482,7 +482,7 @@ class RetentionTest extends V600ServerSetup {
       items(SYS, str(purge.body, "retention_run_id")).map(i => str(i, "action")).distinct should equal(List("delete_from_archive"))
     }
 
-    scenario("delete a dynamic entity record and cascade to its file; without cascade the file stays", CreateRun, VersionOfApi) {
+    Scenario("delete a dynamic entity record and cascade to its file; without cascade the file stays", CreateRun, VersionOfApi) {
       grant(SYS, resourceUser1.userId, allRoles: _*)
       allowArchiveAndDelete(archive = false, delete = true)
       val entityName = s"application_${generateUUID().take(8).replace("-", "")}"
@@ -513,7 +513,7 @@ class RetentionTest extends V600ServerSetup {
       FileAttachment.count(By(FileAttachment.FileId, kept.fileId)) should equal(0)
     }
 
-    scenario("anonymise a customer: personal fields cleared, links removed, the customer id kept", CreateRun, RunItems, VersionOfApi) {
+    Scenario("anonymise a customer: personal fields cleared, links removed, the customer id kept", CreateRun, RunItems, VersionOfApi) {
       grant(bankId, resourceUser1.userId, allRoles: _*)
       allowArchiveAndDelete(archive = false, delete = true)
       val customerId = generateUUID()
@@ -547,7 +547,7 @@ class RetentionTest extends V600ServerSetup {
       int(runNow(bankId, policyId).body, "matched_count") should equal(0)
     }
 
-    scenario("delete the chat messages of a bank, keeping the room", CreateRun, GetRuns, VersionOfApi) {
+    Scenario("delete the chat messages of a bank, keeping the room", CreateRun, GetRuns, VersionOfApi) {
       grant(bankId, resourceUser1.userId, allRoles: _*)
       allowArchiveAndDelete(archive = false, delete = true)
       val roomId = generateUUID()
@@ -582,9 +582,9 @@ class RetentionTest extends V600ServerSetup {
     }
   }
 
-  feature("Retention runs only when it is switched on") {
+  Feature("Retention runs only when it is switched on") {
 
-    scenario("archiving, deleting and the scheduler are off by default", Preview, CreateRun, VersionOfApi) {
+    Scenario("archiving, deleting and the scheduler are off by default", Preview, CreateRun, VersionOfApi) {
       grant(SYS, resourceUser1.userId, allRoles: _*)
       RetentionProps.archiveEnabled should equal(false)
       RetentionProps.deleteEnabled should equal(false)
@@ -603,7 +603,7 @@ class RetentionTest extends V600ServerSetup {
       recordExists(entityName, id) should equal(true)
     }
 
-    scenario("each prop switches on only its own actions", Preview, CreateRun, VersionOfApi) {
+    Scenario("each prop switches on only its own actions", Preview, CreateRun, VersionOfApi) {
       grant(SYS, resourceUser1.userId, allRoles: _*)
       grant(bankId, resourceUser1.userId, allRoles: _*)
       val entityName = s"application_${generateUUID().take(8).replace("-", "")}"
@@ -648,7 +648,7 @@ class RetentionTest extends V600ServerSetup {
       recordExists(entityName, other) should equal(false)
     }
 
-    scenario("an approved run is refused when the props were switched off after it was requested", CreateRun, Approval, VersionOfApi) {
+    Scenario("an approved run is refused when the props were switched off after it was requested", CreateRun, Approval, VersionOfApi) {
       grant(SYS, resourceUser1.userId, allRoles: _*)
       grant(SYS, resourceUser2.userId, canApproveRetentionRun)
       allowArchiveAndDelete(archive = false, delete = true)
@@ -673,7 +673,7 @@ class RetentionTest extends V600ServerSetup {
       recordExists(entityName, id) should equal(true)
     }
 
-    scenario("archived resources past their archive period stay in the archive while deleting is off", CreateRun, VersionOfApi) {
+    Scenario("archived resources past their archive period stay in the archive while deleting is off", CreateRun, VersionOfApi) {
       grant(SYS, resourceUser1.userId, allRoles: _*)
       schedulerSeesOnlyNewPolicies()
       allowArchiveAndDelete(archive = true, delete = false)
@@ -696,13 +696,13 @@ class RetentionTest extends V600ServerSetup {
     }
   }
 
-  feature("The minimum retention period") {
+  Feature("The minimum retention period") {
 
-    scenario("is five years by default", Preview, VersionOfApi) {
+    Scenario("is five years by default", Preview, VersionOfApi) {
       RetentionProps.MinimumRetainDaysDefault should equal(1825)
     }
 
-    scenario("a policy shorter than the minimum is refused", CreatePolicy, UpdatePolicy, Preview, VersionOfApi) {
+    Scenario("a policy shorter than the minimum is refused", CreatePolicy, UpdatePolicy, Preview, VersionOfApi) {
       grant(SYS, resourceUser1.userId, allRoles: _*)
       minimumRetainDays(1825)
       val entityName = s"application_${generateUUID().take(8).replace("-", "")}"
@@ -724,7 +724,7 @@ class RetentionTest extends V600ServerSetup {
       int(preview.body, "minimum_retain_days") should equal(1825)
     }
 
-    scenario("a policy from before the minimum was raised disposes of nothing younger than the minimum",
+    Scenario("a policy from before the minimum was raised disposes of nothing younger than the minimum",
       Preview, CreateRun, VersionOfApi) {
       grant(SYS, resourceUser1.userId, allRoles: _*)
       allowArchiveAndDelete(archive = false, delete = true)
@@ -754,9 +754,9 @@ class RetentionTest extends V600ServerSetup {
     }
   }
 
-  feature("The retention scheduler") {
+  Feature("The retention scheduler") {
 
-    scenario("disposes of nothing, and records no runs, while the props are off", CreateRun, VersionOfApi) {
+    Scenario("disposes of nothing, and records no runs, while the props are off", CreateRun, VersionOfApi) {
       grant(SYS, resourceUser1.userId, allRoles: _*)
       schedulerSeesOnlyNewPolicies()
       allowArchiveAndDelete(archive = false, delete = false)
@@ -772,7 +772,7 @@ class RetentionTest extends V600ServerSetup {
       runsOf(archivePolicy) should equal(Nil)
     }
 
-    scenario("runs enabled policies only, as the system, and leaves disabled ones alone", CreateRun, VersionOfApi) {
+    Scenario("runs enabled policies only, as the system, and leaves disabled ones alone", CreateRun, VersionOfApi) {
       grant(SYS, resourceUser1.userId, allRoles: _*)
       schedulerSeesOnlyNewPolicies()
       allowArchiveAndDelete(archive = false, delete = true)
@@ -796,7 +796,7 @@ class RetentionTest extends V600ServerSetup {
       recordExists(disabledEntity, kept) should equal(false)
     }
 
-    scenario("asks once for approval, rather than once per tick, and disposes of nothing until approved", CreateRun, VersionOfApi) {
+    Scenario("asks once for approval, rather than once per tick, and disposes of nothing until approved", CreateRun, VersionOfApi) {
       grant(SYS, resourceUser1.userId, allRoles: _*)
       schedulerSeesOnlyNewPolicies()
       allowArchiveAndDelete(archive = false, delete = true)
@@ -811,7 +811,7 @@ class RetentionTest extends V600ServerSetup {
       recordExists(entityName, id) should equal(true)
     }
 
-    scenario("skips a tick while another holds the lock", CreateRun, VersionOfApi) {
+    Scenario("skips a tick while another holds the lock", CreateRun, VersionOfApi) {
       grant(SYS, resourceUser1.userId, allRoles: _*)
       schedulerSeesOnlyNewPolicies()
       allowArchiveAndDelete(archive = false, delete = true)

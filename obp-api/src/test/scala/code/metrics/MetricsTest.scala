@@ -90,9 +90,9 @@ class MetricsTest extends ServerSetup with WipeMetrics {
     date1.compareTo(date2) should equal(0)
   }
 
-  feature("API Metrics") {
+  Feature("API Metrics") {
 
-    scenario("We save a new API metric") {
+    Scenario("We save a new API metric") {
       metrics.saveMetric(testUserId,testUrl1, day1, -1L, testUserName, testAppName,
                          testDeveloperEmail, testConsumerId, testImplementedByPartialFunction,
                          testVersion, testVerb, None, getCorrelationId(), testResponseBody, testSourceIp , testTargetIp, testForwardedFor, testApiInstanceId, null, null, null, null)
@@ -110,7 +110,7 @@ class MetricsTest extends ServerSetup with WipeMetrics {
       metric.getUrl() should equal(testUrl1)
     }
 
-    scenario("The source address and the hops are stored and read back") {
+    Scenario("The source address and the hops are stored and read back") {
       metrics.saveMetric(testUserId, testUrl1, day1, -1L, testUserName, testAppName,
                          testDeveloperEmail, testConsumerId, testImplementedByPartialFunction,
                          testVersion, testVerb, None, getCorrelationId(), testResponseBody, "203.0.113.9", testTargetIp, testForwardedFor, testApiInstanceId, null, null, null, null)
@@ -121,7 +121,7 @@ class MetricsTest extends ServerSetup with WipeMetrics {
       metric.getForwardedFor() should equal(testForwardedFor)
     }
 
-    scenario("A value longer than its column is cut to fit, so it does not lose the other metrics of the flush") {
+    Scenario("A value longer than its column is cut to fit, so it does not lose the other metrics of the flush") {
       // A caller can send any X-Forwarded-For or X-Forwarded-Host. Before values were cut to fit,
       // one such value failed the whole batch insert and every metric in the flush was lost.
       val longChain = List.fill(100)("198.51.100.42").mkString(", ")
@@ -141,7 +141,7 @@ class MetricsTest extends ServerSetup with WipeMetrics {
       byUrl(testUrl2).head.getForwardedFor() should equal(testForwardedFor)
     }
 
-    scenario("Group all metrics by url") {
+    Scenario("Group all metrics by url") {
       metrics.saveMetric(testUserId, testUrl1, day1, -1L, testUserName, testAppName,
                          testDeveloperEmail, testConsumerId, testImplementedByPartialFunction,
                          testVersion, testVerb, None, getCorrelationId(), testResponseBody, testSourceIp , testTargetIp, testForwardedFor, testApiInstanceId, null, null, null, null)
@@ -171,7 +171,7 @@ class MetricsTest extends ServerSetup with WipeMetrics {
       url2Metrics.count(m => dateEqual(m.getDate(), day2)) should equal(1)
     }
 
-    scenario("Group all metrics by day") {
+    Scenario("Group all metrics by day") {
       metrics.saveMetric(testUserId, testUrl1, day1, -1L, testUserName, testAppName,
                          testDeveloperEmail, testConsumerId, testImplementedByPartialFunction,
                          testVersion, testVerb, None, getCorrelationId(), testResponseBody, testSourceIp , testTargetIp, testForwardedFor, testApiInstanceId, null, null, null, null)

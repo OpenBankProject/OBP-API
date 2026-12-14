@@ -57,7 +57,7 @@ class ResourceDocRealCatalogSelectionTest extends ServerSetup {
   private def transactionRequest(version: String, viewId: String, typeName: String) =
     s"/obp/$version/banks/gh.29.uk/accounts/8ca8a7e4/$viewId/transaction-request-types/$typeName/transaction-requests"
 
-  feature("v4.0.0: every transaction-request type gets its own doc") {
+  Feature("v4.0.0: every transaction-request type gets its own doc") {
     Map(
       "ACCOUNT" -> "createTransactionRequestAccount",
       "ACCOUNT_OTP" -> "createTransactionRequestAccountOtp",
@@ -68,37 +68,37 @@ class ResourceDocRealCatalogSelectionTest extends ServerSetup {
       "SIMPLE" -> "createTransactionRequestSimple",
       "AGENT_CASH_WITHDRAWAL" -> "createTransactionRequestAgentCashWithDrawal"
     ).foreach { case (typeName, docName) =>
-      scenario(s"$typeName is validated under $docName", ResourceDocRealCatalogSelectionTag) {
+      Scenario(s"$typeName is validated under $docName", ResourceDocRealCatalogSelectionTag) {
         select(v4, Method.POST, transactionRequest("v4.0.0", "owner", typeName)) shouldBe Some(docName)
       }
     }
 
-    scenario("A type with no doc of its own is validated under the first doc of the shared route", ResourceDocRealCatalogSelectionTag) {
+    Scenario("A type with no doc of its own is validated under the first doc of the shared route", ResourceDocRealCatalogSelectionTag) {
       select(v4, Method.POST, transactionRequest("v4.0.0", "owner", "HOLD")) shouldBe Some("createTransactionRequestAccount")
     }
   }
 
-  feature("v6.0.0: HOLD does not claim the other types") {
+  Feature("v6.0.0: HOLD does not claim the other types") {
     Map(
       "HOLD" -> "createTransactionRequestHold",
       "CARDANO" -> "createTransactionRequestCardano",
       "ETH_SEND_TRANSACTION" -> "createTransactionRequestEthereumeSendTransaction",
       "ETH_SEND_RAW_TRANSACTION" -> "createTransactionRequestEthSendRawTransaction"
     ).foreach { case (typeName, docName) =>
-      scenario(s"$typeName is validated under $docName", ResourceDocRealCatalogSelectionTag) {
+      Scenario(s"$typeName is validated under $docName", ResourceDocRealCatalogSelectionTag) {
         select(v6, Method.POST, transactionRequest("v6.0.0", "owner", typeName)) shouldBe Some(docName)
       }
     }
   }
 
-  feature("v7.0.0: a type v7 has no route for is not claimed by another type's doc") {
+  Feature("v7.0.0: a type v7 has no route for is not claimed by another type's doc") {
     Seq("HOLD", "CARDANO", "ETH_SEND_TRANSACTION", "ETH_SEND_RAW_TRANSACTION").foreach { typeName =>
-      scenario(s"$typeName selects no v7 doc, so the request can fall through to v6", ResourceDocRealCatalogSelectionTag) {
+      Scenario(s"$typeName selects no v7 doc, so the request can fall through to v6", ResourceDocRealCatalogSelectionTag) {
         select(v7, Method.POST, transactionRequest("v7.0.0", "owner", typeName)) shouldBe None
       }
     }
 
-    scenario("UTILITY, BULK and OPEN_CORRIDOR_PROMISE are not claimed by MOBILE_WALLET", ResourceDocRealCatalogSelectionTag) {
+    Scenario("UTILITY, BULK and OPEN_CORRIDOR_PROMISE are not claimed by MOBILE_WALLET", ResourceDocRealCatalogSelectionTag) {
       val mobileWallet = select(v7, Method.POST, transactionRequest("v7.0.0", "owner", "MOBILE_WALLET"))
       mobileWallet.map(_.contains("MobileWallet")) shouldBe Some(true)
       Seq("UTILITY", "BULK", "OPEN_CORRIDOR_PROMISE").foreach { typeName =>
@@ -107,16 +107,16 @@ class ResourceDocRealCatalogSelectionTest extends ServerSetup {
     }
   }
 
-  feature("Berlin Group v1.3: a template of placeholders does not claim other URLs") {
-    scenario("a signing basket's status is its own endpoint, not getPaymentInformation", ResourceDocRealCatalogSelectionTag) {
+  Feature("Berlin Group v1.3: a template of placeholders does not claim other URLs") {
+    Scenario("a signing basket's status is its own endpoint, not getPaymentInformation", ResourceDocRealCatalogSelectionTag) {
       select(bg13, Method.GET, "/berlin-group/v1.3/signing-baskets/BASKET1/status") shouldBe Some("getSigningBasketStatus")
     }
 
-    scenario("a signing basket's authorisations are their own endpoint, not getPaymentInformation", ResourceDocRealCatalogSelectionTag) {
+    Scenario("a signing basket's authorisations are their own endpoint, not getPaymentInformation", ResourceDocRealCatalogSelectionTag) {
       select(bg13, Method.GET, "/berlin-group/v1.3/signing-baskets/BASKET1/authorisations") shouldBe Some("getSigningBasketAuthorisation")
     }
 
-    scenario("a payment of a real service and product is getPaymentInformation", ResourceDocRealCatalogSelectionTag) {
+    Scenario("a payment of a real service and product is getPaymentInformation", ResourceDocRealCatalogSelectionTag) {
       select(bg13, Method.GET, "/berlin-group/v1.3/payments/sepa-credit-transfers/PAYMENT1") shouldBe Some("getPaymentInformation")
     }
   }

@@ -66,9 +66,9 @@ class CounterpartyTest extends V400ServerSetup {
   object ApiEndpoint8 extends Tag(nameOf(Implementations4_0_0.getExplicitCounterpartiesForAccount))
 
 
-  feature(s" test manage counterparties endpoints.") {
+  Feature(s" test manage counterparties endpoints.") {
 
-    scenario(s"Successful Case $ApiEndpoint1 + $ApiEndpoint2 +$ApiEndpoint3+$ApiEndpoint4 + $ApiEndpoint9") {
+    Scenario(s"Successful Case $ApiEndpoint1 + $ApiEndpoint2 +$ApiEndpoint3+$ApiEndpoint4 + $ApiEndpoint9") {
 
       Given("The user owner access and BankAccount")
       val bankId = testBankId1
@@ -161,7 +161,7 @@ class CounterpartyTest extends V400ServerSetup {
 
     }
 
-    scenario("Successful Case - no mapping account in counterparty body") {
+    Scenario("Successful Case - no mapping account in counterparty body") {
 
       Given("The user owner access and BankAccount")
       val bankId = testBankId1
@@ -202,7 +202,7 @@ class CounterpartyTest extends V400ServerSetup {
 
     }
 
-    scenario(s"Error - Missing Roles") {
+    Scenario(s"Error - Missing Roles") {
       Given("The user, but no role")
 
       val bankId = testBankId1
@@ -273,7 +273,7 @@ class CounterpartyTest extends V400ServerSetup {
       responseDelete.code should equal(403)
     }
 
-    scenario("No BankAccount in Database") {
+    Scenario("No BankAccount in Database") {
       Given("The user, but no BankAccount")
 
       val testBank = createBank("transactions-test-bank")
@@ -293,7 +293,7 @@ class CounterpartyTest extends V400ServerSetup {
       responsePost.body.extract[ErrorMessage].message should startWith(ErrorMessages.BankAccountNotFound)
     }
 
-    scenario("counterparty is not unique for name/bank_id/account_id/view_id") {
+    Scenario("counterparty is not unique for name/bank_id/account_id/view_id") {
       Given("The user owner access and BankAccount")
       val bankId = testBankId1
       val accountId = testAccountId1
@@ -316,9 +316,9 @@ class CounterpartyTest extends V400ServerSetup {
     }
   }
 
-  feature(s"test account level counterparties.") {
+  Feature(s"test account level counterparties.") {
 
-    scenario(s"Successful Case $ApiEndpoint5 + $ApiEndpoint6 +$ApiEndpoint7+$ApiEndpoint8") {
+    Scenario(s"Successful Case $ApiEndpoint5 + $ApiEndpoint6 +$ApiEndpoint7+$ApiEndpoint8") {
 
       Given("The user owner access and BankAccount")
       val bankId = testBankId1
@@ -381,7 +381,7 @@ class CounterpartyTest extends V400ServerSetup {
         responseGet.code should equal(400)
       }
     }
-    scenario(s"no view permissions") {
+    Scenario(s"no view permissions") {
 
       Given("The user owner access and BankAccount")
       val bankId = testBankId1
@@ -430,7 +430,7 @@ class CounterpartyTest extends V400ServerSetup {
 
   }
 
-  feature("A counterparty is only reachable through its own account") {
+  Feature("A counterparty is only reachable through its own account") {
 
     // A counterparty of testAccount0, addressed through testAccount1. user1 has the owner view on both,
     // so only the rule that a counterparty belongs to one account can refuse these requests.
@@ -445,7 +445,7 @@ class CounterpartyTest extends V400ServerSetup {
     val accountUrl = v4_0_0_Request / "banks" / testBankId1.value / "accounts" / testAccountId1.value / SYSTEM_OWNER_VIEW_ID
     val managementUrl = v4_0_0_Request / "management" / "banks" / testBankId1.value / "accounts" / testAccountId1.value / SYSTEM_OWNER_VIEW_ID
 
-    scenario("Get and Delete through a view refuse a counterparty of another account", VersionOfApi, ApiEndpoint6, ApiEndpoint7) {
+    Scenario("Get and Delete through a view refuse a counterparty of another account", VersionOfApi, ApiEndpoint6, ApiEndpoint7) {
       val counterpartyId = counterpartyOfTestAccount0()
 
       val getResponse = makeGetRequest((accountUrl / "counterparties" / counterpartyId).GET <@ user1)
@@ -458,7 +458,7 @@ class CounterpartyTest extends V400ServerSetup {
       stillExists(counterpartyId) should equal(true)
     }
 
-    scenario("The management Get and Delete refuse a counterparty of another account", VersionOfApi, ApiEndpoint3, ApiEndpoint4) {
+    Scenario("The management Get and Delete refuse a counterparty of another account", VersionOfApi, ApiEndpoint3, ApiEndpoint4) {
       val counterpartyId = counterpartyOfTestAccount0()
       val entitlements = List(CanGetCounterparty, CanDeleteCounterparty).map(role =>
         Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, role.toString))
@@ -475,7 +475,7 @@ class CounterpartyTest extends V400ServerSetup {
       entitlements.foreach(Entitlement.entitlement.vend.deleteEntitlement(_))
     }
 
-    scenario("A COUNTERPARTY transaction request refuses a counterparty of another account", VersionOfApi) {
+    Scenario("A COUNTERPARTY transaction request refuses a counterparty of another account", VersionOfApi) {
       val counterpartyId = counterpartyOfTestAccount0()
       val body = code.api.v2_1_0.TransactionRequestBodyCounterpartyJSON(
         code.api.v2_1_0.CounterpartyIdJson(counterpartyId),

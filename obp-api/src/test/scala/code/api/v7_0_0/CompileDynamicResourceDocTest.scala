@@ -94,14 +94,14 @@ class CompileDynamicResourceDocTest extends ServerSetupWithTestData {
     .replace("CompileTestBrokenJava", "CompileTestValidJava")
     .replace("undefinedVariable", "\"ok\"")
 
-  feature("Compile Dynamic Resource Doc (dry run)") {
-    scenario("401 without a user, 403 without the create role", ApiEndpoint1, VersionOfApi) {
+  Feature("Compile Dynamic Resource Doc (dry run)") {
+    Scenario("401 without a user, 403 without the create role", ApiEndpoint1, VersionOfApi) {
       dynamicCodeOn()
       makePostRequest(compileRequest, body(validScalaBody, None)).code should equal(401)
       makePostRequest(compileRequest <@ (user1), body(validScalaBody, None)).code should equal(403)
     }
 
-    scenario("a Scala body compiles when programming_lang is omitted or Scala", ApiEndpoint1, VersionOfApi) {
+    Scenario("a Scala body compiles when programming_lang is omitted or Scala", ApiEndpoint1, VersionOfApi) {
       dynamicCodeOn(); grantCreateRole()
       for (lang <- List(None, Some("Scala"), Some("scala"))) {
         val response = makePostRequest(compileRequest <@ (user1), body(validScalaBody, lang))
@@ -123,7 +123,7 @@ class CompileDynamicResourceDocTest extends ServerSetupWithTestData {
       }
     }
 
-    scenario("a Java body is compiled by the Java compiler", ApiEndpoint1, VersionOfApi) {
+    Scenario("a Java body is compiled by the Java compiler", ApiEndpoint1, VersionOfApi) {
       dynamicCodeOn(); grantCreateRole()
       Given("a valid Java body")
       val valid = makePostRequest(compileRequest <@ (user1), body(validJavaBody, Some("Java")))
@@ -151,7 +151,7 @@ class CompileDynamicResourceDocTest extends ServerSetupWithTestData {
       (asScala.body \ "compiles") should equal(JBool(false))
     }
 
-    scenario("an unsupported programming_lang is rejected before anything is compiled", ApiEndpoint1, VersionOfApi) {
+    Scenario("an unsupported programming_lang is rejected before anything is compiled", ApiEndpoint1, VersionOfApi) {
       dynamicCodeOn(); grantCreateRole()
       val response = makePostRequest(compileRequest <@ (user1), body(validScalaBody, Some("Cobol")))
       response.code should equal(400)

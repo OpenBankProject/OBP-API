@@ -76,9 +76,9 @@ class OAuth2UserResolutionTest extends ServerSetup with DefaultUsers {
 
   private val local = Constant.localIdentityProvider
 
-  feature("an OBP-OIDC client-credentials token never lands on a person's user") {
+  Feature("an OBP-OIDC client-credentials token never lands on a person's user") {
 
-    scenario("a new app gets a user under a provider no person can sign up under") {
+    Scenario("a new app gets a user under a provider no person can sign up under") {
       val clientId = freshClientId()
       val user = resolve(appToken(clientId))
       user.provider should equal(OAuth2Login.OBPOIDC.clientCredentialsProvider)
@@ -86,7 +86,7 @@ class OAuth2UserResolutionTest extends ServerSetup with DefaultUsers {
       resolve(appToken(clientId)).userId should equal(user.userId)
     }
 
-    scenario("an app that already has its user under the local provider keeps it") {
+    Scenario("an app that already has its user under the local provider keeps it") {
       val clientId = freshClientId()
       val existing = Users.users.vend.createResourceUser(
         provider = local, providerId = Some(clientId), createdByConsentId = None, name = Some(clientId), email = None,
@@ -95,7 +95,7 @@ class OAuth2UserResolutionTest extends ServerSetup with DefaultUsers {
       resolve(appToken(clientId)).userId should equal(existing.userId)
     }
 
-    scenario("a person who signed up with the client id as username does not become the app's user") {
+    Scenario("a person who signed up with the client id as username does not become the app's user") {
       val clientId = freshClientId()
       AuthUser.create.email(s"$clientId@example.com").username(clientId).password(TestPasswordConfig.VALID_PASSWORD)
         .validated(true).firstName("x").lastName("y").saveMe()
@@ -106,20 +106,20 @@ class OAuth2UserResolutionTest extends ServerSetup with DefaultUsers {
     }
   }
 
-  feature("only OBP's identity providers may say which user a token is") {
+  Feature("only OBP's identity providers may say which user a token is") {
 
-    scenario("an OBP-OIDC user token naming the local provider is that local user") {
+    Scenario("an OBP-OIDC user token naming the local provider is that local user") {
       val user = resolve(token(obpOidcIssuer, resourceUser1.idGivenByProvider, "azp" -> "some-app", "provider" -> resourceUser1.provider))
       user.userId should equal(resourceUser1.userId)
     }
 
-    scenario("another issuer's provider claim is ignored") {
+    Scenario("another issuer's provider claim is ignored") {
       val user = resolve(token(otherIssuer, resourceUser1.idGivenByProvider, "azp" -> "some-app", "provider" -> resourceUser1.provider))
       user.userId should not equal resourceUser1.userId
       user.provider should equal(otherIssuer)
     }
 
-    scenario("another issuer's federated sub does not name a user_id") {
+    Scenario("another issuer's federated sub does not name a user_id") {
       val sub = s"f:${APIUtil.generateUUID()}:${resourceUser1.userId}"
       val user = resolve(token(otherIssuer, sub, "azp" -> "some-app"))
       user.userId should not equal resourceUser1.userId

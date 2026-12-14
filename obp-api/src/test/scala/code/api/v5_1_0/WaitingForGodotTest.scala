@@ -50,31 +50,31 @@ class WaitingForGodotTest extends V510ServerSetup {
   private def grantRoleToUser1(): Unit =
     Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetWaitingForGodot.toString)
 
-  feature("waitingForGodot needs authentication and a Role") {
+  Feature("waitingForGodot needs authentication and a Role") {
 
-    scenario("an anonymous caller is refused with 401") {
+    Scenario("an anonymous caller is refused with 401") {
       val response = makeGetRequest(waitingForGodot("20"))
       response.code should equal(401)
       messageOf(response) should include(AuthenticatedUserIsRequired)
     }
 
-    scenario("a User without the Role is refused with 403") {
+    Scenario("a User without the Role is refused with 403") {
       val response = makeGetRequest(waitingForGodot("20") <@ (user2))
       response.code should equal(403)
       messageOf(response) should equal(UserHasMissingRoles + CanGetWaitingForGodot)
     }
   }
 
-  feature("waitingForGodot delays only within bounds") {
+  Feature("waitingForGodot delays only within bounds") {
 
-    scenario("a User with the Role gets the delay it asks for when it is within the maximum") {
+    Scenario("a User with the Role gets the delay it asks for when it is within the maximum") {
       grantRoleToUser1()
       val response = makeGetRequest(waitingForGodot("20") <@ (user1))
       response.code should equal(200)
       sleepReported(response) should equal(20L)
     }
 
-    scenario("a delay above the maximum is reduced to the maximum") {
+    Scenario("a delay above the maximum is reduced to the maximum") {
       grantRoleToUser1()
       setPropsValues("waiting_for_godot_max_sleep_in_milliseconds" -> "50")
       val started = System.currentTimeMillis()
@@ -85,7 +85,7 @@ class WaitingForGodotTest extends V510ServerSetup {
       elapsed should be < 10000L
     }
 
-    scenario("a negative or unreadable delay counts as zero instead of failing") {
+    Scenario("a negative or unreadable delay counts as zero instead of failing") {
       grantRoleToUser1()
       List("-1", "not-a-number").foreach { requested =>
         val response = makeGetRequest(waitingForGodot(requested) <@ (user1))

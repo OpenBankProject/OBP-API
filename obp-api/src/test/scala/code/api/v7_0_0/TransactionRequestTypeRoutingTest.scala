@@ -78,9 +78,9 @@ class TransactionRequestTypeRoutingTest extends ServerSetup with GivenWhenThen {
   private def versionServed(response: Response[IO]): Option[String] =
     response.headers.get(versionServedHeader).map(_.head.value)
 
-  feature("v7.0.0 hands transaction-request types it has no handler for to v6.0.0") {
+  Feature("v7.0.0 hands transaction-request types it has no handler for to v6.0.0") {
     List("HOLD", "CARDANO", "ETH_SEND_TRANSACTION", "ETH_SEND_RAW_TRANSACTION").foreach { transactionRequestType =>
-      scenario(s"POST /obp/v7.0.0/.../transaction-request-types/$transactionRequestType/transaction-requests is served by v6.0.0", TransactionRequestTypeRoutingTag) {
+      Scenario(s"POST /obp/v7.0.0/.../transaction-request-types/$transactionRequestType/transaction-requests is served by v6.0.0", TransactionRequestTypeRoutingTag) {
         When(s"an unauthenticated $transactionRequestType request is sent to the v7.0.0 prefix")
         val response = postTransactionRequest(v700App, "v7.0.0", "owner", transactionRequestType)
 
@@ -90,16 +90,16 @@ class TransactionRequestTypeRoutingTest extends ServerSetup with GivenWhenThen {
       }
     }
 
-    scenario("A transaction-request type native to v7.0.0 is answered by v7.0.0", TransactionRequestTypeRoutingTag) {
+    Scenario("A transaction-request type native to v7.0.0 is answered by v7.0.0", TransactionRequestTypeRoutingTag) {
       val response = postTransactionRequest(v700App, "v7.0.0", "owner", "UTILITY")
       versionServed(response) shouldBe None
       response.status.code shouldBe 401
     }
   }
 
-  feature("Switching one transaction-request type off leaves the other types on") {
+  Feature("Switching one transaction-request type off leaves the other types on") {
 
-    scenario("v7.0.0: disabling MOBILE_WALLET leaves UTILITY, BULK and OPEN_CORRIDOR_PROMISE on", TransactionRequestTypeRoutingTag) {
+    Scenario("v7.0.0: disabling MOBILE_WALLET leaves UTILITY, BULK and OPEN_CORRIDOR_PROMISE on", TransactionRequestTypeRoutingTag) {
       Given("api_disabled_endpoints names only the MOBILE_WALLET endpoint")
       setPropsValues("api_disabled_endpoints" -> "[OBPv7.0.0-createTransactionRequestMobileWallet]")
 
@@ -114,7 +114,7 @@ class TransactionRequestTypeRoutingTest extends ServerSetup with GivenWhenThen {
       }
     }
 
-    scenario("v6.0.0: disabling HOLD leaves CARDANO and the Ethereum types on", TransactionRequestTypeRoutingTag) {
+    Scenario("v6.0.0: disabling HOLD leaves CARDANO and the Ethereum types on", TransactionRequestTypeRoutingTag) {
       Given("api_disabled_endpoints names only the v6.0.0 HOLD endpoint")
       setPropsValues("api_disabled_endpoints" -> "[OBPv6.0.0-createTransactionRequestHold]")
 
@@ -129,7 +129,7 @@ class TransactionRequestTypeRoutingTest extends ServerSetup with GivenWhenThen {
       }
     }
 
-    scenario("v4.0.0: disabling the ACCOUNT endpoint leaves SEPA and COUNTERPARTY on", TransactionRequestTypeRoutingTag) {
+    Scenario("v4.0.0: disabling the ACCOUNT endpoint leaves SEPA and COUNTERPARTY on", TransactionRequestTypeRoutingTag) {
       Given("api_disabled_endpoints names only the v4.0.0 ACCOUNT endpoint")
       setPropsValues("api_disabled_endpoints" -> "[OBPv4.0.0-createTransactionRequestAccount]")
 

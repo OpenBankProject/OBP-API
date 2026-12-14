@@ -2,7 +2,8 @@ package code.api.cache
 
 import java.util.UUID
 
-import org.scalatest.{FlatSpec, Matchers}
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 import code.setup.RedisTestTarget
 
@@ -10,7 +11,7 @@ import code.setup.RedisTestTarget
  * Reads the aggregate log queue (GET /system/log-cache/all) against a real Redis;
  * cancelled when no Redis is reachable.
  */
-class RedisLoggerLogTailTest extends FlatSpec with Matchers {
+class RedisLoggerLogTailTest extends AnyFlatSpec with Matchers {
 
   "RedisLogger.getLogTail(ALL)" should "return an entry whose message runs over several lines" in {
     RedisTestTarget.requireReachable(Redis.isRedisReady, "the log cache checks")

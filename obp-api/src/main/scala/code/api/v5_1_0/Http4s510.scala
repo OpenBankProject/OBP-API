@@ -44,7 +44,7 @@ import code.api.util.http4s.{IdempotencyMiddleware, ResourceDocMatcher, Resource
 import code.api.util.newstyle.{BalanceNewStyle, RegulatedEntityAttributeNewStyle, ViewNewStyle}
 import code.api.util.newstyle.RegulatedEntityNewStyle.{createRegulatedEntityNewStyle, deleteRegulatedEntityNewStyle, getRegulatedEntitiesNewStyle, getRegulatedEntityByEntityIdNewStyle}
 import code.api.util.newstyle.Consumer.createConsumerNewStyle
-import code.api.util.{APIUtil, Consent, ConsentJWT, CustomJsonFormats, JwtUtil, NewStyle, OBPBankId, OBPLimit, OBPOffset, OBPSortBy, SecureRandomUtil, X509}
+import code.api.util.{APIUtil, Consent, ConsentJWT, CustomJsonFormats, JwtUtil, NewStyle, OBPBankId, OBPLimit, OBPOffset, OBPSortBy, RowLocks, SecureRandomUtil, X509}
 import code.api.util.{AttributeTypeDocs, ExampleValue, Glossary}
 import code.api.v2_0_0.AccountsHelper
 import code.api.v2_0_0.AccountsHelper.accountTypeFilterText
@@ -3558,9 +3558,8 @@ object Http4s510 {
             // through the read + status write below). Without it this management update races the
             // challenge-answer path (Http4s400, which already locks) and can overwrite a COMPLETED
             // payment with a stale status.
-            _ <- code.util.Helper.booleanToFuture(TransactionRequestLockFailed, cc = Some(cc)) {
-              code.bankconnectors.DoobieTransactionRequestQueries.lockTransactionRequest(requestId.value).isDefined
-            }
+            hasLock <- RowLocks.lockTransactionRequest(requestId.value)
+            _ <- code.util.Helper.booleanToFuture(TransactionRequestLockFailed, cc = Some(cc))(hasLock)
             (existing, _) <- NewStyle.function.getTransactionRequestImpl(requestId, Some(cc))
             _ <- NewStyle.function.hasAtLeastOneEntitlement(existing.from.bank_id, user.userId,
               canUpdateTransactionRequestStatusAtOneBank :: canUpdateTransactionRequestStatusAtAnyBank :: Nil, Some(cc))

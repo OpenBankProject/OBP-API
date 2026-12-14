@@ -33,7 +33,9 @@ import code.bankconnectors.Connector
 import com.github.dwickern.macros.NameOf
 import com.openbankproject.commons.model.OutboundAdapterCallContext
 import com.openbankproject.commons.util.ReflectUtils
-import org.scalatest.{FlatSpec, Matchers, Tag}
+import org.scalatest.Tag
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 import scala.collection.immutable.List
 import scala.reflect.runtime.universe
@@ -85,8 +87,8 @@ class ConnectorTest extends V510ServerSetup {
     }
   }
 
-  feature("Make sure connector follow the obp general rules ") {
-    scenario("OutBound case class should have the same param name with connector method", ConnectorTestTag) {
+  Feature("Make sure connector follow the obp general rules ") {
+    Scenario("OutBound case class should have the same param name with connector method", ConnectorTestTag) {
       val wrongOutboundTypes = connectorType.decls.filter(it =>it.isMethod) collect {
         case WrongOutBoundType(tp) => tp
       }
@@ -94,11 +96,11 @@ class ConnectorTest extends V510ServerSetup {
       wrongOutboundTypes shouldBe empty
     }
     
-    scenario("all connector methods should have the callContext parameter", ConnectorTestTag){
+    Scenario("all connector methods should have the callContext parameter", ConnectorTestTag){
       val mappedConnectorObject = Connector.nameToConnector.get("mapped")
 
       val allConnectorMethods = mappedConnectorObject.map(_.callableMethods)
-      val noCallcontextMethods: Option[Map[String, universe.MethodSymbol]] = allConnectorMethods.map(_.filterNot(_._2.paramLists.toString.contains("callContext")))
+      val noCallcontextMethods: Option[Map[String, java.lang.reflect.Method]] = allConnectorMethods.map(_.filterNot(_._2.getParameters.exists(_.getName.contains("callContext"))))
       val noCallcontextMethodsNames = noCallcontextMethods.map(_.keys.toList).getOrElse(Nil)
         .filterNot(_=="equals")
         .filterNot(_=="==")
@@ -107,11 +109,11 @@ class ConnectorTest extends V510ServerSetup {
       noCallcontextMethodsNames.size should be(0)
     }
     
-    scenario("all connector methods should return Future ", ConnectorTestTag){
+    Scenario("all connector methods should return Future ", ConnectorTestTag){
       val mappedConnectorObject = Connector.nameToConnector.get("mapped")
 
       val allConnectorMethods = mappedConnectorObject.map(_.callableMethods)
-      val wrongReturnTypeMethods= allConnectorMethods.map(_.map(_._2.returnType.toString)).toList.flatten
+      val wrongReturnTypeMethods= allConnectorMethods.map(_.map(_._2.getGenericReturnType.getTypeName)).toList.flatten
         .filterNot(_.contains("OBPReturnType"))
         .filterNot(_.contains("Future"))
       println(wrongReturnTypeMethods.mkString("\n"))

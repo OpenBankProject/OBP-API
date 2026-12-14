@@ -56,7 +56,7 @@ class EthSendRawTransactionRequestTest extends V600ServerSetup {
     makePostRequest(request, write(TransactionRequestBodyEthSendRawTransactionJsonV600(params = params, description = "malformed raw transaction")))
   }
 
-  feature("Create ETH_SEND_RAW_TRANSACTION transaction request with malformed params - v6.0.0") {
+  Feature("Create ETH_SEND_RAW_TRANSACTION transaction request with malformed params - v6.0.0") {
 
     List(
       "hello",          // no 0x prefix
@@ -64,7 +64,7 @@ class EthSendRawTransactionRequestTest extends V600ServerSetup {
       "0xabc",          // odd length
       "0x00ff00ff00ff"  // valid hex that does not decode as a transaction
     ).foreach { malformedParams =>
-      scenario(s"params '$malformedParams' are answered with 400", CreateTransactionRequestEthSendRawTransaction, VersionOfApi) {
+      Scenario(s"params '$malformedParams' are answered with 400", CreateTransactionRequestEthSendRawTransaction, VersionOfApi) {
         When(s"We create an ETH_SEND_RAW_TRANSACTION transaction request with params '$malformedParams'")
         val response = createEthSendRawTransactionRequest(malformedParams)
         Then("We should get a 400")
@@ -74,7 +74,7 @@ class EthSendRawTransactionRequestTest extends V600ServerSetup {
       }
     }
 
-    scenario("The server still answers after malformed params", CreateTransactionRequestEthSendRawTransaction, VersionOfApi) {
+    Scenario("The server still answers after malformed params", CreateTransactionRequestEthSendRawTransaction, VersionOfApi) {
       When("We send malformed params and then a second request")
       createEthSendRawTransactionRequest("0xzz").code should equal(400)
       val response = makeGetRequest((v6_0_0_Request / "root").GET)

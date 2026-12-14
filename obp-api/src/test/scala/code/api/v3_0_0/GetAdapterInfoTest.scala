@@ -49,9 +49,9 @@ class GetAdapterInfoTest extends V300ServerSetup with DefaultUsers {
   object VersionOfApi extends Tag(ApiVersion.v3_0_0.toString)
   object ApiEndpoint extends Tag(nameOf(Implementations3_0_0.getAdapterInfoForBank))
 
-  feature("Get Adapter Info v3.1.0")
+  Feature("Get Adapter Info v3.1.0")
   {
-    scenario(s"$AuthenticatedUserIsRequired error case", ApiEndpoint, VersionOfApi) {
+    Scenario(s"$AuthenticatedUserIsRequired error case", ApiEndpoint, VersionOfApi) {
       When("We make a request v3.1.0")
       val request310 = (v3_0Request /"banks"/testBankId1.value/ "adapter").GET
       val response310 = makeGetRequest(request310)
@@ -60,7 +60,7 @@ class GetAdapterInfoTest extends V300ServerSetup with DefaultUsers {
       And("error should be " + AuthenticatedUserIsRequired)
       response310.body.extract[ErrorMessage].message should equal (AuthenticatedUserIsRequired)
     }
-    scenario(s"$UserHasMissingRoles error case", ApiEndpoint, VersionOfApi) {
+    Scenario(s"$UserHasMissingRoles error case", ApiEndpoint, VersionOfApi) {
       When("We make a request v3.1.0")
       val request310 = (v3_0Request / "banks"/testBankId1.value/ "adapter").GET <@ (user1)
       val response310 = makeGetRequest(request310)
@@ -69,7 +69,7 @@ class GetAdapterInfoTest extends V300ServerSetup with DefaultUsers {
       And("error should be " + UserHasMissingRoles + canGetAdapterInfoAtOneBank)
       response310.body.extract[ErrorMessage].message contains  (UserHasMissingRoles + canGetAdapterInfoAtOneBank) shouldBe (true)
     }
-    scenario("A grant at another bank does not open this one", ApiEndpoint, VersionOfApi) {
+    Scenario("A grant at another bank does not open this one", ApiEndpoint, VersionOfApi) {
       // The Role is named AtOneBank and the handler checks it at the bank in the URL, so a grant
       // made at some other bank must authorise nothing here.
       val entitlement = Entitlement.entitlement.vend.addEntitlement(
@@ -80,7 +80,7 @@ class GetAdapterInfoTest extends V300ServerSetup with DefaultUsers {
       response310.code should equal(403)
       Entitlement.entitlement.vend.deleteEntitlement(entitlement)
     }
-    scenario("We will try to get adapter info", ApiEndpoint, VersionOfApi) {
+    Scenario("We will try to get adapter info", ApiEndpoint, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, canGetAdapterInfoAtOneBank.toString)
       When("We make a request v3.1.0")
       val request310 = (v3_0Request / "banks"/testBankId1.value/ "adapter").GET <@ (user1)

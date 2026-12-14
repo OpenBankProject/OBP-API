@@ -253,7 +253,9 @@ object MigrationOfConsentReferenceIdUuid extends MdcLoggable {
               |   AND NOT EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = 'uq_mappedconsent_consent_reference_id' AND parent_object_id = OBJECT_ID('mappedconsent'))
               |  ALTER TABLE mappedconsent ADD CONSTRAINT uq_mappedconsent_consent_reference_id UNIQUE (consent_reference_id);""".stripMargin
           } else {
-            "ALTER TABLE mappedconsent ADD CONSTRAINT uq_mappedconsent_consent_reference_id UNIQUE (consent_reference_id);"
+            // an earlier run that did not finish can have added the constraint already
+            """ALTER TABLE mappedconsent DROP CONSTRAINT IF EXISTS uq_mappedconsent_consent_reference_id;
+              |ALTER TABLE mappedconsent ADD CONSTRAINT uq_mappedconsent_consent_reference_id UNIQUE (consent_reference_id);""".stripMargin
           }
           sqlLog.append(DbFunction.maybeWrite(true, Schemifier.infoF _)(() => addConstraint)).append("\n")
 

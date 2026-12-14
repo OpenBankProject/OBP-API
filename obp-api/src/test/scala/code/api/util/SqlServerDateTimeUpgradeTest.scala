@@ -109,9 +109,9 @@ class SqlServerDateTimeUpgradeTest extends ServerSetup {
     super.afterAll()
   }
 
-  feature("Upgrading DATETIME columns to DATETIME2 on SQL Server") {
+  Feature("Upgrading DATETIME columns to DATETIME2 on SQL Server") {
 
-    scenario("A column under an index, with a default, or declared NOT NULL keeps all of that") {
+    Scenario("A column under an index, with a default, or declared NOT NULL keeps all of that") {
       sqlServerOnly()
       Given("a table whose DATETIME columns are indexed, defaulted and NOT NULL")
       execute(
@@ -152,7 +152,7 @@ class SqlServerDateTimeUpgradeTest extends ServerSetup {
       (second.altered ++ second.failed).filter(_.contains(probe)) shouldBe Nil
     }
 
-    scenario("No DATETIME column is left in the tables of the database after boot") {
+    Scenario("No DATETIME column is left in the tables of the database after boot") {
       sqlServerOnly()
       val remaining = rows(
         """SELECT t.name + '.' + c.name

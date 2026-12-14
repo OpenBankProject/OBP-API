@@ -220,9 +220,9 @@ message AccountsBalancesV310JsonGrpc {
 service ObpService {
   rpc getBanks(google.protobuf.Empty) returns (BanksJson400Grpc) {}
 
-  // Temporarily disabled — see ApiProto.scala javaDescriptor filter and
-  // ObpServiceGrpc.scala bindService. Re-enable by un-commenting here and
-  // in those files.
+  // Temporarily disabled. To re-enable, un-comment them here, run
+  // scripts/regenerate_grpc.sh, and un-comment the matching code in
+  // ObpGrpcServer.scala and Client.scala.
   //
   //rpc getPrivateAccountsAtOneBank(BankIdUserIdGrpc) returns (AccountsGrpc) {}
   //rpc getBankAccountsBalances(BankIdGrpc) returns (AccountsBalancesV310JsonGrpc) {}

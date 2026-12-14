@@ -62,9 +62,9 @@ class PerformanceBudgetTest extends V600ServerSetup with DefaultUsers {
   private def describe(events: List[ILoggingEvent]): String =
     events.map(e => s"${e.getLevel} ${e.getLoggerName}: ${e.getFormattedMessage.take(160)}").mkString("\n")
 
-  feature("GET /obp/v2.2.0/message-docs/CONNECTOR stays within its cost budget") {
+  Feature("GET /obp/v2.2.0/message-docs/CONNECTOR stays within its cost budget") {
 
-    scenario("repeated requests build the response once and are then served from memory") {
+    Scenario("repeated requests build the response once and are then served from memory") {
       MessageDocsJsonCache.invalidateAll()
       val hitsBefore = MessageDocsJsonCache.stats.hitCount
       val missesBefore = MessageDocsJsonCache.stats.missCount
@@ -82,7 +82,7 @@ class PerformanceBudgetTest extends V600ServerSetup with DefaultUsers {
       MessageDocsJsonCache.sharedGets - sharedGetsBefore shouldBe 1
     }
 
-    scenario("unknown connector names are rejected before they reach the cache") {
+    Scenario("unknown connector names are rejected before they reach the cache") {
       makeGetRequest((v2_2_0_Request / "message-docs" / Connector).GET).code should equal(200)
       val sizeBefore = MessageDocsJsonCache.size
       val generatorBefore = MessageDocsJsonCache.generatorCalls
@@ -95,7 +95,7 @@ class PerformanceBudgetTest extends V600ServerSetup with DefaultUsers {
       MessageDocsJsonCache.generatorCalls shouldBe generatorBefore
     }
 
-    scenario("a cached request writes no warnings or errors and few log lines") {
+    Scenario("a cached request writes no warnings or errors and few log lines") {
       makeGetRequest((v2_2_0_Request / "message-docs" / Connector).GET).code should equal(200) // warm up
 
       val events = captureLogs {
@@ -111,9 +111,9 @@ class PerformanceBudgetTest extends V600ServerSetup with DefaultUsers {
     }
   }
 
-  feature("GET /obp/v6.0.0/message-docs/CONNECTOR/json-schema stays within its cost budget") {
+  Feature("GET /obp/v6.0.0/message-docs/CONNECTOR/json-schema stays within its cost budget") {
 
-    scenario("repeated requests build the schema at most once") {
+    Scenario("repeated requests build the schema at most once") {
       val generatorBefore = JsonSchemaGenerator.generatorCalls
 
       (1 to Requests).foreach { _ =>

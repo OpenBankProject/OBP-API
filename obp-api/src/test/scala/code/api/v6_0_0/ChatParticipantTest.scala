@@ -59,9 +59,9 @@ class ChatParticipantTest extends V600ServerSetup {
     room
   }
 
-  feature(s"Join Bank Chat Room and Update Participant Permissions in an open room - $VersionOfApi") {
+  Feature(s"Join Bank Chat Room and Update Participant Permissions in an open room - $VersionOfApi") {
 
-    scenario("A user joins an open room and is then given can_delete_message", ApiEndpointJoinBank, ApiEndpointUpdateBank, VersionOfApi) {
+    Scenario("A user joins an open room and is then given can_delete_message", ApiEndpointJoinBank, ApiEndpointUpdateBank, VersionOfApi) {
       val room = createOpenRoom(testBankId1.value)
       val joinRequest = (v6_0_0_Request / "banks" / testBankId1.value / "chat-room-participants").POST <@ (user1)
       val joinResponse = makePostRequest(joinRequest, s"""{"joining_key":"${room.joiningKey}"}""")
@@ -73,7 +73,7 @@ class ChatParticipantTest extends V600ServerSetup {
       putResponse.body.extract[ParticipantJsonV600].permissions should equal(List(ChatPermissions.CAN_DELETE_MESSAGE))
     }
 
-    scenario("A user who never joined an open room is refused with 404", ApiEndpointUpdateBank, VersionOfApi) {
+    Scenario("A user who never joined an open room is refused with 404", ApiEndpointUpdateBank, VersionOfApi) {
       val room = createOpenRoom(testBankId1.value)
       val putRequest = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / room.chatRoomId / "participants" / resourceUser3.userId).PUT <@ (user2)
       val putResponse = makePutRequest(putRequest, write(PutParticipantPermissionsJsonV600(List(ChatPermissions.CAN_DELETE_MESSAGE))))
@@ -82,9 +82,9 @@ class ChatParticipantTest extends V600ServerSetup {
     }
   }
 
-  feature(s"Add System Chat Room Participant - POST /obp/v6.0.0/chat-rooms/CHAT_ROOM_ID/participants - $VersionOfApi") {
+  Feature(s"Add System Chat Room Participant - POST /obp/v6.0.0/chat-rooms/CHAT_ROOM_ID/participants - $VersionOfApi") {
 
-    scenario("A user of an open room is added with 201", ApiEndpointAddSystem, VersionOfApi) {
+    Scenario("A user of an open room is added with 201", ApiEndpointAddSystem, VersionOfApi) {
       val room = createOpenRoom("")
       val request = (v6_0_0_Request / "chat-rooms" / room.chatRoomId / "participants").POST <@ (user2)
       val response = makePostRequest(request, write(PostParticipantJsonV600(Some(resourceUser1.userId), None, None, None)))
@@ -108,9 +108,9 @@ class ChatParticipantTest extends V600ServerSetup {
   private def webhookOfUser2(participants: ParticipantsJsonV600) =
     participants.participants.find(_.user_id == resourceUser2.userId).map(_.webhook_url)
 
-  feature(s"Get Chat Room Participants hides other participants' webhook URLs - $VersionOfApi") {
+  Feature(s"Get Chat Room Participants hides other participants' webhook URLs - $VersionOfApi") {
 
-    scenario("Another user of an open room does not see the manager's webhook URL (bank)", ApiEndpointGetBankParticipants, VersionOfApi) {
+    Scenario("Another user of an open room does not see the manager's webhook URL (bank)", ApiEndpointGetBankParticipants, VersionOfApi) {
       val room = createOpenRoomWithWebhook(testBankId1.value)
       val request = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / room.chatRoomId / "participants").GET <@ (user3)
       val response = makeGetRequest(request)
@@ -118,7 +118,7 @@ class ChatParticipantTest extends V600ServerSetup {
       webhookOfUser2(response.body.extract[ParticipantsJsonV600]) should equal(Some(""))
     }
 
-    scenario("The manager sees their own webhook URL (bank)", ApiEndpointGetBankParticipants, VersionOfApi) {
+    Scenario("The manager sees their own webhook URL (bank)", ApiEndpointGetBankParticipants, VersionOfApi) {
       val room = createOpenRoomWithWebhook(testBankId1.value)
       val request = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / room.chatRoomId / "participants").GET <@ (user2)
       val response = makeGetRequest(request)
@@ -126,7 +126,7 @@ class ChatParticipantTest extends V600ServerSetup {
       webhookOfUser2(response.body.extract[ParticipantsJsonV600]) should equal(Some(webhookUrl))
     }
 
-    scenario("Another user of an open room does not see the manager's webhook URL (system)", ApiEndpointGetSystemParticipants, VersionOfApi) {
+    Scenario("Another user of an open room does not see the manager's webhook URL (system)", ApiEndpointGetSystemParticipants, VersionOfApi) {
       val room = createOpenRoomWithWebhook("")
       val request = (v6_0_0_Request / "chat-rooms" / room.chatRoomId / "participants").GET <@ (user3)
       val response = makeGetRequest(request)

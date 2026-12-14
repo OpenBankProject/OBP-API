@@ -29,7 +29,8 @@ package code.api.dynamic.entity.query
 
 import com.openbankproject.commons.model.enums.DynamicEntityFieldType
 import org.json4s.JsonAST.JObject
-import org.scalatest.{FlatSpec, Matchers}
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 /**
  * Pure unit tests for the one-hop join feature (obp_exists / obp_not_exists) and the value-absence
@@ -39,7 +40,7 @@ import org.scalatest.{FlatSpec, Matchers}
  *
  * Domain: parent `Partner` (tier), child `Contract` (active, status, partner_id : reference:Partner).
  */
-class JoinQuerySpec extends FlatSpec with Matchers {
+class JoinQuerySpec extends AnyFlatSpec with Matchers {
 
   private def params(kvs: (String, String)*): Map[String, List[String]] =
     kvs.groupBy(_._1).map { case (k, vs) => k -> vs.map(_._2).toList }

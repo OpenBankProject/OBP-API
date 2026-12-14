@@ -53,9 +53,9 @@ class AdapterAnswerReadingTest extends V510ServerSetup with PropsReset {
   private def answer(data: String) =
     s"""{"inboundAdapterCallContext": {"correlationId": "c1"}, "status": {"errorCode": "", "backendMessages": []}, "data": $data}"""
 
-  feature("An answer that cannot be read is refused with the place that is wrong") {
+  Feature("An answer that cannot be read is refused with the place that is wrong") {
 
-    scenario("a list where a boolean belongs") {
+    Scenario("a list where a boolean belongs") {
       Connector.extractAdapterResponse[InBoundUpdateAccountLabel](answer("[true]"), Empty, "obp_update_account_label") match {
         case failure: Failure =>
           val text = failure.messageChain + failure.toString
@@ -65,7 +65,7 @@ class AdapterAnswerReadingTest extends V510ServerSetup with PropsReset {
       }
     }
 
-    scenario("a valid answer is read as before") {
+    Scenario("a valid answer is read as before") {
       Connector.extractAdapterResponse[InBoundGetBank](answer(bank), Empty, "obp_get_bank") match {
         case Full(inBound) => inBound.data.bankId.value should equal("bank-1")
         case other => fail(s"expected the bank, got $other")
@@ -73,31 +73,32 @@ class AdapterAnswerReadingTest extends V510ServerSetup with PropsReset {
     }
   }
 
-  feature("An answer that is read although it deviates") {
+  Feature("An answer that deviates from its message") {
 
-    def warningsWhileReading(data: String): List[String] = {
+    def warningsWhileReading(data: String, isRead: Boolean = true): List[String] = {
       val warnings = new ListAppender[ILoggingEvent]()
       val shapeLogger = LoggerFactory.getLogger(AdapterAnswerShape.getClass.getName).asInstanceOf[Logger]
       warnings.start()
       shapeLogger.addAppender(warnings)
       try {
-        Connector.extractAdapterResponse[InBoundGetBank](answer(data), Empty, "obp_get_bank").isDefined should be(true)
+        Connector.extractAdapterResponse[InBoundGetBank](answer(data), Empty, "obp_get_bank").isDefined should be(isRead)
         Thread.sleep(500) // log lines are written by another thread
         warnings.list.asScala.toList.map(_.getFormattedMessage)
       } finally shapeLogger.detachAppender(warnings)
     }
     val bankWithoutName = bank.replace("\"fullName\": \"Bank One\", ", "")
 
-    scenario("is logged once with paths and types when the prop is on") {
+    Scenario("is logged once with paths and types when the prop is on") {
       setPropsValues("connector.log_answer_deviations" -> "true")
       warningsWhileReading(bankWithoutName) should equal(
         List("The answer of obp_get_bank deviates from its message: data.fullName: string expected, missing"))
-      val List(wrapped) = warningsWhileReading(s"[$bank]")
+      // json4s 4 finds no swiftBic in the list, so the answer is refused. json4s 3.6 read it as "[]", and the name as ["One"].
+      val List(wrapped) = warningsWhileReading(s"[$bank]", isRead = false)
       wrapped should include("data: object expected, got array")
       wrapped should not include "bank-1"
     }
 
-    scenario("is not logged when it fits, or when the prop is off") {
+    Scenario("is not logged when it fits, or when the prop is off") {
       setPropsValues("connector.log_answer_deviations" -> "true")
       warningsWhileReading(bank) should equal(Nil)
       setPropsValues("connector.log_answer_deviations" -> "false")
@@ -105,9 +106,9 @@ class AdapterAnswerReadingTest extends V510ServerSetup with PropsReset {
     }
   }
 
-  feature("The message docs") {
+  Feature("The message docs") {
 
-    scenario("no example answer deviates from its own message") {
+    Scenario("no example answer deviates from its own message") {
       val docs = StoredProcedureConnector_vDec2019.messageDocs.toList
         .filterNot(_.exampleInboundMessage.getClass.getSimpleName.endsWith("Doc"))
       docs.size should be > 100

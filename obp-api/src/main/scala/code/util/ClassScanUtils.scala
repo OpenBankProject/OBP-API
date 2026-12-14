@@ -32,10 +32,9 @@ import org.apache.commons.lang3.StringUtils
 import org.reflections.Reflections
 import org.reflections.scanners.Scanners
 import org.reflections.util.{ClasspathHelper, ConfigurationBuilder}
-import com.openbankproject.commons.util.ReflectUtils
 
 import scala.jdk.CollectionConverters._
-import scala.reflect.runtime.universe.TypeTag
+import scala.reflect.{ClassTag, classTag}
 
 /**
   * Utility methods to scan classes using Reflections library.
@@ -58,7 +57,7 @@ object ClassScanUtils extends MdcLoggable {
     * @tparam U expect type
     * @return companion object or singleton object
     */
-  def companion[U: TypeTag](name: String): U = {
+  def companion[U](name: String): U = {
     val className = if (name.endsWith("$")) name else name + "$"
     Class.forName(className).getDeclaredField("MODULE$").get(null).asInstanceOf[U]
   }
@@ -68,8 +67,8 @@ object ClassScanUtils extends MdcLoggable {
     * @tparam T the trait type parameter
     * @return all companion objects or singleton objects those implement the given trait
     */
-  def getSubTypeObjects[T: TypeTag]: List[T] = {
-    val clazz = ReflectUtils.typeTagToClass[T]
+  def getSubTypeObjects[T: ClassTag]: List[T] = {
+    val clazz = classTag[T].runtimeClass.asInstanceOf[Class[T]]
     try {
       val subTypes = reflections.getSubTypesOf(clazz).asScala.toList
       logger.info(s"ClassScanUtils (Reflections) found ${subTypes.size} subtypes of ${clazz.getName}")

@@ -549,15 +549,18 @@ object OAuth2Login extends MdcLoggable {
       *                "scope": "https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email",
       *                "refresh_token": "<the refresh token>"
       *                }
+      * @param isIdToken whether jwtToken is an ID token, whose audience names the client
       * @return an existing or a new consumer
       */
-    def getOrCreateConsumer(jwtToken: String, userId: Box[String], description: Option[String]): Box[Consumer] = {
-      val aud = Some(JwtUtil.getAudience(jwtToken).mkString(","))
+    def getOrCreateConsumer(jwtToken: String, userId: Box[String], description: Option[String], isIdToken: Boolean = false): Box[Consumer] = {
+      val audiences = JwtUtil.getAudience(jwtToken)
+      val aud = Some(audiences.mkString(","))
+      val iss = getClaim(name = "iss", jwtToken = jwtToken)
       // azp identifies the OAuth client. Some IdPs put the client only in client_id (RFC 9068),
       // e.g. on client_credentials tokens, so fall back to that.
       val azp = getClaim(name = "azp", jwtToken = jwtToken).filter(_.nonEmpty)
         .orElse(getClaim(name = "client_id", jwtToken = jwtToken).filter(_.nonEmpty))
-      val iss = getClaim(name = "iss", jwtToken = jwtToken)
+        .orElse(if (isIdToken) clientFromAudience(audiences, iss) else Empty)
       val sub = getClaim(name = "sub", jwtToken = jwtToken)
       val email = getClaim(name = "email", jwtToken = jwtToken)
       val name = getClaim(name = "name", jwtToken = jwtToken).orElse(description)
@@ -584,6 +587,16 @@ object OAuth2Login extends MdcLoggable {
         createdByUserId = userId.toOption
       )
 
+    }
+
+    /**
+     * The client an ID token was made for. Its audience has to hold the client id, and azp is optional when there is
+     * only this one audience (OpenID Connect Core, section 2), so some providers leave azp out. The audience of an
+     * access token is the API it is meant for, so this must not be used there.
+     */
+    private def clientFromAudience(audiences: List[String], iss: Option[String]): Option[String] = audiences match {
+      case clientId :: Nil if clientId.trim.nonEmpty && !iss.contains(clientId) => Some(clientId)
+      case _ => None
     }
 
     def applyIdTokenRules(token: String, cc: CallContext): (Box[User], Some[CallContext]) = {
@@ -613,11 +626,7 @@ object OAuth2Login extends MdcLoggable {
           validateAudience(token) match {
             case Full(_) =>
               val user = getOrCreateResourceUser(token)
-              val consumer = getOrCreateConsumer(token, user.map(_.userId), Some("OpenID Connect"))
-              LoginAttempt.userIsLocked(user.map(_.provider).getOrElse(""), user.map(_.name).getOrElse("")) match {
-                case true => ((Failure(UsernameHasBeenLocked), Some(cc.copy(consumer = consumer))))
-                case false => (user, Some(cc.copy(consumer = consumer)))
-              }
+              userWithConsumer(user, getOrCreateConsumer(token, user.map(_.userId), Some("OpenID Connect"), isIdToken = true), cc)
             case audienceFailure: Failure => (audienceFailure, Some(cc))
             case _ => (Failure(Oauth2TokenAudienceNotAllowed), Some(cc))
           }
@@ -649,6 +658,29 @@ object OAuth2Login extends MdcLoggable {
       applyIdTokenRules(value, cc)
     }
 
+    /**
+     * The user a validated token logs in as, provided the token names a Consumer. A token whose Consumer
+     * cannot be found or created (for example one with neither an azp nor a client_id claim) is refused:
+     * without a Consumer, the checks on the calling application (disabled Consumer, allowed grant types,
+     * rate limits) would have nothing to act on. Used by both the access-token and the ID-token path.
+     */
+    def userWithConsumer(user: Box[User], consumer: Box[Consumer], cc: CallContext): (Box[User], Some[CallContext]) =
+      consumer match {
+        case Full(_) =>
+          LoginAttempt.userIsLocked(user.map(_.provider).getOrElse(""), user.map(_.name).getOrElse("")) match {
+            case true => ((Failure(UsernameHasBeenLocked), Some(cc.copy(consumer = consumer))))
+            case false => (user, Some(cc.copy(consumer = consumer)))
+          }
+        case ParamFailure(msg, exception, chain, apiFailure: APIFailure) =>
+          logger.debug(s"ParamFailure - message: $msg, param: $apiFailure, exception: ${exception.map(_.getMessage).openOr("none")}, chain: ${chain.map(_.msg).openOr("none")}")
+          (ParamFailure(msg, exception, chain, apiFailure: APIFailure), Some(cc))
+        case Failure(msg, exception, c) =>
+          logger.error(s"Failure - message: $msg, exception: ${exception.map(_.getMessage).openOr("none")}")
+          (Failure(msg, exception, c), Some(cc))
+        case _ =>
+          (Failure(CreateConsumerError), Some(cc))
+      }
+
     def applyAccessTokenRules(token: String, cc: CallContext): (Box[User], Some[CallContext]) = {
       // Checked before signature validation: a disabled provider needs no JWKS fetch.
       validateProviderEnabled match {
@@ -667,22 +699,7 @@ object OAuth2Login extends MdcLoggable {
           validateAudience(token) match {
             case Full(_) =>
               val user = getOrCreateResourceUser(token)
-              val consumer: Box[Consumer] = getOrCreateConsumer(token, user.map(_.userId), Some("OAuth 2.0"))
-              consumer match {
-                case Full(_) =>
-                  LoginAttempt.userIsLocked(user.map(_.provider).getOrElse(""), user.map(_.name).getOrElse("")) match {
-                    case true => ((Failure(UsernameHasBeenLocked), Some(cc.copy(consumer = consumer))))
-                    case false => (user, Some(cc.copy(consumer = consumer)))
-                  }
-                case ParamFailure(msg, exception, chain, apiFailure: APIFailure) =>
-                  logger.debug(s"ParamFailure - message: $msg, param: $apiFailure, exception: ${exception.map(_.getMessage).openOr("none")}, chain: ${chain.map(_.msg).openOr("none")}")
-                  (ParamFailure(msg, exception, chain, apiFailure: APIFailure), Some(cc))
-                case Failure(msg, exception, c) =>
-                  logger.error(s"Failure - message: $msg, exception: ${exception.map(_.getMessage).openOr("none")}")
-                  (Failure(msg, exception, c), Some(cc))
-                case _ =>
-                  (Failure(CreateConsumerError), Some(cc))
-              }
+              userWithConsumer(user, getOrCreateConsumer(token, user.map(_.userId), Some("OAuth 2.0")), cc)
             case audienceFailure: Failure => (audienceFailure, Some(cc))
             case _ => (Failure(Oauth2TokenAudienceNotAllowed), Some(cc))
           }

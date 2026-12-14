@@ -112,9 +112,9 @@ class BankRoutingsTest extends V600ServerSetup with DefaultUsers {
     RoutingRules.findBank(banks, scheme, address).map(_.bankId.value)
   }
 
-  feature(s"Creating a bank with bank routings - $VersionOfApi") {
+  Feature(s"Creating a bank with bank routings - $VersionOfApi") {
 
-    scenario("With a BIC: it is shown once, read back once, and finds the bank", VersionOfApi, BankRoutingsTag) {
+    Scenario("With a BIC: it is shown once, read back once, and finds the bank", VersionOfApi, BankRoutingsTag) {
       val bankId = newBankId(); val bic = newBic()
       val response = asBankCreator(createBank(bankId, List(BankRoutingJsonV121("BIC", bic))))
       response.code should equal(201)
@@ -123,7 +123,7 @@ class BankRoutingsTest extends V600ServerSetup with DefaultUsers {
       findBankId("BIC", bic) should equal(Full(bankId))
     }
 
-    scenario("With a BIC and two national schemes: all are kept, and each finds the bank", VersionOfApi, BankRoutingsTag) {
+    Scenario("With a BIC and two national schemes: all are kept, and each finds the bank", VersionOfApi, BankRoutingsTag) {
       val bankId = newBankId(); val bic = newBic()
       val routings = List(
         BankRoutingJsonV121("BIC", bic),
@@ -138,7 +138,7 @@ class BankRoutingsTest extends V600ServerSetup with DefaultUsers {
       }
     }
 
-    scenario("With no bank routings: only the OBP entry is shown, and no empty BIC", VersionOfApi, BankRoutingsTag) {
+    Scenario("With no bank routings: only the OBP entry is shown, and no empty BIC", VersionOfApi, BankRoutingsTag) {
       val bankId = newBankId()
       val response = asBankCreator(createBank(bankId, Nil))
       response.code should equal(201)
@@ -146,28 +146,28 @@ class BankRoutingsTest extends V600ServerSetup with DefaultUsers {
       readBank(bankId) should equal(List(BankRoutingJsonV121("OBP", bankId)))
     }
 
-    scenario("With the BIC scheme written in lower case: it is kept as BIC", VersionOfApi, BankRoutingsTag) {
+    Scenario("With the BIC scheme written in lower case: it is kept as BIC", VersionOfApi, BankRoutingsTag) {
       val bankId = newBankId(); val bic = newBic()
       val response = asBankCreator(createBank(bankId, List(BankRoutingJsonV121("bic", bic))))
       response.code should equal(201)
       readBank(bankId).filter(_.scheme == "BIC") should equal(List(BankRoutingJsonV121("BIC", bic)))
     }
 
-    scenario("With the same BIC twice: it is kept once", VersionOfApi, BankRoutingsTag) {
+    Scenario("With the same BIC twice: it is kept once", VersionOfApi, BankRoutingsTag) {
       val bankId = newBankId(); val bic = newBic()
       val response = asBankCreator(createBank(bankId, List(BankRoutingJsonV121("BIC", bic), BankRoutingJsonV121("BIC", bic))))
       response.code should equal(201)
       readBank(bankId).filter(_.scheme == "BIC") should equal(List(BankRoutingJsonV121("BIC", bic)))
     }
 
-    scenario("With two different BICs: refused with 400", VersionOfApi, BankRoutingsTag) {
+    Scenario("With two different BICs: refused with 400", VersionOfApi, BankRoutingsTag) {
       val bankId = newBankId()
       val response = asBankCreator(createBank(bankId, List(BankRoutingJsonV121("BIC", newBic()), BankRoutingJsonV121("BIC", newBic()))))
       response.code should equal(400)
       response.body.extract[ErrorMessage].message should include("BIC")
     }
 
-    scenario("With a BIC another bank already has: refused with 409", VersionOfApi, BankRoutingsTag) {
+    Scenario("With a BIC another bank already has: refused with 409", VersionOfApi, BankRoutingsTag) {
       val bic = newBic()
       asBankCreator(createBank(newBankId(), List(BankRoutingJsonV121("BIC", bic)))).code should equal(201)
       val response = asBankCreator(createBank(newBankId(), List(BankRoutingJsonV121("BIC", bic))))
@@ -176,9 +176,9 @@ class BankRoutingsTest extends V600ServerSetup with DefaultUsers {
     }
   }
 
-  feature(s"Updating a bank's bank routings - $VersionOfApi") {
+  Feature(s"Updating a bank's bank routings - $VersionOfApi") {
 
-    scenario("Adding a BIC to a bank that had none", VersionOfApi, BankRoutingsTag) {
+    Scenario("Adding a BIC to a bank that had none", VersionOfApi, BankRoutingsTag) {
       val bankId = newBankId(); val bic = newBic()
       asBankCreator(createBank(bankId, Nil)).code should equal(201)
       val response = asBankUpdater(updateBank(bankId, List(BankRoutingJsonV121("BIC", bic))))
@@ -187,7 +187,7 @@ class BankRoutingsTest extends V600ServerSetup with DefaultUsers {
       findBankId("BIC", bic) should equal(Full(bankId))
     }
 
-    scenario("Replacing a bank's BIC: the old BIC no longer finds it", VersionOfApi, BankRoutingsTag) {
+    Scenario("Replacing a bank's BIC: the old BIC no longer finds it", VersionOfApi, BankRoutingsTag) {
       val bankId = newBankId(); val oldBic = newBic(); val newBicValue = newBic()
       asBankCreator(createBank(bankId, List(BankRoutingJsonV121("BIC", oldBic)))).code should equal(201)
       asBankUpdater(updateBank(bankId, List(BankRoutingJsonV121("BIC", newBicValue)))).code should equal(200)
@@ -196,7 +196,7 @@ class BankRoutingsTest extends V600ServerSetup with DefaultUsers {
       findBankId("BIC", oldBic).isDefined should equal(false)
     }
 
-    scenario("Giving a bank a BIC another bank already has: refused with 409", VersionOfApi, BankRoutingsTag) {
+    Scenario("Giving a bank a BIC another bank already has: refused with 409", VersionOfApi, BankRoutingsTag) {
       val bic = newBic(); val bankId = newBankId()
       asBankCreator(createBank(newBankId(), List(BankRoutingJsonV121("BIC", bic)))).code should equal(201)
       asBankCreator(createBank(bankId, Nil)).code should equal(201)

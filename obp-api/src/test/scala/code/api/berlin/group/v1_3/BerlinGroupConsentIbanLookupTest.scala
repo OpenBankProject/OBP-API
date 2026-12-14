@@ -85,9 +85,9 @@ class BerlinGroupConsentIbanLookupTest extends BerlinGroupConsentFixtures {
   private def createConsent(access: ConsentAccessJson): APIResponse =
     makePostRequest((V1_3_BG / "consents").POST <@ (user1), write(bgConsentPostBody().copy(access = access)))
 
-  feature("One request looks each IBAN up once") {
+  Feature("One request looks each IBAN up once") {
 
-    scenario("creating a consent that names two accounts in all three lists", BerlinGroupV1_3, IbanLookup) {
+    Scenario("creating a consent that names two accounts in all three lists", BerlinGroupV1_3, IbanLookup) {
       val accounts = routings.take(2)
       val ibans = accounts.map(_.accountRouting.address)
       val refs = Some(ibans.map(ref))
@@ -103,7 +103,7 @@ class BerlinGroupConsentIbanLookupTest extends BerlinGroupConsentFixtures {
           .flatMap(view => accounts.map(a => (a.bankId.value, a.accountId.value, view))))
     }
 
-    scenario("an account named only for its balances is looked up too", BerlinGroupV1_3, IbanLookup) {
+    Scenario("an account named only for its balances is looked up too", BerlinGroupV1_3, IbanLookup) {
       val List(first, second) = routings.take(2).map(_.accountRouting.address)
 
       val (response, asked) = countingLookups(createConsent(
@@ -113,7 +113,7 @@ class BerlinGroupConsentIbanLookupTest extends BerlinGroupConsentFixtures {
       asked.sorted should equal(List(first, second).sorted)
     }
 
-    scenario("the PSU choosing the accounts of a bank-offered consent", BerlinGroupV1_3, IbanLookup) {
+    Scenario("the PSU choosing the accounts of a bank-offered consent", BerlinGroupV1_3, IbanLookup) {
       val held = ibanAddressableAccountsHeldBy(resourceUser1)
       val iban = routings.find(r => held.contains((r.bankId.value, r.accountId.value))).get.accountRouting.address
       val offered = ConsentAccessJson(accounts = Some(Nil), balances = Some(Nil), transactions = Some(Nil))
@@ -131,9 +131,9 @@ class BerlinGroupConsentIbanLookupTest extends BerlinGroupConsentFixtures {
     }
   }
 
-  feature("An unknown IBAN is refused as before") {
+  Feature("An unknown IBAN is refused as before") {
 
-    scenario("in the accounts list", BerlinGroupV1_3, IbanLookup) {
+    Scenario("in the accounts list", BerlinGroupV1_3, IbanLookup) {
       val known = routings.head.accountRouting.address
       val refs = Some(List(ref(known), ref(unknownIban)))
 
@@ -143,7 +143,7 @@ class BerlinGroupConsentIbanLookupTest extends BerlinGroupConsentFixtures {
       response.body.toString should include(s"$BankAccountNotFoundByIban Current IBAN is $unknownIban")
     }
 
-    scenario("in the balances list only", BerlinGroupV1_3, IbanLookup) {
+    Scenario("in the balances list only", BerlinGroupV1_3, IbanLookup) {
       val known = routings.head.accountRouting.address
 
       val response = createConsent(ConsentAccessJson(accounts = Some(List(ref(known))), balances = Some(List(ref(unknownIban)))))

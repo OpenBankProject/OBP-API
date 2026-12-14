@@ -53,27 +53,27 @@ class ChatMessagesPagingTest extends V600ServerSetup {
     room.chatRoomId
   }
 
-  feature(s"Get Bank Chat Messages - GET /obp/v6.0.0/banks/BANK_ID/chat-rooms/CHAT_ROOM_ID/messages - $VersionOfApi") {
-    scenario("A limit within the maximum is accepted", ApiEndpointBankMessages, VersionOfApi) {
+  Feature(s"Get Bank Chat Messages - GET /obp/v6.0.0/banks/BANK_ID/chat-rooms/CHAT_ROOM_ID/messages - $VersionOfApi") {
+    Scenario("A limit within the maximum is accepted", ApiEndpointBankMessages, VersionOfApi) {
       val roomId = createRoomWithUser1(testBankId1.value)
       val request = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / roomId / "messages").GET <@ (user1) <<? List(("limit", "500"))
       makeGetRequest(request).code should equal(200)
     }
-    scenario("A limit over the maximum is refused with 400", ApiEndpointBankMessages, VersionOfApi) {
+    Scenario("A limit over the maximum is refused with 400", ApiEndpointBankMessages, VersionOfApi) {
       val roomId = createRoomWithUser1(testBankId1.value)
       val request = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / roomId / "messages").GET <@ (user1) <<? List(("limit", "501"))
       val response = makeGetRequest(request)
       response.code should equal(400)
       response.body.extract[ErrorMessage].message should startWith(FilterLimitError)
     }
-    scenario("A limit of zero is refused with 400", ApiEndpointBankMessages, VersionOfApi) {
+    Scenario("A limit of zero is refused with 400", ApiEndpointBankMessages, VersionOfApi) {
       val roomId = createRoomWithUser1(testBankId1.value)
       val request = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / roomId / "messages").GET <@ (user1) <<? List(("limit", "0"))
       val response = makeGetRequest(request)
       response.code should equal(400)
       response.body.extract[ErrorMessage].message should startWith(FilterLimitError)
     }
-    scenario("A negative offset is refused with 400", ApiEndpointBankMessages, VersionOfApi) {
+    Scenario("A negative offset is refused with 400", ApiEndpointBankMessages, VersionOfApi) {
       val roomId = createRoomWithUser1(testBankId1.value)
       val request = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / roomId / "messages").GET <@ (user1) <<? List(("offset", "-1"))
       val response = makeGetRequest(request)
@@ -82,15 +82,15 @@ class ChatMessagesPagingTest extends V600ServerSetup {
     }
   }
 
-  feature(s"Get System Chat Messages - GET /obp/v6.0.0/chat-rooms/CHAT_ROOM_ID/messages - $VersionOfApi") {
-    scenario("A limit over the maximum is refused with 400", ApiEndpointSystemMessages, VersionOfApi) {
+  Feature(s"Get System Chat Messages - GET /obp/v6.0.0/chat-rooms/CHAT_ROOM_ID/messages - $VersionOfApi") {
+    Scenario("A limit over the maximum is refused with 400", ApiEndpointSystemMessages, VersionOfApi) {
       val roomId = createRoomWithUser1("")
       val request = (v6_0_0_Request / "chat-rooms" / roomId / "messages").GET <@ (user1) <<? List(("limit", "501"))
       val response = makeGetRequest(request)
       response.code should equal(400)
       response.body.extract[ErrorMessage].message should startWith(FilterLimitError)
     }
-    scenario("A negative offset is refused with 400", ApiEndpointSystemMessages, VersionOfApi) {
+    Scenario("A negative offset is refused with 400", ApiEndpointSystemMessages, VersionOfApi) {
       val roomId = createRoomWithUser1("")
       val request = (v6_0_0_Request / "chat-rooms" / roomId / "messages").GET <@ (user1) <<? List(("offset", "-1"))
       val response = makeGetRequest(request)

@@ -52,16 +52,16 @@ class PathLookupErrorsTest extends V510ServerSetup {
 
   private def messageOf(body: JValue): String = (body \ "message").extract[String]
 
-  feature("A bank, account or view in the path that cannot be found") {
+  Feature("A bank, account or view in the path that cannot be found") {
 
-    scenario("an unknown BANK_ID answers 404 with the bank lookup's message", VersionOfApi) {
+    Scenario("an unknown BANK_ID answers 404 with the bank lookup's message", VersionOfApi) {
       val response = makeGetRequest((v5_1_0_Request / "banks" / "wrongId").GET <@ (user1))
       response.code should equal(404)
       messageOf(response.body) should startWith(BankNotFound)
       messageOf(response.body) should include("Current BankId is wrongId")
     }
 
-    scenario("an unknown ACCOUNT_ID answers 404 with the account lookup's message", VersionOfApi) {
+    Scenario("an unknown ACCOUNT_ID answers 404 with the account lookup's message", VersionOfApi) {
       val response = makeGetRequest(
         (v5_1_0_Request / "banks" / bankId / "accounts" / "wrongAccountId" / SYSTEM_OWNER_VIEW_ID / "account").GET <@ (user1))
       response.code should equal(404)
@@ -69,7 +69,7 @@ class PathLookupErrorsTest extends V510ServerSetup {
       messageOf(response.body) should include(s"Current BankId is $bankId and Current AccountId is wrongAccountId")
     }
 
-    scenario("an unknown VIEW_ID answers 403 with the view lookup's message", VersionOfApi) {
+    Scenario("an unknown VIEW_ID answers 403 with the view lookup's message", VersionOfApi) {
       val response = makeGetRequest(
         (v5_1_0_Request / "banks" / bankId / "accounts" / accountId / "wrongViewId" / "account").GET <@ (user1))
       response.code should equal(403)
@@ -78,7 +78,7 @@ class PathLookupErrorsTest extends V510ServerSetup {
     }
   }
 
-  feature("A bank lookup that fails inside the connector") {
+  Feature("A bank lookup that fails inside the connector") {
 
     // getBank for this bank id goes to the stored procedure connector, which has no database in the
     // test setup: every call fails with an exception that names the missing stored_procedure_connector props.
@@ -93,7 +93,7 @@ class PathLookupErrorsTest extends V510ServerSetup {
       finally MethodRoutingProvider.connectorMethodProvider.vend.delete(routing.methodRoutingId.get)
     }
 
-    scenario("with display_internal_errors=false the adapter's error is named without the backend's message", VersionOfApi) {
+    Scenario("with display_internal_errors=false the adapter's error is named without the backend's message", VersionOfApi) {
       setPropsValues("display_internal_errors" -> "false")
       val response = withGetBankOnFailingAdapter {
         makeGetRequest((v5_1_0_Request / "banks" / failingBankId).GET <@ (user1))
@@ -104,7 +104,7 @@ class PathLookupErrorsTest extends V510ServerSetup {
       messageOf(response.body) should not include (backendDetail)
     }
 
-    scenario("with display_internal_errors=true the backend's message is added", VersionOfApi) {
+    Scenario("with display_internal_errors=true the backend's message is added", VersionOfApi) {
       setPropsValues("display_internal_errors" -> "true")
       val response = withGetBankOnFailingAdapter {
         makeGetRequest((v5_1_0_Request / "banks" / failingBankId).GET <@ (user1))

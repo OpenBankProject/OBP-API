@@ -31,9 +31,8 @@ import code.amqpbroker.AmqpBankBroker
 import code.api.Constant.{INCOMING_SETTLEMENT_ACCOUNT_ID, OUTGOING_SETTLEMENT_ACCOUNT_ID}
 import code.api.util.APIUtil.{generateUUID, unboxFullOrFail}
 import code.api.util.ErrorMessages._
-import code.api.util.{CallContext, NewStyle}
+import code.api.util.{CallContext, NewStyle, RowLocks}
 import code.api.v7_0_0.JSONFactory700.{OpenCorridorSettleResultJsonV700, OpenCorridorSettlementMessageJsonV700, OpenCorridorSettlementStatusJsonV700}
-import code.bankconnectors.DoobieTransactionRequestQueries
 import code.messageoutbox.MessageOutbox
 import code.transactionRequestAttribute.TransactionRequestAttribute
 import code.transactionrequests.{MappedTransactionRequest, TransactionRequests}
@@ -50,7 +49,6 @@ import org.json4s.native.Serialization
 
 import scala.concurrent.Future
 import org.json4s.jvalue2monadic
-import org.json4s.string2JsonInput
 
 /**
  * The Open Corridor settle-pair step (OPEN_CORRIDOR_SIMPLE_NETTING.md §4/§6.4,
@@ -115,10 +113,13 @@ object OpenCorridorSettlement extends MdcLoggable {
       candidates <- Future {
         pendingPromises(bankIdA, bankIdB) ++ pendingPromises(bankIdB, bankIdA)
       }
+      // One after another: a promise that another request keeps locked is left for a later cycle.
+      locked <- candidates.map(_.mTransactionRequestId.get).foldLeft(Future.successful(List.empty[(String, Boolean)])) {
+        (soFar, trId) => soFar.flatMap(done => RowLocks.lockTransactionRequest(trId).map(hasLock => done :+ (trId -> hasLock)))
+      }
       covered <- Future {
-        candidates.flatMap { row =>
-          val trId = row.mTransactionRequestId.get
-          if (DoobieTransactionRequestQueries.lockTransactionRequest(trId).isEmpty) {
+        locked.flatMap { case (trId, hasLock) =>
+          if (!hasLock) {
             logger.warn(s"Open Corridor settle: could not lock promise TR $trId — skipping")
             None
           } else if (!hasPromiseEvidence(trId)) {

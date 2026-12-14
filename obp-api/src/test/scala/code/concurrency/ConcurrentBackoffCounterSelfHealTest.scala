@@ -28,7 +28,9 @@ TESOBE (http://www.tesobe.com/)
 package code.concurrency
 
 import code.api.util.{APIUtil, FutureUtil}
-import org.scalatest.{FlatSpec, Matchers}
+import org.scalatest.concurrent.Eventually
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 import java.util.UUID
 import scala.concurrent.{Await, Future, Promise}
@@ -53,7 +55,7 @@ import scala.util.{Failure, Success, Try}
  * not extend ConcurrentRaceSetup/ServerSetupWithTestData (avoids an unnecessary full Lift
  * server boot). Tagged ConcurrencyRace for consistency with the rest of the suite.
  */
-class ConcurrentBackoffCounterSelfHealTest extends FlatSpec with Matchers {
+class ConcurrentBackoffCounterSelfHealTest extends AnyFlatSpec with Matchers with Eventually {
 
   private implicit val ec: scala.concurrent.ExecutionContext = scala.concurrent.ExecutionContext.Implicits.global
 
@@ -93,8 +95,8 @@ class ConcurrentBackoffCounterSelfHealTest extends FlatSpec with Matchers {
     val serviceNameOk = s"__conc_backoff_ok_${UUID.randomUUID.toString.take(8)}"
     val serviceNameFail = s"__conc_backoff_fail_${UUID.randomUUID.toString.take(8)}"
 
-    val okResult = Try(Await.result(FutureUtil.futureWithLimits(Future.successful("ok"), serviceNameOk, reaperTimeoutMillis = 5000), 5.seconds))
-    val failResult = Try(Await.result(FutureUtil.futureWithLimits(Future.failed[String](new RuntimeException("boom")), serviceNameFail, reaperTimeoutMillis = 5000), 5.seconds))
+    val okResult = Try(Await.result(FutureUtil.futureWithLimits(Future.successful("ok"), serviceNameOk, reaperTimeoutMillis = 60000), 5.seconds))
+    val failResult = Try(Await.result(FutureUtil.futureWithLimits(Future.failed[String](new RuntimeException("boom")), serviceNameFail, reaperTimeoutMillis = 60000), 5.seconds))
 
     okResult shouldBe Success("ok")
     failResult match {
@@ -102,11 +104,14 @@ class ConcurrentBackoffCounterSelfHealTest extends FlatSpec with Matchers {
       case Success(_) => fail("expected the failed Future to propagate its failure")
     }
 
-    withClue(s"openFuturesCount(ok)=${openFuturesCount(serviceNameOk)}: ") {
-      openFuturesCount(serviceNameOk) shouldBe 0
-    }
-    withClue(s"openFuturesCount(fail)=${openFuturesCount(serviceNameFail)}: ") {
-      openFuturesCount(serviceNameFail) shouldBe 0
+    // The counter goes down in a callback that can still be waiting to run when Await returns
+    eventually(timeout(5.seconds), interval(20.millis)) {
+      withClue("openFuturesCount(ok): ") {
+        openFuturesCount(serviceNameOk) shouldBe 0
+      }
+      withClue("openFuturesCount(fail): ") {
+        openFuturesCount(serviceNameFail) shouldBe 0
+      }
     }
   }
 }

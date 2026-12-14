@@ -1,6 +1,7 @@
 method	cancelPaymentV400
 method	checkBankAccountExists
 method	checkCustomerNumberAvailable
+method	confirmPaymentCancellation
 method	createAccountApplication
 method	createAccountAttributes
 method	createBankAccount
@@ -153,6 +154,9 @@ field	com.openbankproject.commons.dto.InBoundCheckBankAccountExists	status	com.o
 field	com.openbankproject.commons.dto.InBoundCheckCustomerNumberAvailable	data	Boolean
 field	com.openbankproject.commons.dto.InBoundCheckCustomerNumberAvailable	inboundAdapterCallContext	com.openbankproject.commons.model.InboundAdapterCallContext
 field	com.openbankproject.commons.dto.InBoundCheckCustomerNumberAvailable	status	com.openbankproject.commons.model.Status
+field	com.openbankproject.commons.dto.InBoundConfirmPaymentCancellation	data	Boolean
+field	com.openbankproject.commons.dto.InBoundConfirmPaymentCancellation	inboundAdapterCallContext	com.openbankproject.commons.model.InboundAdapterCallContext
+field	com.openbankproject.commons.dto.InBoundConfirmPaymentCancellation	status	com.openbankproject.commons.model.Status
 field	com.openbankproject.commons.dto.InBoundCreateAccountApplication	data	com.openbankproject.commons.model.AccountApplicationCommons
 field	com.openbankproject.commons.dto.InBoundCreateAccountApplication	inboundAdapterCallContext	com.openbankproject.commons.model.InboundAdapterCallContext
 field	com.openbankproject.commons.dto.InBoundCreateAccountApplication	status	com.openbankproject.commons.model.Status
@@ -578,6 +582,10 @@ field	com.openbankproject.commons.dto.OutBoundCheckBankAccountExists	outboundAda
 field	com.openbankproject.commons.dto.OutBoundCheckCustomerNumberAvailable	bankId	com.openbankproject.commons.model.BankId
 field	com.openbankproject.commons.dto.OutBoundCheckCustomerNumberAvailable	customerNumber	String
 field	com.openbankproject.commons.dto.OutBoundCheckCustomerNumberAvailable	outboundAdapterCallContext	com.openbankproject.commons.model.OutboundAdapterCallContext
+field	com.openbankproject.commons.dto.OutBoundConfirmPaymentCancellation	challengeId	String
+field	com.openbankproject.commons.dto.OutBoundConfirmPaymentCancellation	outboundAdapterCallContext	com.openbankproject.commons.model.OutboundAdapterCallContext
+field	com.openbankproject.commons.dto.OutBoundConfirmPaymentCancellation	transactionId	com.openbankproject.commons.model.TransactionId
+field	com.openbankproject.commons.dto.OutBoundConfirmPaymentCancellation	transactionRequestId	com.openbankproject.commons.model.TransactionRequestId
 field	com.openbankproject.commons.dto.OutBoundCreateAccountApplication	customerId	Option[String]
 field	com.openbankproject.commons.dto.OutBoundCreateAccountApplication	outboundAdapterCallContext	com.openbankproject.commons.model.OutboundAdapterCallContext
 field	com.openbankproject.commons.dto.OutBoundCreateAccountApplication	productCode	com.openbankproject.commons.model.ProductCode

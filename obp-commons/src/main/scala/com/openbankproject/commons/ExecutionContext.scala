@@ -28,8 +28,9 @@ TESOBE (http://www.tesobe.com/)
 package com.openbankproject.commons
 
 import com.alibaba.ttl.TtlRunnable
+import com.alibaba.ttl.TransmittableThreadLocal.Transmitter
 
-import scala.concurrent.{ExecutionContext => ScalaExecutionContext}
+import scala.concurrent.{Future, Promise, ExecutionContext => ScalaExecutionContext}
 
 object ExecutionContext {
 
@@ -57,5 +58,25 @@ object ExecutionContext {
       }
       override def reportFailure(cause: Throwable): Unit = executionContext.reportFailure(cause)
     }
+  }
+
+  /**
+   * The same result as `future`, with the TransmittableThreadLocal values of the thread that calls this
+   * method kept for the work that follows.
+   *
+   * A wrapped ExecutionContext copies those values from the thread that completes a Future, because that
+   * is the thread that submits the work that follows it. So the values are lost when a thread outside
+   * such an ExecutionContext completes the Future, for example a thread of an HTTP or RabbitMQ client.
+   * Here the returned Future is completed with the caller's values in place, whichever thread completes
+   * `future`.
+   */
+  def keepThreadLocals[T](future: Future[T]): Future[T] = {
+    val captured = Transmitter.capture()
+    val promise = Promise[T]()
+    // Completing the promise only submits the work that follows, so it can run on the completing thread.
+    future.onComplete { result =>
+      Transmitter.runSupplierWithCaptured[Unit](captured, () => promise.complete(result): Unit)
+    }(ScalaExecutionContext.parasitic)
+    promise.future
   }
 }

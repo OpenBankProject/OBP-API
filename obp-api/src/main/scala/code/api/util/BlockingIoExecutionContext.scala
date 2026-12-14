@@ -48,4 +48,7 @@ object BlockingIoExecutionContext {
     t
   }
   val ec: ExecutionContext = ExecutionContext.fromExecutor(Executors.newFixedThreadPool(size, threadFactory))
+
+  /** The same pool for work inside a request: it passes the request's thread-local values on, its database connection included. */
+  val requestEc: ExecutionContext = com.openbankproject.commons.ExecutionContext.wrapExecutionContext(ec)
 }

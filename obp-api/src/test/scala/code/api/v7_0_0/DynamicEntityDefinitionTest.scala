@@ -102,9 +102,9 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
     makeDeleteRequest((definitionsAt(bankId) / "cascade" / dynamicEntityId).DELETE <@ (user1))
   }
 
-  feature("Dynamic Entity definitions in the system space, at BANK_ID = SYS") {
+  Feature("Dynamic Entity definitions in the system space, at BANK_ID = SYS") {
 
-    scenario("SYS reaches the handler, and the Role is required", ApiEndpoint2, VersionOfApi) {
+    Scenario("SYS reaches the handler, and the Role is required", ApiEndpoint2, VersionOfApi) {
       When("no user is given")
       val anonymous = makePostRequest(definitionsAt(SYS).POST, write(definition(newEntityName())))
       Then("the call is unauthorised, not a 404 for an unknown bank")
@@ -118,7 +118,7 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
       errorOf(refused) should include(CanCreateDynamicEntityDefinition.toString)
     }
 
-    scenario("a Role granted at a bank does not cover the system space", ApiEndpoint2, VersionOfApi) {
+    Scenario("a Role granted at a bank does not cover the system space", ApiEndpoint2, VersionOfApi) {
       Given("user2 holds the Role at a bank, and nowhere else")
       Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser2.userId, CanCreateDynamicEntityDefinition.toString)
       When("user2 creates a definition at SYS")
@@ -128,7 +128,7 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
       errorOf(response) should include(CanCreateDynamicEntityDefinition.toString)
     }
 
-    scenario("create, list, update, back up and delete a system level definition", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3,
+    Scenario("create, list, update, back up and delete a system level definition", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3,
       ApiEndpoint4, ApiEndpoint5, ApiEndpoint6, VersionOfApi) {
       val entityName = newEntityName()
 
@@ -192,7 +192,7 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
         .map(e => (e \ "entity_name").extract[String]) should not contain entityName
     }
 
-    scenario("a definition in another space is not found by id", ApiEndpoint3, VersionOfApi) {
+    Scenario("a definition in another space is not found by id", ApiEndpoint3, VersionOfApi) {
       val entityName = newEntityName()
       val dynamicEntityId = createdAt(testBankId1.value, entityName)
       try {
@@ -203,7 +203,7 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
       } finally cascadeDelete(testBankId1.value, dynamicEntityId)
     }
 
-    scenario("a Consumer holding the Role as a Scope may list and update definitions", ApiEndpoint1, ApiEndpoint3, VersionOfApi) {
+    Scenario("a Consumer holding the Role as a Scope may list and update definitions", ApiEndpoint1, ApiEndpoint3, VersionOfApi) {
       // A service (the Portal, the API Manager) ensures its entities at startup with a client-credentials
       // token, so the Roles must be accepted as Scopes on its Consumer, which is a Platform App.
       // user2 holds none of these Roles and signs with testConsumer2, which gets the Scopes; application2 is
@@ -241,9 +241,9 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
     }
   }
 
-  feature("Dynamic Entity definitions at a bank") {
+  Feature("Dynamic Entity definitions at a bank") {
 
-    scenario("a bank level definition names its bank, and an unknown bank is still a 404", ApiEndpoint1, ApiEndpoint2, VersionOfApi) {
+    Scenario("a bank level definition names its bank, and an unknown bank is still a 404", ApiEndpoint1, ApiEndpoint2, VersionOfApi) {
       val entityName = newEntityName()
       grant(testBankId1.value, canCreateDynamicEntityDefinition)
       val created = makePostRequest(definitionsAt(testBankId1.value).POST <@ (user1), write(definition(entityName)))
@@ -258,11 +258,11 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
     }
   }
 
-  feature("The metadata of a Dynamic Entity record at /obp/v7.0.0/banks/BANK_ID/dynamic-entities/...") {
+  Feature("The metadata of a Dynamic Entity record at /obp/v7.0.0/banks/BANK_ID/dynamic-entities/...") {
 
     def metadataOf(record: JValue, event: String): JValue = record \ "metadata" \ event
 
-    scenario("a record carries when it was created and updated, and by whom", VersionOfApi) {
+    Scenario("a record carries when it was created and updated, and by whom", VersionOfApi) {
       val entityName = newEntityName()
       val dynamicEntityId = createdWithFlags(SYS, entityName)
       try {
@@ -296,7 +296,7 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
       } finally cascadeDelete(SYS, dynamicEntityId)
     }
 
-    scenario("an update moves the updated time and keeps the created time", VersionOfApi) {
+    Scenario("an update moves the updated time and keeps the created time", VersionOfApi) {
       val entityName = newEntityName()
       val dynamicEntityId = createdWithFlags(SYS, entityName)
       try {
@@ -312,7 +312,7 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
       } finally cascadeDelete(SYS, dynamicEntityId)
     }
 
-    scenario("a public read shows the times only, not who wrote the record", VersionOfApi) {
+    Scenario("a public read shows the times only, not who wrote the record", VersionOfApi) {
       val entityName = newEntityName()
       val dynamicEntityId = createdWithFlags(SYS, entityName, "has_public_access" -> true)
       try {
@@ -334,7 +334,7 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
       } finally cascadeDelete(SYS, dynamicEntityId)
     }
 
-    scenario("the unversioned URLs return the record alone, with plain list items", VersionOfApi) {
+    Scenario("the unversioned URLs return the record alone, with plain list items", VersionOfApi) {
       val entityName = newEntityName()
       val dynamicEntityId = createdWithFlags(SYS, entityName)
       try {
@@ -352,7 +352,7 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
       } finally cascadeDelete(SYS, dynamicEntityId)
     }
 
-    scenario("the OBPv7.0.0 listing documents the metadata", VersionOfApi) {
+    Scenario("the OBPv7.0.0 listing documents the metadata", VersionOfApi) {
       val entityName = newEntityName()
       val dynamicEntityId = createdWithFlags(SYS, entityName, "has_public_access" -> true)
       try {
@@ -396,9 +396,9 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
   private def idOf(response: code.setup.APIResponse, entityName: String): String =
     (response.body \ entityName \ s"${entityName}_id").extract[String]
 
-  feature("Dynamic Entity records at /obp/v7.0.0/banks/BANK_ID/dynamic-entities/...") {
+  Feature("Dynamic Entity records at /obp/v7.0.0/banks/BANK_ID/dynamic-entities/...") {
 
-    scenario("every URL form works in the system space, and every response names SYS", VersionOfApi) {
+    Scenario("every URL form works in the system space, and every response names SYS", VersionOfApi) {
       val entityName = newEntityName()
       val dynamicEntityId = createdWithFlags(SYS, entityName,
         "has_personal_entity" -> true, "has_public_access" -> true, "has_community_access" -> true)
@@ -455,7 +455,7 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
       } finally cascadeDelete(SYS, dynamicEntityId)
     }
 
-    scenario("the definition's links point at the v7.0.0 data URLs", ApiEndpoint2, VersionOfApi) {
+    Scenario("the definition's links point at the v7.0.0 data URLs", ApiEndpoint2, VersionOfApi) {
       val entityName = newEntityName()
       grant(SYS, canCreateDynamicEntityDefinition)
       val created = makePostRequest(definitionsAt(SYS).POST <@ (user1),
@@ -468,7 +468,7 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
       } finally cascadeDelete(SYS, (created.body \ "dynamic_entity_id").extract[String])
     }
 
-    scenario("records of a bank level entity are served at that bank and name it", VersionOfApi) {
+    Scenario("records of a bank level entity are served at that bank and name it", VersionOfApi) {
       val entityName = newEntityName()
       val bankId = testBankId1.value
       val dynamicEntityId = createdWithFlags(bankId, entityName)
@@ -483,7 +483,7 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
       } finally cascadeDelete(bankId, dynamicEntityId)
     }
 
-    scenario("the row-level access list is served at SYS", VersionOfApi) {
+    Scenario("the row-level access list is served at SYS", VersionOfApi) {
       val entityName = newEntityName()
       val dynamicEntityId = createdWithFlags(SYS, entityName, "use_row_level_access" -> true)
       try {
@@ -494,7 +494,7 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
       } finally cascadeDelete(SYS, dynamicEntityId)
     }
 
-    scenario("a backup of an entity with personal records can be read through the backup", ApiEndpoint5, VersionOfApi) {
+    Scenario("a backup of an entity with personal records can be read through the backup", ApiEndpoint5, VersionOfApi) {
       val entityName = newEntityName()
       val bankId = testBankId1.value
       val dynamicEntityId = createdWithFlags(bankId, entityName, "has_personal_entity" -> true)
@@ -516,7 +516,7 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
       } finally cascadeDelete(bankId, dynamicEntityId)
     }
 
-    scenario("a backup of a row-level entity keeps each record's access list", ApiEndpoint5, VersionOfApi) {
+    Scenario("a backup of a row-level entity keeps each record's access list", ApiEndpoint5, VersionOfApi) {
       val entityName = newEntityName()
       val bankId = testBankId1.value
       val dynamicEntityId = createdWithFlags(bankId, entityName, "use_row_level_access" -> true)
@@ -547,14 +547,14 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
       } finally cascadeDelete(bankId, dynamicEntityId)
     }
 
-    scenario("an entity that does not exist is a 404", VersionOfApi) {
+    Scenario("an entity that does not exist is a 404", VersionOfApi) {
       makeGetRequest((dataAt(SYS) / ("no_such_entity_" + UUID.randomUUID().toString.take(8).replace("-", ""))).GET <@ (user1)).code should equal(404)
     }
   }
 
-  feature("SYS is only a space where an endpoint says so") {
+  Feature("SYS is only a space where an endpoint says so") {
 
-    scenario("an endpoint that needs a real bank still answers 404 for SYS", VersionOfApi) {
+    Scenario("an endpoint that needs a real bank still answers 404 for SYS", VersionOfApi) {
       grant(SYS, canGetDynamicEntityDefinitions)
       When("the v4.0.0 bank level endpoint, which has not opted in, is called at SYS")
       val response = makeGetRequest((baseRequest / "obp" / "v4.0.0" / "management" / "banks" / SYS / "dynamic-entities").GET <@ (user1))
@@ -564,7 +564,7 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
     }
   }
 
-  feature("v7.0.0 resource docs of a Dynamic Entity's endpoints") {
+  Feature("v7.0.0 resource docs of a Dynamic Entity's endpoints") {
 
     /** The OBPv7.0.0 listing as the API Explorer asks for it, narrowed to the given partial functions. */
     def v7Docs(functions: List[String]): List[JValue] = {
@@ -581,7 +581,7 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
 
     def operationIds(docs: List[JValue]): List[String] = docs.map(d => (d \ "operation_id").extract[String])
 
-    scenario("the OBPv7.0.0 listing documents records at their v7.0.0 URLs, in the system space and at a bank", VersionOfApi) {
+    Scenario("the OBPv7.0.0 listing documents records at their v7.0.0 URLs, in the system space and at a bank", VersionOfApi) {
       val entityName = newEntityName()
       val bankId = testBankId1.value
       val systemEntityId = createdWithFlags(SYS, entityName, "use_row_level_access" -> true)

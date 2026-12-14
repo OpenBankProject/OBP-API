@@ -33,7 +33,7 @@ import code.api.util.CallContext
 import code.api.util.ErrorMessages.{PaymentNeedsPsuAuthorisation, SigningBasketMemberNotFound, SigningBasketMemberStatusInvalid, SigningBasketNotFound}
 import code.signingbaskets.SigningBasketX
 import code.util.Helper.{booleanToFuture, failIf, failUnless}
-import com.openbankproject.commons.model.SigningBasketContent
+import com.openbankproject.commons.model.{SigningBasketContent, TransactionRequest}
 import net.liftweb.common.{Box, Empty}
 
 import scala.concurrent.Future
@@ -77,11 +77,21 @@ object SigningBasketNewStyle {
       previous.flatMap(_ => admitPayment(paymentId, callContext))
     }
 
+  /** Refuses payments that a TPP created without a PSU, and payments whose stored record cannot be read. */
+  def refusePaymentsWaitingForPsu(payments: List[TransactionRequest], callContext: Option[CallContext]): Future[Unit] =
+    payments.foldLeft(Future.successful(())) { (previous, payment) =>
+      for {
+        _ <- previous
+        initiation <- Http4sBGv13PIS.readInitiationOf(payment, callContext)
+        _ <- failIf(initiation.waitingForPsu, PaymentNeedsPsuAuthorisation, 403, callContext)
+      } yield ()
+    }
+
   private def admitPayment(paymentId: String, callContext: Option[CallContext]): Future[Unit] =
     Http4sBGv13PIS.getOwnPaymentImpl(paymentId, callContext).transformWith {
       case Success((payment, _)) =>
         for {
-          _ <- failIf(Http4sBGv13PIS.initiationOf(payment).waitingForPsu, PaymentNeedsPsuAuthorisation, 403, callContext)
+          _ <- refusePaymentsWaitingForPsu(List(payment), callContext)
           _ <- failUnless(awaitingScaPaymentStatuses.contains(payment.status), SigningBasketMemberStatusInvalid, 409, callContext)
         } yield ()
       case Failure(_) =>

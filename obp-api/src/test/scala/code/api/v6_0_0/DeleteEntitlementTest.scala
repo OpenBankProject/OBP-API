@@ -42,8 +42,8 @@ class DeleteEntitlementTest extends V600ServerSetup with DefaultUsers {
   object VersionOfApi extends Tag(ApiVersion.v6_0_0.toString)
   object ApiEndpoint extends Tag(nameOf(Implementations6_0_0.deleteEntitlement))
 
-  feature(s"Delete an Entitlement - $VersionOfApi") {
-    scenario("With the Role, the Entitlement is deleted and the answer is 204 with no body", ApiEndpoint, VersionOfApi) {
+  Feature(s"Delete an Entitlement - $VersionOfApi") {
+    Scenario("With the Role, the Entitlement is deleted and the answer is 204 with no body", ApiEndpoint, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanDeleteEntitlementAtAnyBank.toString)
       val entitlementId = Entitlement.entitlement.vend
         .addEntitlement(testBankId1.value, resourceUser2.userId, CanGetCustomersAtOneBank.toString)

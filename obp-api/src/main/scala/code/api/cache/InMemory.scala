@@ -29,41 +29,75 @@ package code.api.cache
 
 import code.util.Helper.MdcLoggable
 import com.google.common.cache.{CacheBuilder, Cache => GuavaUnderlying}
-import scalacache.{Cache, Entry}
-import scalacache.guava.GuavaCache
-import scalacache.memoization.{cacheKeyExclude, memoizeF, memoizeSync}
 
 import scala.concurrent.Future
 import scala.concurrent.duration.Duration
 import scala.language.postfixOps
+import scala.util.control.NonFatal
 import com.openbankproject.commons.ExecutionContext.Implicits.global
 
 object InMemory extends MdcLoggable {
 
-  // scalacache 0.28 types its Cache by the value type, while these wrappers are generic in A and
-  // a single Guava instance has to serve every one of them. The underlying store is declared at
-  // Entry[Any] and narrowed per call: the cast is erased at run time, and a given key always holds
-  // the type its own call site wrote, which is the same assumption the untyped ScalaCache made.
-  val underlyingGuavaCache: GuavaUnderlying[String, Entry[Any]] = code.telemetry.Telemetry.monitorCache(
-    CacheBuilder.newBuilder().maximumSize(100000L).recordStats().build[String, Entry[Any]](), "in_memory")
-
-  // Built once, for the same reason as Redis's: the wrapper holds no per-type state and the cast is
-  // erased, so one instance serves every A instead of one allocation per cache read.
-  private val sharedCache: Cache[Any] = GuavaCache(underlyingGuavaCache)
-  private def cacheFor[A]: Cache[A] = sharedCache.asInstanceOf[Cache[A]]
-
-  def memoizeSyncWithInMemory[A](cacheKey: Option[String])(@cacheKeyExclude ttl: Duration)(@cacheKeyExclude f: => A): A = {
-    logger.trace(s"InMemory.memoizeSyncWithInMemory.underlyingGuavaCache size ${underlyingGuavaCache.size()}, current cache key is $cacheKey")
-    import scalacache.modes.sync._
-    implicit val cache: Cache[A] = cacheFor[A]
-    memoizeSync(Some(ttl))(f)
+  /** A cached value and the time (epoch milliseconds) after which it is no longer served. */
+  final case class Entry(value: Any, expiresAtMillis: Option[Long]) {
+    def isExpired: Boolean = expiresAtMillis.exists(_ <= System.currentTimeMillis())
   }
 
-  def memoizeWithInMemory[A](cacheKey: Option[String])(@cacheKeyExclude ttl: Duration)(@cacheKeyExclude f: => Future[A])(implicit @cacheKeyExclude m: Manifest[A]): Future[A] = {
+  // One Guava store serves every value type. A key always holds the type its own call site wrote,
+  // so the cast on the way out is safe.
+  val underlyingGuavaCache: GuavaUnderlying[String, Entry] = code.telemetry.Telemetry.monitorCache(
+    CacheBuilder.newBuilder().maximumSize(100000L).recordStats().build[String, Entry](), "in_memory")
+
+  /**
+   * The key a value is stored under. It keeps the shape the scalacache memoize macro used to
+   * derive, the wrapper method's full name followed by its parameter lists, so the invalidation
+   * patterns (CacheKeyFormatTest) keep matching.
+   */
+  private[cache] def syncKey(cacheKey: Option[String]): String =
+    s"code.api.cache.InMemory.memoizeSyncWithInMemory($cacheKey)()()"
+  private[cache] def asyncKey(cacheKey: Option[String]): String =
+    s"code.api.cache.InMemory.memoizeWithInMemory($cacheKey)()()()"
+
+  private def read[A](key: String): Option[A] =
+    try {
+      Option(underlyingGuavaCache.getIfPresent(key)).filterNot(_.isExpired).map(_.value.asInstanceOf[A])
+    } catch {
+      case NonFatal(e) =>
+        logger.warn(s"Failed to read from the in-memory cache. Key = $key", e)
+        None
+    }
+
+  // A negative TTL, minus infinity included, means the value has already expired, so it is not
+  // stored: every call computes it again, as it did with scalacache. A zero TTL never gets here
+  // (Caching does not memoize it), and an infinite one keeps the value until Guava evicts it.
+  private def write(key: String, value: Any, ttl: Duration): Unit =
+    if (ttl < Duration.Zero) ()
+    else try {
+      val expiresAt = if (ttl.isFinite && ttl > Duration.Zero) Some(System.currentTimeMillis() + ttl.toMillis) else None
+      underlyingGuavaCache.put(key, Entry(value, expiresAt))
+    } catch {
+      case NonFatal(e) => logger.warn(s"Failed to write to the in-memory cache. Key = $key", e)
+    }
+
+  def memoizeSyncWithInMemory[A](cacheKey: Option[String])(ttl: Duration)(f: => A): A = {
+    logger.trace(s"InMemory.memoizeSyncWithInMemory.underlyingGuavaCache size ${underlyingGuavaCache.size()}, current cache key is $cacheKey")
+    val key = syncKey(cacheKey)
+    read[A](key) match {
+      case Some(cached) => cached
+      case None =>
+        val value = f
+        write(key, value, ttl)
+        value
+    }
+  }
+
+  def memoizeWithInMemory[A](cacheKey: Option[String])(ttl: Duration)(f: => Future[A])(implicit m: Manifest[A]): Future[A] = {
     logger.trace(s"InMemory.memoizeWithInMemory.underlyingGuavaCache size ${underlyingGuavaCache.size()}, current cache key is $cacheKey")
-    import scalacache.modes.scalaFuture._
-    implicit val cache: Cache[A] = cacheFor[A]
-    memoizeF(Some(ttl))(f)
+    val key = asyncKey(cacheKey)
+    read[A](key) match {
+      case Some(cached) => Future.successful(cached)
+      case None => f.map { value => write(key, value, ttl); value }
+    }
   }
 
   /**

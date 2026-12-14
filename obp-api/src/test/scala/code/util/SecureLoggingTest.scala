@@ -1,8 +1,9 @@
 package code.util
 
-import org.scalatest.{FlatSpec, Matchers}
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
-class SecureLoggingTest extends FlatSpec with Matchers {
+class SecureLoggingTest extends AnyFlatSpec with Matchers {
 
   private val payloadAndSignature = "eyJzdWIiOiJ1c2VyLTEifQ.c2lnbmF0dXJlLXBhcnQ"
   private val jwt = s"eyJhbGciOiJIUzI1NiJ9.$payloadAndSignature"

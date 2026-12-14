@@ -237,7 +237,12 @@ object ConnectorBuilderUtil {
       case list:List[String] => list.mkString(", ")
     }
 
-    // for cache
+    // for cache: the arguments the cache key is built from, which leave out the CallContext
+    private[this] val cacheKeyArguments = tp.paramLists(0)
+      .filterNot(_.asTerm.info =:= ru.typeOf[Option[CallContext]])
+      .map(it => if (it.name.toString == "type") "`type`" else it.name.toString)
+      .map(", " + _).mkString
+
     private[this] val cacheMethodName = if(resultType.startsWith("Box[")) "memoizeSyncWithProvider" else "memoizeWithProvider"
 
     private[this] val timeoutFieldName = uncapitalize(methodName.replaceFirst("^[a-z]+", "")) + "TTL"
@@ -307,22 +312,13 @@ object ConnectorBuilderUtil {
 
       var methodSignature = signature
       if(doCache && methodName.matches("^(get|check|validate).+")) {
-        methodSignature = signature.replaceFirst("""(\b\S+)\s*:\s*Option\[CallContext\]""", "@CacheKeyOmit callContext: Option[CallContext]")
         body =
-          s"""    /**
-             |      * Please note that "var cacheKey = (randomUUID().toString, randomUUID().toString, randomUUID().toString)"
-             |      * is just a temporary value field with UUID values in order to prevent any ambiguity.
-             |      * The real value will be assigned by Macro during compile time at this line of a code:
-             |      * https://github.com/OpenBankProject/scala-macros/blob/master/macros/src/main/scala/com/tesobe/CacheKeyFromArgumentsMacro.scala#L49
-             |      */
-             |    var cacheKey = (randomUUID().toString, randomUUID().toString, randomUUID().toString)
-             |    CacheKeyFromArguments.buildCacheKey {
-             |      Caching.${cacheMethodName}(Some(cacheKey.toString()))($cacheTimeout seconds) {
+          s"""    val cacheKey = code.api.cache.CacheKey(getClass.getName.stripSuffix("$$"), "$methodName"$cacheKeyArguments)
+             |    Caching.${cacheMethodName}(Some(cacheKey))($cacheTimeout seconds) {
              |
-             |    ${body.replaceAll("(?m)^ ", "     ")}
+             |    ${body.replaceAll("(?m)^ ", "   ")}
              |
-             |        }
-             |      }
+             |    }
              |""".stripMargin
       }
       s"""
@@ -364,6 +360,7 @@ object ConnectorBuilderUtil {
       "makePaymentv210",
       "makePaymentV400",
       "cancelPaymentV400",
+      "confirmPaymentCancellation",
       "createTransactionRequestv210",
       "getTransactionRequests210",
       "getTransactionRequestImpl",

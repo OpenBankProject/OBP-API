@@ -31,7 +31,8 @@ import java.util.Date
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 
 import net.liftweb.common.Full
-import org.scalatest.{FlatSpec, Matchers}
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 import scala.jdk.CollectionConverters._
 
@@ -42,7 +43,7 @@ import scala.jdk.CollectionConverters._
  * (from_date/to_date parsing and response formatting) from many threads and assert every
  * result is present and identical.
  */
-class DateFormatConcurrencyTest extends FlatSpec with Matchers {
+class DateFormatConcurrencyTest extends AnyFlatSpec with Matchers {
 
   private val threads = 32
   private val iterationsPerThread = 200

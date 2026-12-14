@@ -131,14 +131,14 @@ class GateyTest extends V600ServerSetup {
   private def limitIdsIn(response: code.setup.APIResponse): Set[String] =
     (response.body \ "limits").children.map(item => (item \ "gatey_limit_id").extract[String]).toSet
 
-  feature("Get My Gatey Access") {
+  Feature("Get My Gatey Access") {
 
-    scenario("a call with no credentials is refused", ApiEndpoint1, VersionOfApi) {
+    Scenario("a call with no credentials is refused", ApiEndpoint1, VersionOfApi) {
       val response = makeGetRequest(access(bankId).GET)
       response.code should equal(401)
     }
 
-    scenario("CanUseGatey at a bank covers that bank, and at SYS only requests that name no bank", ApiEndpoint1, VersionOfApi) {
+    Scenario("CanUseGatey at a bank covers that bank, and at SYS only requests that name no bank", ApiEndpoint1, VersionOfApi) {
       When("user1 holds no CanUseGatey")
       val without = makeGetRequest(access(bankId).GET <@ (user1))
       without.code should equal(200)
@@ -157,7 +157,7 @@ class GateyTest extends V600ServerSetup {
       (makeGetRequest(access(bankId).GET <@ (user1)).body \ "can_use_gatey").extract[Boolean] should equal(true)
     }
 
-    scenario("only the limits for this bank, this User and today are given", ApiEndpoint1, VersionOfApi) {
+    Scenario("only the limits for this bank, this User and today are given", ApiEndpoint1, VersionOfApi) {
       val everywhere = limit(None)
       val atBank = limit(Some(bankId))
       val atSystem = limit(Some(SYS))
@@ -170,7 +170,7 @@ class GateyTest extends V600ServerSetup {
       limitIdsIn(makeGetRequest(access(SYS).GET <@ (user1))) should equal(Set(everywhere, atSystem, forUser1))
     }
 
-    scenario("cost limits are counted in the bank's currency, or EUR", ApiEndpoint1, VersionOfApi) {
+    Scenario("cost limits are counted in the bank's currency, or EUR", ApiEndpoint1, VersionOfApi) {
       (makeGetRequest(access(SYS).GET <@ (user1)).body \ "cost_currency").extract[String] should equal("EUR")
       Await.result(code.bankattribute.BankAttributeX.bankAttributeProvider.vend.createOrUpdateBankAttribute(
         BankId(bankId), None, GateyLimits.CostCurrencyBankAttribute, BankAttributeType.STRING, "usd", Some(true)), 10.seconds)
@@ -178,9 +178,9 @@ class GateyTest extends V600ServerSetup {
     }
   }
 
-  feature("Managing Gatey limits") {
+  Feature("Managing Gatey limits") {
 
-    scenario("create, list, update and delete a limit, with the rate limit Roles",
+    Scenario("create, list, update and delete a limit, with the rate limit Roles",
       ApiEndpoint2, ApiEndpoint3, ApiEndpoint4, ApiEndpoint5, VersionOfApi) {
       makePostRequest(limits(consumerId).POST, limitBody()).code should equal(401)
 
@@ -213,7 +213,7 @@ class GateyTest extends V600ServerSetup {
       makePutRequest((limits(consumerId) / gateyLimitId).PUT <@ (user1), limitBody()).code should equal(404)
     }
 
-    scenario("bad values, an unknown bank and an unknown Consumer are refused", ApiEndpoint2, VersionOfApi) {
+    Scenario("bad values, an unknown bank and an unknown Consumer are refused", ApiEndpoint2, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canCreateRateLimits.toString)
       def create(body: String) = makePostRequest(limits(consumerId).POST <@ (user1), body)
 
@@ -240,15 +240,15 @@ class GateyTest extends V600ServerSetup {
     }
   }
 
-  feature("Gatey's documentation, served in v7.0.0") {
+  Feature("Gatey's documentation, served in v7.0.0") {
 
-    scenario("without gatey_url nothing about Gatey appears", ApiEndpoint6, ApiEndpoint7, VersionOfApi) {
+    Scenario("without gatey_url nothing about Gatey appears", ApiEndpoint6, ApiEndpoint7, VersionOfApi) {
       setPropsValues("gatey_url" -> "", "resource_docs_requires_role" -> "false")
       versionsIn(makeGetRequest((v7 / "api" / "versions").GET)) should not contain "GATEYv1"
       makeGetRequest((v7 / "resource-docs" / "GATEYv1" / "obp").GET).code should equal(400)
     }
 
-    scenario("Gatey's docs are the version GATEYv1, with served_at, and only inside Gatey's path", ApiEndpoint6, ApiEndpoint7, VersionOfApi) {
+    Scenario("Gatey's docs are the version GATEYv1, with served_at, and only inside Gatey's path", ApiEndpoint6, ApiEndpoint7, VersionOfApi) {
       withGateyDocs()
 
       val versions = makeGetRequest((v7 / "api" / "versions").GET)
@@ -273,13 +273,13 @@ class GateyTest extends V600ServerSetup {
       (openApi.body \ "paths").asInstanceOf[JObject].obj.map(_._1).toSet should equal(Set("/gatey/v1/root", "/gatey/v1/caller"))
     }
 
-    scenario("other prefixes do not offer Gatey's docs", ApiEndpoint7, VersionOfApi) {
+    Scenario("other prefixes do not offer Gatey's docs", ApiEndpoint7, VersionOfApi) {
       withGateyDocs()
       makeGetRequest((baseRequest / "obp" / "v6.0.0" / "resource-docs" / "GATEYv1" / "obp").GET).code should equal(400)
       versionsIn(makeGetRequest((baseRequest / "obp" / "v6.0.0" / "api" / "versions").GET)) should not contain "GATEYv1"
     }
 
-    scenario("Gatey's Glossary Items join the v7.0.0 Glossary, but cannot replace OBP-API's", ApiEndpoint8, VersionOfApi) {
+    Scenario("Gatey's Glossary Items join the v7.0.0 Glossary, but cannot replace OBP-API's", ApiEndpoint8, VersionOfApi) {
       withGateyDocs()
       val glossary = makeGetRequest((v7 / "api" / "glossary").GET)
       glossary.code should equal(200)

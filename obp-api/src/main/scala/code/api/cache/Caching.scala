@@ -39,12 +39,12 @@ object Caching extends MdcLoggable {
 
   // ===== Telemetry =====
 
-  // A key built by CacheKeyFromArguments renders as "(Owner,method,arguments...)". Its first two
+  // A key built by CacheKey renders as "(Owner,method,arguments...)". Its first two
   // fields name the cached code, from a list the code fixes; the arguments do not.
   private val MacroKeyShape = """^\(([A-Za-z_][\w.$]*),([A-Za-z_][\w$]*),""".r.unanchored
 
   /**
-   * The Telemetry label for a cache key: "Owner.method" for a key built by CacheKeyFromArguments,
+   * The Telemetry label for a cache key: "Owner.method" for a key built by CacheKey,
    * and "other" for a key a caller wrote itself, which may contain an identifier (a consumer id,
    * a date) and so must never become a tag value.
    */
@@ -204,8 +204,8 @@ object Caching extends MdcLoggable {
    * @return Number of cache keys deleted
    */
   def invalidateRateLimitCache(consumerId: String): Int = {
-    // scalacache stores the entry as
-    //   <serialization namespace>:code.api.cache.Redis.memoizeSyncWithRedis(Some(<our cache key>))()()
+    // Redis.memoizeSyncWithRedis stores the entry as
+    //   <serialization namespace>:code.api.cache.Redis.memoizeSyncWithRedis(Some(<our cache key>))()()()
     // so the glob must be unanchored at the front, as "*getMethodRoutings*" is. Without the
     // leading "*" this deleted nothing (silently) and a new or changed rate limit only took
     // effect when the hour cache expired. Pinned by CacheKeyFormatTest.

@@ -127,9 +127,20 @@ object DoobieUtil extends MdcLoggable {
    *  the fallback transactor commits at transact end, releasing any lock immediately. */
   def hasRequestScopeConnection: Boolean = currentRequestConnection.isDefined
 
+  private def isOpen(conn: java.sql.Connection): Boolean =
+    try !conn.isClosed catch { case _: java.sql.SQLException => false }
+
   private def currentRequestConnection: Option[java.sql.Connection] = {
-    // 1. Primary: the http4s RequestScopeConnection proxy from Alibaba TTL
-    Option(code.api.util.http4s.RequestScopeConnection.currentProxy.get()).orElse {
+    // 1. Primary: the http4s RequestScopeConnection proxy from Alibaba TTL. A proxy whose connection
+    //    is closed belongs to a request that has ended (a Future it started outlived it); using it
+    //    would fail with "Connection is closed", so such a proxy is skipped, as
+    //    RequestAwareConnectionManager does for Lift Mapper.
+    Option(code.api.util.http4s.RequestScopeConnection.currentProxy.get()).filter { proxy =>
+      val open = isOpen(proxy)
+      // Work that goes on without the request's connection commits on its own: say so, for tracing.
+      if (!open) logger.debug("DoobieUtil: the request's connection is closed; this work runs outside its transaction")
+      open
+    }.orElse {
       // 2. Fallback: Lift Mapper's DB.currentConnection (only Full inside an open DB.use scope)
       DB.currentConnection match {
         case Full(superConn) =>
@@ -251,6 +262,36 @@ object DoobieUtil extends MdcLoggable {
   def lockHint: Fragment = if (isSqlServer) fr"WITH (UPDLOCK, ROWLOCK)" else Fragment.empty
 
   def forUpdate: Fragment = if (isSqlServer) Fragment.empty else fr"FOR UPDATE"
+
+  /**
+   * Runs a SELECT that locks the row it finds and waits at most `maxWaitSeconds` for it; after that it fails. The
+   * transaction can go on after a failure.
+   */
+  def lockWithin[A: Read](select: Fragment, maxWaitSeconds: Int): ConnectionIO[Option[A]] =
+    select.query[A].inspect { (sql, prepare) =>
+      val limited = for {
+        _ <- prepare
+        _ <- HPS.setQueryTimeout(maxWaitSeconds)
+        row <- HPS.executeQuery(HRS.getOption[A])
+      } yield row
+      // On H2 the limit would stay on the connection after the statement, so it is taken off again.
+      val statement = HC.prepareStatement(sql)(FPS.WeakAsyncPreparedStatementIO.guarantee(limited, HPS.setQueryTimeout(0)))
+      for {
+        // The statement runs on the driver's own connection. The pool closes a connection of its own when a statement
+        // on it times out, and the request could then not be answered as it should.
+        driverConnection <- FC.unwrap(classOf[java.sql.Connection])
+        autoCommit <- FC.getAutoCommit
+        // On PostgreSQL a failed statement ends the transaction, unless it is rolled back to a savepoint.
+        savepoint <- if (autoCommit) FC.pure(Option.empty[java.sql.Savepoint]) else FC.setSavepoint.map(Option(_))
+        outcome <- FC.WeakAsyncConnectionIO.attempt(FC.embed(driverConnection, statement))
+        row <- outcome match {
+          case Right(found) => FC.pure(found)
+          case Left(error) =>
+            savepoint.fold(FC.unit)(sp => FC.WeakAsyncConnectionIO.attempt(FC.rollback(sp)).map(_ => ()))
+              .flatMap(_ => FC.raiseError[Option[A]](error))
+        }
+      } yield row
+    }
 
   /**
    * Get database URL for checking database type

@@ -66,7 +66,7 @@ object MigrationOfAuthUser {
                     |ALTER TABLE authuser ALTER COLUMN lastname varchar(100);
                     |ALTER TABLE authuser ALTER COLUMN email varchar(100);
                     |
-                    |${Helper.createIndexIfNotExists(dbDriver,"authUser", "authuser_username_provider")}
+                    |${Helper.createUniqueIndexIfNotExists(dbDriver,"authUser", "authuser_username_provider")}
                     |""".stripMargin
               case _ =>
                 () =>

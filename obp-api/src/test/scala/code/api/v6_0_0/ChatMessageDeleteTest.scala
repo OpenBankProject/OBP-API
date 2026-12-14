@@ -64,9 +64,9 @@ class ChatMessageDeleteTest extends V600ServerSetup {
   private def isDeleted(chatMessageId: String): Boolean =
     ChatMessageTrait.chatMessageProvider.vend.getMessage(chatMessageId).map(_.isDeleted).openOr(false)
 
-  feature(s"Delete Bank Chat Message - DELETE /obp/v6.0.0/banks/BANK_ID/chat-rooms/CHAT_ROOM_ID/messages/CHAT_MESSAGE_ID - $VersionOfApi") {
+  Feature(s"Delete Bank Chat Message - DELETE /obp/v6.0.0/banks/BANK_ID/chat-rooms/CHAT_ROOM_ID/messages/CHAT_MESSAGE_ID - $VersionOfApi") {
 
-    scenario("A message of another room is refused with 404 and not deleted", ApiEndpointDeleteBank, VersionOfApi) {
+    Scenario("A message of another room is refused with 404 and not deleted", ApiEndpointDeleteBank, VersionOfApi) {
       val roomId = createRoomWithDeleter(testBankId1.value)
       val messageId = createMessageInOtherRoom(testBankId1.value)
       val request = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / roomId / "messages" / messageId).DELETE <@ (user1)
@@ -76,7 +76,7 @@ class ChatMessageDeleteTest extends V600ServerSetup {
       isDeleted(messageId) should equal(false)
     }
 
-    scenario("A room of another bank is refused with 404", ApiEndpointDeleteBank, VersionOfApi) {
+    Scenario("A room of another bank is refused with 404", ApiEndpointDeleteBank, VersionOfApi) {
       val roomId = createRoomWithDeleter(testBankId1.value)
       val messageId = ChatMessageTrait.chatMessageProvider.vend.createMessage(
         roomId, resourceUser2.userId, "", "hello", "text", Nil, "", "").openOrThrowException("message").chatMessageId
@@ -87,7 +87,7 @@ class ChatMessageDeleteTest extends V600ServerSetup {
       isDeleted(messageId) should equal(false)
     }
 
-    scenario("A message of the room in the path is deleted with 204", ApiEndpointDeleteBank, VersionOfApi) {
+    Scenario("A message of the room in the path is deleted with 204", ApiEndpointDeleteBank, VersionOfApi) {
       val roomId = createRoomWithDeleter(testBankId1.value)
       val messageId = ChatMessageTrait.chatMessageProvider.vend.createMessage(
         roomId, resourceUser2.userId, "", "hello", "text", Nil, "", "").openOrThrowException("message").chatMessageId
@@ -98,9 +98,9 @@ class ChatMessageDeleteTest extends V600ServerSetup {
     }
   }
 
-  feature(s"Delete System Chat Message - DELETE /obp/v6.0.0/chat-rooms/CHAT_ROOM_ID/messages/CHAT_MESSAGE_ID - $VersionOfApi") {
+  Feature(s"Delete System Chat Message - DELETE /obp/v6.0.0/chat-rooms/CHAT_ROOM_ID/messages/CHAT_MESSAGE_ID - $VersionOfApi") {
 
-    scenario("A message of another room is refused with 404 and not deleted", ApiEndpointDeleteSystem, VersionOfApi) {
+    Scenario("A message of another room is refused with 404 and not deleted", ApiEndpointDeleteSystem, VersionOfApi) {
       val roomId = createRoomWithDeleter("")
       val messageId = createMessageInOtherRoom("")
       val request = (v6_0_0_Request / "chat-rooms" / roomId / "messages" / messageId).DELETE <@ (user1)

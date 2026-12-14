@@ -126,9 +126,9 @@ class DynamicQueryAccessTest extends V400ServerSetup {
   private val everything = "1 with everything"
   private val nothing = "2 with nothing"
 
-  feature("A Dynamic Query that joins four Dynamic Entities, as their access and the caller's Roles vary") {
+  Feature("A Dynamic Query that joins four Dynamic Entities, as their access and the caller's Roles vary") {
 
-    scenario("all four entities public, no Roles on the doc: anyone can call it, and a read-restricted field stays null") {
+    Scenario("all four entities public, no Roles on the doc: anyone can call it, and a read-restricted field stays null") {
       val r = registry(public = Set("activity", "operator", "country", "certificate"))
       val call = createQuery(s"access_all_public_${r.activity}", declaration(r))
 
@@ -142,7 +142,7 @@ class DynamicQueryAccessTest extends V400ServerSetup {
       answered(nothing) \ "certified" shouldBe JBool(false)
     }
 
-    scenario("some entities public, some not: each caller is told every entity they may not read, until they may read them all") {
+    Scenario("some entities public, some not: each caller is told every entity they may not read, until they may read them all") {
       val r = registry(public = Set("activity", "country"))
       val call = createQuery(s"access_mixed_${r.activity}", declaration(r))
 
@@ -170,7 +170,7 @@ class DynamicQueryAccessTest extends V400ServerSetup {
       messageOf(makeGetRequest(call <@ (user3))) shouldBe notReadable(r.operator, r.certificate)
     }
 
-    scenario("no entity public: the caller needs every entity's read Role, including the one it reads from") {
+    Scenario("no entity public: the caller needs every entity's read Role, including the one it reads from") {
       val r = registry(public = Set.empty)
       val call = createQuery(s"access_none_public_${r.activity}", declaration(r))
       messageOf(makeGetRequest(call <@ (user2))) shouldBe notReadable(r.activity, r.operator, r.country, r.certificate)
@@ -180,7 +180,7 @@ class DynamicQueryAccessTest extends V400ServerSetup {
       rows(makeGetRequest(call <@ (user2)))(everything) \ "country_name" shouldBe JString("Germany")
     }
 
-    scenario("a Role on the doc only narrows who may call it; it never stands in for access to an entity") {
+    Scenario("a Role on the doc only narrows who may call it; it never stands in for access to an entity") {
       val r = registry(public = Set("activity", "country"))
       val docRole = s"CanReadRegistry${r.activity}"
       val call = createQuery(s"access_doc_role_${r.activity}", declaration(r), roles = docRole)
@@ -200,7 +200,7 @@ class DynamicQueryAccessTest extends V400ServerSetup {
       messageOf(makeGetRequest(call <@ (user3))) shouldBe notReadable(r.operator, r.certificate)
     }
 
-    scenario("a read-restricted field is null without its Role, copied with it, and cannot be filtered on without it") {
+    Scenario("a read-restricted field is null without its Role, copied with it, and cannot be filtered on without it") {
       val r = registry(public = Set("activity", "operator", "country", "certificate"))
       val call = createQuery(s"access_field_${r.activity}", declaration(r))
       rows(makeGetRequest(call <@ (user2)))(everything) \ "operator_tax_number" shouldBe JNull
@@ -220,7 +220,7 @@ class DynamicQueryAccessTest extends V400ServerSetup {
       makeGetRequest(filtered <@ (user2)).code should equal(200)
     }
 
-    scenario("a row-level entity joined in counts only the rows the caller's access list allows; personal records are never used") {
+    Scenario("a row-level entity joined in counts only the rows the caller's access list allows; personal records are never used") {
       val r = registry(public = Set("activity", "operator", "country", "certificate"))
       val Inspection = s"Inspection${r.activity}"
       createDef(Inspection, s"""{"${idField(Inspection)}":{"type":"string"},"result":{"type":"string"},""" +
@@ -260,9 +260,9 @@ class DynamicQueryAccessTest extends V400ServerSetup {
       com.openbankproject.commons.util.JsonAliases.compactRender(body))
   }
 
-  feature("Explain Dynamic Query: the reads a query would make, and the access it needs") {
+  Feature("Explain Dynamic Query: the reads a query would make, and the access it needs") {
 
-    scenario("the author sees every step, every entity with its Role, the restricted field, and the refusal a caller would get") {
+    Scenario("the author sees every step, every entity with its Role, the restricted field, and the refusal a caller would get") {
       val r = registry(public = Set("activity", "country"))
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.canCreateDynamicResourceDoc.toString)
 
@@ -308,7 +308,7 @@ class DynamicQueryAccessTest extends V400ServerSetup {
       (allowed \ "refusal") shouldBe JNothing
     }
 
-    scenario("with the projection, the page and the reverse join show the SQL that would run, every value a ?") {
+    Scenario("with the projection, the page and the reverse join show the SQL that would run, every value a ?") {
       if (!IndexingCapabilities.projectionEnabled) cancel("needs the query projection (dynamic_entity.indexing.backend=auto)")
       val r = registry(public = Set("activity", "operator", "country", "certificate"))
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.canCreateDynamicResourceDoc.toString)
@@ -331,7 +331,7 @@ class DynamicQueryAccessTest extends V400ServerSetup {
       (reverse \ "sql").values.toString should include("IN (")
     }
 
-    scenario("a join that filters on a field the caller may not read is explained as refused, as a call would be") {
+    Scenario("a join that filters on a field the caller may not read is explained as refused, as a call would be") {
       val r = registry(public = Set("activity", "operator", "country", "certificate"))
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.canCreateDynamicResourceDoc.toString)
       val filtered = s"""{ "from": "${r.activity}", "join": [ { "entity": "${r.operator}", "on": "operator_id",
@@ -353,7 +353,7 @@ class DynamicQueryAccessTest extends V400ServerSetup {
       (allowed \ "refusal") shouldBe JNothing
     }
 
-    scenario("explaining needs the Role for writing Dynamic Resource Docs, and an invalid declaration is refused as Check would") {
+    Scenario("explaining needs the Role for writing Dynamic Resource Docs, and an invalid declaration is refused as Check would") {
       val r = registry(public = Set("activity"))
       val withoutRole = explain(declaration(r), _ <@ (user3))
       withoutRole.code should equal(403)
@@ -368,9 +368,9 @@ class DynamicQueryAccessTest extends V400ServerSetup {
 
   private def dynamicEntityRequest: OBPReq = baseRequest / "obp" / "dynamic-entity"
 
-  feature("hide_field_from_public_access: a field of a public entity hidden from callers who reach it through public access") {
+  Feature("hide_field_from_public_access: a field of a public entity hidden from callers who reach it through public access") {
 
-    scenario("hidden in a Dynamic Query and on the public endpoint, shown with the entity's read Role, and never usable to filter by those who may not see it") {
+    Scenario("hidden in a Dynamic Query and on the public endpoint, shown with the entity's read Role, and never usable to filter by those who may not see it") {
       val r = registry(public = Set("activity", "operator", "country", "certificate"))
       val call = createQuery(s"access_public_hidden_${r.activity}",
         s"""{ "from": "${r.activity}", "select": ["name"], "join": [ { "entity": "${r.operator}", "on": "operator_id",
@@ -416,9 +416,9 @@ class DynamicQueryAccessTest extends V400ServerSetup {
     }
   }
 
-  feature("obp_exists on a Dynamic Entity list: the caller must be able to read the entity it names") {
+  Feature("obp_exists on a Dynamic Entity list: the caller must be able to read the entity it names") {
 
-    scenario("a caller who may read the activities but not the certificates cannot ask which activities have one") {
+    Scenario("a caller who may read the activities but not the certificates cannot ask which activities have one") {
       val r = registry(public = Set.empty)
       grantRead(resourceUser2.userId, r.activity)
       val byCertificate = dynamicEntityRequest / r.activity <@ (user2) <<? List(s"obp_exists[${r.certificate}]" -> "")

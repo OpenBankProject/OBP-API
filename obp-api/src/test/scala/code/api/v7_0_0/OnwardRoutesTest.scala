@@ -71,22 +71,22 @@ class OnwardRoutesTest extends V600ServerSetup {
   private def grantUpdate(bankId: String): Unit =
     Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, canUpdateOnwardRoutes.toString)
 
-  feature(s"test ${UpdateEndpoint.name} - who may call it") {
-    scenario("Without a login the caller gets 401", UpdateEndpoint, VersionOfApi) {
+  Feature(s"test ${UpdateEndpoint.name} - who may call it") {
+    Scenario("Without a login the caller gets 401", UpdateEndpoint, VersionOfApi) {
       setPropsValues("open_corridor_enabled" -> "true")
       val response = makePutRequest(routesUrl(testBankId1.value).PUT, oneRoute(uniqueBic()))
       response.code should equal(401)
       message(response) should equal(AuthenticatedUserIsRequired)
     }
 
-    scenario("A user without CanUpdateOnwardRoutes gets 403", UpdateEndpoint, VersionOfApi) {
+    Scenario("A user without CanUpdateOnwardRoutes gets 403", UpdateEndpoint, VersionOfApi) {
       setPropsValues("open_corridor_enabled" -> "true")
       val response = makePutRequest(routesUrl(testBankId2.value).PUT <@ user2, oneRoute(uniqueBic()))
       response.code should equal(403)
       message(response) should startWith(UserHasMissingRoles)
     }
 
-    scenario("With Open Corridor off the update is refused", UpdateEndpoint, VersionOfApi) {
+    Scenario("With Open Corridor off the update is refused", UpdateEndpoint, VersionOfApi) {
       setPropsValues("open_corridor_enabled" -> "false")
       grantUpdate(testBankId1.value)
       val response = makePutRequest(routesUrl(testBankId1.value).PUT <@ user1, oneRoute(uniqueBic()))
@@ -95,8 +95,8 @@ class OnwardRoutesTest extends V600ServerSetup {
     }
   }
 
-  feature(s"test ${UpdateEndpoint.name} and ${GetEndpoint.name} - routes are stored and shown") {
-    scenario("A stated route shows in Get Onward Routes, Get Bank and Get Banks, and is replaced by the next list", UpdateEndpoint, GetEndpoint, VersionOfApi) {
+  Feature(s"test ${UpdateEndpoint.name} and ${GetEndpoint.name} - routes are stored and shown") {
+    Scenario("A stated route shows in Get Onward Routes, Get Bank and Get Banks, and is replaced by the next list", UpdateEndpoint, GetEndpoint, VersionOfApi) {
       setPropsValues("open_corridor_enabled" -> "true")
       grantUpdate(testBankId1.value)
       val bic = uniqueBic()
@@ -132,7 +132,7 @@ class OnwardRoutesTest extends V600ServerSetup {
       makeGetRequest(routesUrl(testBankId1.value).GET).body.extract[OnwardRoutesJsonV600].onward_routes should equal(Nil)
     }
 
-    scenario("Routes and rates are left out once their validity has passed", UpdateEndpoint, GetEndpoint, VersionOfApi) {
+    Scenario("Routes and rates are left out once their validity has passed", UpdateEndpoint, GetEndpoint, VersionOfApi) {
       setPropsValues("open_corridor_enabled" -> "true")
       grantUpdate(testBankId1.value)
       makePutRequest(routesUrl(testBankId1.value).PUT <@ user1, oneRoute(uniqueBic())).code should equal(200)
@@ -153,8 +153,8 @@ class OnwardRoutesTest extends V600ServerSetup {
     }
   }
 
-  feature(s"test ${UpdateEndpoint.name} - routes that are refused") {
-    scenario("A self-service bank cannot state onward routes, even with the Role", UpdateEndpoint, VersionOfApi) {
+  Feature(s"test ${UpdateEndpoint.name} - routes that are refused") {
+    Scenario("A self-service bank cannot state onward routes, even with the Role", UpdateEndpoint, VersionOfApi) {
       setPropsValues("open_corridor_enabled" -> "true")
       grantUpdate(testBankId1.value)
       SelfServiceBank.record(testBankId1.value, resourceUser1.userId)
@@ -164,7 +164,7 @@ class OnwardRoutesTest extends V600ServerSetup {
       message(response) should startWith(OpenCorridorOnwardRoutesNotInSelfServiceBank)
     }
 
-    scenario("A route to a member of this OBP instance is refused: a member is paid directly", UpdateEndpoint, VersionOfApi) {
+    Scenario("A route to a member of this OBP instance is refused: a member is paid directly", UpdateEndpoint, VersionOfApi) {
       setPropsValues("open_corridor_enabled" -> "true")
       grantUpdate(testBankId1.value)
       val memberBic = uniqueBic()
@@ -177,7 +177,7 @@ class OnwardRoutesTest extends V600ServerSetup {
       message(response) should include(memberBankId)
     }
 
-    scenario("A route with the OBP scheme, a bad country, an unknown currency or a bad rate is refused", UpdateEndpoint, VersionOfApi) {
+    Scenario("A route with the OBP scheme, a bad country, an unknown currency or a bad rate is refused", UpdateEndpoint, VersionOfApi) {
       setPropsValues("open_corridor_enabled" -> "true")
       grantUpdate(testBankId1.value)
       val bic = uniqueBic()
@@ -198,7 +198,7 @@ class OnwardRoutesTest extends V600ServerSetup {
       }
     }
 
-    scenario("A list naming the same bank twice is refused", UpdateEndpoint, VersionOfApi) {
+    Scenario("A list naming the same bank twice is refused", UpdateEndpoint, VersionOfApi) {
       setPropsValues("open_corridor_enabled" -> "true")
       grantUpdate(testBankId1.value)
       val bic = uniqueBic()

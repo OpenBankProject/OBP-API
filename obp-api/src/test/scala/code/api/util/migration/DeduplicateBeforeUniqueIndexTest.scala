@@ -130,9 +130,9 @@ class DeduplicateBeforeUniqueIndexTest extends ServerSetup with DefaultUsers {
     }
   }
 
-  feature("Duplicate rows are removed before Schemifier creates a unique index on their key") {
+  Feature("Duplicate rows are removed before Schemifier creates a unique index on their key") {
 
-    scenario("account holders: one row is left per user, bank and account", DeduplicateBeforeUniqueIndex) {
+    Scenario("account holders: one row is left per user, bank and account", DeduplicateBeforeUniqueIndex) {
       val run = APIUtil.generateUUID().take(8)
       val userPrimaryKey = resourceUser1.userPrimaryKey.value
       def holder(account: String): Long =
@@ -151,7 +151,7 @@ class DeduplicateBeforeUniqueIndexTest extends ServerSetup with DefaultUsers {
       )
     }
 
-    scenario("entitlements: one row is left per bank, user and role", DeduplicateBeforeUniqueIndex) {
+    Scenario("entitlements: one row is left per bank, user and role", DeduplicateBeforeUniqueIndex) {
       val run = APIUtil.generateUUID().take(8)
       def entitlement(role: String): Long =
         MappedEntitlement.create
@@ -168,7 +168,7 @@ class DeduplicateBeforeUniqueIndexTest extends ServerSetup with DefaultUsers {
       )
     }
 
-    scenario("entitlements: a direct grant is kept before an older grant from a Group", DeduplicateBeforeUniqueIndex) {
+    Scenario("entitlements: a direct grant is kept before an older grant from a Group", DeduplicateBeforeUniqueIndex) {
       // Removing the user from the Group deletes the rows recorded against it. Had the Group's row
       // been kept, the user would lose the Role that was also granted to them directly.
       val run = APIUtil.generateUUID().take(8)

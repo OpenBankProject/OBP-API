@@ -41,27 +41,27 @@ class ConnectorTraceOutboundArgsTest extends ServerSetupWithTestData {
   private def connectorMethod(name: String) =
     classOf[Connector].getMethods.find(_.getName == name).get
 
-  feature("Connector traces leave out secrets") {
+  Feature("Connector traces leave out secrets") {
 
-    scenario("a password given to checkExternalUserCredentials is not recorded", ConnectorTraceOutboundArgs) {
+    Scenario("a password given to checkExternalUserCredentials is not recorded", ConnectorTraceOutboundArgs) {
       val outbound = serializeOutboundArgs(connectorMethod("checkExternalUserCredentials"),
         Array[AnyRef]("alice", "secret-password", None))
       outbound should equal("(not recorded)")
     }
 
-    scenario("a consent passcode sent by sendCustomerNotification is not recorded", ConnectorTraceOutboundArgs) {
+    Scenario("a consent passcode sent by sendCustomerNotification is not recorded", ConnectorTraceOutboundArgs) {
       val method = connectorMethod("sendCustomerNotification")
       val args = Array.fill[AnyRef](method.getParameterCount)("Your consent challenge : 123456")
       serializeOutboundArgs(method, args) should equal("(not recorded)")
     }
 
-    scenario("an answer given to validateChallengeAnswerV2 is not recorded", ConnectorTraceOutboundArgs) {
+    Scenario("an answer given to validateChallengeAnswerV2 is not recorded", ConnectorTraceOutboundArgs) {
       val method = connectorMethod("validateChallengeAnswerV2")
       val args = Array.fill[AnyRef](method.getParameterCount)("123456")
       serializeOutboundArgs(method, args) should equal("(not recorded)")
     }
 
-    scenario("the arguments of other calls are still recorded", ConnectorTraceOutboundArgs) {
+    Scenario("the arguments of other calls are still recorded", ConnectorTraceOutboundArgs) {
       val outbound = serializeOutboundArgs(connectorMethod("checkExternalUserExists"),
         Array[AnyRef]("alice", None))
       outbound should include("alice")

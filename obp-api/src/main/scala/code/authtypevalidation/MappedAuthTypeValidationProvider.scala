@@ -29,13 +29,12 @@ package code.authtypevalidation
 
 import code.api.cache.Caching
 import code.api.util.APIUtil
-import com.tesobe.CacheKeyFromArguments
+import code.api.cache.CacheKey
 import net.liftweb.common.{Box, Empty, Full}
 import net.liftweb.mapper._
 import net.liftweb.util.Helpers.tryo
 import net.liftweb.util.Props
 
-import java.util.UUID.randomUUID
 import scala.concurrent.duration.DurationInt
 
 object MappedAuthTypeValidationProvider extends AuthenticationTypeValidationProvider {
@@ -47,12 +46,11 @@ object MappedAuthTypeValidationProvider extends AuthenticationTypeValidationProv
 
 
   override def getByOperationId(operationId: String): Box[JsonAuthTypeValidation] = {
-    var cacheKey = (randomUUID().toString, randomUUID().toString, randomUUID().toString)
-    CacheKeyFromArguments.buildCacheKey {
-      Caching.memoizeSyncWithProvider (Some(cacheKey.toString())) (getValidationByOperationIdTTL.second) {
-        AuthenticationTypeValidation.find(By(AuthenticationTypeValidation.OperationId, operationId))
-          .map(it => JsonAuthTypeValidation(it.operationId, it.allowedAuthTypes))
-      }}
+    val cacheKey = CacheKey("code.authtypevalidation.MappedAuthTypeValidationProvider", "getByOperationId", operationId)
+    Caching.memoizeSyncWithProvider (Some(cacheKey)) (getValidationByOperationIdTTL.second) {
+      AuthenticationTypeValidation.find(By(AuthenticationTypeValidation.OperationId, operationId))
+        .map(it => JsonAuthTypeValidation(it.operationId, it.allowedAuthTypes))
+    }
   }
 
   override def getAll(): List[JsonAuthTypeValidation] = AuthenticationTypeValidation.findAll()

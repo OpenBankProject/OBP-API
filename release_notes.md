@@ -3,6 +3,38 @@
 ### Most recent changes at top of file
 ```
 Date          Commit        Action
+12/12/2026    TBD           CHANGED: cancelling a payment, for ADAPTERS. When the PSU has authorised the cancellation
+                            of a booked payment, OBP-API asks the bank to carry it out, with the new connector method
+                            confirmPaymentCancellation. Please add it to your adapter: the stored procedure
+                            obp_confirm_payment_cancellation, or the message or path of the same name for RabbitMQ,
+                            gRPC, REST and Akka. Until then no such cancellation succeeds. A database without the
+                            procedure answers the PSU OBP-50224: the payment is not cancelled. An adapter that
+                            does not answer gives OBP-50225: the outcome is unknown.
+                            With connector=star and no method routing of its own, confirmPaymentCancellation goes to
+                            the connector that cancelPaymentV400 is routed to.
+                            OBP-50226 is new: the bank has cancelled the payment, but OBP could not save its status.
+                            CHANGED: a request that waits for a payment, consent or signing basket another request
+                            has locked gives up after 10 seconds and asks the caller to try again.
+                            Only a few requests wait for the same one, the others are asked to try again at once.
+                            CHANGED: Berlin Group v1.3 payments, for TPPs. DELETE of a payment that cannot be
+                            cancelled answers HTTP 405 with the code CANCELLATION_INVALID. Before, it answered HTTP
+                            400 with the code "400". The text still begins with OBP-40023.
+                            The answer to a payment initiation has no scaStatus link, because no authorisation
+                            exists yet. Its self and status links name the payment service and product of the
+                            request. Before, self always named payments/sepa-credit-transfers, and status always
+                            named payments and left the product out.
+                            OPERATORS: give all replicas on one database the same api_instance_id, because the Redis
+                            keys begin with it. A scheduled job now keeps its lock by writing to it every minute. The
+                            lock of a process that was killed is removed after 15 minutes, whatever its instance id.
+                            FIXED: an ID token without azp is accepted again when its audience is a single client id.
+12/12/2026    TBD           FIXED: on SQL Server the indexes authuser_username_provider and
+                            mappeduserauthcontext_muserid_mkey_createdat are unique again. Two migrations had created
+                            them again without UNIQUE. The new migration restoreUniqueIndexesOnSqlServer repairs a
+                            database they have already run on. It needs migration_scripts.enabled=true, and
+                            migration_scripts.execute_all=true or its name in list_of_migration_scripts_to_execute.
+                            OPERATORS: if a table holds rows with the same key, the migration changes nothing in it.
+                            OBP-API still starts, and the error log and the table migrationscriptlog name the keys.
+                            Remove or change the extra rows; the next start then makes the index unique.
 10/11/2026    TBD           REMOVED: endpoint auth modes (authMode: UserOnly, ApplicationOnly, UserXORApplication,
                             UserAndApplication). Who is acting on each request now decides where a Role comes from,
                             the same way on every endpoint. A person needs the Role as an Entitlement. An

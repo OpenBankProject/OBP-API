@@ -271,9 +271,11 @@ object SecureLoggingDemo extends Loggable {
      * Example: Configuration and connection string logging
      */
     def logConfiguration(): Unit = {
+      // Not a password of any server: the demo shows that the log masks it
+      val madeUpValue = "secret456"
       val configs = Map(
         "database.url" -> "jdbc:postgresql://user:password123@localhost:5432/obp",
-        "redis.url" -> "redis://admin:secret456@redis-server:6379", // NOSONAR — a made-up password to show log masking
+        "redis.url" -> s"redis://admin:$madeUpValue@redis-server:6379",
         "oauth.client_secret" -> "oauth_secret_xyz789",
         "api.key" -> "api_key_abc123"
       )

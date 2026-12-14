@@ -51,9 +51,9 @@ class AccountTest extends V220ServerSetup with DefaultUsers {
   
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Assuring that Get all accounts at all banks works as expected - v2.2.0") {
+  // Feature("Assuring that Get all accounts at all banks works as expected - v2.2.0") {
 
-    // scenario("We create an account and get accounts as anonymous and then as authenticated user - allAccountsAllBanks") {
+    // Scenario("We create an account and get accounts as anonymous and then as authenticated user - allAccountsAllBanks") {
       // val createAccountJSONV220 = CreateAccountJSONV220(
         // user_id = resourceUser1.userId,
         // label = "Label",
@@ -95,7 +95,7 @@ class AccountTest extends V220ServerSetup with DefaultUsers {
       // isPublicAll.forall(_ == false) should equal(true)
     // }
 
-    // scenario("We create an account and get accounts as anonymous and then as authenticated user - allAccountsAtOneBank") {
+    // Scenario("We create an account and get accounts as anonymous and then as authenticated user - allAccountsAtOneBank") {
       // val createAccountJSONV220 = CreateAccountJSONV220(
         // user_id = resourceUser1.userId,
         // label = "Label",
@@ -158,7 +158,7 @@ class AccountTest extends V220ServerSetup with DefaultUsers {
       // responseWithOtherUesrV310.code should equal(200)
     // }
 
-    // scenario("We create an account and check the accountViews") {
+    // Scenario("We create an account and check the accountViews") {
       // val createAccountJSONV220 = CreateAccountJSONV220(
         // user_id = resourceUser1.userId,
         // label = "Label",
@@ -191,7 +191,7 @@ class AccountTest extends V220ServerSetup with DefaultUsers {
       // accountViews.views.map(_.id).toString() contains(Constant.SYSTEM_OWNER_VIEW_ID) should be (true)
     // }
 
-    // scenario("We create an account, but with wrong format of account_id ") {
+    // Scenario("We create an account, but with wrong format of account_id ") {
       // val createAccountJSONV220 = CreateAccountJSONV220(
         // user_id = resourceUser1.userId,
         // label = "Label",
@@ -241,9 +241,9 @@ class AccountTest extends V220ServerSetup with DefaultUsers {
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Create Account refuses an ACCOUNT_ID that already exists - v2.2.0") {
+  // Feature("Create Account refuses an ACCOUNT_ID that already exists - v2.2.0") {
 
-    // scenario("a second User PUTting an existing ACCOUNT_ID gets 409 AccountIdAlreadyExists and does not become a holder") {
+    // Scenario("a second User PUTting an existing ACCOUNT_ID gets 409 AccountIdAlreadyExists and does not become a holder") {
       // val existingAccountId = "EXISTING_ACCOUNT_ID_V220"
       // val createdByUser1 = makePutRequest(
         // (v2_2Request / "banks" / testBankId1.value / "accounts" / existingAccountId).PUT <@ (user1),
@@ -265,9 +265,9 @@ class AccountTest extends V220ServerSetup with DefaultUsers {
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
-  // feature("Create Account refuses a consent user as the account holder - v2.2.0") {
+  // Feature("Create Account refuses a consent user as the account holder - v2.2.0") {
 
-    // scenario("a User with CanCreateAccount naming a consent user's USER_ID gets 400 InvalidUserId and no account is created") {
+    // Scenario("a User with CanCreateAccount naming a consent user's USER_ID gets 400 InvalidUserId and no account is created") {
       // // A consent user: an agent identity minted by a Consent, which disappears with the Consent.
       // val consentUser = code.users.Users.users.vend.createResourceUser(
         // provider = "create-account-consent-user-test",

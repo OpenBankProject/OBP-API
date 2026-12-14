@@ -31,7 +31,7 @@ import org.json4s._
 import code.api.ResourceDocs1_4_0.MessageDocsSwaggerDefinitions.successStatus
 import code.api.util.APIUtil.MessageDoc
 import code.api.util.CustomJsonFormats.formats
-import code.api.util.{APIUtil, NewStyle}
+import code.api.util.APIUtil
 import code.bankconnectors.generator.ConnectorBuilderUtil
 import code.bankconnectors.generator.ConnectorBuilderUtil._
 import code.bankconnectors.rabbitmq.RabbitMQConnector_vOct2024
@@ -133,9 +133,12 @@ object AdapterStubBuilder {
 
     //the connector method return types are different, eg: OBPReturnType[Box[T]], Future[Box[(T, Option[CallContext])]],,,
     // we need to prepare different code for them.
-    val methodSymbol = NewStyle.function.getConnectorMethod("mapped", connectorMethodName)
-    val returnType = methodSymbol.map(_.returnType)
-    val returnTypeString = returnType.map(_.toString).getOrElse("")
+    // This generator writes Scala source, so it needs the return type as Scala writes it, which only scala-reflect gives.
+    val returnTypeString = {
+      import scala.reflect.runtime.universe._
+      Some(typeOf[code.bankconnectors.LocalMappedConnector.type].member(TermName(connectorMethodName)))
+        .filter(_.isMethod).map(_.asMethod.returnType.toString).getOrElse("")
+    }
     
     val obpMappedResponse = if (connectorMethodName == "dynamicEntityProcess") 
       s"code.bankconnectors.LocalMappedConnector.$connectorMethodName(${parameterString}None,None,None,false,None).map(_._1.head)" 

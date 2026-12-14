@@ -56,21 +56,21 @@ class ConnectorAnswerWithoutDataTest extends V510ServerSetup {
   private def readProduct(json: String): Box[ProductCommons] =
     Reader.read(Connector.extractAdapterResponse[InBoundGetProduct](json, Empty, "obp_get_product"))
 
-  feature("Reading an adapter's answer without an error") {
+  Feature("Reading an adapter's answer without an error") {
 
-    scenario("no data for one object is an empty result") {
+    Scenario("no data for one object is an empty result") {
       readProduct(answer("null")) should equal(Empty)
     }
 
-    scenario("no data for a list is an empty list") {
+    Scenario("no data for a list is an empty list") {
       Reader.read(Connector.extractAdapterResponse[InBoundGetProducts](answer("null"), Empty, "obp_get_products")) should equal(Full(Nil))
     }
 
-    scenario("data is passed on") {
+    Scenario("data is passed on") {
       readProduct(answer(product)).map(_.code.value) should equal(Full("P1"))
     }
 
-    scenario("an error status is a failure with its code") {
+    Scenario("an error status is a failure with its code") {
       readProduct(answer("null", "404")) match {
         case ParamFailure(message, _, _, failure: code.api.APIFailure) =>
           message should include("Status.errorCode: 404")
@@ -79,14 +79,14 @@ class ConnectorAnswerWithoutDataTest extends V510ServerSetup {
       }
     }
 
-    scenario("no answer at all stays empty") {
+    Scenario("no answer at all stays empty") {
       Reader.read[ProductCommons](Empty) should equal(Empty)
     }
   }
 
-  feature("An endpoint whose adapter has nothing for the request") {
+  Feature("An endpoint whose adapter has nothing for the request") {
 
-    scenario("answers its own not-found error") {
+    Scenario("answers its own not-found error") {
       val original = Connector.connector.vend
       val handler = new InvocationHandler {
         override def invoke(proxy: AnyRef, method: Method, args: Array[AnyRef]): AnyRef =
@@ -105,9 +105,9 @@ class ConnectorAnswerWithoutDataTest extends V510ServerSetup {
     }
   }
 
-  feature("The text of a failed connector call") {
+  Feature("The text of a failed connector call") {
 
-    scenario("holds the adapter's message and nothing about OBP-API's classes") {
+    Scenario("holds the adapter's message and nothing about OBP-API's classes") {
       val text = Consent.handleBox(readProduct(answer("null", "404")))
       text should include("Status.errorCode: 404")
       text should not include "APIFailure"

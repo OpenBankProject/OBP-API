@@ -190,10 +190,10 @@ class SuccessSweepTest extends ServerSetupWithTestData with DefaultUsers with Sw
     }
   }
 
-  feature("Endpoints that require no setup answer a fully-entitled caller") {
+  Feature("Endpoints that require no setup answer a fully-entitled caller") {
 
     byVersion.keys.toList.sorted.foreach { version =>
-      scenario(s"$version -- every no-argument GET returns data", SuccessSweep) {
+      Scenario(s"$version -- every no-argument GET returns data", SuccessSweep) {
         setPropsValues("api_disabled_endpoints" -> "[]", "api_enabled_endpoints" -> "[]")
         // Once per scenario -- beforeEach wipes the entitlement table, so a class-level
         // lazy val would leave every scenario after the first calling without roles.

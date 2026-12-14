@@ -17,15 +17,15 @@ class DeploymentChecksTest extends ServerSetup {
 
   private def anonymous = new Note
 
-  feature("Deployment Checks") {
+  Feature("Deployment Checks") {
 
-    scenario("too little traffic is reported as such, not guessed about") {
+    Scenario("too little traffic is reported as such, not guessed about") {
       TrafficSources.clear()
       setPropsValues("trust.proxy.enabled" -> "false")
       check("check_client_address_forwarding").status shouldBe "INFO"
     }
 
-    scenario("a proxy passing on addresses that OBP-API ignores is an error") {
+    Scenario("a proxy passing on addresses that OBP-API ignores is an error") {
       TrafficSources.clear()
       setPropsValues("trust.proxy.enabled" -> "false")
       (1 to 30).foreach(_ => TrafficSources.record(anonymous, through("10.0.0.5", header = true), 200, 3))
@@ -36,7 +36,7 @@ class DeploymentChecksTest extends ServerSetup {
       check("check_address_concentration").status shouldBe "WARNING"
     }
 
-    scenario("believing the header from anyone is a warning; a peer list clears it") {
+    Scenario("believing the header from anyone is a warning; a peer list clears it") {
       setPropsValues("trust.proxy.enabled" -> "true", "trust.proxy.peers" -> "")
       check("check_trusted_proxy_peers").status shouldBe "WARNING"
       setPropsValues("trust.proxy.enabled" -> "true", "trust.proxy.peers" -> "10.0.0.0/8")
@@ -45,7 +45,7 @@ class DeploymentChecksTest extends ServerSetup {
       setPropsValues("trust.proxy.enabled" -> "false", "trust.proxy.peers" -> "")
     }
 
-    scenario("an application calling for many users from one address is named") {
+    Scenario("an application calling for many users from one address is named") {
       TrafficSources.clear()
       (1 to 6).foreach { i =>
         val note = new Note
@@ -59,7 +59,7 @@ class DeploymentChecksTest extends ServerSetup {
       applications.evidence.map(_._2).mkString should include("Explorer probe")
     }
 
-    scenario("a DEBUG root log level is an error") {
+    Scenario("a DEBUG root log level is an error") {
       val root = org.slf4j.LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME).asInstanceOf[ch.qos.logback.classic.Logger]
       val original = root.getLevel
       try {
@@ -70,7 +70,7 @@ class DeploymentChecksTest extends ServerSetup {
       } finally root.setLevel(original)
     }
 
-    scenario("limits outside OBP-API are a manual item, never guessed") {
+    Scenario("limits outside OBP-API are a manual item, never guessed") {
       check("check_edge_rate_limits").status shouldBe "MANUAL"
     }
   }

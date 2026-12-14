@@ -42,8 +42,8 @@ import org.apache.commons.lang3.StringUtils
 
 import java.text.SimpleDateFormat
 import scala.collection.immutable.List
-import scala.reflect.runtime.universe
-import scala.reflect.runtime.universe._
+import java.lang.reflect.{Field, GenericArrayType, ParameterizedType, Type => JavaType}
+import scala.reflect.NameTransformer
 
 trait CustomJsonFormats {
   implicit val formats: Formats = CustomJsonFormats.formats
@@ -70,7 +70,7 @@ object CustomJsonFormats {
 
 object OptionalFieldSerializer extends ObpSerializer[AnyRef] {
   private val typedOptionalPathRegx = "(.+?):(.+)".r
-  private val memo = new Memo[universe.Type, List[String]]()
+  private val memo = new Memo[Class[_], List[String]]()
   private lazy val propsOutboundOptionalFields =
       APIUtil.getPropsValue("outbound.optional.fields", "")
         .split("""\s*,\s*""").filterNot(StringUtils.isBlank).toList
@@ -79,8 +79,8 @@ object OptionalFieldSerializer extends ObpSerializer[AnyRef] {
     APIUtil.getPropsValue("inbound.optional.fields", "")
       .split("""\s*,\s*""").filterNot(StringUtils.isBlank).toList
 
-  private val outboundType = typeOf[TopicTrait]
-  private val inboundType = typeOf[InBoundTrait[_]]
+  private val outboundType = classOf[TopicTrait]
+  private val inboundType = classOf[InBoundTrait[_]]
 
   // keep current process InBound or OutBound instance, avoid dead loop.
   private val threadLocal = new java.lang.ThreadLocal[Any]
@@ -95,15 +95,15 @@ object OptionalFieldSerializer extends ObpSerializer[AnyRef] {
       }
   }
 
-  def toIgnoreFieldJson(any: Any)(implicit formats: Formats): JValue = toIgnoreFieldJson(any, ReflectUtils.getType(any))
+  def toIgnoreFieldJson(any: Any)(implicit formats: Formats): JValue = toIgnoreFieldJson(any, any.getClass)
 
-  def toIgnoreFieldJson(any: Any, tp: universe.Type, ignoreFunc: List[String] => List[String] = Functions.unary)(implicit formats: Formats): JValue = {
-    val TYPE_NAME = tp.typeSymbol.name.decodedName.toString
+  def toIgnoreFieldJson(any: Any, clazz: Class[_], ignoreFunc: List[String] => List[String] = Functions.unary)(implicit formats: Formats): JValue = {
+    val TYPE_NAME = NameTransformer.decode(clazz.getSimpleName)
     // if props value like this InBoundGetBanks:data.logoUrl, the type name must match current process object type.
     val filterPropsIgnoreFields: List[String] = {
-      val optionalProps = if (tp <:< outboundType) {
+      val optionalProps = if (outboundType.isAssignableFrom(clazz)) {
         this.propsOutboundOptionalFields
-      } else if (tp <:< inboundType) {
+      } else if (inboundType.isAssignableFrom(clazz)) {
         this.propsInboundOptionalFields
       } else {
         Nil
@@ -115,7 +115,7 @@ object OptionalFieldSerializer extends ObpSerializer[AnyRef] {
       }
     }
 
-    val ignoreFieldNames: List[String] = getOptionals(tp) ::: filterPropsIgnoreFields
+    val ignoreFieldNames: List[String] = getOptionals(clazz) ::: filterPropsIgnoreFields
     val zson = json.Extraction.decompose(any)
     ignoreFieldNames match {
       case Nil => zson
@@ -128,28 +128,52 @@ object OptionalFieldSerializer extends ObpSerializer[AnyRef] {
     ReflectUtils.isObpObject(any) && (typeName.startsWith("OutBound") || typeName.startsWith("InBound"))
   }
 
-  def getOptionals(tp: universe.Type): List[String] = {
-    if(!ReflectUtils.isObpType(tp)) {
+  /**
+   * The paths of the fields marked @optional in a class. The classes nested in it, through the declared
+   * types of its other fields, are searched too. A path is "label", or "data.label" for the field label
+   * of the field data.
+   * A field is marked when its constructor parameter or the field itself carries the annotation.
+   */
+  def getOptionals(clazz: Class[_]): List[String] = memo.memoize(clazz)(optionals(clazz, Set.empty))
+
+  // `path` holds the classes already being walked above this one, so a class that holds a value of
+  // its own class is not walked again. Only the result for a class asked about directly is
+  // memoized: a nested result may have been cut short where it met one of the classes in `path`.
+  private def optionals(clazz: Class[_], path: Set[Class[_]]): List[String] = {
+    if(!ReflectUtils.isObpClass(clazz) || path.contains(clazz)) {
       return Nil
     }
-    memo.memoize(tp){
-      val fields: List[universe.Symbol] = tp.decls.filter(decl => decl.isTerm && (decl.asTerm.isVal || decl.asTerm.isVar)).toList
-      val (optionalFields, notIgnoreFields) = fields.partition(_.annotations.exists(_.tree.tpe <:< typeOf[optional]))
-      val annotedFieldNames = optionalFields.map(_.name.decodedName.toString.trim)
+    {
+      val optionalParameterNames = JavaReflectUtils.primaryConstructorParameters(clazz)
+        .filter(_.isAnnotationPresent(classOf[optional])).map(_.getName).toSet
+      val fields: List[Field] = clazz.getDeclaredFields.toList
+        .filterNot(it => java.lang.reflect.Modifier.isStatic(it.getModifiers) || it.isSynthetic || it.getName.contains('$'))
+      val (optionalFields, notIgnoreFields) =
+        fields.partition(it => it.isAnnotationPresent(classOf[optional]) || optionalParameterNames.contains(it.getName))
+      val annotedFieldNames = optionalFields.map(it => NameTransformer.decode(it.getName).trim)
       val subAnnotedFieldNames = notIgnoreFields.flatMap(it => {
-        val fieldName = it.name.decodedName.toString.trim
-        val fieldType: universe.Type = it.info match {
-          case x if x <:< typeOf[Iterable[_]] &&  !(x <:< typeOf[Map[_,_]]) =>
-            x.typeArgs.head
-          case x if x <:< typeOf[Array[_]] =>
-            x.typeArgs.head
-          case x => x
-        }
-
-        getOptionals(fieldType)
+        val fieldName = NameTransformer.decode(it.getName).trim
+        optionals(elementClass(it.getGenericType), path + clazz)
           .map(it =>  s"$fieldName.$it")
       })
       annotedFieldNames ++ subAnnotedFieldNames
+    }
+  }
+
+  // the class of a field's value, or of its elements when it is a collection other than a Map, or an array
+  private def elementClass(tp: JavaType): Class[_] = {
+    def rawClass(it: JavaType): Class[_] = it match {
+      case clazz: Class[_] => clazz
+      case parameterized: ParameterizedType => rawClass(parameterized.getRawType)
+      case _ => classOf[Object]
+    }
+    tp match {
+      case parameterized: ParameterizedType
+        if classOf[Iterable[_]].isAssignableFrom(rawClass(parameterized)) && !classOf[Map[_, _]].isAssignableFrom(rawClass(parameterized)) =>
+        parameterized.getActualTypeArguments.headOption.map(rawClass).getOrElse(classOf[Object])
+      case array: GenericArrayType => rawClass(array.getGenericComponentType)
+      case clazz: Class[_] if clazz.isArray => clazz.getComponentType
+      case other => rawClass(other)
     }
   }
 }

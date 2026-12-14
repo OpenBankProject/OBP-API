@@ -29,12 +29,13 @@ package code.bankconnectors
 
 import com.openbankproject.commons.dto._
 import com.openbankproject.commons.util.JsonAliases
-import org.scalatest.{FeatureSpec, Matchers}
+import org.scalatest.featurespec.AnyFeatureSpec
+import org.scalatest.matchers.should.Matchers
 
 /**
  * What OBP-API says about an adapter's answer of the wrong shape. Pure: no server, no database.
  */
-class AdapterAnswerShapeTest extends FeatureSpec with Matchers {
+class AdapterAnswerShapeTest extends AnyFeatureSpec with Matchers {
 
   private val envelope = """"inboundAdapterCallContext": {"correlationId": "c1"}, "status": {"errorCode": "", "backendMessages": []}"""
   private val bank =
@@ -53,28 +54,28 @@ class AdapterAnswerShapeTest extends FeatureSpec with Matchers {
   private def customerDeviations(data: String) =
     AdapterAnswerShape.deviations[InBoundGetCustomersByUserId](JsonAliases.parse(answer(data))).map(_.toString)
 
-  feature("The deviations of an answer from the message it should be") {
+  Feature("The deviations of an answer from the message it should be") {
 
-    scenario("a valid answer has none") {
+    Scenario("a valid answer has none") {
       bankDeviations(bank) should equal(Nil)
       customerDeviations(s"[${customer()}]") should equal(Nil)
     }
 
-    scenario("a list around a nested object is named by its path, once for all elements") {
+    Scenario("a list around a nested object is named by its path, once for all elements") {
       val wrapped = customer(creditLimit = """[{"currency": "EUR", "amount": "secret-4711"}]""")
       customerDeviations(s"[$wrapped, $wrapped]") should equal(List("data[].creditLimit: object expected, got array"))
     }
 
-    scenario("a needed field that is missing is named, an optional one is not") {
+    Scenario("a needed field that is missing is named, an optional one is not") {
       // swiftBic and nationalIdentifier are @optional, customerType is an Option: none is in these answers
       bankDeviations(bank.replace("\"shortName\": \"One\", ", "")) should equal(List("data.shortName: string expected, missing"))
     }
 
-    scenario("null is accepted for any field") {
+    Scenario("null is accepted for any field") {
       bankDeviations(bank.replace("\"One\"", "null")) should equal(Nil)
     }
 
-    scenario("a value of the wrong type") {
+    Scenario("a value of the wrong type") {
       bankDeviations(bank.replace("\"One\"", "{\"a\": 1}")) should equal(List("data.shortName: string expected, got object"))
       customerDeviations(s"[${customer().replace("\"kycStatus\": true", "\"kycStatus\": \"yes\"")}]") should equal(
         List("data[].kycStatus: boolean expected, got string"))
@@ -82,16 +83,16 @@ class AdapterAnswerShapeTest extends FeatureSpec with Matchers {
         List("data[].dateOfBirth: date like 2026-01-31T00:00:00Z expected, got string"))
     }
 
-    scenario("a number where a string belongs is read, so it is no deviation") {
+    Scenario("a number where a string belongs is read, so it is no deviation") {
       bankDeviations(bank.replace("\"One\"", "1")) should equal(Nil)
     }
 
-    scenario("an error answer needs no data") {
+    Scenario("an error answer needs no data") {
       val refused = """{"inboundAdapterCallContext": {"correlationId": "c1"}, "status": {"errorCode": "OBP-1", "backendMessages": []}}"""
       AdapterAnswerShape.deviations[InBoundGetBank](JsonAliases.parse(refused)) should equal(Nil)
     }
 
-    scenario("the description holds no values") {
+    Scenario("the description holds no values") {
       val wrapped = customer(creditLimit = """[{"currency": "EUR", "amount": "secret-4711"}]""")
       val text = AdapterAnswerShape.describe(AdapterAnswerShape.deviations[InBoundGetCustomersByUserId](
         JsonAliases.parse(answer(s"[$wrapped]"))))
@@ -100,7 +101,7 @@ class AdapterAnswerShapeTest extends FeatureSpec with Matchers {
       text should not include "Secret Name"
     }
 
-    scenario("a long list of deviations is cut") {
+    Scenario("a long list of deviations is cut") {
       val many = (1 to 30).toList.map(i => AdapterAnswerShape.Deviation(s"data.f$i", "string", "missing"))
       AdapterAnswerShape.describe(many) should endWith("and 20 more")
     }

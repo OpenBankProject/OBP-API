@@ -59,21 +59,21 @@ class TelemetryEndpointTest extends V600ServerSetup {
     try body finally Entitlement.entitlement.vend.deleteEntitlement(entitlement)
   }
 
-  feature(s"Get Telemetry - GET /obp/v7.0.0/management/telemetry - $VersionOfApi") {
+  Feature(s"Get Telemetry - GET /obp/v7.0.0/management/telemetry - $VersionOfApi") {
 
-    scenario("Anonymous access fails with 401", ApiEndpoint, VersionOfApi) {
+    Scenario("Anonymous access fails with 401", ApiEndpoint, VersionOfApi) {
       val response = makeGetRequest(telemetryRequest.GET)
       response.code should equal(401)
       response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
     }
 
-    scenario("A logged-in user without CanGetTelemetry gets 403", ApiEndpoint, VersionOfApi) {
+    Scenario("A logged-in user without CanGetTelemetry gets 403", ApiEndpoint, VersionOfApi) {
       val response = makeGetRequest(telemetryRequest.GET <@ (user1))
       response.code should equal(403)
       response.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanGetTelemetry)
     }
 
-    scenario("A user with CanGetTelemetry sees this instance's Telemetry", ApiEndpoint, VersionOfApi) {
+    Scenario("A user with CanGetTelemetry sees this instance's Telemetry", ApiEndpoint, VersionOfApi) {
       val (first, second) = withTelemetryRole {
         (makeGetRequest(telemetryRequest.GET <@ (user1)), makeGetRequest(telemetryRequest.GET <@ (user1)))
       }
@@ -112,8 +112,8 @@ class TelemetryEndpointTest extends V600ServerSetup {
       requestsToThisEndpoint.head.measurements("count") should be >= 1.0
     }
 
-    scenario("List responses record their item counts, and memoised Connector calls are labelled by method", ApiEndpoint, VersionOfApi) {
-      Given("a list endpoint and a Connector call that is memoised with a key built by CacheKeyFromArguments")
+    Scenario("List responses record their item counts, and memoised Connector calls are labelled by method", ApiEndpoint, VersionOfApi) {
+      Given("a list endpoint and a Connector call that is memoised with a key built by CacheKey")
       makeGetRequest((v7_0_0_Request / "banks").GET).code should equal(200)
       val response = withTelemetryRole { makeGetRequest(telemetryRequest.GET <@ (user1)) }
       val meters = response.body.extract[TelemetryJsonV700].meters
@@ -128,7 +128,7 @@ class TelemetryEndpointTest extends V600ServerSetup {
       }
     }
 
-    scenario("name_prefix limits the list", ApiEndpoint, VersionOfApi) {
+    Scenario("name_prefix limits the list", ApiEndpoint, VersionOfApi) {
       val response = withTelemetryRole {
         makeGetRequest(telemetryRequest.GET <@ (user1) <<? List("name_prefix" -> "jvm.memory"))
       }
@@ -138,7 +138,7 @@ class TelemetryEndpointTest extends V600ServerSetup {
       all(names) should startWith("jvm.memory")
     }
 
-    scenario("A Consumer holding CanGetTelemetry as a Scope may read Telemetry as itself, without an Entitlement", ApiEndpoint, VersionOfApi) {
+    Scenario("A Consumer holding CanGetTelemetry as a Scope may read Telemetry as itself, without an Entitlement", ApiEndpoint, VersionOfApi) {
       Given("testConsumer2 holds no CanGetTelemetry Scope")
       makeGetRequest(telemetryRequest.GET <@ (application2)).code should equal(403)
 

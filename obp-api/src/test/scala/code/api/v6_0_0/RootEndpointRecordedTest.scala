@@ -56,14 +56,14 @@ class RootEndpointRecordedTest extends V600ServerSetup {
       .filter(_.getUrl().contains(marker))
   }
 
-  feature(s"root of version $VersionOfApi is recorded - $VersionOfApi") {
+  Feature(s"root of version $VersionOfApi is recorded - $VersionOfApi") {
 
     List[(String, () => code.setup.OBPReq, String)](
       ("GET /obp/v6.0.0/root", () => v6_0_0_Request / "root", "v6.0.0"),
       ("GET /obp/v6.0.0/ (bare prefix)", () => v6_0_0_Request, "v6.0.0"),
       ("GET /obp/v7.0.0/root", () => baseRequest / "obp" / "v7.0.0" / "root", "v7.0.0")
     ).foreach { case (label, request, servedVersion) =>
-      scenario(s"$label answers without authentication, with rate limit headers and a metric row", ApiEndpoint1, VersionOfApi) {
+      Scenario(s"$label answers without authentication, with rate limit headers and a metric row", ApiEndpoint1, VersionOfApi) {
         setPropsValues("write_metrics" -> "true")
         val marker = UUID.randomUUID().toString.replace("-", "")
 

@@ -56,15 +56,15 @@ class ConsentItemStorageTest extends ServerSetup {
     (consent, Consents.consentProvider.vend.setJsonWebToken(consent.consentId, token))
   }
 
-  feature("What a consent covers is stored together with its token") {
+  Feature("What a consent covers is stored together with its token") {
 
-    scenario("the consent item is written", ConsentItemStorage) {
+    Scenario("the consent item is written", ConsentItemStorage) {
       val (consent, stored) = storeTokenNaming("bank-1")
       stored.map(_.consentId).toOption shouldBe Some(consent.consentId)
       ConsentItem.findAll(By(ConsentItem.consentReferenceId, consent.consentReferenceId)).map(_.bankId.get) shouldBe List("bank-1")
     }
 
-    scenario("a view without a bank gets no item, and the other views still do", ConsentItemStorage) {
+    Scenario("a view without a bank gets no item, and the other views still do", ConsentItemStorage) {
       When("the token holds views without a bank, as UK Open Banking's permissions are kept")
       val (consent, stored) = storeTokenNaming(null, "", "bank-1")
       Then("the consent is stored, with an item for the view that names a bank")
@@ -72,7 +72,7 @@ class ConsentItemStorageTest extends ServerSetup {
       ConsentItem.findAll(By(ConsentItem.consentReferenceId, consent.consentReferenceId)).map(_.bankId.get) shouldBe List("bank-1")
     }
 
-    scenario("a consent item that cannot be written is reported to the caller", ConsentItemStorage) {
+    Scenario("a consent item that cannot be written is reported to the caller", ConsentItemStorage) {
       When("the bank id does not fit its column, so the database refuses the row")
       val (_, stored) = storeTokenNaming("b" * 300)
       Then("the call fails, and its message does not quote the database")

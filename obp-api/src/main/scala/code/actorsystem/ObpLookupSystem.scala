@@ -29,7 +29,6 @@ package code.actorsystem
 
 import org.apache.pekko.actor.{ActorSystem}
 import code.api.util.APIUtil
-import code.bankconnectors.LocalMappedOutInBoundTransfer
 import code.bankconnectors.akka.actor.{AkkaConnectorActorConfig, AkkaConnectorHelperActor}
 import code.util.Helper
 import code.util.Helper.MdcLoggable

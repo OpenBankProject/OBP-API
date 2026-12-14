@@ -31,18 +31,18 @@ import code.setup.ServerSetup
 /** The consumer quota when Redis can't be asked: a blocked period (limit 0) still refuses, everything else fails open. */
 class ConsumerQuotaWithoutRedisTest extends ServerSetup {
 
-  feature("RateLimitingUtil.refusalWithoutRedis") {
+  Feature("RateLimitingUtil.refusalWithoutRedis") {
 
-    scenario("a blocked period refuses, the shortest blocked one first") {
+    Scenario("a blocked period refuses, the shortest blocked one first") {
       RateLimitingUtil.refusalWithoutRedis(List(PER_SECOND -> -1L, PER_MINUTE -> 10L, PER_HOUR -> 0L, PER_DAY -> 0L)) shouldBe
         Some(RateLimitingUtil.Refused(PER_HOUR, 0L, 0L))
     }
 
-    scenario("without a blocked period the call is allowed (fail open)") {
+    Scenario("without a blocked period the call is allowed (fail open)") {
       RateLimitingUtil.refusalWithoutRedis(List(PER_SECOND -> -1L, PER_MINUTE -> 10L, PER_HOUR -> 1000L)) shouldBe None
     }
 
-    scenario("anonymous access blocked with a per-hour limit of 0 refuses too") {
+    Scenario("anonymous access blocked with a per-hour limit of 0 refuses too") {
       RateLimitingUtil.refusalWithoutRedis(List(PER_HOUR -> 0L)) shouldBe Some(RateLimitingUtil.Refused(PER_HOUR, 0L, 0L))
     }
   }

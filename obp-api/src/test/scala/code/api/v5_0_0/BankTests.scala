@@ -69,9 +69,9 @@ class BankTests extends V500ServerSetup with DefaultUsers {
   object ApiEndpoint2 extends Tag(nameOf(Implementations5_0_0.getBank))
   object ApiEndpoint3 extends Tag(nameOf(Implementations5_0_0.updateBank))
 
-  feature(s"Assuring that endpoint createBank works as expected - $VersionOfApi") {
+  Feature(s"Assuring that endpoint createBank works as expected - $VersionOfApi") {
 
-    scenario("We try to consume endpoint createBank - Anonymous access", ApiEndpoint1, VersionOfApi) {
+    Scenario("We try to consume endpoint createBank - Anonymous access", ApiEndpoint1, VersionOfApi) {
       When("We make the request")
       val request = (v5_0_0_Request / "banks").POST
       val response = makePostRequest(request, write(postBankJson500))
@@ -81,7 +81,7 @@ class BankTests extends V500ServerSetup with DefaultUsers {
       response.body.extract[ErrorMessage].message should equal(ErrorMessages.AuthenticatedUserIsRequired)
     }
 
-    scenario("We try to consume endpoint createBank without proper role - Authorized access", ApiEndpoint1, VersionOfApi) {
+    Scenario("We try to consume endpoint createBank without proper role - Authorized access", ApiEndpoint1, VersionOfApi) {
       When("We make the request")
       val request = (v5_0_0_Request / "banks").POST <@ (user1)
       val response = makePostRequest(request, write(postBankJson500))
@@ -91,7 +91,7 @@ class BankTests extends V500ServerSetup with DefaultUsers {
       response.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + CanCreateBank)
     }
 
-    scenario("We try to consume endpoint createBank with proper role - Authorized access", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, VersionOfApi) {
+    Scenario("We try to consume endpoint createBank with proper role - Authorized access", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, VersionOfApi) {
       When("We add required entitlement")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.CanCreateBank.toString)
       And("We make the request")
@@ -136,7 +136,7 @@ class BankTests extends V500ServerSetup with DefaultUsers {
       secondPutResponse.body.extract[BankJson500].full_name should equal(secondFullName)
     }
 
-    scenario("We create a bank without an id - creator Roles are held at the new bank id", ApiEndpoint1, VersionOfApi) {
+    Scenario("We create a bank without an id - creator Roles are held at the new bank id", ApiEndpoint1, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.CanCreateBank.toString)
       When("We POST a bank with no id")
       val request = (v5_0_0_Request / "banks").POST <@ (user1)
@@ -152,7 +152,7 @@ class BankTests extends V500ServerSetup with DefaultUsers {
       entitlements.exists(e => e.roleName == ApiRole.CanReadDynamicResourceDocsAtOneBank.toString && e.bankId == "") should equal(false)
     }
 
-    scenario("Update Bank refuses a user who may only create banks", ApiEndpoint3, VersionOfApi) {
+    Scenario("Update Bank refuses a user who may only create banks", ApiEndpoint3, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.CanCreateBank.toString)
       val bankId = APIUtil.generateUUID().substring(25)
       val bic = ("T" + APIUtil.generateUUID().substring(0, 3) + "ZZ22").toUpperCase
@@ -172,7 +172,7 @@ class BankTests extends V500ServerSetup with DefaultUsers {
       read.body.extract[BankJson500].bank_routings should contain(BankRoutingJsonV121("BIC", bic))
     }
 
-    scenario("Update Bank without bank_routings keeps the bank's routings", ApiEndpoint3, VersionOfApi) {
+    Scenario("Update Bank without bank_routings keeps the bank's routings", ApiEndpoint3, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.CanCreateBank.toString)
       val bankId = APIUtil.generateUUID().substring(25)
       val bic = ("T" + APIUtil.generateUUID().substring(0, 3) + "ZZ22").toUpperCase
@@ -188,7 +188,7 @@ class BankTests extends V500ServerSetup with DefaultUsers {
       response.body.extract[BankJson500].bank_routings should contain(BankRoutingJsonV121("BIC", bic))
     }
 
-    scenario("A bank Role held at the empty bank id does not count", ApiEndpoint1, VersionOfApi) {
+    Scenario("A bank Role held at the empty bank id does not count", ApiEndpoint1, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser2.userId, ApiRole.CanCreateEntitlementAtOneBank.toString)
       APIUtil.hasEntitlement("", resourceUser2.userId, ApiRole.canCreateEntitlementAtOneBank) should equal(false)
     }

@@ -200,6 +200,24 @@ object Http4sRequestAttributes {
       rendered
     }
 
+    /**
+     * A handler that returns a Failure Box as its value, instead of throwing it, is answered with the
+     * error the Failure carries, exactly as if it had been thrown: the status of its APIFailureNewStyle
+     * when it has one, otherwise the status ErrorResponseConverter gives its message. Without this,
+     * the Failure would be rendered as the body of a 200 or 201. A (Failure, status) pair is treated
+     * the same way. Every other value is passed on unchanged.
+     */
+    private[http4s] def failureBoxAsError[A](result: Either[Throwable, A]): Either[Throwable, A] = {
+      def asError(failure: net.liftweb.common.Failure): Throwable =
+        scala.util.Try(code.api.util.APIUtil.fullBoxOrException(failure)).failed
+          .getOrElse(new RuntimeException(failure.msg))
+      result match {
+        case Right(failure: net.liftweb.common.Failure) => Left(asError(failure))
+        case Right((failure: net.liftweb.common.Failure, _)) => Left(asError(failure))
+        case other => other
+      }
+    }
+
     private val slowRenderMillis = 5000L
 
     // build the JSON in a fiber of its own, so the time limit can still answer
@@ -250,7 +268,7 @@ object Http4sRequestAttributes {
      */
     def executeAndRespond[A](req: Request[IO])(f: CallContext => Future[A])(implicit formats: Formats): IO[Response[IO]] = {
       implicit val cc: CallContext = req.callContext
-      RequestScopeConnection.fromFuture(f(cc)).attempt.flatMap {
+      RequestScopeConnection.fromFuture(f(cc)).attempt.map(failureBoxAsError).flatMap {
         case Right(result) => toJsonOk(result).flatTap(recordMetric(result, _))
         case Left(err) => ErrorResponseConverter.toHttp4sResponse(err, cc).flatTap(recordMetric(err.getMessage, _))
       }
@@ -270,7 +288,7 @@ object Http4sRequestAttributes {
      */
     def executeAndRespondBytes(req: Request[IO])(f: CallContext => Future[BytesResponse]): IO[Response[IO]] = {
       implicit val cc: CallContext = req.callContext
-      RequestScopeConnection.fromFuture(f(cc)).attempt.flatMap {
+      RequestScopeConnection.fromFuture(f(cc)).attempt.map(failureBoxAsError).flatMap {
         case Right(file) =>
           val disposition = (if (file.inline) "inline" else "attachment") +
             "; filename=\"" + file.fileName.replaceAll("[\"\\\\\r\n]", "_") + "\""
@@ -308,7 +326,7 @@ object Http4sRequestAttributes {
         user <- IO.fromOption(cc.user.toOption)(new RuntimeException(AuthenticatedUserIsRequired))
         result <- RequestScopeConnection.fromFuture(f(user, cc))
       } yield result
-      io.attempt.flatMap {
+      io.attempt.map(failureBoxAsError).flatMap {
         case Right(result) => toJsonOk(result).flatTap(recordMetric(result, _))
         case Left(err) => ErrorResponseConverter.toHttp4sResponse(err, cc).flatTap(recordMetric(err.getMessage, _))
       }
@@ -324,7 +342,7 @@ object Http4sRequestAttributes {
         bank <- IO.fromOption(cc.bank)(new RuntimeException("Bank not found in CallContext"))
         result <- RequestScopeConnection.fromFuture(f(bank, cc))
       } yield result
-      io.attempt.flatMap {
+      io.attempt.map(failureBoxAsError).flatMap {
         case Right(result) => toJsonOk(result).flatTap(recordMetric(result, _))
         case Left(err) => ErrorResponseConverter.toHttp4sResponse(err, cc).flatTap(recordMetric(err.getMessage, _))
       }
@@ -341,7 +359,7 @@ object Http4sRequestAttributes {
         bank <- IO.fromOption(cc.bank)(new RuntimeException("Bank not found in CallContext"))
         result <- RequestScopeConnection.fromFuture(f(user, bank, cc))
       } yield result
-      io.attempt.flatMap {
+      io.attempt.map(failureBoxAsError).flatMap {
         case Right(result) => toJsonOk(result).flatTap(recordMetric(result, _))
         case Left(err) => ErrorResponseConverter.toHttp4sResponse(err, cc).flatTap(recordMetric(err.getMessage, _))
       }
@@ -358,7 +376,7 @@ object Http4sRequestAttributes {
         bank   <- IO.fromOption(cc.bank)(new RuntimeException("Bank not found in CallContext"))
         result <- RequestScopeConnection.fromFuture(f(user, bank, cc))
       } yield result
-      io.attempt.flatMap {
+      io.attempt.map(failureBoxAsError).flatMap {
         case Right(result) =>
           renderJsonApart(result).flatMap(jsonString =>
             Created(jsonString, jsonContentType).map(withCallContextHeaders)).flatTap(recordMetric(result, _))
@@ -386,7 +404,7 @@ object Http4sRequestAttributes {
       parseBody[B](cc) match {
         case Left(msg)   => ErrorResponseConverter.createErrorResponse(400, msg, cc).flatTap(recordMetric(msg, _))
         case Right(body) =>
-          RequestScopeConnection.fromFuture(f(body, cc)).attempt.flatMap {
+          RequestScopeConnection.fromFuture(f(body, cc)).attempt.map(failureBoxAsError).flatMap {
             case Right(result) => toJsonOk(result).flatTap(recordMetric(result, _))
             case Left(err)     => ErrorResponseConverter.toHttp4sResponse(err, cc).flatTap(recordMetric(err.getMessage, _))
           }
@@ -402,7 +420,7 @@ object Http4sRequestAttributes {
       parseBody[B](cc) match {
         case Left(msg)   => ErrorResponseConverter.createErrorResponse(400, msg, cc).flatTap(recordMetric(msg, _))
         case Right(body) =>
-          RequestScopeConnection.fromFuture(f(body, cc)).attempt.flatMap {
+          RequestScopeConnection.fromFuture(f(body, cc)).attempt.map(failureBoxAsError).flatMap {
             case Right(result) =>
               renderJsonApart(result).flatMap(jsonString =>
                 Created(jsonString, jsonContentType).map(withCallContextHeaders)).flatTap(recordMetric(result, _))
@@ -424,7 +442,7 @@ object Http4sRequestAttributes {
             user   <- IO.fromOption(cc.user.toOption)(new RuntimeException(AuthenticatedUserIsRequired))
             result <- RequestScopeConnection.fromFuture(f(user, body, cc))
           } yield result
-          io.attempt.flatMap {
+          io.attempt.map(failureBoxAsError).flatMap {
             case Right(result) => toJsonOk(result).flatTap(recordMetric(result, _))
             case Left(err)     => ErrorResponseConverter.toHttp4sResponse(err, cc).flatTap(recordMetric(err.getMessage, _))
           }
@@ -444,7 +462,7 @@ object Http4sRequestAttributes {
             user   <- IO.fromOption(cc.user.toOption)(new RuntimeException(AuthenticatedUserIsRequired))
             result <- RequestScopeConnection.fromFuture(f(user, body, cc))
           } yield result
-          io.attempt.flatMap {
+          io.attempt.map(failureBoxAsError).flatMap {
             case Right(result) =>
               renderJsonApart(result).flatMap(jsonString =>
                 Created(jsonString, jsonContentType).map(withCallContextHeaders)).flatTap(recordMetric(result, _))
@@ -467,7 +485,7 @@ object Http4sRequestAttributes {
             bank   <- IO.fromOption(cc.bank)(new RuntimeException("Bank not found in CallContext"))
             result <- RequestScopeConnection.fromFuture(f(user, bank, body, cc))
           } yield result
-          io.attempt.flatMap {
+          io.attempt.map(failureBoxAsError).flatMap {
             case Right(result) => toJsonOk(result).flatTap(recordMetric(result, _))
             case Left(err)     => ErrorResponseConverter.toHttp4sResponse(err, cc).flatTap(recordMetric(err.getMessage, _))
           }
@@ -488,7 +506,7 @@ object Http4sRequestAttributes {
             bank   <- IO.fromOption(cc.bank)(new RuntimeException("Bank not found in CallContext"))
             result <- RequestScopeConnection.fromFuture(f(user, bank, body, cc))
           } yield result
-          io.attempt.flatMap {
+          io.attempt.map(failureBoxAsError).flatMap {
             case Right(result) =>
               renderJsonApart(result).flatMap(jsonString =>
                 Created(jsonString, jsonContentType).map(withCallContextHeaders)).flatTap(recordMetric(result, _))
@@ -508,7 +526,7 @@ object Http4sRequestAttributes {
         bankAccount <- IO.fromOption(cc.bankAccount)(new RuntimeException("BankAccount not found in CallContext"))
         result      <- RequestScopeConnection.fromFuture(f(user, bankAccount, cc))
       } yield result
-      io.attempt.flatMap {
+      io.attempt.map(failureBoxAsError).flatMap {
         case Right(result) => toJsonOk(result).flatTap(recordMetric(result, _))
         case Left(err)     => ErrorResponseConverter.toHttp4sResponse(err, cc).flatTap(recordMetric(err.getMessage, _))
       }
@@ -538,7 +556,7 @@ object Http4sRequestAttributes {
         view        <- IO.fromOption(cc.view)(new RuntimeException("View not found in CallContext"))
         result      <- RequestScopeConnection.fromFuture(f(user, bankAccount, view, cc))
       } yield result
-      io.attempt.flatMap {
+      io.attempt.map(failureBoxAsError).flatMap {
         case Right(result) =>
           renderJsonApart(result).flatMap(jsonString =>
             Created(jsonString, jsonContentType).map(withCallContextHeaders)).flatTap(recordMetric(result, _))
@@ -561,7 +579,7 @@ object Http4sRequestAttributes {
             view        <- IO.fromOption(cc.view)(new RuntimeException("View not found in CallContext"))
             result      <- RequestScopeConnection.fromFuture(f(user, bankAccount, view, body, cc))
           } yield result
-          io.attempt.flatMap {
+          io.attempt.map(failureBoxAsError).flatMap {
             case Right(result) =>
               renderJsonApart(result).flatMap(jsonString =>
                 Created(jsonString, jsonContentType).map(withCallContextHeaders)).flatTap(recordMetric(result, _))
@@ -582,7 +600,7 @@ object Http4sRequestAttributes {
         view        <- IO.fromOption(cc.view)(new RuntimeException("View not found in CallContext"))
         result      <- RequestScopeConnection.fromFuture(f(user, bankAccount, view, cc))
       } yield result
-      io.attempt.flatMap {
+      io.attempt.map(failureBoxAsError).flatMap {
         case Right(result) => toJsonOk(result).flatTap(recordMetric(result, _))
         case Left(err)     => ErrorResponseConverter.toHttp4sResponse(err, cc).flatTap(recordMetric(err.getMessage, _))
       }
@@ -601,7 +619,7 @@ object Http4sRequestAttributes {
         counterparty <- IO.fromOption(cc.counterparty)(new RuntimeException("Counterparty not found in CallContext"))
         result       <- RequestScopeConnection.fromFuture(f(user, bankAccount, view, counterparty, cc))
       } yield result
-      io.attempt.flatMap {
+      io.attempt.map(failureBoxAsError).flatMap {
         case Right(result) => toJsonOk(result).flatTap(recordMetric(result, _))
         case Left(err)     => ErrorResponseConverter.toHttp4sResponse(err, cc).flatTap(recordMetric(err.getMessage, _))
       }
@@ -614,7 +632,7 @@ object Http4sRequestAttributes {
      */
     def executeFuture[A](req: Request[IO])(f: => Future[A])(implicit formats: Formats): IO[Response[IO]] = {
       implicit val cc: CallContext = req.callContext
-      RequestScopeConnection.fromFuture(f).attempt.flatMap {
+      RequestScopeConnection.fromFuture(f).attempt.map(failureBoxAsError).flatMap {
         case Right(result) => toJsonOk(result).flatTap(recordMetric(result, _))
         case Left(err) => ErrorResponseConverter.toHttp4sResponse(err, cc).flatTap(recordMetric(err.getMessage, _))
       }
@@ -626,7 +644,7 @@ object Http4sRequestAttributes {
      */
     def executeFutureCreated[A](req: Request[IO])(f: => Future[A])(implicit formats: Formats): IO[Response[IO]] = {
       implicit val cc: CallContext = req.callContext
-      RequestScopeConnection.fromFuture(f).attempt.flatMap {
+      RequestScopeConnection.fromFuture(f).attempt.map(failureBoxAsError).flatMap {
         case Right(result) =>
           renderJsonApart(result).flatMap(jsonString =>
             Created(jsonString, jsonContentType).map(withCallContextHeaders)).flatTap(recordMetric(result, _))
@@ -642,7 +660,7 @@ object Http4sRequestAttributes {
      */
     def executeFutureCreatedAt[A](req: Request[IO])(f: => Future[A])(location: A => Option[String])(implicit formats: Formats): IO[Response[IO]] = {
       implicit val cc: CallContext = req.callContext
-      RequestScopeConnection.fromFuture(f).attempt.flatMap {
+      RequestScopeConnection.fromFuture(f).attempt.map(failureBoxAsError).flatMap {
         case Right(result) =>
           renderJsonApart(result).flatMap(jsonString => Created(jsonString, jsonContentType))
             .map(response => location(result).fold(response)(path => response.putHeaders(Header.Raw(CIString("Location"), path))))
@@ -663,7 +681,7 @@ object Http4sRequestAttributes {
      */
     def executeFutureWithStatus[A](req: Request[IO])(f: => Future[(A, Int)])(implicit formats: Formats): IO[Response[IO]] = {
       implicit val cc: CallContext = req.callContext
-      RequestScopeConnection.fromFuture(f).attempt.flatMap {
+      RequestScopeConnection.fromFuture(f).attempt.map(failureBoxAsError).flatMap {
         case Right((result, code)) =>
           val status = Status.fromInt(code).getOrElse(Status.Ok)
           renderJsonApart(result).map(jsonString =>
@@ -684,7 +702,7 @@ object Http4sRequestAttributes {
         user   <- IO.fromOption(cc.user.toOption)(new RuntimeException(AuthenticatedUserIsRequired))
         result <- RequestScopeConnection.fromFuture(f(user, cc))
       } yield result
-      io.attempt.flatMap {
+      io.attempt.map(failureBoxAsError).flatMap {
         case Right((_, 204)) => NoContent().map(withCallContextHeaders).flatTap(recordMetric("", _))
         case Right((result, code)) =>
           val status = Status.fromInt(code).getOrElse(Status.Ok)
@@ -700,7 +718,7 @@ object Http4sRequestAttributes {
      */
     def executeDelete(req: Request[IO])(f: CallContext => Future[_]): IO[Response[IO]] = {
       implicit val cc: CallContext = req.callContext
-      RequestScopeConnection.fromFuture(f(cc)).attempt.flatMap {
+      RequestScopeConnection.fromFuture(f(cc)).attempt.map(failureBoxAsError).flatMap {
         case Right(_)  => NoContent().map(withCallContextHeaders).flatTap(recordMetric("", _))
         case Left(err) => ErrorResponseConverter.toHttp4sResponse(err, cc).flatTap(recordMetric(err.getMessage, _))
       }
@@ -716,7 +734,7 @@ object Http4sRequestAttributes {
         user   <- IO.fromOption(cc.user.toOption)(new RuntimeException(AuthenticatedUserIsRequired))
         result <- RequestScopeConnection.fromFuture(f(user, cc))
       } yield result
-      io.attempt.flatMap {
+      io.attempt.map(failureBoxAsError).flatMap {
         case Right(_)  => NoContent().map(withCallContextHeaders).flatTap(recordMetric("", _))
         case Left(err) => ErrorResponseConverter.toHttp4sResponse(err, cc).flatTap(recordMetric(err.getMessage, _))
       }
@@ -733,7 +751,7 @@ object Http4sRequestAttributes {
         bank   <- IO.fromOption(cc.bank)(new RuntimeException("Bank not found in CallContext"))
         result <- RequestScopeConnection.fromFuture(f(user, bank, cc))
       } yield result
-      io.attempt.flatMap {
+      io.attempt.map(failureBoxAsError).flatMap {
         case Right(_)  => NoContent().map(withCallContextHeaders).flatTap(recordMetric("", _))
         case Left(err) => ErrorResponseConverter.toHttp4sResponse(err, cc).flatTap(recordMetric(err.getMessage, _))
       }

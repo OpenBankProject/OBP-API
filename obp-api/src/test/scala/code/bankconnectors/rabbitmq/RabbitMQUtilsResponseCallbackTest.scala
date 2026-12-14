@@ -29,7 +29,8 @@ package code.bankconnectors.rabbitmq
 
 import com.rabbitmq.client.AMQP.BasicProperties
 import com.rabbitmq.client.{Channel, Delivery, Envelope}
-import org.scalatest.{FlatSpec, Matchers}
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 import java.lang.reflect.{InvocationHandler, Method, Proxy}
 import java.util.UUID
@@ -48,7 +49,7 @@ import scala.concurrent.duration._
  * No broker needed: `channel` is a dynamic proxy whose `close()` always throws, verifying the
  * promise still resolves with the delivered message body.
  */
-class RabbitMQUtilsResponseCallbackTest extends FlatSpec with Matchers {
+class RabbitMQUtilsResponseCallbackTest extends AnyFlatSpec with Matchers {
 
   private def channelWithFailingClose(): Channel = {
     val handler = new InvocationHandler {
