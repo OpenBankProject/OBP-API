@@ -4913,12 +4913,19 @@ object Http4s400 {
 
     // ─── Transaction Request Attribute ───────────────────────────────────────
 
+    private val openCorridorAttributeNameRefused =
+      s"$InvalidJsonValue Attribute names starting with open_corridor_ are kept for Open Corridor."
+
     lazy val createTransactionRequestAttribute: Http4sRoute = Http4sRoute {
       case req @ POST -> `prefixPath` / "banks" / bankIdStr / "accounts" / _ / "transaction-requests" / transactionRequestIdStr / "attribute" =>
         EndpointHelpers.withUserAndBankAndBodyCreated[TransactionRequestAttributeJsonV400, Any](req) { (_, bank, postedData, cc) =>
           for {
             (_, _) <- NewStyle.function.getTransactionRequestImpl(
               TransactionRequestId(transactionRequestIdStr), Some(cc))
+            // only Open Corridor itself writes its open_corridor_ attributes
+            _ <- code.util.Helper.booleanToFuture(openCorridorAttributeNameRefused, 400, Some(cc)) {
+              !postedData.name.trim.toLowerCase.startsWith("open_corridor_")
+            }
             attrType <- NewStyle.function.tryons(
               s"$InvalidJsonFormat The `Type` field can only accept the following field: " +
                 AttributeTypeDocs.typesWithExamples,
@@ -4944,8 +4951,13 @@ object Http4s400 {
               400, Some(cc)) {
               com.openbankproject.commons.model.enums.TransactionRequestAttributeType.withName(postedData.attribute_type)
             }
-            (_, _) <- NewStyle.function.getTransactionRequestAttributeById(
+            (existing, _) <- NewStyle.function.getTransactionRequestAttributeById(
               transactionRequestAttributeId, Some(cc))
+            // Open Corridor's own attributes can be neither renamed to nor edited
+            _ <- code.util.Helper.booleanToFuture(openCorridorAttributeNameRefused, 400, Some(cc)) {
+              !(postedData.name :: existing.name :: Nil)
+                .exists(_.trim.toLowerCase.startsWith("open_corridor_"))
+            }
             (attr, _) <- NewStyle.function.createOrUpdateTransactionRequestAttribute(
               bank.bankId, TransactionRequestId(transactionRequestIdStr),
               Some(transactionRequestAttributeId), postedData.name, attrType,
@@ -5192,7 +5204,7 @@ object Http4s400 {
         transactionRequestAttributeJsonV400,
         transactionRequestAttributeResponseJson,
         List($AuthenticatedUserIsRequired, $BankNotFound, $BankAccountNotFound,
-        InvalidJsonFormat, UnknownError),
+        InvalidJsonFormat, InvalidJsonValue, UnknownError),
         List(apiTagTransactionRequest, apiTagTransactionRequestAttribute, apiTagAttribute),
         Some(List(canCreateTransactionRequestAttributeAtOneBank)),
         http4sPartialFunction = Some(createTransactionRequestAttribute)
@@ -5212,7 +5224,7 @@ object Http4s400 {
         transactionRequestAttributeJsonV400,
         transactionRequestAttributeResponseJson,
         List($AuthenticatedUserIsRequired, $BankNotFound, $BankAccountNotFound,
-        InvalidJsonFormat, UnknownError),
+        InvalidJsonFormat, InvalidJsonValue, UnknownError),
         List(apiTagTransactionRequest, apiTagTransactionRequestAttribute, apiTagAttribute),
         Some(List(canUpdateTransactionRequestAttributeAtOneBank)),
         http4sPartialFunction = Some(updateTransactionRequestAttribute)
