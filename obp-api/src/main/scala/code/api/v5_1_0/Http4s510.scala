@@ -4426,12 +4426,15 @@ object Http4s510 {
     )
 
     val updateConsentUserIdByConsentId: Http4sRoute = Http4sRoute {
-      case req @ PUT -> `prefixPath` / "management" / "banks" / _ / "consents" / consentId / "created-by-user" =>
+      case req @ PUT -> `prefixPath` / "management" / "banks" / bankIdStr / "consents" / consentId / "created-by-user" =>
         EndpointHelpers.executeFuture(req) {
           implicit val cc: code.api.util.CallContext = req.callContext
           for {
             consent <- Future(Consents.consentProvider.vend.getConsentByConsentId(consentId))
               .map(unboxFullOrFail(_, Some(cc), s"$ConsentNotFound ($consentId)", 404))
+            _ <- Helper.booleanToFuture(s"$ConsentNotFound ($consentId)", 404, Some(cc)) {
+              Consent.filterStrictlyByBank(List(consent), bankIdStr).nonEmpty
+            }
             consentJson <- NewStyle.function.tryons(s"$InvalidJsonFormat The Json body should be the $PutConsentUserJsonV400 ", 400, Some(cc)) {
               com.openbankproject.commons.util.JsonAliases.parse(cc.httpBody.getOrElse("")).extract[PutConsentUserJsonV400]
             }
