@@ -4867,7 +4867,11 @@ object Http4s400 {
             }
             (customer, _) <- NewStyle.function.getCustomerByCustomerId(customerIdStr, Some(cc))
             _ <- checkCustomerBank(customer, bankIdStr, customerIdStr, cc)
-            (_, _) <- NewStyle.function.getCustomerAttributeById(customerAttributeId, Some(cc))
+            (existing, _) <- NewStyle.function.getCustomerAttributeById(customerAttributeId, Some(cc))
+            // only an attribute of the customer and bank in the path
+            _ <- code.util.Helper.booleanToFuture(CustomerAttributeNotFound, 404, Some(cc)) {
+              existing.customerId.value == customerIdStr && existing.bankId.value == bankIdStr
+            }
             (attr, _) <- NewStyle.function.createOrUpdateCustomerAttribute(
               BankId(bankIdStr), CustomerId(customerIdStr), Some(customerAttributeId),
               postedData.name, attrType, postedData.value, Some(cc))
@@ -5144,7 +5148,7 @@ object Http4s400 {
         |""",
         customerAttributeJsonV400,
         customerAttributeResponseJson,
-        List($AuthenticatedUserIsRequired, $BankNotFound, InvalidJsonFormat, UnknownError),
+        List($AuthenticatedUserIsRequired, $BankNotFound, InvalidJsonFormat, CustomerAttributeNotFound, UnknownError),
         List(apiTagCustomer, apiTagCustomerAttribute, apiTagAttribute),
         Some(List(canUpdateCustomerAttributeAtOneBank, canUpdateCustomerAttributeAtAnyBank)),
         http4sPartialFunction = Some(updateCustomerAttribute)
@@ -7922,8 +7926,13 @@ object Http4s400 {
 
     lazy val deleteCustomerAttribute: Http4sRoute = Http4sRoute {
       case req @ DELETE -> `prefixPath` / "banks" / _ / "customers" / "attributes" / customerAttributeId =>
-        EndpointHelpers.withUserAndBankDelete(req) { (_, _, cc) =>
+        EndpointHelpers.withUserAndBankDelete(req) { (_, bank, cc) =>
           for {
+            (existing, _) <- NewStyle.function.getCustomerAttributeById(customerAttributeId, Some(cc))
+            // only an attribute at the bank in the path
+            _ <- code.util.Helper.booleanToFuture(CustomerAttributeNotFound, 404, Some(cc)) {
+              existing.bankId == bank.bankId
+            }
             (deleted, _) <- NewStyle.function.deleteCustomerAttribute(customerAttributeId, Some(cc))
           } yield deleted
         }
@@ -8336,6 +8345,7 @@ object Http4s400 {
           $AuthenticatedUserIsRequired,
           $BankNotFound,
           UserHasMissingRoles,
+          CustomerAttributeNotFound,
           UnknownError
         ),
         List(apiTagCustomer, apiTagCustomerAttribute, apiTagAttribute),
