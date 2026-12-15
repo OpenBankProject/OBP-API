@@ -248,6 +248,26 @@ class CustomerTest extends V200ServerSetup with DefaultUsers {
       documents.map(d => (d.bankId, d.number)) should equal(List((testBankId2.value, "ORIGINAL")))
       KycDocuments.kycDocumentProvider.vend.getKycDocuments(ownCustomer.customerId) should equal(Nil)
     }
+
+    scenario("Add KYC Media with the KYC_MEDIA_ID of another bank's customer - v2.0.0") {
+      // media of a customer at the second bank, then a PUT with its id at the first
+      val otherBankCustomer = createCustomerAtBank(testBankId2.value)
+      val mediaId = APIUtil.generateUUID()
+      KycMedias.kycMediaProvider.vend.addKycMedias(testBankId2.value, otherBankCustomer.customerId, mediaId,
+        otherBankCustomer.number, "image", "https://example.com/original.jpg", new Date(), "", "")
+      val ownCustomer = createCustomerAtBank(testBankId1.value)
+      Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, ApiRole.canAddKycMedia.toString)
+      val request = (v2_0Request / "banks" / testBankId1.value / "customers" / ownCustomer.customerId / "kyc_media" / mediaId).PUT <@ (user1)
+      val response = makePutRequest(request, write(SwaggerDefinitionsJSON.postKycMediaJSON))
+      Then("We should get a 400")
+      response.code should equal(400)
+      And("We should get a message: " + ErrorMessages.KycMediaIdAlreadyUsed)
+      response.body.extract[ErrorMessage].message should include (ErrorMessages.KycMediaIdAlreadyUsed)
+      And("The media still belongs to the other bank's customer, unchanged")
+      val medias = KycMedias.kycMediaProvider.vend.getKycMedias(otherBankCustomer.customerId)
+      medias.map(m => (m.bankId, m.url)) should equal(List((testBankId2.value, "https://example.com/original.jpg")))
+      KycMedias.kycMediaProvider.vend.getKycMedias(ownCustomer.customerId) should equal(Nil)
+    }
   }
 
 }

@@ -3040,6 +3040,14 @@
       "http4s_digest": "135f219167f0f4cac0bb6f6245dbfce43221ac739b262fa9219bbe4de7048125"
     },
     {
+      "version": "v2_0_0",
+      "endpoint": "addKycMedia",
+      "field": "errorResponseBodies",
+      "reason": "Added KycMediaIdAlreadyUsed: the endpoint now refuses to overwrite KYC media that belongs to another customer",
+      "lift_digest": "f839435a400d2c34464a3631820ab46ea63427f48cd59567e61ec8e741c3f284",
+      "http4s_digest": "f679033e1a3229179d31e5c965e52c4f5b839cfaa97bba22b6a163ec353c38da"
+    },
+    {
       "version": "v5_1_0",
       "endpoint": "createConsumer",
       "field": "errorResponseBodies",

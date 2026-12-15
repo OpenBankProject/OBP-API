@@ -29,9 +29,10 @@ package code.kycmedias
 
 import java.util.Date
 
+import code.api.util.ErrorMessages.KycMediaIdAlreadyUsed
 import code.util.UUIDString
 import com.openbankproject.commons.model.KycMedia
-import net.liftweb.common.{Box, Full}
+import net.liftweb.common.{Box, Failure, Full}
 import net.liftweb.mapper._
 
 object MappedKycMediasProvider extends KycMediaProvider {
@@ -45,6 +46,9 @@ object MappedKycMediasProvider extends KycMediaProvider {
 
   override def addKycMedias(bankId: String, customerId: String, id: String, customerNumber: String, `type`: String, url: String, date: Date, relatesToKycDocumentId: String, relatesToKycCheckId: String): Box[KycMedia] = {
     val kyc_media = MappedKycMedia.find(By(MappedKycMedia.mId, id)) match {
+      // only the same customer at the same bank may update this media
+      case Full(media) if media.mBankId.get != bankId || media.mCustomerId.get != customerId =>
+        return Failure(KycMediaIdAlreadyUsed)
       case Full(media) => media
         .mId(id)
         .mBankId(bankId)

@@ -733,6 +733,7 @@ object ErrorMessages {
   val InvalidGateyLimitBankId = "OBP-30662: Invalid bank_id for a Gatey limit. Use the id of a bank that exists, or SYS for requests that name no bank, or leave it out for every request."
   val PayeeLookupLimitReached = "OBP-30651: This User has made too many payee lookups in the last hour. Please try again later."
   val KycDocumentIdAlreadyUsed = "OBP-30663: Another customer already has a KYC document with this KYC_DOCUMENT_ID. Please specify a different value for KYC_DOCUMENT_ID."
+  val KycMediaIdAlreadyUsed = "OBP-30664: Another customer already has KYC media with this KYC_MEDIA_ID. Please specify a different value for KYC_MEDIA_ID."
 
   // Mobile-Wallet transaction-request (OBP-30531 .. OBP-30535)
   val PayeeLookupExpiredOrNotFound = "OBP-30531: verified_payee_lookup_id is unknown or has expired. Lookups are valid for 10 minutes."

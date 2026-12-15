@@ -592,7 +592,7 @@ object Http4s200 {
       "Add KYC Media",
       "Add some KYC media for the customer specified by CUSTOMER_ID. KYC Media resources relate to KYC Documents and KYC Checks and contain media urls for scans of passports, utility bills etc",
       postKycMediaJSON, kycMediaJSON,
-      List(AuthenticatedUserIsRequired, InvalidJsonFormat, CustomerNotFoundByCustomerId, ServerAddDataError, UnknownError),
+      List(AuthenticatedUserIsRequired, InvalidJsonFormat, CustomerNotFoundByCustomerId, KycMediaIdAlreadyUsed, ServerAddDataError, UnknownError),
       List(apiTagKyc, apiTagCustomer),
       Some(List(canAddKycMedia)),
       http4sPartialFunction = Some(addKycMedia))
