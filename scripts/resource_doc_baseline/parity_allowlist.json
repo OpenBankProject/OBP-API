@@ -945,6 +945,22 @@
     },
     {
       "version": "v6_0_0",
+      "endpoint": "getMandate",
+      "field": "errorResponseBodies",
+      "reason": "Added MandateNotFound: a mandate of another bank or account now answers 404",
+      "lift_digest": "45fbeae1b62c137cf97de74c7a65561721c688588696145d1b0b00eb149b0cb6",
+      "http4s_digest": "89566f8a5dafc59908057deec3bc75ed13357c67bb2260e06265273fca36dc5f"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "deleteMandate",
+      "field": "errorResponseBodies",
+      "reason": "Added MandateNotFound: a mandate of another bank or account now answers 404",
+      "lift_digest": "45fbeae1b62c137cf97de74c7a65561721c688588696145d1b0b00eb149b0cb6",
+      "http4s_digest": "89566f8a5dafc59908057deec3bc75ed13357c67bb2260e06265273fca36dc5f"
+    },
+    {
+      "version": "v6_0_0",
       "endpoint": "getSignatoryPanel",
       "field": "errorResponseBodies",
       "reason": "Added SignatoryPanelNotFound: a panel not of the mandate and bank in the path answers 404.",
