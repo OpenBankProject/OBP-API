@@ -34,15 +34,17 @@ import net.liftweb.mapper._
 
 object MappedSocialMediasProvider extends SocialMediaHandleProvider {
 
-  override def getSocialMedias(customerNumber: String): List[MappedSocialMedia] = {
+  override def getSocialMedias(bankId: String, customerNumber: String): List[MappedSocialMedia] = {
     MappedSocialMedia.findAll(
+      By(MappedSocialMedia.bank, bankId),
       By(MappedSocialMedia.mCustomerNumber, customerNumber),
       OrderBy(MappedSocialMedia.updatedAt, Descending))
   }
 
 
-  override def addSocialMedias(customerNumber: String, `type`: String, handle: String, dateAdded: Date, dateActivated: Date): Boolean = {
+  override def addSocialMedias(bankId: String, customerNumber: String, `type`: String, handle: String, dateAdded: Date, dateActivated: Date): Boolean = {
     MappedSocialMedia.create
+      .bank(bankId)
       .mCustomerNumber(customerNumber)
       .mType(`type`)
       .mHandle(handle)
@@ -75,5 +77,6 @@ with LongKeyedMapper[MappedSocialMedia] with IdPK with CreatedUpdated {
 }
 
 object MappedSocialMedia extends MappedSocialMedia with LongKeyedMetaMapper[MappedSocialMedia] {
-  override def dbIndexes = UniqueIndex(mCustomerNumber) :: super.dbIndexes
+  // a customer may have several handles, looked up by bank and number
+  override def dbIndexes = Index(bank, mCustomerNumber) :: super.dbIndexes
 }

@@ -512,7 +512,7 @@ object Http4s200 {
               customer.bankId == bank.bankId.value
             }
           } yield {
-            val socialMedias = SocialMediaHandle.socialMediaHandleProvider.vend.getSocialMedias(customer.number)
+            val socialMedias = SocialMediaHandle.socialMediaHandleProvider.vend.getSocialMedias(bank.bankId.value, customer.number)
             createSocialMediasJSON(socialMedias)
           }
         }
@@ -682,7 +682,7 @@ object Http4s200 {
             _ <- code.util.Helper.booleanToFuture("Server error: could not add", cc = Some(cc)) {
               SocialMediaHandle.socialMediaHandleProvider.vend.addSocialMedias(
                 // stored against the number of the customer in the path, not the body's customer_number, so it cannot target another customer
-                customer.number, body.`type`, body.handle,
+                bank.bankId.value, customer.number, body.`type`, body.handle,
                 body.date_added, body.date_activated)
             }
           } yield SuccessMessage("Success")
