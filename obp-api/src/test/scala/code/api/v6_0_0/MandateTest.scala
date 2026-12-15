@@ -46,6 +46,8 @@ class MandateTest extends V600ServerSetup {
 
   object VersionOfApi extends Tag(ApiVersion.v6_0_0.toString)
   object ApiEndpoint1 extends Tag(nameOf(Implementations6_0_0.updateMandate))
+  object ApiEndpoint2 extends Tag(nameOf(Implementations6_0_0.getMandate))
+  object ApiEndpoint3 extends Tag(nameOf(Implementations6_0_0.deleteMandate))
 
   def v6 = baseRequest / "obp" / "v6.0.0"
 
@@ -99,6 +101,46 @@ class MandateTest extends V600ServerSetup {
       response.code should equal(200)
       response.body.extract[MandateJsonV600].mandate_name should equal("Changed")
       mandateStatus(mandateId) should equal("ACTIVE")
+    }
+  }
+
+  Feature(s"Get Mandate - $VersionOfApi") {
+
+    Scenario("A mandate of another bank is not shown, and answers 404", VersionOfApi, ApiEndpoint2) {
+      val mandateId = createMandate(testBankId2.value, testAccountId1.value)
+      grant(testBankId1.value, CanGetMandate.toString)
+
+      val request = (v6 / "banks" / testBankId1.value / "accounts" / testAccountId1.value / "mandates" / mandateId).GET <@ (user1)
+      val response = makeGetRequest(request)
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should startWith(MandateNotFound)
+    }
+  }
+
+  Feature(s"Delete Mandate - $VersionOfApi") {
+
+    Scenario("A mandate of another bank is not deleted, and answers 404", VersionOfApi, ApiEndpoint3) {
+      val mandateId = createMandate(testBankId2.value, testAccountId1.value)
+      grant(testBankId1.value, CanDeleteMandate.toString)
+
+      val request = (v6 / "banks" / testBankId1.value / "accounts" / testAccountId1.value / "mandates" / mandateId).DELETE <@ (user1)
+      val response = makeDeleteRequest(request)
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should startWith(MandateNotFound)
+      mandateStatus(mandateId) should equal("REVOKED")
+    }
+
+    Scenario("Deleting a mandate also deletes its provisions", VersionOfApi, ApiEndpoint3) {
+      val mandateId = createMandate(testBankId1.value, testAccountId1.value)
+      MappedMandateProvider.createMandateProvision(mandateId, "Provision", "Description", "Ref", "TYPE",
+        "", "", "", "", "", true, 1).openOrThrowException("provision not created")
+      grant(testBankId1.value, CanDeleteMandate.toString)
+
+      val request = (v6 / "banks" / testBankId1.value / "accounts" / testAccountId1.value / "mandates" / mandateId).DELETE <@ (user1)
+      val response = makeDeleteRequest(request)
+      response.code should equal(204)
+      mandateStatus(mandateId) should equal("")
+      MappedMandateProvider.getMandateProvisionsByMandateId(mandateId).openOr(Nil) shouldBe empty
     }
   }
 }
