@@ -2339,7 +2339,11 @@ object Http4s500 {
       case req @ DELETE -> `prefixPath` / "banks" / bankIdStr / "customer-account-links" / customerAccountLinkId =>
         EndpointHelpers.withUserAndBankDelete(req) { (_, _, cc) =>
           for {
-            (_, _) <- NewStyle.function.getCustomerAccountLinkById(customerAccountLinkId, Some(cc))
+            (link, _) <- NewStyle.function.getCustomerAccountLinkById(customerAccountLinkId, Some(cc))
+            // only delete a link of the bank in the URL
+            _ <- Helper.booleanToFuture(failMsg = CustomerAccountLinkNotFoundById, failCode = 404, cc = Some(cc)) {
+              link.bankId == bankIdStr
+            }
             (deleted, _) <- NewStyle.function.deleteCustomerAccountLinkById(customerAccountLinkId, Some(cc))
           } yield deleted
         }
@@ -2358,7 +2362,7 @@ object Http4s500 {
       |""",
       EmptyBody,
       EmptyBody,
-      List($AuthenticatedUserIsRequired, $BankNotFound, UserHasMissingRoles, UnknownError),
+      List($AuthenticatedUserIsRequired, $BankNotFound, UserHasMissingRoles, CustomerAccountLinkNotFoundById, UnknownError),
       List(apiTagCustomer),
       Some(List(canDeleteCustomerAccountLink)),
       http4sPartialFunction = Some(deleteCustomerAccountLinkById)

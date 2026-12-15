@@ -37,7 +37,7 @@ import org.scalatest.Tag
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole
 import code.api.util.ApiRole.{canCreateCustomerAccountLink, canDeleteCustomerAccountLink, canGetCustomerAccountLink, canGetCustomerAccountLinks, canUpdateCustomerAccountLink}
-import code.api.util.ErrorMessages.{UserHasMissingRoles, AuthenticatedUserIsRequired}
+import code.api.util.ErrorMessages.{UserHasMissingRoles, AuthenticatedUserIsRequired, CustomerAccountLinkNotFoundById}
 import code.entitlement.Entitlement
 import com.openbankproject.commons.model.ErrorMessage
 import org.json4s.native.Serialization.write
@@ -282,6 +282,34 @@ class CustomerAccountLinkTest extends V500ServerSetup with DefaultUsers {
       val response5 = makeGetRequest(request5)
       response5.code should equal(200)
       response5.body.extract[CustomerAccountLinksJson].links.map(_.customer_account_link_id) should contain(created.customer_account_link_id)
+    }
+
+    // a link of one bank cannot be deleted through another bank's URL
+    Scenario("We delete a link of another bank", ApiEndpoint1, ApiEndpoint5, ApiEndpoint6, VersionOfApi) {
+      val linkBankId = testBankId1.value
+      val otherBankId = testBankId2.value
+      val testAccountId = testAccountId1
+      val customerId = createAndGetCustomerIdViaEndpoint(linkBankId, user1)
+      val postJson = SwaggerDefinitionsJSON.createCustomerAccountLinkJson.copy(
+        customer_id = customerId, bank_id = linkBankId, account_id = testAccountId.value)
+      Entitlement.entitlement.vend.addEntitlement(linkBankId, resourceUser1.userId, ApiRole.canCreateCustomerAccountLink.toString())
+      Entitlement.entitlement.vend.addEntitlement(linkBankId, resourceUser1.userId, ApiRole.canGetCustomerAccountLinks.toString())
+      Entitlement.entitlement.vend.addEntitlement(otherBankId, resourceUser1.userId, ApiRole.canDeleteCustomerAccountLink.toString())
+
+      val response1 = makePostRequest((v5_0_0_Request / "banks" / linkBankId / "customer-account-links").POST <@(user1), write(postJson))
+      response1.code should equal(201)
+      val linkId = response1.body.extract[CustomerAccountLinkJson].customer_account_link_id
+
+      When(s"We make a request $VersionOfApi $ApiEndpoint6 at the other bank")
+      val request6 = (v5_0_0_Request / "banks" / otherBankId / "customer-account-links" / linkId).DELETE <@(user1)
+      val response6 = makeDeleteRequest(request6)
+      Then("We should get a 404")
+      response6.code should equal(404)
+      response6.body.extract[ErrorMessage].message should equal(CustomerAccountLinkNotFoundById)
+
+      Then("The link is still there")
+      val request5 = (v5_0_0_Request / "banks" / linkBankId / "accounts" / testAccountId.value / "customer-account-links").GET <@(user1)
+      makeGetRequest(request5).body.extract[CustomerAccountLinksJson].links.map(_.customer_account_link_id) should contain(linkId)
     }
 
   }
