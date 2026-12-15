@@ -2587,9 +2587,17 @@
       "version": "v6_0_0",
       "endpoint": "updateRateLimits",
       "field": "errorResponseBodies",
-      "reason": "Lists RateLimitScopeNotSupported, the 400 for a rate limit that names an api_name, api_version or bank_id.",
+      "reason": "Lists RateLimitScopeNotSupported, the 400 for a rate limit that names an api_name, api_version or bank_id, and RateLimitingNotFound, the 404 for a RATE_LIMITING_ID that is unknown or belongs to another consumer.",
       "lift_digest": "73a6aab6d272e734f76807465010e55db340ee57091b9590ee564de48566a42a",
-      "http4s_digest": "2d7e7df55e5ff6575b522f6dcf0716be5ea3f4f4ca6c1324596ae0be8b8398a0"
+      "http4s_digest": "936f0d6d65d2b24c0b341c10e4c2f088125d349da8d437dcfef806a77fab9d17"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "deleteCallLimits",
+      "field": "errorResponseBodies",
+      "reason": "Lists RateLimitingNotFound, the 404 for a RATE_LIMITING_ID that is unknown or belongs to another consumer.",
+      "lift_digest": "cfde9b6886f2cec2dd81e1c86b44f27217c9a74ea6e7ccede0c1864316ce7a9f",
+      "http4s_digest": "e6fa8ac0948185f23767430962c6d5b8a53be2d2777cb663804a431cde2f4ea3"
     },
     {
       "version": "v1_4_0",

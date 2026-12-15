@@ -6491,15 +6491,19 @@ object Http4s600 {
             _ <- Helper.booleanToFuture(s"$RateLimitScopeNotSupported Remove: ${scopeFields.mkString(", ")}", 400, Some(cc)) {
               scopeFields.isEmpty
             }
-            existing <- RateLimitingDI.rateLimiting.vend.getByRateLimitingId(rateLimitingId)
-            _ <- RateLimitingDI.rateLimiting.vend.updateConsumerCallLimits(
+            // only a record of the consumer in the path
+            existing <- RateLimitingDI.rateLimiting.vend.getByRateLimitingId(rateLimitingId).map { box =>
+              unboxFullOrFail(box.filter(_.consumerId == consumerId), Some(cc), RateLimitingNotFound, 404)
+            }
+            updatedBox <- RateLimitingDI.rateLimiting.vend.updateConsumerCallLimits(
               rateLimitingId, postJson.from_date, postJson.to_date,
               // rateLimitScopeFields has refused any value that is not blank; the bank_id of a record an
               // API Product Subscription wrote is kept.
-              None, None, existing.toOption.flatMap(_.bankId),
+              None, None, existing.bankId,
               Some(postJson.per_second_call_limit), Some(postJson.per_minute_call_limit),
               Some(postJson.per_hour_call_limit), Some(postJson.per_day_call_limit),
               Some(postJson.per_week_call_limit), Some(postJson.per_month_call_limit))
+            _ <- Future(unboxFullOrFail(updatedBox, Some(cc), UpdateConsumerError, 400)) // refuse an unsaved update
             date = new java.util.Date()
             (activeRateLimit, ids) <- RateLimitingUtil.getActiveRateLimitsWithIds(consumerId, date)
           } yield JSONFactory600.createActiveRateLimitsJsonV600FromCallLimit(activeRateLimit, ids, date)
@@ -6513,6 +6517,10 @@ object Http4s600 {
         EndpointHelpers.executeDelete(req) { cc =>
           for {
             _ <- NewStyle.function.getConsumerByConsumerId(consumerId, Some(cc))
+            // delete only a record that belongs to this consumer
+            _ <- RateLimitingDI.rateLimiting.vend.getByRateLimitingId(rateLimitingId).map { box =>
+              unboxFullOrFail(box.filter(_.consumerId == consumerId), Some(cc), RateLimitingNotFound, 404)
+            }
             _ <- RateLimitingDI.rateLimiting.vend.deleteByRateLimitingId(rateLimitingId)
           } yield ()
         }
@@ -15216,6 +15224,7 @@ object Http4s600 {
           InvalidConsumerId,
           ConsumerNotFoundByConsumerId,
           RateLimitScopeNotSupported,
+          RateLimitingNotFound,
           UserHasMissingRoles,
           UpdateConsumerError,
           UnknownError
@@ -15244,6 +15253,7 @@ object Http4s600 {
           $AuthenticatedUserIsRequired,
           InvalidConsumerId,
           ConsumerNotFoundByConsumerId,
+          RateLimitingNotFound,
           UserHasMissingRoles,
           UnknownError
         ),
