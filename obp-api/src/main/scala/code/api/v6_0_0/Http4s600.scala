@@ -2111,11 +2111,12 @@ object Http4s600 {
     // GET /obp/v6.0.0/banks/BANK_ID/products/PRODUCT_CODE/tags
     lazy val getProductTagsV600: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "banks" / _ / "products" / productCodeStr / "tags" =>
-        EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
+        // login is left to the middleware, which asks only when products are private
+        EndpointHelpers.withBank(req) { (bank, cc) =>
           val productCode = com.openbankproject.commons.model.ProductCode(productCodeStr)
           for {
             (_, _) <- NewStyle.function.getProduct(bank.bankId, productCode, Some(cc))
-            tags = code.products.ProductTagsProvider.getTags(bank.bankId, productCode)
+            tags =code.products.ProductTagsProvider.getTags(bank.bankId, productCode)
           } yield JSONFactory600.createProductTagsJsonV600(tags)
         }
     }
@@ -9778,11 +9779,9 @@ object Http4s600 {
         |${userAuthenticationMessage(!getProductsIsPublic)}""".stripMargin,
         EmptyBody,
         productTagsJsonV600,
-        List(
-          BankNotFound,
-          ProductNotFoundByProductCode,
-          UnknownError
-        ),
+        // a login is needed only when apiOptions.getProductsIsPublic is false
+        if (getProductsIsPublic) List(BankNotFound, ProductNotFoundByProductCode, UnknownError)
+        else List(AuthenticatedUserIsRequired, BankNotFound, ProductNotFoundByProductCode, UnknownError),
         apiTagProduct :: Nil,
         None,
         http4sPartialFunction = Some(getProductTagsV600)

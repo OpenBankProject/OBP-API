@@ -1032,6 +1032,14 @@
       "http4s_digest": "ff19d358f83b960a52f9fbdd96a02ddd930feef41ad37737d3c812fe99f72c7b"
     },
     {
+      "version": "v6_0_0",
+      "endpoint": "getProductTagsV600",
+      "field": "errorResponseBodies",
+      "reason": "Login is listed only when apiOptions.getProductsIsPublic is false, so the middleware asks for one only then, as Lift did",
+      "lift_digest": "00e087f8d2b215d8984e53b39bd5153a69b30e6357d02c71c17f55d9644a74dc",
+      "http4s_digest": "65d532b8d252232b3088fda43b51ab14530c81c325b90ade94bbdca610f53278"
+    },
+    {
       "version": "v4_0_0",
       "endpoint": "addAccount",
       "field": "errorResponseBodies",

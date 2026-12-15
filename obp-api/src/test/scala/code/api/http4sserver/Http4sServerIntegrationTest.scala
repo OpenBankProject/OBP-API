@@ -326,6 +326,30 @@ class Http4sServerIntegrationTest extends ServerSetup with DefaultUsers with Ser
       val listed = (parse(body) \ "products").children.find(p => (p \ "product_code").extract[String] == productCode)
       listed.map(p => (p \ "tags").extract[List[String]]) should equal(Some(List("green", "savings")))
     }
+
+    // public products show their tags to callers who are not logged in
+    Scenario("GET /obp/v6.0.0/banks/BANK_ID/products/PRODUCT_CODE/tags works without a login", Http4sServerIntegrationTag) {
+      Given("A product of the bank carries tags and products are public by default")
+      val productCode = "tagged-product-anon-v600"
+      val bankId = com.openbankproject.commons.model.BankId("testBank0")
+      val product = code.products.MappedProduct.create
+        .mBankId("testBank0")
+        .mCode(productCode)
+        .mName("Tagged Product")
+        .mLicenseId("some-license")
+        .mLicenseName("Some License")
+        .saveMe()
+      code.products.ProductTagsProvider.setTags(bankId, com.openbankproject.commons.model.ProductCode(productCode), List("savings"))
+
+      When("An anonymous caller asks for the product's tags")
+      val (status, body) = makeHttp4sGetRequest(s"/obp/v6.0.0/banks/testBank0/products/$productCode/tags")
+      code.products.ProductTagsProvider.setTags(bankId, com.openbankproject.commons.model.ProductCode(productCode), Nil)
+      product.delete_!
+
+      Then("We should get a 200 response with the tags")
+      status should equal(200)
+      body should include("savings")
+    }
   }
 
   Feature("HTTP4S version-cascade fallback") {
