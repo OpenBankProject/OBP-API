@@ -3315,8 +3315,15 @@ object Http4s600 {
             _ <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
             partBox <- Future(code.chat.ChatPermissions.isParticipant(chatRoomId, user.userId))
             _ <- Future(unboxFullOrFail(partBox, Some(cc), NotChatRoomParticipant, 403))
-            messageIds = req.uri.query.params.get("message_ids")
+            requestedIds = req.uri.query.params.get("message_ids")
               .map(_.split(",").map(_.trim).filter(_.nonEmpty).toList).getOrElse(List.empty)
+            // only messages in this room
+            roomMessageIds <- Future(if (requestedIds.isEmpty) Set.empty[String] else
+              code.chat.ChatMessage.findAll(
+                net.liftweb.mapper.ByList(code.chat.ChatMessage.ChatMessageId, requestedIds),
+                net.liftweb.mapper.By(code.chat.ChatMessage.ChatRoomId, chatRoomId)
+              ).map(_.chatMessageId).toSet)
+            messageIds = requestedIds.filter(roomMessageIds.contains)
             reactionsBox <- Future(code.chat.ReactionTrait.reactionProvider.vend
               .getReactionsForMessages(messageIds))
             allReactions <- Future(unboxFullOrFail(reactionsBox, Some(cc),

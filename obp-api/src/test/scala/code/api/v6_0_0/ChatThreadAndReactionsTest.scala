@@ -47,6 +47,7 @@ class ChatThreadAndReactionsTest extends V600ServerSetup {
   object ApiEndpointSystemReactions extends Tag("getSystemReactions")
   object ApiEndpointAddBankReaction extends Tag("addBankReaction")
   object ApiEndpointAddSystemReaction extends Tag("addSystemReaction")
+  object ApiEndpointBulkReactions extends Tag("getBulkReactions")
 
   // a room at bankId in which user1 is a participant
   private def createRoomWithUser1(bankId: String): String = {
@@ -141,6 +142,24 @@ class ChatThreadAndReactionsTest extends V600ServerSetup {
       response.code should equal(404)
       response.body.extract[ErrorMessage].message should equal(ChatMessageNotFound)
       ReactionTrait.reactionProvider.vend.getReactions(messageId).openOr(Nil) shouldBe empty
+    }
+  }
+
+  feature(s"Get Bulk Reactions - GET /obp/v6.0.0/chat-rooms/CHAT_ROOM_ID/messages/reactions - $VersionOfApi") {
+    scenario("Reactions to a message of another room are left out", ApiEndpointBulkReactions, VersionOfApi) {
+      val roomId = createRoomWithUser1("")
+      val ownMessageId = ChatMessageTrait.chatMessageProvider.vend.createMessage(
+        roomId, resourceUser1.userId, "", "hello", "text", Nil, "", "").openOrThrowException("message").chatMessageId
+      val otherMessageId = createMessageInOtherRoom("")
+      ReactionTrait.reactionProvider.vend.addReaction(ownMessageId, resourceUser1.userId, "thumbsup")
+      ReactionTrait.reactionProvider.vend.addReaction(otherMessageId, resourceUser2.userId, "heart")
+      val request = (v6_0_0_Request / "chat-rooms" / roomId / "messages" / "reactions").GET <@ (user1) <<? List(
+        ("message_ids", s"$ownMessageId,$otherMessageId"))
+      val response = makeGetRequest(request)
+      response.code should equal(200)
+      val returned = response.body.extract[BulkReactionsJsonV600].message_reactions
+      returned.map(_.chat_message_id) should equal(List(ownMessageId))
+      returned.flatMap(_.reactions.flatMap(_.user_ids)) should not contain (resourceUser2.userId)
     }
   }
 }
