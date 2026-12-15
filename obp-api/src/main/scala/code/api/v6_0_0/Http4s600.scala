@@ -3569,13 +3569,15 @@ object Http4s600 {
     // PUT /obp/v6.0.0/banks/BANK_ID/chat-rooms/CHAT_ROOM_ID/open-room
     lazy val setBankChatRoomOpenRoom: Http4sRoute = Http4sRoute {
       case req @ PUT -> `prefixPath` / "banks" / _ / "chat-rooms" / chatRoomId / "open-room" =>
-        EndpointHelpers.withUserAndBank(req) { (_, _, cc) =>
+        EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
           val rawBody = cc.httpBody.getOrElse("")
           for {
             json <- Future(com.openbankproject.commons.util.JsonAliases.parse(rawBody))
             isOpenRoom = (json \ "is_open_room").extractOrElse[Boolean](false)
             roomBox <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend.getChatRoom(chatRoomId))
-            _ <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
+            room <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
+            // only a room of the bank in the path can be changed here
+            _ <- Helper.booleanToFuture(ChatRoomNotFound, 404, cc = Some(cc)) { room.bankId == bank.bankId.value }
             updBox <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend
               .setIsOpenRoom(chatRoomId, isOpenRoom))
             updated <- Future(unboxFullOrFail(updBox, Some(cc),
@@ -3594,7 +3596,9 @@ object Http4s600 {
             json <- Future(com.openbankproject.commons.util.JsonAliases.parse(rawBody))
             isOpenRoom = (json \ "is_open_room").extractOrElse[Boolean](false)
             roomBox <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend.getChatRoom(chatRoomId))
-            _ <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
+            room <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
+            // only a system room, one with no bank, can be changed here
+            _ <- Helper.booleanToFuture(ChatRoomNotFound, 404, cc = Some(cc)) { room.bankId.isEmpty }
             updBox <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend
               .setIsOpenRoom(chatRoomId, isOpenRoom))
             updated <- Future(unboxFullOrFail(updBox, Some(cc),
