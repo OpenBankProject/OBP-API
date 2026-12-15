@@ -332,6 +332,36 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
       response.body.extract[ErrorMessage].message should include("Customer")
     }
 
+    Scenario("We will refuse a parent customer from another bank", ApiEndpoint3, VersionOfApi) {
+      Given("A corporate customer at the second bank")
+      val otherBankId = testBankId2.value
+      Entitlement.entitlement.vend.addEntitlement(otherBankId, resourceUser1.userId, CanCreateCustomer.toString)
+      val parentJson = PostCorporateCustomerJsonV600(
+        legal_name = "Parent Corp At Other Bank",
+        mobile_phone_number = "+44 020 7946 0962",
+        customer_type = Some("CORPORATE")
+      )
+      val parentRequest = (v6_0_0_Request / "banks" / otherBankId / "corporate-customers").POST <@ (user1)
+      val parentResponse = makePostRequest(parentRequest, write(parentJson))
+      parentResponse.code should equal(201)
+      val parent = parentResponse.body.extract[CustomerJsonV600]
+
+      When("We create a subsidiary at the first bank with that customer as its parent")
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanCreateCustomer.toString)
+      val postJson = PostCorporateCustomerJsonV600(
+        legal_name = "Subsidiary At First Bank",
+        mobile_phone_number = "+44 020 7946 0963",
+        customer_type = Some("SUBSIDIARY"),
+        parent_customer_id = Some(parent.customer_id)
+      )
+      val request = (v6_0_0_Request / "banks" / bankId / "corporate-customers").POST <@ (user1)
+      val response = makePostRequest(request, write(postJson))
+      Then("We should get a 404")
+      response.code should equal(404)
+      And("error should be " + ParentCustomerNotFound)
+      response.body.extract[ErrorMessage].message should equal(ParentCustomerNotFound)
+    }
+
     Scenario("We will fail to create corporate customer with invalid customer_type", ApiEndpoint3, VersionOfApi) {
       When(s"We create a corporate customer with customer_type=INDIVIDUAL")
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanCreateCustomer.toString)

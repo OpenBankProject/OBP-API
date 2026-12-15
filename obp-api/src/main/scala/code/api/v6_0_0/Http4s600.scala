@@ -967,6 +967,16 @@ object Http4s600 {
     }
 
 
+    // a parent customer, when given, must exist at the bank in the path
+    private def checkParentCustomerAtBank(parentId: String, bankId: BankId, callContext: Option[CallContext]): Future[Unit] =
+      if (parentId.isEmpty) Future.successful(())
+      else for {
+        (parent, _) <- NewStyle.function.getCustomerByCustomerId(parentId, callContext)
+        _ <- Helper.booleanToFuture(ParentCustomerNotFound, 404, callContext) {
+          parent.bankId == bankId.value
+        }
+      } yield ()
+
     // Route: POST /obp/v6.0.0/banks/BANK_ID/customers (201)
     lazy val createCustomer: Http4sRoute = Http4sRoute {
       case req @ POST -> `prefixPath` / "banks" / bankIdStr / "customers" =>
@@ -1009,8 +1019,7 @@ object Http4s600 {
               List("INDIVIDUAL", "CORPORATE", "SUBSIDIARY").contains(customerType)
             }
             parentCustomerIdValue = postedData.parent_customer_id.getOrElse("")
-            _ <- if (parentCustomerIdValue.nonEmpty) NewStyle.function.getCustomerByCustomerId(parentCustomerIdValue, callContext).map(_ => ())
-                 else Future.successful(())
+            _ <- checkParentCustomerAtBank(parentCustomerIdValue, bankId, callContext)
             (customer, _) <- NewStyle.function.createCustomerC2(
               bankId, postedData.legal_name, customerNumber, postedData.mobile_phone_number,
               postedData.email.getOrElse(""),
@@ -5100,9 +5109,7 @@ object Http4s600 {
               List("CORPORATE", "SUBSIDIARY").contains(customerType)
             }
             parentId = postedData.parent_customer_id.getOrElse("")
-            _ <- if (parentId.nonEmpty)
-              NewStyle.function.getCustomerByCustomerId(parentId, Some(cc)).map(_ => ())
-            else Future.successful(())
+            _ <- checkParentCustomerAtBank(parentId, bankId, Some(cc))
             (customer, _) <- NewStyle.function.createCustomerC2(
               bankId, postedData.legal_name, customerNumber, postedData.mobile_phone_number,
               postedData.email.getOrElse(""),
