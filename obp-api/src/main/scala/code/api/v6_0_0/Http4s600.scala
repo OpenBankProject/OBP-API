@@ -6826,11 +6826,15 @@ object Http4s600 {
 
     // Route: GET /obp/v6.0.0/banks/BANK_ID/accounts/ACCOUNT_ID/mandates/MANDATE_ID
     lazy val getMandate: Http4sRoute = Http4sRoute {
-      case req @ GET -> `prefixPath` / "banks" / _ / "accounts" / _ / "mandates" / mandateId =>
+      case req @ GET -> `prefixPath` / "banks" / bankId / "accounts" / accountId / "mandates" / mandateId =>
         EndpointHelpers.withBankAccount(req) { (_, _, cc) =>
           for {
             (mandate, _) <- BankConnector.connector.vend.getMandateById(mandateId, Some(cc))
               .map(i => (unboxFullOrFail(i._1, Some(cc), s"Mandate not found. Mandate ID: $mandateId", 404), i._2))
+            // show only a mandate of the bank and account in the path
+            _ <- Helper.booleanToFuture(s"$MandateNotFound Current MANDATE_ID($mandateId)", 404, cc = Some(cc)) {
+              mandate.bankId == bankId && mandate.accountId == accountId
+            }
           } yield JSONFactory600.createMandateJsonV600(mandate)
         }
     }
@@ -6864,9 +6868,14 @@ object Http4s600 {
 
     // Route: DELETE /obp/v6.0.0/banks/BANK_ID/accounts/ACCOUNT_ID/mandates/MANDATE_ID (204)
     lazy val deleteMandate: Http4sRoute = Http4sRoute {
-      case req @ DELETE -> `prefixPath` / "banks" / _ / "accounts" / _ / "mandates" / mandateId =>
+      case req @ DELETE -> `prefixPath` / "banks" / bankId / "accounts" / accountId / "mandates" / mandateId =>
         EndpointHelpers.executeDelete(req) { implicit cc =>
           for {
+            // delete only a mandate of the bank and account in the path
+            (mandateBox, _) <- BankConnector.connector.vend.getMandateById(mandateId, Some(cc))
+            _ <- Helper.booleanToFuture(s"$MandateNotFound Current MANDATE_ID($mandateId)", 404, cc = Some(cc)) {
+              mandateBox.exists(m => m.bankId == bankId && m.accountId == accountId)
+            }
             _ <- BankConnector.connector.vend.deleteMandate(mandateId, Some(cc))
               .map(i => (unboxFullOrFail(i._1, Some(cc), s"Could not delete mandate. Mandate ID: $mandateId"), i._2))
           } yield ""
@@ -15736,6 +15745,7 @@ object Http4s600 {
           $AuthenticatedUserIsRequired,
           UserHasMissingRoles,
           $BankNotFound,
+          MandateNotFound,
           UnknownError
         ),
         apiTagMandate :: Nil,
@@ -15804,6 +15814,7 @@ object Http4s600 {
           $AuthenticatedUserIsRequired,
           UserHasMissingRoles,
           $BankNotFound,
+          MandateNotFound,
           UnknownError
         ),
         apiTagMandate :: Nil,
