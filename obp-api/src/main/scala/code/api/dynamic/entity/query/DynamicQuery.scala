@@ -301,6 +301,9 @@ object DynamicQuery {
       val touched: List[(String, String)] =
         (declaration.select.getOrElse(parentDefinition.propertyNames).map(from -> _) ++ ProjectionReadiness.planFields(plan).map(from -> _) ++
           joins.flatMap(j => (j.fields.map(_._2) ++ j.where.map(_.field) ++ j.order.map(_.field).toList).map(j.entity -> _)) ++
+          // and the fields the joins link by
+          joins.map(j => (if (j.direction == JoinDirection.Forward) from else j.entity) -> j.on) ++
+          plan.joins.map(j => (if (j.onChild) j.childEntity else from) -> j.linkField) ++
           plan.joins.flatMap(j => j.predicate.map(_.field).map(j.childEntity -> _))).distinct
       // A field can be restricted twice: by its own read Role, and (for a caller reaching the entity through
       // public access) by hide_field_from_public_access, which the entity's read Role lifts.
@@ -415,7 +418,9 @@ object DynamicQuery {
     notReadable(bankId, entitiesRead(declaration, plan).filterNot(mayReadEntity)).orElse {
       val from = declaration.from
       (ProjectionReadiness.planFields(plan).filterNot(mayReadField(from, _)).map(from -> _) ++
-        plan.joins.flatMap(j => j.predicate.map(_.field).filterNot(mayReadField(j.childEntity, _)).map(j.childEntity -> _))).headOption
+        plan.joins.flatMap(j => j.predicate.map(_.field).filterNot(mayReadField(j.childEntity, _)).map(j.childEntity -> _)) ++
+        // the field an obp_exists links by counts as filtered on
+        plan.joins.map(j => (if (j.onChild) j.childEntity else from) -> j.linkField).filterNot { case (e, f) => mayReadField(e, f) }).headOption
         .map { case (entity, field) => invalid(s"You may not read '$field' on '$entity', so it cannot be filtered or sorted on.") }
     }
 

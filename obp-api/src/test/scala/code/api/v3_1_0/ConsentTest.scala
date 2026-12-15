@@ -144,6 +144,39 @@ class ConsentTest extends V310ServerSetup {
     }
   }
 
+  feature(s"test $ApiEndpoint2 version $VersionOfApi - another user's consent")
+  {
+    scenario("We answer the challenge of a consent that belongs to another user", ApiEndpoint2, VersionOfApi) {
+      // user1's consent, still waiting for its challenge to be answered
+      val consent = code.consent.Consents.consentProvider.vend
+        .createObpConsent(resourceUser1, Consent.challengeAnswerAtTestEnvironment, None, None)
+        .openOrThrowException("the test consent could not be created")
+      When("user2 answers user1's challenge")
+      val request = (v3_1_0_Request / "banks" / bankId / "consents" / consent.consentId / "challenge").POST <@ (user2)
+      val response = makePostRequest(request, write(PostConsentChallengeJsonV310(answer = "wrong answer")))
+      Then("We should get a 404 and the consent is left as it was")
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should include(ConsentNotFound)
+      code.consent.Consents.consentProvider.vend.getConsentByConsentId(consent.consentId)
+        .map(_.status) should equal(net.liftweb.common.Full(consent.status))
+    }
+  }
+
+  feature(s"test $ApiEndpoint1 version $VersionOfApi - the SMS sender")
+  {
+    scenario("An SMS consent challenge needs the bank's own sender number", ApiEndpoint1, VersionOfApi) {
+      setPropsValues("sca_phone_api_key" -> "test-key", "sca_phone_api_secret" -> "test-secret")
+      When("We send an SMS without sca_phone_api_id set")
+      val sent = code.bankconnectors.LocalMappedConnector.sendCustomerNotification(
+        com.openbankproject.commons.model.enums.StrongCustomerAuthentication.SMS,
+        "+49123456789", None, "Your consent challenge", None)
+      Then("Sending fails before Twilio is called, naming the missing sender prop")
+      val failure = intercept[Exception](
+        scala.concurrent.Await.result(sent, scala.concurrent.duration.Duration(30, "seconds")))
+      failure.getMessage should include(s"$MissingPropsValueAtThisInstance sca_phone_api_id")
+    }
+  }
+
   private def wholeFunctionality(nameOfRequestHeader: String) = {
     When("We make a request")
     // Create a consent as the user1.

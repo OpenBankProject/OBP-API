@@ -28,8 +28,8 @@ TESOBE (http://www.tesobe.com/)
 package code.api.v6_0_0
 
 import code.api.util.APIUtil.OAuth._
-import code.api.util.ErrorMessages.ChatMessageNotFound
-import code.chat.{ChatMessageTrait, ChatRoomTrait, ParticipantTrait}
+import code.api.util.ErrorMessages.{ChatMessageNotFound, ChatRoomNotFound}
+import code.chat.{ChatMessageTrait, ChatRoomTrait, ParticipantTrait, ReactionTrait}
 import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
 import org.scalatest.Tag
@@ -45,6 +45,9 @@ class ChatThreadAndReactionsTest extends V600ServerSetup {
   object ApiEndpointSystemThread extends Tag("getSystemThreadReplies")
   object ApiEndpointBankReactions extends Tag("getBankReactions")
   object ApiEndpointSystemReactions extends Tag("getSystemReactions")
+  object ApiEndpointAddBankReaction extends Tag("addBankReaction")
+  object ApiEndpointAddSystemReaction extends Tag("addSystemReaction")
+  object ApiEndpointBulkReactions extends Tag("getBulkReactions")
 
   // a room at bankId in which user1 is a participant
   private def createRoomWithUser1(bankId: String): String = {
@@ -104,6 +107,59 @@ class ChatThreadAndReactionsTest extends V600ServerSetup {
       val response = makeGetRequest(request)
       response.code should equal(404)
       response.body.extract[ErrorMessage].message should equal(ChatMessageNotFound)
+    }
+  }
+
+  private val reactionBody = """{"emoji":"thumbsup"}"""
+
+  feature(s"Add Bank Reaction - POST /obp/v6.0.0/banks/BANK_ID/chat-rooms/CHAT_ROOM_ID/messages/CHAT_MESSAGE_ID/reactions - $VersionOfApi") {
+    scenario("A message of another room is refused with 404 and gets no reaction", ApiEndpointAddBankReaction, VersionOfApi) {
+      val roomId = createRoomWithUser1(testBankId1.value)
+      val messageId = createMessageInOtherRoom(testBankId1.value)
+      val request = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / roomId / "messages" / messageId / "reactions").POST <@ (user1)
+      val response = makePostRequest(request, reactionBody)
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should equal(ChatMessageNotFound)
+      ReactionTrait.reactionProvider.vend.getReactions(messageId).openOr(Nil) shouldBe empty
+    }
+    scenario("A room of another bank is refused with 404", ApiEndpointAddBankReaction, VersionOfApi) {
+      val roomId = createRoomWithUser1(testBankId1.value)
+      val messageId = ChatMessageTrait.chatMessageProvider.vend.createMessage(
+        roomId, resourceUser1.userId, "", "hello", "text", Nil, "", "").openOrThrowException("message").chatMessageId
+      val request = (v6_0_0_Request / "banks" / testBankId2.value / "chat-rooms" / roomId / "messages" / messageId / "reactions").POST <@ (user1)
+      val response = makePostRequest(request, reactionBody)
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should equal(ChatRoomNotFound)
+    }
+  }
+
+  feature(s"Add System Reaction - POST /obp/v6.0.0/chat-rooms/CHAT_ROOM_ID/messages/CHAT_MESSAGE_ID/reactions - $VersionOfApi") {
+    scenario("A message of another room is refused with 404 and gets no reaction", ApiEndpointAddSystemReaction, VersionOfApi) {
+      val roomId = createRoomWithUser1("")
+      val messageId = createMessageInOtherRoom("")
+      val request = (v6_0_0_Request / "chat-rooms" / roomId / "messages" / messageId / "reactions").POST <@ (user1)
+      val response = makePostRequest(request, reactionBody)
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should equal(ChatMessageNotFound)
+      ReactionTrait.reactionProvider.vend.getReactions(messageId).openOr(Nil) shouldBe empty
+    }
+  }
+
+  feature(s"Get Bulk Reactions - GET /obp/v6.0.0/chat-rooms/CHAT_ROOM_ID/messages/reactions - $VersionOfApi") {
+    scenario("Reactions to a message of another room are left out", ApiEndpointBulkReactions, VersionOfApi) {
+      val roomId = createRoomWithUser1("")
+      val ownMessageId = ChatMessageTrait.chatMessageProvider.vend.createMessage(
+        roomId, resourceUser1.userId, "", "hello", "text", Nil, "", "").openOrThrowException("message").chatMessageId
+      val otherMessageId = createMessageInOtherRoom("")
+      ReactionTrait.reactionProvider.vend.addReaction(ownMessageId, resourceUser1.userId, "thumbsup")
+      ReactionTrait.reactionProvider.vend.addReaction(otherMessageId, resourceUser2.userId, "heart")
+      val request = (v6_0_0_Request / "chat-rooms" / roomId / "messages" / "reactions").GET <@ (user1) <<? List(
+        ("message_ids", s"$ownMessageId,$otherMessageId"))
+      val response = makeGetRequest(request)
+      response.code should equal(200)
+      val returned = response.body.extract[BulkReactionsJsonV600].message_reactions
+      returned.map(_.chat_message_id) should equal(List(ownMessageId))
+      returned.flatMap(_.reactions.flatMap(_.user_ids)) should not contain (resourceUser2.userId)
     }
   }
 }

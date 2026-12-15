@@ -970,6 +970,12 @@ object Http4s500 {
             _ <- APIUtil.passesPsd2Aisp(callContextOpt)
             consentRequest <- Future(ConsentRequests.consentRequestProvider.vend.getConsentRequestById(consentRequestId))
               .map(i => unboxFullOrFail(i, callContextOpt, ConsentRequestNotFound))
+            // only the consumer that created it, or the one it names, may read it
+            targetConsumerId = Helpers.tryo((json.parse(consentRequest.payload) \ "consumer_id").extract[String]).toOption
+            _ <- Helper.booleanToFuture(ConsentRequestNotFound, 400, callContextOpt) {
+              callContextOpt.flatMap(_.consumer).map(_.consumerId.get)
+                .exists(id => id == consentRequest.consumerId || targetConsumerId.contains(id))
+            }
           } yield JSONFactory500.createConsentRequestResponseJson(consentRequest)
         }
     }
@@ -985,14 +991,14 @@ object Http4s500 {
       |
       |Use this endpoint to verify the contents of a Consent Request before the User answers it.
       |
-      |Authentication: Application access (any registered consumer/application can read any Consent Request by ID).
+      |Authentication: Application access. Only the consumer that created the Consent Request, or the consumer named in its `consumer_id` field (the consumer the resulting Consent is for), can read it. Any other consumer gets the same answer as for an id that does not exist, so it cannot learn whether the Consent Request exists.
       |
-      |Note: this endpoint will be restricted to the creating consumer in v6.0.0. Until then, treat CONSENT_REQUEST_IDs as sensitive — they reveal entitlements, account routings, and contact details (email/phone) submitted at creation.
+      |Treat CONSENT_REQUEST_IDs as sensitive all the same: they reveal entitlements, account routings, and contact details (email/phone) submitted at creation.
       |
       |""".stripMargin,
       EmptyBody,
       consentRequestResponseJson,
-      List(InvalidJsonFormat, ConsentMaxTTL, X509CannotGetCertificate, X509GeneralError, InvalidConnectorResponse, UnknownError),
+      List(InvalidJsonFormat, ConsentMaxTTL, ConsentRequestNotFound, X509CannotGetCertificate, X509GeneralError, InvalidConnectorResponse, UnknownError),
       apiTagConsent :: apiTagPSD2AIS :: apiTagPsd2 :: Nil,
       None,
       http4sPartialFunction = Some(getConsentRequest)

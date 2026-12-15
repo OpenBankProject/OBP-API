@@ -41,7 +41,7 @@ import code.metadata.tags.Tags
 import code.views.Views
 import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.ExecutionContext.Implicits.global
-import com.openbankproject.commons.model.{BankId, BankIdAccountId, ViewId}
+import com.openbankproject.commons.model.{AccountId, AccountRouting, BankAccountRoutingTrait, BankId, BankIdAccountId, ViewId}
 import com.openbankproject.commons.util.ApiVersion
 import net.liftweb.common.Full
 import org.http4s._
@@ -68,19 +68,25 @@ object Http4s700MyAccounts {
 
   val resourceDocs = ArrayBuffer[ResourceDoc]()
 
+  // one routing of one of the caller's accounts
+  private case class MyAccountRouting(bankId: BankId, accountId: AccountId, accountRouting: AccountRouting)
+    extends BankAccountRoutingTrait
+
   // Route: POST /obp/v7.0.0/my/accounts/account-routing-regex-query
   lazy val getMyAccountsByAccountRoutingRegex: Http4sRoute = Http4sRoute {
     case req @ POST -> `prefixPath` / "my" / "accounts" / "account-routing-regex-query" =>
       EndpointHelpers.withUserAndBody[BankAccountRoutingJson, ModeratedAccountsJSON400](req) { (user, postJson, cc) =>
         for {
           addressRegex <- NewStyle.function.compileAccountRoutingAddressRegex(postJson.account_routing.address, Some(cc))
-          (accountRoutings, _) <- NewStyle.function.getAccountRoutingsByScheme(
-            postJson.bank_id.map(BankId(_)), postJson.account_routing.scheme, Some(cc))
           // only the caller's own accounts: those they reach through the owner view
           myAccounts <- Views.views.vend.getPrivateBankAccountsFuture(user, List(ViewId(Constant.SYSTEM_OWNER_VIEW_ID)))
-          myAccountSet = myAccounts.toSet
-          myRoutings = accountRoutings
-            .filter(routing => myAccountSet.contains(BankIdAccountId(routing.bankId, routing.accountId)))
+          myAccountsAtBank = postJson.bank_id.fold(myAccounts)(bankId => myAccounts.filter(_.bankId.value == bankId))
+          (accounts, _) <- NewStyle.function.getBankAccounts(myAccountsAtBank, Some(cc))
+          // read the routings of these accounts only, never every account's
+          myRoutings = for {
+            account <- accounts
+            routing <- account.accountRoutings if routing.scheme == postJson.account_routing.scheme
+          } yield MyAccountRouting(account.bankId, account.accountId, routing)
           matching <- NewStyle.function.filterAccountRoutingsByAddressRegex(
             myRoutings, addressRegex, Some(cc))
           accountsJson <- Future.sequence(matching.map { routing =>

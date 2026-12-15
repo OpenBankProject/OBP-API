@@ -223,9 +223,15 @@ class ProductFeeTest extends V400ServerSetup {
       val productFeeId = "xxx"
       val requestGetProductFee = (v4_0_0_Request / "banks" / product.bank_id / "products" / product.product_code / "fees" / productFeeId).GET 
       val responseGetProductFee = makeGetRequest(requestGetProductFee)
-      responseGetProductFee.code should equal(404)
-      responseGetProductFee.body.toString contains(ProductFeeNotFoundById) should be (true)
-      
+      // without a login the fee is looked up only when products are public
+      if (code.api.util.APIUtil.getProductsIsPublic) {
+        responseGetProductFee.code should equal(404)
+        responseGetProductFee.body.toString contains(ProductFeeNotFoundById) should be (true)
+      } else {
+        responseGetProductFee.code should equal(401)
+        responseGetProductFee.body.toString contains(AuthenticatedUserIsRequired) should be (true)
+      }
+
     
       // then we updateProductFee
       val requestPutProductFee = (v4_0_0_Request / "banks" / product.bank_id / "products" / product.product_code / "fees" / productFeeId).PUT 
@@ -270,6 +276,29 @@ class ProductFeeTest extends V400ServerSetup {
         Then("We should get a 200")
         response.code should equal(200)
         response.body.extract[ProductFeesResponseJsonV400].product_fees shouldBe empty
+      } else {
+        Then("We should get a 401")
+        response.code should equal(401)
+        response.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      }
+    }
+
+    Scenario("We will call Get Product Fee without a user", ApiEndpoint2, VersionOfApi) {
+      Entitlement.entitlement.vend.addEntitlement(testBankId, resourceUser1.userId, CanCreateProduct.toString)
+      val product: ProductJsonV400 = createProduct(code = "ANONYMOUS_FEE_CODE", json = parentPutProductJsonV400)
+      val fee = Await.result(
+        MappedProductFeeProvider.createOrUpdateProductFee(
+          BankId(testBankId), ProductCode(product.product_code), None,
+          "anonymous fee", true, "more info", "EUR", BigDecimal(10), "DAILY", "TYPE1"),
+        Duration.Inf).openOrThrowException("could not create the test fee")
+      When("We get the fee with no login")
+      val request = (v4_0_0_Request / "banks" / testBankId / "products" / product.product_code / "fees" / fee.productFeeId).GET
+      val response = makeGetRequest(request)
+      // anyone may read a fee when products are public, else a login is needed
+      if (code.api.util.APIUtil.getProductsIsPublic) {
+        Then("We should get a 200")
+        response.code should equal(200)
+        response.body.extract[ProductFeeResponseJsonV400].product_fee_id should equal(fee.productFeeId)
       } else {
         Then("We should get a 401")
         response.code should equal(401)

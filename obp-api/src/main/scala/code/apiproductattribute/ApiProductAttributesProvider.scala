@@ -93,20 +93,20 @@ object MappedApiProductAttributesProvider extends MdcLoggable with ApiProductAtt
   ): Box[ApiProductAttributeTrait] = {
     apiProductAttributeId match {
       case Some(id) =>
-        ApiProductAttribute.find(By(ApiProductAttribute.ApiProductAttributeId, id)) match {
-          case net.liftweb.common.Full(existing) =>
-            tryo(
-              existing
-                .BankId(bankId)
-                .ApiProductCode(apiProductCode)
-                .Name(name)
-                .Type(attributeType)
-                .Value(value)
-                .IsActive(isActive.getOrElse(true))
-                .saveMe()
-            )
-          case _ =>
-            createNew(bankId, apiProductCode, name, attributeType, value, isActive)
+        // only updates an attribute of this bank and API product, never creates
+        ApiProductAttribute.find(
+          By(ApiProductAttribute.ApiProductAttributeId, id),
+          By(ApiProductAttribute.BankId, bankId),
+          By(ApiProductAttribute.ApiProductCode, apiProductCode)
+        ).flatMap { existing =>
+          tryo(
+            existing
+              .Name(name)
+              .Type(attributeType)
+              .Value(value)
+              .IsActive(isActive.getOrElse(true))
+              .saveMe()
+          )
         }
       case None =>
         createNew(bankId, apiProductCode, name, attributeType, value, isActive)

@@ -521,6 +521,8 @@ object ErrorMessages {
   val AccountAttributeNotFound = "OBP-30153: Account Attribute not found. Please specify a valid value for ACCOUNT_ATTRIBUTE_ID for this BANK_ID, ACCOUNT_ID and PRODUCT_CODE."
   // a product attribute that does not exist, or does not belong to the BANK_ID / PRODUCT_CODE in the path
   val ProductAttributeNotFound = "OBP-30154: Product Attribute not found. Please specify a valid value for PRODUCT_ATTRIBUTE_ID for this BANK_ID and PRODUCT_CODE."
+  // an ATM attribute that does not exist, or does not belong to the BANK_ID / ATM_ID in the path
+  val AtmAttributeNotFound = "OBP-30155: ATM Attribute not found. Please specify a valid value for ATM_ATTRIBUTE_ID for this BANK_ID and ATM_ID."
 
   val CreateWebhookError = "OBP-30047: Cannot create Webhook"
   val GetWebhooksError = "OBP-30048: Cannot get Webhooks"
@@ -687,6 +689,7 @@ object ErrorMessages {
   val RecordAccessRightNotHeld = "OBP-30653: You cannot give a right on this record that you do not hold yourself."
 
   val SignatoryPanelNotFound = "OBP-30654: Signatory Panel not found. Please specify a valid value for PANEL_ID of the MANDATE_ID and BANK_ID in the path."
+  val MandateNotFound = "OBP-30655: Mandate not found. Please specify a valid value for MANDATE_ID of a mandate of the BANK_ID in the path."
 
   // Data retention (OBP-30582 .. OBP-30596)
   val RetentionPolicyNotFound = "OBP-30609: Retention policy not found in this space. Please specify a valid value for RETENTION_POLICY_ID."
@@ -732,6 +735,8 @@ object ErrorMessages {
   val GateyLimitNotFound = "OBP-30661: Gatey limit not found. Please specify a valid value for GATEY_LIMIT_ID for this CONSUMER_ID."
   val InvalidGateyLimitBankId = "OBP-30662: Invalid bank_id for a Gatey limit. Use the id of a bank that exists, or SYS for requests that name no bank, or leave it out for every request."
   val PayeeLookupLimitReached = "OBP-30651: This User has made too many payee lookups in the last hour. Please try again later."
+  val KycDocumentIdAlreadyUsed = "OBP-30663: Another customer already has a KYC document with this KYC_DOCUMENT_ID. Please specify a different value for KYC_DOCUMENT_ID."
+  val KycMediaIdAlreadyUsed = "OBP-30664: Another customer already has KYC media with this KYC_MEDIA_ID. Please specify a different value for KYC_MEDIA_ID."
 
   // Mobile-Wallet transaction-request (OBP-30531 .. OBP-30535)
   val PayeeLookupExpiredOrNotFound = "OBP-30531: verified_payee_lookup_id is unknown or has expired. Lookups are valid for 10 minutes."

@@ -36,6 +36,7 @@ import org.json4s.Extraction
 import net.liftweb.mapper.By
 import okhttp3.{MediaType, Request, RequestBody}
 import code.webhook.OkHttpWebhookClient._
+import code.messageoutbox.WebhookUrlCheck
 
 
 object WebhookHttpClient extends MdcLoggable {
@@ -75,9 +76,17 @@ object WebhookHttpClient extends MdcLoggable {
         logger.debug("WebhookHttpClient.startEvent(WebhookRequestTrait) i.httpProtocol: " + i.httpProtocol)
         val payload = getEventPayload(request)
         logger.debug("WebhookHttpClient.startEvent(WebhookRequestTrait) payload: " + payload.toString)
-        makeAsynchronousRequest(composeRequest(i.url, i.httpMethod, i.httpProtocol, payload), request)
+        sendIfAllowed(i.url, i.httpMethod, i.httpProtocol, payload, request)
     }
   }
+
+  // check the stored url again before each delivery, as where it leads can change
+  private def sendIfAllowed(url: String, method: String, httpProtocol: String, payload: Option[String],
+                            request: WebhookRequestTrait): Unit =
+    WebhookUrlCheck.problem(url, requireResolvable = true) match {
+      case Some(problem) => WebhookAction.webhookFailure(s"The url is refused: $problem", request)
+      case None => makeAsynchronousRequest(composeRequest(url, method, httpProtocol, payload), request)
+    }
 
   def startEvent(request: AccountNotificationWebhookRequest): List[Unit] = {
 
@@ -108,7 +117,7 @@ object WebhookHttpClient extends MdcLoggable {
         logger.debug("WebhookHttpClient.startEvent(AccountNotificationWebhookRequest) i.httpProtocol: " + i.httpProtocol)
         val payload = getEventPayload(request)
         logger.debug("WebhookHttpClient.startEvent(AccountNotificationWebhookRequest) payload: " + payload.toString)
-        makeAsynchronousRequest(composeRequest(i.url, i.httpMethod, i.httpProtocol, payload), request)
+        sendIfAllowed(i.url, i.httpMethod, i.httpProtocol, payload, request)
       }
     }
   }

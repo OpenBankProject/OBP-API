@@ -540,7 +540,11 @@ object Http4s200 {
             _ <- code.util.Helper.booleanToFuture(UserHasMissingRoles + canAddKycDocument, failCode = 403, cc = Some(cc)) {
               APIUtil.hasEntitlement(bank.bankId.value, user.userId, canAddKycDocument)
             }
-            (_, cc2)               <- NewStyle.function.getCustomerByCustomerId(customerId, Some(cc))
+            (customer, cc2)        <- NewStyle.function.getCustomerByCustomerId(customerId, Some(cc))
+            // KYC documents only for customers of the bank in the path
+            _ <- code.util.Helper.booleanToFuture(CustomerNotFoundByCustomerId, 404, Some(cc)) {
+              customer.bankId == bank.bankId.value
+            }
             (kycDocumentCreated, _) <- NewStyle.function.createOrUpdateKycDocument(
               bank.bankId.value, customerId, documentId,
               body.customer_number, body.`type`, body.number,
@@ -555,7 +559,7 @@ object Http4s200 {
       "Add KYC Document",
       "Add a KYC document for the customer specified by CUSTOMER_ID. KYC Documents contain the document type (e.g. passport), place of issue, expiry etc. ",
       postKycDocumentJSON, kycDocumentJSON,
-      List(AuthenticatedUserIsRequired, InvalidJsonFormat, BankNotFound, CustomerNotFoundByCustomerId,"Server error: could not add KycDocument", UnknownError),
+      List(AuthenticatedUserIsRequired, InvalidJsonFormat, BankNotFound, CustomerNotFoundByCustomerId, KycDocumentIdAlreadyUsed, "Server error: could not add KycDocument", UnknownError),
       List(apiTagKyc, apiTagCustomer),
       Some(List(canAddKycDocument)),
       http4sPartialFunction = Some(addKycDocument))
@@ -569,7 +573,11 @@ object Http4s200 {
             _ <- code.util.Helper.booleanToFuture(UserHasMissingRoles + canAddKycMedia, failCode = 403, cc = Some(cc)) {
               APIUtil.hasEntitlement(bank.bankId.value, user.userId, canAddKycMedia)
             }
-            (_, cc2)           <- NewStyle.function.getCustomerByCustomerId(customerId, Some(cc))
+            (customer, cc2)    <- NewStyle.function.getCustomerByCustomerId(customerId, Some(cc))
+            // KYC media only for customers of the bank in the path
+            _ <- code.util.Helper.booleanToFuture(CustomerNotFoundByCustomerId, 404, Some(cc)) {
+              customer.bankId == bank.bankId.value
+            }
             (kycMediaCreated, _) <- NewStyle.function.createOrUpdateKycMedia(
               bank.bankId.value, customerId, mediaId,
               body.customer_number, body.`type`, body.url, body.date,
@@ -584,7 +592,7 @@ object Http4s200 {
       "Add KYC Media",
       "Add some KYC media for the customer specified by CUSTOMER_ID. KYC Media resources relate to KYC Documents and KYC Checks and contain media urls for scans of passports, utility bills etc",
       postKycMediaJSON, kycMediaJSON,
-      List(AuthenticatedUserIsRequired, InvalidJsonFormat, CustomerNotFoundByCustomerId, ServerAddDataError, UnknownError),
+      List(AuthenticatedUserIsRequired, InvalidJsonFormat, CustomerNotFoundByCustomerId, KycMediaIdAlreadyUsed, ServerAddDataError, UnknownError),
       List(apiTagKyc, apiTagCustomer),
       Some(List(canAddKycMedia)),
       http4sPartialFunction = Some(addKycMedia))
@@ -598,8 +606,12 @@ object Http4s200 {
             _ <- code.util.Helper.booleanToFuture(UserHasMissingRoles + canAddKycCheck, failCode = 403, cc = Some(cc)) {
               APIUtil.hasEntitlement(bank.bankId.value, user.userId, canAddKycCheck)
             }
-            (_, cc2)         <- NewStyle.function.getCustomerByCustomerId(customerId, Some(cc))
-            (kycCheck, _)    <- NewStyle.function.createOrUpdateKycCheck(
+            (customer, cc2)  <- NewStyle.function.getCustomerByCustomerId(customerId, Some(cc))
+            // KYC checks only for customers of the bank in the path
+            _ <- code.util.Helper.booleanToFuture(CustomerNotFoundByCustomerId, 404, Some(cc)) {
+              customer.bankId == bank.bankId.value
+            }
+            (kycCheck, _)   <- NewStyle.function.createOrUpdateKycCheck(
               bank.bankId.value, customerId, checkId,
               body.customer_number, body.date, body.how,
               body.staff_user_id, body.staff_name, body.satisfied, body.comments, cc2)
@@ -627,7 +639,11 @@ object Http4s200 {
             _ <- code.util.Helper.booleanToFuture(UserHasMissingRoles + canAddKycStatus, failCode = 403, cc = Some(cc)) {
               APIUtil.hasEntitlement(bank.bankId.value, user.userId, canAddKycStatus)
             }
-            (_, cc2)        <- NewStyle.function.getCustomerByCustomerId(customerId, Some(cc))
+            (customer, cc2) <- NewStyle.function.getCustomerByCustomerId(customerId, Some(cc))
+            // KYC statuses only for customers of the bank in the path
+            _ <- code.util.Helper.booleanToFuture(CustomerNotFoundByCustomerId, 404, Some(cc)) {
+              customer.bankId == bank.bankId.value
+            }
             (kycStatus, _)  <- NewStyle.function.createOrUpdateKycStatus(
               bank.bankId.value, customerId,
               body.customer_number, body.ok, body.date, cc2)

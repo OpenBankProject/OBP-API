@@ -107,4 +107,49 @@ class SignatoryPanelTest extends V600ServerSetup {
       panelName(panelId) should equal("Changed")
     }
   }
+
+  object ApiEndpoint2 extends Tag(nameOf(Implementations6_0_0.createSignatoryPanel))
+
+  val createJson = CreateSignatoryPanelJsonV600(
+    panel_name = "New", description = "New panel", user_ids = List("user-x"))
+
+  def createPanelByApi(bankId: String, mandateId: String) =
+    makePostRequest((v6 / "banks" / bankId / "mandates" / mandateId / "signatory-panels").POST <@ (user1),
+      write(createJson))
+
+  def panelCount(mandateId: String): Int =
+    MappedMandateProvider.getSignatoryPanelsByMandateId(mandateId).map(_.size).openOr(0)
+
+  Feature(s"Create Signatory Panel - $VersionOfApi") {
+
+    Scenario("A panel is not added to a mandate of another bank, and answers 404", VersionOfApi, ApiEndpoint2) {
+      val otherMandateId = createMandate(testBankId2.value)
+      grant(testBankId1.value, CanCreateSignatoryPanel.toString)
+
+      val response = createPanelByApi(testBankId1.value, otherMandateId)
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should startWith(MandateNotFound)
+      panelCount(otherMandateId) should equal(0)
+    }
+
+    Scenario("A panel is not added to a mandate that does not exist, and answers 404", VersionOfApi, ApiEndpoint2) {
+      val missingMandateId = "mandate-" + UUID.randomUUID().toString
+      grant(testBankId1.value, CanCreateSignatoryPanel.toString)
+
+      val response = createPanelByApi(testBankId1.value, missingMandateId)
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should startWith(MandateNotFound)
+      panelCount(missingMandateId) should equal(0)
+    }
+
+    Scenario("A panel is added to a mandate of the bank in the path", VersionOfApi, ApiEndpoint2) {
+      val mandateId = createMandate(testBankId1.value)
+      grant(testBankId1.value, CanCreateSignatoryPanel.toString)
+
+      val response = createPanelByApi(testBankId1.value, mandateId)
+      response.code should equal(201)
+      response.body.extract[SignatoryPanelJsonV600].mandate_id should equal(mandateId)
+      panelCount(mandateId) should equal(1)
+    }
+  }
 }

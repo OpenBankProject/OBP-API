@@ -4639,7 +4639,7 @@ object Glossary extends MdcLoggable  {
 |10. `recorded_at_epoch_millis`
 |11. `previous_hash`
 |
-|`data_hash` is the SHA-256 of `data_json`, the record's JSON exactly as it was stored, and is empty when there is none. The first entry's `previous_hash` is 64 zeros, and every other entry's is the `hash` of the entry before it. The root chain's entries follow the same rules. With these rules, anyone with the entries can check every chain using any SHA-256 tool, without trusting OBP.
+|`data_hash` is the SHA-256 of the record's JSON exactly as it was stored, and is empty when there is none. An entity's entries give only `data_hash`, never the record itself, because records may be personal, row-level or have fields that need a Role to read, and CanGetDynamicEntityAuditChain does not give access to them. The root chain's entries also give `data` and `data_json`, the text `data_hash` is the hash of. The first entry's `previous_hash` is 64 zeros, and every other entry's is the `hash` of the entry before it. The root chain's entries follow the same rules. With these rules, anyone with the entries can check every chain using any SHA-256 tool, without trusting OBP.
 |
 |**The check.** `GET .../audit-chain/check` checks the whole chain this way, and then compares every current record with its latest entry. It reports whether the chain is intact, and lists the problems it found. These include an entry missing, out of place or changed, and a record changed, added, put back or deleted without going through OBP-API.
 |

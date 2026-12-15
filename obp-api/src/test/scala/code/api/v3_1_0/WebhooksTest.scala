@@ -110,6 +110,18 @@ class WebhooksTest extends V310ServerSetup {
       response310.body.extract[AccountWebhookJson]
     }
 
+    scenario("We will try to create the web hook with a url on the cloud metadata address", ApiEndpoint2, VersionOfApi) {
+      val bankId = randomBankId
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanCreateWebhook.toString)
+      When("We make a request v3.1.0 with a link-local url")
+      val request310 = (v3_1_0_Request / "banks" / bankId / "account-web-hooks").POST <@(user1)
+      val response310 = makePostRequest(request310, write(postJson.copy(url = "https://169.254.169.254/latest/meta-data")))
+      Then("We should get a 400")
+      response310.code should equal(400)
+      And("error should be " + InvalidDynamicEntityWebhookUrl)
+      response310.body.extract[ErrorMessage].message should startWith (InvalidDynamicEntityWebhookUrl)
+    }
+
   }
 
   Feature("Get Account Web Hooks v3.1.0 - Unauthorized access") {

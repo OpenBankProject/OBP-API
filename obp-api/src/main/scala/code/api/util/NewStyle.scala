@@ -515,11 +515,11 @@ object NewStyle extends MdcLoggable{
     }
 
     // all matching for one request gets 100 milliseconds, so it cannot hold a thread
-    def filterAccountRoutingsByAddressRegex(
-      accountRoutings: List[BankAccountRouting],
+    def filterAccountRoutingsByAddressRegex[R <: BankAccountRoutingTrait : Manifest](
+      accountRoutings: List[R],
       pattern: java.util.regex.Pattern,
       callContext: Option[CallContext]
-    ): Future[List[BankAccountRouting]] = {
+    ): Future[List[R]] = {
       tryons(InvalidAccountRoutingAddressRegex, 400, callContext) {
         val deadline = System.nanoTime() + 100L * 1000 * 1000
         accountRoutings.filter(routing =>
@@ -805,7 +805,9 @@ object NewStyle extends MdcLoggable{
                        certificate: Option[String] = None,
                        callContext: Option[CallContext]): Future[Consumer] = {
       Future(Consumers.consumers.vend.updateConsumer(id, key, secret, isActive, name, appType, description, developerEmail, redirectURL, createdByUserId, logoURL, certificate)) map {
-        unboxFullOrFail(_, callContext, UpdateConsumerError, 404)
+        // a certificate another Consumer holds is bad input, not a missing Consumer
+        case taken @ Failure(ConsumerCertificateAlreadyExists, _, _) => unboxFullOrFail(taken, callContext, UpdateConsumerError, 400)
+        case other => unboxFullOrFail(other, callContext, UpdateConsumerError, 404)
       }
     }
     def getConsumerByPrimaryId(id: Long, callContext: Option[CallContext]): Future[Consumer] = {
@@ -3808,7 +3810,24 @@ object NewStyle extends MdcLoggable{
       Future {
         // The provider calls DynamicEntityHelper.forgetDefinitions, which also drops the dynamic
         // resource-doc caches once the change has committed.
-        DynamicEntityProvider.connectorMethodProvider.vend.createOrUpdate(dynamicEntity)
+        val saved = DynamicEntityProvider.connectorMethodProvider.vend.createOrUpdate(dynamicEntity)
+        // a new name frees the old one: its grants go, the creator gets the new name's
+        for {
+          origin <- originEntity
+          renamed <- saved if renamed.entityName != originEntityName
+        } {
+          code.scope.Scope.scope.vend.deleteDynamicEntityScopes(originEntityName, origin.bankId)
+          Entitlement.entitlement.vend.deleteDynamicEntityEntitlement(
+            originEntityName, origin.bankId, DynamicEntityInfo.generatedFieldRoleNames(origin))
+          List(
+            DynamicEntityInfo.canCreateRole(renamed.entityName, renamed.bankId),
+            DynamicEntityInfo.canUpdateRole(renamed.entityName, renamed.bankId),
+            DynamicEntityInfo.canGetRole(renamed.entityName, renamed.bankId),
+            DynamicEntityInfo.canDeleteRole(renamed.entityName, renamed.bankId)
+          ).foreach(role => Entitlement.entitlement.vend.addEntitlement(
+            code.api.dynamic.entity.helper.DynamicEntitySpace.bankIdOrSystem(renamed.bankId), renamed.userId, role.toString()))
+        }
+        saved
       }
 
     }

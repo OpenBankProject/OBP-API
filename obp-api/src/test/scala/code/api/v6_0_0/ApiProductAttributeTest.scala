@@ -46,6 +46,10 @@ class ApiProductAttributeTest extends V600ServerSetup {
 
   object VersionOfApi extends Tag(ApiVersion.v6_0_0.toString)
   object ApiEndpoint1 extends Tag(nameOf(Implementations6_0_0.deleteApiProductAttribute))
+  object ApiEndpoint2 extends Tag(nameOf(Implementations6_0_0.updateApiProductAttribute))
+  object ApiEndpoint3 extends Tag(nameOf(Implementations6_0_0.getApiProducts))
+  object ApiEndpoint4 extends Tag(nameOf(Implementations6_0_0.getApiProduct))
+  object ApiEndpoint5 extends Tag(nameOf(Implementations6_0_0.getApiProductAttribute))
 
   def v6 = baseRequest / "obp" / "v6.0.0"
 
@@ -75,6 +79,11 @@ class ApiProductAttributeTest extends V600ServerSetup {
 
   def deleteAttribute(bankId: String, code: String, attributeId: String) =
     makeDeleteRequest((v6 / "banks" / bankId / "api-products" / code / "attributes" / attributeId).DELETE <@ (user1))
+
+  def updateAttribute(bankId: String, code: String, attributeId: String) = {
+    val json = ApiProductAttributeJsonV600(name = "tier", `type` = "STRING", value = "platinum", is_active = Some(true))
+    makePutRequest((v6 / "banks" / bankId / "api-products" / code / "attributes" / attributeId).PUT <@ (user1), write(json))
+  }
 
   def stillThere(attributeId: String): Boolean =
     MappedApiProductAttributesProvider.getApiProductAttributeById(attributeId).isDefined
@@ -118,6 +127,72 @@ class ApiProductAttributeTest extends V600ServerSetup {
       val response = deleteAttribute(testBankId1.value, code, attributeId)
       response.code should equal(200)
       stillThere(attributeId) should equal(false)
+    }
+  }
+
+  feature(s"Update Api Product Attribute - $VersionOfApi") {
+
+    scenario("An attribute of another bank is not changed or moved, and answers 404", VersionOfApi, ApiEndpoint2) {
+      val otherBankCode = newProductCode()
+      createProduct(testBankId2.value, otherBankCode)
+      val attributeId = createAttribute(testBankId2.value, otherBankCode)
+      val ownCode = newProductCode()
+      createProduct(testBankId1.value, ownCode)
+      grant(testBankId1.value, CanUpdateApiProductAttribute.toString)
+
+      val response = updateAttribute(testBankId1.value, ownCode, attributeId)
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should startWith(ApiProductAttributeNotFound)
+      val kept = MappedApiProductAttributesProvider.getApiProductAttributeById(attributeId).openOrThrowException("attribute")
+      kept.bankId should equal(testBankId2.value)
+      kept.apiProductCode should equal(otherBankCode)
+      kept.value should equal("gold")
+    }
+
+    scenario("An unknown attribute id answers 404 and creates nothing", VersionOfApi, ApiEndpoint2) {
+      val code = newProductCode()
+      createProduct(testBankId1.value, code)
+      grant(testBankId1.value, CanUpdateApiProductAttribute.toString)
+
+      val response = updateAttribute(testBankId1.value, code, "no-such-" + UUID.randomUUID().toString)
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should startWith(ApiProductAttributeNotFound)
+      MappedApiProductAttributesProvider.getApiProductAttributesByBankIdAndCode(testBankId1.value, code)
+        .openOrThrowException("attributes") should equal(Nil)
+    }
+
+    scenario("An attribute of the bank and API product in the path is updated", VersionOfApi, ApiEndpoint2) {
+      val code = newProductCode()
+      createProduct(testBankId1.value, code)
+      val attributeId = createAttribute(testBankId1.value, code)
+      grant(testBankId1.value, CanUpdateApiProductAttribute.toString)
+
+      val response = updateAttribute(testBankId1.value, code, attributeId)
+      response.code should equal(200)
+      MappedApiProductAttributesProvider.getApiProductAttributeById(attributeId)
+        .openOrThrowException("attribute").value should equal("platinum")
+    }
+  }
+
+  // getApiProductsIsPublic is true by default, so these GETs need no login
+  feature(s"Get Api Products without a login - $VersionOfApi") {
+
+    scenario("An anonymous caller can read the products, a product and an attribute", VersionOfApi, ApiEndpoint3, ApiEndpoint4, ApiEndpoint5) {
+      val code = newProductCode()
+      createProduct(testBankId1.value, code)
+      val attributeId = createAttribute(testBankId1.value, code)
+
+      val list = makeGetRequest((v6 / "banks" / testBankId1.value / "api-products").GET)
+      list.code should equal(200)
+      list.body.extract[ApiProductsJsonV600].api_products.map(_.api_product_code) should contain(code)
+
+      val one = makeGetRequest((v6 / "banks" / testBankId1.value / "api-products" / code).GET)
+      one.code should equal(200)
+      one.body.extract[ApiProductJsonV600].api_product_code should equal(code)
+
+      val attribute = makeGetRequest((v6 / "banks" / testBankId1.value / "api-products" / code / "attributes" / attributeId).GET)
+      attribute.code should equal(200)
+      attribute.body.extract[ApiProductAttributeResponseJsonV600].api_product_attribute_id should equal(attributeId)
     }
   }
 }
