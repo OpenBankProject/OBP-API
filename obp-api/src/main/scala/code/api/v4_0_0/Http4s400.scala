@@ -6707,12 +6707,23 @@ object Http4s400 {
 
     lazy val getTransactionRequestAttributeById: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "banks" / _ / "accounts" / _ / "transaction-requests" / transactionRequestIdStr / "attributes" / transactionRequestAttributeId =>
-        EndpointHelpers.withBankAccount(req) { (_, _, cc) =>
+        EndpointHelpers.withBankAccount(req) { (_, account, cc) =>
           for {
-            (_, _) <- NewStyle.function.getTransactionRequestImpl(
+            (transactionRequest, _) <- NewStyle.function.getTransactionRequestImpl(
               TransactionRequestId(transactionRequestIdStr), Some(cc))
+            // only a request paid from the bank and account in the path
+            _ <- code.util.Helper.booleanToFuture(
+              s"$InvalidTransactionRequestId Current TransactionRequestId($transactionRequestIdStr) ", 404, Some(cc)) {
+              transactionRequest.from.bank_id == account.bankId.value &&
+                transactionRequest.from.account_id == account.accountId.value
+            }
             (attr, _) <- NewStyle.function.getTransactionRequestAttributeById(
               transactionRequestAttributeId, Some(cc))
+            // only an attribute of the request and bank in the path
+            _ <- code.util.Helper.booleanToFuture(TransactionRequestAttributeNotFound, 404, Some(cc)) {
+              attr.bankId == account.bankId &&
+                attr.transactionRequestId.value == transactionRequestIdStr
+            }
           } yield JSONFactory400.createTransactionRequestAttributeJson(attr)
         }
     }
@@ -6978,7 +6989,7 @@ object Http4s400 {
         |""",
         EmptyBody,
         transactionRequestAttributeResponseJson,
-        List($AuthenticatedUserIsRequired, $BankNotFound, $BankAccountNotFound, InvalidJsonFormat, UnknownError),
+        List($AuthenticatedUserIsRequired, $BankNotFound, $BankAccountNotFound, InvalidJsonFormat, InvalidTransactionRequestId, TransactionRequestAttributeNotFound, UnknownError),
         List(apiTagTransactionRequest, apiTagTransactionRequestAttribute, apiTagAttribute),
         Some(List(canGetTransactionRequestAttributeAtOneBank)),
         http4sPartialFunction = Some(getTransactionRequestAttributeById)

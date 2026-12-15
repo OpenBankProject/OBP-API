@@ -1129,6 +1129,14 @@
     },
     {
       "version": "v4_0_0",
+      "endpoint": "getTransactionRequestAttributeById",
+      "field": "errorResponseBodies",
+      "reason": "Added InvalidTransactionRequestId and TransactionRequestAttributeNotFound: the endpoint now returns 404 when the transaction request is not paid from the account in the path, or the attribute does not belong to that bank and transaction request.",
+      "lift_digest": "22b42cf46ffc484c35e2d723be48a60b1e6871529fe4babb89ea85783d51845b",
+      "http4s_digest": "99025e28bffa68d8fe0464a40919d0a80d84a61647562de2094dd2a0ca79db38"
+    },
+    {
+      "version": "v4_0_0",
       "endpoint": "updateBankAttribute",
       "field": "errorResponseBodies",
       "reason": "Added BankAttributeNotFound: the endpoint now returns 404 when the attribute belongs to another bank than the one in the path.",
