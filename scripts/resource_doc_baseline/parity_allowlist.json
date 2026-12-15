@@ -1113,6 +1113,22 @@
     },
     {
       "version": "v4_0_0",
+      "endpoint": "createBankAccountNotificationWebhook",
+      "field": "errorResponseBodies",
+      "reason": "Added InvalidDynamicEntityWebhookUrl: the endpoint now refuses a webhook url that OBP may not send requests to",
+      "lift_digest": "258e59c1dbd6bc624b2c26bc1db7b62eedebccc8a159cc0446075809fbe9fc71",
+      "http4s_digest": "3e0ee5293d60e2a885629cc2b6a3559e09efb4da512c37b9adde526fdba32d84"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "createSystemAccountNotificationWebhook",
+      "field": "errorResponseBodies",
+      "reason": "Added InvalidDynamicEntityWebhookUrl: the endpoint now refuses a webhook url that OBP may not send requests to",
+      "lift_digest": "03874bf0b9ffdc9efb2d3127db59563174dfa562b545f42ef57360d3e625d060",
+      "http4s_digest": "bd178da1a92d86d218294213697de9707d89eca1c1abaed9580a25cca1bd1b3e"
+    },
+    {
+      "version": "v4_0_0",
       "endpoint": "addAccount",
       "field": "errorResponseBodies",
       "reason": "Added AccountRoutingGivenByBank: routings such as IBAN may be given only on a sandbox or with CanCreateAccount at the bank",

@@ -133,6 +133,17 @@ class WebhooksTest extends V400ServerSetup {
       response400.body.extract[SystemAccountNotificationWebhookJson]
     }
 
+    Scenario("We will try to create the web hook with a url on the cloud metadata address", ApiEndpoint1, VersionOfApi) {
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanCreateSystemAccountNotificationWebhook.toString)
+      When("We make a request v4.0.0 with a link-local url")
+      val request400 = (v4_0_0_Request / "web-hooks" / "account" / "notifications" / "on-create-transaction").POST <@ (user1)
+      val response400 = makePostRequest(request400, write(postJson.copy(url = "https://169.254.169.254/latest/meta-data")))
+      Then("We should get a 400")
+      response400.code should equal(400)
+      And("error should be " + InvalidDynamicEntityWebhookUrl)
+      response400.body.extract[ErrorMessage].message should startWith (InvalidDynamicEntityWebhookUrl)
+    }
+
   }
   
   Feature(s"createBankAccountNotificationWebhook - Authorized access $ApiEndpoint2")
@@ -185,6 +196,18 @@ class WebhooksTest extends V400ServerSetup {
       Then("We should get a 201")
       response400.code should equal(201)
       response400.body.extract[BankAccountNotificationWebhookJson]
+    }
+
+    Scenario("We will try to create the web hook with a url on the loopback address", ApiEndpoint2, VersionOfApi) {
+      val bankId = randomBankId
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanCreateAccountNotificationWebhookAtOneBank.toString)
+      When("We make a request v4.0.0 with a loopback url")
+      val request400 = (v4_0_0_Request / "banks" / bankId / "web-hooks" / "account" / "notifications" / "on-create-transaction").POST <@ (user1)
+      val response400 = makePostRequest(request400, write(postJson.copy(url = "https://127.0.0.1:8080/internal")))
+      Then("We should get a 400")
+      response400.code should equal(400)
+      And("error should be " + InvalidDynamicEntityWebhookUrl)
+      response400.body.extract[ErrorMessage].message should startWith (InvalidDynamicEntityWebhookUrl)
     }
 
   }

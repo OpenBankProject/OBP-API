@@ -5938,6 +5938,11 @@ object Http4s400 {
             _ <- code.util.Helper.booleanToFuture(
               s"$InvalidHttpProtocol Only Support `HTTP/1.1` currently. Current value is (${postJson.http_protocol})",
               cc = Some(cc)) { postJson.http_protocol.equals("HTTP/1.1") }
+            // only urls that OBP may send webhook requests to
+            urlProblem = code.messageoutbox.WebhookUrlCheck.problem(postJson.url)
+            _ <- code.util.Helper.booleanToFuture(s"$InvalidDynamicEntityWebhookUrl${urlProblem.getOrElse("")}", 400, Some(cc)) {
+              urlProblem.isEmpty
+            }
             onCreateTransaction = code.api.util.ApiTrigger.onCreateTransaction.toString()
             wh <- code.webhook.SystemAccountNotificationWebhookTrait
               .systemAccountNotificationWebhook.vend
@@ -5961,6 +5966,10 @@ object Http4s400 {
             _ <- code.util.Helper.booleanToFuture(
               s"$InvalidHttpProtocol Only Support `HTTP/1.1` currently. Current value is (${postJson.http_protocol})",
               cc = Some(cc)) { postJson.http_protocol.equals("HTTP/1.1") }
+            urlProblem = code.messageoutbox.WebhookUrlCheck.problem(postJson.url)
+            _ <- code.util.Helper.booleanToFuture(s"$InvalidDynamicEntityWebhookUrl${urlProblem.getOrElse("")}", 400, Some(cc)) {
+              urlProblem.isEmpty
+            }
             onCreateTransaction = code.api.util.ApiTrigger.onCreateTransaction.toString()
             wh <- code.webhook.BankAccountNotificationWebhookTrait
               .bankAccountNotificationWebhook.vend
@@ -6112,7 +6121,7 @@ object Http4s400 {
         |""",
         accountNotificationWebhookPostJson,
         systemAccountNotificationWebhookJson,
-        List(UnknownError),
+        List(InvalidDynamicEntityWebhookUrl, UnknownError),
         apiTagWebhook :: apiTagBank :: Nil,
         Some(List(canCreateSystemAccountNotificationWebhook)),
         http4sPartialFunction = Some(createSystemAccountNotificationWebhook)
@@ -6133,7 +6142,7 @@ object Http4s400 {
         |""",
         accountNotificationWebhookPostJson,
         bankAccountNotificationWebhookJson,
-        List(AuthenticatedUserIsRequired, $BankNotFound, UnknownError),
+        List(AuthenticatedUserIsRequired, $BankNotFound, InvalidDynamicEntityWebhookUrl, UnknownError),
         apiTagWebhook :: apiTagBank :: Nil,
         Some(List(canCreateAccountNotificationWebhookAtOneBank)),
         http4sPartialFunction = Some(createBankAccountNotificationWebhook)
