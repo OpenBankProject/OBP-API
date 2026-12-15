@@ -3970,7 +3970,11 @@ object Http4s310 {
           for {
             (_, _) <- NewStyle.function.getBank(BankId(bankIdStr), Some(cc))
             (_, _) <- NewStyle.function.getPhysicalCardForBank(BankId(bankIdStr), cardIdStr, Some(cc))
-            (_, _) <- NewStyle.function.getCardAttributeById(cardAttributeIdStr, Some(cc))
+            (existing, _) <- NewStyle.function.getCardAttributeById(cardAttributeIdStr, Some(cc))
+            // only an attribute of the card and bank in the path
+            _ <- code.util.Helper.booleanToFuture(CardAttributeNotFound, 404, Some(cc)) {
+              existing.cardId == Some(cardIdStr) && existing.bankId == Some(BankId(bankIdStr))
+            }
             cardAttrType <- NewStyle.function.tryons(
               s"$InvalidJsonFormat The `Type` field can only accept the following field: " +
                 AttributeTypeDocs.typesWithExamples,
@@ -4010,7 +4014,7 @@ object Http4s310 {
       CardAttributeType.DOUBLE,
       cardAttributeValueExample.value),
       // UserHasMissingRoles: the middleware answers 403 without the role below
-      List(AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidJsonFormat, UnknownError),
+      List(AuthenticatedUserIsRequired, UserHasMissingRoles, CardAttributeNotFound, InvalidJsonFormat, UnknownError),
       List(apiTagCard, apiTagCardAttribute, apiTagAttribute),
       // the role at BANK_ID is required, else any logged-in user overwrites attributes of any bank's cards
       Some(List(canUpdateCardsForBank)),
