@@ -4015,9 +4015,13 @@ object Http4s600 {
             _ <- Helper.booleanToFuture(ChatRoomNotFound, 404, cc = Some(cc)) { room.bankId == bankIdStr }
             partBox <- Future(code.chat.ChatPermissions.isParticipant(chatRoomId, user.userId))
             _ <- Future(unboxFullOrFail(partBox, Some(cc), NotChatRoomParticipant, 403))
+            // an archived room is frozen, so its messages cannot be edited
+            _ <- Helper.booleanToFuture(ChatRoomIsArchived, cc = Some(cc)) { !room.isArchived }
             // the message must be in the room in the path, else being a participant of one room lets a user edit their messages in any room
             msgBox <- Future(code.chat.ChatMessageTrait.chatMessageProvider.vend.getMessage(chatMessageId).filter(_.chatRoomId == chatRoomId))
             msg <- Future(unboxFullOrFail(msgBox, Some(cc), ChatMessageNotFound, 404))
+            // a deleted message is treated as not found, so it cannot be edited
+            _ <- Helper.booleanToFuture(ChatMessageNotFound, 404, cc = Some(cc)) { !msg.isDeleted }
             _ <- Helper.booleanToFuture(CannotEditOthersMessage, cc = Some(cc)) {
               msg.senderUserId == user.userId
             }
@@ -4049,12 +4053,14 @@ object Http4s600 {
               s"$ChatMessageLinkHostNotAllowed Disallowed host(s): ${badLinkHosts.mkString(", ")}",
               cc = Some(cc)) { badLinkHosts.isEmpty }
             roomBox <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend.getChatRoom(chatRoomId))
-            _ <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
+            room <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
             partBox <- Future(code.chat.ChatPermissions.isParticipant(chatRoomId, user.userId))
             _ <- Future(unboxFullOrFail(partBox, Some(cc), NotChatRoomParticipant, 403))
+            _ <- Helper.booleanToFuture(ChatRoomIsArchived, cc = Some(cc)) { !room.isArchived }
             // the message must be in the room in the path, else being a participant of one room lets a user edit their messages in any room
             msgBox <- Future(code.chat.ChatMessageTrait.chatMessageProvider.vend.getMessage(chatMessageId).filter(_.chatRoomId == chatRoomId))
             msg <- Future(unboxFullOrFail(msgBox, Some(cc), ChatMessageNotFound, 404))
+            _ <- Helper.booleanToFuture(ChatMessageNotFound, 404, cc = Some(cc)) { !msg.isDeleted }
             _ <- Helper.booleanToFuture(CannotEditOthersMessage, cc = Some(cc)) {
               msg.senderUserId == user.userId
             }
@@ -12343,6 +12349,7 @@ object Http4s600 {
             InvalidJsonFormat,
             ChatRoomNotFound,
             NotChatRoomParticipant,
+            ChatRoomIsArchived,
             ChatMessageNotFound,
             CannotEditOthersMessage,
             UnknownError
@@ -12382,7 +12389,7 @@ object Http4s600 {
             reactions = List()
           ),
           List($AuthenticatedUserIsRequired, InvalidJsonFormat,
-          ChatRoomNotFound, NotChatRoomParticipant, ChatMessageNotFound,
+          ChatRoomNotFound, NotChatRoomParticipant, ChatRoomIsArchived, ChatMessageNotFound,
           CannotEditOthersMessage, UnknownError),
           apiTagChat :: Nil,
           None,

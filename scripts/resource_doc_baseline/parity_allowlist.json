@@ -913,6 +913,22 @@
   "field_mismatches": [
     {
       "version": "v6_0_0",
+      "endpoint": "editBankChatMessage",
+      "field": "errorResponseBodies",
+      "reason": "Added ChatRoomIsArchived: editing is refused in an archived room, as sending is.",
+      "lift_digest": "5beed3b97aa949532f45fcbc44cb47fe26c776fc7ccf13e2d931f700aecd0244",
+      "http4s_digest": "c27edd250432e356147daeeed99672355ca21e8190a24847e9acd576cae632c1"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "editSystemChatMessage",
+      "field": "errorResponseBodies",
+      "reason": "Added ChatRoomIsArchived: editing is refused in an archived room, as sending is.",
+      "lift_digest": "5beed3b97aa949532f45fcbc44cb47fe26c776fc7ccf13e2d931f700aecd0244",
+      "http4s_digest": "c27edd250432e356147daeeed99672355ca21e8190a24847e9acd576cae632c1"
+    },
+    {
+      "version": "v6_0_0",
       "endpoint": "getSignatoryPanel",
       "field": "errorResponseBodies",
       "reason": "Added SignatoryPanelNotFound: a panel not of the mandate and bank in the path answers 404.",

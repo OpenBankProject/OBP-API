@@ -28,7 +28,7 @@ TESOBE (http://www.tesobe.com/)
 package code.api.v6_0_0
 
 import code.api.util.APIUtil.OAuth._
-import code.api.util.ErrorMessages.{ChatMessageNotFound, ChatRoomNotFound}
+import code.api.util.ErrorMessages.{ChatMessageNotFound, ChatRoomIsArchived, ChatRoomNotFound}
 import code.chat.{ChatMessageTrait, ChatRoomTrait, ParticipantTrait}
 import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
@@ -98,6 +98,30 @@ class ChatMessageEditTest extends V600ServerSetup {
       response.code should equal(200)
       contentOf(messageId) should equal("changed text")
     }
+
+    Scenario("A message in an archived room is refused with 400 and not changed", ApiEndpointEditBank, VersionOfApi) {
+      val roomId = createRoomWithUser1(testBankId1.value)
+      val messageId = ChatMessageTrait.chatMessageProvider.vend.createMessage(
+        roomId, resourceUser1.userId, "", "original text", "text", Nil, "", "").openOrThrowException("message").chatMessageId
+      ChatRoomTrait.chatRoomProvider.vend.archiveChatRoom(roomId).openOrThrowException("archive")
+      val request = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / roomId / "messages" / messageId).PUT <@ (user1)
+      val response = makePutRequest(request, newContentBody)
+      response.code should equal(400)
+      response.body.extract[ErrorMessage].message should equal(ChatRoomIsArchived)
+      contentOf(messageId) should equal("original text")
+    }
+
+    Scenario("A deleted message is refused with 404 and not changed", ApiEndpointEditBank, VersionOfApi) {
+      val roomId = createRoomWithUser1(testBankId1.value)
+      val messageId = ChatMessageTrait.chatMessageProvider.vend.createMessage(
+        roomId, resourceUser1.userId, "", "original text", "text", Nil, "", "").openOrThrowException("message").chatMessageId
+      ChatMessageTrait.chatMessageProvider.vend.softDeleteMessage(messageId).openOrThrowException("delete")
+      val request = (v6_0_0_Request / "banks" / testBankId1.value / "chat-rooms" / roomId / "messages" / messageId).PUT <@ (user1)
+      val response = makePutRequest(request, newContentBody)
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should equal(ChatMessageNotFound)
+      contentOf(messageId) should equal("original text")
+    }
   }
 
   Feature(s"Edit System Chat Message - PUT /obp/v6.0.0/chat-rooms/CHAT_ROOM_ID/messages/CHAT_MESSAGE_ID - $VersionOfApi") {
@@ -105,6 +129,30 @@ class ChatMessageEditTest extends V600ServerSetup {
     Scenario("A message of another room is refused with 404 and not changed", ApiEndpointEditSystem, VersionOfApi) {
       val roomId = createRoomWithUser1("")
       val messageId = createOwnMessageInOtherRoom("")
+      val request = (v6_0_0_Request / "chat-rooms" / roomId / "messages" / messageId).PUT <@ (user1)
+      val response = makePutRequest(request, newContentBody)
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should equal(ChatMessageNotFound)
+      contentOf(messageId) should equal("original text")
+    }
+
+    Scenario("A message in an archived room is refused with 400 and not changed", ApiEndpointEditSystem, VersionOfApi) {
+      val roomId = createRoomWithUser1("")
+      val messageId = ChatMessageTrait.chatMessageProvider.vend.createMessage(
+        roomId, resourceUser1.userId, "", "original text", "text", Nil, "", "").openOrThrowException("message").chatMessageId
+      ChatRoomTrait.chatRoomProvider.vend.archiveChatRoom(roomId).openOrThrowException("archive")
+      val request = (v6_0_0_Request / "chat-rooms" / roomId / "messages" / messageId).PUT <@ (user1)
+      val response = makePutRequest(request, newContentBody)
+      response.code should equal(400)
+      response.body.extract[ErrorMessage].message should equal(ChatRoomIsArchived)
+      contentOf(messageId) should equal("original text")
+    }
+
+    Scenario("A deleted message is refused with 404 and not changed", ApiEndpointEditSystem, VersionOfApi) {
+      val roomId = createRoomWithUser1("")
+      val messageId = ChatMessageTrait.chatMessageProvider.vend.createMessage(
+        roomId, resourceUser1.userId, "", "original text", "text", Nil, "", "").openOrThrowException("message").chatMessageId
+      ChatMessageTrait.chatMessageProvider.vend.softDeleteMessage(messageId).openOrThrowException("delete")
       val request = (v6_0_0_Request / "chat-rooms" / roomId / "messages" / messageId).PUT <@ (user1)
       val response = makePutRequest(request, newContentBody)
       response.code should equal(404)
