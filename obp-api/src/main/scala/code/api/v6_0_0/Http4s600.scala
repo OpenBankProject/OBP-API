@@ -4535,13 +4535,18 @@ object Http4s600 {
     // ─── Phase 2: Signatory Panels (5 endpoints) ─────────────────────────
 
     lazy val createSignatoryPanel: Http4sRoute = Http4sRoute {
-      case req @ POST -> `prefixPath` / "banks" / _ / "mandates" / mandateId / "signatory-panels" =>
+      case req @ POST -> `prefixPath` / "banks" / bankId / "mandates" / mandateId / "signatory-panels" =>
         EndpointHelpers.executeFutureCreated(req) {
           implicit val cc: CallContext = req.callContext
           val rawBody = cc.httpBody.getOrElse("")
           for {
             createJson <- NewStyle.function.tryons(InvalidJsonFormat, 400, Some(cc)) {
               com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[CreateSignatoryPanelJsonV600]
+            }
+            // only a mandate that exists and belongs to the bank in the path
+            (mandateBox, _) <- BankConnector.connector.vend.getMandateById(mandateId, Some(cc))
+            _ <- Helper.booleanToFuture(s"$MandateNotFound Current MANDATE_ID($mandateId)", 404, cc = Some(cc)) {
+              mandateBox.exists(_.bankId == bankId)
             }
             (panelBox, _) <- BankConnector.connector.vend.createSignatoryPanel(
               mandateId, createJson.panel_name, createJson.description,
@@ -12877,7 +12882,7 @@ object Http4s600 {
             user_ids = List("user-id-1", "user-id-2", "user-id-3")
           ),
           List($AuthenticatedUserIsRequired, UserHasMissingRoles, $BankNotFound,
-          InvalidJsonFormat, UnknownError),
+          InvalidJsonFormat, MandateNotFound, UnknownError),
           apiTagMandate :: Nil,
           Some(canCreateSignatoryPanel :: Nil),
           http4sPartialFunction = Some(createSignatoryPanel)

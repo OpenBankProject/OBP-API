@@ -929,6 +929,14 @@
     },
     {
       "version": "v6_0_0",
+      "endpoint": "createSignatoryPanel",
+      "field": "errorResponseBodies",
+      "reason": "Added MandateNotFound: the endpoint now returns 404 unless the mandate exists and belongs to the bank in the path.",
+      "lift_digest": "afa2f28a2d44b130dfa42a02777f442983ae13304b937d1d12c94c8d496908e3",
+      "http4s_digest": "b270043a73b662f5677186870858dfcd9ea7df87f3c5afff3222585d6508c2ed"
+    },
+    {
+      "version": "v6_0_0",
       "endpoint": "getSignatoryPanel",
       "field": "errorResponseBodies",
       "reason": "Added SignatoryPanelNotFound: a panel not of the mandate and bank in the path answers 404.",

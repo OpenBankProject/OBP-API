@@ -689,6 +689,7 @@ object ErrorMessages {
   val RecordAccessRightNotHeld = "OBP-30653: You cannot give a right on this record that you do not hold yourself."
 
   val SignatoryPanelNotFound = "OBP-30654: Signatory Panel not found. Please specify a valid value for PANEL_ID of the MANDATE_ID and BANK_ID in the path."
+  val MandateNotFound = "OBP-30655: Mandate not found. Please specify a valid value for MANDATE_ID of a mandate of the BANK_ID in the path."
 
   // Data retention (OBP-30582 .. OBP-30596)
   val RetentionPolicyNotFound = "OBP-30609: Retention policy not found in this space. Please specify a valid value for RETENTION_POLICY_ID."
