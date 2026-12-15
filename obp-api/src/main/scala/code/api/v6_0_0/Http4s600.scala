@@ -5799,12 +5799,19 @@ object Http4s600 {
     }
 
 
+    // only a link of the bank in the path; another bank's link is not found
+    private def getCustomerLinkAtBank(bankIdStr: String, customerLinkId: String, cc: CallContext) =
+      for {
+        (link, _) <- NewStyle.function.getCustomerLinkById(customerLinkId, Some(cc))
+        _ <- Helper.booleanToFuture(CustomerLinkNotFound, 404, Some(cc))(link.bankId == bankIdStr)
+      } yield link
+
     // Route: GET /obp/v6.0.0/banks/BANK_ID/customer-links/CUSTOMER_LINK_ID
     lazy val getCustomerLinkById: Http4sRoute = Http4sRoute {
-      case req @ GET -> `prefixPath` / "banks" / _ / "customer-links" / customerLinkId =>
+      case req @ GET -> `prefixPath` / "banks" / bankIdStr / "customer-links" / customerLinkId =>
         EndpointHelpers.withUserAndBank(req) { (_, _, cc) =>
           for {
-            (link, _) <- NewStyle.function.getCustomerLinkById(customerLinkId, Some(cc))
+            link <- getCustomerLinkAtBank(bankIdStr, customerLinkId, cc)
           } yield JSONFactory600.createCustomerLinkJson(link)
         }
     }
@@ -5812,13 +5819,14 @@ object Http4s600 {
 
     // Route: PUT /obp/v6.0.0/banks/BANK_ID/customer-links/CUSTOMER_LINK_ID
     lazy val updateCustomerLink: Http4sRoute = Http4sRoute {
-      case req @ PUT -> `prefixPath` / "banks" / _ / "customer-links" / customerLinkId =>
+      case req @ PUT -> `prefixPath` / "banks" / bankIdStr / "customer-links" / customerLinkId =>
         EndpointHelpers.executeAndRespond(req) { implicit cc =>
           val rawBody = cc.httpBody.getOrElse("")
           for {
             postedData <- NewStyle.function.tryons(s"$InvalidJsonFormat The Json body should be the PutCustomerLinkJsonV600", 400, Some(cc)) {
               com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[PutCustomerLinkJsonV600]
             }
+            _ <- getCustomerLinkAtBank(bankIdStr, customerLinkId, cc)
             (updated, _) <- NewStyle.function.updateCustomerLinkById(customerLinkId, postedData.relationship_to, Some(cc))
           } yield JSONFactory600.createCustomerLinkJson(updated)
         }
@@ -5827,9 +5835,10 @@ object Http4s600 {
 
     // Route: DELETE /obp/v6.0.0/banks/BANK_ID/customer-links/CUSTOMER_LINK_ID (204)
     lazy val deleteCustomerLink: Http4sRoute = Http4sRoute {
-      case req @ DELETE -> `prefixPath` / "banks" / _ / "customer-links" / customerLinkId =>
+      case req @ DELETE -> `prefixPath` / "banks" / bankIdStr / "customer-links" / customerLinkId =>
         EndpointHelpers.executeDelete(req) { implicit cc =>
           for {
+            _ <- getCustomerLinkAtBank(bankIdStr, customerLinkId, cc)
             _ <- NewStyle.function.deleteCustomerLinkById(customerLinkId, Some(cc))
           } yield ""
         }

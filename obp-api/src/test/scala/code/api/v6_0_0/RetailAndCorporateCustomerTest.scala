@@ -27,10 +27,12 @@ package code.api.v6_0_0
 
 import org.json4s._
 import code.api.util.APIUtil.OAuth._
-import code.api.util.ApiRole.{CanCreateCustomer, CanGetCustomerLinks, CanGetCustomersAtOneBank}
+import code.api.util.ApiRole.{CanCreateCustomer, CanDeleteCustomerLink, CanGetCustomerLink, CanGetCustomerLinks, CanGetCustomersAtOneBank, CanUpdateCustomerLink}
 import code.api.util.ErrorMessages._
 import code.api.v6_0_0.Http4s600.Implementations6_0_0
 import code.customer.CustomerX
+import code.customerlinks.CustomerLinkX
+import net.liftweb.common.Full
 import code.entitlement.Entitlement
 import code.usercustomerlinks.UserCustomerLink
 import com.github.dwickern.macros.NameOf.nameOf
@@ -68,6 +70,9 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
   object ApiEndpoint7 extends Tag(nameOf(Implementations6_0_0.getRetailCustomerByCustomerId))
   object ApiEndpoint8 extends Tag(nameOf(Implementations6_0_0.getCorporateCustomerByCustomerId))
   object ApiEndpoint9 extends Tag(nameOf(Implementations6_0_0.getCustomerLinksByCustomerId))
+  object ApiEndpoint10 extends Tag(nameOf(Implementations6_0_0.getCustomerLinkById))
+  object ApiEndpoint11 extends Tag(nameOf(Implementations6_0_0.updateCustomerLink))
+  object ApiEndpoint12 extends Tag(nameOf(Implementations6_0_0.deleteCustomerLink))
 
   lazy val bankId = testBankId1.value
 
@@ -599,6 +604,40 @@ class RetailAndCorporateCustomerTest extends V600ServerSetup {
       Then("We should get a 404")
       response.code should equal(404)
       response.body.extract[ErrorMessage].message should startWith(CustomerNotFoundByCustomerId)
+    }
+  }
+
+  feature(s"$ApiEndpoint10, $ApiEndpoint11 and $ApiEndpoint12 - Customer Link by CUSTOMER_LINK_ID $VersionOfApi") {
+
+    scenario("We will not get, update or delete a customer link of another bank", ApiEndpoint10, ApiEndpoint11, ApiEndpoint12, VersionOfApi) {
+      Given("A customer link at bank 1 and the Roles at bank 2")
+      val link = CustomerLinkX.customerLink.vend.createCustomerLink(
+        bankId, "customer-a", bankId, "customer-b", "spouse").openOrThrowException("Could not create the customer link")
+      val otherBankId = testBankId2.value
+      Entitlement.entitlement.vend.addEntitlement(otherBankId, resourceUser1.userId, CanGetCustomerLink.toString)
+      Entitlement.entitlement.vend.addEntitlement(otherBankId, resourceUser1.userId, CanUpdateCustomerLink.toString)
+      Entitlement.entitlement.vend.addEntitlement(otherBankId, resourceUser1.userId, CanDeleteCustomerLink.toString)
+      val path = v6_0_0_Request / "banks" / otherBankId / "customer-links" / link.customerLinkId
+
+      When("We get it through bank 2")
+      val getResponse = makeGetRequest(path.GET <@ (user1))
+      Then("We should get a 404")
+      getResponse.code should equal(404)
+      getResponse.body.extract[ErrorMessage].message should startWith(CustomerLinkNotFound)
+
+      When("We update it through bank 2")
+      val putResponse = makePutRequest(path.PUT <@ (user1), write(PutCustomerLinkJsonV600("parent")))
+      Then("We should get a 404 and the link should be unchanged")
+      putResponse.code should equal(404)
+      putResponse.body.extract[ErrorMessage].message should startWith(CustomerLinkNotFound)
+      CustomerLinkX.customerLink.vend.getCustomerLinkById(link.customerLinkId).map(_.relationshipTo) should equal(Full("spouse"))
+
+      When("We delete it through bank 2")
+      val deleteResponse = makeDeleteRequest(path.DELETE <@ (user1))
+      Then("We should get a 404 and the link should still exist")
+      deleteResponse.code should equal(404)
+      deleteResponse.body.extract[ErrorMessage].message should startWith(CustomerLinkNotFound)
+      CustomerLinkX.customerLink.vend.getCustomerLinkById(link.customerLinkId).isDefined should equal(true)
     }
   }
 }
