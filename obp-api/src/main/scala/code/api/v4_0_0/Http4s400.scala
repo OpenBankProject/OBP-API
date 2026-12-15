@@ -1758,6 +1758,11 @@ object Http4s400 {
       box.openOrThrowException("impossible error")
     }
 
+    // true when the entity has no records at all, the /my ones included
+    private def hasNoRecords(resultList: JArray, bankId: Option[String], entityName: String): Boolean =
+      resultList.arr.isEmpty &&
+        !code.DynamicData.DynamicDataProvider.connectorMethodProvider.vend.existsAnyData(bankId, entityName)
+
     private def createDynamicEntityImpl(cc: CallContext, dynamicEntity: DynamicEntityCommons): Future[JValue] =
       for {
         Full(result) <- NewStyle.function.createOrUpdateDynamicEntity(dynamicEntity, Some(cc))
@@ -1790,7 +1795,7 @@ object Http4s400 {
         // A populated entity may still take a schema-compatible update (e.g. switching `indexed` on so
         // DE_indexing can backfill it); a structural change still requires the data to be deleted first.
         _ <- code.util.Helper.booleanToFuture(DynamicEntityUpdateNotSchemaCompatible, cc = Some(cc)) {
-          resultList.arr.isEmpty || code.api.dynamic.entity.helper.DynamicEntityHelper.isSchemaCompatibleChange(
+          hasNoRecords(resultList, entity.bankId, entity.entityName) || code.api.dynamic.entity.helper.DynamicEntityHelper.isSchemaCompatibleChange(
             entity.entityName, entity.metadataJson, dynamicEntity.entityName, dynamicEntity.metadataJson)
         }
         Full(result) <- NewStyle.function.createOrUpdateDynamicEntity(dynamicEntity, Some(cc))
@@ -1806,7 +1811,7 @@ object Http4s400 {
           GET_ALL, entity.entityName, None, None, entity.bankId, None, None, false, Some(cc))
         resultList: JArray = unboxResult(box.asInstanceOf[Box[JArray]], entity.entityName)
         _ <- code.util.Helper.booleanToFuture(DynamicEntityOperationNotAllowed, cc = Some(cc)) {
-          resultList.arr.isEmpty
+          hasNoRecords(resultList, entity.bankId, entity.entityName)
         }
         deleted: Box[Boolean] <- NewStyle.function.deleteDynamicEntity(bankId, dynamicEntityId)
       } yield deleted
@@ -2054,7 +2059,7 @@ object Http4s400 {
             resultList: JArray = unboxResult(box.asInstanceOf[Box[JArray]], myEntity.entityName)
             // Same rule as updateDynamicEntityImpl: populated entities accept schema-compatible updates only.
             _ <- code.util.Helper.booleanToFuture(DynamicEntityUpdateNotSchemaCompatible, cc = Some(cc)) {
-              resultList.arr.isEmpty || code.api.dynamic.entity.helper.DynamicEntityHelper.isSchemaCompatibleChange(
+              hasNoRecords(resultList, myEntity.bankId, myEntity.entityName) || code.api.dynamic.entity.helper.DynamicEntityHelper.isSchemaCompatibleChange(
                 myEntity.entityName, myEntity.metadataJson, dynamicEntity.entityName, dynamicEntity.metadataJson)
             }
             Full(result) <- NewStyle.function.createOrUpdateDynamicEntity(dynamicEntity, Some(cc))
@@ -2101,7 +2106,7 @@ object Http4s400 {
               myEntity.bankId, None, Some(myEntity.userId), false, Some(cc))
             resultList: JArray = unboxResult(box.asInstanceOf[Box[JArray]], myEntity.entityName)
             _ <- code.util.Helper.booleanToFuture(DynamicEntityOperationNotAllowed, cc = Some(cc)) {
-              resultList.arr.isEmpty
+              hasNoRecords(resultList, myEntity.bankId, myEntity.entityName)
             }
             _ <- NewStyle.function.deleteDynamicEntity(myEntity.bankId, dynamicEntityId)
           } yield JObject(Nil)
