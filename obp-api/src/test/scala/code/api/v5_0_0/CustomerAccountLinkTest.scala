@@ -312,6 +312,42 @@ class CustomerAccountLinkTest extends V500ServerSetup with DefaultUsers {
       makeGetRequest(request5).body.extract[CustomerAccountLinksJson].links.map(_.customer_account_link_id) should contain(linkId)
     }
 
+    // a link of one bank cannot be read or updated through another bank's URL
+    Scenario("We get and update a link of another bank", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, VersionOfApi) {
+      val linkBankId = testBankId1.value
+      val otherBankId = testBankId2.value
+      val customerId = createAndGetCustomerIdViaEndpoint(linkBankId, user1)
+      val postJson = SwaggerDefinitionsJSON.createCustomerAccountLinkJson.copy(
+        customer_id = customerId, bank_id = linkBankId, account_id = testAccountId1.value)
+      Entitlement.entitlement.vend.addEntitlement(linkBankId, resourceUser1.userId, ApiRole.canCreateCustomerAccountLink.toString())
+      Entitlement.entitlement.vend.addEntitlement(linkBankId, resourceUser1.userId, ApiRole.canGetCustomerAccountLink.toString())
+      Entitlement.entitlement.vend.addEntitlement(otherBankId, resourceUser1.userId, ApiRole.canGetCustomerAccountLink.toString())
+      Entitlement.entitlement.vend.addEntitlement(otherBankId, resourceUser1.userId, ApiRole.canUpdateCustomerAccountLink.toString())
+
+      val response1 = makePostRequest((v5_0_0_Request / "banks" / linkBankId / "customer-account-links").POST <@(user1), write(postJson))
+      response1.code should equal(201)
+      val created = response1.body.extract[CustomerAccountLinkJson]
+      val linkId = created.customer_account_link_id
+
+      When(s"We make a request $VersionOfApi $ApiEndpoint2 at the other bank")
+      val response2 = makeGetRequest((v5_0_0_Request / "banks" / otherBankId / "customer-account-links" / linkId).GET <@(user1))
+      Then("We should get a 404")
+      response2.code should equal(404)
+      response2.body.extract[ErrorMessage].message should equal(CustomerAccountLinkNotFoundById)
+
+      When(s"We make a request $VersionOfApi $ApiEndpoint3 at the other bank")
+      val putJson = SwaggerDefinitionsJSON.updateCustomerAccountLinkJson.copy(relationship_type = "changed-elsewhere")
+      val response3 = makePutRequest((v5_0_0_Request / "banks" / otherBankId / "customer-account-links" / linkId).PUT <@(user1), write(putJson))
+      Then("We should get a 404")
+      response3.code should equal(404)
+      response3.body.extract[ErrorMessage].message should equal(CustomerAccountLinkNotFoundById)
+
+      Then("The link is unchanged at its own bank")
+      val response4 = makeGetRequest((v5_0_0_Request / "banks" / linkBankId / "customer-account-links" / linkId).GET <@(user1))
+      response4.code should equal(200)
+      response4.body.extract[CustomerAccountLinkJson].relationship_type should equal(created.relationship_type)
+    }
+
   }
 
 }

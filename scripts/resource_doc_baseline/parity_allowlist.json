@@ -2097,6 +2097,22 @@
     },
     {
       "version": "v5_0_0",
+      "endpoint": "getCustomerAccountLinkById",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerAccountLinkNotFoundById: the link is refused with 404 unless it belongs to the bank in the URL",
+      "lift_digest": "539a3f33f0d6ea0276b6e3f0171b796a54a6fa2ac67753776dc74c63f7599b3d",
+      "http4s_digest": "3c78dd558edd7b5892dced820993c3ef728955db8343f2fe06d5c1b419b10e0a"
+    },
+    {
+      "version": "v5_0_0",
+      "endpoint": "updateCustomerAccountLinkById",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerAccountLinkNotFoundById: the link is refused with 404 unless it belongs to the bank in the URL",
+      "lift_digest": "539a3f33f0d6ea0276b6e3f0171b796a54a6fa2ac67753776dc74c63f7599b3d",
+      "http4s_digest": "3c78dd558edd7b5892dced820993c3ef728955db8343f2fe06d5c1b419b10e0a"
+    },
+    {
+      "version": "v5_0_0",
       "endpoint": "createConsentByConsentRequestIdEmail",
       "field": "errorResponseBodies",
       "reason": "The compared text differs only because one side references a shared error-list val the parity tool's string-only parser can't expand; the expanded error sets are identical between Lift and http4s.",
