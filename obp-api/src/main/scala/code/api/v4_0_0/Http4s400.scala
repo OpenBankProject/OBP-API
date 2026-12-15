@@ -6681,6 +6681,10 @@ object Http4s400 {
             (_, _) <- NewStyle.function.getTransaction(
               account.bankId, account.accountId, TransactionId(transactionIdStr), Some(cc))
             (attr, _) <- NewStyle.function.getTransactionAttributeById(transactionAttributeId, Some(cc))
+            // only an attribute of the bank and transaction in the path
+            _ <- code.util.Helper.booleanToFuture(TransactionAttributeNotFound, 404, Some(cc)) {
+              attr.bankId == account.bankId && attr.transactionId.value == transactionIdStr
+            }
           } yield JSONFactory400.createTransactionAttributeJson(attr)
         }
     }
@@ -6932,7 +6936,7 @@ object Http4s400 {
         |""",
         EmptyBody,
         transactionAttributeResponseJson,
-        List($AuthenticatedUserIsRequired, $BankNotFound, $BankAccountNotFound, InvalidJsonFormat, UnknownError),
+        List($AuthenticatedUserIsRequired, $BankNotFound, $BankAccountNotFound, InvalidJsonFormat, TransactionAttributeNotFound, UnknownError),
         List(apiTagTransaction, apiTagTransactionAttribute, apiTagAttribute),
         Some(List(canGetTransactionAttributeAtOneBank)),
         http4sPartialFunction = Some(getTransactionAttributeById)

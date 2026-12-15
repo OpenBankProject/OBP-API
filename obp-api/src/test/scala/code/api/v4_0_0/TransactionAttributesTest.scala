@@ -264,5 +264,28 @@ class TransactionAttributesTest extends V400ServerSetup {
         responseWithId.body.extract[TransactionAttributeResponseJson].`type` equals(postTransactionAttributeJsonV400.`type`) should be (true)
       }
     }
-  
+
+    Feature(s"test $ApiEndpoint4 version $VersionOfApi - attribute of another bank and transaction") {
+      Scenario("We ask for another bank's attribute through our own transaction", ApiEndpoint4, VersionOfApi) {
+        lazy val transaction = randomTransactionViaEndpoint(bankId, accountId, view)
+        lazy val transactionId = transaction.id
+
+        // an attribute stored at another bank, on another transaction
+        val otherAttribute = scala.concurrent.Await.result(
+          code.transactionattribute.TransactionAttributeX.transactionAttributeProvider.vend.createOrUpdateTransactionAttribute(
+            testBankId2, com.openbankproject.commons.model.TransactionId("other-transaction-id"), None,
+            "secret", com.openbankproject.commons.model.enums.TransactionAttributeType.STRING, "other bank's value"),
+          scala.concurrent.duration.Duration.Inf
+        ).openOrThrowException("the attribute could not be created")
+
+        Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, canGetTransactionAttributeAtOneBank.toString)
+
+        val request400 = (v4_0_0_Request / "banks" / bankId / "accounts"/ accountId /"transactions" / transactionId / "attributes" / otherAttribute.transactionAttributeId).GET <@ (user1)
+        val response400 = makeGetRequest(request400)
+        Then("We should get a 404")
+        response400.code should equal(404)
+        response400.body.extract[ErrorMessage].message should equal(TransactionAttributeNotFound)
+      }
+    }
+
 }

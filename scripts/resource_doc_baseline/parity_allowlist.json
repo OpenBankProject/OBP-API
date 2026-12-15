@@ -1201,6 +1201,14 @@
     },
     {
       "version": "v4_0_0",
+      "endpoint": "getTransactionAttributeById",
+      "field": "errorResponseBodies",
+      "reason": "Added TransactionAttributeNotFound: the endpoint now returns 404 when the attribute belongs to another bank or transaction than the path",
+      "lift_digest": "22b42cf46ffc484c35e2d723be48a60b1e6871529fe4babb89ea85783d51845b",
+      "http4s_digest": "30b6ce6499bca030e96eed948193347bc47cbd034428692df8767c5725c2ed63"
+    },
+    {
+      "version": "v4_0_0",
       "endpoint": "deleteExplicitCounterparty",
       "field": "requestVerb",
       "reason": "Lift's doc wrongly listed POST for a delete operation; http4s DELETE is the correct verb (RESTful bug fix)",
