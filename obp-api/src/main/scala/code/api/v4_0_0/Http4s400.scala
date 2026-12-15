@@ -4829,11 +4829,13 @@ object Http4s400 {
     // ─── Customer Attribute ──────────────────────────────────────────────────
 
     private def checkCustomerBank(customer: com.openbankproject.commons.model.Customer,
-                                   bankId: String, customerId: String, cc: CallContext): Future[Box[Unit]] =
+                                   bankId: String, customerId: String, cc: CallContext,
+                                   failCode: Int = 400): Future[Box[Unit]] =
       code.util.Helper.booleanToFuture(
         InvalidCustomerBankId
           .replaceAll("Bank Id.", s"Bank Id ($bankId).")
           .replaceAll("The Customer", s"The Customer($customerId)"),
+        failCode = failCode,
         cc = Some(cc)) { customer.bankId == bankId }
 
     lazy val createCustomerAttribute: Http4sRoute = Http4sRoute {
@@ -8710,6 +8712,8 @@ object Http4s400 {
         EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
           for {
             (customer, _) <- NewStyle.function.getCustomerByCustomerId(customerId, Some(cc))
+            // only customers of the bank in the path
+            _ <- checkCustomerBank(customer, bank.bankId.value, customerId, cc, 404)
             (messages, _) <- NewStyle.function.getCustomerMessages(customer, bank.bankId, Some(cc))
           } yield JSONFactory400.createCustomerMessagesJson(messages)
         }
@@ -8721,6 +8725,7 @@ object Http4s400 {
           (_, bank, postedData, cc) =>
             for {
               (customer, _) <- NewStyle.function.getCustomerByCustomerId(customerId, Some(cc))
+              _ <- checkCustomerBank(customer, bank.bankId.value, customerId, cc, 404)
               (_, _) <- NewStyle.function.createCustomerMessage(
                 customer, bank.bankId, postedData.transport, postedData.message,
                 postedData.from_department, postedData.from_person, Some(cc))
@@ -9125,7 +9130,7 @@ object Http4s400 {
         """,
         EmptyBody,
         customerMessagesJsonV400,
-        List(AuthenticatedUserIsRequired, $BankNotFound, UnknownError),
+        List(AuthenticatedUserIsRequired, $BankNotFound, InvalidCustomerBankId, UnknownError),
         List(apiTagMessage, apiTagCustomer),
         Some(List(canGetCustomerMessages)),
         http4sPartialFunction = Some(getCustomerMessages)
@@ -9146,7 +9151,8 @@ object Http4s400 {
         successMessage,
         List(
           AuthenticatedUserIsRequired,
-          $BankNotFound
+          $BankNotFound,
+          InvalidCustomerBankId
         ),
         List(apiTagMessage, apiTagCustomer, apiTagPerson),
         Some(List(canCreateCustomerMessage)),
