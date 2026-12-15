@@ -6829,12 +6829,17 @@ object Http4s600 {
 
     // Route: PUT /obp/v6.0.0/banks/BANK_ID/accounts/ACCOUNT_ID/mandates/MANDATE_ID
     lazy val updateMandate: Http4sRoute = Http4sRoute {
-      case req @ PUT -> `prefixPath` / "banks" / _ / "accounts" / _ / "mandates" / mandateId =>
+      case req @ PUT -> `prefixPath` / "banks" / bankId / "accounts" / accountId / "mandates" / mandateId =>
         EndpointHelpers.executeAndRespond(req) { implicit cc =>
           val rawBody = cc.httpBody.getOrElse("")
           for {
             updateJson <- NewStyle.function.tryons(InvalidJsonFormat, 400, Some(cc)) {
               com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[UpdateMandateJsonV600]
+            }
+            // only a mandate of the bank and account in the path
+            (mandateBox, _) <- BankConnector.connector.vend.getMandateById(mandateId, Some(cc))
+            _ <- Helper.booleanToFuture(s"$MandateNotFound Current MANDATE_ID($mandateId)", 404, cc = Some(cc)) {
+              mandateBox.exists(m => m.bankId == bankId && m.accountId == accountId)
             }
             validFrom <- parseMandateDate(updateJson.valid_from, "valid_from", cc)
             validTo <- parseMandateDate(updateJson.valid_to, "valid_to", cc)
@@ -15762,6 +15767,7 @@ object Http4s600 {
           UserHasMissingRoles,
           $BankNotFound,
           InvalidJsonFormat,
+          MandateNotFound,
           UnknownError
         ),
         apiTagMandate :: Nil,
