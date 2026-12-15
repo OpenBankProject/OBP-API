@@ -4912,7 +4912,11 @@ object Http4s400 {
               400, Some(cc)) {
               com.openbankproject.commons.model.enums.TransactionAttributeType.withName(postedData.`type`)
             }
-            (_, _) <- NewStyle.function.getTransactionAttributeById(transactionAttributeId, Some(cc))
+            (existing, _) <- NewStyle.function.getTransactionAttributeById(transactionAttributeId, Some(cc))
+            // only an attribute of the bank and transaction in the path
+            _ <- code.util.Helper.booleanToFuture(TransactionAttributeNotFound, 404, Some(cc)) {
+              existing.bankId == bank.bankId && existing.transactionId == TransactionId(transactionIdStr)
+            }
             (attr, _) <- NewStyle.function.createOrUpdateTransactionAttribute(
               bank.bankId, TransactionId(transactionIdStr), Some(transactionAttributeId),
               postedData.name, attrType, postedData.value, Some(cc))
@@ -5202,7 +5206,7 @@ object Http4s400 {
         transactionAttributeJsonV400,
         transactionAttributeResponseJson,
         List($AuthenticatedUserIsRequired, $BankNotFound, $BankAccountNotFound,
-        InvalidJsonFormat, UnknownError),
+        InvalidJsonFormat, TransactionAttributeNotFound, UnknownError),
         List(apiTagTransaction, apiTagTransactionAttribute, apiTagAttribute),
         Some(List(canUpdateTransactionAttributeAtOneBank)),
         http4sPartialFunction = Some(updateTransactionAttribute)

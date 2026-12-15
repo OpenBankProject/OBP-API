@@ -1081,6 +1081,14 @@
     },
     {
       "version": "v4_0_0",
+      "endpoint": "updateTransactionAttribute",
+      "field": "errorResponseBodies",
+      "reason": "Added TransactionAttributeNotFound: the endpoint returns 404 when the attribute belongs to another bank or transaction than the one in the path.",
+      "lift_digest": "22b42cf46ffc484c35e2d723be48a60b1e6871529fe4babb89ea85783d51845b",
+      "http4s_digest": "30b6ce6499bca030e96eed948193347bc47cbd034428692df8767c5725c2ed63"
+    },
+    {
+      "version": "v4_0_0",
       "endpoint": "createTransactionRequestAttribute",
       "field": "errorResponseBodies",
       "reason": "Added InvalidJsonValue: attribute names starting with open_corridor_ are refused, as only Open Corridor writes its promise evidence",
