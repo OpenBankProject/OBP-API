@@ -10491,9 +10491,9 @@ object Http4s400 {
     lazy val getBankLevelDynamicMessageDoc: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "management" / "banks" / bankIdStr / "dynamic-message-docs" / dynamicMessageDocId =>
         EndpointHelpers.withUser(req) { (_, cc) =>
-          // Lift bug-compat: passes None for bankId; preserved verbatim.
+          // only a doc of the bank in the path
           for {
-            (doc, _) <- NewStyle.function.getJsonDynamicMessageDocById(None, dynamicMessageDocId, Some(cc))
+            (doc, _) <- NewStyle.function.getJsonDynamicMessageDocById(Some(bankIdStr), dynamicMessageDocId, Some(cc))
           } yield doc
         }
     }

@@ -63,6 +63,7 @@ class DynamicMessageDocTest extends V400ServerSetup {
   object ApiEndpoint3 extends Tag(nameOf(Implementations4_0_0.getDynamicMessageDoc))
   object ApiEndpoint4 extends Tag(nameOf(Implementations4_0_0.getAllDynamicMessageDocs))
   object ApiEndpoint5 extends Tag(nameOf(Implementations4_0_0.deleteDynamicMessageDoc))
+  object ApiEndpoint6 extends Tag(nameOf(Implementations4_0_0.getBankLevelDynamicMessageDoc))
 
   Feature("Test the DynamicMessageDoc endpoints") {
     Scenario("We create my DynamicMessageDoc and get,update", ApiEndpoint1,ApiEndpoint2, ApiEndpoint3, ApiEndpoint4, VersionOfApi) {
@@ -257,6 +258,23 @@ class DynamicMessageDocTest extends V400ServerSetup {
 
       responseDelete.code should equal(403)
       responseDelete.body.extract[ErrorMessage].message should equal(s"$UserHasMissingRoles${CanDeleteDynamicMessageDoc}")
+    }
+
+    Scenario("We get another bank's DynamicMessageDoc under our own BANK_ID", ApiEndpoint6, VersionOfApi) {
+      val otherBankDoc = DynamicMessageDocProvider.provider.vend.create(
+        Some(testBankId2.value),
+        SwaggerDefinitionsJSON.jsonDynamicMessageDoc.copy(dynamicMessageDocId = None, bankId = Some(testBankId2.value), process = "obp.otherBankDoc"),
+        None
+      ).openOrThrowException("could not store the other bank's doc")
+      Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, ApiRole.canGetBankLevelDynamicMessageDoc.toString)
+
+      When("We ask for bank 2's doc under bank 1")
+      val request = (v4_0_0_Request / "management" / "banks" / testBankId1.value / "dynamic-message-docs" / otherBankDoc.dynamicMessageDocId.getOrElse("")).GET <@ (user1)
+      val response = makeGetRequest(request)
+
+      Then("We should get a 400 and the doc is not found")
+      response.code should equal(400)
+      response.body.extract[ErrorMessage].message should include(DynamicMessageDocNotFound)
     }
 
     Scenario("We call the DynamicMessageDoc management endpoints without authentication", ApiEndpoint1, VersionOfApi) {
