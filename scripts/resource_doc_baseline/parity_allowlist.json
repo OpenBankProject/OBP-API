@@ -1091,9 +1091,9 @@
       "version": "v4_0_0",
       "endpoint": "updateTransactionRequestAttribute",
       "field": "errorResponseBodies",
-      "reason": "Added InvalidJsonValue: attributes named open_corridor_ cannot be edited or renamed to, as only Open Corridor writes its promise evidence",
+      "reason": "Added InvalidJsonValue: attributes named open_corridor_ cannot be edited or renamed to, as only Open Corridor writes its promise evidence. Added InvalidTransactionRequestId and TransactionRequestAttributeNotFound: a 404 when the request or the attribute is not of the bank and account in the path",
       "lift_digest": "22b42cf46ffc484c35e2d723be48a60b1e6871529fe4babb89ea85783d51845b",
-      "http4s_digest": "0910a8510d3fb7ecc2a65867f0c21834c7998f5c3d8c2cf3e7241ef70fd7dfec"
+      "http4s_digest": "608a2322b7ceb6d489a7423cf520c7742776cfdc2f047ab582ecd7685207a385"
     },
     {
       "version": "v4_0_0",

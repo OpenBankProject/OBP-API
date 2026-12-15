@@ -4949,11 +4949,17 @@ object Http4s400 {
     }
 
     lazy val updateTransactionRequestAttribute: Http4sRoute = Http4sRoute {
-      case req @ PUT -> `prefixPath` / "banks" / bankIdStr / "accounts" / _ / "transaction-requests" / transactionRequestIdStr / "attributes" / transactionRequestAttributeId =>
+      case req @ PUT -> `prefixPath` / "banks" / bankIdStr / "accounts" / accountIdStr / "transaction-requests" / transactionRequestIdStr / "attributes" / transactionRequestAttributeId =>
         EndpointHelpers.withUserAndBankAndBody[TransactionRequestAttributeJsonV400, Any](req) { (_, bank, postedData, cc) =>
           for {
-            (_, _) <- NewStyle.function.getTransactionRequestImpl(
+            (transactionRequest, _) <- NewStyle.function.getTransactionRequestImpl(
               TransactionRequestId(transactionRequestIdStr), Some(cc))
+            // only a request paid from the bank and account in the path
+            _ <- code.util.Helper.booleanToFuture(
+              s"$InvalidTransactionRequestId Current TransactionRequestId($transactionRequestIdStr) ", 404, Some(cc)) {
+              transactionRequest.from.bank_id == bank.bankId.value &&
+                transactionRequest.from.account_id == accountIdStr
+            }
             attrType <- NewStyle.function.tryons(
               s"$InvalidJsonFormat The `Type` field can only accept the following field: " +
                 AttributeTypeDocs.typesWithExamples,
@@ -4962,6 +4968,11 @@ object Http4s400 {
             }
             (existing, _) <- NewStyle.function.getTransactionRequestAttributeById(
               transactionRequestAttributeId, Some(cc))
+            // only an attribute of the request and bank in the path
+            _ <- code.util.Helper.booleanToFuture(TransactionRequestAttributeNotFound, 404, Some(cc)) {
+              existing.bankId == bank.bankId &&
+                existing.transactionRequestId.value == transactionRequestIdStr
+            }
             // Open Corridor's own attributes can be neither renamed to nor edited
             _ <- code.util.Helper.booleanToFuture(openCorridorAttributeNameRefused, 400, Some(cc)) {
               !(postedData.name :: existing.name :: Nil)
@@ -5233,7 +5244,8 @@ object Http4s400 {
         transactionRequestAttributeJsonV400,
         transactionRequestAttributeResponseJson,
         List($AuthenticatedUserIsRequired, $BankNotFound, $BankAccountNotFound,
-        InvalidJsonFormat, InvalidJsonValue, UnknownError),
+        InvalidJsonFormat, InvalidJsonValue, InvalidTransactionRequestId,
+        TransactionRequestAttributeNotFound, UnknownError),
         List(apiTagTransactionRequest, apiTagTransactionRequestAttribute, apiTagAttribute),
         Some(List(canUpdateTransactionRequestAttributeAtOneBank)),
         http4sPartialFunction = Some(updateTransactionRequestAttribute)
