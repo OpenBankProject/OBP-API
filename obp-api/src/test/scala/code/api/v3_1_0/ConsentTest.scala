@@ -162,6 +162,21 @@ class ConsentTest extends V310ServerSetup {
     }
   }
 
+  feature(s"test $ApiEndpoint1 version $VersionOfApi - the SMS sender")
+  {
+    scenario("An SMS consent challenge needs the bank's own sender number", ApiEndpoint1, VersionOfApi) {
+      setPropsValues("sca_phone_api_key" -> "test-key", "sca_phone_api_secret" -> "test-secret")
+      When("We send an SMS without sca_phone_api_id set")
+      val sent = code.bankconnectors.LocalMappedConnector.sendCustomerNotification(
+        com.openbankproject.commons.model.enums.StrongCustomerAuthentication.SMS,
+        "+49123456789", None, "Your consent challenge", None)
+      Then("Sending fails before Twilio is called, naming the missing sender prop")
+      val failure = intercept[Exception](
+        scala.concurrent.Await.result(sent, scala.concurrent.duration.Duration(30, "seconds")))
+      failure.getMessage should include(s"$MissingPropsValueAtThisInstance sca_phone_api_id")
+    }
+  }
+
   private def wholeFunctionality(nameOfRequestHeader: String) = {
     When("We make a request")
     // Create a consent as the user1.

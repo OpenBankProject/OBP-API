@@ -6049,10 +6049,15 @@ object LocalMappedConnector extends Connector with MdcLoggable {
         smsProviderApiSecret <- NewStyle.function.tryons(failMsg, 400, callContext) {
           APIUtil.getPropsValue("sca_phone_api_secret").openOrThrowException(s"")
         }
+        failMsg = s"$MissingPropsValueAtThisInstance sca_phone_api_id"
+        // the SMS goes out from the bank's own Twilio sender, not the recipient
+        scaPhoneApiId <- NewStyle.function.tryons(failMsg, 400, callContext) {
+          APIUtil.getPropsValue("sca_phone_api_id").openOrThrowException(s"")
+        }
         client = Twilio.init(smsProviderApiKey, smsProviderApiSecret)
         failMsg = s"$SmsServerNotResponding: $phoneNumber. Or Please to use EMAIL first."
         messageSent: Message <- NewStyle.function.tryons(failMsg,400, callContext) {
-          Message.creator(new PhoneNumber(phoneNumber), new PhoneNumber(phoneNumber), message).create()
+          Message.creator(new PhoneNumber(phoneNumber), scaPhoneApiId, message).create()
         }
         failMsg = messageSent.getErrorMessage
         _ <- Helper.booleanToFuture(failMsg, cc=callContext) {
