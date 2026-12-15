@@ -6910,15 +6910,27 @@ object Http4s600 {
     }
 
 
+    // only a provision of the mandate in the path, whose mandate is of the bank in the path
+    private def checkMandateProvisionInPath(bankId: String, mandateId: String, provisionId: String,
+                                            cc: CallContext): Future[Box[Unit]] =
+      for {
+        (provisionBox, _) <- BankConnector.connector.vend.getMandateProvisionById(provisionId, Some(cc))
+        (mandateBox, _) <- BankConnector.connector.vend.getMandateById(mandateId, Some(cc))
+        ok <- Helper.booleanToFuture(s"$MandateProvisionNotFound Current PROVISION_ID($provisionId)", 404, cc = Some(cc)) {
+          provisionBox.exists(_.mandateId == mandateId) && mandateBox.exists(_.bankId == bankId)
+        }
+      } yield ok
+
     // Route: PUT /obp/v6.0.0/banks/BANK_ID/mandates/MANDATE_ID/provisions/PROVISION_ID
     lazy val updateMandateProvision: Http4sRoute = Http4sRoute {
-      case req @ PUT -> `prefixPath` / "banks" / _ / "mandates" / _ / "provisions" / provisionId =>
+      case req @ PUT -> `prefixPath` / "banks" / bankId / "mandates" / mandateId / "provisions" / provisionId =>
         EndpointHelpers.executeAndRespond(req) { implicit cc =>
           val rawBody = cc.httpBody.getOrElse("")
           for {
             updateJson <- NewStyle.function.tryons(InvalidJsonFormat, 400, Some(cc)) {
               com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[UpdateMandateProvisionJsonV600]
             }
+            _ <- checkMandateProvisionInPath(bankId, mandateId, provisionId, cc)
             sigReqJson = serializeSignatoryRequirements(updateJson.signatory_requirements)
             (provision, _) <- BankConnector.connector.vend.updateMandateProvision(
               provisionId, updateJson.provision_name, updateJson.provision_description,
@@ -6936,9 +6948,10 @@ object Http4s600 {
 
     // Route: DELETE /obp/v6.0.0/banks/BANK_ID/mandates/MANDATE_ID/provisions/PROVISION_ID (204)
     lazy val deleteMandateProvision: Http4sRoute = Http4sRoute {
-      case req @ DELETE -> `prefixPath` / "banks" / _ / "mandates" / _ / "provisions" / provisionId =>
+      case req @ DELETE -> `prefixPath` / "banks" / bankId / "mandates" / mandateId / "provisions" / provisionId =>
         EndpointHelpers.executeDelete(req) { implicit cc =>
           for {
+            _ <- checkMandateProvisionInPath(bankId, mandateId, provisionId, cc)
             _ <- BankConnector.connector.vend.deleteMandateProvision(provisionId, Some(cc))
               .map(i => (unboxFullOrFail(i._1, Some(cc), s"Could not delete provision. Provision ID: $provisionId"), i._2))
           } yield ""
@@ -15950,6 +15963,7 @@ object Http4s600 {
           UserHasMissingRoles,
           $BankNotFound,
           InvalidJsonFormat,
+          MandateProvisionNotFound,
           UnknownError
         ),
         apiTagMandate :: Nil,
@@ -15972,6 +15986,7 @@ object Http4s600 {
           $AuthenticatedUserIsRequired,
           UserHasMissingRoles,
           $BankNotFound,
+          MandateProvisionNotFound,
           UnknownError
         ),
         apiTagMandate :: Nil,

@@ -961,6 +961,22 @@
     },
     {
       "version": "v6_0_0",
+      "endpoint": "updateMandateProvision",
+      "field": "errorResponseBodies",
+      "reason": "Added MandateProvisionNotFound: a provision not of the mandate and bank in the path answers 404.",
+      "lift_digest": "afa2f28a2d44b130dfa42a02777f442983ae13304b937d1d12c94c8d496908e3",
+      "http4s_digest": "6007afd0e47da1438deef7a75cec975e37d94f9665a10be4fbbe65c20d2e629c"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "deleteMandateProvision",
+      "field": "errorResponseBodies",
+      "reason": "Added MandateProvisionNotFound: a provision not of the mandate and bank in the path answers 404.",
+      "lift_digest": "45fbeae1b62c137cf97de74c7a65561721c688588696145d1b0b00eb149b0cb6",
+      "http4s_digest": "e30c0bf8fb974bcc15b3d77b993979cf75e94407bd04940af7b9994e38da67fc"
+    },
+    {
+      "version": "v6_0_0",
       "endpoint": "verifyUserCredentials",
       "field": "errorResponseBodies",
       "reason": "Added UserEmailNotValidated and TooManyRequestsAuth, which the endpoint returns for an unvalidated email and a login rate-limit trip",
