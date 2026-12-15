@@ -7229,9 +7229,14 @@ object Http4s400 {
 
     lazy val getMyApiCollectionById: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "my" / "api-collections" / apiCollectionId =>
-        EndpointHelpers.withUser(req) { (_, cc) =>
+        EndpointHelpers.withUser(req) { (user, cc) =>
           for {
             (ac, _) <- NewStyle.function.getApiCollectionById(apiCollectionId, Some(cc))
+            // only the caller's own collection, else it is treated as not found
+            _ <- code.util.Helper.booleanToFuture(
+              s"$ApiCollectionNotFound Please specify a valid value for API_COLLECTION_ID. Current API_COLLECTION_ID($apiCollectionId) ", 404, Some(cc)) {
+              ac.userId == user.userId
+            }
           } yield JSONFactory400.createApiCollectionJsonV400(ac)
         }
     }
@@ -7467,7 +7472,7 @@ object Http4s400 {
         |""".stripMargin,
         EmptyBody,
         apiCollectionJson400,
-        List($AuthenticatedUserIsRequired, UserNotFoundByUserId, UnknownError),
+        List($AuthenticatedUserIsRequired, UserNotFoundByUserId, ApiCollectionNotFound, UnknownError),
         List(apiTagApiCollection),
         None,
         http4sPartialFunction = Some(getMyApiCollectionById)
