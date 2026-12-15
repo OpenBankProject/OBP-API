@@ -2077,6 +2077,26 @@ class DynamicEntityTest extends V400ServerSetup {
       responseCreateFoobar.body.toString contains (s"$InvalidUri") should be (true)
     }
 
+    Scenario("Renaming my Dynamic Entity takes away the Record Roles of the old name", ApiEndpoint1, ApiEndpoint6, VersionOfApi) {
+      Entitlement.entitlement.vend.addEntitlement(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, resourceUser1.userId, CanCreateDynamicEntityDefinition.toString)
+      val request = (v4_0_0_Request / "management" / "system-dynamic-entities").POST <@ (user1)
+      val response = makePostRequest(request, write(rightEntity))
+      response.code should equal(201)
+      val dynamicEntityId = (response.body \ "dynamicEntityId").asInstanceOf[JString].s
+      Entitlement.entitlement.vend.addEntitlement(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, resourceUser2.userId, "CanGetDynamicEntityRecord_FooBar")
+
+      When("user1 renames FooBar to RenamedFooBar")
+      val renamed: JValue = rightEntity.transformField { case JField("FooBar", v) => JField("RenamedFooBar", v) }
+      val requestPut = (v4_0_0_Request / "my" / "dynamic-entities" / dynamicEntityId).PUT <@ (user1)
+      val responsePut = makePutRequest(requestPut, compactRender(renamed))
+      responsePut.code should equal(200)
+
+      Then("nobody keeps a Record Role of FooBar, and user1 holds those of RenamedFooBar")
+      Entitlement.entitlement.vend.getEntitlement(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, resourceUser1.userId, "CanGetDynamicEntityRecord_FooBar").isDefined should be (false)
+      Entitlement.entitlement.vend.getEntitlement(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, resourceUser2.userId, "CanGetDynamicEntityRecord_FooBar").isDefined should be (false)
+      Entitlement.entitlement.vend.getEntitlement(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, resourceUser1.userId, "CanGetDynamicEntityRecord_RenamedFooBar").isDefined should be (true)
+    }
+
   }
 
 }
