@@ -730,6 +730,28 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       (json \ "status") shouldBe JString("cancelled")
     }
 
+    def createMarketOrderBody(settlementAccountId: String): String =
+      s"""{"side": "BUY", "price": "25.0", "quantity": "10.0", "settlement_account_id": "$settlementAccountId"}"""
+
+    val createMarketOrderPath =
+      s"/obp/v7.0.0/banks/${testBankId1.value}/accounts/${testAccountId0.value}/views/$SYSTEM_OWNER_VIEW_ID/market/orders"
+
+    scenario("Refuse to create an order settled on an account the caller has no view on (404)", Http4s700RoutesTag) {
+      val headers = Map("DirectLogin" -> s"token=${token1.value}")
+      val (statusCode, json, _) = makeHttpRequestWithBody("POST", createMarketOrderPath,
+        createMarketOrderBody("another-account"), headers)
+      withClue(json) { statusCode shouldBe 404 }
+      messageOf(json) should include(code.api.util.ErrorMessages.BankAccountNotFound)
+    }
+
+    scenario("Create an order settled on an account the caller has the view on", Http4s700RoutesTag) {
+      val headers = Map("DirectLogin" -> s"token=${token1.value}")
+      val (statusCode, json, _) = makeHttpRequestWithBody("POST", createMarketOrderPath,
+        createMarketOrderBody(testAccountId0.value), headers)
+      withClue(json) { statusCode shouldBe 201 }
+      (json \ "account_id") shouldBe JString(testAccountId0.value)
+    }
+
     /** Store a trade straight in the connector between two orders settled on `settlementAccountId`. Returns its id. */
     def createTestMarketTrade(settlementAccountId: String): String = {
       val buyOrderId = createTestMarketOrder(settlementAccountId)

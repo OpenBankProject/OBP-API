@@ -2224,6 +2224,18 @@ object Http4s700 {
               cc = callContext
             )(createOrderJson.quantity > 0)
 
+            // the caller must have this view on the settlement account too
+            _ <- Helper.booleanToFuture(
+              failMsg = s"$BankAccountNotFound Current BankId is $bankId and Current AccountId is ${createOrderJson.settlement_account_id}",
+              failCode = 404,
+              cc = callContext
+            )(APIUtil.checkViewAccessAndReturnView(
+              ViewId(viewId),
+              BankIdAccountId(BankId(bankId), AccountId(createOrderJson.settlement_account_id)),
+              Some(user),
+              callContext
+            ).isDefined)
+
             // Invoke connector
             (order, callContext2) <- NewStyle.function.createMarketOrder(
               BankId(bankId),
