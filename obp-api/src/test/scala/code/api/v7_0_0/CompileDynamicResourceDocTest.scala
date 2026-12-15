@@ -151,6 +151,25 @@ class CompileDynamicResourceDocTest extends ServerSetupWithTestData {
       (asScala.body \ "compiles") should equal(JBool(false))
     }
 
+    Scenario("a Java dry run does not run the author's static initialiser or constructor", ApiEndpoint1, VersionOfApi) {
+      dynamicCodeOn(); grantCreateRole()
+      val marker = "compile_dry_run_ran_" + java.util.UUID.randomUUID().toString.replace("-", "")
+      Given("a valid Java body whose static initialiser and constructor set a system property")
+      val runningBody = validJavaBody
+        .replace("CompileTestValidJava", "CompileTestRunningJava")
+        .replace("    @Override",
+          s"""    static { System.setProperty("$marker", "static"); }
+             |    public CompileTestRunningJava() { System.setProperty("$marker", "constructor"); }
+             |    @Override""".stripMargin)
+      val response = makePostRequest(compileRequest <@ (user1), body(runningBody, Some("Java")))
+      Then("it compiles, and the property is still unset: nothing of the author's ran")
+      withClue(s"response ${response.body}: ") {
+        response.code should equal(200)
+        (response.body \ "compiles") should equal(JBool(true))
+        System.getProperty(marker) should be(null)
+      }
+    }
+
     Scenario("an unsupported programming_lang is rejected before anything is compiled", ApiEndpoint1, VersionOfApi) {
       dynamicCodeOn(); grantCreateRole()
       val response = makePostRequest(compileRequest <@ (user1), body(validScalaBody, Some("Cobol")))

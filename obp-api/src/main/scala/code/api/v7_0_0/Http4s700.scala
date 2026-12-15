@@ -7244,8 +7244,10 @@ object Http4s700 {
                 case scala.util.Success(ps) => ps
                 case scala.util.Failure(e) => List(code.api.util.DynamicUtil.CompileProblem(0, 0, "ERROR", Option(e.getMessage).getOrElse(e.toString)))
               }
+              // building a Java class runs its constructor, so Java skips this step
+              val isJava = code.api.util.APIUtil.normaliseDynamicCodeLanguage(programmingLang) == "java"
               val dependencyError: Option[String] =
-                if (problems.nonEmpty) None
+                if (problems.nonEmpty || isJava) None
                 else scala.util.Try(code.api.dynamic.endpoint.helper.CompiledObjects(body.example_request_body, body.success_response_body, body.method_body, programmingLang).validateDependency()) match {
                   case scala.util.Success(_) => None
                   case scala.util.Failure(e: code.api.JsonResponseException) => Some(com.openbankproject.commons.util.JsonAliases.compactRender(e.jsonResponse.body))
@@ -7288,6 +7290,8 @@ object Http4s700 {
         |The compiler diagnostics are produced without running anything. When the body compiles, the dependency check builds it as Create would,
         |so the same rules apply as for creating: the
         |`allow_user_generated_scala_code` kill switch, the create role, and at most $dynamicCompileCallsPerMinute calls per minute per user.
+        |A Java body gets no dependency check here, because building it would run its constructor and static initialisers;
+        |Create Dynamic Resource Doc checks it.
         |
         |Built for editors that let an author, or an assistant such as Opey, iterate on a body until it compiles before submitting it.
         |
