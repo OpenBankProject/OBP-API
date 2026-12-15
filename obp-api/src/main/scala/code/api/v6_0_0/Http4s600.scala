@@ -6881,13 +6881,18 @@ object Http4s600 {
 
     // Route: POST /obp/v6.0.0/banks/BANK_ID/mandates/MANDATE_ID/provisions (201)
     lazy val createMandateProvision: Http4sRoute = Http4sRoute {
-      case req @ POST -> `prefixPath` / "banks" / _ / "mandates" / mandateId / "provisions" =>
+      case req @ POST -> `prefixPath` / "banks" / bankId / "mandates" / mandateId / "provisions" =>
         EndpointHelpers.executeFutureCreated(req) {
           implicit val cc: CallContext = req.callContext
           val rawBody = cc.httpBody.getOrElse("")
           for {
             createJson <- NewStyle.function.tryons(InvalidJsonFormat, 400, Some(cc)) {
               com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[CreateMandateProvisionJsonV600]
+            }
+            // only a mandate of the bank in the path
+            (mandateBox, _) <- BankConnector.connector.vend.getMandateById(mandateId, Some(cc))
+            _ <- Helper.booleanToFuture(s"$MandateNotFound Current MANDATE_ID($mandateId)", 404, cc = Some(cc)) {
+              mandateBox.exists(_.bankId == bankId)
             }
             sigReqJson = serializeSignatoryRequirements(createJson.signatory_requirements)
             (provision, _) <- BankConnector.connector.vend.createMandateProvision(
@@ -15858,6 +15863,7 @@ object Http4s600 {
           UserHasMissingRoles,
           $BankNotFound,
           InvalidJsonFormat,
+          MandateNotFound,
           UnknownError
         ),
         apiTagMandate :: Nil,

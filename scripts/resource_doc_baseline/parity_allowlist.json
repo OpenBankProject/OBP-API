@@ -985,6 +985,14 @@
     },
     {
       "version": "v6_0_0",
+      "endpoint": "createMandateProvision",
+      "field": "errorResponseBodies",
+      "reason": "Added MandateNotFound: a provision is created only for a mandate of the bank in the path, else 404.",
+      "lift_digest": "afa2f28a2d44b130dfa42a02777f442983ae13304b937d1d12c94c8d496908e3",
+      "http4s_digest": "b270043a73b662f5677186870858dfcd9ea7df87f3c5afff3222585d6508c2ed"
+    },
+    {
+      "version": "v6_0_0",
       "endpoint": "verifyUserCredentials",
       "field": "errorResponseBodies",
       "reason": "Added UserEmailNotValidated and TooManyRequestsAuth, which the endpoint returns for an unvalidated email and a login rate-limit trip",

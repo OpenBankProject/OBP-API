@@ -47,6 +47,7 @@ class MandateProvisionTest extends V600ServerSetup {
   object VersionOfApi extends Tag(ApiVersion.v6_0_0.toString)
   object ApiEndpoint1 extends Tag(nameOf(Implementations6_0_0.deleteMandateProvision))
   object ApiEndpoint2 extends Tag(nameOf(Implementations6_0_0.updateMandateProvision))
+  object ApiEndpoint3 extends Tag(nameOf(Implementations6_0_0.createMandateProvision))
 
   def v6 = baseRequest / "obp" / "v6.0.0"
 
@@ -138,6 +139,50 @@ class MandateProvisionTest extends V600ServerSetup {
       val response = updateProvision(testBankId1.value, mandateId, provisionId)
       response.code should equal(200)
       provisionName(provisionId) should equal(Some("Changed"))
+    }
+  }
+
+  val createJson = CreateMandateProvisionJsonV600(
+    provision_name = "New", provision_description = "New provision", legal_reference = "Clause 3",
+    provision_type = "SIGNATORY_RULE", conditions = "{}", signatory_requirements = Nil,
+    linked_view_id = None, linked_abac_rule_id = None, linked_challenge_type = None,
+    is_active = true, sort_order = 3)
+
+  def createProvisionByApi(bankId: String, mandateId: String) =
+    makePostRequest((v6 / "banks" / bankId / "mandates" / mandateId / "provisions").POST <@ (user1), write(createJson))
+
+  def provisionCount(mandateId: String): Int =
+    MappedMandateProvider.getMandateProvisionsByMandateId(mandateId).map(_.size).openOr(0)
+
+  Feature(s"Create Mandate Provision - $VersionOfApi") {
+
+    Scenario("No provision is added to a mandate of another bank, and it answers 404", VersionOfApi, ApiEndpoint3) {
+      val otherMandateId = createMandate(testBankId2.value)
+      grant(testBankId1.value, CanCreateMandateProvision.toString)
+
+      val response = createProvisionByApi(testBankId1.value, otherMandateId)
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should startWith(MandateNotFound)
+      provisionCount(otherMandateId) should equal(0)
+    }
+
+    Scenario("No provision is added to a mandate that does not exist, and it answers 404", VersionOfApi, ApiEndpoint3) {
+      val missingMandateId = UUID.randomUUID().toString
+      grant(testBankId1.value, CanCreateMandateProvision.toString)
+
+      val response = createProvisionByApi(testBankId1.value, missingMandateId)
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should startWith(MandateNotFound)
+      provisionCount(missingMandateId) should equal(0)
+    }
+
+    Scenario("A provision is added to a mandate of the bank in the path", VersionOfApi, ApiEndpoint3) {
+      val mandateId = createMandate(testBankId1.value)
+      grant(testBankId1.value, CanCreateMandateProvision.toString)
+
+      val response = createProvisionByApi(testBankId1.value, mandateId)
+      response.code should equal(201)
+      provisionCount(mandateId) should equal(1)
     }
   }
 }
