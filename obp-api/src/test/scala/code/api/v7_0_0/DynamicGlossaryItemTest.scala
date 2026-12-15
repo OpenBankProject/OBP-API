@@ -556,6 +556,35 @@ class DynamicGlossaryItemTest extends ServerSetupWithTestData {
         page.glossary_items.drop(1).map(_.title))
     }
 
+    Scenario("The whole Glossary is served from its cached JSON, with the author only for a logged-in caller", ApiEndpoint1, ApiEndpoint5, ApiEndpoint6, VersionOfApi) {
+      grantSystemRole(resourceUser1.userId, CanCreateGlossaryItem.toString)
+      grantSystemRole(resourceUser1.userId, CanDeleteGlossaryItem.toString)
+      val title = newTitle()
+      created(title, "Kept as JSON once built.", user1)
+      def listedItem(response: code.setup.APIResponse): GlossaryItemJsonV700 = {
+        response.code should equal(200)
+        response.body.extract[GlossaryJsonV700].glossary_items.find(_.title == title).get
+      }
+
+      When("the whole Glossary is read anonymously, twice")
+      val anonymous = makeGetRequest((v7 / "api" / "glossary").GET)
+      val again = makeGetRequest((v7 / "api" / "glossary").GET)
+      Then("both answers are the same JSON, and carry no author")
+      again.body should equal(anonymous.body)
+      listedItem(anonymous).created_by_user_id should equal(None)
+      listedItem(anonymous).description.markdown should equal("Kept as JSON once built.")
+
+      And("total_count still counts the Items served")
+      val whole = anonymous.body.extract[GlossaryJsonV700]
+      whole.total_count should equal(whole.glossary_items.size)
+
+      And("a logged-in caller is told the author")
+      listedItem(makeGetRequest((v7 / "api" / "glossary").GET <@ (user1)))
+        .created_by_user_id should equal(Some(resourceUser1.userId))
+
+      delete(title, user1).code should equal(204)
+    }
+
     Scenario("expanded=false returns the text as authored, which is what PUT takes", ApiEndpoint1, ApiEndpoint5, ApiEndpoint3, VersionOfApi) {
       // Items quote each other through placeholders. Expanding them is right for a reader and
       // wrong for an editor, which would otherwise save the expansion over the original.

@@ -3833,7 +3833,15 @@ object Http4s700 {
         item: Glossary.GlossaryItem,
         meta: Option[code.glossaryitem.DynamicGlossaryItemTrait],
         expandedDescription: JSONFactory700.GlossaryItemDescriptionJsonV700
-    )
+    ) {
+      // the served JSON, built once per cached entry, with and without the author
+      lazy val jsonWithAuthor: String = servedJson(includeAuthor = true)
+      lazy val jsonWithoutAuthor: String = servedJson(includeAuthor = false)
+
+      def servedJson(includeAuthor: Boolean): String =
+        com.openbankproject.commons.util.JsonAliases.compactRender(Extraction.decompose(
+          JSONFactory700.createServedGlossaryItemJsonV700(item, meta, expandedDescription, includeAuthor)))
+    }
 
     private val cachedGlossaryEntries =
       new java.util.concurrent.atomic.AtomicReference[Option[(String, List[GlossaryEntry])]](None)
@@ -3941,13 +3949,11 @@ object Http4s700 {
               case Some(n) => matching.slice(offset, offset + n.max(0))
               case None    => matching
             }
-            JSONFactory700.createGlossaryJsonV700(
-              page.map { entry =>
-                JSONFactory700.createServedGlossaryItemJsonV700(entry.item, entry.meta, entry.expandedDescription,
-                  includeAuthor = cc.user.isDefined)
-              },
-              totalCount = matching.size
-            )
+            // joins each Item's cached JSON, so the Glossary is not rendered per call
+            val items = page.map(entry => if (cc.user.isDefined) entry.jsonWithAuthor else entry.jsonWithoutAuthor)
+            EndpointHelpers.RenderedJson(
+              items.mkString("{\"glossary_items\":[", ",", s"""],"total_count":${matching.size}}"""),
+              itemCount = Some(page.size))
           }
         }
     }
