@@ -6582,9 +6582,8 @@ object Http4s600 {
 
 
     // ─── Phase 2: api-products bucket (9 endpoints) ───────────────────────
-    // All endpoints always require auth + role; the v6 Lift conditional
-    // public-access path (getApiProductsIsPublic) is simplified — public
-    // gating would be a Phase 3 follow-up if needed.
+    // The three GETs are open to anyone while getApiProductsIsPublic is true;
+    // their ResourceDocs then list no Role, so the middleware asks for no login.
 
     // Route: POST /obp/v6.0.0/banks/BANK_ID/api-products/API_PRODUCT_CODE (201)
     lazy val createApiProduct: Http4sRoute = Http4sRoute {
@@ -6645,7 +6644,7 @@ object Http4s600 {
     // Route: GET /obp/v6.0.0/banks/BANK_ID/api-products/API_PRODUCT_CODE
     lazy val getApiProduct: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "banks" / _ / "api-products" / apiProductCode =>
-        EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
+        EndpointHelpers.withBank(req) { (bank, cc) =>
           for {
             (apiProduct, _) <- NewStyle.function.getApiProductByBankIdAndCode(bank.bankId.value, apiProductCode, Some(cc))
             (attributes, _) <- NewStyle.function.getApiProductAttributesByBankIdAndCode(bank.bankId.value, apiProductCode, Some(cc))
@@ -6657,7 +6656,7 @@ object Http4s600 {
     // Route: GET /obp/v6.0.0/banks/BANK_ID/api-products
     lazy val getApiProducts: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "banks" / _ / "api-products" =>
-        EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
+        EndpointHelpers.withBank(req) { (bank, cc) =>
           val tagFilter = req.uri.query.params.get("tag").map(_.trim).filter(_.nonEmpty)
           for {
             (apiProducts, _) <- NewStyle.function.getApiProductsByBankId(bank.bankId.value, tagFilter, Some(cc))
@@ -6725,7 +6724,7 @@ object Http4s600 {
     // Route: GET /obp/v6.0.0/banks/BANK_ID/api-products/API_PRODUCT_CODE/attributes/API_PRODUCT_ATTRIBUTE_ID
     lazy val getApiProductAttribute: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "banks" / _ / "api-products" / _ / "attributes" / apiProductAttributeId =>
-        EndpointHelpers.withUserAndBank(req) { (_, _, cc) =>
+        EndpointHelpers.withBank(req) { (_, cc) =>
           for {
             (attribute, _) <- NewStyle.function.getApiProductAttributeById(apiProductAttributeId, Some(cc))
           } yield JSONFactory600.createApiProductAttributeResponseJsonV600(attribute)
@@ -15429,7 +15428,7 @@ object Http4s600 {
         apiProductJsonV600,
         if (getApiProductsIsPublic) List(ApiProductNotFound, UnknownError) else List(UserHasMissingRoles, ApiProductNotFound, UnknownError),
         apiTagApi :: apiTagApiProduct :: Nil,
-        Some(canGetApiProduct :: Nil),
+        if (getApiProductsIsPublic) None else Some(canGetApiProduct :: Nil),
         http4sPartialFunction = Some(getApiProduct)
       )
       resourceDocs += ResourceDoc(
@@ -15449,7 +15448,7 @@ object Http4s600 {
         apiProductsJsonV600,
         if (getApiProductsIsPublic) List(UnknownError) else List(UserHasMissingRoles, UnknownError),
         apiTagApi :: apiTagApiProduct :: Nil,
-        Some(canGetApiProduct :: Nil),
+        if (getApiProductsIsPublic) None else Some(canGetApiProduct :: Nil),
         http4sPartialFunction = Some(getApiProducts)
       )
       resourceDocs += ResourceDoc(
@@ -15541,7 +15540,7 @@ object Http4s600 {
         apiProductAttributeResponseJsonV600,
         if (getApiProductsIsPublic) List(ApiProductAttributeNotFound, UnknownError) else List(UserHasMissingRoles, ApiProductAttributeNotFound, UnknownError),
         apiTagApi :: apiTagApiProductAttribute :: Nil,
-        Some(canGetApiProductAttribute :: Nil),
+        if (getApiProductsIsPublic) None else Some(canGetApiProductAttribute :: Nil),
         http4sPartialFunction = Some(getApiProductAttribute)
       )
       resourceDocs += ResourceDoc(
