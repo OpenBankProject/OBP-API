@@ -54,6 +54,18 @@ import scala.reflect.ClassTag
 object ReflectUtils {
   private[this] val mirror: ru.Mirror = ru.runtimeMirror(getClass().getClassLoader)
 
+  private[this] val symbolTable = ru.asInstanceOf[scala.reflect.internal.SymbolTable]
+
+  /**
+   * `tp <:< of` that leaves nothing behind.
+   *
+   * When `of` has wildcards, e.g. `typeOf[Box[_]]`, a successful `<:<` records its type variables
+   * in the undo log of the runtime universe. Only a compiler run empties that log, so a plain
+   * `<:<` made on every request keeps them until the heap is full. Use this for any such check
+   * that is not cached.
+   */
+  def isSubtype(tp: ru.Type, of: ru.Type): Boolean = symbolTable.undoLog.undo(tp <:< of)
+
   private val OBP_TYPE_REGEX = """^(com\.openbankproject\.commons\.|code\.).+""".r
 
   def isObpObject(any: Any): Boolean = any != null && OBP_TYPE_REGEX.findFirstIn(any.getClass.getName).isDefined
