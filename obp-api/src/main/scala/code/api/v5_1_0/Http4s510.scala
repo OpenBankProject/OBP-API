@@ -1543,7 +1543,11 @@ object Http4s510 {
               s"$InvalidJsonFormat The `Type` field can only accept the following field: " +
                 AttributeTypeDocs.typesWithExamples,
               400, Some(cc)) { AtmAttributeType.withName(postedData.`type`) }
-            (_, _) <- NewStyle.function.getAtmAttributeById(atmAttributeId, Some(cc))
+            (existing, _) <- NewStyle.function.getAtmAttributeById(atmAttributeId, Some(cc))
+            // only an attribute of the ATM and bank in the path
+            _ <- Helper.booleanToFuture(AtmAttributeNotFound, 404, Some(cc)) {
+              existing.bankId == bankId && existing.atmId == atmId
+            }
             (atmAttribute, _) <- NewStyle.function.createOrUpdateAtmAttribute(
               bankId, atmId, Some(atmAttributeId), postedData.name, attrType, postedData.value, postedData.is_active, Some(cc))
           } yield JSONFactory510.createAtmAttributeJson(atmAttribute)
@@ -1564,7 +1568,7 @@ object Http4s510 {
       |""",
       atmAttributeJsonV510,
       atmAttributeResponseJsonV510,
-      List($AuthenticatedUserIsRequired, $BankNotFound, UserHasMissingRoles, UnknownError),
+      List($AuthenticatedUserIsRequired, $BankNotFound, UserHasMissingRoles, AtmAttributeNotFound, UnknownError),
       List(apiTagATM, apiTagAtmAttribute, apiTagAttribute),
       Some(List(canUpdateAtmAttribute, canUpdateAtmAttributeAtAnyBank)),
       http4sPartialFunction = Some(updateAtmAttribute)

@@ -1400,6 +1400,14 @@
       "http4s_digest": "a5655ec6126f28a76720a61f3e0a6eff066cff954c4003c3dc6def846451db76"
     },
     {
+      "version": "v5_1_0",
+      "endpoint": "updateAtmAttribute",
+      "field": "errorResponseBodies",
+      "reason": "Added AtmAttributeNotFound: the endpoint now answers 404 when the ATM attribute does not belong to the bank and ATM in the path.",
+      "lift_digest": "539a3f33f0d6ea0276b6e3f0171b796a54a6fa2ac67753776dc74c63f7599b3d",
+      "http4s_digest": "85e459b33f68c498bb299dfe4f13df2023faf79d288632c62817b6c119a8ee9c"
+    },
+    {
       "version": "v6_0_0",
       "endpoint": "deleteSystemDynamicEntityCascade",
       "field": "errorResponseBodies",
