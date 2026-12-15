@@ -180,7 +180,8 @@ object Http4s700DynamicEntityAuditChains {
             case Some(theRecordId) => DynamicEntityAuditChains.entriesOfRecord(chain.chainId, theRecordId)
             case None => DynamicEntityAuditChains.entries(chain.chainId, fromSequence.flatten.getOrElse(0L), limit.flatten.getOrElse(DefaultLimit))
           })
-        } yield DynamicEntityAuditEntriesJsonV700(entries.map(JSONFactory700DynamicEntityAuditChains.createEntryJson))
+          // only data_hash: the records may be personal, row-level or read-restricted
+        } yield DynamicEntityAuditEntriesJsonV700(entries.map(JSONFactory700DynamicEntityAuditChains.createEntryJson(_, withData = false)))
       }
   }
 
@@ -201,7 +202,7 @@ object Http4s700DynamicEntityAuditChains {
        |* `CREATED`, `UPDATED` or `DELETED`: a change made through OBP-API
        |* `DELETED_BY_RETENTION`: a record deleted by a data retention run
        |
-       |`data` is the record as it was saved, and `data_json` is the same record as the exact text stored, which `data_hash` is the hash of. Both are left out for `STARTED` and for deletions. `user_id` is the user who made the call, which is an agent's own id when an agent made it. `on_behalf_of_user_id` is the user the call was made for. They are the same when nobody was delegating, and empty for `DELETED_BY_RETENTION`.
+       |The entries never include the records themselves, only `data_hash`, the SHA-256 of the record's JSON exactly as it was stored, which is empty for deletions. This is enough to check every hash in the chain. The records may be personal, row-level or have fields that need a Role to read, and this Role does not give access to them: read a record through the record endpoints, which apply those rules. `user_id` is the user who made the call, which is an agent's own id when an agent made it. `on_behalf_of_user_id` is the user the call was made for. They are the same when nobody was delegating, and empty for `DELETED_BY_RETENTION`.
        |
        |$auditChainsDescription""".stripMargin,
     EmptyBody,
@@ -312,7 +313,7 @@ object Http4s700DynamicEntityAuditChains {
             case Some(theChainId) => DynamicEntityAuditChains.entriesOfRecord(root.chainId, theChainId)
             case None => DynamicEntityAuditChains.entries(root.chainId, fromSequence.flatten.getOrElse(0L), limit.flatten.getOrElse(DefaultLimit))
           })
-        } yield DynamicEntityAuditEntriesJsonV700(entries.map(JSONFactory700DynamicEntityAuditChains.createEntryJson))
+        } yield DynamicEntityAuditEntriesJsonV700(entries.map(JSONFactory700DynamicEntityAuditChains.createEntryJson(_)))
       }
   }
 
