@@ -1520,6 +1520,14 @@
       "http4s_digest": "85e459b33f68c498bb299dfe4f13df2023faf79d288632c62817b6c119a8ee9c"
     },
     {
+      "version": "v5_1_0",
+      "endpoint": "createAtm",
+      "field": "errorResponseBodies",
+      "reason": "Added AtmIdAlreadyExists: Create ATM refuses an id that the bank already uses, so it cannot overwrite an ATM",
+      "lift_digest": "8b9e9294a47baff632975336cec3da4c29f3ca3b8398ec5875e9b5d1712f0140",
+      "http4s_digest": "d493932eecf42df8793495d2f09022c74caa1cae02bfd6b8d3ac2975505da1f6"
+    },
+    {
       "version": "v6_0_0",
       "endpoint": "deleteSystemDynamicEntityCascade",
       "field": "errorResponseBodies",

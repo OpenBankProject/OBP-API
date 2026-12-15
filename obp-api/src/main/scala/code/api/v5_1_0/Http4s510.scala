@@ -378,6 +378,11 @@ object Http4s510 {
             _ <- Helper.booleanToFuture(s"$InvalidJsonValue BANK_ID has to be the same in the URL and Body", 400, Some(cc)) {
               atmJson.bank_id == bankId.value
             }
+            // creating never overwrites an ATM: changing one needs the update Role
+            existingAtm <- Connector.connector.vend.getAtm(bankId, AtmId(atmJson.id.get), Some(cc))
+            _ <- Helper.booleanToFuture(AtmIdAlreadyExists, 409, Some(cc)) {
+              existingAtm.isEmpty
+            }
             atm <- NewStyle.function.tryons(CouldNotTransformJsonToInternalModel + " Atm", 400, Some(cc)) {
               JSONFactory510.transformToAtmFromV510(atmJson)
             }
@@ -396,7 +401,7 @@ object Http4s510 {
       s"""Create ATM.""",
       postAtmJsonV510,
       atmJsonV510,
-      List($AuthenticatedUserIsRequired, InvalidJsonFormat, UnknownError),
+      List($AuthenticatedUserIsRequired, InvalidJsonFormat, AtmIdAlreadyExists, UnknownError),
       List(apiTagATM),
       Some(List(canCreateAtm, canCreateAtmAtAnyBank)),
       http4sPartialFunction = Some(createAtm)
