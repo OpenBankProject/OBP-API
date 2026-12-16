@@ -200,6 +200,24 @@ class BankAttributeTests extends V400ServerSetup with DefaultUsers {
       response.code should equal(403)
       response.body.extract[ErrorMessage].message should startWith(UserHasMissingRoles + CanGetBankAttribute)
     }
+    Scenario(s"We try to read an attribute of another bank through $ApiEndpoint5", ApiEndpoint5, VersionOfApi) {
+      Given("An attribute at one bank, and the read Role at another bank")
+      val otherBankId = if (bankId == testBankId1.value) testBankId2.value else testBankId1.value
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanCreateBankAttribute.toString)
+      val requestPost = (v4_0_0_Request / "banks" / bankId / "attribute").POST <@ (user1)
+      val responsePost = makePostRequest(requestPost, write(bankAttributeJsonV400))
+      responsePost.code should equal(201)
+      val attributeId = responsePost.body.extract[BankAttributeResponseJsonV400].bank_attribute_id
+      Entitlement.entitlement.vend.addEntitlement(otherBankId, resourceUser1.userId, CanGetBankAttribute.toString)
+
+      When("We read it through the other bank's path")
+      val request = (v4_0_0_Request / "banks" / otherBankId / "attributes" / attributeId).GET <@ (user1)
+      val response = makeGetRequest(request)
+
+      Then("We should get a 404")
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should equal(ErrorMessages.BankAttributeNotFound)
+    }
   }
 
   Feature(s"Assuring that endpoints $ApiEndpoint1, $ApiEndpoint2, $ApiEndpoint3, $ApiEndpoint5 work as expected - $VersionOfApi") {

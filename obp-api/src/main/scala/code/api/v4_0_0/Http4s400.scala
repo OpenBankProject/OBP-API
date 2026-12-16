@@ -4004,9 +4004,13 @@ object Http4s400 {
 
     lazy val getBankAttribute: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "banks" / _ / "attributes" / bankAttributeId =>
-        EndpointHelpers.withBank(req) { (_, cc) =>
+        EndpointHelpers.withBank(req) { (bank, cc) =>
           for {
             (attribute, _) <- NewStyle.function.getBankAttributeById(bankAttributeId, Some(cc))
+            // only an attribute of the bank in the path can be read
+            _ <- code.util.Helper.booleanToFuture(BankAttributeNotFound, 404, Some(cc)) {
+              attribute.bankId == bank.bankId
+            }
           } yield JSONFactory400.createBankAttributeJson(attribute)
         }
     }
@@ -9288,7 +9292,7 @@ object Http4s400 {
         |""",
         EmptyBody,
         bankAttributeResponseJsonV400,
-        List($AuthenticatedUserIsRequired, $BankNotFound, InvalidJsonFormat, UnknownError),
+        List($AuthenticatedUserIsRequired, $BankNotFound, InvalidJsonFormat, BankAttributeNotFound, UnknownError),
         List(apiTagBank, apiTagBankAttribute, apiTagAttribute),
         Some(List(canGetBankAttribute)),
         http4sPartialFunction = Some(getBankAttribute)
