@@ -315,6 +315,49 @@ class EndpointTagTest extends V400ServerSetup {
       val bankTags = makeGetRequest(requestGet).body.extract[List[BankLevelEndpointTagResponseJson400]]
       bankTags.map(_.tag_name) should equal(List(endpointTagJson.tag_name))
     }
+
+    Scenario("We cannot delete a tag of another bank, another operation or the system level", ApiEndpoint8, VersionOfApi) {
+      Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, ApiRole.CanCreateBankLevelEndpointTag.toString)
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.CanCreateSystemLevelEndpointTag.toString)
+      Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, ApiRole.CanDeleteBankLevelEndpointTag.toString)
+      Entitlement.entitlement.vend.addEntitlement(testBankId2.value, resourceUser1.userId, ApiRole.CanDeleteBankLevelEndpointTag.toString)
+      lazy val endpointTagJson = SwaggerDefinitionsJSON.endpointTagJson400.copy(tag_name = "delete-scoped-tag")
+
+      Given("A tag of bank 1 and a system level tag")
+      val bankTagRequest = (v4_0_0_Request / "management" / "banks" / testBankId1.value / "endpoints" / operationIdInUrl / "tags").POST <@ (user1)
+      val bankTagResponse = makePostRequest(bankTagRequest, write(endpointTagJson))
+      bankTagResponse.code should equal(201)
+      val bankTagId = bankTagResponse.body.extract[BankLevelEndpointTagResponseJson400].endpoint_tag_id
+      val systemTagRequest = (v4_0_0_Request / "management" / "endpoints" / operationIdInUrl / "tags").POST <@ (user1)
+      val systemTagResponse = makePostRequest(systemTagRequest, write(endpointTagJson))
+      systemTagResponse.code should equal(201)
+      val systemTagId = systemTagResponse.body.extract[SystemLevelEndpointTagResponseJson400].endpoint_tag_id
+
+      When("We delete the tag of bank 1 through bank 2")
+      val otherBankRequest = (v4_0_0_Request / "management" / "banks" / testBankId2.value / "endpoints" / operationIdInUrl / "tags" / bankTagId).DELETE <@ (user1)
+      val otherBankResponse = makeDeleteRequest(otherBankRequest)
+      Then("We should get a 404")
+      otherBankResponse.code should equal(404)
+      otherBankResponse.body.toString contains(EndpointTagNotFoundByEndpointTagId) should be (true)
+
+      When("We delete the tag of bank 1 under another operation")
+      val otherOperationRequest = (v4_0_0_Request / "management" / "banks" / testBankId1.value / "endpoints" / "OBPv4.0.0-getBank" / "tags" / bankTagId).DELETE <@ (user1)
+      val otherOperationResponse = makeDeleteRequest(otherOperationRequest)
+      Then("We should get a 404")
+      otherOperationResponse.code should equal(404)
+      otherOperationResponse.body.toString contains(EndpointTagNotFoundByEndpointTagId) should be (true)
+
+      When("We delete the system level tag through bank 2")
+      val systemTagDeleteRequest = (v4_0_0_Request / "management" / "banks" / testBankId2.value / "endpoints" / operationIdInUrl / "tags" / systemTagId).DELETE <@ (user1)
+      val systemTagDeleteResponse = makeDeleteRequest(systemTagDeleteRequest)
+      Then("We should get a 404")
+      systemTagDeleteResponse.code should equal(404)
+      systemTagDeleteResponse.body.toString contains(EndpointTagNotFoundByEndpointTagId) should be (true)
+
+      Then("The tag of bank 1 can still be deleted through bank 1")
+      val ownBankRequest = (v4_0_0_Request / "management" / "banks" / testBankId1.value / "endpoints" / operationIdInUrl / "tags" / bankTagId).DELETE <@ (user1)
+      makeDeleteRequest(ownBankRequest).code should equal(204)
+    }
   }
 
 }

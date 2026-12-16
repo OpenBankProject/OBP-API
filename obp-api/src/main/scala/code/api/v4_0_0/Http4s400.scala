@@ -7939,10 +7939,16 @@ object Http4s400 {
     }
 
     lazy val deleteBankLevelEndpointTag: Http4sRoute = Http4sRoute {
-      case req @ DELETE -> `prefixPath` / "management" / "banks" / _ / "endpoints" / _ / "tags" / endpointTagId =>
-        EndpointHelpers.withUserAndBankDelete(req) { (_, _, cc) =>
+      case req @ DELETE -> `prefixPath` / "management" / "banks" / _ / "endpoints" / operationId / "tags" / endpointTagId =>
+        EndpointHelpers.withUserAndBankDelete(req) { (_, bank, cc) =>
           for {
-            (_, _) <- NewStyle.function.getEndpointTag(endpointTagId, Some(cc))
+            (storedTag, callContext) <- NewStyle.function.getEndpointTag(endpointTagId, Some(cc))
+            // only a tag of this bank and this operation can be deleted here
+            _ <- code.util.Helper.booleanToFuture(
+              s"$EndpointTagNotFoundByEndpointTagId Current ENDPOINT_TAG_ID is $endpointTagId",
+              404, callContext) {
+              storedTag.bankId == Some(bank.bankId.value) && storedTag.operationId == operationId
+            }
             (deleted, _) <- NewStyle.function.deleteEndpointTag(endpointTagId, Some(cc))
           } yield deleted
         }
@@ -8331,7 +8337,7 @@ object Http4s400 {
         "Delete Bank Level Endpoint Tag",
         s"""Delete Bank Level Endpoint Tag.""",
         EmptyBody, Full(true),
-        List($AuthenticatedUserIsRequired, $BankNotFound, UserHasMissingRoles, UnknownError),
+        List($AuthenticatedUserIsRequired, $BankNotFound, UserHasMissingRoles, EndpointTagNotFoundByEndpointTagId, UnknownError),
         List(apiTagApi),
         Some(List(canDeleteBankLevelEndpointTag)),
         http4sPartialFunction = Some(deleteBankLevelEndpointTag))
