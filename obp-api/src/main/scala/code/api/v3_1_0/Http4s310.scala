@@ -2767,8 +2767,12 @@ object Http4s310 {
             isActive <- NewStyle.function.tryons(
               s"$InvalidBoolean Possible values of the json field is_active are true or false.",
               400, Some(cc)) { putJson.is_active.toBoolean }
-            _ <- AccountWebhook.accountWebhook.vend.getAccountWebhookByIdFuture(putJson.account_webhook_id) map {
+            existing <- AccountWebhook.accountWebhook.vend.getAccountWebhookByIdFuture(putJson.account_webhook_id) map {
               unboxFullOrFail(_, Some(cc), WebhookNotFound)
+            }
+            // only webhooks of the bank in the path can be changed
+            _ <- code.util.Helper.booleanToFuture(WebhookNotFound, 404, Some(cc)) {
+              existing.bankId == bank.bankId.value
             }
             wh <- AccountWebhook.accountWebhook.vend.updateAccountWebhookFuture(
               accountWebhookId = putJson.account_webhook_id,
@@ -2791,7 +2795,7 @@ object Http4s310 {
       |""",
       accountWebhookPutJson,
       accountWebhookJson,
-      List(UnknownError),
+      List(WebhookNotFound, UnknownError),
       apiTagWebhook :: apiTagBank :: Nil,
       Some(List(canUpdateWebhook)),
       http4sPartialFunction = Some(enableDisableAccountWebhook)

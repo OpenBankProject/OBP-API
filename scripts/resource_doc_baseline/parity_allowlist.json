@@ -1921,6 +1921,14 @@
     },
     {
       "version": "v3_1_0",
+      "endpoint": "enableDisableAccountWebhook",
+      "field": "errorResponseBodies",
+      "reason": "Added WebhookNotFound: a webhook of a bank other than the one in the path is refused with 404, as if it did not exist.",
+      "lift_digest": "03874bf0b9ffdc9efb2d3127db59563174dfa562b545f42ef57360d3e625d060",
+      "http4s_digest": "9aecba9a6ec84108ac807ae41c0b6cd5b8ecc5c364daa41b0e2dbc76f0d8488f"
+    },
+    {
+      "version": "v3_1_0",
       "endpoint": "getAccountApplication",
       "field": "errorResponseBodies",
       "reason": "Added AccountApplicationNotFound: the application is answered as not found when its customer is at another bank than BANK_ID",
