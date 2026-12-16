@@ -29,6 +29,7 @@ import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole
+import code.api.util.ErrorMessages.EndpointTagNotFoundByEndpointTagId
 import code.api.v4_0_0.Http4s400.Implementations4_0_0
 import code.entitlement.Entitlement
 import com.github.dwickern.macros.NameOf.nameOf
@@ -267,6 +268,52 @@ class EndpointTagTest extends V400ServerSetup {
       responseDelete.code should equal(403)
       responseDelete.body.toString contains(s"${ApiRole.CanDeleteBankLevelEndpointTag.toString}") should be (true)
 
+    }
+
+    Scenario("We cannot update a tag of another bank, another operation or the system level", ApiEndpoint6, VersionOfApi) {
+      Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, ApiRole.CanCreateBankLevelEndpointTag.toString)
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.CanCreateSystemLevelEndpointTag.toString)
+      Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, ApiRole.CanUpdateBankLevelEndpointTag.toString)
+      Entitlement.entitlement.vend.addEntitlement(testBankId2.value, resourceUser1.userId, ApiRole.CanUpdateBankLevelEndpointTag.toString)
+      lazy val endpointTagJson = SwaggerDefinitionsJSON.endpointTagJson400.copy(tag_name = "scoped-tag")
+      lazy val endpointTagUpdatedJson = endpointTagJson.copy(tag_name = "taken-over")
+
+      Given("A tag of bank 1 and a system level tag")
+      val bankTagRequest = (v4_0_0_Request / "management" / "banks" / testBankId1.value / "endpoints" / operationIdInUrl / "tags").POST <@ (user1)
+      val bankTagResponse = makePostRequest(bankTagRequest, write(endpointTagJson))
+      bankTagResponse.code should equal(201)
+      val bankTagId = bankTagResponse.body.extract[BankLevelEndpointTagResponseJson400].endpoint_tag_id
+      val systemTagRequest = (v4_0_0_Request / "management" / "endpoints" / operationIdInUrl / "tags").POST <@ (user1)
+      val systemTagResponse = makePostRequest(systemTagRequest, write(endpointTagJson))
+      systemTagResponse.code should equal(201)
+      val systemTagId = systemTagResponse.body.extract[SystemLevelEndpointTagResponseJson400].endpoint_tag_id
+
+      When("We update the tag of bank 1 through bank 2")
+      val otherBankRequest = (v4_0_0_Request / "management" / "banks" / testBankId2.value / "endpoints" / operationIdInUrl / "tags" / bankTagId).PUT <@ (user1)
+      val otherBankResponse = makePutRequest(otherBankRequest, write(endpointTagUpdatedJson))
+      Then("We should get a 404")
+      otherBankResponse.code should equal(404)
+      otherBankResponse.body.toString contains(EndpointTagNotFoundByEndpointTagId) should be (true)
+
+      When("We update the tag of bank 1 under another operation")
+      val otherOperationRequest = (v4_0_0_Request / "management" / "banks" / testBankId1.value / "endpoints" / "OBPv4.0.0-getBank" / "tags" / bankTagId).PUT <@ (user1)
+      val otherOperationResponse = makePutRequest(otherOperationRequest, write(endpointTagUpdatedJson))
+      Then("We should get a 404")
+      otherOperationResponse.code should equal(404)
+      otherOperationResponse.body.toString contains(EndpointTagNotFoundByEndpointTagId) should be (true)
+
+      When("We update the system level tag through bank 2")
+      val systemTagUpdateRequest = (v4_0_0_Request / "management" / "banks" / testBankId2.value / "endpoints" / operationIdInUrl / "tags" / systemTagId).PUT <@ (user1)
+      val systemTagUpdateResponse = makePutRequest(systemTagUpdateRequest, write(endpointTagUpdatedJson))
+      Then("We should get a 404")
+      systemTagUpdateResponse.code should equal(404)
+      systemTagUpdateResponse.body.toString contains(EndpointTagNotFoundByEndpointTagId) should be (true)
+
+      Then("The tag of bank 1 is unchanged")
+      Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, ApiRole.CanGetBankLevelEndpointTag.toString)
+      val requestGet = (v4_0_0_Request / "management" / "banks" / testBankId1.value / "endpoints" / operationIdInUrl / "tags").GET <@ (user1)
+      val bankTags = makeGetRequest(requestGet).body.extract[List[BankLevelEndpointTagResponseJson400]]
+      bankTags.map(_.tag_name) should equal(List(endpointTagJson.tag_name))
     }
   }
 

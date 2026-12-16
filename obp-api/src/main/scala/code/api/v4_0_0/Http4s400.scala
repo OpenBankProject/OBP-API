@@ -9641,7 +9641,13 @@ object Http4s400 {
               400, Some(cc)) {
               com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[EndpointTagJson400]
             }
-            (_, callContext) <- NewStyle.function.getEndpointTag(endpointTagId, Some(cc))
+            (storedTag, callContext) <- NewStyle.function.getEndpointTag(endpointTagId, Some(cc))
+            // only a tag of this bank and this operation can be changed here
+            _ <- code.util.Helper.booleanToFuture(
+              s"$EndpointTagNotFoundByEndpointTagId Current ENDPOINT_TAG_ID is $endpointTagId",
+              404, callContext) {
+              storedTag.bankId == Some(bankIdStr) && storedTag.operationId == operationId
+            }
             (exists, callContext2) <- NewStyle.function.checkBankLevelEndpointTagExists(
               bankIdStr, operationId, endpointTag.tag_name, callContext)
             _ <- code.util.Helper.booleanToFuture(
