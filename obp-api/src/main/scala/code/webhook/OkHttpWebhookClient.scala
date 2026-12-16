@@ -34,7 +34,8 @@ import okhttp3._
 
 object OkHttpWebhookClient {
 
-  private val client = new OkHttpClient
+  // connect only to the addresses that passed the webhook url check
+  private val client = new OkHttpClient.Builder().dns(code.messageoutbox.WebhookUrlCheck.deliveryDns).build()
   
   @throws[Exception]
   def makeAsynchronousRequest(request: Request, webhookRequest: WebhookRequestTrait): Unit = {

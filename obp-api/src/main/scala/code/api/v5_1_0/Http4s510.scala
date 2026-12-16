@@ -789,7 +789,7 @@ object Http4s510 {
       |""",
       createConsumerRequestJsonV510,
       consumerJsonOnlyForPostResponseV510,
-      List(AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidJsonFormat, InvalidRedirectUrl, RedirectUrlHostNotAllowed, UnknownError),
+      List(AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidJsonFormat, InvalidRedirectUrl, RedirectUrlHostNotAllowed, ConsumerCertificateAlreadyExists, UnknownError),
       List(apiTagConsumer),
       Some(List(canCreateConsumer)),
       http4sPartialFunction = Some(createConsumer)
@@ -1543,7 +1543,11 @@ object Http4s510 {
               s"$InvalidJsonFormat The `Type` field can only accept the following field: " +
                 AttributeTypeDocs.typesWithExamples,
               400, Some(cc)) { AtmAttributeType.withName(postedData.`type`) }
-            (_, _) <- NewStyle.function.getAtmAttributeById(atmAttributeId, Some(cc))
+            (existing, _) <- NewStyle.function.getAtmAttributeById(atmAttributeId, Some(cc))
+            // only an attribute of the ATM and bank in the path
+            _ <- Helper.booleanToFuture(AtmAttributeNotFound, 404, Some(cc)) {
+              existing.bankId == bankId && existing.atmId == atmId
+            }
             (atmAttribute, _) <- NewStyle.function.createOrUpdateAtmAttribute(
               bankId, atmId, Some(atmAttributeId), postedData.name, attrType, postedData.value, postedData.is_active, Some(cc))
           } yield JSONFactory510.createAtmAttributeJson(atmAttribute)
@@ -1564,7 +1568,7 @@ object Http4s510 {
       |""",
       atmAttributeJsonV510,
       atmAttributeResponseJsonV510,
-      List($AuthenticatedUserIsRequired, $BankNotFound, UserHasMissingRoles, UnknownError),
+      List($AuthenticatedUserIsRequired, $BankNotFound, UserHasMissingRoles, AtmAttributeNotFound, UnknownError),
       List(apiTagATM, apiTagAtmAttribute, apiTagAttribute),
       Some(List(canUpdateAtmAttribute, canUpdateAtmAttributeAtAnyBank)),
       http4sPartialFunction = Some(updateAtmAttribute)
@@ -3013,7 +3017,7 @@ object Http4s510 {
       """.stripMargin,
       consumerCertificateJson,
       consumerJsonV510,
-      List($AuthenticatedUserIsRequired, UserHasMissingRoles, UnknownError),
+      List($AuthenticatedUserIsRequired, UserHasMissingRoles, ConsumerCertificateAlreadyExists, UnknownError),
       List(apiTagConsumer),
       Some(List(canUpdateConsumerCertificate)),
       http4sPartialFunction = Some(updateConsumerCertificate)
@@ -3134,7 +3138,7 @@ object Http4s510 {
       |""",
       createConsumerRequestJsonV510,
       consumerJsonV510,
-      List(AuthenticatedUserIsRequired, InvalidJsonFormat, InvalidRedirectUrl, RedirectUrlHostNotAllowed, UnknownError),
+      List(AuthenticatedUserIsRequired, InvalidJsonFormat, InvalidRedirectUrl, RedirectUrlHostNotAllowed, ConsumerCertificateAlreadyExists, UnknownError),
       List(apiTagConsumer),
       None,
       http4sPartialFunction = Some(createMyConsumer)
@@ -3315,7 +3319,7 @@ object Http4s510 {
       |""",
       ConsumerJwtPostJsonV510("eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJkZXNjcmlwdGlvbiI6IlRQUCBkZXNjcmlwdGlvbiJ9.c5gPPsyUmnVW774y7h2xyLXg0wdtu25nbU2AvOmyzcWa7JTdCKuuy3CblxueGwqYkQDDQIya1Qny4blyAvh_a1Q28LgzEKBcH7Em9FZXerhkvR9v4FWbCC5AgNLdQ7sR8-rUQdShmJcGDKdVmsZjuO4XhY2Zx0nFnkcvYfsU9bccoAvkKpVJATXzwBqdoEOuFlplnbxsMH1wWbAd3hbcPPWTdvO43xavNZTB5ybgrXVDEYjw8D-98_ZkqxS0vfvhJ4cGefHViaFzp6zXm7msdBpcE__O9rFbdl9Gvup_bsMbrHJioIrmc2d15Yc-tTNTF9J4qjD_lNxMRlx5o2TZEw"),
       consumerJsonV510,
-      List(InvalidJsonFormat, InvalidRedirectUrl, UnknownError),
+      List(InvalidJsonFormat, InvalidRedirectUrl, ConsumerCertificateAlreadyExists, UnknownError),
       List(apiTagDirectory, apiTagConsumer),
       Some(Nil),
       http4sPartialFunction = Some(createConsumerDynamicRegistration)
@@ -4426,12 +4430,15 @@ object Http4s510 {
     )
 
     val updateConsentUserIdByConsentId: Http4sRoute = Http4sRoute {
-      case req @ PUT -> `prefixPath` / "management" / "banks" / _ / "consents" / consentId / "created-by-user" =>
+      case req @ PUT -> `prefixPath` / "management" / "banks" / bankIdStr / "consents" / consentId / "created-by-user" =>
         EndpointHelpers.executeFuture(req) {
           implicit val cc: code.api.util.CallContext = req.callContext
           for {
             consent <- Future(Consents.consentProvider.vend.getConsentByConsentId(consentId))
               .map(unboxFullOrFail(_, Some(cc), s"$ConsentNotFound ($consentId)", 404))
+            _ <- Helper.booleanToFuture(s"$ConsentNotFound ($consentId)", 404, Some(cc)) {
+              Consent.filterStrictlyByBank(List(consent), bankIdStr).nonEmpty
+            }
             consentJson <- NewStyle.function.tryons(s"$InvalidJsonFormat The Json body should be the $PutConsentUserJsonV400 ", 400, Some(cc)) {
               com.openbankproject.commons.util.JsonAliases.parse(cc.httpBody.getOrElse("")).extract[PutConsentUserJsonV400]
             }

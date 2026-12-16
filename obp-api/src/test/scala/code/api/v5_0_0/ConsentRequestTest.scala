@@ -283,6 +283,24 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset{
       code.api.util.JwtUtil.getSignedPayloadAsJson(jwt).openOrThrowException("cannot read consent JWT") should include (CanCreateEntitlementAtOneBank.toString)
     }
 
+    scenario("Only the creating consumer or the consumer it names can get a Consent Request", ApiEndpoint1, ApiEndpoint6, VersionOfApi) {
+      When("The consumer of user1 creates a Consent Request for the consumer of user3")
+      val createConsentResponse = makePostRequest(createConsentRequestUrl,
+        write(postConsentRequestJson.copy(consumer_id = Some(testConsumer3.consumerId.get))))
+      createConsentResponse.code should equal(201)
+      val consentRequestId = createConsentResponse.body.extract[ConsentRequestResponseJson].consent_request_id
+      val getUrl = v5_0_0_Request / "consumer" / "consent-requests" / consentRequestId
+
+      Then("Another consumer gets the same answer as for an id that does not exist")
+      val otherConsumerResponse = makeGetRequest(getUrl.GET <@ (user2))
+      otherConsumerResponse.code should equal(400)
+      otherConsumerResponse.body.extract[ErrorMessage].message should equal(ConsentRequestNotFound)
+
+      And("The creating consumer and the consumer it names can read it")
+      makeGetRequest(getConsentRequestUrl(consentRequestId)).code should equal(200)
+      makeGetRequest(getUrl.GET <@ (user3)).code should equal(200)
+    }
+
   }
 
   Feature("The consent challenge is sent before Create Consent By CONSENT_REQUEST_ID answers v5.0.0") {

@@ -188,7 +188,22 @@ object Http4sRequestAttributes {
      * a registry lookup of the operation's meter, and an atomic update: small next to decomposing
      * and rendering the same list, but not nothing.
      */
-    private def renderJson[A](result: A)(implicit formats: Formats, cc: CallContext): String = {
+    private def renderJson[A](result: A)(implicit formats: Formats, cc: CallContext): String = result match {
+      // JSON the handler built earlier is sent as it is
+      case rendered: RenderedJson =>
+        for (operationId <- cc.operationId; count <- rendered.itemCount)
+          code.telemetry.Telemetry.recordResponseItemCount(operationId, count)
+        rendered.json
+      case _ => renderFreshJson(result)
+    }
+
+    /**
+     * A response that is already JSON text, such as one joined from parts an endpoint keeps cached,
+     * with how many list items it carries for Telemetry. It is sent without being built again.
+     */
+    case class RenderedJson(json: String, itemCount: Option[Int])
+
+    private def renderFreshJson[A](result: A)(implicit formats: Formats, cc: CallContext): String = {
       val startMillis = System.currentTimeMillis()
       val json = Extraction.decompose(result)
       cc.operationId.foreach(operationId => code.telemetry.Telemetry.recordResponseItems(operationId, json))
@@ -243,7 +258,12 @@ object Http4sRequestAttributes {
         val duration = cc.startTime.map(s => endTime.getTime - s.getTime).getOrElse(-1L)
         val ccLight = cc.copy(httpCode = Some(response.status.code), endTime = Some(endTime)).toLight
         logger.info(s"Endpoint (${cc.verb}) ${cc.url} returned ${response.status.code}, took $duration Milliseconds")
-        WriteMetricUtil.writeEndpointMetric(responseBody, Some(ccLight))
+        // the metric keeps the JSON text of a pre-built response, not its wrapper
+        val body = responseBody match {
+          case rendered: RenderedJson => rendered.json
+          case other => other
+        }
+        WriteMetricUtil.writeEndpointMetric(body, Some(ccLight))
       })
 
     /**

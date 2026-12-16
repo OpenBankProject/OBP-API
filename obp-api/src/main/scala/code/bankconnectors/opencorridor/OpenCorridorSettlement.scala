@@ -122,16 +122,18 @@ object OpenCorridorSettlement extends MdcLoggable {
           if (!hasLock) {
             logger.warn(s"Open Corridor settle: could not lock promise TR $trId — skipping")
             None
-          } else if (!hasPromiseEvidence(trId)) {
-            // No on-chain evidence yet means the beneficiary bank was never
-            // notified and never paid out — netting it would move value between
-            // banks for a payment nobody delivered. It stays PENDING for a
-            // later cycle, once the originating node reports back.
-            logger.info(s"Open Corridor settle: promise TR $trId has no on-chain evidence yet — skipping")
-            None
           } else {
             MappedTransactionRequest.find(By(MappedTransactionRequest.mTransactionRequestId, trId))
               .filter(_.mStatus.get == TransactionRequestStatus.PENDING.toString)
+              .filter { row =>
+                // No on-chain evidence yet means the beneficiary bank was never
+                // notified and never paid out — netting it would move value between
+                // banks for a payment nobody delivered. It stays PENDING for a
+                // later cycle, once the originating node reports back.
+                val hasEvidence = hasPromiseEvidence(row)
+                if (!hasEvidence) logger.info(s"Open Corridor settle: promise TR $trId has no on-chain evidence yet — skipping")
+                hasEvidence
+              }
           }
         }
       }
@@ -368,11 +370,18 @@ object OpenCorridorSettlement extends MdcLoggable {
       .flatMap(v => scala.util.Try(BigDecimal(v.trim)).toOption)
       .filter(_ > 0)
 
-  private def hasPromiseEvidence(trId: String): Boolean =
+  // evidence at the paying bank, and the payee's credit notification queued
+  private def hasPromiseEvidence(row: MappedTransactionRequest): Boolean = {
+    val trId = row.mTransactionRequestId.get
     TransactionRequestAttribute.find(
       By(TransactionRequestAttribute.Name, OpenCorridorProcessor.PromiseAttributeCommitment),
-      By(TransactionRequestAttribute.TransactionRequestId, trId)
-    ).isDefined
+      By(TransactionRequestAttribute.TransactionRequestId, trId),
+      By(TransactionRequestAttribute.BankId, row.mFrom_BankId.get)
+    ).isDefined &&
+      MessageOutbox.bySubjectId(trId).exists(message =>
+        message.outboxType == MessageOutbox.TYPE_OPEN_CORRIDOR &&
+          message.operationName == "obp_credit_notification")
+  }
 
   /**
    * The GET view of one settlement (the resource minted by settlePair).

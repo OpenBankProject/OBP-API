@@ -694,10 +694,10 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
   // ─── market orders scoped to the account in the path ─────────────────────────
 
   /** Store a market order straight in the connector, settled on `settlementAccountId`. Returns its id. */
-  private def createTestMarketOrder(settlementAccountId: String): String =
+  private def createTestMarketOrder(settlementAccountId: String, side: String = "BUY"): String =
     scala.concurrent.Await.result(
       code.bankconnectors.Connector.connector.vend.createMarketOrder(
-        testBankId1, testAccountId0, "BUY", BigDecimal("25.0"), BigDecimal("10.0"), settlementAccountId, None),
+        testBankId1, testAccountId0, side, BigDecimal("25.0"), BigDecimal("10.0"), settlementAccountId, None),
       scala.concurrent.duration.Duration(10, "seconds")
     )._1.openOrThrowException("Expected market order to be created").orderId
 
@@ -730,13 +730,35 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       (json \ "status") shouldBe JString("cancelled")
     }
 
+    def createMarketOrderBody(settlementAccountId: String): String =
+      s"""{"side": "BUY", "price": "25.0", "quantity": "10.0", "settlement_account_id": "$settlementAccountId"}"""
+
+    val createMarketOrderPath =
+      s"/obp/v7.0.0/banks/${testBankId1.value}/accounts/${testAccountId0.value}/views/$SYSTEM_OWNER_VIEW_ID/market/orders"
+
+    scenario("Refuse to create an order settled on an account the caller has no view on (404)", Http4s700RoutesTag) {
+      val headers = Map("DirectLogin" -> s"token=${token1.value}")
+      val (statusCode, json, _) = makeHttpRequestWithBody("POST", createMarketOrderPath,
+        createMarketOrderBody("another-account"), headers)
+      withClue(json) { statusCode shouldBe 404 }
+      messageOf(json) should include(code.api.util.ErrorMessages.BankAccountNotFound)
+    }
+
+    scenario("Create an order settled on an account the caller has the view on", Http4s700RoutesTag) {
+      val headers = Map("DirectLogin" -> s"token=${token1.value}")
+      val (statusCode, json, _) = makeHttpRequestWithBody("POST", createMarketOrderPath,
+        createMarketOrderBody(testAccountId0.value), headers)
+      withClue(json) { statusCode shouldBe 201 }
+      (json \ "account_id") shouldBe JString(testAccountId0.value)
+    }
+
     /** Store a trade straight in the connector between two orders settled on `settlementAccountId`. Returns its id. */
     def createTestMarketTrade(settlementAccountId: String): String = {
       val buyOrderId = createTestMarketOrder(settlementAccountId)
-      val sellOrderId = createTestMarketOrder(settlementAccountId)
+      val sellOrderId = createTestMarketOrder(settlementAccountId, side = "SELL")
       scala.concurrent.Await.result(
         code.bankconnectors.Connector.connector.vend.createMarketMatch(
-          testBankId1, testAccountId0, buyOrderId, sellOrderId, BigDecimal("5.0"), BigDecimal("25.0"), None),
+          testBankId1, com.openbankproject.commons.model.AccountId(settlementAccountId), buyOrderId, sellOrderId, BigDecimal("5.0"), BigDecimal("25.0"), None),
         scala.concurrent.duration.Duration(10, "seconds")
       )
       // the trade is stored with the match but its id is not returned, so find it by its buy order in the connector's in-memory store
@@ -775,9 +797,41 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       statusCode shouldBe 404
       messageOf(json) should include(code.api.util.ErrorMessages.TradeNotFound)
     }
+
+    def marketMatchPath: String =
+      s"/obp/v7.0.0/banks/${testBankId1.value}/accounts/${testAccountId0.value}/views/$SYSTEM_OWNER_VIEW_ID/market/matches"
+
+    def marketMatchBody(orderId: String, counterOrderId: String): String =
+      s"""{"order_id": "$orderId", "counter_order_id": "$counterOrderId", "amount": "5.0", "price": "25.0"}"""
+
+    scenario("Refuse to match an order of another account (404 OrderNotFound)", Http4s700RoutesTag) {
+      val orderId = createTestMarketOrder(settlementAccountId = "another-account")
+      val counterOrderId = createTestMarketOrder(settlementAccountId = "another-account", side = "SELL")
+      val headers = Map("DirectLogin" -> s"token=${token1.value}")
+      val (statusCode, json, _) = makeHttpRequestWithBody("POST", marketMatchPath, marketMatchBody(orderId, counterOrderId), headers)
+      statusCode shouldBe 404
+      messageOf(json) should include(code.api.util.ErrorMessages.OrderNotFound)
+    }
+
+    scenario("Refuse to match an order with an unknown counter order (400 InvalidMatchParameters)", Http4s700RoutesTag) {
+      val orderId = createTestMarketOrder(settlementAccountId = testAccountId0.value)
+      val headers = Map("DirectLogin" -> s"token=${token1.value}")
+      val (statusCode, json, _) = makeHttpRequestWithBody("POST", marketMatchPath, marketMatchBody(orderId, APIUtil.generateUUID()), headers)
+      statusCode shouldBe 400
+      messageOf(json) should include(code.api.util.ErrorMessages.InvalidMatchParameters)
+    }
+
+    scenario("Match a buy order of the account in the path with a sell order", Http4s700RoutesTag) {
+      val orderId = createTestMarketOrder(settlementAccountId = testAccountId0.value)
+      val counterOrderId = createTestMarketOrder(settlementAccountId = "another-account", side = "SELL")
+      val headers = Map("DirectLogin" -> s"token=${token1.value}")
+      val (statusCode, json, _) = makeHttpRequestWithBody("POST", marketMatchPath, marketMatchBody(orderId, counterOrderId), headers)
+      statusCode shouldBe 201
+      (json \ "order_id") shouldBe JString(orderId)
+    }
   }
 
-  // ─── message outbox (operator) ────────────────────────────────────────────────
+  // ─── message outbox (operator)────────────────────────────────────────────────
 
   private def seedOutboxRow(status: String): code.messageoutbox.MessageOutbox = {
     val row = code.messageoutbox.MessageOutbox.enqueue(
@@ -3997,6 +4051,51 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
           map.get("transaction_id") shouldBe Some(JString(""))
         case _ => fail("Expected JSON object")
       }
+    }
+
+    Scenario("A promise whose commitment attribute was written outside Attach Open Corridor Promise Evidence is not settled", Http4s700RoutesTag) {
+      setPropsValues("open_corridor_enabled" -> "true")
+      addEntitlement(testBankId1.value, resourceUser1.userId, canSettleOpenCorridor.toString)
+      addEntitlement(testBankId1.value, resourceUser1.userId, canAttachOpenCorridorPromise.toString)
+      val headers = Map("DirectLogin" -> s"token=${token1.value}")
+      val currency = code.bankconnectors.Connector.connector.vend
+        .getBankAccountLegacy(testBankId1, testAccountId0, None)
+        .map(_._1.currency).openOrThrowException("test account")
+      ensureSettlementAccounts(testBankId1.value, currency)
+      ensureSettlementAccounts(testBankId2.value, currency)
+      registerBrokers()
+
+      Given("One promise with evidence reported properly, and one with only a commitment attribute at its own bank")
+      val reportedPromise = createPendingPromise(amount = "3.00")
+      val forgedPromise = createPendingPromise(amount = "9.00")
+      val (evidenceCode, _, _) = makeHttpRequestWithBody("POST",
+        promiseEvidencePath(testBankId1.value, testAccountId0.value, reportedPromise), promiseEvidenceBody(), headers)
+      evidenceCode shouldBe 201
+      code.transactionRequestAttribute.TransactionRequestAttribute.create
+        .BankId(testBankId1.value)
+        .TransactionRequestId(forgedPromise)
+        .Name(code.bankconnectors.opencorridor.OpenCorridorProcessor.PromiseAttributeCommitment)
+        .Type("STRING")
+        .`Value`("forged")
+        .saveMe()
+      code.messageoutbox.MessageOutbox.bySubjectId(forgedPromise) shouldBe Nil
+
+      When("The pair is settled")
+      val (statusCode, json, _) = makeHttpRequestWithBody("POST",
+        settlementsPath(testBankId1.value), settleBody(currency), headers)
+      statusCode shouldBe 201
+
+      Then("Only the properly reported promise is netted; the other stays PENDING")
+      json match {
+        case JObject(fields) =>
+          toFieldMap(fields).get("covered_transaction_request_ids") match {
+            case Some(JArray(ids)) => ids.collect { case JString(id) => id } shouldBe List(reportedPromise)
+            case _ => fail("covered_transaction_request_ids should be an array")
+          }
+        case _ => fail("Expected JSON object")
+      }
+      promiseStatus(reportedPromise) shouldBe "COMPLETED"
+      promiseStatus(forgedPromise) shouldBe "PENDING"
     }
 
     Scenario("A net below the currency's minimum settlement amount is not settled; its promises carry over to a later settle", Http4s700RoutesTag) {

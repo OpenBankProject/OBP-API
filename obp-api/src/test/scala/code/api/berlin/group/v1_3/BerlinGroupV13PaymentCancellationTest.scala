@@ -295,7 +295,7 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
             code.api.APIFailure("CoreBank - Status.errorCode: 504.", 504)), args(3)))),
         "the adapter's answer cannot be read" -> (args => scala.concurrent.Future.successful(
           (code.bankconnectors.Connector.extractAdapterResponse[com.openbankproject.commons.dto.InBoundConfirmPaymentCancellation](
-            "<html>", net.liftweb.common.Empty).map(_.data), args(3)))),
+            "<html>", net.liftweb.common.Empty, "obp_confirm_payment_cancellation").map(_.data), args(3)))),
         "the connector gives an empty answer" -> (args => scala.concurrent.Future.successful((net.liftweb.common.Empty, args(3)))),
         "the connection to the adapter was lost" -> (_ => scala.concurrent.Future.failed(new Exception("connection reset"))),
         "the message could not be sent" -> (_ => throw new Exception("no broker")))

@@ -140,6 +140,28 @@ class ConsentReferenceIdUpgradeTest extends ServerSetup {
     }
   }
 
+  private def isBigIntColumn(table: String, column: String): Boolean = withConnection { connection =>
+    val rs = connection.getMetaData.getColumns(null, Schemifier.getDefaultSchemaName(connection), table, column)
+    try { rs.next() shouldBe true; rs.getInt(5) == java.sql.Types.BIGINT } finally rs.close()
+  }
+
+  private val itemReferenceIndexes = List("consent_item_consent_reference_id", "consent_item_consent_reference_id_bank_id")
+
+  /**
+   * Take consent_item back to the shape an older build left: a numeric reference column, and the
+   * indexes on it, which Schemifier creates on every boot before the migrations run.
+   */
+  private def rebuildNumericItemReference(): Unit = {
+    // Reference ids written by other suites are not numbers, so they cannot stay in the old shape.
+    execute("DELETE FROM consent_item")
+    if (isSqlServer) {
+      itemReferenceIndexes.foreach(index => execute(s"DROP INDEX IF EXISTS $index ON consent_item"))
+      execute(s"ALTER TABLE consent_item ALTER COLUMN $referenceColumn BIGINT")
+    } else
+      execute(s"ALTER TABLE consent_item ALTER COLUMN $referenceColumn TYPE BIGINT USING $referenceColumn::bigint")
+    Schemifier.schemify(true, Schemifier.infoF _, ConsentItem)
+  }
+
   Feature("A database from before consents had their own reference id can be upgraded") {
 
     Scenario("existing consents get distinct reference ids and the unique index is created", ConsentReferenceIdUpgrade) {
@@ -208,6 +230,42 @@ class ConsentReferenceIdUpgradeTest extends ServerSetup {
         // Leave the view as the suite found it for the suites that run after this one in the same JVM.
         if (consentViewExisted && !DbFunction.tableExistsByName("v_consent"))
           Try(MigrationOfConsentView.addConsentView(s"consentReferenceIdUpgradeTest_view_$run"))
+      }
+    }
+
+    Scenario("an indexed numeric reference column on the consent items becomes text", ConsentReferenceIdUpgrade) {
+      assume(isSqlServer || driver.contains("postgresql"), "the migration changes nothing on this database")
+      val run = APIUtil.generateUUID().take(8)
+      dropTableIfExists(consentBackup)
+      dropTableIfExists(consentItemBackup)
+
+      try {
+        Given("a consent item that points at its consent's row id through an indexed numeric column")
+        val consent = MappedConsent.create.mUserId(s"upgrade-$run").mStatus("VALID").saveMe()
+        rebuildNumericItemReference()
+        isBigIntColumn("consent_item", referenceColumn) shouldBe true
+        itemReferenceIndexes.foreach(DbFunction.indexExistsByName("consent_item", _) shouldBe true)
+        execute(s"INSERT INTO consent_item (consent_item_id, $referenceColumn, item_type, bank_id) " +
+          s"VALUES ('${APIUtil.generateUUID()}', ${consent.id.get}, 'VIEW', 'bank-$run')")
+
+        When("the migration runs")
+        MigrationOfConsentReferenceIdUuid.migrate(s"consentItemReferenceTest_$run") shouldBe true
+
+        Then("the column holds text, and the item points at its consent's reference id")
+        isBigIntColumn("consent_item", referenceColumn) shouldBe false
+        ConsentItem.find(By(ConsentItem.bankId, s"bank-$run")).map(_.consentReferenceId.get).toOption shouldBe
+          Some(consent.consentReferenceId)
+
+        And("the indexes on the column are back")
+        itemReferenceIndexes.foreach(DbFunction.indexExistsByName("consent_item", _) shouldBe true)
+      } finally {
+        Try(execute("DELETE FROM consent_item"))
+        if (isSqlServer) itemReferenceIndexes.foreach(index => Try(execute(s"DROP INDEX IF EXISTS $index ON consent_item")))
+        Try(execute(s"ALTER TABLE consent_item ALTER COLUMN $referenceColumn ${if (isSqlServer) "" else "TYPE "}VARCHAR(36)"))
+        Try(Schemifier.schemify(true, Schemifier.infoF _, ConsentItem))
+        Try(execute(s"DELETE FROM $consentTable WHERE muserid = 'upgrade-$run'"))
+        Try(dropTableIfExists(consentBackup))
+        Try(dropTableIfExists(consentItemBackup))
       }
     }
   }

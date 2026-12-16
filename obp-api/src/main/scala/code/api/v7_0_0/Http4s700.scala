@@ -1067,7 +1067,8 @@ object Http4s700 {
         |""".stripMargin,
       consumerCertificateJson,
       JSONFactory700.consumersJsonV700Example.consumers.head,
-      List($AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidJsonFormat, ConsumerNotFoundByConsumerId, UnknownError),
+      List($AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidJsonFormat, ConsumerNotFoundByConsumerId,
+        ConsumerCertificateAlreadyExists, UnknownError),
       apiTagConsumer :: Nil,
       Some(List(ApiRole.canUpdateConsumerCertificate)),
       http4sPartialFunction = Some(updateConsumerCertificate)
@@ -2223,6 +2224,18 @@ object Http4s700 {
               cc = callContext
             )(createOrderJson.quantity > 0)
 
+            // the caller must have this view on the settlement account too
+            _ <- Helper.booleanToFuture(
+              failMsg = s"$BankAccountNotFound Current BankId is $bankId and Current AccountId is ${createOrderJson.settlement_account_id}",
+              failCode = 404,
+              cc = callContext
+            )(APIUtil.checkViewAccessAndReturnView(
+              ViewId(viewId),
+              BankIdAccountId(BankId(bankId), AccountId(createOrderJson.settlement_account_id)),
+              Some(user),
+              callContext
+            ).isDefined)
+
             // Invoke connector
             (order, callContext2) <- NewStyle.function.createMarketOrder(
               BankId(bankId),
@@ -2395,6 +2408,9 @@ object Http4s700 {
               cc = callContext
             )(createMatchJson.price > 0)
 
+            // only an order of the account in the path can be matched from it
+            _ <- NewStyle.function.getMarketOrder(BankId(bankId), AccountId(accountId), createMatchJson.order_id, callContext)
+
             // Invoke connector
             (matchResult, callContext2) <- NewStyle.function.createMarketMatch(
               BankId(bankId),
@@ -2438,7 +2454,7 @@ object Http4s700 {
         consent_id = None,
         created_at = "2026-04-16T00:40:00Z"
       ),
-      List(InvalidJsonFormat, InvalidMatchParameters, $AuthenticatedUserIsRequired, $BankNotFound, $BankAccountNotFound, UnknownError),
+      List(InvalidJsonFormat, InvalidMatchParameters, OrderNotFound, $AuthenticatedUserIsRequired, $BankNotFound, $BankAccountNotFound, UnknownError),
       apiTagTrading :: apiTagMarket :: Nil,
       http4sPartialFunction = Some(createMarketMatch)
     )
@@ -3817,12 +3833,46 @@ object Http4s700 {
         item: Glossary.GlossaryItem,
         meta: Option[code.glossaryitem.DynamicGlossaryItemTrait],
         expandedDescription: JSONFactory700.GlossaryItemDescriptionJsonV700
-    )
+    ) {
+      // the served JSON, built once per cached entry, with and without the author
+      lazy val jsonWithAuthor: String = servedJson(includeAuthor = true)
+      lazy val jsonWithoutAuthor: String = servedJson(includeAuthor = false)
+
+      def servedJson(includeAuthor: Boolean): String =
+        com.openbankproject.commons.util.JsonAliases.compactRender(Extraction.decompose(
+          JSONFactory700.createServedGlossaryItemJsonV700(item, meta, expandedDescription, includeAuthor)))
+    }
 
     private val cachedGlossaryEntries =
       new java.util.concurrent.atomic.AtomicReference[Option[(String, List[GlossaryEntry])]](None)
 
+    // Gatey's own Glossary Items (see code.gatey.GateyDocs), rendered once for each copy fetched from Gatey. They follow
+    // OBP-API's own Items. An Item of OBP-API with the same title wins, so Gatey can never replace one.
+    private val cachedGateyGlossaryEntries =
+      new java.util.concurrent.atomic.AtomicReference[Option[(java.util.Date, List[GlossaryEntry])]](None)
+
+    private def gateyGlossaryEntries: List[GlossaryEntry] =
+      code.gatey.GateyDocs.current match {
+        case None => Nil
+        case Some(copy) =>
+          cachedGateyGlossaryEntries.get() match {
+            case Some((fetchedAt, entries)) if fetchedAt == copy.fetchedAt => entries
+            case _ =>
+              val entries = copy.glossaryItems.map { item =>
+                GlossaryEntry(item, None, JSONFactory700.createGlossaryItemDescriptionJsonV700(item, expanded = true))
+              }
+              cachedGateyGlossaryEntries.set(Some((copy.fetchedAt, entries)))
+              entries
+          }
+      }
+
     private def glossaryEntries: List[GlossaryEntry] = {
+      val obpEntries = obpGlossaryEntries
+      val obpTitles = obpEntries.map(_.item.title.toLowerCase).toSet
+      obpEntries ++ gateyGlossaryEntries.filterNot(entry => obpTitles.contains(entry.item.title.toLowerCase))
+    }
+
+    private def obpGlossaryEntries: List[GlossaryEntry] = {
       val version = Glossary.glossaryVersionForCacheKey
       cachedGlossaryEntries.get() match {
         case Some((cachedVersion, entries)) if cachedVersion == version => entries
@@ -3899,13 +3949,11 @@ object Http4s700 {
               case Some(n) => matching.slice(offset, offset + n.max(0))
               case None    => matching
             }
-            JSONFactory700.createGlossaryJsonV700(
-              page.map { entry =>
-                JSONFactory700.createServedGlossaryItemJsonV700(entry.item, entry.meta, entry.expandedDescription,
-                  includeAuthor = cc.user.isDefined)
-              },
-              totalCount = matching.size
-            )
+            // joins each Item's cached JSON, so the Glossary is not rendered per call
+            val items = page.map(entry => if (cc.user.isDefined) entry.jsonWithAuthor else entry.jsonWithoutAuthor)
+            EndpointHelpers.RenderedJson(
+              items.mkString("{\"glossary_items\":[", ",", s"""],"total_count":${matching.size}}"""),
+              itemCount = Some(page.size))
           }
         }
     }
@@ -7817,6 +7865,9 @@ object Http4s700 {
 
     // One Role as the caller holds it, for services that guard their own data with OBP Roles.
     resourceDocs ++= Http4s700MyRoles.resourceDocs
+
+    // Gatey, the OBP AI Gateway: what a caller may do through it, and the limits Gatey holds it to.
+    resourceDocs ++= Http4s700Gatey.resourceDocs
 
     // IP penalties: an operator's temporary per-minute limit on one address.
     resourceDocs ++= Http4s700IpPenalties.resourceDocs

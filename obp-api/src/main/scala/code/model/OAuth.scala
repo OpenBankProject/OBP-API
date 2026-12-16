@@ -211,7 +211,10 @@ object MappedConsumersProvider extends ConsumersProvider with MdcLoggable {
         case None =>
       }
 
-      clientCertificate.filter(StringUtils.isNotBlank).foreach(c.clientCertificate(_))
+      clientCertificate.filter(StringUtils.isNotBlank).foreach { pem =>
+        assertCertificateFree(pem, None)
+        c.clientCertificate(pem)
+      }
 
       if(c.validate.isEmpty) {
         c.saveMe()
@@ -219,6 +222,16 @@ object MappedConsumersProvider extends ConsumersProvider with MdcLoggable {
       else
         throw new Error(c.validate.map(_.msg.toString()).mkString(";"))
     }
+  }
+
+  // a certificate names one Consumer only, so refuse one another Consumer holds
+  private def assertCertificateFree(pem: String, exceptConsumerId: Option[Long]): Unit = {
+    val normalised = CertificateUtil.normalizePemX509Certificate(pem)
+    val taken = Consumer.findAll(NotBy(Consumer.clientCertificate, "")).exists(other =>
+      !exceptConsumerId.contains(other.id.get) &&
+        StringUtils.isNotBlank(other.clientCertificate.get) &&
+        CertificateUtil.normalizePemX509Certificate(other.clientCertificate.get) == normalised)
+    if (taken) throw new Error(ErrorMessages.ConsumerCertificateAlreadyExists)
   }
 
   def deleteConsumer(consumer: Consumer): Boolean = {
@@ -259,7 +272,9 @@ object MappedConsumersProvider extends ConsumersProvider with MdcLoggable {
           case None =>
         }
         certificate match {
-          case Some(v) => c.clientCertificate(v)
+          case Some(v) =>
+            if (StringUtils.isNotBlank(v)) assertCertificateFree(v, Some(c.id.get))
+            c.clientCertificate(v)
           case None =>
         }
         appType match {
@@ -506,6 +521,7 @@ object MappedConsumersProvider extends ConsumersProvider with MdcLoggable {
             case Some(v) => c.createdByUserId(v)
             case None =>
           }
+          certificate.filter(StringUtils.isNotBlank).foreach(assertCertificateFree(_, None))
           certificate match {
             case Some(v) => c.clientCertificate(v)
             case None =>
@@ -519,6 +535,8 @@ object MappedConsumersProvider extends ConsumersProvider with MdcLoggable {
           createdConsumer
         } match {
           case Full(c) => Full(c)
+          // a taken certificate is not a lost race, so hand its message back
+          case taken @ Failure(ErrorMessages.ConsumerCertificateAlreadyExists, _, _) => taken
           case Failure(_, _, _) =>
             // UniqueIndex violated by concurrent insert — re-fetch using the most specific available key.
             // Searching by (azp="", sub="") when both are absent would match unrelated consumers.

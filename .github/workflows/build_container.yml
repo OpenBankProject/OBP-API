@@ -23,12 +23,12 @@ env:
 
 # ---------------------------------------------------------------------------
 # compile  — compiles everything once, packages the JAR, uploads classes
-# test     — 11-way matrix downloads compiled output and runs a shard of tests
+# test     — 12-way matrix downloads compiled output and runs a shard of tests
 # docker   — downloads compiled output, builds and pushes the container image
 #
 # Wall-clock target:
 #   compile ~10 min  (parallel with setup of test shards)
-#   tests   ~8 min   (11 shards in parallel after compile finishes)
+#   tests   ~8 min   (12 shards in parallel after compile finishes)
 #   docker  ~3 min   (after all shards pass)
 #   total   ~21 min  (vs ~30 min single-job)
 # ---------------------------------------------------------------------------
@@ -124,7 +124,7 @@ jobs:
           path: push/
 
   # --------------------------------------------------------------------------
-  # Job 2: test (9-way matrix, mirrors build_pull_request.yml shard layout)
+  # Job 2: test (12-way matrix, mirrors build_pull_request.yml shard layout)
   #
   # Shard assignment (wall-clock on GitHub-hosted ubuntu-latest runners):
   #   Shard 1  ~157s  v4_0_0 non-Dynamic (explicit class list, ~58 classes)
@@ -137,7 +137,8 @@ jobs:
   #   Shard 8  ~240s  connector + auth + login + mgmt + metrics + catch-all
   #   Shard 9  ~110s  v4_0_0 Dynamic* (6 heavy test classes)
   #   Shard 10         PropGatedPublicEndpoint (see the matrix entry)
-  #   Shard 11         UKOpenBanking (split from shard 6)
+  #   Shard 11         stored procedure connector on SQL Server
+  #   Shard 12         UKOpenBanking (split from shard 6)
   # --------------------------------------------------------------------------
   test:
     needs: compile
@@ -210,7 +211,7 @@ jobs:
               code.api.v2_0_0
           - shard: 8
             name: "connector + auth + login + mgmt + metrics + remaining (catch-all)"
-            # catch-all shard: appends any test package not assigned to shards 1-7, 9 and 11
+            # catch-all shard: appends any test package not assigned to shards 1-7, 9 and 12
             # Root-level code.api tests use class-name prefix matching (lowercase classes).
             # NOTE: classes that sit DIRECTLY in package code.api must be listed here by
             # FQN-prefix — the catch-all marks the parent package code.api as "covered" once
@@ -256,6 +257,13 @@ jobs:
               code.api.v4_0_0.AuthenticationTypeValidationPublicPropTrueTest
               code.api.v4_0_0.CascadeDeleteDisabledTest
           - shard: 11
+            name: "stored procedure connector on SQL Server"
+            # The only shard that calls stored procedures. Its SQL Server is for the connector; OBP-API itself
+            # uses H2. The other shards cancel this suite, because no connector is configured there.
+            database: sqlserver
+            test_filter: >-
+              code.bankconnectors.storedprocedure.StoredProcedureConnectorSqlServerTest
+          - shard: 12
             name: "UKOpenBanking"
             # Split from shard 6, which was the slowest shard on PostgreSQL and SQL Server.
             test_filter: >-
@@ -278,7 +286,7 @@ jobs:
       - name: Set up the test database
         uses: ./.github/actions/setup-test-database
         with:
-          database: ${{ inputs.database }}
+          database: ${{ matrix.database || inputs.database }}
           pr-labels: ${{ toJson(github.event.pull_request.labels.*.name) }}
           commit-message: ${{ github.event.head_commit.message }}
 
@@ -331,7 +339,7 @@ jobs:
              obp-api/src/main/resources/props/production.default.props
           echo connector=star > obp-api/src/main/resources/props/test.default.props
 
-          if [ -n "$TEST_DB_URL" ]; then
+          if [ -n "$TEST_DB_URL" ] && [ "${{ matrix.shard }}" != "11" ]; then
             echo "Configuring $TEST_DB connection properties..."
             echo "db.driver=$TEST_DB_DRIVER" >> obp-api/src/main/resources/props/test.default.props
             echo "db.url=$TEST_DB_URL" >> obp-api/src/main/resources/props/test.default.props
@@ -411,7 +419,7 @@ jobs:
           fi
 
           # Shard 8 is the catch-all: append any test package not explicitly
-          # assigned to shards 1–7, 9 and 11, so new packages are never silently skipped.
+          # assigned to shards 1–7, 9 and 12, so new packages are never silently skipped.
           if [ "${{ matrix.shard }}" = "8" ]; then
             # Shard 1 discovers v4 non-Dynamic classes at runtime (see above); shard 9
             # covers Dynamic*. Use code.api.v4_0_0 as the assigned prefix so the
@@ -428,8 +436,8 @@ jobs:
                     code.products code.crm code.accountHolder code.api.berlin \
                     code.api.v2_1_0 code.api.v2_2_0 code.api.v2_0_0"
             SHARD9="code.api.v4_0_0.Dynamic"
-            SHARD11="code.api.UKOpenBanking"
-            ASSIGNED="$SHARD1 $SHARD2 $SHARD3 $SHARD4 $SHARD5 $SHARD6 $SHARD7 $SHARD9 $SHARD11 ${{ matrix.test_filter }}"
+            SHARD12="code.api.UKOpenBanking"
+            ASSIGNED="$SHARD1 $SHARD2 $SHARD3 $SHARD4 $SHARD5 $SHARD6 $SHARD7 $SHARD9 $SHARD12 ${{ matrix.test_filter }}"
 
             # Discover all packages that contain at least one .scala test file
             ALL_PKGS=$(find obp-api/src/test/scala obp-commons/src/test/scala \
@@ -464,6 +472,16 @@ jobs:
             # The cascade-delete routes are fixed when the API objects initialise; off here only.
             export OBP_ALLOW_CASCADE_DELETE="false"
             EXTRA_MVN_ARGS="-DtagsToInclude=PropGatedPublicEndpoint -Dtest.tagsToExclude="
+          fi
+
+          # Shard 11: the connector calls procedures in the SQL Server the database step started.
+          if [ "${{ matrix.shard }}" = "11" ]; then
+            export OBP_STORED_PROCEDURE_CONNECTOR_DRIVER="$TEST_DB_DRIVER"
+            export OBP_STORED_PROCEDURE_CONNECTOR_URL="$TEST_DB_URL"
+            export OBP_STORED_PROCEDURE_CONNECTOR_USER="sa"
+            SA_PASSWORD="${TEST_DB_URL#*password=}"
+            export OBP_STORED_PROCEDURE_CONNECTOR_PASSWORD="${SA_PASSWORD%%;*}"
+            export OBP_TEST_SQLSERVER_REQUIRED="true"
           fi
 
           # `mvn process-resources scalatest:test` — run process-resources (copies the

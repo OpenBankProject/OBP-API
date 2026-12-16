@@ -171,7 +171,6 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       val entries = entriesOf(entityId)
       entries.map(entry => (entry \ "operation").extract[String]) should equal(List("STARTED", "EXISTING"))
       (entries(1) \ "record_id").extract[String] should equal(recordId)
-      (entries(1) \ "data" \ "outcome").extract[String] should equal("pending")
 
       And("reading the chain gives the last entry's hash")
       val read = makeGetRequest(chainOf(entityId).GET <@ (user1))
@@ -193,6 +192,31 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       withClue(page.body) { page.code should equal(200) }
       (page.body \ "entries").children.map(entry => (entry \ "sequence").extract[Long]) should equal(List(1L))
     }
+
+    Scenario("the entries give each record's hash, never the record itself", ApiEndpoint3, VersionOfApi) {
+      grantChainRoles()
+      val entityName = s"private_$suffix"
+      val recordId = java.util.UUID.randomUUID().toString
+      val (entityId, _) = auditedEntityWithOneRecord(entityName, recordId)
+      update(entityName, recordId, "secret-outcome")
+
+      When("user1 reads the entries with CanGetDynamicEntityAuditChain")
+      val response = makeGetRequest((chainOf(entityId) / "entries").GET <@ (user1))
+      withClue(response.body) { response.code should equal(200) }
+      val entries = (response.body \ "entries").children
+
+      Then("no entry has data or data_json, and the record's values appear nowhere")
+      entries.foreach { entry =>
+        (entry \ "data") should equal(JNothing)
+        (entry \ "data_json") should equal(JNothing)
+      }
+      org.json4s.native.JsonMethods.compact(org.json4s.native.JsonMethods.render(response.body)) should not include ("secret-outcome")
+
+      And("each record entry still has the hash of the record as stored")
+      val stored = DynamicData.find(By(DynamicData.DynamicEntityName, entityName), By(DynamicData.DynamicDataId, recordId))
+        .openOrThrowException("the record").DataJson.get
+      (entries.last \ "data_hash").extract[String] should equal(sha256(stored))
+    }
   }
 
   Feature("Record writes add entries, and the hashes can be checked without OBP") {
@@ -213,15 +237,13 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       val entries = entriesOf(entityId)
       entries.map(entry => (entry \ "operation").extract[String]) should equal(List("STARTED", "EXISTING", "CREATED", "UPDATED", "DELETED"))
       entries.map(entry => (entry \ "sequence").extract[Long]) should equal(List(0L, 1L, 2L, 3L, 4L))
-      (entries(3) \ "data" \ "outcome").extract[String] should equal("pass")
       (entries(3) \ "user_id").extract[String] should equal(resourceUser1.userId)
-      (entries(4) \ "data") should equal(JNothing)
+      (entries(4) \ "data_hash").extract[String] should equal("")
 
       And("every hash can be worked out from the JSON alone, and each entry points back to the one before")
       (entries.head \ "previous_hash").extract[String] should equal("0" * 64)
       entries.foreach { entry =>
         (entry \ "hash").extract[String] should equal(hashFromJson(chainId, entry))
-        (entry \ "data_json").extractOpt[String].foreach(stored => (entry \ "data_hash").extract[String] should equal(sha256(stored)))
       }
       entries.sliding(2).foreach { case List(before, after) =>
         (after \ "previous_hash").extract[String] should equal((before \ "hash").extract[String])
@@ -434,7 +456,9 @@ class DynamicEntityAuditChainsTest extends V600ServerSetup {
       val (entityId, chainId) = auditedEntityWithOneRecord(entityName, recordId)
 
       Then("the chain's first entry names its entity")
-      (entriesOf(entityId).head \ "data") should equal(JObject(List(
+      val startedData = DynamicEntityAuditEntry.find(By(DynamicEntityAuditEntry.ChainId, chainId), By(DynamicEntityAuditEntry.Sequence, 0L))
+        .openOrThrowException("the STARTED entry").DataJson.get
+      com.openbankproject.commons.util.JsonAliases.parse(startedData) should equal(JObject(List(
         JField("bank_id", JString(SYS)), JField("dynamic_entity_id", JString(entityId)), JField("entity_name", JString(entityName)))))
 
       And("the root chain registered it, with its first entry's hash and its last entry")

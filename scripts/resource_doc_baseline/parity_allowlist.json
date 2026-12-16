@@ -913,6 +913,54 @@
   "field_mismatches": [
     {
       "version": "v6_0_0",
+      "endpoint": "editBankChatMessage",
+      "field": "errorResponseBodies",
+      "reason": "Added ChatRoomIsArchived: editing is refused in an archived room, as sending is.",
+      "lift_digest": "5beed3b97aa949532f45fcbc44cb47fe26c776fc7ccf13e2d931f700aecd0244",
+      "http4s_digest": "c27edd250432e356147daeeed99672355ca21e8190a24847e9acd576cae632c1"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "editSystemChatMessage",
+      "field": "errorResponseBodies",
+      "reason": "Added ChatRoomIsArchived: editing is refused in an archived room, as sending is.",
+      "lift_digest": "5beed3b97aa949532f45fcbc44cb47fe26c776fc7ccf13e2d931f700aecd0244",
+      "http4s_digest": "c27edd250432e356147daeeed99672355ca21e8190a24847e9acd576cae632c1"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "createSignatoryPanel",
+      "field": "errorResponseBodies",
+      "reason": "Added MandateNotFound: the endpoint now returns 404 unless the mandate exists and belongs to the bank in the path.",
+      "lift_digest": "afa2f28a2d44b130dfa42a02777f442983ae13304b937d1d12c94c8d496908e3",
+      "http4s_digest": "b270043a73b662f5677186870858dfcd9ea7df87f3c5afff3222585d6508c2ed"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getSignatoryPanel",
+      "field": "errorResponseBodies",
+      "reason": "Added SignatoryPanelNotFound: a panel not of the mandate and bank in the path answers 404.",
+      "lift_digest": "45fbeae1b62c137cf97de74c7a65561721c688588696145d1b0b00eb149b0cb6",
+      "http4s_digest": "797071963313f03d90ff2718373d5a5e673d489ebaebb12abc620dc3f4a180be"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "updateSignatoryPanel",
+      "field": "errorResponseBodies",
+      "reason": "Added SignatoryPanelNotFound: a panel not of the mandate and bank in the path answers 404.",
+      "lift_digest": "afa2f28a2d44b130dfa42a02777f442983ae13304b937d1d12c94c8d496908e3",
+      "http4s_digest": "6b3f979f5ea8633cc18f519ad289c9820d63222971c8765610cd9ae842c45a81"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "deleteSignatoryPanel",
+      "field": "errorResponseBodies",
+      "reason": "Added SignatoryPanelNotFound: a panel not of the mandate and bank in the path answers 404.",
+      "lift_digest": "45fbeae1b62c137cf97de74c7a65561721c688588696145d1b0b00eb149b0cb6",
+      "http4s_digest": "797071963313f03d90ff2718373d5a5e673d489ebaebb12abc620dc3f4a180be"
+    },
+    {
+      "version": "v6_0_0",
       "endpoint": "verifyUserCredentials",
       "field": "errorResponseBodies",
       "reason": "Added UserEmailNotValidated and TooManyRequestsAuth, which the endpoint returns for an unvalidated email and a login rate-limit trip",
@@ -1008,12 +1056,44 @@
       "http4s_digest": "ff19d358f83b960a52f9fbdd96a02ddd930feef41ad37737d3c812fe99f72c7b"
     },
     {
+      "version": "v6_0_0",
+      "endpoint": "getProductTagsV600",
+      "field": "errorResponseBodies",
+      "reason": "Login is listed only when apiOptions.getProductsIsPublic is false, so the middleware asks for one only then, as Lift did",
+      "lift_digest": "00e087f8d2b215d8984e53b39bd5153a69b30e6357d02c71c17f55d9644a74dc",
+      "http4s_digest": "65d532b8d252232b3088fda43b51ab14530c81c325b90ade94bbdca610f53278"
+    },
+    {
       "version": "v4_0_0",
       "endpoint": "addAccount",
       "field": "errorResponseBodies",
       "reason": "Added AccountRoutingGivenByBank: routings such as IBAN may be given only on a sandbox or with CanCreateAccount at the bank",
       "lift_digest": "3d96eb88c9699b8440b81d4791e80d7ecd4a6f83c85fcd1f6ec709272d61bfbd",
       "http4s_digest": "a0c6d7396141ac4fa8bf29531e5be95df3ac19752ccb6bba2c9c9da0b18bb663"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "getUserCustomerLinksByCustomerId",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerNotFoundByCustomerId: the customer in the path must belong to the bank in the path",
+      "lift_digest": "8ffb72b0f6f2bd94179e19b1bd970a051ad05b0f6bf0050671b0e87026f74da4",
+      "http4s_digest": "319f8130c400323b89b848296525bbbcb116047cf9014b33de97afdf09d05edb"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "createTransactionRequestAttribute",
+      "field": "errorResponseBodies",
+      "reason": "Added InvalidJsonValue: attribute names starting with open_corridor_ are refused, as only Open Corridor writes its promise evidence",
+      "lift_digest": "22b42cf46ffc484c35e2d723be48a60b1e6871529fe4babb89ea85783d51845b",
+      "http4s_digest": "0910a8510d3fb7ecc2a65867f0c21834c7998f5c3d8c2cf3e7241ef70fd7dfec"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "updateTransactionRequestAttribute",
+      "field": "errorResponseBodies",
+      "reason": "Added InvalidJsonValue: attributes named open_corridor_ cannot be edited or renamed to, as only Open Corridor writes its promise evidence",
+      "lift_digest": "22b42cf46ffc484c35e2d723be48a60b1e6871529fe4babb89ea85783d51845b",
+      "http4s_digest": "0910a8510d3fb7ecc2a65867f0c21834c7998f5c3d8c2cf3e7241ef70fd7dfec"
     },
     {
       "version": "v4_0_0",
@@ -1049,6 +1129,22 @@
     },
     {
       "version": "v4_0_0",
+      "endpoint": "updateCustomerAttribute",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerAttributeNotFound: the endpoint now returns 404 when the attribute does not belong to the customer and bank in the path.",
+      "lift_digest": "4a6bcd1dcace0d920f1d80476f4f604aa8beb71464f5b95d98ba1f1809ad2c74",
+      "http4s_digest": "d1f524cadf8decd778d9409f87d69a495d02e574b4764421777a17da86696913"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "deleteCustomerAttribute",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerAttributeNotFound: the endpoint now returns 404 when the attribute does not exist or belongs to another bank.",
+      "lift_digest": "539a3f33f0d6ea0276b6e3f0171b796a54a6fa2ac67753776dc74c63f7599b3d",
+      "http4s_digest": "e95193893610446fbacc239e8468ce4e05aafdd6c534bfdc7a44e5f504f65102"
+    },
+    {
+      "version": "v4_0_0",
       "endpoint": "getProductFees",
       "field": "description",
       "reason": "Description uses userAuthenticationMessage(!getProductsIsPublic), as getProduct does, so it says login is required when apiOptions.getProductsIsPublic=false",
@@ -1060,6 +1156,22 @@
       "endpoint": "getProductFees",
       "field": "errorResponseBodies",
       "reason": "AuthenticatedUserIsRequired is added only when apiOptions.getProductsIsPublic=false, so the middleware requires a login then, as Lift's authenticatedAccess did",
+      "lift_digest": "ad61d5a742fbbdb23c6f9c1b5a094c268b229b3489f9a36a5d38c24a42e7b39d",
+      "http4s_digest": "ec15fdc2692e038b0d18d747fe89d0399c133b0b8c422d1f11b9eefb83b077be"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "getProductFee",
+      "field": "description",
+      "reason": "Says a login is needed when getProductsIsPublic is false, as the endpoint now requires one, as Lift did",
+      "lift_digest": "f0db15c8569c094d3000a54299d992d6f33e680eddf3ab7a1141448fda37689e",
+      "http4s_digest": "5557647220b5daceba8adf8a4cb749c3641718ddd6d12a568680583cfbbcd5af"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "getProductFee",
+      "field": "errorResponseBodies",
+      "reason": "Adds AuthenticatedUserIsRequired when getProductsIsPublic is false, as the endpoint now returns it, as Lift did",
       "lift_digest": "ad61d5a742fbbdb23c6f9c1b5a094c268b229b3489f9a36a5d38c24a42e7b39d",
       "http4s_digest": "ec15fdc2692e038b0d18d747fe89d0399c133b0b8c422d1f11b9eefb83b077be"
     },
@@ -1100,6 +1212,14 @@
       "endpoint": "deleteMyApiCollection",
       "field": "errorResponseBodies",
       "reason": "Added ApiCollectionNotFound: the endpoint now refuses, as not found, to delete an API collection owned by another user",
+      "lift_digest": "d70bf075f3595bea6dcb3581b21a21b49717cc52e5b327a7978e126132667fb4",
+      "http4s_digest": "fc6bd7923a89033d884757bbb99a57bedd121250f68876e3ffe24e32b6eda4ce"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "getMyApiCollectionById",
+      "field": "errorResponseBodies",
+      "reason": "ApiCollectionNotFound added: the endpoint answers 404 for a collection that belongs to another user",
       "lift_digest": "d70bf075f3595bea6dcb3581b21a21b49717cc52e5b327a7978e126132667fb4",
       "http4s_digest": "fc6bd7923a89033d884757bbb99a57bedd121250f68876e3ffe24e32b6eda4ce"
     },
@@ -1286,6 +1406,14 @@
       "reason": "Lift's doc used inconsistent casing (\"Delete\"); http4s DELETE matches the actual HTTP verb",
       "lift_digest": "b26de372b4b0eaac60202884a72db98a6be6e9036e785ea867ea01c5f7921098",
       "http4s_digest": "a5655ec6126f28a76720a61f3e0a6eff066cff954c4003c3dc6def846451db76"
+    },
+    {
+      "version": "v5_1_0",
+      "endpoint": "updateAtmAttribute",
+      "field": "errorResponseBodies",
+      "reason": "Added AtmAttributeNotFound: the endpoint now answers 404 when the ATM attribute does not belong to the bank and ATM in the path.",
+      "lift_digest": "539a3f33f0d6ea0276b6e3f0171b796a54a6fa2ac67753776dc74c63f7599b3d",
+      "http4s_digest": "85e459b33f68c498bb299dfe4f13df2023faf79d288632c62817b6c119a8ee9c"
     },
     {
       "version": "v6_0_0",
@@ -1657,11 +1785,35 @@
     },
     {
       "version": "v3_1_0",
+      "endpoint": "answerConsentChallenge",
+      "field": "errorResponseBodies",
+      "reason": "Added ConsentNotFound: a consent that belongs to another user is answered with 404",
+      "lift_digest": "837babe0c6517335a32569673d5cdf0bdfb1cc40c06f8035e8e2f6099d3a6ab8",
+      "http4s_digest": "3a5849b250c8d548fdfd9bc6503523caa016d5edd4a12514f48cd56ddd8ac1ed"
+    },
+    {
+      "version": "v3_1_0",
+      "endpoint": "createAccountWebhook",
+      "field": "errorResponseBodies",
+      "reason": "Added InvalidDynamicEntityWebhookUrl: the endpoint now refuses a url that OBP may not send webhook requests to",
+      "lift_digest": "03874bf0b9ffdc9efb2d3127db59563174dfa562b545f42ef57360d3e625d060",
+      "http4s_digest": "bd178da1a92d86d218294213697de9707d89eca1c1abaed9580a25cca1bd1b3e"
+    },
+    {
+      "version": "v3_1_0",
       "endpoint": "getAccountApplication",
       "field": "errorResponseBodies",
       "reason": "Added AccountApplicationNotFound: the application is answered as not found when its customer is at another bank than BANK_ID",
       "lift_digest": "f06cd9a2114625e9b6a37b8e57fa91e7bdb6586b9899fcd9265713aed3e873a4",
       "http4s_digest": "a2e469898f8038fa40a0400093a93eb90c53622ae413dffe76a4be561177bbcc"
+    },
+    {
+      "version": "v3_1_0",
+      "endpoint": "createAccountApplication",
+      "field": "errorResponseBodies",
+      "reason": "Added the login, consent-user, Role and customer errors: only bank staff may apply for another user or with a customer not linked to them, and the customer must be at the bank in the path.",
+      "lift_digest": "4e74e64b929f5a2a290113b4f8bfabd520ea39ad6fa4fe1a498fe76bbb805631",
+      "http4s_digest": "76fb5f089f7f6f923d51445ba8199b9c9db2691e0ec387996b258fdf18b6816d"
     },
     {
       "version": "v3_1_0",
@@ -2059,9 +2211,9 @@
       "version": "v6_0_0",
       "endpoint": "getAppDirectory",
       "field": "description",
-      "reason": "Additive clarification, nothing removed.",
+      "reason": "Additive: says config, adds Cohort, and lists operator-set public_*_url props.",
       "lift_digest": "d92aec65916179b76ddfe8cc8040465ac06c69dff9fea5a0ed7aea28c0f926a3",
-      "http4s_digest": "1064d2f7004266c3de9988421983a019cf3c4c14531365e5f18a4fe5cec179d6"
+      "http4s_digest": "d216699f4f81cb506306bef05d080583723736e89869dfb31f4c48d6cbbdfee6"
     },
     {
       "version": "v6_0_0",
@@ -2603,9 +2755,9 @@
       "version": "v4_0_0",
       "endpoint": "answerTransactionRequestChallenge",
       "field": "errorResponseBodies",
-      "reason": "Adds ChallengeNotAddressedToCaller (OBP-40063): a payment challenge is answered by the person the payment is for, so an agent acting under a Consent is refused rather than allowed to relay a code it was never sent. See ON_BEHALF_OF_USER_ID_PLAN.md Decision 9. Lists InvalidTransactionRequestId, returned when the transaction request does not involve the BANK_ID / ACCOUNT_ID in the URL.",
+      "reason": "Adds ChallengeNotAddressedToCaller (OBP-40063): a payment challenge is answered by the person the payment is for, so an agent acting under a Consent is refused rather than allowed to relay a code it was never sent. See ON_BEHALF_OF_USER_ID_PLAN.md Decision 9. Lists InvalidTransactionRequestId, returned when the transaction request does not pay from the BANK_ID / ACCOUNT_ID in the URL (or, for a REFUND, pay to it). Adds InvalidChallengeChallengeId (OBP-40022), returned when the answer names a challenge that is not one of this transaction request's challenges.",
       "lift_digest": "13648f17562c1654881963b4978024f82e1edcdb92729397a2b015b291939ddb",
-      "http4s_digest": "82c6ce31f384147541e77f70a52e17ab45e7230c8543a92eaf9df446070317b2"
+      "http4s_digest": "40966afd38d3f8756c8070b00a1fe20d5dfdd870c3541b6b279ce84398fcfada"
     },
     {
       "version": "v4_0_0",
@@ -2936,28 +3088,52 @@
       "http4s_digest": "1d1f9536224866d3f4d11a060aaa903f0b53c9b144763d0ec44632ebbd78b729"
     },
     {
+      "version": "v2_0_0",
+      "endpoint": "addKycDocument",
+      "field": "errorResponseBodies",
+      "reason": "Added KycDocumentIdAlreadyUsed: the endpoint now refuses to overwrite a KYC document that belongs to another customer",
+      "lift_digest": "dce179f327c4fd8d9b5c2ab1349d50e84fa3dcaf76f1b63ce1eac1c402bc63d8",
+      "http4s_digest": "135f219167f0f4cac0bb6f6245dbfce43221ac739b262fa9219bbe4de7048125"
+    },
+    {
+      "version": "v2_0_0",
+      "endpoint": "addKycMedia",
+      "field": "errorResponseBodies",
+      "reason": "Added KycMediaIdAlreadyUsed: the endpoint now refuses to overwrite KYC media that belongs to another customer",
+      "lift_digest": "f839435a400d2c34464a3631820ab46ea63427f48cd59567e61ec8e741c3f284",
+      "http4s_digest": "f679033e1a3229179d31e5c965e52c4f5b839cfaa97bba22b6a163ec353c38da"
+    },
+    {
       "version": "v5_1_0",
       "endpoint": "createConsumer",
       "field": "errorResponseBodies",
-      "reason": "Adds RedirectUrlHostNotAllowed (OBP-20109) for instances that set redirect_url_allowed_hosts, alongside InvalidRedirectUrl (OBP-20108): the redirect URL is checked against the redirect URL rules before it is stored.",
+      "reason": "Adds RedirectUrlHostNotAllowed (OBP-20109) for instances that set redirect_url_allowed_hosts, alongside InvalidRedirectUrl (OBP-20108): the redirect URL is checked against the redirect URL rules before it is stored. Adds ConsumerCertificateAlreadyExists (OBP-35069): a client certificate that another Consumer already holds is refused, so a certificate always identifies one Consumer.",
       "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
-      "http4s_digest": "f1a3eab881d039a14b768fca036adc44759cc99d416fc176c8eea09829037ccf"
+      "http4s_digest": "50ff4148c3feccf599450e6534fbefb0d383c3f038543a546c7159407b10513e"
     },
     {
       "version": "v5_1_0",
       "endpoint": "createMyConsumer",
       "field": "errorResponseBodies",
-      "reason": "Adds RedirectUrlHostNotAllowed (OBP-20109) for instances that set redirect_url_allowed_hosts, alongside InvalidRedirectUrl (OBP-20108): the redirect URL is checked against the redirect URL rules before it is stored.",
+      "reason": "Adds RedirectUrlHostNotAllowed (OBP-20109) for instances that set redirect_url_allowed_hosts, alongside InvalidRedirectUrl (OBP-20108): the redirect URL is checked against the redirect URL rules before it is stored. Adds ConsumerCertificateAlreadyExists (OBP-35069): a client certificate that another Consumer already holds is refused, so a certificate always identifies one Consumer.",
       "lift_digest": "ab6b9a504c9dafbcc134976d9f0b976cbe222c9054b9c811c5570adfb79ae6ce",
-      "http4s_digest": "8aea0f733a9dab1db64f8bcdc5e240c17467c6eee80d468b48c76dd8f7be81d3"
+      "http4s_digest": "74f781192b6aca4174cb1848ae740215265aac52190d152eb39b5f04240513de"
+    },
+    {
+      "version": "v5_1_0",
+      "endpoint": "updateConsumerCertificate",
+      "field": "errorResponseBodies",
+      "reason": "Adds ConsumerCertificateAlreadyExists (OBP-35069): a client certificate that another Consumer already holds is refused with 400, so a certificate always identifies one Consumer.",
+      "lift_digest": "cb07b8a8074c71a21a64f9030e412d57858383e4f503c2444c6c7000be5f4030",
+      "http4s_digest": "e130563a6d8e099ce3c0a227b58242ee8ab1e04ec6c44bb61ee889c2088b1f13"
     },
     {
       "version": "v5_1_0",
       "endpoint": "createConsumerDynamicRegistration",
       "field": "errorResponseBodies",
-      "reason": "Adds InvalidRedirectUrl (OBP-20108): the redirect URL is now checked against the redirect URL rules (https, http only for loopback, reverse-domain app schemes; no wildcard, user information or fragment) before it is stored.",
+      "reason": "Adds InvalidRedirectUrl (OBP-20108): the redirect URL is now checked against the redirect URL rules (https, http only for loopback, reverse-domain app schemes; no wildcard, user information or fragment) before it is stored. Adds ConsumerCertificateAlreadyExists (OBP-35069): a client certificate that another Consumer already holds is refused, so a certificate always identifies one Consumer.",
       "lift_digest": "4e74e64b929f5a2a290113b4f8bfabd520ea39ad6fa4fe1a498fe76bbb805631",
-      "http4s_digest": "64c74c1413b68ad5553717d6ee442ed730ff08a383c419d597c5ddda9b711b72"
+      "http4s_digest": "9cc6cd0e01f36003d8306cce13295889030887e017f630fdbf7558e5e7979068"
     },
     {
       "version": "v5_1_0",
@@ -3232,6 +3408,70 @@
       "http4s_digest": "dd24b8929132c699a27a54ec97308a8aefe2c396aa0c03243d0051fe0ad6d730"
     },
     {
+      "version": "v3_1_0",
+      "endpoint": "updateCustomerEmail",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerNotFoundByCustomerId (404): the customer must be at BANK_ID, else a bank-level Role updates customers at any bank",
+      "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
+      "http4s_digest": "3e88e7991ab67e6003f7b61db2d636c2d235017e02312ef328559958dc8dd1c3"
+    },
+    {
+      "version": "v3_1_0",
+      "endpoint": "updateCustomerNumber",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerNotFoundByCustomerId (404): the customer must be at BANK_ID, else a bank-level Role updates customers at any bank",
+      "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
+      "http4s_digest": "3e88e7991ab67e6003f7b61db2d636c2d235017e02312ef328559958dc8dd1c3"
+    },
+    {
+      "version": "v3_1_0",
+      "endpoint": "updateCustomerMobileNumber",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerNotFoundByCustomerId (404): the customer must be at BANK_ID, else a bank-level Role updates customers at any bank",
+      "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
+      "http4s_digest": "3e88e7991ab67e6003f7b61db2d636c2d235017e02312ef328559958dc8dd1c3"
+    },
+    {
+      "version": "v3_1_0",
+      "endpoint": "updateCustomerIdentity",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerNotFoundByCustomerId (404): the customer must be at BANK_ID, else a bank-level Role updates customers at any bank",
+      "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
+      "http4s_digest": "3e88e7991ab67e6003f7b61db2d636c2d235017e02312ef328559958dc8dd1c3"
+    },
+    {
+      "version": "v3_1_0",
+      "endpoint": "updateCustomerCreditLimit",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerNotFoundByCustomerId (404): the customer must be at BANK_ID, else a bank-level Role updates customers at any bank",
+      "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
+      "http4s_digest": "3e88e7991ab67e6003f7b61db2d636c2d235017e02312ef328559958dc8dd1c3"
+    },
+    {
+      "version": "v3_1_0",
+      "endpoint": "updateCustomerCreditRatingAndSource",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerNotFoundByCustomerId (404): the customer must be at BANK_ID, else a bank-level Role updates customers at any bank",
+      "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
+      "http4s_digest": "3e88e7991ab67e6003f7b61db2d636c2d235017e02312ef328559958dc8dd1c3"
+    },
+    {
+      "version": "v3_1_0",
+      "endpoint": "updateCustomerBranch",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerNotFoundByCustomerId (404): the customer must be at BANK_ID, else a bank-level Role updates customers at any bank",
+      "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
+      "http4s_digest": "3e88e7991ab67e6003f7b61db2d636c2d235017e02312ef328559958dc8dd1c3"
+    },
+    {
+      "version": "v3_1_0",
+      "endpoint": "updateCustomerData",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerNotFoundByCustomerId (404): the customer must be at BANK_ID, else a bank-level Role updates customers at any bank",
+      "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
+      "http4s_digest": "3e88e7991ab67e6003f7b61db2d636c2d235017e02312ef328559958dc8dd1c3"
+    },
+    {
       "version": "v5_0_0",
       "endpoint": "createUserAuthContextUpdateRequest",
       "field": "description",
@@ -3262,6 +3502,22 @@
       "reason": "Adds UserHasMissingRoles: Update Bank now refuses with 403 a user without CanUpdateBank or CanUpdateBankAtOneBank, instead of accepting CanCreateBank.",
       "lift_digest": "c2a5be1a05367bd2b083f32f924141cf72cc6863c6c0b77a63febfee4698162f",
       "http4s_digest": "a97a9ad582711880fdb3926fe967f5d2e67a975bcc3781973acf1fdf41943318"
+    },
+    {
+      "version": "v5_0_0",
+      "endpoint": "getConsentRequest",
+      "field": "description",
+      "reason": "Says that only the creating consumer or the consumer named in consumer_id can read a Consent Request, which the endpoint now checks",
+      "lift_digest": "83a49c945e7123fbb11b55b5c69c0c6eb4b0ce907fb2ed9e72b2e76b6e3be2f0",
+      "http4s_digest": "257eb7c2d567e9d6b11be77ca7c2a77e496e8deeb3b30ef316eb171ddebdd30e"
+    },
+    {
+      "version": "v5_0_0",
+      "endpoint": "getConsentRequest",
+      "field": "errorResponseBodies",
+      "reason": "Adds ConsentRequestNotFound, returned when the id does not exist or the caller's consumer did not create it and is not named in it",
+      "lift_digest": "546eed2a77f24c370844784aa5c599733463f46e9793cd3896b25cfa90fa9f5f",
+      "http4s_digest": "81f5891cc4288759c5085f24d1c6b2565e53cd00f5e63478552d3567555846e9"
     },
     {
       "version": "v6_0_0",

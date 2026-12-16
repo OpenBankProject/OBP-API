@@ -94,6 +94,8 @@ trait DynamicDataProvider {
   def getAll(bankId: Option[String], entityName: String, userId: Option[String], isPersonalEntity: Boolean): List[DynamicDataT]
   def delete(bankId: Option[String], entityName: String, id: String, userId: Option[String], isPersonalEntity: Boolean): Box[Boolean]
   def existsData(bankId: Option[String], dynamicEntityName: String, userId: Option[String], isPersonalEntity: Boolean): Boolean
+  // Does the entity hold any record in this space, personal or shared, whoever owns it
+  def existsAnyData(bankId: Option[String], dynamicEntityName: String): Boolean
 
   // Community access methods - return ALL records regardless of userId/IsPersonalEntity
   def getAllCommunity(bankId: Option[String], entityName: String): List[DynamicDataT]

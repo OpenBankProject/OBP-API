@@ -304,6 +304,10 @@ jwt.use.ssl=false
 write_connector_metrics=false
 ## Enable writing connector traces (full outbound/inbound message payloads per call) to RDBMS table `connector_trace`. Verbose — keep off in prod unless debugging.
 write_connector_trace=false
+## Log a warning for each adapter answer (stored procedure, RabbitMQ, REST, gRPC) that differs from its InBound message,
+## with the JSON path and the types, never the values. Reading an answer tolerates many differences, so a field can be
+## lost while the endpoint answers normally. Useful while an adapter is being built. Default is false.
+# connector.log_answer_deviations=false
 
 ## Client addresses behind a proxy. By default OBP-API takes the client address from the TCP peer,
 ## which behind a reverse proxy, load balancer or server-side application is the proxy's address: every
@@ -1324,6 +1328,9 @@ featured_apis=elasticSearchWarehouseV300
 # rate_limiting_per_day = -1
 # rate_limiting_per_week = -1
 # rate_limiting_per_month = -1
+# A Consumer's rate limits hold for its calls to every bank, so an API Product subscription only sets them
+# (its limits when active, zeros when suspended) for products of the banks listed here. Comma separated; none by default.
+# api_product_subscription.rate_limit_bank_ids=
 #
 # -- Three rate limiters --
 # OBP has three rate limiters. Each answers 429 with its own error code so a client knows which one it hit:
@@ -2349,3 +2356,6 @@ securelogging_mask_email=true
 # ASPSP's own front end apart from a second TPP holding a PSU session, so it has to be declared.
 # Leave empty unless you use Redirect SCA: empty keeps the same-TPP rule applying to every caller.
 # berlin_group_sca_front_end_consumer_ids=
+
+# Where OBP-API reaches Gatey, the OBP AI Gateway, for example http://127.0.0.1:8095. When it is set, OBP-API fetches Gatey's own Resource Docs and Glossary Items every five minutes and serves them in v7.0.0: as the version GATEYv1 under /obp/v7.0.0/resource-docs, in /obp/v7.0.0/api/versions and in /obp/v7.0.0/api/glossary. Unset means nothing about Gatey is shown. See the Glossary Item "Gatey Access and Limits".
+# gatey_url=http://127.0.0.1:8095

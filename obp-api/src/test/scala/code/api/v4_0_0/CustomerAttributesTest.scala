@@ -269,6 +269,25 @@ class CustomerAttributesTest extends V400ServerSetup {
       responseWithId.body.extract[CustomerAttributeResponseJsonV300].value  equals(putCustomerAttributeJsonV400.value) should be (true)
       responseWithId.body.extract[CustomerAttributeResponseJsonV300].`type`  equals(putCustomerAttributeJsonV400.`type`) should be (true)
     }
+    Scenario("We will update an attribute of a customer at another bank through this customer's path", ApiEndpoint2, VersionOfApi) {
+      val bankId = testBankId1.value
+      val otherBankId = testBankId2.value
+      val putCustomerAttributeJsonV400 = SwaggerDefinitionsJSON.customerAttributeJsonV400.copy(name="test")
+      val customerId = createAndGetCustomerIdViaEndpoint(bankId, resourceUser1.userId)
+      val otherCustomerId = createAndGetCustomerIdViaEndpoint(otherBankId, resourceUser1.userId)
+
+      Then("we create the Customer Attribute of the customer at the other bank")
+      val otherCustomerAttributeId = createAndGetCustomerAttributeIdViaEndpoint(otherBankId:String, otherCustomerId:String, user1)
+
+      Then("We grant the role to the user1 at this bank only")
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, canUpdateCustomerAttributeAtOneBank.toString)
+
+      val requestWithId = (v4_0_0_Request / "banks" / bankId / "customers" / customerId / "attributes" / otherCustomerAttributeId).PUT <@ (user1)
+      val responseWithId = makePutRequest(requestWithId, write(putCustomerAttributeJsonV400))
+      Then("We should get a 404")
+      responseWithId.code should equal(404)
+      responseWithId.body.extract[ErrorMessage].message should equal(CustomerAttributeNotFound)
+    }
   }
 
     Feature(s"test $ApiEndpoint3 version $VersionOfApi - authorized access - with role - wrong customerAttributeId") {
@@ -523,6 +542,20 @@ class CustomerAttributesTest extends V400ServerSetup {
         Then("We should get a 204")
         responseWithRole.code should equal(204)
 
+      }
+
+      Scenario("We will delete an attribute of a customer at another bank through this bank's path", ApiEndpoint6, VersionOfApi) {
+        val bankId = testBankId1.value
+        val otherBankId = testBankId2.value
+        val otherCustomerId = createAndGetCustomerIdViaEndpoint(otherBankId, resourceUser1.userId)
+        val otherCustomerAttributeId = createAndGetCustomerAttributeIdViaEndpoint(otherBankId:String, otherCustomerId:String, user1)
+
+        Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, canDeleteCustomerAttributeAtOneBank.toString)
+        val request = (v4_0_0_Request / "banks" / bankId / "customers" / "attributes" / otherCustomerAttributeId).DELETE <@ (user1)
+        val response = makeDeleteRequest(request)
+        Then("We should get a 404")
+        response.code should equal(404)
+        response.body.extract[ErrorMessage].message should equal(CustomerAttributeNotFound)
       }
   }
 }

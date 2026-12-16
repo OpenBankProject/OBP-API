@@ -1187,6 +1187,7 @@ object ToSchemify extends MdcLoggable {
     code.domainapi.DomainApi,
     code.dynamicentitywebhook.DynamicEntityWebhook,
     code.dynamicentityauditchain.DynamicEntityAuditChain,
+    code.gatey.GateyLimit,
     code.dynamicentityauditchain.DynamicEntityAuditEntry,
     code.accountcreation.AccountCreation,
     code.retention.RetentionPolicy,

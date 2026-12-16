@@ -193,6 +193,23 @@ class ApiCollectionTest extends V400ServerSetup {
       responseGet.body.extract[ApiCollectionsJson400].api_collections should contain (apiCollectionJson400)
     }
 
+    // a user must not read another user's api collection by its id: it is answered as not found
+    Scenario("We try to get another user's apiCollection by id", ApiEndpoint7, VersionOfApi) {
+      When("user1 creates a private apiCollection")
+      val request = (v4_0_0_Request / "my" / "api-collections").POST <@ (user1)
+      val postJson = SwaggerDefinitionsJSON.postApiCollectionJson400.copy(is_sharable = false, api_collection_name = "privateByIdName")
+      val response = makePostRequest(request, write(postJson))
+      response.code should equal(201)
+      val apiCollectionJson400 = response.body.extract[ApiCollectionJson400]
+
+      Then("user2 gets it by id and gets a 404")
+      val requestGet = (v4_0_0_Request / "my" / "api-collections" / apiCollectionJson400.api_collection_id).GET <@ (user2)
+      val responseGet = makeGetRequest(requestGet)
+      responseGet.code should equal(404)
+      responseGet.body.toString contains(s"$ApiCollectionNotFound") should be (true)
+      responseGet.body.toString contains(resourceUser1.userId) should be (false)
+    }
+
     Scenario("We create the apiCollection and get sharable api collection",  ApiEndpoint5, ApiEndpoint6, VersionOfApi) {
       When("We make a request v4.0.0")
       

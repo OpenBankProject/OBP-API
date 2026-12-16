@@ -60,11 +60,11 @@ case class DynamicEntityAuditEntryJsonV700(
   operation: String,
   record_id: String,
   owner_user_id: String,
-  /** The record as it was saved; left out for STARTED and for deletions. */
+  /** What the root chain recorded; never given for an entity's chain, whose entries hold records. */
   data: Option[JValue],
-  /** The SHA-256 of the record's JSON exactly as stored, which is `data_json`. */
+  /** The SHA-256 of the entry's data exactly as stored. */
   data_hash: String,
-  /** The record's JSON exactly as stored, the text data_hash is the hash of; left out where data is. */
+  /** The data exactly as stored, the text data_hash is the hash of; left out where data is. */
   data_json: Option[String],
   user_id: String,
   on_behalf_of_user_id: String,
@@ -121,8 +121,9 @@ object JSONFactory700DynamicEntityAuditChains {
       last_hash = chain.lastHash
     )
 
-  def createEntryJson(entry: DynamicEntityAuditEntry): DynamicEntityAuditEntryJsonV700 = {
-    val dataJson = Option(entry.DataJson.get)
+  /** `withData` false leaves out data and data_json, keeping data_hash, so no record's content is given. */
+  def createEntryJson(entry: DynamicEntityAuditEntry, withData: Boolean = true): DynamicEntityAuditEntryJsonV700 = {
+    val dataJson = Option(entry.DataJson.get).filter(_ => withData)
     DynamicEntityAuditEntryJsonV700(
       sequence = entry.Sequence.get,
       operation = entry.Operation.get,
@@ -187,9 +188,9 @@ object JSONFactory700DynamicEntityAuditChains {
     operation = DynamicEntityAuditChains.OperationUpdated,
     record_id = "a1b2c3d4-0000-4000-8000-000000000001",
     owner_user_id = "",
-    data = Some(JsonAliases.parse("""{"assessment_id":"a1b2c3d4-0000-4000-8000-000000000001","outcome":"pass"}""")),
+    data = None,
     data_hash = "0d5e8b1c7f2a3e4d5c6b7a8f9e0d1c2b3a4f5e6d7c8b9a0f1e2d3c4b5a6f7e8d",
-    data_json = Some("""{"assessment_id":"a1b2c3d4-0000-4000-8000-000000000001","outcome":"pass"}"""),
+    data_json = None,
     user_id = "9ca9a7e4-6d02-40e3-a129-0b2bf89de9b1",
     on_behalf_of_user_id = "9ca9a7e4-6d02-40e3-a129-0b2bf89de9b1",
     recorded_at = exampleDate,

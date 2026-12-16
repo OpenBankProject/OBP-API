@@ -1895,10 +1895,14 @@ object Http4s600 {
     // Route: GET /obp/v6.0.0/banks/BANK_ID/customers/CUSTOMER_ID/customer-links
     lazy val getCustomerLinksByCustomerId: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "banks" / _ / "customers" / customerId / "customer-links" =>
-        EndpointHelpers.withUserAndBank(req) { (_, _, cc) =>
+        EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
           for {
-            _ <- NewStyle.function.getCustomerByCustomerId(customerId, Some(cc))
-            (links, _) <- NewStyle.function.getCustomerLinksByCustomerId(customerId, Some(cc))
+            (customer, callContext) <- NewStyle.function.getCustomerByCustomerId(customerId, Some(cc))
+            // only a customer of the bank in the path
+            _ <- Helper.booleanToFuture(CustomerNotFoundByCustomerId, 404, callContext) {
+              customer.bankId == bank.bankId.value
+            }
+            (links, _) <- NewStyle.function.getCustomerLinksByCustomerId(customerId, callContext)
           } yield JSONFactory600.createCustomerLinksJson(links)
         }
     }
@@ -2107,11 +2111,12 @@ object Http4s600 {
     // GET /obp/v6.0.0/banks/BANK_ID/products/PRODUCT_CODE/tags
     lazy val getProductTagsV600: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "banks" / _ / "products" / productCodeStr / "tags" =>
-        EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
+        // login is left to the middleware, which asks only when products are private
+        EndpointHelpers.withBank(req) { (bank, cc) =>
           val productCode = com.openbankproject.commons.model.ProductCode(productCodeStr)
           for {
             (_, _) <- NewStyle.function.getProduct(bank.bankId, productCode, Some(cc))
-            tags = code.products.ProductTagsProvider.getTags(bank.bankId, productCode)
+            tags =code.products.ProductTagsProvider.getTags(bank.bankId, productCode)
           } yield JSONFactory600.createProductTagsJsonV600(tags)
         }
     }
@@ -3311,8 +3316,15 @@ object Http4s600 {
             _ <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
             partBox <- Future(code.chat.ChatPermissions.isParticipant(chatRoomId, user.userId))
             _ <- Future(unboxFullOrFail(partBox, Some(cc), NotChatRoomParticipant, 403))
-            messageIds = req.uri.query.params.get("message_ids")
+            requestedIds = req.uri.query.params.get("message_ids")
               .map(_.split(",").map(_.trim).filter(_.nonEmpty).toList).getOrElse(List.empty)
+            // only messages in this room
+            roomMessageIds <- Future(if (requestedIds.isEmpty) Set.empty[String] else
+              code.chat.ChatMessage.findAll(
+                net.liftweb.mapper.ByList(code.chat.ChatMessage.ChatMessageId, requestedIds),
+                net.liftweb.mapper.By(code.chat.ChatMessage.ChatRoomId, chatRoomId)
+              ).map(_.chatMessageId).toSet)
+            messageIds = requestedIds.filter(roomMessageIds.contains)
             reactionsBox <- Future(code.chat.ReactionTrait.reactionProvider.vend
               .getReactionsForMessages(messageIds))
             allReactions <- Future(unboxFullOrFail(reactionsBox, Some(cc),
@@ -4003,9 +4015,13 @@ object Http4s600 {
             _ <- Helper.booleanToFuture(ChatRoomNotFound, 404, cc = Some(cc)) { room.bankId == bankIdStr }
             partBox <- Future(code.chat.ChatPermissions.isParticipant(chatRoomId, user.userId))
             _ <- Future(unboxFullOrFail(partBox, Some(cc), NotChatRoomParticipant, 403))
+            // an archived room is frozen, so its messages cannot be edited
+            _ <- Helper.booleanToFuture(ChatRoomIsArchived, cc = Some(cc)) { !room.isArchived }
             // the message must be in the room in the path, else being a participant of one room lets a user edit their messages in any room
             msgBox <- Future(code.chat.ChatMessageTrait.chatMessageProvider.vend.getMessage(chatMessageId).filter(_.chatRoomId == chatRoomId))
             msg <- Future(unboxFullOrFail(msgBox, Some(cc), ChatMessageNotFound, 404))
+            // a deleted message is treated as not found, so it cannot be edited
+            _ <- Helper.booleanToFuture(ChatMessageNotFound, 404, cc = Some(cc)) { !msg.isDeleted }
             _ <- Helper.booleanToFuture(CannotEditOthersMessage, cc = Some(cc)) {
               msg.senderUserId == user.userId
             }
@@ -4037,12 +4053,14 @@ object Http4s600 {
               s"$ChatMessageLinkHostNotAllowed Disallowed host(s): ${badLinkHosts.mkString(", ")}",
               cc = Some(cc)) { badLinkHosts.isEmpty }
             roomBox <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend.getChatRoom(chatRoomId))
-            _ <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
+            room <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
             partBox <- Future(code.chat.ChatPermissions.isParticipant(chatRoomId, user.userId))
             _ <- Future(unboxFullOrFail(partBox, Some(cc), NotChatRoomParticipant, 403))
+            _ <- Helper.booleanToFuture(ChatRoomIsArchived, cc = Some(cc)) { !room.isArchived }
             // the message must be in the room in the path, else being a participant of one room lets a user edit their messages in any room
             msgBox <- Future(code.chat.ChatMessageTrait.chatMessageProvider.vend.getMessage(chatMessageId).filter(_.chatRoomId == chatRoomId))
             msg <- Future(unboxFullOrFail(msgBox, Some(cc), ChatMessageNotFound, 404))
+            _ <- Helper.booleanToFuture(ChatMessageNotFound, 404, cc = Some(cc)) { !msg.isDeleted }
             _ <- Helper.booleanToFuture(CannotEditOthersMessage, cc = Some(cc)) {
               msg.senderUserId == user.userId
             }
@@ -4274,7 +4292,7 @@ object Http4s600 {
     }
 
     lazy val addBankReaction: Http4sRoute = Http4sRoute {
-      case req @ POST -> `prefixPath` / "banks" / _ / "chat-rooms" / chatRoomId / "messages" / chatMessageId / "reactions" =>
+      case req @ POST -> `prefixPath` / "banks" / bankIdStr / "chat-rooms" / chatRoomId / "messages" / chatMessageId / "reactions" =>
         EndpointHelpers.executeFutureCreated(req) {
           implicit val cc: CallContext = req.callContext
           val rawBody = cc.httpBody.getOrElse("")
@@ -4285,10 +4303,13 @@ object Http4s600 {
               com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[PostReactionJsonV600]
             }
             roomBox <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend.getChatRoom(chatRoomId))
-            _ <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
+            room <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
+            // the room must belong to the bank in the path
+            _ <- Helper.booleanToFuture(ChatRoomNotFound, 404, cc = Some(cc)) { room.bankId == bankIdStr }
             partBox <- Future(code.chat.ChatPermissions.isParticipant(chatRoomId, u.userId))
             _ <- Future(unboxFullOrFail(partBox, Some(cc), NotChatRoomParticipant, 403))
-            msgBox <- Future(code.chat.ChatMessageTrait.chatMessageProvider.vend.getMessage(chatMessageId))
+            // only messages in the room in the path
+            msgBox <- Future(code.chat.ChatMessageTrait.chatMessageProvider.vend.getMessage(chatMessageId).filter(_.chatRoomId == chatRoomId))
             _ <- Future(unboxFullOrFail(msgBox, Some(cc), ChatMessageNotFound, 404))
             existing <- Future(code.chat.ReactionTrait.reactionProvider.vend.getReaction(chatMessageId, u.userId, postJson.emoji))
             _ <- Helper.booleanToFuture(ReactionAlreadyExists, 409, Some(cc)) { existing.isEmpty }
@@ -4316,7 +4337,7 @@ object Http4s600 {
             _ <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
             partBox <- Future(code.chat.ChatPermissions.isParticipant(chatRoomId, u.userId))
             _ <- Future(unboxFullOrFail(partBox, Some(cc), NotChatRoomParticipant, 403))
-            msgBox <- Future(code.chat.ChatMessageTrait.chatMessageProvider.vend.getMessage(chatMessageId))
+            msgBox <- Future(code.chat.ChatMessageTrait.chatMessageProvider.vend.getMessage(chatMessageId).filter(_.chatRoomId == chatRoomId))
             _ <- Future(unboxFullOrFail(msgBox, Some(cc), ChatMessageNotFound, 404))
             existing <- Future(code.chat.ReactionTrait.reactionProvider.vend.getReaction(chatMessageId, u.userId, postJson.emoji))
             _ <- Helper.booleanToFuture(ReactionAlreadyExists, 409, Some(cc)) { existing.isEmpty }
@@ -4514,13 +4535,18 @@ object Http4s600 {
     // ─── Phase 2: Signatory Panels (5 endpoints) ─────────────────────────
 
     lazy val createSignatoryPanel: Http4sRoute = Http4sRoute {
-      case req @ POST -> `prefixPath` / "banks" / _ / "mandates" / mandateId / "signatory-panels" =>
+      case req @ POST -> `prefixPath` / "banks" / bankId / "mandates" / mandateId / "signatory-panels" =>
         EndpointHelpers.executeFutureCreated(req) {
           implicit val cc: CallContext = req.callContext
           val rawBody = cc.httpBody.getOrElse("")
           for {
             createJson <- NewStyle.function.tryons(InvalidJsonFormat, 400, Some(cc)) {
               com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[CreateSignatoryPanelJsonV600]
+            }
+            // only a mandate that exists and belongs to the bank in the path
+            (mandateBox, _) <- BankConnector.connector.vend.getMandateById(mandateId, Some(cc))
+            _ <- Helper.booleanToFuture(s"$MandateNotFound Current MANDATE_ID($mandateId)", 404, cc = Some(cc)) {
+              mandateBox.exists(_.bankId == bankId)
             }
             (panelBox, _) <- BankConnector.connector.vend.createSignatoryPanel(
               mandateId, createJson.panel_name, createJson.description,
@@ -4543,26 +4569,35 @@ object Http4s600 {
         }
     }
 
+    // only a panel of the mandate in the path, whose mandate is of the bank in the path
+    private def getSignatoryPanelInPath(bankId: String, mandateId: String, panelId: String,
+                                        cc: CallContext): Future[code.mandate.SignatoryPanelTrait] =
+      for {
+        (panelBox, _) <- BankConnector.connector.vend.getSignatoryPanelById(panelId, Some(cc))
+        (mandateBox, _) <- BankConnector.connector.vend.getMandateById(mandateId, Some(cc))
+        _ <- Helper.booleanToFuture(s"$SignatoryPanelNotFound Current PANEL_ID($panelId)", 404, cc = Some(cc)) {
+          panelBox.exists(_.mandateId == mandateId) && mandateBox.exists(_.bankId == bankId)
+        }
+      } yield panelBox.openOrThrowException(attemptedToOpenAnEmptyBox)
+
     lazy val getSignatoryPanel: Http4sRoute = Http4sRoute {
-      case req @ GET -> `prefixPath` / "banks" / _ / "mandates" / _ / "signatory-panels" / panelId =>
-        EndpointHelpers.withUserAndBank(req) { (_, _, cc) =>
+      case req @ GET -> `prefixPath` / "banks" / _ / "mandates" / mandateId / "signatory-panels" / panelId =>
+        EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
           for {
-            (panelBox, _) <- BankConnector.connector.vend.getSignatoryPanelById(
-              panelId, Some(cc)).map(i => (i._1, i._2))
-            panel <- Future(unboxFullOrFail(panelBox, Some(cc),
-              s"Signatory panel not found. Panel ID: $panelId", 404))
+            panel <- getSignatoryPanelInPath(bank.bankId.value, mandateId, panelId, cc)
           } yield JSONFactory600.createSignatoryPanelJsonV600(panel)
         }
     }
 
     lazy val updateSignatoryPanel: Http4sRoute = Http4sRoute {
-      case req @ PUT -> `prefixPath` / "banks" / _ / "mandates" / _ / "signatory-panels" / panelId =>
+      case req @ PUT -> `prefixPath` / "banks" / bankId / "mandates" / mandateId / "signatory-panels" / panelId =>
         EndpointHelpers.executeAndRespond(req) { implicit cc =>
           val rawBody = cc.httpBody.getOrElse("")
           for {
             updateJson <- NewStyle.function.tryons(InvalidJsonFormat, 400, Some(cc)) {
               com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[UpdateSignatoryPanelJsonV600]
             }
+            _ <- getSignatoryPanelInPath(bankId, mandateId, panelId, cc)
             (panelBox, _) <- BankConnector.connector.vend.updateSignatoryPanel(
               panelId, updateJson.panel_name, updateJson.description,
               updateJson.user_ids.mkString(","), Some(cc))
@@ -4574,9 +4609,10 @@ object Http4s600 {
     }
 
     lazy val deleteSignatoryPanel: Http4sRoute = Http4sRoute {
-      case req @ DELETE -> `prefixPath` / "banks" / _ / "mandates" / _ / "signatory-panels" / panelId =>
+      case req @ DELETE -> `prefixPath` / "banks" / bankId / "mandates" / mandateId / "signatory-panels" / panelId =>
         EndpointHelpers.executeDelete(req) { cc =>
           for {
+            _ <- getSignatoryPanelInPath(bankId, mandateId, panelId, cc)
             (delBox, _) <- BankConnector.connector.vend.deleteSignatoryPanel(
               panelId, Some(cc)).map(i => (i._1, i._2))
             _ <- Future(unboxFullOrFail(delBox, Some(cc),
@@ -6558,9 +6594,8 @@ object Http4s600 {
 
 
     // ─── Phase 2: api-products bucket (9 endpoints) ───────────────────────
-    // All endpoints always require auth + role; the v6 Lift conditional
-    // public-access path (getApiProductsIsPublic) is simplified — public
-    // gating would be a Phase 3 follow-up if needed.
+    // The three GETs are open to anyone while getApiProductsIsPublic is true;
+    // their ResourceDocs then list no Role, so the middleware asks for no login.
 
     // Route: POST /obp/v6.0.0/banks/BANK_ID/api-products/API_PRODUCT_CODE (201)
     lazy val createApiProduct: Http4sRoute = Http4sRoute {
@@ -6621,7 +6656,7 @@ object Http4s600 {
     // Route: GET /obp/v6.0.0/banks/BANK_ID/api-products/API_PRODUCT_CODE
     lazy val getApiProduct: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "banks" / _ / "api-products" / apiProductCode =>
-        EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
+        EndpointHelpers.withBank(req) { (bank, cc) =>
           for {
             (apiProduct, _) <- NewStyle.function.getApiProductByBankIdAndCode(bank.bankId.value, apiProductCode, Some(cc))
             (attributes, _) <- NewStyle.function.getApiProductAttributesByBankIdAndCode(bank.bankId.value, apiProductCode, Some(cc))
@@ -6633,7 +6668,7 @@ object Http4s600 {
     // Route: GET /obp/v6.0.0/banks/BANK_ID/api-products
     lazy val getApiProducts: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "banks" / _ / "api-products" =>
-        EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
+        EndpointHelpers.withBank(req) { (bank, cc) =>
           val tagFilter = req.uri.query.params.get("tag").map(_.trim).filter(_.nonEmpty)
           for {
             (apiProducts, _) <- NewStyle.function.getApiProductsByBankId(bank.bankId.value, tagFilter, Some(cc))
@@ -6682,6 +6717,11 @@ object Http4s600 {
           val bank = cc.bank.get
           for {
             _ <- NewStyle.function.getApiProductByBankIdAndCode(bank.bankId.value, apiProductCode, Some(cc))
+            attribute <- Future(code.apiproductattribute.MappedApiProductAttributesProvider.getApiProductAttributeById(apiProductAttributeId))
+            // update only an attribute that is in the path's product
+            _ <- Helper.booleanToFuture(s"$ApiProductAttributeNotFound Current API_PRODUCT_ATTRIBUTE_ID($apiProductAttributeId)", 404, cc = Some(cc)) {
+              attribute.exists(a => a.bankId == bank.bankId.value && a.apiProductCode == apiProductCode)
+            }
             postJson <- NewStyle.function.tryons(s"$InvalidJsonFormat The Json body should be the ApiProductAttributeJsonV600", 400, Some(cc)) {
               com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[ApiProductAttributeJsonV600]
             }
@@ -6696,7 +6736,7 @@ object Http4s600 {
     // Route: GET /obp/v6.0.0/banks/BANK_ID/api-products/API_PRODUCT_CODE/attributes/API_PRODUCT_ATTRIBUTE_ID
     lazy val getApiProductAttribute: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "banks" / _ / "api-products" / _ / "attributes" / apiProductAttributeId =>
-        EndpointHelpers.withUserAndBank(req) { (_, _, cc) =>
+        EndpointHelpers.withBank(req) { (_, cc) =>
           for {
             (attribute, _) <- NewStyle.function.getApiProductAttributeById(apiProductAttributeId, Some(cc))
           } yield JSONFactory600.createApiProductAttributeResponseJsonV600(attribute)
@@ -9750,11 +9790,9 @@ object Http4s600 {
         |${userAuthenticationMessage(!getProductsIsPublic)}""".stripMargin,
         EmptyBody,
         productTagsJsonV600,
-        List(
-          BankNotFound,
-          ProductNotFoundByProductCode,
-          UnknownError
-        ),
+        // a login is needed only when apiOptions.getProductsIsPublic is false
+        if (getProductsIsPublic) List(BankNotFound, ProductNotFoundByProductCode, UnknownError)
+        else List(AuthenticatedUserIsRequired, BankNotFound, ProductNotFoundByProductCode, UnknownError),
         apiTagProduct :: Nil,
         None,
         http4sPartialFunction = Some(getProductTagsV600)
@@ -12316,6 +12354,7 @@ object Http4s600 {
             InvalidJsonFormat,
             ChatRoomNotFound,
             NotChatRoomParticipant,
+            ChatRoomIsArchived,
             ChatMessageNotFound,
             CannotEditOthersMessage,
             UnknownError
@@ -12355,7 +12394,7 @@ object Http4s600 {
             reactions = List()
           ),
           List($AuthenticatedUserIsRequired, InvalidJsonFormat,
-          ChatRoomNotFound, NotChatRoomParticipant, ChatMessageNotFound,
+          ChatRoomNotFound, NotChatRoomParticipant, ChatRoomIsArchived, ChatMessageNotFound,
           CannotEditOthersMessage, UnknownError),
           apiTagChat :: Nil,
           None,
@@ -12843,7 +12882,7 @@ object Http4s600 {
             user_ids = List("user-id-1", "user-id-2", "user-id-3")
           ),
           List($AuthenticatedUserIsRequired, UserHasMissingRoles, $BankNotFound,
-          InvalidJsonFormat, UnknownError),
+          InvalidJsonFormat, MandateNotFound, UnknownError),
           apiTagMandate :: Nil,
           Some(canCreateSignatoryPanel :: Nil),
           http4sPartialFunction = Some(createSignatoryPanel)
@@ -12889,7 +12928,7 @@ object Http4s600 {
             description = "Board directors authorised to sign",
             user_ids = List("user-id-1", "user-id-2", "user-id-3")
           ),
-          List($AuthenticatedUserIsRequired, UserHasMissingRoles, $BankNotFound, UnknownError),
+          List($AuthenticatedUserIsRequired, UserHasMissingRoles, $BankNotFound, SignatoryPanelNotFound, UnknownError),
           apiTagMandate :: Nil,
           Some(canGetSignatoryPanel :: Nil),
           http4sPartialFunction = Some(getSignatoryPanel)
@@ -12917,7 +12956,7 @@ object Http4s600 {
             user_ids = List("user-id-1", "user-id-2", "user-id-4")
           ),
           List($AuthenticatedUserIsRequired, UserHasMissingRoles, $BankNotFound,
-          InvalidJsonFormat, UnknownError),
+          InvalidJsonFormat, SignatoryPanelNotFound, UnknownError),
           apiTagMandate :: Nil,
           Some(canUpdateSignatoryPanel :: Nil),
           http4sPartialFunction = Some(updateSignatoryPanel)
@@ -12934,7 +12973,7 @@ object Http4s600 {
           |""",
           EmptyBody,
           EmptyBody,
-          List($AuthenticatedUserIsRequired, UserHasMissingRoles, $BankNotFound, UnknownError),
+          List($AuthenticatedUserIsRequired, UserHasMissingRoles, $BankNotFound, SignatoryPanelNotFound, UnknownError),
           apiTagMandate :: Nil,
           Some(canDeleteSignatoryPanel :: Nil),
           http4sPartialFunction = Some(deleteSignatoryPanel)
@@ -14113,10 +14152,9 @@ object Http4s600 {
       )
       // Intentional drift from Lift's APIMethods600.scala source-of-truth:
       // description reworded to mention "config" explicitly (searchability), post-migration, and
-      // corrected to state the key list is a fixed code-defined set rather than an open scan of the
-      // configuration (getAppDiscoveryPairs reads getConfigPropsPairs, whose keys come from
-      // registeredDefaults — i.e. only props read in code with a default, in practice the
-      // APIUtil.publicAppUrlDefaults set — never the raw props file / env).
+      // to say which keys are listed: the known public app URL props (APIUtil.publicAppUrlDefaults),
+      // and every other public_*_url prop the operator sets in the props file or the environment
+      // (APIUtil.operatorPublicAppUrlPropNames), so a project's own app can be listed.
       resourceDocs += ResourceDoc(
         implementedInApiVersion,
         nameOf(getAppDirectory),
@@ -14129,9 +14167,11 @@ object Http4s600 {
         |Sandbox Populator, OIDC, Keycloak, Hola, MCP, Opey) and agents can use to discover
         |endpoints in the OBP ecosystem.
         |
-        |The list of keys is a **fixed set defined in the OBP-API code** — it is not an open scan of
-        |the configuration. Only the known public app URL props listed below are returned; an
-        |operator-added `public_..._url` prop that is not in this list is NOT automatically included.
+        |Two kinds of key are returned. The first are the known public app URL props listed below,
+        |which have defaults in the OBP-API code. The second are any other `public_..._url` props the
+        |operator sets, such as `public_my_app_url` for a project's own app. So an app can be listed
+        |here without a change to OBP-API. A key must be lower case letters, digits and underscores,
+        |starting with `public_` and ending with `_url`.
         |
         |Each value can be supplied either as an environment variable (for example
         |`OBP_PUBLIC_OBP_MCP_URL`, the usual style for container / Kubernetes deployments) or as a
@@ -15399,7 +15439,7 @@ object Http4s600 {
         apiProductJsonV600,
         if (getApiProductsIsPublic) List(ApiProductNotFound, UnknownError) else List(UserHasMissingRoles, ApiProductNotFound, UnknownError),
         apiTagApi :: apiTagApiProduct :: Nil,
-        Some(canGetApiProduct :: Nil),
+        if (getApiProductsIsPublic) None else Some(canGetApiProduct :: Nil),
         http4sPartialFunction = Some(getApiProduct)
       )
       resourceDocs += ResourceDoc(
@@ -15419,7 +15459,7 @@ object Http4s600 {
         apiProductsJsonV600,
         if (getApiProductsIsPublic) List(UnknownError) else List(UserHasMissingRoles, UnknownError),
         apiTagApi :: apiTagApiProduct :: Nil,
-        Some(canGetApiProduct :: Nil),
+        if (getApiProductsIsPublic) None else Some(canGetApiProduct :: Nil),
         http4sPartialFunction = Some(getApiProducts)
       )
       resourceDocs += ResourceDoc(
@@ -15511,7 +15551,7 @@ object Http4s600 {
         apiProductAttributeResponseJsonV600,
         if (getApiProductsIsPublic) List(ApiProductAttributeNotFound, UnknownError) else List(UserHasMissingRoles, ApiProductAttributeNotFound, UnknownError),
         apiTagApi :: apiTagApiProductAttribute :: Nil,
-        Some(canGetApiProductAttribute :: Nil),
+        if (getApiProductsIsPublic) None else Some(canGetApiProductAttribute :: Nil),
         http4sPartialFunction = Some(getApiProductAttribute)
       )
       resourceDocs += ResourceDoc(

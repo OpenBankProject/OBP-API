@@ -878,7 +878,69 @@ object Http4sResourceDocs extends MdcLoggable {
     code.telemetry.Telemetry.timeEndpoint(operationId, apiVersion)(response)
   }
 
+  // ─── Gatey's docs: GET /obp/v7.0.0/resource-docs/GATEYv1/{obp|openapi|openapi.yaml} ───────────
+  // Gatey, the OBP AI Gateway, publishes its own docs; GateyDocs fetches and keeps them. They are offered under the
+  // v7.0.0 prefix only, so no older version's answers change, and carry served_at: Gatey's endpoints are called
+  // there, not at this host.
+
+  /** Gatey's docs, narrowed by the tags and functions asked for. */
+  private def gateyDocs(params: ParsedParams, copy: code.gatey.GateyDocs.Snapshot): List[APIUtil.ResourceDoc] =
+    copy.resourceDocs
+      .filter(doc => params.tagValues.forall(tags => doc.tags.exists(tag => tags.contains(tag.tag) || tags.contains(tag.displayTag))))
+      .filter(doc => params.functionValues.forall(_.contains(doc.partialFunctionName)))
+
+  private def withGateyDocs(req: Request[IO], params: ParsedParams)(body: code.gatey.GateyDocs.Snapshot => IO[Response[IO]]): IO[Response[IO]] =
+    validateBasicParams(params) match {
+      case Some((status, msg)) => errorJson(status, msg)
+      case None =>
+        withOptionalRoleCheck(req, "v7.0.0", "", canReadResourceDoc :: Nil, UserHasMissingRoles + canReadResourceDoc.toString) {
+          code.gatey.GateyDocs.current match {
+            case Some(copy) => body(copy)
+            case None => errorJson(Status.BadRequest, s"$InvalidApiVersionString Current Version is ${code.gatey.GateyDocs.apiVersion.fullyQualifiedVersion}")
+          }
+        }
+    }
+
+  private def handleGetGateyResourceDocsObp(req: Request[IO]): IO[Response[IO]] = {
+    val params = parseParams(req)
+    withGateyDocs(req, params) { copy =>
+      IO {
+        val rdJson = JSONFactory1_4_0.createResourceDocsJson(gateyDocs(params, copy), isVersion4OrHigher = false, params.locale)
+        resourceDocsJsonToJsonResponse(rdJson) merge
+          JObject(JField("served_at", JString(copy.servedAt)), JField("fetched_at", JString(APIUtil.DateWithSecondsFormat.format(copy.fetchedAt))))
+      }.flatMap(body => jsonResponse(Status.Ok, body))
+    }
+  }
+
+  private def gateyOpenApi(params: ParsedParams, copy: code.gatey.GateyDocs.Snapshot): JValue = {
+    val docsJson = JSONFactory1_4_0.createResourceDocsJson(gateyDocs(params, copy), isVersion4OrHigher = true, params.locale).resource_docs
+    val openApiDoc = code.api.ResourceDocs1_4_0.OpenAPI31JSONFactory.createOpenAPI31Json(docsJson, code.gatey.GateyDocs.apiVersion.fullyQualifiedVersion, copy.servedAt)
+    code.api.ResourceDocs1_4_0.OpenAPI31JSONFactory.OpenAPI31JsonFormats.toJValue(openApiDoc)
+  }
+
+  private def handleGetGateyResourceDocsOpenAPI31(req: Request[IO], yaml: Boolean): IO[Response[IO]] = {
+    val params = parseParams(req)
+    withGateyDocs(req, params) { copy =>
+      IO(gateyOpenApi(params, copy)).flatMap { openApi =>
+        if (yaml) yamlResponse(YAMLUtils.jValueToYAMLSafe(openApi, "# Error converting to YAML"))
+        else jsonResponse(Status.Ok, openApi)
+      }
+    }
+  }
+
   val routes: HttpRoutes[IO] = HttpRoutes.of[IO] {
+    case req @ GET -> Root / "obp" / "v7.0.0" / "resource-docs" / requestedApiVersionString / "obp"
+        if code.gatey.GateyDocs.isGateyVersion(requestedApiVersionString) =>
+      timed(req, "getResourceDocsObp")(handleGetGateyResourceDocsObp(req))
+
+    case req @ GET -> Root / "obp" / "v7.0.0" / "resource-docs" / requestedApiVersionString / "openapi"
+        if code.gatey.GateyDocs.isGateyVersion(requestedApiVersionString) =>
+      timed(req, "getResourceDocsOpenAPI31")(handleGetGateyResourceDocsOpenAPI31(req, yaml = false))
+
+    case req @ GET -> Root / "obp" / "v7.0.0" / "resource-docs" / requestedApiVersionString / "openapi.yaml"
+        if code.gatey.GateyDocs.isGateyVersion(requestedApiVersionString) =>
+      handleGetGateyResourceDocsOpenAPI31(req, yaml = true)
+
     case req @ GET -> Root / "obp" / prefix / "resource-docs" / requestedApiVersionString / "obp" =>
       // Match the Lift dispatchers' `isVersion4OrHigher` setting per prefix —
       // ResourceDocs400/500/510/600 used the V400-shaped output, all earlier

@@ -4639,7 +4639,7 @@ object Glossary extends MdcLoggable  {
 |10. `recorded_at_epoch_millis`
 |11. `previous_hash`
 |
-|`data_hash` is the SHA-256 of `data_json`, the record's JSON exactly as it was stored, and is empty when there is none. The first entry's `previous_hash` is 64 zeros, and every other entry's is the `hash` of the entry before it. The root chain's entries follow the same rules. With these rules, anyone with the entries can check every chain using any SHA-256 tool, without trusting OBP.
+|`data_hash` is the SHA-256 of the record's JSON exactly as it was stored, and is empty when there is none. An entity's entries give only `data_hash`, never the record itself, because records may be personal, row-level or have fields that need a Role to read, and CanGetDynamicEntityAuditChain does not give access to them. The root chain's entries also give `data` and `data_json`, the text `data_hash` is the hash of. The first entry's `previous_hash` is 64 zeros, and every other entry's is the `hash` of the entry before it. The root chain's entries follow the same rules. With these rules, anyone with the entries can check every chain using any SHA-256 tool, without trusting OBP.
 |
 |**The check.** `GET .../audit-chain/check` checks the whole chain this way, and then compares every current record with its latest entry. It reports whether the chain is intact, and lists the problems it found. These include an entry missing, out of place or changed, and a record changed, added, put back or deleted without going through OBP-API.
 |
@@ -8420,6 +8420,51 @@ object Glossary extends MdcLoggable  {
 				 |- [Create Settlement](${apiExplorerUrl}/resource-docs/OBPv7.0.0?operationid=OBPv7.0.0-createOpenCorridorSettlement): `POST /obp/v7.0.0/banks/BANK_ID/open-corridor/settlements`
 				 |- [Get Settlement](${apiExplorerUrl}/resource-docs/OBPv7.0.0?operationid=OBPv7.0.0-getOpenCorridorSettlement): `GET /obp/v7.0.0/banks/BANK_ID/open-corridor/settlements/SETTLEMENT_ID`
 				 |- [Create Fee Settlement](${apiExplorerUrl}/resource-docs/OBPv7.0.0?operationid=OBPv7.0.0-createOpenCorridorFeeSettlement): `POST /obp/v7.0.0/banks/BANK_ID/open-corridor/fee-settlements`
+				 |""".stripMargin)
+
+	glossaryItems += GlossaryItem(
+		title = "Gatey Access and Limits",
+		description =
+			s"""
+				 |# Gatey Access and Limits
+				 |
+				 |Gatey, the OBP AI Gateway, is a separate service that sits between apps or agents and AI models. OBP-API decides who may use it and how much, and Gatey carries the requests. Gatey has no keys of its own. A caller sends Gatey the OBP access token it already has, and Gatey asks OBP-API about that token.
+				 |
+				 |## Who may use Gatey
+				 |
+				 |A caller needs the Role CanUseGatey, by OBP's usual rule. A person needs it as an Entitlement, and also as a Scope on the Consumer they call through when Scopes are required. An application acting as itself needs it as a Scope.
+				 |
+				 |CanUseGatey is held at a bank, for requests about that bank, or at `SYS`, for requests that name no bank. A Role held at `SYS` does not cover any bank. A caller who should use Gatey for several banks needs it at each of them.
+				 |
+				 |## Limits
+				 |
+				 |Gatey limits say how much a Consumer may use Gatey, in tokens or in cost, per minute, hour, day and month. They also say how many answers it may stream at the same time. A limit can apply to one bank or to requests that name no bank (`SYS`). It can also apply to one User of the Consumer, or to one group of models. Every limit that applies to a request must be kept.
+				 |
+				 |Cost is counted in minor units, such as cents, of the bank's currency. That is the bank attribute `gatey_cost_currency`, or EUR when the bank has none or the request names no bank.
+				 |
+				 |Gatey limits are kept apart from rate limits. They never affect ordinary API calls, and no value is taken from props. Gatey counts usage itself and refuses a request when a limit is reached. OBP-API only holds the limits.
+				 |
+				 |## The endpoints
+				 |
+				 |- [Get My Gatey Access](${apiExplorerUrl}/resource-docs/OBPv7.0.0?operationid=OBPv7.0.0-getMyGateyAccess): `GET /obp/v7.0.0/banks/BANK_ID/my/gatey-access`. Gatey calls it with the caller's token. It answers who the caller is, whether they may use Gatey at BANK_ID, and the limits that apply now.
+				 |- [Create Gatey Limit](${apiExplorerUrl}/resource-docs/OBPv7.0.0?operationid=OBPv7.0.0-createGateyLimit): `POST /obp/v7.0.0/management/consumers/CONSUMER_ID/gatey-limits`
+				 |- [Get Gatey Limits](${apiExplorerUrl}/resource-docs/OBPv7.0.0?operationid=OBPv7.0.0-getGateyLimits): `GET /obp/v7.0.0/management/consumers/CONSUMER_ID/gatey-limits`
+				 |- [Update Gatey Limit](${apiExplorerUrl}/resource-docs/OBPv7.0.0?operationid=OBPv7.0.0-updateGateyLimit): `PUT /obp/v7.0.0/management/consumers/CONSUMER_ID/gatey-limits/GATEY_LIMIT_ID`
+				 |- [Delete Gatey Limit](${apiExplorerUrl}/resource-docs/OBPv7.0.0?operationid=OBPv7.0.0-deleteGateyLimit): `DELETE /obp/v7.0.0/management/consumers/CONSUMER_ID/gatey-limits/GATEY_LIMIT_ID`
+				 |
+				 |Managing limits uses the rate limit Roles: CanCreateRateLimits, CanReadCallLimits, CanUpdateRateLimits and CanDeleteRateLimits.
+				 |
+				 |## Gatey's own documentation
+				 |
+				 |Gatey publishes the docs of its own endpoints and its own Glossary Items. When the prop `gatey_url` gives the address OBP-API reaches Gatey at, OBP-API fetches them and serves them with its own, in v7.0.0 only:
+				 |
+				 |- Gatey's endpoints are the version `GATEYv1`: `GET /obp/v7.0.0/resource-docs/GATEYv1/obp`, and as OpenAPI at `.../openapi` and `.../openapi.yaml`.
+				 |- `GET /obp/v7.0.0/api/versions` lists `GATEYv1`.
+				 |- `GET /obp/v7.0.0/api/glossary` includes Gatey's Glossary Items. Their titles all start with Gatey.
+				 |
+				 |Gatey's endpoints are not served by OBP-API. They are called at `served_at`, the address Gatey gives for itself, which the docs and the version list both show. Every Gatey path starts with `/gatey/v1/`. OBP-API drops any doc outside that path, and any Glossary Item whose title does not start with Gatey or is already used here. So Gatey cannot change OBP-API's own documentation.
+				 |
+				 |OBP-API fetches the docs again every five minutes. When Gatey cannot be reached, OBP-API keeps serving the last copy it fetched. Before it has fetched a copy, `GATEYv1` is not offered.
 				 |""".stripMargin)
 
 	glossaryItems += GlossaryItem(
