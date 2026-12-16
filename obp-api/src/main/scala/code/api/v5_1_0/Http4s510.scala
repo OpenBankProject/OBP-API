@@ -2226,7 +2226,12 @@ object Http4s510 {
       case req @ DELETE -> `prefixPath` / "users" / userId / "non-personal" / "attributes" / userAttributeId =>
         EndpointHelpers.withUserDelete(req) { (_, cc) =>
           for {
-            (_, _) <- NewStyle.function.getUserByUserId(userId, Some(cc))
+            (user, _) <- NewStyle.function.getUserByUserId(userId, Some(cc))
+            (attributes, _) <- NewStyle.function.getNonPersonalUserAttributes(user.userId, Some(cc))
+            // only this user's non-personal attributes can be deleted here
+            _ <- Helper.booleanToFuture(UserAttributeNotFound, 404, Some(cc)) {
+              attributes.exists(_.userAttributeId == userAttributeId)
+            }
             (deleted, _) <- Connector.connector.vend.deleteUserAttribute(userAttributeId, Some(cc))
               .map(i => (connectorEmptyResponse(i._1, Some(cc)), i._2))
           } yield deleted
@@ -2240,7 +2245,7 @@ object Http4s510 {
       |${userAuthenticationMessage(true)}
       |""".stripMargin,
       EmptyBody, EmptyBody,
-      List(AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidConnectorResponse, UnknownError),
+      List(AuthenticatedUserIsRequired, UserHasMissingRoles, UserAttributeNotFound, InvalidConnectorResponse, UnknownError),
       List(apiTagUser),
       Some(List(canDeleteNonPersonalUserAttribute)),
       http4sPartialFunction = Some(deleteNonPersonalUserAttribute)
