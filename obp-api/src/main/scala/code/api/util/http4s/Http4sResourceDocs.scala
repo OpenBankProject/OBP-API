@@ -167,8 +167,15 @@ object Http4sResourceDocs extends MdcLoggable {
 
   // ─── Response helpers ────────────────────────────────────────────────────
 
-  private def jsonResponse(status: Status, body: JValue, extraHeaders: List[(String, String)] = Nil): IO[Response[IO]] = {
-    val rendered = json.compactRender(body)
+  private def jsonResponse(status: Status, body: JValue, extraHeaders: List[(String, String)] = Nil): IO[Response[IO]] =
+    renderedJsonResponse(status, json.compactRender(body), extraHeaders)
+
+  /**
+   * Sends JSON that is already text. The cached documents go out this way, as they were stored:
+   * they are up to eight megabytes, and parsing one only to render it again costs far more than
+   * reading it from the cache.
+   */
+  private def renderedJsonResponse(status: Status, rendered: String, extraHeaders: List[(String, String)] = Nil): IO[Response[IO]] = {
     val withHeaders = extraHeaders.foldLeft(
       Response[IO](status).withEntity(rendered).withContentType(jsonContentType)
     ) { case (resp, (n, v)) => resp.putHeaders(Header.Raw(CIString(n), v)) }
@@ -310,6 +317,9 @@ object Http4sResourceDocs extends MdcLoggable {
     }
   }
 
+  private def renderResourceDocs(rdJson: JSONFactory1_4_0.ResourceDocsJson): String =
+    json.compactRender(resourceDocsJsonToJsonResponse(rdJson))
+
   // ─── Handler: GET /obp/*/resource-docs/{API_VERSION}/obp ─────────────────
 
   private def handleGetResourceDocsObp(
@@ -328,7 +338,7 @@ object Http4sResourceDocs extends MdcLoggable {
             case Left((s, m)) => errorJson(s, m)
             case Right(_) =>
               IO(buildObpResourceDocsJson(params, prefix, requestedApiVersionString, isVersion4OrHigher)).flatMap {
-                case Right(body) => jsonResponse(Status.Ok, body)
+                case Right(body) => renderedJsonResponse(Status.Ok, body)
                 case Left((s, m)) => errorJson(s, m)
               }
           }
@@ -341,7 +351,7 @@ object Http4sResourceDocs extends MdcLoggable {
     prefix: String,
     requestedApiVersionString: String,
     isVersion4OrHigher: Boolean
-  ): Either[(Status, String), JValue] = {
+  ): Either[(Status, String), String] = {
     try {
       val filters = ResourceDocFilters.forResourceDocs(params.tagValues, params.functionValues)
       val impl = implForPrefix(prefix)
@@ -355,42 +365,42 @@ object Http4sResourceDocs extends MdcLoggable {
         params.apiCollectionId,
         Some(isVersion4OrHigher)
       )
-      val jvalue: JValue = (params.apiCollectionId, params.contentParam) match {
+      val rendered: String = (params.apiCollectionId, params.contentParam) match {
         case (Some(_), _) =>
           val operationIds = MappedApiCollectionEndpointsProvider.getApiCollectionEndpoints(params.apiCollectionId.getOrElse(""))
             .map(_.operationId).map(APIUtil.getObpFormatOperationId)
           val resourceDocs = APIUtil.ResourceDoc.getResourceDocs(operationIds)
           val rdJson = JSONFactory1_4_0.createResourceDocsJson(resourceDocs, isVersion4OrHigher, params.locale, includeTechnology = includeTech)
-          resourceDocsJsonToJsonResponse(rdJson)
+          renderResourceDocs(rdJson)
         case (None, Some(DYNAMIC)) =>
           val cached = Caching.getDynamicResourceDocCache(cacheKey)
-          if (cached.isDefined) json.parse(cached.get)
+          if (cached.isDefined) cached.get
           else {
             val rdJson = impl.getResourceDocsObpDynamicCached(filters.tags, filters.functions, params.locale, None, isVersion4OrHigher = false).head
-            val jv = resourceDocsJsonToJsonResponse(rdJson)
-            Caching.setDynamicResourceDocCache(cacheKey, json.compactRender(jv))
-            jv
+            val document = renderResourceDocs(rdJson)
+            Caching.setDynamicResourceDocCache(cacheKey, document)
+            document
           }
         case (None, Some(STATIC)) =>
           val cached = Caching.getStaticResourceDocCache(cacheKey)
-          if (cached.isDefined) json.parse(cached.get)
+          if (cached.isDefined) cached.get
           else {
             val rdJson = impl.getStaticResourceDocsObpCached(requestedApiVersionString, filters.tags, filters.functions, params.locale, isVersion4OrHigher).head
-            val jv = resourceDocsJsonToJsonResponse(rdJson)
-            Caching.setStaticResourceDocCache(cacheKey, json.compactRender(jv))
-            jv
+            val document = renderResourceDocs(rdJson)
+            Caching.setStaticResourceDocCache(cacheKey, document)
+            document
           }
         case (None, _) =>
           val cached = Caching.getAllResourceDocCache(cacheKey)
-          if (cached.isDefined) json.parse(cached.get)
+          if (cached.isDefined) cached.get
           else {
             val rdJson = impl.getAllResourceDocsObpCached(requestedApiVersionString, filters.tags, filters.functions, params.locale, params.contentParam, isVersion4OrHigher).head
-            val jv = resourceDocsJsonToJsonResponse(rdJson)
-            Caching.setAllResourceDocCache(cacheKey, json.compactRender(jv))
-            jv
+            val document = renderResourceDocs(rdJson)
+            Caching.setAllResourceDocCache(cacheKey, document)
+            document
           }
       }
-      Right(jvalue)
+      Right(rendered)
     } catch {
       case e: Throwable =>
         logger.error(s"Http4sResourceDocs.buildObpResourceDocsJson failed: ${e.getMessage}", e)
@@ -412,7 +422,7 @@ object Http4sResourceDocs extends MdcLoggable {
         case Left((s, m)) => errorJson(s, m)
         case Right(_) =>
           IO(buildSwaggerJson(params, prefix, requestedApiVersionString)).flatMap {
-            case Right(body) => jsonResponse(Status.Ok, body)
+            case Right(body) => renderedJsonResponse(Status.Ok, body)
             case Left((s, m)) => errorJson(s, m)
           }
       }
@@ -423,7 +433,7 @@ object Http4sResourceDocs extends MdcLoggable {
     params: ParsedParams,
     prefix: String,
     requestedApiVersionString: String
-  ): Either[(Status, String), JValue] = {
+  ): Either[(Status, String), String] = {
     try {
       val filters = ResourceDocFilters.forResourceDocs(params.tagValues, params.functionValues)
       val impl = implForPrefix(prefix)
@@ -439,8 +449,8 @@ object Http4sResourceDocs extends MdcLoggable {
       )
       val (renderedDocCacheGet, renderedDocCacheSet) = renderedDocCache("swagger", params.contentParam)
       val cached = renderedDocCacheGet(cacheKey)
-      val jv: JValue =
-        if (cached.isDefined) json.parse(cached.get)
+      val rendered: String =
+        if (cached.isDefined) cached.get
         else {
           val resourceDocsJsonFiltered: List[JSONFactory1_4_0.ResourceDocJson] = params.apiCollectionId match {
             case Some(_) =>
@@ -458,9 +468,9 @@ object Http4sResourceDocs extends MdcLoggable {
                   impl.getAllResourceDocsObpCached(requestedApiVersionString, filters.tags, filters.functions, params.locale, params.contentParam, isVersion4OrHigher).head.resource_docs
               }
           }
-          impl.convertResourceDocsToSwaggerJvalueAndSetCache(cacheKey, requestedApiVersionString, resourceDocsJsonFiltered, renderedDocCacheSet)
+          impl.convertResourceDocsToSwaggerJsonStringAndSetCache(cacheKey, requestedApiVersionString, resourceDocsJsonFiltered, renderedDocCacheSet)
         }
-      Right(jv)
+      Right(rendered)
     } catch {
       case e: Throwable =>
         logger.error(s"Http4sResourceDocs.buildSwaggerJson failed: ${e.getMessage}", e)
@@ -485,7 +495,7 @@ object Http4sResourceDocs extends MdcLoggable {
             case Left((s, m)) => errorJson(s, m)
             case Right(_) =>
               IO(buildOpenApi31Json(params, prefix, requestedApiVersionString)).flatMap {
-                case Right(body) => jsonResponse(Status.Ok, body)
+                case Right(body) => renderedJsonResponse(Status.Ok, body)
                 case Left((s, m)) => errorJson(s, m)
               }
           }
@@ -497,7 +507,7 @@ object Http4sResourceDocs extends MdcLoggable {
     params: ParsedParams,
     prefix: String,
     requestedApiVersionString: String
-  ): Either[(Status, String), JValue] = {
+  ): Either[(Status, String), String] = {
     try {
       val filters = ResourceDocFilters.forResourceDocs(params.tagValues, params.functionValues)
       val impl = implForPrefix(prefix)
@@ -513,8 +523,8 @@ object Http4sResourceDocs extends MdcLoggable {
       )
       val (renderedDocCacheGet, renderedDocCacheSet) = renderedDocCache("openapi31", params.contentParam)
       val cached = renderedDocCacheGet(cacheKey)
-      val jv: JValue =
-        if (cached.isDefined) json.parse(cached.get)
+      val rendered: String =
+        if (cached.isDefined) cached.get
         else {
           val resourceDocsJsonFiltered: List[JSONFactory1_4_0.ResourceDocJson] = params.apiCollectionId match {
             case Some(_) =>
@@ -532,9 +542,9 @@ object Http4sResourceDocs extends MdcLoggable {
                   impl.getAllResourceDocsObpCached(requestedApiVersionString, filters.tags, filters.functions, params.locale, params.contentParam, isVersion4OrHigher).head.resource_docs
               }
           }
-          impl.convertResourceDocsToOpenAPI31JvalueAndSetCache(cacheKey, requestedApiVersionString, resourceDocsJsonFiltered, renderedDocCacheSet)
+          impl.convertResourceDocsToOpenAPI31JsonStringAndSetCache(cacheKey, requestedApiVersionString, resourceDocsJsonFiltered, renderedDocCacheSet)
         }
-      Right(jv)
+      Right(rendered)
     } catch {
       case e: Throwable =>
         logger.error(s"Http4sResourceDocs.buildOpenApi31Json failed: ${e.getMessage}", e)
@@ -684,7 +694,7 @@ object Http4sResourceDocs extends MdcLoggable {
       localeError.orElse(versionError).map(Status.BadRequest -> _)
     } {
       IO(buildBankLevelResourceDocsJson(params, prefix, bankIdStr, requestedApiVersionString)).flatMap {
-        case Right(body) => jsonResponse(Status.Ok, body)
+        case Right(body) => renderedJsonResponse(Status.Ok, body)
         case Left((s, m)) => errorJson(s, m)
       }
     }
@@ -695,7 +705,7 @@ object Http4sResourceDocs extends MdcLoggable {
     prefix: String,
     bankIdStr: String,
     requestedApiVersionString: String
-  ): Either[(Status, String), JValue] = {
+  ): Either[(Status, String), String] = {
     try {
       val filters = ResourceDocFilters.forResourceDocs(params.tagValues, params.functionValues)
       val impl = implForPrefix(prefix)
@@ -709,15 +719,15 @@ object Http4sResourceDocs extends MdcLoggable {
         None
       )
       val cached = Caching.getDynamicResourceDocCache(cacheKey)
-      val jv: JValue =
-        if (cached.isDefined) json.parse(cached.get)
+      val rendered: String =
+        if (cached.isDefined) cached.get
         else {
           val rdJson = impl.getResourceDocsObpDynamicCached(filters.tags, filters.functions, params.locale, Some(bankIdStr), isVersion4OrHigher = false).head
-          val response = resourceDocsJsonToJsonResponse(rdJson)
-          Caching.setDynamicResourceDocCache(cacheKey, json.compactRender(response))
-          response
+          val document = renderResourceDocs(rdJson)
+          Caching.setDynamicResourceDocCache(cacheKey, document)
+          document
         }
-      Right(jv)
+      Right(rendered)
     } catch {
       case e: Throwable =>
         logger.error(s"Http4sResourceDocs.buildBankLevelResourceDocsJson failed: ${e.getMessage}", e)
@@ -815,12 +825,12 @@ object Http4sResourceDocs extends MdcLoggable {
   ): IO[Response[IO]] = {
     val params = parseParams(req)
     IO(buildMessageDocsSwagger(params, connector)).flatMap {
-      case Right(body) => jsonResponse(Status.Ok, body)
+      case Right(body) => renderedJsonResponse(Status.Ok, body)
       case Left((s, m)) => errorJson(s, m)
     }
   }
 
-  private def buildMessageDocsSwagger(params: ParsedParams, connector: String): Either[(Status, String), JValue] = {
+  private def buildMessageDocsSwagger(params: ParsedParams, connector: String): Either[(Status, String), String] = {
     try {
       val filters = ResourceDocFilters.normalisedOnly(params.tagValues, params.functionValues)
       val cacheKey = APIUtil.createResourceDocCacheKey(
@@ -833,8 +843,8 @@ object Http4sResourceDocs extends MdcLoggable {
         None
       )
       val cached = Caching.getStaticSwaggerDocCache(cacheKey)
-      val jv: JValue =
-        if (cached.isDefined) json.parse(cached.get)
+      val rendered: String =
+        if (cached.isDefined) cached.get
         else {
           val convertedToResourceDocs = RestConnector_vMar2019.messageDocs.map(APIUtil.toResourceDoc).toList
           val resourceDocListFiltered = ResourceDocsAPIMethodsUtil.filterResourceDocs(convertedToResourceDocs, filters.tags, filters.functions)
@@ -845,10 +855,11 @@ object Http4sResourceDocs extends MdcLoggable {
               code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON.allFields
           val jsonAST = code.api.ResourceDocs1_4_0.SwaggerJSONFactory.loadDefinitions(resourceDocJsonList, allSwaggerDefinitionCaseClasses)
           val swaggerDocJsonJValue = Extraction.decompose(swaggerResourceDoc)(CustomJsonFormats.formats) merge jsonAST
-          Caching.setStaticSwaggerDocCache(cacheKey, json.compactRender(swaggerDocJsonJValue))
-          swaggerDocJsonJValue
+          val document = json.compactRender(swaggerDocJsonJValue)
+          Caching.setStaticSwaggerDocCache(cacheKey, document)
+          document
         }
-      Right(jv)
+      Right(rendered)
     } catch {
       case e: Throwable =>
         logger.error(s"Http4sResourceDocs.buildMessageDocsSwagger failed: ${e.getMessage}", e)

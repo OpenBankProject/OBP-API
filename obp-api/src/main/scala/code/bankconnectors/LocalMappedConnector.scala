@@ -3257,6 +3257,11 @@ object LocalMappedConnector extends Connector with MdcLoggable {
      OrderBy(EndpointTag.TagName, Ascending)
    )
   
+   /** Every endpoint tag, by operation id and sorted by name, read with one query. */
+   def getAllEndpointTagsByOperationId(): Map[String, List[EndpointTagT]] = EndpointTag.findAll(
+     OrderBy(EndpointTag.TagName, Ascending)
+   ).groupBy(_.operationId)
+
    def getSystemLevelEndpointTagsBox(operationId : String) : List[EndpointTagT] = EndpointTag.findAll(
      By(EndpointTag.OperationId, operationId),
      OrderBy(EndpointTag.TagName, Ascending)

@@ -37,8 +37,8 @@ import code.api.util.APIUtil.{EmptyBody, PrimaryDataBody, ResourceDoc}
 import code.api.util.ApiTag.ResourceDocTag
 import code.api.util.Glossary.glossaryItems
 import code.api.util.{APIUtil, ApiRole, ConnectorField, CustomJsonFormats, ExampleValue, Glossary, I18NUtil, PegdownOptions}
-import code.bankconnectors.LocalMappedConnector.getAllEndpointTagsBox
-import com.openbankproject.commons.model.ListResult
+import code.bankconnectors.LocalMappedConnector.{getAllEndpointTagsBox, getAllEndpointTagsByOperationId}
+import com.openbankproject.commons.model.{EndpointTagT, ListResult}
 import code.crm.CrmEvent.CrmEvent
 import com.openbankproject.commons.model.TransactionRequestTypeCharge
 import com.openbankproject.commons.model.{Product, _}
@@ -682,9 +682,13 @@ object JSONFactory1_4_0 extends MdcLoggable{
     }}
   
   
-  def createLocalisedResourceDocJson(rd: ResourceDoc, isVersion4OrHigher:Boolean, locale: Option[String], includeTechnology: Boolean, urlParametersI18n:String ,jsonRequestBodyFieldsI18n:String, jsonResponseBodyFieldsI18n:String) : ResourceDocJson = {
+  def createLocalisedResourceDocJson(rd: ResourceDoc, isVersion4OrHigher:Boolean, locale: Option[String], includeTechnology: Boolean, urlParametersI18n:String ,jsonRequestBodyFieldsI18n:String, jsonResponseBodyFieldsI18n:String) : ResourceDocJson =
+    createLocalisedResourceDocJson(rd, getAllEndpointTagsBox(rd.operationId), isVersion4OrHigher, locale, includeTechnology, urlParametersI18n, jsonRequestBodyFieldsI18n, jsonResponseBodyFieldsI18n)
+
+  // endpointTags are the tags stored for this operation id. A caller with many docs reads them all at once and passes them in.
+  private def createLocalisedResourceDocJson(rd: ResourceDoc, endpointTags: List[EndpointTagT], isVersion4OrHigher:Boolean, locale: Option[String], includeTechnology: Boolean, urlParametersI18n:String ,jsonRequestBodyFieldsI18n:String, jsonResponseBodyFieldsI18n:String) : ResourceDocJson = {
     // We MUST recompute all resource doc values due to translation via Web UI props --> now need to wait $CREATE_LOCALISED_RESOURCE_DOC_JSON_TTL seconds
-    val userDefinedEndpointTags = getAllEndpointTagsBox(rd.operationId).map(endpointTag =>ResourceDocTag(endpointTag.tagName))
+    val userDefinedEndpointTags = endpointTags.map(endpointTag =>ResourceDocTag(endpointTag.tagName))
     val resourceDocWithUserDefinedEndpointTags: ResourceDoc = rd.copy(tags = userDefinedEndpointTags++ rd.tags)
     
     createLocalisedResourceDocJsonCached(
@@ -720,14 +724,20 @@ object JSONFactory1_4_0 extends MdcLoggable{
       locale,
       "JSON response body fields:"
     )
-    
+
+    val endpointTags: Map[String, List[EndpointTagT]] =
+      if (resourceDocList.isEmpty) Map.empty else getAllEndpointTagsByOperationId()
+    val resourceDocJsons = resourceDocList.map { rd =>
+      createLocalisedResourceDocJson(rd, endpointTags.getOrElse(rd.operationId, Nil), isVersion4OrHigher, locale, includeTechnology, urlParametersI18n, jsonRequestBodyFields, jsonResponseBodyFields)
+    }
+
     if(isVersion4OrHigher){
       ResourceDocsJson(
-        resourceDocList.map(createLocalisedResourceDocJson(_,isVersion4OrHigher, locale, includeTechnology, urlParametersI18n, jsonRequestBodyFields, jsonResponseBodyFields)),
+        resourceDocJsons,
         meta=Some(ResourceDocMeta(new Date(), resourceDocList.length))
       )
     } else {
-      ResourceDocsJson(resourceDocList.map(createLocalisedResourceDocJson(_,false, locale, includeTechnology, urlParametersI18n, jsonRequestBodyFields, jsonResponseBodyFields)))
+      ResourceDocsJson(resourceDocJsons)
     }
   }
   
