@@ -29,6 +29,8 @@ import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.{CanCreateProduct, CanMaintainProductCollection}
+import code.api.util.ErrorMessages.ProductCollectionCodeAlreadyUsed
+import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
 import code.api.v3_1_0.Http4s310.Implementations3_1_0
 import code.entitlement.Entitlement
@@ -102,6 +104,33 @@ class ProductCollectionTest extends V310ServerSetup {
       Then("We should get a 201")
       response310.code should equal(201)
       response310.body.extract[ProductCollectionsJsonV310]
+    }
+
+    Scenario("A maintainer at another bank cannot replace a collection with the same code", ApiEndpoint1, VersionOfApi) {
+      val bankA = testBankId1.value
+      val bankB = testBankId2.value
+      val collectionCode = "shared-collection-code"
+      List("PCA1", "PCA2").foreach(code => createProduct(bankA, code, parentPostPutProductJsonV310))
+      List("PCB1", "PCB2").foreach(code => createProduct(bankB, code, parentPostPutProductJsonV310))
+      Entitlement.entitlement.vend.addEntitlement(bankA, resourceUser1.userId, CanMaintainProductCollection.toString)
+      Entitlement.entitlement.vend.addEntitlement(bankB, resourceUser2.userId, CanMaintainProductCollection.toString)
+
+      Given("Bank A has a collection")
+      val requestA = (v3_1_0_Request / "banks" / bankA / "product-collections" / collectionCode).PUT <@ (user1)
+      val bodyA = putProductCollectionsV310.copy(parent_product_code = "PCA1", children_product_codes = List("PCA2"))
+      makePutRequest(requestA, write(bodyA)).code should equal(201)
+
+      When("A maintainer at bank B puts a collection with the same code")
+      val requestB = (v3_1_0_Request / "banks" / bankB / "product-collections" / collectionCode).PUT <@ (user2)
+      val bodyB = putProductCollectionsV310.copy(parent_product_code = "PCB1", children_product_codes = List("PCB2"))
+      val responseB = makePutRequest(requestB, write(bodyB))
+      Then("We should get a 400 and bank A's collection is unchanged")
+      responseB.code should equal(400)
+      responseB.body.extract[ErrorMessage].message should startWith(ProductCollectionCodeAlreadyUsed)
+      val responseGet = makeGetRequest((v3_1_0_Request / "banks" / bankA / "product-collections" / collectionCode).GET <@ (user1))
+      responseGet.code should equal(200)
+      val tree = responseGet.body.extract[ProductCollectionJsonTreeV310]
+      tree.products.map(_.code) shouldBe List("PCA2")
     }
   }
 

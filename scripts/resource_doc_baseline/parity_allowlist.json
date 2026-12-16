@@ -3633,6 +3633,14 @@
     },
     {
       "version": "v3_1_0",
+      "endpoint": "createProductCollection",
+      "field": "errorResponseBodies",
+      "reason": "Added ProductCollectionCodeAlreadyUsed: the PUT refuses to replace a collection whose products belong to another bank",
+      "lift_digest": "a4853c126a0a5d06e9413ede12d84b41606ed6755e90dd65ea198e6823d25315",
+      "http4s_digest": "aad632285febff6af20b258adba75c17eb4c216502a6753713aa23dd83b87bec"
+    },
+    {
+      "version": "v3_1_0",
       "endpoint": "updateCustomerBranch",
       "field": "errorResponseBodies",
       "reason": "Added CustomerNotFoundByCustomerId (404): the customer must be at BANK_ID, else a bank-level Role updates customers at any bank",

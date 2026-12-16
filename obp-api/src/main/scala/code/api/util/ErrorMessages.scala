@@ -739,6 +739,7 @@ object ErrorMessages {
   val KycDocumentIdAlreadyUsed = "OBP-30663: Another customer already has a KYC document with this KYC_DOCUMENT_ID. Please specify a different value for KYC_DOCUMENT_ID."
   val KycMediaIdAlreadyUsed = "OBP-30664: Another customer already has KYC media with this KYC_MEDIA_ID. Please specify a different value for KYC_MEDIA_ID."
   val AtmIdAlreadyExists = "OBP-30665: This bank already has an ATM with this id. Please specify a different id, or use Update ATM to change the ATM."
+  val ProductCollectionCodeAlreadyUsed = "OBP-30666: Another bank already has a Product Collection with this COLLECTION_CODE. Please specify a different value for COLLECTION_CODE."
 
   // Mobile-Wallet transaction-request (OBP-30531 .. OBP-30535)
   val PayeeLookupExpiredOrNotFound = "OBP-30531: verified_payee_lookup_id is unknown or has expired. Lookups are valid for 10 minutes."

@@ -3717,6 +3717,13 @@ object Http4s310 {
               val codes = product.parent_product_code :: product.children_product_codes
               codes.forall(i => existingCodes.contains(i))
             }
+            (oldCollection, _) <- NewStyle.function.getProductCollection(collectionCodeStr, Some(cc))
+            (oldItems, _) <- NewStyle.function.getProductCollectionItems(collectionCodeStr, Some(cc))
+            // replace a collection only when all its products are this bank's
+            _ <- code.util.Helper.booleanToFuture(ProductCollectionCodeAlreadyUsed, 400, Some(cc)) {
+              val existingCodes = products.map(_.code.value).toSet
+              (oldCollection.map(_.productCode) ++ oldItems.map(_.memberProductCode)).forall(existingCodes.contains)
+            }
             (productCollection, _) <- NewStyle.function.getOrCreateProductCollection(
               collectionCodeStr, List(product.parent_product_code), Some(cc))
             (productCollectionItems, _) <- NewStyle.function.getOrCreateProductCollectionItems(
@@ -3752,7 +3759,7 @@ object Http4s310 {
       |""",
       putProductCollectionsV310,
       productCollectionsJsonV310,
-      List(AuthenticatedUserIsRequired, BankNotFound, UserHasMissingRoles, UnknownError),
+      List(AuthenticatedUserIsRequired, BankNotFound, UserHasMissingRoles, ProductCollectionCodeAlreadyUsed, UnknownError),
       List(apiTagProductCollection, apiTagProduct),
       Some(List(canMaintainProductCollection)),
       http4sPartialFunction = Some(createProductCollection)
