@@ -1286,6 +1286,8 @@ object ErrorMessages {
   val AdapterTimeOurError = "OBP-60014: Adapter Timeout Error. "
   val AdapterFunctionNotImplemented = "OBP-60015: Adapter Function Not Implemented."
   val SaveTransactionRequestDescriptionException = "OBP-60016: Save Transaction Request Description Exception. "
+  val AmqpBankBrokerUnavailable = "OBP-60017: The message broker of this bank cannot be reached. Please try again later."
+  val BankAdapterQueueNotFound = "OBP-60018: There is no Adapter queue for this bank. The bank's Adapter creates it when it first connects to the bank's virtual host."
 
   // MethodRouting Exceptions (OBP-7XXXX)
   val InvalidBankIdRegex = "OBP-70001: Incorrect regex for bankIdPattern."

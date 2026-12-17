@@ -27,20 +27,19 @@ TESOBE (http://www.tesobe.com/)
 
 package code.bankconnectors.opencorridor
 
-import code.amqpbroker.AmqpBankBroker
+import code.amqpbroker.{AmqpBankBroker, AmqpBankConnections}
 import code.api.util.APIUtil
 import code.api.util.ErrorMessages._
 import code.bankconnectors.rabbitmq.ResponseCallback
 import code.util.Helper.MdcLoggable
 import com.openbankproject.commons.dto._
 import com.rabbitmq.client.AMQP.BasicProperties
-import com.rabbitmq.client.{CancelCallback, Connection, ConnectionFactory}
+import com.rabbitmq.client.CancelCallback
 import net.liftweb.common.{Box, Failure, Full}
 import org.json4s.native.Serialization.write
 
 import java.util
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.Future
 import org.json4s.jvalue2extractable
@@ -81,35 +80,6 @@ object OpenCorridorPublisher extends MdcLoggable {
   private val cancelCallback: CancelCallback =
     (consumerTag: String) => logger.info(s"Open Corridor consumerTag($consumerTag) cancelled")
 
-  /** One cached connection per bank, created lazily and replaced on disconnect.
-    * Channels are NOT cached — they are not thread-safe; one per publish, as in
-    * RabbitMQUtils. */
-  private val connections = new ConcurrentHashMap[String, Connection]()
-
-  private def connectionFor(broker: AmqpBankBroker): Connection = {
-    connections.compute(broker.bankId, (_, existing) => {
-      if (existing != null && existing.isOpen) existing
-      else {
-        if (existing != null) {
-          try existing.close() catch { case _: Throwable => () }
-        }
-        val factory = new ConnectionFactory()
-        factory.setHost(broker.host)
-        factory.setPort(broker.port)
-        factory.setVirtualHost(broker.virtualHost)
-        factory.setUsername(broker.username)
-        factory.setPassword(broker.password)
-        // Recover the connection + topology automatically after a broker restart.
-        factory.setAutomaticRecoveryEnabled(true)
-        // Local SSL-context construction: calling RabbitMQUtils.createSSLContext would
-        // initialize that object, which hard-requires the global rabbitmq_connector.* props.
-        if (broker.useSsl) factory.useSslProtocol(createSslContext())
-        logger.info(s"Open Corridor: connecting to bank ${broker.bankId} broker ${broker.host}:${broker.port}${broker.virtualHost}")
-        factory.newConnection(s"obp-open-corridor-${broker.bankId}")
-      }
-    })
-  }
-
   /**
    * Publish one Interface C message to the bank's vhost and await the Bank Node's
    * reply envelope. `messageId` is the operation (`obp_credit_notification` /
@@ -133,7 +103,7 @@ object OpenCorridorPublisher extends MdcLoggable {
   private def publishToBroker(broker: AmqpBankBroker, messageId: String, bodyJson: String): Future[Box[InBoundOpenCorridorReply]] = {
     val replyJsonFuture: Future[String] =
       try {
-        val connection = connectionFor(broker)
+        val connection = AmqpBankConnections.connectionFor(broker)
         val channel = connection.createChannel()
 
         val queueExists = try {
@@ -208,43 +178,6 @@ object OpenCorridorPublisher extends MdcLoggable {
     }.recover {
       case e: Throwable => Failure(s"$OpenCorridorPublishFailed bank=${broker.bankId} messageId=$messageId Details: ${e.getMessage}")
     }
-  }
-
-  /** TLS 1.3 context from the instance keystore/truststore props. Local copy of
-    * `RabbitMQUtils.createSSLContext` — referencing that object would force its init,
-    * which hard-requires the global `rabbitmq_connector.*` props this publisher
-    * deliberately does not depend on. */
-  private def createSslContext(): javax.net.ssl.SSLContext = {
-    import java.io.FileInputStream
-    import java.security.KeyStore
-    import javax.net.ssl.{KeyManagerFactory, SSLContext, TrustManagerFactory}
-
-    val keystorePath = APIUtil.getPropsValue("keystore.path").getOrElse("")
-    val keystorePassword = APIUtil.getPropsValue("keystore.password").getOrElse(APIUtil.initPasswd)
-    val truststorePath = APIUtil.getPropsValue("truststore.path").getOrElse("")
-    val truststorePassword = APIUtil.getPropsValue("truststore.password").getOrElse(APIUtil.initPasswd)
-
-    val keyManagers = if (keystorePath.nonEmpty) {
-      val keyStore = KeyStore.getInstance(KeyStore.getDefaultType)
-      val keystoreFile = new FileInputStream(keystorePath)
-      try keyStore.load(keystoreFile, keystorePassword.toCharArray) finally keystoreFile.close()
-      val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm)
-      kmf.init(keyStore, keystorePassword.toCharArray)
-      kmf.getKeyManagers
-    } else null
-
-    val trustManagers = if (truststorePath.nonEmpty) {
-      val trustStore = KeyStore.getInstance(KeyStore.getDefaultType)
-      val truststoreFile = new FileInputStream(truststorePath)
-      try trustStore.load(truststoreFile, truststorePassword.toCharArray) finally truststoreFile.close()
-      val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm)
-      tmf.init(trustStore)
-      tmf.getTrustManagers
-    } else null
-
-    val sslContext = SSLContext.getInstance("TLSv1.3")
-    sslContext.init(keyManagers, trustManagers, null)
-    sslContext
   }
 
   /** Publish `obp_credit_notification` to the CREDITOR (beneficiary) bank's vhost. */
