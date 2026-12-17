@@ -1512,6 +1512,10 @@ object Http4s510 {
           for {
             (_, _) <- NewStyle.function.getAtm(bankId, atmId, Some(cc))
             (attribute, _) <- NewStyle.function.getAtmAttributeById(atmAttributeId, Some(cc))
+            // show it only if it belongs to this ATM at this bank
+            _ <- Helper.booleanToFuture(AtmAttributeNotFound, 404, Some(cc)) {
+              attribute.bankId == bankId && attribute.atmId == atmId
+            }
           } yield JSONFactory510.createAtmAttributeJson(attribute)
         }
     }
@@ -1528,7 +1532,7 @@ object Http4s510 {
       |""",
       EmptyBody,
       atmAttributeResponseJsonV510,
-      List($AuthenticatedUserIsRequired, $BankNotFound, InvalidJsonFormat, UnknownError),
+      List($AuthenticatedUserIsRequired, $BankNotFound, InvalidJsonFormat, AtmAttributeNotFound, UnknownError),
       List(apiTagATM, apiTagAtmAttribute, apiTagAttribute),
       Some(List(canGetAtmAttribute, canGetAtmAttributeAtAnyBank)),
       http4sPartialFunction = Some(getAtmAttribute)

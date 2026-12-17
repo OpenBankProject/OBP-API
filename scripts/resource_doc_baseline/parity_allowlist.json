@@ -1561,6 +1561,14 @@
     },
     {
       "version": "v5_1_0",
+      "endpoint": "getAtmAttribute",
+      "field": "errorResponseBodies",
+      "reason": "Added AtmAttributeNotFound: the endpoint returns 404 when the attribute does not belong to the ATM and bank in the path.",
+      "lift_digest": "4a6bcd1dcace0d920f1d80476f4f604aa8beb71464f5b95d98ba1f1809ad2c74",
+      "http4s_digest": "c4b2b14d4ddff8df5026b0823f7a824a866356dc9ed5250b894a2ca2adecc599"
+    },
+    {
+      "version": "v5_1_0",
       "endpoint": "revokeMyConsent",
       "field": "requestVerb",
       "reason": "Lift's doc used inconsistent casing (\"Delete\"); http4s DELETE matches the actual HTTP verb",

@@ -353,6 +353,24 @@ class AtmAttributeTest extends V510ServerSetup with DefaultUsers {
       response.body.extract[ErrorMessage].message should startWith(AtmNotFoundByAtmId)
       Entitlement.entitlement.vend.deleteEntitlement(entitlement)
     }
+    Scenario(s"We try to get an ATM attribute of another bank via $ApiEndpoint5 - Authorized access", ApiEndpoint5, VersionOfApi) {
+      Given("An ATM attribute that belongs to another bank's ATM")
+      val otherBankId = BankId("other-" + java.util.UUID.randomUUID().toString)
+      val otherAtmId = AtmId("other-" + java.util.UUID.randomUUID().toString)
+      val otherAttribute = Await.result(
+        AtmAttributeProvider.createOrUpdateAtmAttribute(
+          otherBankId, otherAtmId, None, "other-name", AtmAttributeType.STRING, "other-value", Some(true)),
+        Duration(30, "seconds")).openOrThrowException("the test attribute could not be created")
+      val ownAtmId = createAtmAtBank(bankId).id.getOrElse("")
+      val entitlement = Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, ApiRole.CanGetAtmAttribute.toString)
+      When("We get it through the bank and ATM in the path")
+      val request = (v5_1_0_Request / "banks" / bankId / "atms" / ownAtmId / "attributes" / otherAttribute.atmAttributeId).GET <@ (user1)
+      val response = makeGetRequest(request)
+      Then("We should get a 404")
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should startWith(AtmAttributeNotFound)
+      Entitlement.entitlement.vend.deleteEntitlement(entitlement)
+    }
   }
 
 
