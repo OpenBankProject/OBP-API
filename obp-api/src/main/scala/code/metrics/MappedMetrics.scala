@@ -789,7 +789,10 @@ object MetricArchive extends MetricArchive with LongKeyedMetaMapper[MetricArchiv
   // metricId: MetricsArchiveScheduler looks each archived row up by metricId twice (the dedup in
   // saveMetricsArchive and the verify before deleting the source row). Without this index both
   // lookups scan the whole archive, so the cost of archiving one row grows with the archive size.
+  // url has no index. It holds up to 2000 characters, more than SQL Server (1700 bytes, NVARCHAR) and
+  // Postgres (2704 bytes) can put in an index entry, so a row with a long url could not be archived.
+  // Nothing looks up the archive by url, so the url is kept whole and not indexed.
   override def dbIndexes =
-    Index(userId) :: Index(consumerId) :: Index(url) :: Index(date) :: Index(userName) ::
+    Index(userId) :: Index(consumerId) :: Index(date) :: Index(userName) ::
       Index(appName) :: Index(developerEmail) :: Index(consentReferenceId) :: Index(metricId) :: super.dbIndexes
 }
