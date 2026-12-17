@@ -7992,8 +7992,13 @@ object Http4s400 {
 
     lazy val deleteBankAttribute: Http4sRoute = Http4sRoute {
       case req @ DELETE -> `prefixPath` / "banks" / _ / "attributes" / bankAttributeId =>
-        EndpointHelpers.withUserAndBankDelete(req) { (_, _, cc) =>
+        EndpointHelpers.withUserAndBankDelete(req) { (_, bank, cc) =>
           for {
+            (existing, _) <- NewStyle.function.getBankAttributeById(bankAttributeId, Some(cc))
+            // only an attribute of the bank in the path can be deleted
+            _ <- code.util.Helper.booleanToFuture(BankAttributeNotFound, 404, Some(cc)) {
+              existing.bankId == bank.bankId
+            }
             (_, _) <- NewStyle.function.deleteBankAttribute(bankAttributeId, Some(cc))
           } yield ()
         }
@@ -8420,7 +8425,7 @@ object Http4s400 {
         |""",
         EmptyBody,
         EmptyBody,
-        List(UserHasMissingRoles, BankNotFound, UnknownError),
+        List(UserHasMissingRoles, BankNotFound, BankAttributeNotFound, UnknownError),
         List(apiTagBank, apiTagBankAttribute, apiTagAttribute),
         Some(List(canDeleteBankAttribute)),
         http4sPartialFunction = Some(deleteBankAttribute)

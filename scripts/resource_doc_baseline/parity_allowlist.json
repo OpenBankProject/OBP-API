@@ -1129,6 +1129,14 @@
     },
     {
       "version": "v4_0_0",
+      "endpoint": "deleteBankAttribute",
+      "field": "errorResponseBodies",
+      "reason": "Added BankAttributeNotFound: the delete now returns 404 when the attribute belongs to another bank than the one in the path.",
+      "lift_digest": "e411ab351074a0055e9e38d197a6c0e27be6eddcc2158d1026e23c6735b9fbd9",
+      "http4s_digest": "3c1ff4bd912dfa9a387a892427d4744e052e37a899265ae2596f87a9ce81397a"
+    },
+    {
+      "version": "v4_0_0",
       "endpoint": "createSystemAccountNotificationWebhook",
       "field": "errorResponseBodies",
       "reason": "Added InvalidDynamicEntityWebhookUrl: the endpoint now refuses a webhook url that OBP may not send requests to",
