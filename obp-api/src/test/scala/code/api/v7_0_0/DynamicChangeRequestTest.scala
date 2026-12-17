@@ -217,6 +217,33 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
       storedDoc(doc.requestUrl) should be(None)
     }
 
+    Scenario("a bank-level maker cannot ask to change a doc outside their bank, and is not shown it", ApiEndpoint1, VersionOfApi) {
+      enableMakerChecker()
+      val bankId = testBankId1.value
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, ApiRole.canUpdateBankLevelDynamicResourceDoc.toString)
+      val provider = code.dynamicResourceDoc.DynamicResourceDocProvider.provider.vend
+      def storedId(bank: Option[String], suffix: String) =
+        provider.create(bank, newDoc(suffix).copy(bankId = bank), Some(resourceUser2.userId))
+          .flatMap(d => net.liftweb.common.Box(d.dynamicResourceDocId)).openOrThrowException("doc not created")
+      val systemDocId = storedId(None, "foreignsystem")
+      val ownDocId = storedId(Some(bankId), "ownbank")
+      def ask(targetId: String) = makePostRequest((v7 / "management" / "dynamic-change-requests").POST <@ (user1),
+        s"""{"target_type":"DYNAMIC_RESOURCE_DOC","operation":"UPDATE","bank_id":"$bankId","target_id":"$targetId","proposed_payload":${write(newDoc("ownbank").copy(bankId = Some(bankId)))}}""")
+
+      When("the maker names a system-level doc while giving their own bank")
+      val foreign = ask(systemDocId)
+      Then("it is refused as not found, and the doc's body is not returned")
+      foreign.codeIs(404)
+      foreign.body.extract[com.openbankproject.commons.model.ErrorMessage].message should include(DynamicChangeRequestTargetNotFound)
+      foreign.body.toString should not include("current_payload")
+
+      When("the maker names a doc of their own bank")
+      val own = ask(ownDocId)
+      Then("the request is made, and shows that doc")
+      own.codeIs(201)
+      (own.body \ "current_payload").toString should include(ownDocId)
+    }
+
     Scenario("a maker cannot approve or reject their own change through one of their own Consents, in either direction", ApiEndpoint4, ApiEndpoint5, VersionOfApi) {
       enableMakerChecker()
       grant(resourceUser1.userId, ApiRole.canApproveDynamicChangeRequest, ApiRole.canGetDynamicChangeRequests)

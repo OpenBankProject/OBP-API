@@ -7053,6 +7053,17 @@ object Http4s700 {
       (version, s"/obp/$version/management$scope/$segment$id")
     }
 
+    /** True when the target is in the space the request names: that bank, or system level. */
+    private def targetInScope(targetType: DynamicChangeRequestTargetType, targetId: String, bankId: Option[String]): Boolean = {
+      val wanted = bankId.filter(_.nonEmpty)
+      def sameSpace(found: Option[String]) = found.flatMap(Option(_)).filter(_.nonEmpty) == wanted
+      targetType match {
+        case DYNAMIC_RESOURCE_DOC => code.dynamicResourceDoc.DynamicResourceDocProvider.provider.vend.getById(None, targetId).exists(r => sameSpace(r.bankId))
+        case DYNAMIC_MESSAGE_DOC  => code.dynamicMessageDoc.DynamicMessageDocProvider.provider.vend.getById(None, targetId).exists(r => sameSpace(r.bankId))
+        case _                    => true
+      }
+    }
+
     private val changeRequestExample = DynamicChangeRequestJsonV700(
       dynamic_change_request_id = "0d1c9e3c-6c2b-4c1e-9a53-2d5b2f0d7f11",
       target_type = "DYNAMIC_RESOURCE_DOC",
@@ -7112,6 +7123,10 @@ object Http4s700 {
             roles = makerRolesFor(targetType, operation, bankLevel)
             _ <- Helper.booleanToFuture(UserHasMissingRoles + roles.mkString(" or "), failCode = 403, cc = Some(cc)) {
               APIUtil.hasAtLeastOneEntitlement(postJson.bank_id.getOrElse(""), u.userId, roles)
+            }
+            // only targets in the bank the role was checked at, or system level
+            _ <- Helper.booleanToFuture(s"$DynamicChangeRequestTargetNotFound ${targetType} ${postJson.target_id.getOrElse("")}", 404, Some(cc)) {
+              operation == DynamicChangeRequestOperation.CREATE || targetInScope(targetType, postJson.target_id.getOrElse(""), postJson.bank_id)
             }
             (verb, path) = {
               val (_, p) = syntheticRequestPath(targetType, postJson.target_id, postJson.bank_id)

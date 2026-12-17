@@ -152,13 +152,15 @@ object JSONFactory700 extends MdcLoggable with code.api.util.CustomJsonFormats {
     com.openbankproject.commons.util.JsonAliases.parseOpt(Option(s).getOrElse("")).getOrElse(if (StringUtils.isBlank(s)) JNothing else JString(s))
 
   /** The live target's JSON, so a client can diff proposed vs current; JNothing when it does not exist. */
-  def currentPayloadOf(targetType: String, targetId: String): JValue = {
+  def currentPayloadOf(targetType: String, targetId: String, requestPath: String): JValue = {
     import code.abacrule.MappedAbacRuleProvider
     import com.openbankproject.commons.model.enums.DynamicChangeRequestTargetType._
+    // read the target in the bank its request was made for
+    val bankId = code.dynamicchangerequest.MakerChecker.bankIdFromPath(Option(requestPath).getOrElse(""))
     if (StringUtils.isBlank(targetId)) JNothing
     else scala.util.Try(com.openbankproject.commons.model.enums.DynamicChangeRequestTargetType.withName(targetType)).toOption.map {
-      case DYNAMIC_RESOURCE_DOC => code.dynamicResourceDoc.DynamicResourceDocProvider.provider.vend.getById(None, targetId).map(Extraction.decompose(_)).getOrElse(JNothing)
-      case DYNAMIC_MESSAGE_DOC  => code.dynamicMessageDoc.DynamicMessageDocProvider.provider.vend.getById(None, targetId).map(Extraction.decompose(_)).getOrElse(JNothing)
+      case DYNAMIC_RESOURCE_DOC => code.dynamicResourceDoc.DynamicResourceDocProvider.provider.vend.getById(bankId, targetId).map(Extraction.decompose(_)).getOrElse(JNothing)
+      case DYNAMIC_MESSAGE_DOC  => code.dynamicMessageDoc.DynamicMessageDocProvider.provider.vend.getById(bankId, targetId).map(Extraction.decompose(_)).getOrElse(JNothing)
       case CONNECTOR_METHOD     => code.connectormethod.ConnectorMethodProvider.provider.vend.getById(targetId).map(Extraction.decompose(_)).getOrElse(JNothing)
       case ABAC_RULE            => MappedAbacRuleProvider.getAbacRuleById(targetId).map(r => Extraction.decompose(JSONFactory600.createAbacRuleJsonV600(r))).getOrElse(JNothing)
       case _                    => JNothing
@@ -177,7 +179,7 @@ object JSONFactory700 extends MdcLoggable with code.api.util.CustomJsonFormats {
       payload_hash = r.payloadHash,
       current_payload_hash = r.currentPayloadHash,
       proposed_payload = parseOrString(r.proposedPayload),
-      current_payload = currentPayloadOf(r.targetType, r.targetId),
+      current_payload = currentPayloadOf(r.targetType, r.targetId, r.requestPath),
       requestor_user_id = r.requestorUserId,
       business_justification = r.businessJustification,
       checker_user_id = r.checkerUserId,
