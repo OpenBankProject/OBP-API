@@ -167,6 +167,7 @@ object Migration extends MdcLoggable {
       dropMappedBadLoginAttemptIndex()
       alterMetricColumnUrlLength()
       alterMetricArchiveColumnCorrelationidLength()
+      dropMetricArchiveUrlIndex()
       alterCounterpartyLimitFieldType()
       alterTransactionRequestAttributeValueType()
       changeTypeOfAudFieldAtConsumerTable()
@@ -875,6 +876,13 @@ object Migration extends MdcLoggable {
       val name = nameOf(alterMetricArchiveColumnCorrelationidLength())
       runOnce(name) {
         MigrationOfMetricArchiveTable.alterColumnCorrelationidLength(name)
+      }
+    }
+
+    private def dropMetricArchiveUrlIndex(): Boolean = {
+      val name = nameOf(dropMetricArchiveUrlIndex())
+      runOnce(name) {
+        MigrationOfMetricArchiveUrlIndex.dropUrlIndex(name)
       }
     }
 
