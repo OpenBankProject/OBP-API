@@ -1436,6 +1436,8 @@ featured_apis=elasticSearchWarehouseV300
 #rest_connector_sends_x-sign_header=false
 
 # -- RabbitMQ connector --------------------------------------------
+# The shared broker. A bank can have its own instead: see PUT /obp/v7.0.0/banks/BANK_ID/amqp-broker.
+# These settings are then needed only for the other banks, and for calls that name no bank.
 # rabbitmq_connector.host=localhost
 # rabbitmq_connector.port=5672
 # rabbitmq_connector.username=obp

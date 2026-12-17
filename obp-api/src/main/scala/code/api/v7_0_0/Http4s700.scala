@@ -5441,9 +5441,12 @@ object Http4s700 {
       "PUT",
       "/banks/BANK_ID/amqp-broker",
       "Set AMQP Bank Broker",
-      """Register (or replace) the AMQP broker coordinates for a bank — where OBP-API publishes messages destined for that bank's own infrastructure. Named by transport, not by consumer; Open Corridor Interface C is the first consumer.
+      """Register (or replace) the AMQP broker coordinates for a bank — where OBP-API publishes messages destined for that bank's own infrastructure. One registration per bank (upsert semantics). A change takes effect on the next message.
         |
-        |Each onboarded bank's Bank Node consumes Interface C messages on its own vhost with its own credentials; OBP-API publishes `obp_credit_notification` to the creditor bank's vhost and `obp_settlement_instruction` / `obp_settlement_advice` using the coordinates registered here. One registration per bank (upsert semantics).
+        |Each bank has its own virtual host on the broker. Two programs at the bank can read from it, each from its own queue:
+        |
+        |* The bank's Adapter reads `obp_rpc_queue`. When Method Routing sends a call for this bank to the RabbitMQ Connector, the message goes there. The Adapter creates the queue when it first connects. A bank that has no registration here uses the shared broker in the `rabbitmq_connector.*` props. A bank that has one never uses the shared broker.
+        |* The bank's Open Corridor Bank Node reads `obp_bank_node_queue`. OBP-API publishes `obp_credit_notification` to the creditor bank's vhost and `obp_settlement_instruction` / `obp_settlement_advice` there.
         |
         |The password is write-only and never returned by any endpoint.
         |
@@ -5464,7 +5467,7 @@ object Http4s700 {
       "GET",
       "/banks/BANK_ID/amqp-broker",
       "Get AMQP Bank Broker",
-      """Get the registered Open Corridor RabbitMQ broker coordinates for a bank (password omitted).
+      """Get the registered RabbitMQ broker coordinates for a bank (password omitted).
         |
         |Authentication is Required.""".stripMargin,
       EmptyBody,
