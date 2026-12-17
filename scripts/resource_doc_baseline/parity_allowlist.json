@@ -1553,6 +1553,14 @@
     },
     {
       "version": "v5_1_0",
+      "endpoint": "deleteAtmAttribute",
+      "field": "errorResponseBodies",
+      "reason": "Added AtmAttributeNotFound: the endpoint now answers 404 when the ATM in the path does not have the attribute.",
+      "lift_digest": "539a3f33f0d6ea0276b6e3f0171b796a54a6fa2ac67753776dc74c63f7599b3d",
+      "http4s_digest": "85e459b33f68c498bb299dfe4f13df2023faf79d288632c62817b6c119a8ee9c"
+    },
+    {
+      "version": "v5_1_0",
       "endpoint": "createAtm",
       "field": "errorResponseBodies",
       "reason": "Added AtmIdAlreadyExists: Create ATM refuses an id that the bank already uses, so it cannot overwrite an ATM",

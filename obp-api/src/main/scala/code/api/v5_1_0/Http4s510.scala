@@ -1585,6 +1585,11 @@ object Http4s510 {
           val bankId = BankId(bankIdStr); val atmId = AtmId(atmIdStr)
           for {
             (_, _) <- NewStyle.function.getAtm(bankId, atmId, Some(cc))
+            (attributes, _) <- NewStyle.function.getAtmAttributesByAtm(bankId, atmId, Some(cc))
+            // delete only an attribute this ATM has
+            _ <- Helper.booleanToFuture(AtmAttributeNotFound, 404, Some(cc)) {
+              attributes.exists(_.atmAttributeId == atmAttributeId)
+            }
             (deleted, _) <- NewStyle.function.deleteAtmAttribute(atmAttributeId, Some(cc))
           } yield deleted
         }
@@ -1604,7 +1609,7 @@ object Http4s510 {
       |""",
       EmptyBody,
       EmptyBody,
-      List($AuthenticatedUserIsRequired, $BankNotFound, UserHasMissingRoles, UnknownError),
+      List($AuthenticatedUserIsRequired, $BankNotFound, UserHasMissingRoles, AtmAttributeNotFound, UnknownError),
       List(apiTagATM, apiTagAtmAttribute, apiTagAttribute),
       Some(List(canDeleteAtmAttribute, canDeleteAtmAttributeAtAnyBank)),
       http4sPartialFunction = Some(deleteAtmAttribute)
