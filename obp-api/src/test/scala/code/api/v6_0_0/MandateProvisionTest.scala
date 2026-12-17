@@ -185,4 +185,70 @@ class MandateProvisionTest extends V600ServerSetup {
       provisionCount(mandateId) should equal(1)
     }
   }
+
+  object ApiEndpoint4 extends Tag(nameOf(Implementations6_0_0.getMandateProvisions))
+  object ApiEndpoint5 extends Tag(nameOf(Implementations6_0_0.getMandateProvision))
+
+  def getProvisions(bankId: String, mandateId: String) =
+    makeGetRequest((v6 / "banks" / bankId / "mandates" / mandateId / "provisions").GET <@ (user1))
+
+  def getProvision(bankId: String, mandateId: String, provisionId: String) =
+    makeGetRequest(provisionUrl(bankId, mandateId, provisionId).GET <@ (user1))
+
+  Feature(s"Get Mandate Provisions - $VersionOfApi") {
+
+    Scenario("The provisions of a mandate of another bank are not shown, and it answers 404", VersionOfApi, ApiEndpoint4) {
+      val otherMandateId = createMandate(testBankId2.value)
+      createProvision(otherMandateId)
+      grant(testBankId1.value, CanGetMandateProvision.toString)
+
+      val response = getProvisions(testBankId1.value, otherMandateId)
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should startWith(MandateNotFound)
+    }
+
+    Scenario("The provisions of a mandate of the bank in the path are shown", VersionOfApi, ApiEndpoint4) {
+      val mandateId = createMandate(testBankId1.value)
+      createProvision(mandateId)
+      grant(testBankId1.value, CanGetMandateProvision.toString)
+
+      val response = getProvisions(testBankId1.value, mandateId)
+      response.code should equal(200)
+      response.body.extract[MandateProvisionsJsonV600].provisions.map(_.mandate_id) should equal(List(mandateId))
+    }
+  }
+
+  Feature(s"Get Mandate Provision - $VersionOfApi") {
+
+    Scenario("A provision of a mandate of another bank is not shown, and it answers 404", VersionOfApi, ApiEndpoint5) {
+      val otherMandateId = createMandate(testBankId2.value)
+      val provisionId = createProvision(otherMandateId)
+      grant(testBankId1.value, CanGetMandateProvision.toString)
+
+      val response = getProvision(testBankId1.value, otherMandateId, provisionId)
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should startWith(MandateProvisionNotFound)
+    }
+
+    Scenario("A provision of another mandate of the same bank is not shown, and it answers 404", VersionOfApi, ApiEndpoint5) {
+      val mandate1 = createMandate(testBankId1.value)
+      val mandate2 = createMandate(testBankId1.value)
+      val provisionId = createProvision(mandate1)
+      grant(testBankId1.value, CanGetMandateProvision.toString)
+
+      val response = getProvision(testBankId1.value, mandate2, provisionId)
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should startWith(MandateProvisionNotFound)
+    }
+
+    Scenario("A provision of the mandate and bank in the path is shown", VersionOfApi, ApiEndpoint5) {
+      val mandateId = createMandate(testBankId1.value)
+      val provisionId = createProvision(mandateId)
+      grant(testBankId1.value, CanGetMandateProvision.toString)
+
+      val response = getProvision(testBankId1.value, mandateId, provisionId)
+      response.code should equal(200)
+      response.body.extract[MandateProvisionJsonV600].provision_id should equal(provisionId)
+    }
+  }
 }

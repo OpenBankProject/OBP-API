@@ -4572,8 +4572,9 @@ object Http4s600 {
 
     lazy val getSignatoryPanels: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "banks" / _ / "mandates" / mandateId / "signatory-panels" =>
-        EndpointHelpers.withUserAndBank(req) { (_, _, cc) =>
+        EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
           for {
+            _ <- checkMandateOfBank(bank.bankId.value, mandateId, cc)
             (panelsBox, _) <- BankConnector.connector.vend.getSignatoryPanelsByMandateId(
               mandateId, Some(cc)).map(i => (i._1, i._2))
             panels <- Future(unboxFullOrFail(panelsBox, Some(cc),
@@ -4581,6 +4582,15 @@ object Http4s600 {
           } yield JSONFactory600.createSignatoryPanelsJsonV600(panels)
         }
     }
+
+    // only a mandate that exists and belongs to the bank in the path
+    private def checkMandateOfBank(bankId: String, mandateId: String, cc: CallContext): Future[Box[Unit]] =
+      for {
+        (mandateBox, _) <- BankConnector.connector.vend.getMandateById(mandateId, Some(cc))
+        ok <- Helper.booleanToFuture(s"$MandateNotFound Current MANDATE_ID($mandateId)", 404, cc = Some(cc)) {
+          mandateBox.exists(_.bankId == bankId)
+        }
+      } yield ok
 
     // only a panel of the mandate in the path, whose mandate is of the bank in the path
     private def getSignatoryPanelInPath(bankId: String, mandateId: String, panelId: String,
@@ -6936,8 +6946,9 @@ object Http4s600 {
     // Route: GET /obp/v6.0.0/banks/BANK_ID/mandates/MANDATE_ID/provisions
     lazy val getMandateProvisions: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "banks" / _ / "mandates" / mandateId / "provisions" =>
-        EndpointHelpers.withUserAndBank(req) { (_, _, cc) =>
+        EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
           for {
+            _ <- checkMandateOfBank(bank.bankId.value, mandateId, cc)
             (provisions, _) <- BankConnector.connector.vend.getMandateProvisionsByMandateId(mandateId, Some(cc))
               .map(i => (unboxFullOrFail(i._1, Some(cc), s"Could not get provisions for mandate: $mandateId"), i._2))
           } yield JSONFactory600.createMandateProvisionsJsonV600(provisions)
@@ -6947,9 +6958,10 @@ object Http4s600 {
 
     // Route: GET /obp/v6.0.0/banks/BANK_ID/mandates/MANDATE_ID/provisions/PROVISION_ID
     lazy val getMandateProvision: Http4sRoute = Http4sRoute {
-      case req @ GET -> `prefixPath` / "banks" / _ / "mandates" / _ / "provisions" / provisionId =>
-        EndpointHelpers.withUserAndBank(req) { (_, _, cc) =>
+      case req @ GET -> `prefixPath` / "banks" / _ / "mandates" / mandateId / "provisions" / provisionId =>
+        EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
           for {
+            _ <- checkMandateProvisionInPath(bank.bankId.value, mandateId, provisionId, cc)
             (provision, _) <- BankConnector.connector.vend.getMandateProvisionById(provisionId, Some(cc))
               .map(i => (unboxFullOrFail(i._1, Some(cc), s"Mandate provision not found. Provision ID: $provisionId", 404), i._2))
           } yield JSONFactory600.createMandateProvisionJsonV600(provision)
@@ -12965,7 +12977,7 @@ object Http4s600 {
             description = "Board directors authorised to sign",
             user_ids = List("user-id-1", "user-id-2", "user-id-3")
           ))),
-          List($AuthenticatedUserIsRequired, UserHasMissingRoles, $BankNotFound, UnknownError),
+          List($AuthenticatedUserIsRequired, UserHasMissingRoles, $BankNotFound, MandateNotFound, UnknownError),
           apiTagMandate :: Nil,
           Some(canGetSignatoryPanel :: Nil),
           http4sPartialFunction = Some(getSignatoryPanels)
@@ -15931,6 +15943,7 @@ object Http4s600 {
           $AuthenticatedUserIsRequired,
           UserHasMissingRoles,
           $BankNotFound,
+          MandateNotFound,
           UnknownError
         ),
         apiTagMandate :: Nil,
@@ -15967,6 +15980,7 @@ object Http4s600 {
           $AuthenticatedUserIsRequired,
           UserHasMissingRoles,
           $BankNotFound,
+          MandateProvisionNotFound,
           UnknownError
         ),
         apiTagMandate :: Nil,
