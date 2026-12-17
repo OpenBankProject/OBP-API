@@ -792,6 +792,7 @@ object MetricArchive extends MetricArchive with LongKeyedMetaMapper[MetricArchiv
   // url has no index. It holds up to 2000 characters, more than SQL Server (1700 bytes, NVARCHAR) and
   // Postgres (2704 bytes) can put in an index entry, so a row with a long url could not be archived.
   // Nothing looks up the archive by url, so the url is kept whole and not indexed.
+  // MigrationOfMetricArchiveUrlIndex drops the index from databases an older build created.
   override def dbIndexes =
     Index(userId) :: Index(consumerId) :: Index(date) :: Index(userName) ::
       Index(appName) :: Index(developerEmail) :: Index(consentReferenceId) :: Index(metricId) :: super.dbIndexes
