@@ -51,7 +51,7 @@ import org.json4s.jvalue2extractable
  * registry.
  *
  * Structurally the same RPC shape as `RabbitMQUtils.sendRequestUndGetResponseFromRabbitMQ`
- * (publish to `obp_rpc_queue`, await on a per-request `replyTo` queue, correlate by
+ * (publish to a request queue, await on a per-request `replyTo` queue, correlate by
  * `correlationId`) but deliberately self-contained: `RabbitMQUtils`' object init hard-requires
  * the global `rabbitmq_connector.*` props, which describe the OBP adapter broker, not the
  * per-bank brokers this publisher talks to. The wire bodies are the flat lower_snake_case
@@ -62,7 +62,8 @@ object OpenCorridorPublisher extends MdcLoggable {
 
   private implicit val formats: org.json4s.Formats = code.api.util.CustomJsonFormats.nullTolerateFormats
 
-  val RPC_QUEUE_NAME = "obp_rpc_queue"
+  /** The queue each Bank Node reads, on its bank's own vhost. Not the Connector's `obp_rpc_queue`: a Bank Node and an Adapter reading one queue would take each other's messages. */
+  val BANK_NODE_QUEUE_NAME = "obp_bank_node_queue"
   val REPLY_QUEUE_NAME_PREFIX = "obp_reply_queue"
 
   /** Application-level cap on how long to wait for the bank's reply; kept below the
@@ -138,7 +139,7 @@ object OpenCorridorPublisher extends MdcLoggable {
         val queueExists = try {
           val tempChannel = connection.createChannel()
           try {
-            tempChannel.queueDeclarePassive(RPC_QUEUE_NAME)
+            tempChannel.queueDeclarePassive(BANK_NODE_QUEUE_NAME)
             true
           } finally {
             if (tempChannel.isOpen) tempChannel.close()
@@ -147,7 +148,7 @@ object OpenCorridorPublisher extends MdcLoggable {
           case _: java.io.IOException => false
         }
         if (!queueExists) {
-          channel.queueDeclare(RPC_QUEUE_NAME, true, false, false, rpcQueueArgs)
+          channel.queueDeclare(BANK_NODE_QUEUE_NAME, true, false, false, rpcQueueArgs)
         }
 
         val replyQueueName = channel.queueDeclare(
@@ -169,7 +170,7 @@ object OpenCorridorPublisher extends MdcLoggable {
         // embedded in the preimage) plus originator PII, none of which
         // SecureLogging.maskSensitive knows how to mask.
         logger.debug(s"Open Corridor publish body: ${bodyJson.length} chars (content not logged)")
-        channel.basicPublish("", RPC_QUEUE_NAME, props, bodyJson.getBytes("UTF-8"))
+        channel.basicPublish("", BANK_NODE_QUEUE_NAME, props, bodyJson.getBytes("UTF-8"))
 
         val responseCallback = new ResponseCallback(correlationId, channel)
         channel.basicConsume(replyQueueName, true, responseCallback, cancelCallback)

@@ -1450,7 +1450,7 @@ trait RabbitMQConnector_vOct2024 extends Connector with CommonConnectorMessageDo
   // any change here is a breaking change to that contract.
   //
   // Unlike the dynamic docs above, these messages are published server-initiated
-  // to the BANK's own RabbitMQ vhost (queue `obp_rpc_queue`), with the operation
+  // to the BANK's own RabbitMQ vhost (queue `obp_bank_node_queue`), with the operation
   // in the AMQP `messageId` property and the body serialized flat (lower_snake_case,
   // no outboundAdapterCallContext wrapper). The reply arrives on `replyTo`
   // correlated by `correlationId`, as the OBP inbound envelope with
