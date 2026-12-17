@@ -64,6 +64,13 @@ object BankRouting extends BankRouting with LongKeyedMetaMapper[BankRouting] {
   def routingsOf(bankId: String): List[BankRoutingJson] =
     findAll(By(BankId, bankId), OrderBy(id, Ascending)).map(_.bankRouting)
 
+  /** The routings of each of these banks, read with one query, each bank's in the order they were stored. */
+  def routingsOfBanks(bankIds: List[String]): Map[String, List[BankRoutingJson]] =
+    if (bankIds.isEmpty) Map.empty
+    else findAll(ByList(BankId, bankIds.distinct), OrderBy(id, Ascending))
+      .groupBy(_.BankId.get)
+      .map { case (bankId, rows) => bankId -> rows.map(_.bankRouting) }
+
   /** Replaces all of the bank's routings with `routings`. */
   def replaceRoutingsOf(bankId: String, routings: List[BankRoutingJson]): Unit = {
     bulkDelete_!!(By(BankId, bankId))

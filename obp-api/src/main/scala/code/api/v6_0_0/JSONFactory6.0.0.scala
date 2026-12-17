@@ -2598,9 +2598,11 @@ object JSONFactory600 extends CustomJsonFormats with MdcLoggable {
     )
   }
 
-  def createBankJsonV600(bank: Bank, attributes: List[BankAttributeTrait] = Nil, onwardRoutes: List[code.opencorridorroutes.OnwardRouteView] = Nil): BankJsonV600 = {
-    // One OBP entry, at most one BIC, then the bank's other routings: see RoutingRules.
-    val routings = code.api.util.RoutingRules.bankRoutingsOf(bank)
+  def createBankJsonV600(bank: Bank, attributes: List[BankAttributeTrait] = Nil, onwardRoutes: List[code.opencorridorroutes.OnwardRouteView] = Nil): BankJsonV600 =
+    createBankJsonV600(bank, attributes, onwardRoutes, code.api.util.RoutingRules.bankRoutingsOf(bank))
+
+  // `routings`: one OBP entry, at most one BIC, then the bank's other routings: see RoutingRules.
+  private def createBankJsonV600(bank: Bank, attributes: List[BankAttributeTrait], onwardRoutes: List[code.opencorridorroutes.OnwardRouteView], routings: List[BankRoutingJsonV121]): BankJsonV600 = {
     BankJsonV600(
       bank_id = stringOrNull(bank.bankId.value),
       bank_code = stringOrNull(bank.shortName),
@@ -2623,8 +2625,11 @@ object JSONFactory600 extends CustomJsonFormats with MdcLoggable {
     banksWithAttributes: List[(Bank, List[BankAttributeTrait])],
     onwardRoutesByBankId: Map[String, List[code.opencorridorroutes.OnwardRouteView]] = Map.empty
   ): BanksJsonV600 = {
+    // The routings of all the banks are read at once, not one bank at a time.
+    val routingsByBankId = code.api.util.RoutingRules.bankRoutingsOfBanks(banksWithAttributes.map(_._1))
     BanksJsonV600(banksWithAttributes.map { case (bank, attributes) =>
-      createBankJsonV600(bank, attributes, onwardRoutesByBankId.getOrElse(bank.bankId.value, Nil))
+      createBankJsonV600(bank, attributes, onwardRoutesByBankId.getOrElse(bank.bankId.value, Nil),
+        routingsByBankId.getOrElse(bank.bankId.value, code.api.util.RoutingRules.bankRoutingsOf(bank)))
     })
   }
 

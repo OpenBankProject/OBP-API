@@ -85,8 +85,10 @@ object RoutingRules {
    * entries are left out, because the OBP routing is always the bank id. Entries with an empty
    * scheme or address are left out. The same routing listed twice is kept once.
    */
-  private def storedRoutingsOf(bank: Bank): List[BankRoutingJson] = {
-    val fromList = Option(bank.bankRoutings).getOrElse(Nil).filter(_ != null)
+  private def storedRoutingsOf(bank: Bank): List[BankRoutingJson] = storedRoutingsOf(bank, bank.bankRoutings)
+
+  private def storedRoutingsOf(bank: Bank, bankRoutings: List[BankRoutingJson]): List[BankRoutingJson] = {
+    val fromList = Option(bankRoutings).getOrElse(Nil).filter(_ != null)
     val fromPair = List(BankRoutingJson(bank.bankRoutingScheme, bank.bankRoutingAddress))
     (fromList ++ fromPair)
       .map(r => BankRoutingJson(clean(r.scheme), clean(r.address)))
@@ -101,8 +103,10 @@ object RoutingRules {
   def bankRoutingAddressesOf(bank: Bank, scheme: String): List[String] =
     storedRoutingsOf(bank).filter(r => sameScheme(r.scheme, scheme)).map(_.address)
 
-  private def storedBicsOf(bank: Bank): List[String] =
-    storedRoutingsOf(bank).filter(r => isBicScheme(r.scheme)).map(_.address.toUpperCase).distinct
+  private def storedBicsOf(bank: Bank): List[String] = bicsIn(storedRoutingsOf(bank))
+
+  private def bicsIn(stored: List[BankRoutingJson]): List[String] =
+    stored.filter(r => isBicScheme(r.scheme)).map(_.address.toUpperCase).distinct
 
   private def swiftBicOf(bank: Bank): Option[String] =
     Option(clean(bank.swiftBic)).filter(_.nonEmpty).map(_.toUpperCase)
@@ -127,13 +131,35 @@ object RoutingRules {
    * When a bank holds two different BICs, the response shows the one in its bank routings, because
    * that is where the BIC belongs. Lookups report the conflict.
    */
-  def bankRoutingsOf(bank: Bank): List[BankRoutingJsonV121] = {
-    val stored = storedRoutingsOf(bank)
-    val bic = storedBicsOf(bank).headOption.orElse(swiftBicOf(bank))
+  def bankRoutingsOf(bank: Bank): List[BankRoutingJsonV121] = bankRoutingsOf(bank, bank.bankRoutings)
+
+  /** As bankRoutingsOf(bank), with the bank's routings list already read (see bankRoutingListsOf). */
+  def bankRoutingsOf(bank: Bank, bankRoutings: List[BankRoutingJson]): List[BankRoutingJsonV121] = {
+    val stored = storedRoutingsOf(bank, bankRoutings)
+    val bic = bicsIn(stored).headOption.orElse(swiftBicOf(bank))
     val others = stored.filterNot(r => isBicScheme(r.scheme))
     BankRoutingJsonV121("OBP", bank.bankId.value) ::
       bic.map(BankRoutingJsonV121(BicScheme, _)).toList :::
       others.map(r => BankRoutingJsonV121(r.scheme, r.address))
+  }
+
+  /**
+   * Each bank's routings list, by bank id, for a response that shows many banks. Banks stored in
+   * this database have theirs read from the bank routing table with one query for all of them;
+   * banks from other connectors bring theirs with them.
+   */
+  def bankRoutingListsOf(banks: List[Bank]): Map[String, List[BankRoutingJson]] = {
+    val (mapped, others) = Option(banks).getOrElse(Nil).filter(_ != null).partition(_.isInstanceOf[code.model.dataAccess.MappedBank])
+    val read = code.model.dataAccess.BankRouting.routingsOfBanks(mapped.map(_.bankId.value))
+    mapped.map(b => b.bankId.value -> read.getOrElse(b.bankId.value, Nil)).toMap ++
+      others.map(b => b.bankId.value -> b.bankRoutings).toMap
+  }
+
+  /** Each bank's routings as responses show them (bankRoutingsOf), reading the routings of all the banks at once. */
+  def bankRoutingsOfBanks(banks: List[Bank]): Map[String, List[BankRoutingJsonV121]] = {
+    val lists = bankRoutingListsOf(banks)
+    Option(banks).getOrElse(Nil).filter(_ != null)
+      .map(b => b.bankId.value -> bankRoutingsOf(b, lists.getOrElse(b.bankId.value, Nil))).toMap
   }
 
   /** True when the bank has this routing, without checking it for conflicts. */
