@@ -5220,11 +5220,13 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
     // because it reflects the cumulative number of calls ever started, not the current load.
     // The null-guard initialises to (0, 1) and subtracts 1 → (0, 0), which is the safe
     // no-op fallback if decrement is somehow called before any increment.
-    val (serviceNameCounterLatest, serviceNameOpenFuturesCounterLatest) =
-      serviceNameCountersMap.compute(serviceName, (_, old) => {
+    // An entry with no open futures is removed. The name can contain a bank id that a caller sent, so
+    // keeping every name ever seen would let the map grow without limit.
+    val latest = serviceNameCountersMap.compute(serviceName, (_, old) => {
         val (totalCallCount, openFuturesCount) = if (old == null) (0, 1) else old
-        (totalCallCount, openFuturesCount - 1)
+        if (openFuturesCount <= 1) null else (totalCallCount, openFuturesCount - 1)
       })
+    val (serviceNameCounterLatest, serviceNameOpenFuturesCounterLatest) = if (latest == null) (0, 0) else latest
     logger.debug(s"decrementFutureCounter says: serviceName is $serviceName, serviceNameCounterLatest is $serviceNameCounterLatest, serviceNameOpenFuturesCounterLatest is ${serviceNameOpenFuturesCounterLatest}")
   }
 
