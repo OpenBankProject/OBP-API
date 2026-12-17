@@ -2497,12 +2497,13 @@ object JSONFactory600 extends CustomJsonFormats with MdcLoggable {
       var ttlInfo = "no keys to sample"
 
       try {
-        redisKeyCount = Redis.countKeys(pattern)
+        // one walk gives the count and the keys whose TTLs are sampled
+        val (keyCount, sampleKeys) = Redis.countAndSampleKeys(pattern, 5)
+        redisKeyCount = keyCount
         totalKeys += redisKeyCount
 
         // Sample keys to get TTL information
         if (redisKeyCount > 0) {
-          val sampleKeys = Redis.scanKeys(pattern).take(5)
           val ttls = sampleKeys.flatMap { key =>
             Redis.use(JedisMethod.TTL, key, None, None).map(_.toLong)
           }
