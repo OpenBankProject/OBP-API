@@ -1087,6 +1087,8 @@ password_reset_token_expiry_minutes=120
 # allow_gateway_login=false
 # Define secret used to validate JWT token
 # jwt_token_secret=your-at-least-256-bit-secret-token
+# Key for the keyed hash of each card's CVV; jwt_token_secret is used if unset
+# card.cvv_hmac_key=your-at-least-256-bit-secret
 # Define comma separated list of allowed IP addresses
 # gateway.host=127.0.0.1
 
