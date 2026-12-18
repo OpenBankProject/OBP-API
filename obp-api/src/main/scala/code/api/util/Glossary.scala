@@ -5490,6 +5490,8 @@ object Glossary extends MdcLoggable  {
 			s"""
 				 |In the context of the Open Bank Project (OBP), a "Regulated Entity" refers to organizations that are recognized and authorized to provide financial services under regulatory frameworks. These entities are overseen by regulatory authorities to ensure compliance with financial regulations and standards.
 				 |
+				 |OBP's regulated entities are modelled on the European Banking Authority (EBA) register of payment and electronic money institutions under PSD2.
+				 |
 				 |## Key Points About Regulated Entities in OBP:
 				 |
 				 |**Endpoint for Retrieval**: You can retrieve information about regulated entities using the ${getApiExplorerLink("Get Regulated Entities", "OBPv5.1.0-regulatedEntities")} endpoint. This does not require authentication and provides data on various regulated entities, including their services, entity details, and more.
