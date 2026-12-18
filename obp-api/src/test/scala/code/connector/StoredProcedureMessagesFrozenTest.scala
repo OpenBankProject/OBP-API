@@ -35,7 +35,6 @@ import java.net.URI
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path, Paths}
 import scala.jdk.CollectionConverters._
-import scala.reflect.runtime.universe._
 
 /**
  * The messages only the stored procedure connector sends. RestConnector_vMar2019_FrozenTest covers the others,
@@ -61,9 +60,11 @@ object StoredProcedureMessagesFrozenUtil {
 
   /** One line for each field: the class, the field and its type. */
   def lines: List[String] = {
-    val procedureMethods = typeOf[StoredProcedureConnector_vDec2019].decls.toList
-      .filter(m => m.isMethod && m.overrides.nonEmpty && m.asMethod.paramLists.flatten.nonEmpty)
-      .map(_.name.toString)
+    // the Connector methods with parameters that the stored procedure connector implements itself
+    val procedureMethods = classOf[StoredProcedureConnector_vDec2019].getDeclaredMethods.toList
+      .filterNot(_.getName.contains("$"))
+      .filter(m => m.getParameterCount > 0 && RestConnector_vMar2019_FrozenUtil.connectorAbstractMethodNames.contains(m.getName))
+      .map(_.getName)
     val own = procedureMethods.distinct.diff(RestConnector_vMar2019_FrozenUtil.connectorMethodNames)
     (for {
       (className, fields) <- RestConnector_vMar2019_FrozenUtil.fieldsOfMessages(own).toList

@@ -125,7 +125,7 @@ object RestConnector_vMar2019_FrozenUtil {
   val persistFilePath = new URI(s"${basePath}/src/test/scala/code/connector/RestConnector_vMar2019_frozen_meta_data").getPath
 
   // The methods of Connector that a connector can override: those with parameters, read from its TASTy.
-  private val connectorAbstractMethodNames: Set[String] =
+  val connectorAbstractMethodNames: Set[String] =
     ScalaSource.sourceMembers(classOf[code.bankconnectors.Connector]).getOrElse(Nil)
       .filter(it => it.isDef && it.parameterLists.flatten.nonEmpty)
       .map(_.name)
