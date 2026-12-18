@@ -51,6 +51,12 @@ object MappedConsentProvider extends ConsentProvider with code.util.Helper.MdcLo
     )
   }
   
+  override def getConsentByConsentReferenceId(consentReferenceId: String): Box[MappedConsent] = {
+    MappedConsent.find(
+      By(MappedConsent.mConsentReferenceId, consentReferenceId)
+    )
+  }
+
   override def getConsentByConsentRequestId(consentRequestId: String): Box[MappedConsent] ={
     MappedConsent.find(
       By(MappedConsent.mConsentRequestId, consentRequestId)

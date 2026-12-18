@@ -7918,6 +7918,9 @@ object Http4s700 {
     // Where traffic is coming from: the busiest Consumers, addresses, and callers and endpoints.
     resourceDocs ++= Http4s700TrafficSources.resourceDocs
 
+    // Anonymised usage statistics for policy work: calls and consents by participant type, use case and month.
+    resourceDocs ++= Http4s700PolicyStatistics.resourceDocs
+
     // Deployment Checks: is this instance, and what sits in front of it, set up correctly.
     resourceDocs ++= Http4s700DeploymentChecks.resourceDocs
 
@@ -7954,6 +7957,9 @@ object Http4s700 {
 
     // The PSU choosing the accounts of a bank-offered Berlin Group consent before authorising it.
     resourceDocs ++= Http4s700MyConsents.resourceDocs
+
+    // Bank staff listing, reading and revoking consents by their consent reference id, never their consent id.
+    resourceDocs ++= Http4s700ManagementConsents.resourceDocs
 
     // Everything OBP-API holds about the calling User, for a data subject access request.
     resourceDocs ++= Http4s700MyPersonalData.resourceDocs
