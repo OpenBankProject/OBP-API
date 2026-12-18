@@ -514,11 +514,13 @@ object NewStyle extends MdcLoggable{
     }
 
     // all matching for one request gets 100 milliseconds, so it cannot hold a thread
-    def filterAccountRoutingsByAddressRegex[R <: BankAccountRoutingTrait : Manifest](
+    def filterAccountRoutingsByAddressRegex[R <: BankAccountRoutingTrait](
       accountRoutings: List[R],
       pattern: java.util.regex.Pattern,
       callContext: Option[CallContext]
     ): Future[List[R]] = {
+      // Scala 3 makes no Manifest for List[R]; the type argument is erased at run time anyway
+      implicit val listManifest: Manifest[List[R]] = manifest[List[BankAccountRoutingTrait]].asInstanceOf[Manifest[List[R]]]
       tryons(InvalidAccountRoutingAddressRegex, 400, callContext) {
         val deadline = System.nanoTime() + 100L * 1000 * 1000
         accountRoutings.filter(routing =>

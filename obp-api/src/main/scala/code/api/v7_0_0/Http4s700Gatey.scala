@@ -254,7 +254,7 @@ object Http4s700Gatey {
           currency <- costCurrency(bankId, cc)
         } yield {
           val userId = if (role.caller.application_only) None else Some(role.caller.user_id).filter(_.nonEmpty)
-          val consumerName = cc.consumer.map(_.name.get).openOr("")
+          val consumerName = cc.consumer.map(_.name).openOr("")
           val limits = GateyLimits.applying(role.caller.consumer_id, userId, bankId, new Date())
           GateyAccessJsonV700(role.caller.consumer_id, consumerName, userId, role.caller.application_only, bankId,
             role.allowed, role.held_by, role.scopes_required, currency, limits.map(createGateyLimitJson))

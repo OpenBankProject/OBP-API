@@ -972,7 +972,7 @@ object Http4s500 {
             // only the consumer that created it, or the one it names, may read it
             targetConsumerId = Helpers.tryo((json.parse(consentRequest.payload) \ "consumer_id").extract[String]).toOption
             _ <- Helper.booleanToFuture(ConsentRequestNotFound, 400, callContextOpt) {
-              callContextOpt.flatMap(_.consumer).map(_.consumerId.get)
+              callContextOpt.flatMap(_.consumer).map(_.consumerId)
                 .exists(id => id == consentRequest.consumerId || targetConsumerId.contains(id))
             }
           } yield JSONFactory500.createConsentRequestResponseJson(consentRequest)

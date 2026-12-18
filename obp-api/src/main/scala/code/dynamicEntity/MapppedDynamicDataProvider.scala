@@ -218,7 +218,7 @@ object MappedDynamicDataProvider extends DynamicDataProvider with CustomJsonForm
   }
 
   override def existsAnyData(bankId: Option[String], dynamicEntityName: String): Boolean =
-    DynamicData.count(whereClauseBankOrSystemAndEntity(bankId, dynamicEntityName): _*) > 0
+    DynamicData.countInSpace(bankId, dynamicEntityName) > 0
 
   /**
    * This works out the two user ids to record as the writer of a record, for a call made by
