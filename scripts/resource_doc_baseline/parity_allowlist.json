@@ -4006,6 +4006,54 @@
       "reason": "The Group AllBanks Roles were retired (2026-11-29): the description says to hold the OneBank Role at the Group's bank, which is SYS for a system level Group.",
       "lift_digest": "110331602e8594fb8b58fe774d8c12ca77a8c4fa292ee221c1f2da734a4431a2",
       "http4s_digest": "d94a3e0fd83e2eb676866b717e6be61185dede38908b8b1bbeeaf13c879aebbe"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "addUserToGroup",
+      "field": "errorResponseBodies",
+      "reason": "Lists GroupNotFound and GroupNotEnabled, which the endpoint returns for a Group that does not exist or is not enabled",
+      "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
+      "http4s_digest": "b8f81d380ade0ece84096633b4e0d38e5720b46474dc39f473adfba0f5d01707"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "deleteGroup",
+      "field": "errorResponseBodies",
+      "reason": "Lists GroupNotFound, which the endpoint returns for a Group that does not exist",
+      "lift_digest": "f06cd9a2114625e9b6a37b8e57fa91e7bdb6586b9899fcd9265713aed3e873a4",
+      "http4s_digest": "64dec0c65f35d974d4b97748181c106f1e0b76df7a761db45ac8225e8cfdc2cb"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getGroup",
+      "field": "errorResponseBodies",
+      "reason": "Lists GroupNotFound, which the endpoint returns for a Group that does not exist",
+      "lift_digest": "f06cd9a2114625e9b6a37b8e57fa91e7bdb6586b9899fcd9265713aed3e873a4",
+      "http4s_digest": "64dec0c65f35d974d4b97748181c106f1e0b76df7a761db45ac8225e8cfdc2cb"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getGroupEntitlements",
+      "field": "errorResponseBodies",
+      "reason": "Lists GroupNotFound, which the endpoint returns for a Group that does not exist",
+      "lift_digest": "f06cd9a2114625e9b6a37b8e57fa91e7bdb6586b9899fcd9265713aed3e873a4",
+      "http4s_digest": "64dec0c65f35d974d4b97748181c106f1e0b76df7a761db45ac8225e8cfdc2cb"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "removeUserFromGroup",
+      "field": "errorResponseBodies",
+      "reason": "Lists GroupNotFound, which the endpoint returns for a Group that does not exist",
+      "lift_digest": "f06cd9a2114625e9b6a37b8e57fa91e7bdb6586b9899fcd9265713aed3e873a4",
+      "http4s_digest": "64dec0c65f35d974d4b97748181c106f1e0b76df7a761db45ac8225e8cfdc2cb"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "updateGroup",
+      "field": "errorResponseBodies",
+      "reason": "Lists GroupNotFound, which the endpoint returns for a Group that does not exist",
+      "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
+      "http4s_digest": "9cdecf1394b7f955aa9ee446e0252f22ccd89bce1894fe22e0d4cd734d8ce4af"
     }
   ]
 }

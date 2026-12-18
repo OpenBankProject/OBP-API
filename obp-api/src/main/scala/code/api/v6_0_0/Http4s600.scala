@@ -2294,10 +2294,10 @@ object Http4s600 {
               s"$InvalidUserId USER_ID names a consent user (an agent identity minted by a Consent). Group membership targets humans - use the granting user's USER_ID.",
               400, Some(cc))(!targetUser.isConsentUser)
             group <- Future(code.group.GroupTrait.group.vend.getGroup(postJson.group_id))
-              .map(unboxFullOrFail(_, Some(cc), s"$UnknownError Group not found", 404))
+              .map(unboxFullOrFail(_, Some(cc), GroupNotFound, 404))
             _ <- Helper.booleanToFuture(code.group.GroupMemberships.missingAddRole(group.bankId), 403, Some(cc))(
               code.group.GroupMemberships.mayAddUsers(group.bankId, user.userId))
-            _ <- Helper.booleanToFuture(s"$UnknownError Group is not enabled", 400, Some(cc))(group.isEnabled)
+            _ <- Helper.booleanToFuture(GroupNotEnabled, 400, Some(cc))(group.isEnabled)
             // The membership is recorded even when every Role is skipped: the Entitlements alone would not show it.
             added <- Future(code.group.GroupMemberships.addUser(group, userIdStr, user.userId))
               .map(unboxFullOrFail(_, Some(cc), s"$UnknownError Cannot record the group membership", 400))
@@ -2318,7 +2318,7 @@ object Http4s600 {
           for {
             _ <- NewStyle.function.findByUserId(userIdStr, Some(cc))
             group <- Future(code.group.GroupTrait.group.vend.getGroup(groupId))
-              .map(unboxFullOrFail(_, Some(cc), s"$UnknownError Group not found", 404))
+              .map(unboxFullOrFail(_, Some(cc), GroupNotFound, 404))
             _ <- groupRoleCheck(group.bankId, user.userId, canRemoveUserFromGroupAtOneBank, cc)
             _ <- Future(code.group.GroupMemberships.removeMembership(groupId, userIdStr))
               .map(unboxFullOrFail(_, Some(cc), s"$UnknownError Cannot remove the group membership", 400))
@@ -6072,7 +6072,7 @@ object Http4s600 {
         EndpointHelpers.withUser(req) { (user, cc) =>
           for {
             group <- Future(code.group.GroupTrait.group.vend.getGroup(groupId))
-              .map(x => unboxFullOrFail(x, Some(cc), s"$UnknownError Group not found", 404))
+              .map(x => unboxFullOrFail(x, Some(cc), GroupNotFound, 404))
             _ <- groupRoleCheck(group.bankId, user.userId, canGetGroupsAtOneBank, cc)
           } yield groupToJsonV600(group)
         }
@@ -6120,7 +6120,7 @@ object Http4s600 {
               com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[PutGroupJsonV600]
             }
             existing <- Future(code.group.GroupTrait.group.vend.getGroup(groupId))
-              .map(x => unboxFullOrFail(x, Some(cc), s"$UnknownError Group not found", 404))
+              .map(x => unboxFullOrFail(x, Some(cc), GroupNotFound, 404))
             _ <- groupRoleCheck(existing.bankId, user.userId, canUpdateGroupAtOneBank, cc)
             updated <- Future(code.group.GroupTrait.group.vend.updateGroup(
               groupId, putJson.group_name, putJson.group_description,
@@ -6148,7 +6148,7 @@ object Http4s600 {
           val user = cc.user.openOrThrowException(AuthenticatedUserIsRequired)
           for {
             existing <- Future(code.group.GroupTrait.group.vend.getGroup(groupId))
-              .map(x => unboxFullOrFail(x, Some(cc), s"$UnknownError Group not found", 404))
+              .map(x => unboxFullOrFail(x, Some(cc), GroupNotFound, 404))
             _ <- groupRoleCheck(existing.bankId, user.userId, canDeleteGroupAtOneBank, cc)
             // The Entitlements this Group granted, loaded while the Group still exists, so its members do not keep its Roles after the delete.
             groupEntitlements <- Entitlement.entitlement.vend.getEntitlementsByGroupId(groupId)
@@ -6177,7 +6177,7 @@ object Http4s600 {
         EndpointHelpers.withUser(req) { (_, cc) =>
           for {
             _ <- Future(code.group.GroupTrait.group.vend.getGroup(groupId))
-              .map(x => unboxFullOrFail(x, Some(cc), s"$UnknownError Group not found", 404))
+              .map(x => unboxFullOrFail(x, Some(cc), GroupNotFound, 404))
             groupEntitlements <- Entitlement.entitlement.vend.getEntitlementsByGroupId(groupId)
               .map(x => unboxFullOrFail(x, Some(cc), s"$UnknownError Cannot get entitlements", 400))
             withUsernames <- Future.sequence(groupEntitlements.map { ent =>
@@ -10044,7 +10044,7 @@ object Http4s600 {
           AuthenticatedUserIsRequired,
           UserHasMissingRoles,
           InvalidJsonFormat,
-          UnknownError
+          GroupNotFound, GroupNotEnabled, UnknownError
         ),
         List(apiTagGroup, apiTagUser, apiTagEntitlement),
         None,
@@ -10073,7 +10073,7 @@ object Http4s600 {
         List(
           AuthenticatedUserIsRequired,
           UserHasMissingRoles,
-          UnknownError
+          GroupNotFound, UnknownError
         ),
         List(apiTagGroup, apiTagUser, apiTagEntitlement),
         None,
@@ -14477,7 +14477,7 @@ object Http4s600 {
         List(
           AuthenticatedUserIsRequired,
           UserHasMissingRoles,
-          UnknownError
+          GroupNotFound, UnknownError
         ),
         apiTagGroup :: Nil,
         None,
@@ -14556,7 +14556,7 @@ object Http4s600 {
           AuthenticatedUserIsRequired,
           UserHasMissingRoles,
           InvalidJsonFormat,
-          UnknownError
+          GroupNotFound, UnknownError
         ),
         apiTagGroup :: Nil,
         None,
@@ -14580,7 +14580,7 @@ object Http4s600 {
         List(
           AuthenticatedUserIsRequired,
           UserHasMissingRoles,
-          UnknownError
+          GroupNotFound, UnknownError
         ),
         apiTagGroup :: Nil,
         None,
@@ -14619,7 +14619,7 @@ object Http4s600 {
         List(
           AuthenticatedUserIsRequired,
           UserHasMissingRoles,
-          UnknownError
+          GroupNotFound, UnknownError
         ),
         List(apiTagGroup, apiTagEntitlement),
         Some(canGetEntitlementsForAnyBank :: Nil),
