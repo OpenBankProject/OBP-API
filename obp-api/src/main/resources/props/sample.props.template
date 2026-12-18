@@ -2122,6 +2122,11 @@ user_account_is_validated = false
 # longer range is refused with 400. A call without from_date covers this many days.
 # aggregate_metrics_max_days = 31
 
+# The smallest group GET /management/policy-statistics shows. A group of API calls or consents
+# counted fewer times than this is left out, so that a small group cannot point to one person
+# or one firm. 1 shows every group.
+# policy_statistics.minimum_group_size = 10
+
 
 # Data retention: how long the resources of a space (a bank, or SYS) stay live, and what happens to
 # them then, is set per space with the retention policy endpoints

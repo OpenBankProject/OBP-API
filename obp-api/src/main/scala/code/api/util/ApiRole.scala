@@ -736,6 +736,10 @@ object ApiRole extends MdcLoggable{
   case class CanGetTrafficSources(requiresBankId: Boolean = false) extends ApiRole
   lazy val canGetTrafficSources = CanGetTrafficSources()
 
+  // Reads anonymised usage statistics of the whole instance, so it has no bank id
+  case class CanGetPolicyStatistics(requiresBankId: Boolean = false) extends ApiRole
+  lazy val canGetPolicyStatistics = CanGetPolicyStatistics()
+
   case class CanGetSignalStats(requiresBankId: Boolean = false) extends ApiRole
   lazy val canGetSignalStats = CanGetSignalStats()
 
