@@ -1,0 +1,78 @@
+databaseChangeLog:
+  # Schema for the tenth develop merge: the table that holds the Gatey limits of each Consumer.
+  #
+  # Upstream declares it as a Mapper entity for Lift's Schemifier to create. This branch has no
+  # Schemifier, so it is declared here, with the names Schemifier gives the table, its columns and
+  # its indexes. Each changeset is guarded, so a database where Schemifier already built the table
+  # or an index records it as run.
+
+  - changeSet:
+      id: create-table-gateylimit
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: gateylimit
+      comment: >-
+        How much a Consumer may use Gatey, the OBP AI Gateway: in tokens or in cost, per minute,
+        hour, day and month, and how many answers it may stream at once. An empty userid, bankid or
+        modelgroup means the limit holds for every User, bank or model.
+      changes:
+        - createTable:
+            tableName: gateylimit
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints: {primaryKey: true, nullable: false}
+              - column: {name: gateylimitid, type: VARCHAR(36)}
+              - column: {name: consumerid, type: VARCHAR(250)}
+              - column: {name: userid, type: VARCHAR(250)}
+              - column: {name: bankid, type: VARCHAR(255)}
+              - column: {name: unit, type: VARCHAR(20)}
+              - column: {name: modelgroup, type: VARCHAR(100)}
+              - column: {name: perminute, type: BIGINT}
+              - column: {name: perhour, type: BIGINT}
+              - column: {name: perday, type: BIGINT}
+              - column: {name: permonth, type: BIGINT}
+              - column: {name: maxconcurrentstreams, type: BIGINT}
+              - column: {name: fromdate, type: '${timestamp.type}'}
+              - column: {name: todate, type: '${timestamp.type}'}
+              - column: {name: createdbyuserid, type: VARCHAR(250)}
+              - column: {name: createdat, type: '${timestamp.type}'}
+              - column: {name: updatedat, type: '${timestamp.type}'}
+
+  - changeSet:
+      id: create-index-gateylimit_gateylimitid
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - indexExists:
+                indexName: gateylimit_gateylimitid
+                tableName: gateylimit
+      changes:
+        - createIndex:
+            tableName: gateylimit
+            indexName: gateylimit_gateylimitid
+            unique: true
+            columns:
+              - column: {name: gateylimitid}
+
+  - changeSet:
+      id: create-index-gateylimit_consumerid
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - indexExists:
+                indexName: gateylimit_consumerid
+                tableName: gateylimit
+      changes:
+        - createIndex:
+            tableName: gateylimit
+            indexName: gateylimit_consumerid
+            columns:
+              - column: {name: consumerid}

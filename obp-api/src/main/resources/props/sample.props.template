@@ -304,6 +304,10 @@ jwt.use.ssl=false
 write_connector_metrics=false
 ## Enable writing connector traces (full outbound/inbound message payloads per call) to RDBMS table `connector_trace`. Verbose — keep off in prod unless debugging.
 write_connector_trace=false
+## Log a warning for each adapter answer (stored procedure, RabbitMQ, REST, gRPC) that differs from its InBound message,
+## with the JSON path and the types, never the values. Reading an answer tolerates many differences, so a field can be
+## lost while the endpoint answers normally. Useful while an adapter is being built. Default is false.
+# connector.log_answer_deviations=false
 
 ## Client addresses behind a proxy. By default OBP-API takes the client address from the TCP peer,
 ## which behind a reverse proxy, load balancer or server-side application is the proxy's address: every
@@ -427,12 +431,13 @@ db.url=jdbc:h2:./lift_proto.db;NON_KEYWORDS=VALUE;DB_CLOSE_ON_EXIT=FALSE
 ## IMPORTANT: hostname is also used as fallback for local_provider_name - do not change unless necessary
 hostname=http://127.0.0.1
 
-## The id of this running OBP-API process, written to API Metrics, the Redis log and the scheduler
-## lock rows. Unless it ends in "final", a new UUID is appended at every start, so each start has
-## its own id. An id ending in "final" is used as it is: give every replica a different one, because
-## at start-up a scheduler deletes all the lock rows carrying its own id, including the lock of a
-## job another replica with the same id is running.
-#api_instance_id=obp_node_1_final
+## The name of this OBP-API installation. It is the first part of every Redis key, so replicas that
+## work on one database have to share it. With different names each replica keeps its own cache, and
+## does not see when another replica changes something.
+## Each running process also has an id in API Metrics, the Redis log and the scheduler lock rows.
+## That id is this name and a UUID that is new at every start, so it tells the replicas apart.
+## If the name ends in "final", nothing is added, and all replicas carry the same id there.
+#api_instance_id=obp_production
 
 # Used as the base URL for password reset and email validation links sent via email.
 # Set this to your frontend/portal URL so that emails contain the correct link.
@@ -1324,6 +1329,9 @@ featured_apis=elasticSearchWarehouseV300
 # rate_limiting_per_day = -1
 # rate_limiting_per_week = -1
 # rate_limiting_per_month = -1
+# A Consumer's rate limits hold for its calls to every bank, so an API Product subscription only sets them
+# (its limits when active, zeros when suspended) for products of the banks listed here. Comma separated; none by default.
+# api_product_subscription.rate_limit_bank_ids=
 #
 # -- Three rate limiters --
 # OBP has three rate limiters. Each answers 429 with its own error code so a client knows which one it hit:
@@ -2379,3 +2387,6 @@ securelogging_mask_email=true
 # one waits on a lock nobody will release. Clear it with `liquibase releaseLocks`, or
 # DELETE FROM DATABASECHANGELOGLOCK.
 # liquibase.enabled=true
+
+# Where OBP-API reaches Gatey, the OBP AI Gateway, for example http://127.0.0.1:8095. When it is set, OBP-API fetches Gatey's own Resource Docs and Glossary Items every five minutes and serves them in v7.0.0: as the version GATEYv1 under /obp/v7.0.0/resource-docs, in /obp/v7.0.0/api/versions and in /obp/v7.0.0/api/glossary. Unset means nothing about Gatey is shown. See the Glossary Item "Gatey Access and Limits".
+# gatey_url=http://127.0.0.1:8095

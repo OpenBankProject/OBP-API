@@ -150,6 +150,25 @@ object JavaReflectUtilsTestOuter {
   }
 }
 
+trait JavaReflectUtilsTestOverridden {
+  val kind: String = "trait"
+  var count: Int = 0
+}
+
+class JavaReflectUtilsTestOverriding extends JavaReflectUtilsTestOverridden {
+  override val kind: String = "own"
+  val `dotted.id`: String = "dotted"
+}
+
+case class JavaReflectUtilsTestOverridingCommons(kind: String)
+
+class JavaReflectUtilsTestOverloads {
+  def find(id: String): String = id
+  protected def find(id: String, limit: Int): String = id * limit
+  protected def convert[A](value: A): A = value
+  def all[A](): List[A] = Nil
+}
+
 class JavaReflectUtilsTest extends AnyFlatSpec with Matchers {
 
   private val testObject = JavaReflectUtilsTestObject
@@ -392,5 +411,25 @@ class JavaReflectUtilsTest extends AnyFlatSpec with Matchers {
 
   it should "give nothing for a class without TASTy" in {
     ScalaSource.sourceConstructorParameters(classOf[java.lang.StringBuilder]) shouldBe None
+  }
+
+  "a val the class overrides from its trait" should "count as the class's own, and a var of the trait not" in {
+    val clazz = classOf[JavaReflectUtilsTestOverriding]
+    JavaReflectUtils.sourceMethodsAndVals(clazz).map(_.getName).toSet shouldBe Set("kind")
+    JavaReflectUtils.declaredValValues(new JavaReflectUtilsTestOverriding) shouldBe Map("kind" -> "own", "dotted.id" -> "dotted")
+    JavaReflectUtils.toOther(new JavaReflectUtilsTestOverriding, classOf[JavaReflectUtilsTestOverridingCommons]) shouldBe
+      JavaReflectUtilsTestOverridingCommons("own")
+  }
+
+  "toOther" should "give null for null" in {
+    JavaReflectUtils.toOther(null, classOf[JavaReflectUtilsTestBaseCommons]) shouldBe null
+  }
+
+  "ScalaSource" should "tell a public method from a protected overload and look through type parameters" in {
+    val clazz = classOf[JavaReflectUtilsTestOverloads]
+    ScalaSource.isNonPublicMethod(clazz, "find", 1) shouldBe false
+    ScalaSource.isNonPublicMethod(clazz, "find", 2) shouldBe true
+    ScalaSource.isNonPublicMethod(clazz, "convert", 1) shouldBe true
+    ScalaSource.emptyParenMethods(clazz) shouldBe Set("all")
   }
 }

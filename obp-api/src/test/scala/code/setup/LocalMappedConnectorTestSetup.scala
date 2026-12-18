@@ -357,6 +357,7 @@ trait LocalMappedConnectorTestSetup extends TestConnectorSetupWithStandardPermis
     DoobieUtil.runUpdate(sql"DELETE FROM mappeduserauthcontextupdate".update.run)
     DoobieUtil.runUpdate(sql"DELETE FROM account_creation".update.run)
     DoobieUtil.runUpdate(sql"DELETE FROM payment_booking_claim".update.run)
+    DoobieUtil.runUpdate(sql"DELETE FROM gateylimit".update.run)
     DoobieUtil.runUpdate(sql"DELETE FROM asset".update.run)
     DoobieUtil.runUpdate(sql"DELETE FROM assetstatushistory".update.run)
     DoobieUtil.runUpdate(sql"DELETE FROM consumer_account_access".update.run)

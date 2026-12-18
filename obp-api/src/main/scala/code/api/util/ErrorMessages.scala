@@ -206,6 +206,7 @@ object ErrorMessages {
   val FilterDurationFormatError = s"OBP-10029: wrong value for `duration` parameter. Please send a positive integer (=>0)!"
   val FilterIsDeletedFormatError = s"OBP-10036: is_deleted parameter can only take two values: TRUE or FALSE!"
   val AggregateMetricsDateRangeTooLong = "OBP-10069: The date range is too long for aggregate metrics. Set from_date and to_date closer together. "
+  val TransactionListTooLong = "OBP-10070: The account has more transactions in this date range than one response can hold. Set dateFrom and dateTo closer together."
 
   val InvalidApiVersionString = "OBP-00027: Invalid API Version string. We could not find the version specified."
   val IncorrectTriggerName = "OBP-10039: Incorrect Trigger name:"
@@ -520,6 +521,8 @@ object ErrorMessages {
   val AccountAttributeNotFound = "OBP-30153: Account Attribute not found. Please specify a valid value for ACCOUNT_ATTRIBUTE_ID for this BANK_ID, ACCOUNT_ID and PRODUCT_CODE."
   // a product attribute that does not exist, or does not belong to the BANK_ID / PRODUCT_CODE in the path
   val ProductAttributeNotFound = "OBP-30154: Product Attribute not found. Please specify a valid value for PRODUCT_ATTRIBUTE_ID for this BANK_ID and PRODUCT_CODE."
+  // an ATM attribute that does not exist, or does not belong to the BANK_ID / ATM_ID in the path
+  val AtmAttributeNotFound = "OBP-30155: ATM Attribute not found. Please specify a valid value for ATM_ATTRIBUTE_ID for this BANK_ID and ATM_ID."
 
   val CreateWebhookError = "OBP-30047: Cannot create Webhook"
   val GetWebhooksError = "OBP-30048: Cannot get Webhooks"
@@ -685,6 +688,9 @@ object ErrorMessages {
   val RecordAccessOwnOrCreatorEntry = "OBP-30652: You cannot change your own access to this record, or the access of the User who created it."
   val RecordAccessRightNotHeld = "OBP-30653: You cannot give a right on this record that you do not hold yourself."
 
+  val SignatoryPanelNotFound = "OBP-30654: Signatory Panel not found. Please specify a valid value for PANEL_ID of the MANDATE_ID and BANK_ID in the path."
+  val MandateNotFound = "OBP-30655: Mandate not found. Please specify a valid value for MANDATE_ID of a mandate of the BANK_ID in the path."
+
   // Data retention (OBP-30582 .. OBP-30596)
   val RetentionPolicyNotFound = "OBP-30609: Retention policy not found in this space. Please specify a valid value for RETENTION_POLICY_ID."
   val InvalidRetentionPolicy = "OBP-30610: Invalid retention policy. "
@@ -725,7 +731,12 @@ object ErrorMessages {
   val PayeeLookupAddressMismatch = "OBP-30528: identifier does not match the address_pattern of the identifier_type."
   val PayeeNotFound = "OBP-30529: No payee was found for the given identifier."
   val PayeeLookupCreateError = "OBP-30530: Could not create payee lookup."
+  val InvalidGateyLimit = "OBP-30660: Invalid Gatey limit. "
+  val GateyLimitNotFound = "OBP-30661: Gatey limit not found. Please specify a valid value for GATEY_LIMIT_ID for this CONSUMER_ID."
+  val InvalidGateyLimitBankId = "OBP-30662: Invalid bank_id for a Gatey limit. Use the id of a bank that exists, or SYS for requests that name no bank, or leave it out for every request."
   val PayeeLookupLimitReached = "OBP-30651: This User has made too many payee lookups in the last hour. Please try again later."
+  val KycDocumentIdAlreadyUsed = "OBP-30663: Another customer already has a KYC document with this KYC_DOCUMENT_ID. Please specify a different value for KYC_DOCUMENT_ID."
+  val KycMediaIdAlreadyUsed = "OBP-30664: Another customer already has KYC media with this KYC_MEDIA_ID. Please specify a different value for KYC_MEDIA_ID."
 
   // Mobile-Wallet transaction-request (OBP-30531 .. OBP-30535)
   val PayeeLookupExpiredOrNotFound = "OBP-30531: verified_payee_lookup_id is unknown or has expired. Lookups are valid for 10 minutes."
@@ -1046,7 +1057,9 @@ object ErrorMessages {
     "authentication method selection and authorisation confirmation requests are refused. " +
     "Start the authorisation with {\"scaAuthenticationData\": \"\"} and answer it with {\"scaAuthenticationData\": ...}. "
   val ConsentAccessNotRecorded = "OBP-35067: The use of this consent could not be recorded against its daily allowance. Try the request again. "
+  val ConsentAccessNotStored = "OBP-35070: What this consent covers could not be stored, so the consent was not saved. Try the request again. "
   val InvalidPlatformAppDeclaration = "OBP-35048: Invalid Platform App declaration. Send at most 100 required_scopes, each with a known role_name, a bank_id that suits the Role (empty for a system Role), and needed_for between 1 and 1000 characters; version is at most 100 characters."
+  val ConsumerCertificateAlreadyExists = "OBP-35069: Another Consumer already holds this client certificate. A client certificate identifies one Consumer only, so send a different certificate or none. "
 
   //Authorisations
   val AuthorisationNotFound = "OBP-36001: Authorisation not found. Please specify valid values for PAYMENT_ID and AUTHORISATION_ID. "
@@ -1250,6 +1263,7 @@ object ErrorMessages {
   val InvalidConnectorResponseForGetAccountDirectory = "OBP-50223: Connector did not return the account directory we requested."
   val InvalidConnectorResponseForConfirmPaymentCancellation = "OBP-50224: The bank did not cancel the payment. It is left as it was."
   val PaymentCancellationOutcomeUnknown = "OBP-50225: The bank did not say whether it cancelled the payment. Check with the bank, or authorise the cancellation again."
+  val PaymentCancelledStatusNotSaved = "OBP-50226: The bank has cancelled the payment, but OBP could not save its new status. Do not send the payment again before you have checked with the bank."
 
   // Adapter Exceptions (OBP-6XXXX)
   // Also used for connector == mapped, and show it as the Internal errors.

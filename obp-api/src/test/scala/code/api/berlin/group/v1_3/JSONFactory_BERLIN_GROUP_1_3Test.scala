@@ -195,7 +195,7 @@ class JSONFactory_BERLIN_GROUP_1_3Test extends AnyFeatureSpec with Matchers with
   Feature("createTransactionRequestJson builds the scaRedirect link of a payment initiation") {
     def scaRedirectOf(paymentId: String): JValue = {
       val response = JSONFactory_BERLIN_GROUP_1_3.createTransactionRequestJson(
-        TransactionRequestBGV1(TransactionRequestId(paymentId), "INITIATED")
+        TransactionRequestBGV1(TransactionRequestId(paymentId), "INITIATED"), "payments", "sepa-credit-transfers"
       )
       Extraction.decompose(response._links) \ "scaRedirect" \ "href"
     }
@@ -223,7 +223,8 @@ class JSONFactory_BERLIN_GROUP_1_3Test extends AnyFeatureSpec with Matchers with
     Scenario("without psu_make_payment_sca_redirect_url there is no scaRedirect link and no error text") {
       scaRedirectOf("p1") shouldBe JNothing
       compactRender(Extraction.decompose(
-        JSONFactory_BERLIN_GROUP_1_3.createTransactionRequestJson(TransactionRequestBGV1(TransactionRequestId("p1"), "INITIATED"))
+        JSONFactory_BERLIN_GROUP_1_3.createTransactionRequestJson(
+          TransactionRequestBGV1(TransactionRequestId("p1"), "INITIATED"), "payments", "sepa-credit-transfers")
       )) should not include "OBP-00010"
     }
   }

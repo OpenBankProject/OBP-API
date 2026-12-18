@@ -42,7 +42,7 @@
     <!-- obp-api has no references to net.liftweb.mapper any more; it uses lift-persistence for
          Box and a few utilities. -->
     <dependency>
-      <groupId>com.github.hongwei1.lift-persistence</groupId>
+      <groupId>com.github.OpenBankProject.lift-persistence</groupId>
       <artifactId>lift-persistence_${scala.version}</artifactId>
       <version>${lift.version}</version>
     </dependency>

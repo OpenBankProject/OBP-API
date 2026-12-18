@@ -621,7 +621,7 @@ object LocalMappedConnector extends Connector with MdcLoggable {
     def failure(message: String, status: Int): Box[Int] =
       ParamFailure(message, Empty, Empty, code.api.APIFailureNewStyle(message, status))
     attributes match {
-      case Failure(msg, _, _) if !msg.startsWith(NotImplemented) =>
+      case Failure(msg, _, _) if !Option(msg).exists(_.startsWith(NotImplemented)) =>
         // The connector's own text may describe its internals, so it is logged and not returned.
         logger.warn(s"requiredChallengeAnswersOf: the account attribute REQUIRED_CHALLENGE_ANSWERS of $account could not be read: $msg")
         failure(s"$InvalidConnectorResponse The account attribute REQUIRED_CHALLENGE_ANSWERS could not be read.", 500)
@@ -2654,12 +2654,14 @@ object LocalMappedConnector extends Connector with MdcLoggable {
   }
 
   // The mapped store keeps the payment's status in the transaction request, which the caller marks CANCELLED
-  // once this answers. There is nothing else to undo here, so it only checks that the payment exists.
+  // once this answers. There is nothing else to undo here, so it only checks that the payment exists. A payment it
+  // does not have was not cancelled here, which is a refusal: an Empty answer would read as "the bank did not say".
   override def confirmPaymentCancellation(transactionRequestId: TransactionRequestId,
                                           transactionId: TransactionId,
                                           challengeId: String,
                                           callContext: Option[CallContext]): OBPReturnType[Box[Boolean]] = Future {
-    (TransactionRequests.transactionRequestProvider.vend.getTransactionRequest(transactionRequestId).map(_ => true), callContext)
+    val cancelled = TransactionRequests.transactionRequestProvider.vend.getTransactionRequest(transactionRequestId).map(_ => true)
+    (cancelled ?~ s"$InvalidConnectorResponseForConfirmPaymentCancellation The mapped connector has no transaction request ${transactionRequestId.value}.", callContext)
   }
   
   override def saveTransactionRequestStatusImpl(transactionRequestId: TransactionRequestId, status: String, callContext: Option[CallContext]): OBPReturnType[Box[Boolean]] = 
@@ -3050,6 +3052,10 @@ object LocalMappedConnector extends Connector with MdcLoggable {
    def getAllEndpointTagsBox(operationId : String) : List[EndpointTagT] =
      EndpointTag.findAllByOperationId(operationId)
   
+   /** Every endpoint tag, by operation id and sorted by name, read with one query. */
+   def getAllEndpointTagsByOperationId(): Map[String, List[EndpointTagT]] =
+     EndpointTag.findAllOrderedByTagName().groupBy(_.operationId)
+
    def getSystemLevelEndpointTagsBox(operationId : String) : List[EndpointTagT] =
      EndpointTag.findAllByOperationId(operationId).filter(_.bankId == None)
 
@@ -5070,7 +5076,17 @@ object LocalMappedConnector extends Connector with MdcLoggable {
               challengeRecipient <- Future { paymentChallengeRecipient(transactionRequest, initiator) } map {
                 unboxFullOrFail(_, callContext, PaymentChallengeHasNoOnBehalfOfUser, 400)
               }
-              requiredAnswers <- requiredChallengeAnswers(fromAccount.bankId, fromAccount.accountId, callContext)
+              // The request is stored already. Without this number no challenge can be raised, so it is marked
+              // failed, as it is when too few people may answer; otherwise it would wait for ever.
+              requiredAnswers <- requiredChallengeAnswers(fromAccount.bankId, fromAccount.accountId, callContext) recoverWith {
+                case notRead =>
+                  Future.unit.flatMap(_ =>
+                    saveTransactionRequestStatusImpl(transactionRequest.id, TransactionRequestStatus.FAILED.toString, callContext)
+                  ).transformWith { saved =>
+                    saved.failed.foreach(error => logger.error(s"Transaction request ${transactionRequest.id.value} could not be marked failed", error))
+                    Future.failed(notRead)
+                  }
+              }
               //if challenge necessary, create a new one
               users <- getUsersForChallenges(fromAccount.bankId, fromAccount.accountId, challengeRecipient, requiredAnswers)
               //now we support multiple challenges. We can support multiple people to answer the challenges.
@@ -5659,10 +5675,15 @@ object LocalMappedConnector extends Connector with MdcLoggable {
         smsProviderApiSecret <- NewStyle.function.tryons(failMsg, 400, callContext) {
           APIUtil.getPropsValue("sca_phone_api_secret").openOrThrowException(s"")
         }
+        failMsg = s"$MissingPropsValueAtThisInstance sca_phone_api_id"
+        // the SMS goes out from the bank's own Twilio sender, not the recipient
+        scaPhoneApiId <- NewStyle.function.tryons(failMsg, 400, callContext) {
+          APIUtil.getPropsValue("sca_phone_api_id").openOrThrowException(s"")
+        }
         client = Twilio.init(smsProviderApiKey, smsProviderApiSecret)
         failMsg = s"$SmsServerNotResponding: $phoneNumber. Or Please to use EMAIL first."
         messageSent: Message <- NewStyle.function.tryons(failMsg,400, callContext) {
-          Message.creator(new PhoneNumber(phoneNumber), new PhoneNumber(phoneNumber), message).create()
+          Message.creator(new PhoneNumber(phoneNumber), scaPhoneApiId, message).create()
         }
         failMsg = messageSent.getErrorMessage
         _ <- Helper.booleanToFuture(failMsg, cc=callContext) {
@@ -6295,41 +6316,55 @@ object LocalMappedConnector extends Connector with MdcLoggable {
     // Extract audit fields from CallContext
     val userId = callContext.flatMap(_.user.map(_.userId)).getOrElse("SYSTEM")
     val consentId: Option[String] = None  // TODO: Extract from consent when available
-    
-    // Generate match ID
-    val matchId = randomUUID().toString
 
-    // Create match
-    val marketMatch = MarketMatch(
-      matchId = matchId,
-      orderId = orderId,
-      counterOrderId = counterOrderId,
-      amount = amount,
-      price = price,
-      userId = userId,
-      consentId = consentId,
-      createdAt = new Date()
-    )
+    // a buy and a sell order, the first of this account, whose sizes and prices fit
+    val buyAndSell = for {
+      order <- Option(marketOrders.get(orderId)).filter(_.accountId == accountId.value)
+      counter <- Option(marketOrders.get(counterOrderId))
+      if order.side != counter.side
+      if List(order, counter).forall(o => o.status == "active" && amount <= o.quantity)
+      (buy, sell) = if (order.side == "BUY") (order, counter) else (counter, order)
+      if sell.price <= price && price <= buy.price
+    } yield (buy, sell)
 
-    // Store match
-    marketMatches.put(matchId, marketMatch)
+    buyAndSell match {
+      case None => (Empty, callContext)
+      case Some((buy, sell)) =>
+        // Generate match ID
+        val matchId = randomUUID().toString
 
-    // Create corresponding trade
-    val tradeId = randomUUID().toString
-    val trade = MarketTrade(
-      tradeId = tradeId,
-      buyOrderId = orderId,
-      sellOrderId = counterOrderId,
-      amount = amount,
-      price = price,
-      status = "pending",
-      userId = userId,
-      consentId = consentId,
-      createdAt = new Date()
-    )
-    marketTrades.put(tradeId, trade)
+        // Create match
+        val marketMatch = MarketMatch(
+          matchId = matchId,
+          orderId = orderId,
+          counterOrderId = counterOrderId,
+          amount = amount,
+          price = price,
+          userId = userId,
+          consentId = consentId,
+          createdAt = new Date()
+        )
 
-    (Full(marketMatch), callContext)
+        // Store match
+        marketMatches.put(matchId, marketMatch)
+
+        // Create corresponding trade
+        val tradeId = randomUUID().toString
+        val trade = MarketTrade(
+          tradeId = tradeId,
+          buyOrderId = buy.orderId,
+          sellOrderId = sell.orderId,
+          amount = amount,
+          price = price,
+          status = "pending",
+          userId = userId,
+          consentId = consentId,
+          createdAt = new Date()
+        )
+        marketTrades.put(tradeId, trade)
+
+        (Full(marketMatch), callContext)
+    }
   }
 
   override def getMarketTrade(

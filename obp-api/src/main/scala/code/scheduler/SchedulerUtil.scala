@@ -29,24 +29,33 @@ package code.scheduler
 
 
 import code.actorsystem.ObpActorSystem
+import code.util.Helper.MdcLoggable
 
 import java.util.concurrent.TimeUnit
 import java.util.{Calendar, Date}
 import scala.concurrent.duration._
-object SchedulerUtil {
+import scala.util.control.NonFatal
+
+object SchedulerUtil extends MdcLoggable {
 
   private lazy val actorSystem = ObpActorSystem.localActorSystem
   implicit lazy val executor: scala.concurrent.ExecutionContextExecutor = actorSystem.dispatcher
   private lazy val scheduler = actorSystem.scheduler
+
+  /**
+   * The work a timer does at every tick. The timer stops for good when its task throws, so an error, such as a
+   * database that does not answer for a moment, is logged here and the next tick tries again.
+   */
+  def tick(name: String)(work: => Any): Runnable = () =>
+    try { work; () }
+    catch { case NonFatal(e) => logger.error(s"$name failed; the next run is tried as planned", e) }
 
   // Generic method to schedule a task
   def startTask(interval: Long, task: () => Unit, initialDelay: Long = 0): Unit = {
     scheduler.schedule(
       initialDelay = Duration(initialDelay, TimeUnit.SECONDS),
       interval = Duration(interval, TimeUnit.SECONDS),
-      runnable = new Runnable {
-        def run(): Unit = task()
-      }
+      runnable = tick("A scheduled task")(task())
     )
   }
 

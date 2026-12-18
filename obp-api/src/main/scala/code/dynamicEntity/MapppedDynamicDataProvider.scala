@@ -217,6 +217,9 @@ object MappedDynamicDataProvider extends DynamicDataProvider with CustomJsonForm
     DynamicData.findAll(bankId, dynamicEntityName, Some(DynamicData.Ownership(isPersonalEntity, userId))).nonEmpty
   }
 
+  override def existsAnyData(bankId: Option[String], dynamicEntityName: String): Boolean =
+    DynamicData.count(whereClauseBankOrSystemAndEntity(bankId, dynamicEntityName): _*) > 0
+
   /**
    * This works out the two user ids to record as the writer of a record, for a call made by
    * `callerUserId`: the caller itself, which is an agent's own id when an agent made the call, and the

@@ -82,4 +82,19 @@ class EndpointHelpersRenderTimeoutTest extends AnyFeatureSpec with Matchers with
       tookMillis should be < 4000L
     }
   }
+
+  Feature("A response that is already JSON is sent without being built again") {
+
+    Scenario("RenderedJson is sent exactly as given, as JSON") {
+      val json = """{"glossary_items":[{"title":"A"}],"total_count":1}"""
+      When("a handler returns JSON it built earlier")
+      val resp = EndpointHelpers
+        .executeAndRespond(reqWithCallContext)(_ => Future.successful(EndpointHelpers.RenderedJson(json, Some(1))))
+        .unsafeRunSync()
+      Then("the body is that JSON, not a quoted string or a wrapper object")
+      resp.status.code should equal(200)
+      resp.bodyText.compile.string.unsafeRunSync() should equal(json)
+      resp.contentType.map(_.mediaType) should equal(Some(org.http4s.MediaType.application.json))
+    }
+  }
 }

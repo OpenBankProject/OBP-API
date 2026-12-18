@@ -265,6 +265,8 @@ databaseChangeLog:
       file: db/changelog/db.changelog-develop-merge-8.yaml
   - include:
       file: db/changelog/db.changelog-develop-merge-9.yaml
+  - include:
+      file: db/changelog/db.changelog-develop-merge-10.yaml
   # MySQL's own copies of the indexes it cannot build as the others do; see that file.
   - include:
       file: db/changelog/db.changelog-mysql.yaml

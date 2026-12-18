@@ -32,15 +32,20 @@ import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON._
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole._
 import code.api.util.{ApiRole, ErrorMessages}
-import code.api.util.ErrorMessages.{AtmNotFoundByAtmId, UserHasMissingRoles}
+import code.api.util.ErrorMessages.{AtmAttributeNotFound, AtmNotFoundByAtmId, UserHasMissingRoles}
 import code.api.v5_1_0.Http4s510.Implementations5_1_0
+import code.atmattribute.AtmAttributeProvider
 import code.entitlement.Entitlement
 import code.setup.DefaultUsers
 import com.github.dwickern.macros.NameOf.nameOf
-import com.openbankproject.commons.model.ErrorMessage
+import com.openbankproject.commons.model.enums.AtmAttributeType
+import com.openbankproject.commons.model.{AtmId, BankId, ErrorMessage}
 import com.openbankproject.commons.util.ApiVersion
 import org.json4s.native.Serialization.write
 import org.scalatest.Tag
+
+import scala.concurrent.Await
+import scala.concurrent.duration.Duration
 
 class AtmAttributeTest extends V510ServerSetup with DefaultUsers {
 
@@ -152,6 +157,29 @@ class AtmAttributeTest extends V510ServerSetup with DefaultUsers {
       And("We should get a message: " + s"$AtmNotFoundByAtmId")
       responseGet.code should equal(404)
       responseGet.body.extract[ErrorMessage].message should startWith(AtmNotFoundByAtmId)
+      Entitlement.entitlement.vend.deleteEntitlement(entitlement)
+    }
+    Scenario(s"We try to update an ATM attribute of another bank via $ApiEndpoint2 - Authorized access", ApiEndpoint2, VersionOfApi) {
+      Given("An ATM attribute that belongs to another bank's ATM")
+      val otherBankId = BankId("other-" + java.util.UUID.randomUUID().toString)
+      val otherAtmId = AtmId("other-" + java.util.UUID.randomUUID().toString)
+      val otherAttribute = Await.result(
+        AtmAttributeProvider.createOrUpdateAtmAttribute(
+          otherBankId, otherAtmId, None, "other-name", AtmAttributeType.STRING, "other-value", Some(true)),
+        Duration(30, "seconds")).openOrThrowException("the test attribute could not be created")
+      val ownAtmId = createAtmAtBank(bankId).id.getOrElse("")
+      val entitlement = Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, ApiRole.CanUpdateAtmAttribute.toString)
+      When("We update it through the bank and ATM in the path")
+      val request = (v5_1_0_Request / "banks" / bankId / "atms" / ownAtmId / "attributes" / otherAttribute.atmAttributeId).PUT <@ (user1)
+      val response = makePutRequest(request, write(atmAttributeJsonV510))
+      Then("We should get a 404 and the attribute should be unchanged")
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should startWith(AtmAttributeNotFound)
+      val stored = Await.result(AtmAttributeProvider.getAtmAttributeById(otherAttribute.atmAttributeId), Duration(30, "seconds"))
+        .openOrThrowException("the test attribute should still exist")
+      stored.bankId should equal(otherBankId)
+      stored.atmId should equal(otherAtmId)
+      stored.value should equal("other-value")
       Entitlement.entitlement.vend.deleteEntitlement(entitlement)
     }
   }

@@ -141,6 +141,8 @@ object BerlinGroupError {
 
       case "400" if message.contains("OBP-50200") => "RESOURCE_UNKNOWN"
       case "404" if message.contains("OBP-30076") => "RESOURCE_UNKNOWN"
+      // The payment product in the URL is not one OBP offers. A payment service it does not offer has no code of its own.
+      case "404" if message.contains("OBP-40001") && message.contains("PAYMENT_PRODUCT in the URL") => "PRODUCT_UNKNOWN"
       case "404" if message.contains("OBP-40001") => "RESOURCE_UNKNOWN"
       case "404" if message.contains("OBP-40004") => "RESOURCE_UNKNOWN"
       // An authorisation id that is not one of the addressed payment's or consent's authorisations.
@@ -172,7 +174,10 @@ object BerlinGroupError {
       case "400" if message.contains("OBP-40008") => "FORMAT_ERROR"
 
       case "400" if message.contains("OBP-50221") => "PAYMENT_FAILED"
+      // The bank did not cancel the payment, for whatever reason. The request itself was well formed.
+      case "400" if message.contains("OBP-50224") => "SERVICE_INVALID"
 
+      case "405" if message.contains("OBP-40023") => "CANCELLATION_INVALID"
       case "405" if message.contains("OBP-10404") => "SERVICE_INVALID"
 
       case "429" if message.contains("OBP-10018") => "ACCESS_EXCEEDED"

@@ -232,6 +232,34 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
     }
   }
 
+  Feature("a payment being booked, or booked already, is not booked again") {
+
+    Scenario("a payment read as PENDING or COMPLETED is not claimed or booked a second time", BerlinGroupV13PaymentIntegrity) {
+      import Http4sBGv13PIS.BookingClaim
+      val lodged = initiateAsPsu("2003")
+      lodged.code should equal(201)
+      val paymentId = lodged.body.extract[InitiatePaymentResponseJson].paymentId
+      val payment = code.bankconnectors.Connector.connector.vend
+        .getTransactionRequestImpl(TransactionRequestId(paymentId), None).map(_._1)
+        .openOrThrowException("the payment must be stored")
+      val debited = ibanAccounts.head
+      val balanceBefore = balanceOf(debited)
+
+      // Another request has claimed the payment and is booking it.
+      Http4sBGv13PIS.claimForBooking(paymentId, "RCVD") should equal(Full(BookingClaim.Claimed))
+      withClue("a caller that read the payment as PENDING booked it as well: ") {
+        Await.result(Http4sBGv13PIS.bookOnce(accountOf(debited), payment, "PENDING", None), 60.seconds) should equal(false)
+        balanceOf(debited) should equal(balanceBefore)
+      }
+
+      code.bankconnectors.DoobieTransactionRequestQueries.compareAndSetStatus(paymentId, "PENDING", "COMPLETED")
+      withClue("a caller that read the payment as COMPLETED booked it again: ") {
+        Await.result(Http4sBGv13PIS.bookOnce(accountOf(debited), payment, "COMPLETED", None), 60.seconds) should equal(false)
+        balanceOf(debited) should equal(balanceBefore)
+      }
+    }
+  }
+
   /** Runs `body` with a connector that fails every attempt to mark a transaction request COMPLETED. */
   private def withConnectorFailingCompletion[A](body: => A): A = {
     val original = code.bankconnectors.Connector.connector.vend
@@ -502,10 +530,10 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
     /** Books a payment the way v4.0.0 does, in a request that has locked the payment's row. */
     def bookWithRowLocked(debited: MappedBankAccount, payment: TransactionRequest): scala.concurrent.Future[Any] = {
       import code.api.util.NewStyle
-      import code.bankconnectors.DoobieTransactionRequestQueries
+      import code.api.util.RowLocks
       import code.transactionrequests.PaymentBooking
       import com.openbankproject.commons.ExecutionContext.Implicits.global
-      scala.concurrent.Future(DoobieTransactionRequestQueries.lockTransactionRequest(payment.id.value)).flatMap { _ =>
+      RowLocks.lockTransactionRequest(payment.id.value).flatMap { _ =>
         PaymentBooking.bookPaymentInMappedStore(debited.bankId, payment.id, PaymentBooking.BookingMethodsV210) {
           NewStyle.function.createTransactionAfterChallengeV210(debited, payment, None)
         }

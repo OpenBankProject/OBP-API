@@ -516,6 +516,27 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
       } finally cascadeDelete(bankId, dynamicEntityId)
     }
 
+    Scenario("a definition whose only records are personal ones cannot be deleted", ApiEndpoint4, VersionOfApi) {
+      val entityName = newEntityName()
+      val bankId = testBankId1.value
+      val dynamicEntityId = createdWithFlags(bankId, entityName, "has_personal_entity" -> true)
+      grant(bankId, canDeleteDynamicEntityDefinition)
+      Given("user1 has one record, saved through /my")
+      val personal = makePostRequest((dataAt(bankId) / "my" / entityName).POST <@ (user1), write(("name" -> "mine"): JValue))
+      personal.code should equal(201)
+
+      When("the definition is deleted")
+      val refused = makeDeleteRequest((definitionsAt(bankId) / dynamicEntityId).DELETE <@ (user1))
+      Then("the delete is refused, because the entity still has a record")
+      refused.code should equal(400)
+      errorOf(refused) should include(DynamicEntityOperationNotAllowed)
+
+      When("the personal record is deleted first")
+      makeDeleteRequest((dataAt(bankId) / "my" / entityName / idOf(personal, entityName)).DELETE <@ (user1)).code should equal(200)
+      Then("the definition can be deleted")
+      makeDeleteRequest((definitionsAt(bankId) / dynamicEntityId).DELETE <@ (user1)).code should equal(204)
+    }
+
     Scenario("a backup of a row-level entity keeps each record's access list", ApiEndpoint5, VersionOfApi) {
       val entityName = newEntityName()
       val bankId = testBankId1.value

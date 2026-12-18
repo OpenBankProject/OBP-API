@@ -53,6 +53,7 @@ SCHEMA_CHANGELOGS = [
     CHANGELOG_DIR / "db.changelog-develop-merge-7.yaml",
     CHANGELOG_DIR / "db.changelog-develop-merge-8.yaml",
     CHANGELOG_DIR / "db.changelog-develop-merge-9.yaml",
+    CHANGELOG_DIR / "db.changelog-develop-merge-10.yaml",
     CHANGELOG_DIR / "db.changelog-mysql.yaml",
     CHANGELOG_DIR / "db.changelog-oracle.yaml",
     CHANGELOG_DIR / "db.changelog-sqlserver.yaml",

@@ -71,17 +71,20 @@ object DoobieApiProductAttributesProvider extends MdcLoggable with ApiProductAtt
     isActive: Option[Boolean]
   ): Box[ApiProductAttributeTrait] = {
     val active = isActive.getOrElse(true)
-    apiProductAttributeId.flatMap(id => getApiProductAttributeById(id).toOption) match {
-      case Some(_) =>
-        val id = apiProductAttributeId.get
-        tryo {
-          DoobieUtil.runUpdate(
-            sql"""UPDATE apiproductattribute
-                  SET bankid = $bankId, apiproductcode = $apiProductCode, name = ${Option(name)},
-                      type_c = $attributeType, value = ${Option(value)}, isactive = $active
-                  WHERE apiproductattributeid = $id"""
-              .update.run)
-          ApiProductAttributeRow(bankId, apiProductCode, id, name, attributeType, value, Some(active))
+    apiProductAttributeId match {
+      case Some(id) =>
+        // only updates an attribute of this bank and API product, never moves it and never creates one
+        getApiProductAttributeById(id).filter(it => it.bankId == bankId && it.apiProductCode == apiProductCode).flatMap { _ =>
+          tryo {
+            val now = new Timestamp(System.currentTimeMillis)
+            DoobieUtil.runUpdate(
+              sql"""UPDATE apiproductattribute
+                    SET name = ${Option(name)}, type_c = $attributeType, value = ${Option(value)}, isactive = $active,
+                        updatedat = $now
+                    WHERE apiproductattributeid = $id AND bankid = $bankId AND apiproductcode = $apiProductCode"""
+                .update.run)
+            ApiProductAttributeRow(bankId, apiProductCode, id, name, attributeType, value, Some(active))
+          }
         }
       case None =>
         createNew(bankId, apiProductCode, name, attributeType, value, active)

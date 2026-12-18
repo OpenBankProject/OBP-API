@@ -102,6 +102,40 @@ class ConsentReferenceIdUpgradeTest extends ServerSetup {
     DoobieUtil.runQuery(
       sql"SELECT consent_reference_id FROM consent_item WHERE bank_id = $bank".query[String].to[List])
 
+  private def isBigIntColumn(table: String, column: String): Boolean =
+    DoobieUtil.runQuery(
+      sql"""SELECT data_type FROM information_schema.columns
+            WHERE LOWER(table_name) = $table AND LOWER(column_name) = $column"""
+        .query[String].to[List]).map(_.toLowerCase) == List("bigint")
+
+  private val itemReferenceIndexes = List("consent_item_consent_reference_id", "consent_item_consent_reference_id_bank_id")
+
+  private def createItemReferenceIndexes(): Unit = {
+    if (!DbFunction.indexExistsByName("consent_item", "consent_item_consent_reference_id"))
+      execute("CREATE INDEX consent_item_consent_reference_id ON consent_item (consent_reference_id)")
+    if (!DbFunction.indexExistsByName("consent_item", "consent_item_consent_reference_id_bank_id"))
+      execute("CREATE INDEX consent_item_consent_reference_id_bank_id ON consent_item (consent_reference_id, bank_id)")
+  }
+
+  private def dropItemReferenceIndexes(): Unit =
+    if (DBUtil.isSqlServer) itemReferenceIndexes.foreach(index => execute(s"DROP INDEX IF EXISTS $index ON consent_item"))
+    else itemReferenceIndexes.foreach(index => execute(s"DROP INDEX IF EXISTS $index"))
+
+  /**
+   * Take consent_item back to the shape an older build left: a numeric reference column, and the
+   * indexes on it, which existed before the migrations ran.
+   */
+  private def rebuildNumericItemReference(): Unit = {
+    // Reference ids written by other suites are not numbers, so they cannot stay in the old shape.
+    execute("DELETE FROM consent_item")
+    if (DBUtil.isSqlServer) {
+      dropItemReferenceIndexes()
+      execute("ALTER TABLE consent_item ALTER COLUMN consent_reference_id BIGINT")
+    } else
+      execute("ALTER TABLE consent_item ALTER COLUMN consent_reference_id TYPE BIGINT USING consent_reference_id::bigint")
+    createItemReferenceIndexes()
+  }
+
   Feature("A database from before consents had their own reference id can be upgraded") {
 
     Scenario("existing consents get distinct reference ids, and their items point at them") {
@@ -210,6 +244,46 @@ class ConsentReferenceIdUpgradeTest extends ServerSetup {
       referenceColumnIsNullable shouldBe true
       DbFunction.indexExistsByName("mappedconsent", referenceIndex) shouldBe true
       DbFunction.tableExistsByName("v_consent") shouldBe true
+    }
+
+    Scenario("an indexed numeric reference column on the consent items becomes text") {
+      assume(isPostgres || DBUtil.isSqlServer, "the migration changes nothing on this database")
+      val run = APIUtil.generateUUID().take(8)
+      val user = s"upgrade-$run"
+      val bank = s"bank-$run"
+      try {
+        dropBackups()
+
+        Given("a consent item that points at its consent's row id through an indexed numeric column")
+        val reference = APIUtil.generateUUID()
+        DoobieUtil.runUpdate(
+          sql"""INSERT INTO mappedconsent (mconsentid, muserid, mstatus, consent_reference_id)
+                VALUES (${APIUtil.generateUUID()}, $user, ${"VALID"}, $reference)""".update.run)
+        val rowId = referenceIds(user).keys.head
+        rebuildNumericItemReference()
+        isBigIntColumn("consent_item", "consent_reference_id") shouldBe true
+        itemReferenceIndexes.foreach(DbFunction.indexExistsByName("consent_item", _) shouldBe true)
+        execute(s"INSERT INTO consent_item (consent_item_id, consent_reference_id, item_type, bank_id) " +
+          s"VALUES ('${APIUtil.generateUUID()}', $rowId, 'VIEW', '$bank')")
+
+        When("the migration runs")
+        MigrationOfConsentReferenceIdUuid.migrate(s"consentItemReferenceTest_$run") shouldBe true
+
+        Then("the column holds text, and the item points at its consent's reference id")
+        isBigIntColumn("consent_item", "consent_reference_id") shouldBe false
+        itemReferences(bank) shouldBe List(reference)
+
+        And("the indexes on the column are back")
+        itemReferenceIndexes.foreach(DbFunction.indexExistsByName("consent_item", _) shouldBe true)
+      } finally {
+        Try(execute("DELETE FROM consent_item"))
+        if (DBUtil.isSqlServer) Try(dropItemReferenceIndexes())
+        Try(execute(s"ALTER TABLE consent_item ALTER COLUMN consent_reference_id ${if (DBUtil.isSqlServer) "" else "TYPE "}VARCHAR(36)"))
+        Try(createItemReferenceIndexes())
+        Try(DoobieUtil.runUpdate(sql"DELETE FROM mappedconsent WHERE muserid = $user".update.run))
+        Try(dropBackups())
+        Try(MigrationOfConsentView.addConsentView(s"consentItemReferenceTest_view_$run"))
+      }
     }
   }
 }

@@ -30,11 +30,12 @@ package code.kycdocuments
 import java.util.Date
 
 import code.api.util.DoobieUtil
+import code.api.util.ErrorMessages.KycDocumentIdAlreadyUsed
 import com.openbankproject.commons.model.KycDocument
 import doobie._
 import doobie.implicits._
 import doobie.implicits.javasql._
-import net.liftweb.common.{Box, Full}
+import net.liftweb.common.{Box, Failure, Full}
 
 /**
  * An identity document held for a customer.
@@ -75,6 +76,8 @@ object MappedKycDocument {
     DoobieUtil.runQuery((selectColumns ++ condition).query[Row].to[List]).map(fromRow)
 
   /** Newest first — updatedat is what orders the caller's list, so writes must stamp it. */
+  def findById(id: String): Option[MappedKycDocument] = query(fr"WHERE mid = $id").headOption
+
   def findAllByCustomerId(customerId: String): List[MappedKycDocument] =
     query(fr"WHERE mcustomerid = $customerId ORDER BY updatedat DESC, id DESC")
 
@@ -124,6 +127,11 @@ object MappedKycDocumentsProvider extends KycDocumentProvider {
                                customerNumber: String, `type`: String, number: String,
                                issueDate: Date, issuePlace: String,
                                expiryDate: Date): Box[MappedKycDocument] =
-    Full(MappedKycDocument.upsert(bankId, customerId, id, customerNumber, `type`, number,
+    MappedKycDocument.findById(id) match {
+      // only the same customer at the same bank may update a document
+      case Some(document) if document.bankId != bankId || document.customerId != customerId =>
+        Failure(KycDocumentIdAlreadyUsed)
+      case _ => Full(MappedKycDocument.upsert(bankId, customerId, id, customerNumber, `type`, number,
       issueDate, issuePlace, expiryDate))
+    }
 }

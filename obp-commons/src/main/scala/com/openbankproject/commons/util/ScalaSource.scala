@@ -57,6 +57,8 @@ object ScalaSource {
     emptyParenMethods: Set[String],
     /** The members that are private, protected or private to a package or class. */
     nonPublicMembers: Set[String],
+    /** The same members, each with the number of its parameters, so that a public overload is told apart. */
+    nonPublicMethods: Set[(String, Int)],
     /** The lazy vals of the traits of the class that the class does not declare itself. */
     mixedInLazyVals: Set[String],
     /** The constructors, primary first, each as its parameter lists. */
@@ -71,6 +73,16 @@ object ScalaSource {
   def declaredMembers(clazz: Class[_]): Option[Set[String]] = of(clazz).map(_.declaredMembers)
   def emptyParenMethods(clazz: Class[_]): Set[String] = of(clazz).map(_.emptyParenMethods).getOrElse(Set.empty)
   def nonPublicMembers(clazz: Class[_]): Set[String] = of(clazz).map(_.nonPublicMembers).getOrElse(Set.empty)
+
+  /**
+   * Whether the class declares a member of this name, with this many parameters in all its parameter lists, that is
+   * private, protected or private to a package or class. An overload that is public and takes another number of
+   * parameters is told apart. `name` may be given as the source writes it or as the class file does.
+   */
+  def isNonPublicMethod(clazz: Class[_], name: String, parameterCount: Int): Boolean =
+    of(clazz).exists { info =>
+      Set(name, NameTransformer.encode(name), NameTransformer.decode(name)).exists(it => info.nonPublicMethods.contains(it -> parameterCount))
+    }
   def constructors(clazz: Class[_]): Option[List[List[List[ScalaPickle.Parameter]]]] = of(clazz).map(_.constructors)
 
   /**
@@ -130,6 +142,10 @@ object ScalaSource {
         declaredMembers = Option(ScalaPickle.declaredMembers(clazz)).map(_.asScala.toSet).getOrElse(Set.empty),
         emptyParenMethods = ScalaPickle.emptyParenMethods(clazz).asScala.toSet,
         nonPublicMembers = ScalaPickle.nonPublicMembers(clazz).asScala.toSet,
+        nonPublicMethods = ScalaPickle.nonPublicMethods(clazz).asScala.toSet.map { (key: String) =>
+          val slash = key.lastIndexOf('/')
+          key.substring(0, slash) -> key.substring(slash + 1).toInt
+        },
         mixedInLazyVals = MixinForwarders.mixedInLazyVals(clazz).asScala.toSet,
         constructors = constructors.asScala.toList.map(_.asScala.toList.map(_.asScala.toList))
       )
@@ -361,6 +377,10 @@ object ScalaSource {
         emptyParenMethods = declarations.filter(it => it.isDefDef && !it.isClassConstructor && it.paramSymss == List(Nil))
           .map(it => encoded(it.name)).toSet,
         nonPublicMembers = declarations.filter(isNonPublic).map(it => encoded(it.name)).toSet,
+        // The parameters of all term parameter lists, as the method in the class file takes them.
+        nonPublicMethods = declarations.filter(isNonPublic).map { it =>
+          encoded(it.name) -> it.paramSymss.filterNot(_.exists(_.isTypeParam)).map(_.size).sum
+        }.toSet,
         mixedInLazyVals = traitLazyVals -- declaredNames,
         constructors = constructors
       )

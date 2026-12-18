@@ -727,6 +727,10 @@ object Helper extends Loggable {
   }
 
 
+  /**
+   * Creates a unique index. The column names come from the index name: what follows the first underscore, split at
+   * each underscore. Migrations that drop a unique index to change its columns use this to put it back.
+   */
   def createUniqueIndexIfNotExists(dbDriver: String, tableName: String, index: String) = {
     if (dbDriver.contains("com.microsoft.sqlserver.jdbc.SQLServerDriver"))
       s"""

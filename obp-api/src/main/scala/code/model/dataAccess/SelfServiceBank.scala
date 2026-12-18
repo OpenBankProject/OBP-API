@@ -70,6 +70,9 @@ object SelfServiceBank {
         Fragments.in(fr"createdbyuserid", cats.data.NonEmptyList.fromListUnsafe(userIds.distinct)))
         .query[Long].unique)
 
+  def deleteByBankId(bankId: String): Int =
+    DoobieUtil.runUpdate(sql"DELETE FROM selfservicebank WHERE bankid = ${Option(bankId)}".update.run)
+
   def deleteAll(): Unit = {
     DoobieUtil.runUpdate(sql"DELETE FROM selfservicebank".update.run)
     ()

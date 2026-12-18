@@ -94,6 +94,28 @@ class MyAccountsByRoutingRegexTest extends V600ServerSetup {
       none.body.extract[ModeratedAccountsJSON400].accounts should be(List.empty)
     }
 
+    Scenario("With a bank_id, only the caller's accounts at that bank are searched", ApiEndpoint1, VersionOfApi) {
+      val prefix = routedAccount()
+      def atBank(bankId: String) =
+        s"""{"bank_id": "$bankId", "account_routing": {"scheme": "AccountNumber", "address": "^$prefix"}}"""
+      val here = makePostRequest(query.POST <@ user1, atBank(testBankId1.value))
+      here.code should equal(200)
+      here.body.extract[ModeratedAccountsJSON400].accounts.map(_.id) should equal(List(testAccountId0.value))
+      val elsewhere = makePostRequest(query.POST <@ user1, atBank(testBankId2.value))
+      elsewhere.code should equal(200)
+      elsewhere.body.extract[ModeratedAccountsJSON400].accounts should be(List.empty)
+    }
+
+    Scenario("The routings read are only those of the caller's own accounts", ApiEndpoint1, VersionOfApi) {
+      val file = List("src/main/scala", "obp-api/src/main/scala").map(root =>
+        new java.io.File(root + "/code/api/v7_0_0/Http4s700MyAccounts.scala")).find(_.isFile)
+        .getOrElse(fail("cannot find Http4s700MyAccounts.scala"))
+      val source = scala.io.Source.fromFile(file, "UTF-8")
+      val code = try source.mkString finally source.close()
+      Then("it never loads every routing of the scheme at every bank")
+      code should not include "getAccountRoutingsByScheme"
+    }
+
     Scenario("A pattern that is not a valid regular expression gets 400", ApiEndpoint1, VersionOfApi) {
       val response = makePostRequest(query.POST <@ user1, body("123456789-[A-Z"))
       response.code should equal(400)

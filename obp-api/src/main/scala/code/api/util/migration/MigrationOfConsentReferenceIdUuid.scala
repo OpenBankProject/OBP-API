@@ -162,15 +162,28 @@ object MigrationOfConsentReferenceIdUuid {
                 |   AND NOT EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = 'uq_mappedconsent_consent_reference_id' AND parent_object_id = OBJECT_ID('mappedconsent'))
                 |  ALTER TABLE mappedconsent ADD CONSTRAINT uq_mappedconsent_consent_reference_id UNIQUE (consent_reference_id);""".stripMargin
             } else {
-              "ALTER TABLE mappedconsent ADD CONSTRAINT uq_mappedconsent_consent_reference_id UNIQUE (consent_reference_id);"
+              // an earlier run that did not finish can have added the constraint already
+              """ALTER TABLE mappedconsent DROP CONSTRAINT IF EXISTS uq_mappedconsent_consent_reference_id;
+                |ALTER TABLE mappedconsent ADD CONSTRAINT uq_mappedconsent_consent_reference_id UNIQUE (consent_reference_id);""".stripMargin
             }
             sqlLog.append(DbFunction.maybeWrite(true)(() => addConstraint)).append("\n")
           }
 
-          // 6. Widen consent_item.consent_reference_id from BIGINT to VARCHAR(36).
+          // 6. Widen consent_item.consent_reference_id from BIGINT to VARCHAR(36). SQL Server does not
+          //    change the type of an indexed column, and the column is indexed before this runs,
+          //    so the indexes go first. They are put back, under the same names, after step 7.
           val alterConsentItem = if (isMssql) {
             """IF EXISTS (SELECT 1 FROM sys.columns c JOIN sys.types t ON c.user_type_id = t.user_type_id WHERE c.object_id = OBJECT_ID('consent_item') AND c.name = 'consent_reference_id' AND t.name NOT IN ('varchar', 'nvarchar'))
-              |  ALTER TABLE consent_item ALTER COLUMN consent_reference_id nvarchar(36);""".stripMargin
+              |BEGIN
+              |  DECLARE @dropIndexes NVARCHAR(MAX) = N'';
+              |  SELECT @dropIndexes = @dropIndexes + N'DROP INDEX ' + QUOTENAME(i.name) + N' ON consent_item; '
+              |  FROM sys.indexes i
+              |  JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+              |  JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+              |  WHERE i.object_id = OBJECT_ID('consent_item') AND c.name = 'consent_reference_id';
+              |  EXEC sp_executesql @dropIndexes;
+              |  ALTER TABLE consent_item ALTER COLUMN consent_reference_id nvarchar(36);
+              |END""".stripMargin
           } else {
             "ALTER TABLE consent_item ALTER COLUMN consent_reference_id TYPE VARCHAR(36) USING consent_reference_id::text;"
           }
@@ -189,6 +202,15 @@ object MigrationOfConsentReferenceIdUuid {
               |WHERE ci.consent_reference_id = c.id::text;""".stripMargin
           }
           sqlLog.append(DbFunction.maybeWrite(true)(() => backfillConsentItem)).append("\n")
+          // The indexes step 6 dropped on SQL Server, as the changelog declares them.
+          if (isMssql) {
+            val recreateIndexes =
+              """IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('consent_item') AND name = 'consent_item_consent_reference_id')
+                |  CREATE INDEX consent_item_consent_reference_id ON consent_item (consent_reference_id);
+                |IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('consent_item') AND name = 'consent_item_consent_reference_id_bank_id')
+                |  CREATE INDEX consent_item_consent_reference_id_bank_id ON consent_item (consent_reference_id, bank_id);""".stripMargin
+            sqlLog.append(DbFunction.maybeWrite(true)(() => recreateIndexes)).append("\n")
+          }
 
           // 8. v_consent is recreated in the finally block below, with the new column projection.
           isSuccessful = true

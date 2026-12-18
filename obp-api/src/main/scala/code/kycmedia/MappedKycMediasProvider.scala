@@ -30,11 +30,12 @@ package code.kycmedias
 import java.util.Date
 
 import code.api.util.DoobieUtil
+import code.api.util.ErrorMessages.KycMediaIdAlreadyUsed
 import com.openbankproject.commons.model.KycMedia
 import doobie._
 import doobie.implicits._
 import doobie.implicits.javasql._
-import net.liftweb.common.{Box, Full}
+import net.liftweb.common.{Box, Failure, Full}
 
 /**
  * A media item supporting a KYC check or document.
@@ -72,6 +73,8 @@ object MappedKycMedia {
 
   private def query(condition: Fragment): List[MappedKycMedia] =
     DoobieUtil.runQuery((selectColumns ++ condition).query[Row].to[List]).map(fromRow)
+
+  def findById(id: String): Option[MappedKycMedia] = query(fr"WHERE mid = $id").headOption
 
   /** Newest first — updatedat is what orders the caller's list, so writes must stamp it. */
   def findAllByCustomerId(customerId: String): List[MappedKycMedia] =
@@ -120,6 +123,11 @@ object MappedKycMediasProvider extends KycMediaProvider {
   override def addKycMedias(bankId: String, customerId: String, id: String, customerNumber: String,
                             `type`: String, url: String, date: Date, relatesToKycDocumentId: String,
                             relatesToKycCheckId: String): Box[KycMedia] =
-    Full(MappedKycMedia.upsert(bankId, customerId, id, customerNumber, `type`, url, date,
+    MappedKycMedia.findById(id) match {
+      // only the same customer at the same bank may update this media
+      case Some(media) if media.bankId != bankId || media.customerId != customerId =>
+        Failure(KycMediaIdAlreadyUsed)
+      case _ => Full(MappedKycMedia.upsert(bankId, customerId, id, customerNumber, `type`, url, date,
       relatesToKycDocumentId, relatesToKycCheckId))
+    }
 }

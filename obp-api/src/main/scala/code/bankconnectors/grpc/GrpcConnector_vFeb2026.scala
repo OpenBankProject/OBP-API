@@ -1542,6 +1542,10 @@ trait GrpcConnector_vFeb2026 extends Connector with CommonConnectorMessageDocs w
     com.openbankproject.commons.ExecutionContext.keepThreadLocals(GrpcUtils.sendRequest[T](process, outBound))
       .map(Helper.convertToId(_))
       .recoverWith {
+        // The adapter says it does not have this call, so the core banking system was never asked.
+        case e: io.grpc.StatusRuntimeException if e.getStatus.getCode == io.grpc.Status.Code.UNIMPLEMENTED =>
+          logger.error(s"$AdapterFunctionNotImplemented $process", e)
+          Future(Failure(s"$AdapterFunctionNotImplemented $process"))
         case e: Exception => Future(Failure(ErrorUtil.adapterUnknownError(e)))
       }
   }

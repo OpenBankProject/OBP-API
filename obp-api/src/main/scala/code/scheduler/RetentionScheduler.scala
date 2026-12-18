@@ -73,33 +73,29 @@ object RetentionScheduler extends MdcLoggable {
 
   def start(intervalInSeconds: Long): Unit = {
     logger.info(s"RetentionScheduler.start: every $intervalInSeconds seconds")
-    // This instance cannot have a run in progress at boot, so a lock row of its own is a leftover.
-    JobScheduler.findAllByApiInstanceId(apiInstanceId).filter(_.name == jobName).foreach(JobScheduler.delete)
     scheduler.schedule(
       initialDelay = Duration(intervalInSeconds, TimeUnit.SECONDS),
       interval = Duration(intervalInSeconds, TimeUnit.SECONDS),
-      runnable = new Runnable {
-        def run(): Unit = { runOnce(); () }
-      }
+      runnable = SchedulerUtil.tick(jobName)(runOnce())
     )
   }
 
   /** One tick. Returns false when it was skipped because another tick holds the lock. */
   def runOnce(): Boolean =
-    JobScheduler.findByName(jobName) match {
+    JobScheduler.currentHolder(jobName) match {
       case Full(job) =>
         logger.info(s"RetentionScheduler.runOnce skipped: job ${job.jobId} started at ${job.createdAt} on ${job.apiInstanceId} is in progress")
         false
       case _ =>
         JobScheduler.tryAcquire(jobName, apiInstanceId, generateUUID()) match {
           case Full(job) =>
-            try {
-              RetentionPolicy.findAllEnabled().foreach(runPolicy)
-              if (RetentionProps.deleteEnabled) RetentionEngine.deleteAllDueFromArchive()
-            } catch {
-              case NonFatal(e) => logger.error("RetentionScheduler.runOnce failed", e)
-            } finally {
-              JobScheduler.delete(job)
+            JobScheduler.whileHeld(job) {
+              try {
+                RetentionPolicy.findAllEnabled().foreach(runPolicy)
+                if (RetentionProps.deleteEnabled) RetentionEngine.deleteAllDueFromArchive()
+              } catch {
+                case NonFatal(e) => logger.error("RetentionScheduler.runOnce failed", e)
+              }
             }
             true
           case notTaken =>

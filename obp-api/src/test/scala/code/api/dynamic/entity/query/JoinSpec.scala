@@ -163,6 +163,16 @@ class JoinSpec extends AnyFlatSpec with Matchers {
     errorOf(noSecret(latestCertificate("n" -> "number").copy(pick = Some("latest_by:secret")))) should include("you may not read 'secret'")
   }
 
+  it should "refuse to join on a link field the caller may not read, on whichever entity holds it" in {
+    def without(hidden: (String, String))(request: JoinRequest) =
+      planOf("activity", _ => true, (entity, field) => (entity, field) != hidden)(request)
+    errorOf(without("activity" -> "operator_id")(operatorJoin("x" -> "legal_name"))) should include(
+      "you may not read 'operator_id' on 'activity', so it cannot be joined on")
+    errorOf(without("certificate" -> "activity_id")(latestCertificate("n" -> "number"))) should include(
+      "you may not read 'activity_id' on 'certificate', so it cannot be joined on")
+    without("operator" -> "operator_id")(operatorJoin("x" -> "legal_name")).isRight shouldBe true
+  }
+
   // ----- merge -----
 
   private def cert(id: String, number: String, status: String, issueDate: Option[String], activityId: String): JObject =

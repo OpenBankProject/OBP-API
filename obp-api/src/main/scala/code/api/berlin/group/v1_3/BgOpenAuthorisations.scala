@@ -28,9 +28,6 @@ TESOBE (http://www.tesobe.com/)
 package code.api.berlin.group.v1_3
 
 import code.api.util.APIUtil
-import code.bankconnectors.DoobieTransactionRequestQueries
-import code.consent.DoobieConsentQueries
-import code.signingbaskets.DoobieSigningBasketQueries
 import code.transactionChallenge.MappedExpectedChallengeAnswer
 import com.openbankproject.commons.model.ChallengeTrait
 import com.openbankproject.commons.model.enums.StrongCustomerAuthenticationStatus
@@ -80,18 +77,4 @@ object BgOpenAuthorisations {
     val now = System.currentTimeMillis()
     challenges.count(isOpen(_, now)) < MaxOpenPerResource
   }
-
-  /** Locks the consent's row for the rest of the request; false only when the lock could not be taken. */
-  def lockConsent(consentId: String): Boolean =
-    DoobieConsentQueries.lockConsent(consentId).isDefined
-
-  /** Locks the payment's row for the rest of the request; false only when the lock could not be taken. */
-  def lockPayment(paymentId: String): Boolean =
-    DoobieTransactionRequestQueries.lockTransactionRequest(paymentId).isDefined
-
-  /** Locks the signing basket's row for the rest of the request; false only when the lock could not be taken. */
-  def lockSigningBasket(basketId: String): Boolean =
-    DoobieSigningBasketQueries.lockSigningBasket(basketId).isDefined
-
-  val LockFailed = "Another request is using the same payment, consent or signing basket. Try the request again."
 }

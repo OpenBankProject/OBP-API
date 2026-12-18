@@ -10,7 +10,7 @@ On the `build/scala-3-migration` branch, obp-api and obp-commons are both compil
 
 - **No Scala 2.13 library is left.** Every dependency is its Scala 3 build (`_3`). The Maven enforcer bans any `_2.13` artifact, and it bans `scala-reflect`, so neither can come back through a new dependency. `scala-library` has no suffix and is not affected: Scala 3 runs on the 2.13 standard library.
 - **Libraries that were replaced.**
-  - `lift-persistence` is our `lift-persistence_3` build (v1.0.10).
+  - `lift-persistence` is the `lift-persistence_3` build of OpenBankProject/lift-persistence (v1.1.0).
   - `elastic4s` is the `_3` build (8.19.1).
   - `chill`, the Kryo serializer for Pekko, is replaced by `scala-kryo-serialization_3` (Kryo 5).
   - `scalameta` is removed. It had been used only by two lint checks, and even its newest Scala 3 build depends on modules (`common2`, `io`, `trees2`) that are published only for 2.13. The checks now read the source text with regular expressions: the role-name check in `ApiRole.scala` and the duplicate-message-number check in `ErrorMessages.scala` (asserted by `DuplicatedMessages`).
@@ -21,10 +21,10 @@ On the `build/scala-3-migration` branch, obp-api and obp-commons are both compil
 
 ## Steps taken
 
-1. **Scala 2.13.** OBP-API moved from Scala 2.12 to 2.13 in August 2026. Scala 3 can use libraries built for 2.13, so this was the first requirement.
-2. **Our own Lift persistence library.** OBP-API no longer depends on the Lift framework. It uses `lift-persistence` (OpenBankProject/lift-persistence), our own build of Lift's database and utility code. The old Lift web framework (`lift-webkit`) is no longer on the classpath.
-3. **http4s for all endpoints.** Every API version is served by http4s, and no OBP source file uses Lift's web code (PR #2828).
-4. **CEL for ABAC rules.** ABAC rules can be written in CEL instead of Scala (`rule_language` is `scala` or `cel`, with CEL the default in API Manager). See "CEL for ABAC rules" below.
+1. **Scala 2.13.** OBP-API moved from Scala 2.12 to 2.13 in August 2026. Scala 3 can use most libraries built for 2.13, so this was the first requirement. "Library check (December 2026)" below lists the exceptions we found.
+2. **Our own Lift persistence library.** OBP-API no longer depends on the Lift framework. It uses `lift-persistence`, our own build of Lift's Mapper, database and utility code. OBP-API pins v1.1.0 from OpenBankProject/lift-persistence, which is published for Scala 2.13 and for Scala 3 (`lift-persistence_3`). The old Lift web framework (`lift-webkit`) is no longer on the classpath.
+3. **http4s for all endpoints.** Every API version is now served by http4s, and no OBP source file uses Lift's web code (PR #2828).
+4. **CEL for ABAC rules.** ABAC rules can be written in CEL instead of Scala (`rule_language` is `scala` or `cel`, with CEL the default in API Manager). This removes one of the reasons OBP-API compiles Scala code while it runs. See "CEL for ABAC rules" below.
 5. **Doobie and Liquibase instead of Mapper.** All tables moved off Lift Mapper. See "Lift Mapper and Scala 3" below.
 6. **Runtime reflection removed.** Swagger, OpenAPI and message docs, the connectors, the JSON serializers and the converters use Java reflection and explicit lists. The signatures of the Connector methods that dynamic code can implement are the same as before, except for 39 that scala-reflect had read wrongly from the Scala 3 class, such as `Object` in place of `Boolean`.
 7. **The Scala 3 build.** obp-api and obp-commons compile with Scala 3.3.8, with the dependencies above.
@@ -105,7 +105,7 @@ Compilers tried: Scala 3.3.8 (the long-term support release), 3.7.2 and 3.8.4, o
 
 | Library | Version tried | Result under Scala 3 | Way round it |
 |---|---|---|---|
-| `lift-persistence` (Mapper) | `lift-persistence_2.13` v1.0.10 | An entity does not compile | Use `lift-persistence_3` v1.0.10 |
+| `lift-persistence` (Mapper) | `lift-persistence_2.13` v1.1.0 | An entity does not compile | Use `lift-persistence_3` v1.1.0 |
 | json4s | `json4s-native_2.13` 4.1.1 | Works, except `Option` of a number or a Boolean | Use `json4s-native_3` 4.1.1 with `scala3-staging` |
 | OBP macros module | `macros_2.13` v1.0.0-alpha.4 | Refused at compile time | Not needed: OBP-API no longer uses it |
 
@@ -113,7 +113,7 @@ There is no lift-json to test any more. OBP-API moved to json4s, and `lift-persi
 
 ### Mapper
 
-OBP-API defines an entity as a class and a meta object of the same name: `class Pet extends LongKeyedMapper[Pet] with IdPK` and `object Pet extends Pet with LongKeyedMetaMapper[Pet]`. With the 2.13 build of v1.0.10, Scala 3 refuses the entity class:
+OBP-API defines an entity as a class and a meta object of the same name: `class Pet extends LongKeyedMapper[Pet] with IdPK` and `object Pet extends Pet with LongKeyedMetaMapper[Pet]`. With the 2.13 build of v1.1.0, Scala 3 refuses the entity class:
 
 ```
 Member method equals of mixin trait KeyedMapper is missing a concrete super implementation in class Pet.
@@ -131,9 +131,9 @@ java.lang.AssertionError: assertion failed
 
 Each version gives the same output on 3.3.8, 3.7.2 and 3.8.4. The crash confirms what the `build/scala-3-migration` branch found earlier. Scala 3 cannot use the 2.13 build of the keyed Mapper classes (`KeyedMapper`, `KeyedMetaMapper`) to define an entity. A newer compiler does not help.
 
-There is a way round it. Version v1.0.10 also has a Scala 3 build, `lift-persistence_3`. It comes from the hongwei1 fork (pull request hongwei1/lift-persistence#2) and is published on JitPack. With it, the same entity compiles on all three compilers. The check then creates the table in H2, saves a row and reads it back. This build is not in OpenBankProject/lift-persistence. The pull request's notes describe the three Scala 3 source files it adds. The main change is in `FieldFinder`, which finds an entity's mapped fields by their declared type instead of calling them.
+There is a way round it. Version v1.1.0 also has a Scala 3 build, `lift-persistence_3`. It comes from pull request OpenBankProject/lift-persistence#3 and is published on JitPack. With it, the same entity compiles on all three compilers. The check then creates the table in H2, saves a row and reads it back. The main change is in `FieldFinder`, which finds an entity's mapped fields by their declared type instead of calling them.
 
-So Mapper does not rule out Scala 3. OBP-API already uses v1.0.10 for Scala 2.13, so a Scala 3 build would take `lift-persistence_3` of the same version. The check covers one small entity. It has not compiled OBP-API's own entities.
+So Mapper does not rule out Scala 3. OBP-API already uses v1.1.0 for Scala 2.13, so a Scala 3 build would take `lift-persistence_3` of the same version. The check covers one small entity. It has not compiled OBP-API's own entities.
 
 ### json4s
 

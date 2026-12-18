@@ -25,9 +25,9 @@
     <scala3.stdlib.version>2.13.18</scala3.stdlib.version>
     <!-- The versions OBP-API's pom uses on develop. The macros module is the exception: OBP-API
          stopped using it in December 2026, and the check stays as a record of why. -->
-    <lift.group>com.github.hongwei1.lift-persistence</lift.group>
+    <lift.group>com.github.OpenBankProject.lift-persistence</lift.group>
     <lift.binary>2.13</lift.binary>
-    <lift.version>v1.0.10</lift.version>
+    <lift.version>v1.1.0</lift.version>
     <json4s.group>io.github.json4s</json4s.group>
     <json4s.version>4.1.1</json4s.version>
     <!-- 2.13 as in OBP-API. -Djson4s.binary=3 with -Pscala3,json4s-staging tries json4s's own

@@ -76,7 +76,7 @@ object Http4s700MyRoles {
 
   /** The same decision as handleAccessControlRegardingEntitlementsAndScopes, without granting just-in-time
    *  Entitlements: a GET must not create them. */
-  private def myRole(roleName: String, bankId: String, cc: CallContext): Future[MyRoleJsonV700] =
+  private[v7_0_0] def myRole(roleName: String, bankId: String, cc: CallContext): Future[MyRoleJsonV700] =
     for {
       consumer <- Future(cc.consumer match {
         case Full(c) => Full(c)

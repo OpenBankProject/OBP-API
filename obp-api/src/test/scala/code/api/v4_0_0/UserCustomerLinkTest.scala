@@ -31,7 +31,7 @@ import org.json4s._
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.{CanCreateUserCustomerLink, CanDeleteUserCustomerLink, CanGetUserCustomerLink}
-import code.api.util.ErrorMessages.{ApplicationNotIdentified, UserHasMissingRoles, AuthenticatedUserIsRequired, UserCustomerLinkNotFound}
+import code.api.util.ErrorMessages.{ApplicationNotIdentified, UserHasMissingRoles, AuthenticatedUserIsRequired, UserCustomerLinkNotFound, CustomerNotFoundByCustomerId}
 import code.api.v2_0_0.UserCustomerLinksJson
 import code.api.v4_0_0.Http4s400.Implementations4_0_0
 import code.entitlement.Entitlement
@@ -240,6 +240,21 @@ class UserCustomerLinkTest extends V400ServerSetup {
       response400.code should equal(404)
       response400.body.extract[ErrorMessage].message should startWith(UserCustomerLinkNotFound)
       UserCustomerLink.userCustomerLink.vend.getUserCustomerLinkByUserCustomerLinkId(link.userCustomerLinkId).isDefined should be (true)
+    }
+  }
+
+  feature(s"test $ApiEndpoint3 version $VersionOfApi - Only customers of the bank in the path") {
+    scenario("Bank 2's customer is looked up through bank 1", ApiEndpoint3, VersionOfApi) {
+      val customerAtBank2 = createAndGetCustomerIdViaEndpoint(testBankId2.value, resourceUser1.userId)
+      UserCustomerLink.userCustomerLink.vend.getOCreateUserCustomerLink(resourceUser2.userId, customerAtBank2, new Date(), true)
+      Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, CanGetUserCustomerLink.toString())
+
+      When("We ask bank 1 for the links of bank 2's customer")
+      val request400 = (v4_0_0_Request / "banks" / testBankId1.value / "user_customer_links" / "customers" / customerAtBank2).GET <@(user1)
+      val response400 = makeGetRequest(request400)
+      Then("We should get a 404 and no links")
+      response400.code should equal(404)
+      response400.body.extract[ErrorMessage].message should startWith(CustomerNotFoundByCustomerId)
     }
   }
 

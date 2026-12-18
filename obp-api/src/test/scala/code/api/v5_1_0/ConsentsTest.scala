@@ -37,7 +37,7 @@ import code.api.util.{Consent, ConsentView}
 import code.api.util.ErrorMessages._
 import code.api.v3_1_0.{ConsentJsonV310, PostConsentBodyCommonJson, PostConsentChallengeJsonV310,PostConsentEntitlementJsonV310}
 import code.api.v4_0_0.Http4s400.Implementations4_0_0
-import code.api.v4_0_0.{PutConsentStatusJsonV400, UsersJsonV400}
+import code.api.v4_0_0.{PutConsentStatusJsonV400, PutConsentUserJsonV400, UsersJsonV400}
 import code.api.v5_0_0.Http4s500.Implementations5_0_0
 import code.api.v5_0_0.{AccountAccessV500, ConsentJsonV500, ConsentRequestResponseJson}
 import code.api.v5_1_0.Http4s510.Implementations5_1_0
@@ -75,6 +75,7 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
   object GetConsents extends Tag(nameOf(Implementations5_1_0.getConsents))
   object UpdateConsentStatusByConsent extends Tag(nameOf(Implementations5_1_0.updateConsentStatusByConsent))
   object UpdateConsentAccountAccessByConsentId extends Tag(nameOf(Implementations5_1_0.updateConsentAccountAccessByConsentId))
+  object UpdateConsentUserIdByConsentId extends Tag(nameOf(Implementations5_1_0.updateConsentUserIdByConsentId))
   object revokeMyConsent extends Tag(nameOf(Implementations5_1_0.revokeMyConsent))
 
   lazy val entitlements = List(PostConsentEntitlementJsonV310("", CanGetAnyUser.toString()))
@@ -106,6 +107,7 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
   def getConsents(consentId: String) = (v5_1_0_Request / "management"/ "consents").GET
   def updateConsentStatusByConsent(consentId: String) = (v5_1_0_Request / "management" / "banks" / bankId / "consents" / consentId).PUT
   def updateConsentPayloadByConsent(consentId: String) = (v5_1_0_Request / "management" / "banks" / bankId / "consents" / consentId / "account-access").PUT
+  def updateConsentUserByConsent(consentId: String) = (v5_1_0_Request / "management" / "banks" / bankId / "consents" / consentId / "created-by-user").PUT
   def revokeMyConsentUrl(consentId: String) = (v5_1_0_Request / "my" / "consents" / consentId ).DELETE
 
   // stores a consent of user2 with these views and roles, returns its reference id
@@ -119,6 +121,13 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
     val body = PostConsentBodyCommonJson(false, None, Nil, roles, Some(consumerId), None, None, None)
     val jwt = Consent.createConsentJWT(resourceUser2, body, consent.secret, consent.consentId, Some(consumerId), None, 3600, None, Some(views))
     Consents.consentProvider.vend.setJsonWebToken(consent.consentId, jwt).openOrThrowException("consent with JWT")
+  }
+
+  // the consent with no user, as one that no user has claimed yet
+  private def withoutUser(consentId: String): String = {
+    code.consent.MappedConsent.setUserIdAndLastActionDate(consentId, null, new java.util.Date())
+      .openOrThrowException("consent without a user")
+    consentId
   }
 
   // an IBAN of a test account at the given bank, or at any other bank
@@ -394,6 +403,28 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
 
       When("user1 names an account at the bank")
       val accepted = makePutRequest(updateConsentPayloadByConsent(thisBankConsent.consentId) <@ user1, accountAccessBody(ibanAt(atBank = true)))
+      Then("We should get a 200")
+      accepted.code should equal(200)
+    }
+  }
+  Feature(s"test $UpdateConsentUserIdByConsentId version $VersionOfApi - only consents at the bank in the path") {
+    Scenario("A Role holder at one bank cannot bind a consent of another bank to a user", UpdateConsentUserIdByConsentId, VersionOfApi) {
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanUpdateConsentUserAtOneBank.toString)
+      // consents that no user has claimed yet
+      val otherBankConsent = withoutUser(storeConsentOfUser2(List(viewAtOtherBank), Nil).consentId)
+      val thisBankConsent = withoutUser(storeConsentOfUser2(List(viewAtThisBank), Nil).consentId)
+      val body = write(PutConsentUserJsonV400(user_id = resourceUser1.userId))
+
+      When("user1 binds a consent with views only at another bank")
+      val refused = makePutRequest(updateConsentUserByConsent(otherBankConsent) <@ user1, body)
+      Then("We should get a 404 and the consent still has no user")
+      refused.code should equal(404)
+      refused.body.extract[ErrorMessage].message should startWith(ConsentNotFound)
+      Option(Consents.consentProvider.vend.getConsentByConsentId(otherBankConsent).openOrThrowException("consent").userId)
+        .forall(_.isBlank) should be(true)
+
+      When("user1 binds a consent with a view at the bank")
+      val accepted = makePutRequest(updateConsentUserByConsent(thisBankConsent) <@ user1, body)
       Then("We should get a 200")
       accepted.code should equal(200)
     }

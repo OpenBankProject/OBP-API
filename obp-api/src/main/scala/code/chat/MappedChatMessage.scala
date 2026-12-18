@@ -117,6 +117,12 @@ object ChatMessage {
                ORDER BY id ASC""" ++ DoobieUtil.pagination(limit, offset))
   }
 
+  /** The messages of this room among these message ids. */
+  def findAllInRoomByChatMessageIds(chatRoomId: String, chatMessageIds: List[String]): List[ChatMessage] =
+    if (chatMessageIds.isEmpty) Nil
+    else query(fr"WHERE chatroomid = $chatRoomId AND " ++
+      Fragments.in(fr"chatmessageid", cats.data.NonEmptyList.fromListUnsafe(chatMessageIds.distinct)))
+
   def findThreadReplies(threadId: String): List[ChatMessage] =
     query(fr"WHERE threadid = $threadId ORDER BY id ASC")
 

@@ -40,7 +40,7 @@ import code.api.util.ErrorMessages._
 import code.api.util.CustomJsonFormats
 import code.api.util.APIUtil.OBPReturnType
 import code.api.RequestHeader
-import code.api.util.{CallContext, Consent, NewStyle, RequestHeadersUtil}
+import code.api.util.{CallContext, Consent, NewStyle, RequestHeadersUtil, RowLocks}
 import code.api.util.http4s.Http4sRequestAttributes.{EndpointHelpers, RequestOps}
 import code.api.util.http4s.{ErrorResponseConverter, RequestScopeConnection}
 import code.bankconnectors.DoobieTransactionRequestQueries
@@ -238,7 +238,9 @@ object Http4sBGv13PIS extends MdcLoggable {
    * claimed in OBP's own database instead (see DoobieTransactionRequestQueries.claimPaymentHeldElsewhere).
    */
   def claimForBooking(paymentId: String, awaitingStatus: String): Box[BookingClaim] =
-    DoobieTransactionRequestQueries.compareAndSetStatus(paymentId, awaitingStatus, PENDING.toString).flatMap {
+    // only a payment still waiting for SCA can be claimed, never one being booked
+    if (!code.api.util.newstyle.SigningBasketNewStyle.awaitingScaPaymentStatuses.contains(awaitingStatus)) Full(BookingClaim.TakenAlready)
+    else DoobieTransactionRequestQueries.compareAndSetStatus(paymentId, awaitingStatus, PENDING.toString).flatMap {
       case true => Full(BookingClaim.Claimed)
       case false if TransactionRequests.transactionRequestProvider.vend
         .getMappedTransactionRequest(TransactionRequestId(paymentId)).isDefined => Full(BookingClaim.TakenAlready)
@@ -502,11 +504,15 @@ object Http4sBGv13PIS extends MdcLoggable {
    *
    * A payment that a connector keeps elsewhere has no row here to lock, so its status is read again before it is
    * changed.
+   *
+   * The lock comes before the check that the caller may address the payment, because the first read can decide what
+   * the rest of the transaction sees (MySQL, REPEATABLE READ): a read made before the lock could hide what the request
+   * holding it has just committed.
    */
   private def lockOwnPayment(paymentId: String, callContext: Option[CallContext]): OBPReturnType[TransactionRequest] =
     for {
-      _ <- Helper.booleanToFuture(s"$UnknownError ${BgOpenAuthorisations.LockFailed}", 500, callContext)(
-        BgOpenAuthorisations.lockPayment(paymentId))
+      hasLock <- RowLocks.lockTransactionRequest(paymentId)
+      _ <- Helper.booleanToFuture(s"$UnknownError ${RowLocks.LockFailed}", 500, callContext)(hasLock)
       locked <- getOwnPaymentImpl(paymentId, callContext)
     } yield locked
 
@@ -588,7 +594,7 @@ object Http4sBGv13PIS extends MdcLoggable {
         recordTppRedirects(createdTransactionRequest.id, callContext)
       else Future.successful(())
     } yield {
-      LiftExtraction.decompose(JSONFactory_BERLIN_GROUP_1_3.createTransactionRequestJson(createdTransactionRequest))
+      LiftExtraction.decompose(JSONFactory_BERLIN_GROUP_1_3.createTransactionRequestJson(createdTransactionRequest, paymentService, paymentProduct))
     }
   }
 
@@ -660,12 +666,13 @@ object Http4sBGv13PIS extends MdcLoggable {
           }
           _ <- Helper.booleanToFuture(
             failMsg = s"$TransactionRequestCannotBeCancelled Payment status: $mappedStatus. Only payments in RCVD, ACCP, PDNG, or CANC status can be cancelled.",
+            failCode = 405,
             cc = callContext
           ) { canBeCancelled == true }
           (updatedTransactionRequest, _) <- getOwnPaymentImpl(paymentId, callContext)
         } yield {
           startSca.getOrElse(false) match {
-            case true  => Some(createCancellationTransactionRequestJson(updatedTransactionRequest))
+            case true  => Some(createCancellationTransactionRequestJson(updatedTransactionRequest, paymentService, paymentProduct))
             case false => None
           }
         }
@@ -926,7 +933,7 @@ object Http4sBGv13PIS extends MdcLoggable {
               challenges.head
             }
           } yield {
-            JSONFactory_BERLIN_GROUP_1_3.createStartPaymentAuthorisationJson(paymentId, challenge)
+            JSONFactory_BERLIN_GROUP_1_3.createStartPaymentAuthorisationJson(paymentId, challenge, paymentService, paymentProduct)
           }
         } else if (checkUpdatePsuAuthentication(parsedJson) || checkSelectPsuAuthenticationMethod(parsedJson)) {
           // Steps of the Embedded approach, which OBP does not implement. They are refused, not answered
@@ -1089,7 +1096,15 @@ object Http4sBGv13PIS extends MdcLoggable {
                         else Future.successful(Full(true))
                       restored.transformWith(saved => bankOutcome(paymentId, saved, refused))
                   }
-                  saved <- NewStyle.function.saveTransactionRequestStatusImpl(current.id, CANCELLED.toString, callContext)
+                  // The authorisation is used up and the bank has cancelled the payment, so an error here must not
+                  // read as if nothing had happened.
+                  saved <- Future.unit.flatMap(_ =>
+                    NewStyle.function.saveTransactionRequestStatusImpl(current.id, CANCELLED.toString, callContext)
+                  ).recoverWith { case notSaved =>
+                    logger.error(s"The bank has cancelled payment $paymentId, but the status ${CANCELLED.toString} could not be saved. " +
+                      s"The payment is still shown as ${current.status}; set its status by hand.", notSaved)
+                    Helper.booleanToFuture(PaymentCancelledStatusNotSaved, 500, callContext)(false)
+                  }
                 } yield saved
               // A failed cancellation leaves the payment as it was before its cancellation was asked for.
               // It was booked if it has a transaction, and pending otherwise; it can be cancelled again.
@@ -1199,7 +1214,7 @@ object Http4sBGv13PIS extends MdcLoggable {
                 Future(Full(true))
             }
           } yield {
-            JSONFactory_BERLIN_GROUP_1_3.createUpdatePaymentPsuDataTransactionAuthorisationJson(paymentId, challenge)
+            JSONFactory_BERLIN_GROUP_1_3.createUpdatePaymentPsuDataTransactionAuthorisationJson(paymentId, challenge, paymentService, paymentProduct)
           }
         } else if (checkUpdatePsuAuthentication(parsedJson) || checkSelectPsuAuthenticationMethod(parsedJson) ||
             checkAuthorisationConfirmation(parsedJson)) {
@@ -1340,7 +1355,7 @@ or * access method is generally applicable, but further authorisation processes 
           startAuthorisation = LinkHrefJson(s"/v1.3/payments/sepa-credit-transfers/1234-wertiq-983/cancellation-authorisations")
         )
       ),
-      List(AuthenticatedUserIsRequired, InvalidTransactionRequestType, UnknownError),
+      List(AuthenticatedUserIsRequired, InvalidTransactionRequestType, TransactionRequestCannotBeCancelled, UnknownError),
       apiTagPSD2PIS :: Nil,
       http4sPartialFunction = Some(cancelPayment)
     )
@@ -1456,8 +1471,7 @@ Check the transaction status of a payment initiation.""",
       "_links": {
         "scaRedirect": {"href": "$getServerUrl/otp?flow=payment&paymentService=payments&paymentProduct=sepa_credit_transfers&paymentId=b0472c21-6cea-4ee0-b036-3e253adb3b0b"},
         "self": {"href": "/v1.3/payments/sepa-credit-transfers/1234-wertiq-983"},
-        "status": {"href": "/v1.3/payments/sepa-credit-transfers/1234-wertiq-983/status"},
-        "scaStatus": {"href": "/v1.3/payments/1234-wertiq-983/authorisations/123auth456"}
+        "status": {"href": "/v1.3/payments/sepa-credit-transfers/1234-wertiq-983/status"}
       }
     }"""))
 
@@ -1497,8 +1511,7 @@ $generalPaymentSummaryText""",
         "_links": {
           "scaRedirect": {"href": "$getServerUrl/otp?flow=payment&paymentService=payments&paymentProduct=sepa_credit_transfers&paymentId=b0472c21-6cea-4ee0-b036-3e253adb3b0b"},
           "self": {"href": "/v1.3/periodic-payments/instant-sepa-credit-transfer/1234-wertiq-983"},
-          "status": {"href": "/v1.3/periodic-payments/instant-sepa-credit-transfer/1234-wertiq-983/status"},
-          "scaStatus": {"href": "/v1.3/periodic-payments/1234-wertiq-983/authorisations/123auth456"}
+          "status": {"href": "/v1.3/periodic-payments/instant-sepa-credit-transfer/1234-wertiq-983/status"}
         }
       }""")),
       List(ApplicationNotIdentified, UnknownError),
@@ -1532,8 +1545,7 @@ $generalPaymentSummaryText""",
         "_links": {
           "scaRedirect": {"href": "$getServerUrl/otp?flow=payment&paymentService=payments&paymentProduct=sepa_credit_transfers&paymentId=b0472c21-6cea-4ee0-b036-3e253adb3b0b"},
           "self": {"href": "/v1.3/bulk-payments/sepa-credit-transfers/1234-wertiq-983"},
-          "status": {"href": "/v1.3/bulk-payments/sepa-credit-transfers/1234-wertiq-983/status"},
-          "scaStatus": {"href": "/v1.3/bulk-payments/1234-wertiq-983/authorisations/123auth456"}
+          "status": {"href": "/v1.3/bulk-payments/sepa-credit-transfers/1234-wertiq-983/status"}
         }
       }""")),
       List(ApplicationNotIdentified, UnknownError),

@@ -432,6 +432,7 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
 
   Feature("Enforcement: active applies limits and scopes, suspended blocks, cancelled releases") {
     Scenario("Full life cycle on a partner consumer enrolled by the bank", ApiEndpoint1, ApiEndpoint8, VersionOfApi) {
+      setPropsValues("api_product_subscription.rate_limit_bank_ids" -> bankId)
       Given("A product with limits 10/100 and a collection whose endpoint requires CanCreateApiProduct, BILLING_SYSTEM=manual")
       val code = newProductCode()
       createProduct(code, Some(createCollectionRequiring("OBPv6.0.0-createApiProduct")))
@@ -508,6 +509,7 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
     }
 
     Scenario("Self-service activation applies limits at once; a product without limits or collection grants nothing; manual limits are summed and survive cancel", ApiEndpoint1, ApiEndpoint4, VersionOfApi) {
+      setPropsValues("api_product_subscription.rate_limit_bank_ids" -> bankId)
       Given("A consumer of user1 that already has a manual rate limit row of 5 per second")
       grant(resourceUser2.userId, "", CanCreateRateLimits.toString)
       val manual = makePostRequest((v6 / "management" / "consumers" / consumerId1 / "consumer" / "rate-limits").POST <@ (user2),
@@ -553,6 +555,31 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
       unlimited.status should equal("active")
       unlimited.rate_limiting_id shouldBe None
       activeLimits(consumerId1).considered_rate_limit_ids should equal(List(manualId))
+    }
+
+    Scenario("A bank's product sets no instance-wide limits unless its bank is listed, and never grants a system role", ApiEndpoint1, ApiEndpoint8, VersionOfApi) {
+      Given("A product with limits 10/100 whose collection needs a bank role and a system role, and no bank listed in the prop")
+      val code = newProductCode()
+      val collectionId = createCollectionRequiring("OBPv6.0.0-createApiProduct")
+      MappedApiCollectionEndpointsProvider.createApiCollectionEndpoint(collectionId, "OBPv6.0.0-getActiveRateLimitsNow").openOrThrowException("could not add endpoint")
+      createProduct(code, Some(collectionId))
+      val consumerId = createOwnedConsumer(resourceUser1.userId, "unlisted")
+      grant(resourceUser2.userId, bankId, CanUpdateApiProductSubscriptionStatusAtOneBank.toString)
+
+      When("user1 subscribes its own consumer")
+      val active = subscribed(code, consumerId, user1)
+      Then("it is active, but no rate limit row was written and only the bank role became a scope")
+      active.status should equal("active")
+      active.rate_limiting_id shouldBe None
+      activeLimits(consumerId).considered_rate_limit_ids shouldBe empty
+      scopesOf(consumerId) should equal(Set((bankId, CanCreateApiProduct.toString)))
+
+      When("the bank admin suspends it")
+      val suspended = putStatus(active.api_product_subscription_id, "suspended", user2).body.extract[ApiProductSubscriptionJsonV700]
+      Then("no zero row is written, so the consumer is not blocked at other banks")
+      suspended.status should equal("suspended")
+      suspended.rate_limiting_id shouldBe None
+      activeLimits(consumerId).considered_rate_limit_ids shouldBe empty
     }
   }
 }

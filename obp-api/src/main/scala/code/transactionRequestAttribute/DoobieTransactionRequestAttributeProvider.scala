@@ -213,7 +213,14 @@ object DoobieTransactionRequestAttributeProvider extends TransactionRequestAttri
     )
   }
 
-  /** Direct query used by OpenCorridorSettlement.hasPromiseEvidence. */
+  /** Direct query used by OpenCorridorSettlement.hasPromiseEvidence: the attribute as the given bank holds it. */
+  def existsByNameTransactionRequestIdAndBankIdSync(name: String, transactionRequestId: String, bankId: String): Boolean =
+    DoobieUtil.runQuery(
+      sql"""SELECT COUNT(*) FROM transactionrequestattribute
+            WHERE name = ${Option(name)} AND transactionrequestid = $transactionRequestId AND bankid = ${Option(bankId)}"""
+        .query[Long].unique) > 0
+
+  /** Direct query: whether a transaction request has an attribute of this name, at any bank. */
   def existsByNameAndTransactionRequestIdSync(name: String, transactionRequestId: String): Boolean =
     DoobieUtil.runQuery(
       sql"SELECT COUNT(*) FROM transactionrequestattribute WHERE name = ${Option(name)} AND transactionrequestid = $transactionRequestId"

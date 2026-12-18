@@ -140,6 +140,34 @@ class TransactionRequestAttributesTest extends V400ServerSetup {
     }
   }
 
+  Feature(s"test $ApiEndpoint1 and $ApiEndpoint2 version $VersionOfApi - open_corridor_ names are refused") {
+    if (!APIUtil.getPropsAsBoolValue("transactionRequests_enabled", defaultValue = false)) {
+      ignore("Attributes named open_corridor_ cannot be created, renamed to or edited", ApiEndpoint1, VersionOfApi) {}
+    } else {
+      Scenario("Attributes named open_corridor_ cannot be created, renamed to or edited", ApiEndpoint1, ApiEndpoint2, VersionOfApi) {
+        val transactionRequestId = randomTransactionRequestViaEndpoint(bankId, accountId, view, user1).transaction_request_id
+        Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, canCreateTransactionRequestAttributeAtOneBank.toString())
+        Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, canUpdateTransactionRequestAttributeAtOneBank.toString())
+        val evidence = postTransactionRequestAttributeJsonV400.copy(name = "open_corridor_commitment")
+
+        When("We create an attribute named open_corridor_commitment")
+        val createRequest = (v4_0_0_Request / "banks" / bankId / "accounts" / accountId / "transaction-requests" / transactionRequestId / "attribute").POST <@ (user1)
+        val createResponse = makePostRequest(createRequest, write(evidence))
+        Then("We should get a 400")
+        createResponse.code should equal(400)
+        createResponse.body.extract[ErrorMessage].message should include(InvalidJsonValue)
+
+        When("We rename an ordinary attribute to open_corridor_commitment")
+        val attributeId = createTransactionRequestAttributeEndpoint(bankId, accountId, transactionRequestId, user1)
+        val updateRequest = (v4_0_0_Request / "banks" / bankId / "accounts" / accountId / "transaction-requests" / transactionRequestId / "attributes" / attributeId).PUT <@ (user1)
+        val updateResponse = makePutRequest(updateRequest, write(evidence))
+        Then("We should get a 400")
+        updateResponse.code should equal(400)
+        updateResponse.body.extract[ErrorMessage].message should include(InvalidJsonValue)
+      }
+    }
+  }
+
   Feature(s"test $ApiEndpoint2 version $VersionOfApi - Unauthorized access") {
     if (!APIUtil.getPropsAsBoolValue("transactionRequests_enabled", defaultValue = false)) {
       ignore("We will call the endpoint without user credentials", ApiEndpoint2, VersionOfApi) {}

@@ -514,11 +514,11 @@ object NewStyle extends MdcLoggable{
     }
 
     // all matching for one request gets 100 milliseconds, so it cannot hold a thread
-    def filterAccountRoutingsByAddressRegex(
-      accountRoutings: List[BankAccountRoutingTrait],
+    def filterAccountRoutingsByAddressRegex[R <: BankAccountRoutingTrait : Manifest](
+      accountRoutings: List[R],
       pattern: java.util.regex.Pattern,
       callContext: Option[CallContext]
-    ): Future[List[BankAccountRoutingTrait]] = {
+    ): Future[List[R]] = {
       tryons(InvalidAccountRoutingAddressRegex, 400, callContext) {
         val deadline = System.nanoTime() + 100L * 1000 * 1000
         accountRoutings.filter(routing =>
@@ -532,12 +532,13 @@ object NewStyle extends MdcLoggable{
       }
     }
 
-    def getBankAccountsByIban(ibans : List[String], callContext: Option[CallContext]) : OBPReturnType[List[BankAccount]] = {
-      Future.sequence(ibans.map( iban =>
+    /** The account of each IBAN. An IBAN that is named more than once is looked up once. */
+    def getBankAccountsByIban(ibans : List[String], callContext: Option[CallContext]) : OBPReturnType[Map[String, BankAccount]] = {
+      Future.sequence(ibans.distinct.map( iban =>
         Connector.connector.vend.getBankAccountByIban(iban : String, callContext: Option[CallContext]) map { i =>
-          (unboxFullOrFail(i._1, callContext,s"$BankAccountNotFoundByIban Current IBAN is $iban", 404 ), i._2)
+          iban -> unboxFullOrFail(i._1, callContext,s"$BankAccountNotFoundByIban Current IBAN is $iban", 404 )
         }  
-      )).map(t => (t.map(_._1), callContext))
+      )).map(accounts => (accounts.toMap, callContext))
     }
     def getBankAccountByIban(iban : String, callContext: Option[CallContext]) : OBPReturnType[BankAccount] = {
       Connector.connector.vend.getBankAccountByIban(iban : String, callContext: Option[CallContext]) map { i =>
@@ -803,7 +804,9 @@ object NewStyle extends MdcLoggable{
                        certificate: Option[String] = None,
                        callContext: Option[CallContext]): Future[Consumer] = {
       Future(Consumers.consumers.vend.updateConsumer(id, key, secret, isActive, name, appType, description, developerEmail, redirectURL, createdByUserId, logoURL, certificate)) map {
-        unboxFullOrFail(_, callContext, UpdateConsumerError, 404)
+        // a certificate another Consumer holds is bad input, not a missing Consumer
+        case taken @ Failure(ConsumerCertificateAlreadyExists, _, _) => unboxFullOrFail(taken, callContext, UpdateConsumerError, 400)
+        case other => unboxFullOrFail(other, callContext, UpdateConsumerError, 404)
       }
     }
     def getConsumerByPrimaryId(id: Long, callContext: Option[CallContext]): Future[Consumer] = {
@@ -1854,10 +1857,12 @@ object NewStyle extends MdcLoggable{
       // A refusal is an answer OBP could read, or a connector that never asked the bank because it does not implement
       // this. Anything else leaves it open whether the bank cancelled: a failed Future, an empty or unreadable
       // answer (its message starts with INTERNAL-), a timeout, or a 5xx the bank, the adapter or a gateway gave.
-      // Codes above 599 are the bank's own, so they come with an answer and say why it refused.
+      // Codes above 599 are the bank's own, so they come with an answer and say why it refused. 501 says the adapter
+      // does not implement the call, and an adapter whose database lacks the procedure answers with
+      // AdapterFunctionNotImplemented: in both cases the bank was never asked.
       val noAnswerCodes = List(AdapterUnknownError, AdapterTimeOurError).map(_.takeWhile(_ != ':'))
       def saysNothing(httpCode: Int, message: String): Boolean =
-        (500 to 599).contains(httpCode) || httpCode == 408 || Option(message).exists(_.startsWith("INTERNAL-"))
+        ((500 to 599).contains(httpCode) && httpCode != 501) || httpCode == 408 || Option(message).exists(_.startsWith("INTERNAL-"))
       def isNoAnswer(answer: Box[Boolean]): Boolean = answer match {
         case Full(_) => false
         case Empty => true
@@ -3798,7 +3803,24 @@ object NewStyle extends MdcLoggable{
       Future {
         // The provider calls DynamicEntityHelper.forgetDefinitions, which also drops the dynamic
         // resource-doc caches once the change has committed.
-        DynamicEntityProvider.connectorMethodProvider.vend.createOrUpdate(dynamicEntity)
+        val saved = DynamicEntityProvider.connectorMethodProvider.vend.createOrUpdate(dynamicEntity)
+        // a new name frees the old one: its grants go, the creator gets the new name's
+        for {
+          origin <- originEntity
+          renamed <- saved if renamed.entityName != originEntityName
+        } {
+          code.scope.Scope.scope.vend.deleteDynamicEntityScopes(originEntityName, origin.bankId)
+          Entitlement.entitlement.vend.deleteDynamicEntityEntitlement(
+            originEntityName, origin.bankId, DynamicEntityInfo.generatedFieldRoleNames(origin))
+          List(
+            DynamicEntityInfo.canCreateRole(renamed.entityName, renamed.bankId),
+            DynamicEntityInfo.canUpdateRole(renamed.entityName, renamed.bankId),
+            DynamicEntityInfo.canGetRole(renamed.entityName, renamed.bankId),
+            DynamicEntityInfo.canDeleteRole(renamed.entityName, renamed.bankId)
+          ).foreach(role => Entitlement.entitlement.vend.addEntitlement(
+            code.api.dynamic.entity.helper.DynamicEntitySpace.bankIdOrSystem(renamed.bankId), renamed.userId, role.toString()))
+        }
+        saved
       }
 
     }

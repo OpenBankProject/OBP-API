@@ -68,6 +68,11 @@ class RequiredChallengeAnswersTest extends ServerSetup {
       LocalMappedConnector.requiredChallengeAnswersOf(Failure(NotImplemented + "getAccountAttributesByAccount")) shouldBe Full(1)
     }
 
+    Scenario("a Failure without a message is a failed lookup too") {
+      // tryo makes such a Failure from an exception that has no message.
+      LocalMappedConnector.requiredChallengeAnswersOf(Failure(null)) shouldBe a[Failure]
+    }
+
     Scenario("no number when the attributes cannot be read", RequiredChallengeAnswers) {
       val result = LocalMappedConnector.requiredChallengeAnswersOf(Failure("The adapter did not answer"))
       result shouldBe a[Failure]

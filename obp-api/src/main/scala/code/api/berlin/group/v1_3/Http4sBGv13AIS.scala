@@ -44,7 +44,7 @@ import code.api.util.CallContext
 import code.api.util.ApiTag._
 import code.api.util.CustomJsonFormats
 import code.api.util.ErrorMessages._
-import code.api.util.{ApiTag, Consent, NewStyle}
+import code.api.util.{ApiTag, Consent, NewStyle, RowLocks}
 import code.api.util.newstyle.ViewNewStyle
 import code.api.util.http4s.Http4sRequestAttributes.{EndpointHelpers, RequestOps}
 import code.consent.{ConsentStatus, ConsentTrait, Consents}
@@ -100,7 +100,14 @@ object Http4sBGv13AIS extends MdcLoggable {
     }
   }
 
-  // Transactions from dateFrom to dateTo (whole days), all of them, not a page of 50
+  // The most transactions one Berlin Group transaction list may return
+  private def transactionsMaxRows: Int = APIUtil.getPropsAsIntValue("berlin_group_transactions_max_rows", 5000)
+
+  // Refuse a list cut off at the maximum, so the caller narrows the dates
+  private def checkTransactionListLength(count: Int, callContext: Option[CallContext]) =
+    booleanToFuture(TransactionListTooLong, 400, callContext) { count <= transactionsMaxRows }
+
+  // Transactions from dateFrom to dateTo (whole days), one more than the maximum
   private def transactionListQueries(cc: CallContext): Future[List[OBPQueryParam]] = {
     val callContext = Some(cc)
     def day(name: String): Future[Option[LocalDate]] = getHttpRequestUrlParam(cc.url, name) match {
@@ -124,7 +131,7 @@ object Http4sBGv13AIS extends MdcLoggable {
         case _: OBPFromDate => fromDate.isDefined
         case _: OBPToDate => toDate.isDefined
         case _ => false
-      } ++ fromDate ++ toDate :+ OBPLimit(Int.MaxValue)
+      } ++ fromDate ++ toDate :+ OBPLimit(transactionsMaxRows + 1)
     }
   }
 
@@ -185,7 +192,7 @@ object Http4sBGv13AIS extends MdcLoggable {
           _ <- booleanToFuture(failMsg2, 400, callContext) {
             failMsg2.isEmpty
           }
-          _ <- NewStyle.function.getBankAccountsByIban(consentJson.access.accounts.getOrElse(Nil).map(_.iban.getOrElse("")), callContext)
+          (knownAccounts, _) <- NewStyle.function.getBankAccountsByIban(consentJson.access.accounts.getOrElse(Nil).map(_.iban.getOrElse("")), callContext)
           createdConsent <- Future(Consents.consentProvider.vend.createBerlinGroupConsent(
             createdByUser,
             callContext.flatMap(_.consumer),
@@ -205,7 +212,8 @@ object Http4sBGv13AIS extends MdcLoggable {
             createdConsent.consentId,
             callContext.flatMap(_.consumer).map(_.consumerId),
             Some(validUntil),
-            callContext
+            callContext,
+            knownAccounts
           ) map {
             i => connectorEmptyResponse(i, callContext)
           }
@@ -373,6 +381,7 @@ object Http4sBGv13AIS extends MdcLoggable {
           (transactions, callContext) <- code.model.toBankAccountExtended(bankAccount).getModeratedTransactionsFuture(bank, Full(u), view, callContext, params) map {
             x => fullBoxOrException(x ~> APIFailureNewStyle(UnknownError, 400, callContext.map(_.toLight)))
           } map { unboxFull(_) }
+          _ <- checkTransactionListLength(transactions.size, callContext)
         } yield {
           JSONFactory_BERLIN_GROUP_1_3.createCardTransactionsJson(bankAccount, transactions)
         }
@@ -517,6 +526,7 @@ object Http4sBGv13AIS extends MdcLoggable {
           (transactions, callContext) <- bankAccount.getModeratedTransactionsFuture(bank, Full(u), view, callContext, params) map {
             x => fullBoxOrException(x ~> APIFailureNewStyle(UnknownError, 400, callContext.map(_.toLight)))
           } map { unboxFull(_) }
+          _ <- checkTransactionListLength(transactions.size, callContext)
         } yield {
           JSONFactory_BERLIN_GROUP_1_3.createTransactionsJson(bankAccount, transactions, bookingStatus)
         }
@@ -631,8 +641,8 @@ object Http4sBGv13AIS extends MdcLoggable {
    */
   private def lockAndGetConsent(consentId: String, callContext: Option[CallContext]): Future[ConsentTrait] =
     for {
-      _ <- booleanToFuture(failMsg = s"$UnknownError ${BgOpenAuthorisations.LockFailed}", failCode = 500, cc = callContext)(
-        BgOpenAuthorisations.lockConsent(consentId))
+      hasLock <- RowLocks.lockConsent(consentId)
+      _ <- booleanToFuture(failMsg = s"$UnknownError ${RowLocks.LockFailed}", failCode = 500, cc = callContext)(hasLock)
       consent <- Future(Consents.consentProvider.vend.getConsentByConsentId(consentId)) map {
         unboxFullOrFail(_, callContext, ConsentNotFound, 403)
       }
@@ -1345,7 +1355,7 @@ Reads account data from a given card account addressed by "account-id".
                       }
                     }
                   }""")),
-      List(AuthenticatedUserIsRequired, InvalidDateFormat, UnknownError),
+      List(AuthenticatedUserIsRequired, InvalidDateFormat, TransactionListTooLong, UnknownError),
       ApiTag("Account Information Service (AIS)") :: apiTagBerlinGroupM :: Nil,
       http4sPartialFunction = Some(getCardAccountTransactionList)
     )
@@ -1460,7 +1470,7 @@ The ASPSP might add balance information, if transaction lists without balances a
                       }
                     }
                   }""")),
-      List(AuthenticatedUserIsRequired, InvalidDateFormat, UnknownError),
+      List(AuthenticatedUserIsRequired, InvalidDateFormat, TransactionListTooLong, UnknownError),
       ApiTag("Account Information Service (AIS)") :: apiTagBerlinGroupM :: Nil,
       http4sPartialFunction = Some(getTransactionList)
     )

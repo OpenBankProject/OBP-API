@@ -170,6 +170,8 @@ object MappedConsumersProvider extends ConsumersProvider with MdcLoggable {
         clientCertificate = clientCertificate.filter(StringUtils.isNotBlank)
           .getOrElse(Consumer.defaults.clientCertificate))
 
+      clientCertificate.filter(StringUtils.isNotBlank).foreach(assertCertificateFree(_, None))
+
       val errors = Consumer.validate(row)
       if(errors.isEmpty) {
         Consumer.insert(row)
@@ -177,6 +179,16 @@ object MappedConsumersProvider extends ConsumersProvider with MdcLoggable {
       else
         throw new Error(errors.mkString(";"))
     }
+  }
+
+  // a certificate names one Consumer only, so refuse one another Consumer holds
+  private def assertCertificateFree(pem: String, exceptConsumerId: Option[Long]): Unit = {
+    val normalised = CertificateUtil.normalizePemX509Certificate(pem)
+    val taken = Consumer.findAllWithClientCertificate().exists(other =>
+      !exceptConsumerId.contains(other.id) &&
+        StringUtils.isNotBlank(other.clientCertificate) &&
+        CertificateUtil.normalizePemX509Certificate(other.clientCertificate) == normalised)
+    if (taken) throw new Error(ErrorMessages.ConsumerCertificateAlreadyExists)
   }
 
   def deleteConsumer(consumer: Consumer): Boolean = Consumer.delete(consumer)
@@ -206,7 +218,10 @@ object MappedConsumersProvider extends ConsumersProvider with MdcLoggable {
           secret = secret.getOrElse(c.secret),
           isActive = isActive.getOrElse(c.isActive),
           name = name.getOrElse(c.name),
-          clientCertificate = certificate.getOrElse(c.clientCertificate),
+          clientCertificate = certificate.map { v =>
+            if (StringUtils.isNotBlank(v)) assertCertificateFree(v, Some(c.id))
+            v
+          }.getOrElse(c.clientCertificate),
           appType = appType.map(_.toString).getOrElse(c.appType),
           description = description.getOrElse(c.description),
           developerEmail = developerEmail.map(Consumer.normalizeEmail)
@@ -356,6 +371,7 @@ object MappedConsumersProvider extends ConsumersProvider with MdcLoggable {
             if (Consumer.findAllByName(v).isEmpty) v
             else v + "_" + Helpers.randomString(10).toLowerCase
           }
+          certificate.filter(StringUtils.isNotBlank).foreach(assertCertificateFree(_, None))
           Consumer.insert(defaults.copy(
             key = actualKey,
             secret = actualSecret,
@@ -376,6 +392,8 @@ object MappedConsumersProvider extends ConsumersProvider with MdcLoggable {
             consumerId = actualConsumerId))
         } match {
           case Full(c) => Full(c)
+          // a taken certificate is not a lost race, so hand its message back
+          case taken @ Failure(ErrorMessages.ConsumerCertificateAlreadyExists, _, _) => taken
           case Failure(_, _, _) =>
             // UniqueIndex violated by concurrent insert — re-fetch using the most specific available key.
             // Searching by (azp="", sub="") when both are absent would match unrelated consumers.
@@ -612,6 +630,8 @@ object Consumer extends MdcLoggable {
   def findAllByName(name: String): List[Consumer] = query(fr"WHERE name = ${opt(name)}")
   def findAllByAzp(azp: String): List[Consumer] = query(fr"WHERE azp = ${opt(azp)}")
   def findAll(): List[Consumer] = query(Fragment.empty)
+  // The comparison is made by the caller: on Oracle the column is a CLOB, which cannot be compared with ''.
+  def findAllWithClientCertificate(): List[Consumer] = query(fr"WHERE clientcertificate IS NOT NULL")
 
   /** The Consumers that belong to any of these Organisations. An empty list matches nothing. */
   def findAllByOrganisationIds(organisationIds: List[String]): List[Consumer] =

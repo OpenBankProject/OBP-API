@@ -62,15 +62,15 @@ class BerlinGroupV13PaymentLinksTest extends BerlinGroupServerSetupV1_3 with Def
   private def payment(paymentId: String) = V1_3_BG / payments / sepa / paymentId
 
   /** Initiates a payment of `amount` euros. */
-  private def lodgePayment(amount: String): APIResponse = {
+  private def lodgePayment(amount: String, paymentService: String = payments, moreFields: String = ""): APIResponse = {
     val from = ibanAccounts.head
     mayPayFrom(from)
-    val lodged = makePostRequest((V1_3_BG / payments / sepa).POST <@ (user1),
+    val lodged = makePostRequest((V1_3_BG / paymentService / sepa).POST <@ (user1),
       s"""{
          | "debtorAccount": { "iban": "${from.accountRouting.address}" },
          | "instructedAmount": { "currency": "EUR", "amount": "$amount" },
          | "creditorAccount": { "iban": "${ibanAccounts.last.accountRouting.address}" },
-         | "creditorName": "70charname"
+         | "creditorName": "70charname"$moreFields
          |}""".stripMargin)
     lodged.code should equal(201)
     lodged
@@ -102,6 +102,18 @@ class BerlinGroupV13PaymentLinksTest extends BerlinGroupServerSetupV1_3 with Def
       hrefOf(lodged.body \ "_links" \ "self") should equal(s"$Prefix/$paymentId")
       hrefOf(lodged.body \ "_links" \ "status") should equal(s"$Prefix/$paymentId/status")
     }
+
+    Scenario("there is no scaStatus link while no authorisation has been started", BerlinGroupV13PaymentLinks) {
+      lodgePayment("2001").body \ "_links" \ "scaStatus" should equal(org.json4s.JNothing)
+    }
+
+    Scenario("the links name the payment service and the product the TPP has used", BerlinGroupV13PaymentLinks) {
+      val lodged = lodgePayment("2001", "periodic-payments", """, "startDate": "2030-01-01", "frequency": "Monthly"""")
+      val paymentId = (lodged.body \ "paymentId").extract[String]
+
+      hrefOf(lodged.body \ "_links" \ "self") should equal(s"/v1.3/periodic-payments/sepa-credit-transfers/$paymentId")
+      hrefOf(lodged.body \ "_links" \ "status") should equal(s"/v1.3/periodic-payments/sepa-credit-transfers/$paymentId/status")
+    }
   }
 
   Feature("the links of a payment's authorisation") {
@@ -132,6 +144,30 @@ class BerlinGroupV13PaymentLinksTest extends BerlinGroupServerSetupV1_3 with Def
 
       cancelled.code should equal(202)
       hrefOf(cancelled.body \ "_links" \ "startAuthorisation") should equal(s"$Prefix/$paymentId/cancellation-authorisations")
+    }
+  }
+
+  Feature("the links of a payment addressed as another payment service than payments") {
+
+    Scenario("they stay under that payment service", BerlinGroupV13PaymentLinks) {
+      val periodic = "/v1.3/periodic-payments/sepa-credit-transfers"
+      def periodicPayment(paymentId: String) = V1_3_BG / "periodic-payments" / sepa / paymentId
+      def started(paymentId: String, kind: String) = {
+        val response = makePostRequest((periodicPayment(paymentId) / kind).POST <@ (user1), """{"scaAuthenticationData":""}""")
+        withClue(s"$kind, body ${response.body}: ")(response.code should equal(201))
+        ((response.body \ "authorisationId").extract[String], hrefOf(response.body \ "_links" \ "scaStatus"))
+      }
+
+      val received = receivedPayment()
+      val (authorisationId, href) = started(received, "authorisations")
+      href should equal(s"$periodic/$received/authorisations/$authorisationId")
+
+      val booked = bookedPayment()
+      val cancelled = makeDeleteRequest(periodicPayment(booked).DELETE <@ (user1))
+      cancelled.code should equal(202)
+      hrefOf(cancelled.body \ "_links" \ "startAuthorisation") should equal(s"$periodic/$booked/cancellation-authorisations")
+      val (cancellationId, cancellationHref) = started(booked, "cancellation-authorisations")
+      cancellationHref should equal(s"$periodic/$booked/cancellation-authorisations/$cancellationId")
     }
   }
 

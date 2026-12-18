@@ -160,8 +160,11 @@ object Telemetry {
 
   /** Records how many items a list response carried, when it is one. */
   def recordResponseItems(operationId: String, json: org.json4s.JValue): Unit =
-    listItemCount(json).foreach(size =>
-      summary("obp.api.endpoint.response.items", "items", "operation" -> operationId).record(size.toDouble))
+    listItemCount(json).foreach(recordResponseItemCount(operationId, _))
+
+  /** Records how many items a list response carried, when the count is already known. */
+  def recordResponseItemCount(operationId: String, size: Int): Unit =
+    summary("obp.api.endpoint.response.items", "items", "operation" -> operationId).record(size.toDouble)
 
   /** Records one call from OBP-API to a Connector method. */
   def recordConnectorCall(connectorName: String, methodName: String, millis: Long, isSuccess: Boolean): Unit =

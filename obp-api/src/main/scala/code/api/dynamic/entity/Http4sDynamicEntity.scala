@@ -438,7 +438,12 @@ object Http4sDynamicEntity extends MdcLoggable {
     val ownFields = (legacyFields ++ ProjectionReadiness.planFields(plan)).toList.distinct
       .filterNot(f => DynamicEntityInfo.mayReadField(bankId, entityName, f, userIdOpt, viaPublicAccess)).map(f => s"$entityName.$f")
     val joinedFields = plan.joins.flatMap(j => j.predicate.map(_.field).distinct.filterNot(joinedEntityReader(j.childEntity, _)).map(f => s"${j.childEntity}.$f"))
-    val unreadable = ownFields ++ joinedFields
+    // the field a join links by counts as filtered on
+    val linkFields = plan.joins.filterNot(j =>
+      if (j.onChild) joinedEntityReader(j.childEntity, j.linkField)
+      else DynamicEntityInfo.mayReadField(bankId, entityName, j.linkField, userIdOpt, viaPublicAccess))
+      .map(j => s"${if (j.onChild) j.childEntity else entityName}.${j.linkField}")
+    val unreadable = (ownFields ++ joinedFields ++ linkFields).distinct
     Helper.booleanToFuture(s"$UserHasMissingRoles ${missingRoles.mkString(", ")}", 403, cc = cc) { missingRoles.isEmpty }
       .flatMap(_ => Helper.booleanToFuture(s"$DynamicEntityFieldNotReadable${unreadable.mkString(", ")}.", 400, cc = cc) { unreadable.isEmpty })
   }

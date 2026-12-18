@@ -71,8 +71,13 @@ object EndpointTag {
         bankId.filter(_.nonEmpty))
   }
 
-  private def query(condition: Fragment): List[EndpointTag] =
+  /** How many queries this store has run, so a test can check that a listing reads the tags only once. */
+  private[code] val queriesRun = new java.util.concurrent.atomic.AtomicLong(0)
+
+  private def query(condition: Fragment): List[EndpointTag] = {
+    queriesRun.incrementAndGet()
     DoobieUtil.runQuery((selectColumns ++ condition).query[Row].to[List]).map(fromRow)
+  }
 
   private def one(condition: Fragment): Box[EndpointTag] =
     query(DoobieUtil.firstRowOf(condition)).headOption match {
@@ -81,6 +86,8 @@ object EndpointTag {
     }
 
   def findAll(): List[EndpointTag] = query(Fragment.empty)
+
+  def findAllOrderedByTagName(): List[EndpointTag] = query(fr"ORDER BY tagname ASC")
 
   def findByEndpointTagId(endpointTagId: String): Box[EndpointTag] =
     one(fr"WHERE endpointtagid = $endpointTagId")

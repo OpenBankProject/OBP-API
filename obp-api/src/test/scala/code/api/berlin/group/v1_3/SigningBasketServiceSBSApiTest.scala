@@ -771,7 +771,7 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
       import scala.concurrent.ExecutionContext.Implicits.global
       (1 to 5).foreach { round =>
         val started = startedBasket()
-        val answers = (1 to 2).map(_ => Future(answerAuthorisation(started.basketId, started.authorisationId)))
+        val answers = (1 to 2).map(_ => Future(scala.concurrent.blocking(answerAuthorisation(started.basketId, started.authorisationId))))
         val codes = Await.result(Future.sequence(answers), 60.seconds).map(_.code).sorted
         withClue(s"round $round: ") {
           codes should equal(List(200, 409))
@@ -845,7 +845,7 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
       val answered = try {
         other.setAutoCommit(false)
         update("UPDATE mappedtransactionrequest SET mstatus = mstatus WHERE mtransactionrequestid = ?", started.paymentIds.last) should equal(1)
-        val answering = scala.concurrent.Future(answerAuthorisation(started.basketId, started.authorisationId))
+        val answering = scala.concurrent.Future(scala.concurrent.blocking(answerAuthorisation(started.basketId, started.authorisationId)))
         // Long enough for the basket to have reached its payments, short of H2's lock timeout.
         Thread.sleep(700)
         withClue("the basket holds the account while it waits for a payment: ") {
@@ -917,8 +917,8 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
       import scala.concurrent.ExecutionContext.Implicits.global
       (1 to 5).foreach { round =>
         val started = startedBasket()
-        val put = Future(answerAuthorisation(started.basketId, started.authorisationId))
-        val delete = Future(makeDeleteRequest(basketUrl(started.basketId).DELETE <@ (user1)))
+        val put = Future(scala.concurrent.blocking(answerAuthorisation(started.basketId, started.authorisationId)))
+        val delete = Future(scala.concurrent.blocking(makeDeleteRequest(basketUrl(started.basketId).DELETE <@ (user1))))
         val (putResponse, deleteResponse) = (Await.result(put, 60.seconds), Await.result(delete, 60.seconds))
         withClue(s"round $round (put ${putResponse.code}, delete ${deleteResponse.code}): ") {
           (putResponse.code == 200 && deleteResponse.code == 204) should be(false)

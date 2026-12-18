@@ -32,7 +32,7 @@ import cats.effect.IO
 import cats.effect.unsafe.implicits.global
 import code.api.Constant
 import code.api.util.APIUtil
-import code.api.util.ErrorMessages.AdapterTimeOurError
+import code.api.util.ErrorMessages.{AdapterFunctionNotImplemented, AdapterTimeOurError}
 import code.api.util.migration.Migration
 import code.api.util.migration.Migration.DbFunction
 import code.bankconnectors.Connector
@@ -211,12 +211,37 @@ object StoredProcedureUtils extends MdcLoggable{
       FC.raw(conn => callOnConnection(conn, procedureName, procedureParam, queryTimeoutSeconds))
         .transact(spTransactor).unsafeRunSync()
     logger.debug(s"${StoredProcedureConnector_vDec2019.toString} inBoundJson: $procedureName = $responseJson" )
-    Connector.extractAdapterResponse[T](responseJson, Empty)
+    Connector.extractAdapterResponse[T](responseJson, Empty, procedureName)
   }
+
+  /**
+   * Whether the database refused the call because it has no procedure of this name, so nothing was run. One that
+   * exists can fail with the same code, because it calls another that does not. So only the line that says what is
+   * missing is read, and it has to hold the whole name: the lines after it can name the procedure that made the call.
+   */
+  private[storedprocedure] def saysProcedureMissing(error: java.sql.SQLException, procedureName: String): Boolean = {
+    val lines = Option(error.getMessage).getOrElse("").toLowerCase.linesIterator.toList
+    val codes =
+      error.getErrorCode == 2812 ||                       // SQL Server: could not find stored procedure
+        error.getSQLState == "42883" ||                   // PostgreSQL: undefined_function
+        error.getErrorCode == 1305 ||                     // MySQL and MariaDB: PROCEDURE does not exist
+        error.getErrorCode == 90022                       // H2: function not found
+    val whatIsMissing =
+      if (codes) lines.headOption
+      else lines.find(_.contains("pls-00201"))            // Oracle: identifier must be declared
+    val wholeName = ("(?<![\\w$#@])" + java.util.regex.Pattern.quote(procedureName.toLowerCase) + "(?![\\w$#@])").r
+    whatIsMissing.exists(line => wholeName.findFirstIn(line).isDefined)
+  }
+
+  private def procedureMissing(error: java.sql.SQLException, procedureName: String) =
+    new StoredProcedureMissingException(s"$AdapterFunctionNotImplemented The database has no stored procedure $procedureName.", error)
 
   private[storedprocedure] def callOnConnection(conn: java.sql.Connection, procedureName: String,
                                                 procedureParam: String, timeoutSeconds: Int): String = {
-    val callableStatement = conn.prepareCall(s"{ CALL $procedureName(?, ?) }")
+    // Some databases say that there is no such procedure here, others when the statement runs.
+    val callableStatement =
+      try conn.prepareCall(s"{ CALL $procedureName(?, ?) }")
+      catch { case e: java.sql.SQLException if saysProcedureMissing(e, procedureName) => throw procedureMissing(e, procedureName) }
     val startedAt = System.currentTimeMillis()
     try {
       callableStatement.setQueryTimeout(timeoutSeconds)
@@ -230,6 +255,8 @@ object StoredProcedureUtils extends MdcLoggable{
       case e: java.sql.SQLException if System.currentTimeMillis() - startedAt >= timeoutSeconds * 1000L =>
         throw new StoredProcedureTimeoutException(
           s"$AdapterTimeOurError The stored procedure $procedureName did not answer within $timeoutSeconds seconds.", e)
+      case e: java.sql.SQLException if saysProcedureMissing(e, procedureName) =>
+        throw procedureMissing(e, procedureName)
     } finally {
       callableStatement.close()
     }
@@ -237,6 +264,9 @@ object StoredProcedureUtils extends MdcLoggable{
 }
 
 class StoredProcedureTimeoutException(message: String, cause: Throwable) extends Exception(message, cause)
+
+/** The database has no such procedure, so the adapter was never asked. */
+class StoredProcedureMissingException(message: String, cause: Throwable) extends Exception(message, cause)
 
 object StoredProceduresMockedData {
   def createOrDropMockedPostgresStoredProcedures() = {

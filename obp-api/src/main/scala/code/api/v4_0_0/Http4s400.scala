@@ -65,7 +65,7 @@ import code.DynamicEndpoint.DynamicEndpointSwagger
 import code.api.util.http4s.Http4sRequestAttributes.{EndpointHelpers, RequestOps}
 import code.api.util.http4s.{ResourceDocMatcher, ResourceDocMiddleware}
 import code.api.util.http4s.IdempotencyMiddleware
-import code.api.util.{APIUtil, AttributeTypeDocs, CallContext, CustomJsonFormats, NewStyle, RateLimitingUtil}
+import code.api.util.{APIUtil, AttributeTypeDocs, CallContext, CustomJsonFormats, NewStyle, RateLimitingUtil, RowLocks}
 import code.api.v4_0_0.JSONFactory400._
 import code.DynamicData.DynamicData
 import code.api.util.migration.Migration
@@ -1770,6 +1770,11 @@ object Http4s400 {
       box.openOrThrowException("impossible error")
     }
 
+    // true when the entity has no records at all, the /my ones included
+    private def hasNoRecords(resultList: JArray, bankId: Option[String], entityName: String): Boolean =
+      resultList.arr.isEmpty &&
+        !code.DynamicData.DynamicDataProvider.connectorMethodProvider.vend.existsAnyData(bankId, entityName)
+
     private def createDynamicEntityImpl(cc: CallContext, dynamicEntity: DynamicEntityCommons): Future[JValue] =
       for {
         Full(result) <- NewStyle.function.createOrUpdateDynamicEntity(dynamicEntity, Some(cc))
@@ -1802,7 +1807,7 @@ object Http4s400 {
         // A populated entity may still take a schema-compatible update (e.g. switching `indexed` on so
         // DE_indexing can backfill it); a structural change still requires the data to be deleted first.
         _ <- code.util.Helper.booleanToFuture(DynamicEntityUpdateNotSchemaCompatible, cc = Some(cc)) {
-          resultList.arr.isEmpty || code.api.dynamic.entity.helper.DynamicEntityHelper.isSchemaCompatibleChange(
+          hasNoRecords(resultList, entity.bankId, entity.entityName) || code.api.dynamic.entity.helper.DynamicEntityHelper.isSchemaCompatibleChange(
             entity.entityName, entity.metadataJson, dynamicEntity.entityName, dynamicEntity.metadataJson)
         }
         Full(result) <- NewStyle.function.createOrUpdateDynamicEntity(dynamicEntity, Some(cc))
@@ -1818,7 +1823,7 @@ object Http4s400 {
           GET_ALL, entity.entityName, None, None, entity.bankId, None, None, false, Some(cc))
         resultList: JArray = unboxResult(box.asInstanceOf[Box[JArray]], entity.entityName)
         _ <- code.util.Helper.booleanToFuture(DynamicEntityOperationNotAllowed, cc = Some(cc)) {
-          resultList.arr.isEmpty
+          hasNoRecords(resultList, entity.bankId, entity.entityName)
         }
         deleted: Box[Boolean] <- NewStyle.function.deleteDynamicEntity(bankId, dynamicEntityId)
       } yield deleted
@@ -2066,7 +2071,7 @@ object Http4s400 {
             resultList: JArray = unboxResult(box.asInstanceOf[Box[JArray]], myEntity.entityName)
             // Same rule as updateDynamicEntityImpl: populated entities accept schema-compatible updates only.
             _ <- code.util.Helper.booleanToFuture(DynamicEntityUpdateNotSchemaCompatible, cc = Some(cc)) {
-              resultList.arr.isEmpty || code.api.dynamic.entity.helper.DynamicEntityHelper.isSchemaCompatibleChange(
+              hasNoRecords(resultList, myEntity.bankId, myEntity.entityName) || code.api.dynamic.entity.helper.DynamicEntityHelper.isSchemaCompatibleChange(
                 myEntity.entityName, myEntity.metadataJson, dynamicEntity.entityName, dynamicEntity.metadataJson)
             }
             Full(result) <- NewStyle.function.createOrUpdateDynamicEntity(dynamicEntity, Some(cc))
@@ -2113,7 +2118,7 @@ object Http4s400 {
               myEntity.bankId, None, Some(myEntity.userId), false, Some(cc))
             resultList: JArray = unboxResult(box.asInstanceOf[Box[JArray]], myEntity.entityName)
             _ <- code.util.Helper.booleanToFuture(DynamicEntityOperationNotAllowed, cc = Some(cc)) {
-              resultList.arr.isEmpty
+              hasNoRecords(resultList, myEntity.bankId, myEntity.entityName)
             }
             _ <- NewStyle.function.deleteDynamicEntity(myEntity.bankId, dynamicEntityId)
           } yield JObject(Nil)
@@ -3695,6 +3700,13 @@ object Http4s400 {
       paysFrom || paysTo
     }
 
+    // only a REFUND may be answered on the account it pays to
+    private def transactionRequestPaysFromOrRefundsTo(transactionRequest: TransactionRequest, bankId: BankId, accountId: AccountId): Boolean = {
+      val paysFrom = transactionRequest.from.bank_id == bankId.value && transactionRequest.from.account_id == accountId.value
+      paysFrom || (transactionRequest.`type` == TransactionRequestTypes.REFUND.toString &&
+        transactionRequestInvolvesAccount(transactionRequest, bankId, accountId))
+    }
+
     private def answerTransactionRequestChallengeImpl(
       user: User,
       fromAccount: BankAccount,
@@ -3722,15 +3734,14 @@ object Http4s400 {
         _ <- NewStyle.function.checkAuthorisationToCreateTransactionRequest(
           viewId, BankIdAccountId(fromAccount.bankId, fromAccount.accountId), user, Some(cc))
         // Lock the transaction request row before fetching to prevent Double-Spend MFA bypass
-        _ <- code.util.Helper.booleanToFuture("Failed to acquire transaction request lock", cc = Some(cc)) {
-          code.bankconnectors.DoobieTransactionRequestQueries.lockTransactionRequest(transReqId.value).isDefined
-        }
+        hasLock <- RowLocks.lockTransactionRequest(transReqId.value)
+        _ <- code.util.Helper.booleanToFuture(TransactionRequestLockFailed, cc = Some(cc))(hasLock)
         (existingTransactionRequest, _) <- NewStyle.function.getTransactionRequestImpl(transReqId, Some(cc))
         // The transaction request is found by its id alone, but the caller was authorised only on the
         // account in the URL, so the request must involve that account: as the account it pays from,
-        // or (for a REFUND the caller asked for) as the account it pays to.
+        // or (only for a REFUND the caller asked for) as the account it pays to.
         _ <- code.util.Helper.booleanToFuture(s"$InvalidTransactionRequestId Current TRANSACTION_REQUEST_ID(${transReqId.value})", cc = Some(cc)) {
-          transactionRequestInvolvesAccount(existingTransactionRequest, fromAccount.bankId, fromAccount.accountId)
+          transactionRequestPaysFromOrRefundsTo(existingTransactionRequest, fromAccount.bankId, fromAccount.accountId)
         }
         _ <- code.util.Helper.booleanToFuture(
           TransactionRequestStatusNotInitiatedOrPendingOrForwarded, cc = Some(cc)) {
@@ -3779,6 +3790,10 @@ object Http4s400 {
       val isOwnChallenge = challenges.find(_.challengeId == challengeAnswerJson.id)
         .exists(_.expectedUserId == user.userId)
       for {
+        // only an answer to one of this request's challenges
+        _ <- code.util.Helper.booleanToFuture(s"$InvalidChallengeChallengeId", cc = Some(cc)) {
+          challenges.exists(_.challengeId == challengeAnswerJson.id)
+        }
         // Where the challenge is somebody else's, the branch below drops the user check, so that
         // an account with several required answers can be worked through. That latitude is for
         // people who share an account. It is not extended to an agent: a payment started on a
@@ -3929,6 +3944,7 @@ object Http4s400 {
         TransactionRequestTypeHasChanged,
         AllowedAttemptsUsedUp,
         ChallengeNotAddressedToCaller,
+        InvalidChallengeChallengeId,
         TransactionDisabled,
         InvalidTransactionRequestId,
           UnknownError
@@ -4866,7 +4882,11 @@ object Http4s400 {
             }
             (customer, _) <- NewStyle.function.getCustomerByCustomerId(customerIdStr, Some(cc))
             _ <- checkCustomerBank(customer, bankIdStr, customerIdStr, cc)
-            (_, _) <- NewStyle.function.getCustomerAttributeById(customerAttributeId, Some(cc))
+            (existing, _) <- NewStyle.function.getCustomerAttributeById(customerAttributeId, Some(cc))
+            // only an attribute of the customer and bank in the path
+            _ <- code.util.Helper.booleanToFuture(CustomerAttributeNotFound, 404, Some(cc)) {
+              existing.customerId.value == customerIdStr && existing.bankId.value == bankIdStr
+            }
             (attr, _) <- NewStyle.function.createOrUpdateCustomerAttribute(
               BankId(bankIdStr), CustomerId(customerIdStr), Some(customerAttributeId),
               postedData.name, attrType, postedData.value, Some(cc))
@@ -4917,12 +4937,19 @@ object Http4s400 {
 
     // ─── Transaction Request Attribute ───────────────────────────────────────
 
+    private val openCorridorAttributeNameRefused =
+      s"$InvalidJsonValue Attribute names starting with open_corridor_ are kept for Open Corridor."
+
     lazy val createTransactionRequestAttribute: Http4sRoute = Http4sRoute {
       case req @ POST -> `prefixPath` / "banks" / bankIdStr / "accounts" / _ / "transaction-requests" / transactionRequestIdStr / "attribute" =>
         EndpointHelpers.withUserAndBankAndBodyCreated[TransactionRequestAttributeJsonV400, Any](req) { (_, bank, postedData, cc) =>
           for {
             (_, _) <- NewStyle.function.getTransactionRequestImpl(
               TransactionRequestId(transactionRequestIdStr), Some(cc))
+            // only Open Corridor itself writes its open_corridor_ attributes
+            _ <- code.util.Helper.booleanToFuture(openCorridorAttributeNameRefused, 400, Some(cc)) {
+              !postedData.name.trim.toLowerCase.startsWith("open_corridor_")
+            }
             attrType <- NewStyle.function.tryons(
               s"$InvalidJsonFormat The `Type` field can only accept the following field: " +
                 AttributeTypeDocs.typesWithExamples,
@@ -4948,8 +4975,13 @@ object Http4s400 {
               400, Some(cc)) {
               com.openbankproject.commons.model.enums.TransactionRequestAttributeType.withName(postedData.attribute_type)
             }
-            (_, _) <- NewStyle.function.getTransactionRequestAttributeById(
+            (existing, _) <- NewStyle.function.getTransactionRequestAttributeById(
               transactionRequestAttributeId, Some(cc))
+            // Open Corridor's own attributes can be neither renamed to nor edited
+            _ <- code.util.Helper.booleanToFuture(openCorridorAttributeNameRefused, 400, Some(cc)) {
+              !(postedData.name :: existing.name :: Nil)
+                .exists(_.trim.toLowerCase.startsWith("open_corridor_"))
+            }
             (attr, _) <- NewStyle.function.createOrUpdateTransactionRequestAttribute(
               bank.bankId, TransactionRequestId(transactionRequestIdStr),
               Some(transactionRequestAttributeId), postedData.name, attrType,
@@ -5131,7 +5163,7 @@ object Http4s400 {
         |""",
         customerAttributeJsonV400,
         customerAttributeResponseJson,
-        List($AuthenticatedUserIsRequired, $BankNotFound, InvalidJsonFormat, UnknownError),
+        List($AuthenticatedUserIsRequired, $BankNotFound, InvalidJsonFormat, CustomerAttributeNotFound, UnknownError),
         List(apiTagCustomer, apiTagCustomerAttribute, apiTagAttribute),
         Some(List(canUpdateCustomerAttributeAtOneBank, canUpdateCustomerAttributeAtAnyBank)),
         http4sPartialFunction = Some(updateCustomerAttribute)
@@ -5196,7 +5228,7 @@ object Http4s400 {
         transactionRequestAttributeJsonV400,
         transactionRequestAttributeResponseJson,
         List($AuthenticatedUserIsRequired, $BankNotFound, $BankAccountNotFound,
-        InvalidJsonFormat, UnknownError),
+        InvalidJsonFormat, InvalidJsonValue, UnknownError),
         List(apiTagTransactionRequest, apiTagTransactionRequestAttribute, apiTagAttribute),
         Some(List(canCreateTransactionRequestAttributeAtOneBank)),
         http4sPartialFunction = Some(createTransactionRequestAttribute)
@@ -5216,7 +5248,7 @@ object Http4s400 {
         transactionRequestAttributeJsonV400,
         transactionRequestAttributeResponseJson,
         List($AuthenticatedUserIsRequired, $BankNotFound, $BankAccountNotFound,
-        InvalidJsonFormat, UnknownError),
+        InvalidJsonFormat, InvalidJsonValue, UnknownError),
         List(apiTagTransactionRequest, apiTagTransactionRequestAttribute, apiTagAttribute),
         Some(List(canUpdateTransactionRequestAttributeAtOneBank)),
         http4sPartialFunction = Some(updateTransactionRequestAttribute)
@@ -6610,6 +6642,10 @@ object Http4s400 {
       case req @ GET -> `prefixPath` / "banks" / _ / "products" / _ / "fees" / productFeeId =>
         EndpointHelpers.executeAndRespond(req) { cc =>
           for {
+            // a login is needed when products are not public
+            _ <- if (!getProductsIsPublic)
+                   code.util.Helper.booleanToFuture(AuthenticatedUserIsRequired, failCode = 401, cc = Some(cc)) { cc.user.isDefined }
+                 else Future.unit
             (productFee, _) <- NewStyle.function.getProductFeeById(productFeeId, Some(cc))
           } yield JSONFactory400.createProductFeeJson(productFee)
         }
@@ -6836,12 +6872,12 @@ object Http4s400 {
         |
         |Get one product fee by its id.
         |
-        |${userAuthenticationMessage(false)}
+        |${userAuthenticationMessage(!getProductsIsPublic)}
         |
         |""",
         EmptyBody,
         productFeeResponseJsonV400,
-        List($BankNotFound, UnknownError),
+        (if (getProductsIsPublic) Nil else List(AuthenticatedUserIsRequired)) ::: List($BankNotFound, UnknownError),
         List(apiTagProduct),
         None,
         http4sPartialFunction = Some(getProductFee)
@@ -7217,9 +7253,14 @@ object Http4s400 {
 
     lazy val getMyApiCollectionById: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "my" / "api-collections" / apiCollectionId =>
-        EndpointHelpers.withUser(req) { (_, cc) =>
+        EndpointHelpers.withUser(req) { (user, cc) =>
           for {
             (ac, _) <- NewStyle.function.getApiCollectionById(apiCollectionId, Some(cc))
+            // only the caller's own collection, else it is treated as not found
+            _ <- code.util.Helper.booleanToFuture(
+              s"$ApiCollectionNotFound Please specify a valid value for API_COLLECTION_ID. Current API_COLLECTION_ID($apiCollectionId) ", 404, Some(cc)) {
+              ac.userId == user.userId
+            }
           } yield JSONFactory400.createApiCollectionJsonV400(ac)
         }
     }
@@ -7455,7 +7496,7 @@ object Http4s400 {
         |""".stripMargin,
         EmptyBody,
         apiCollectionJson400,
-        List($AuthenticatedUserIsRequired, UserNotFoundByUserId, UnknownError),
+        List($AuthenticatedUserIsRequired, UserNotFoundByUserId, ApiCollectionNotFound, UnknownError),
         List(apiTagApiCollection),
         None,
         http4sPartialFunction = Some(getMyApiCollectionById)
@@ -7900,8 +7941,13 @@ object Http4s400 {
 
     lazy val deleteCustomerAttribute: Http4sRoute = Http4sRoute {
       case req @ DELETE -> `prefixPath` / "banks" / _ / "customers" / "attributes" / customerAttributeId =>
-        EndpointHelpers.withUserAndBankDelete(req) { (_, _, cc) =>
+        EndpointHelpers.withUserAndBankDelete(req) { (_, bank, cc) =>
           for {
+            (existing, _) <- NewStyle.function.getCustomerAttributeById(customerAttributeId, Some(cc))
+            // only an attribute at the bank in the path
+            _ <- code.util.Helper.booleanToFuture(CustomerAttributeNotFound, 404, Some(cc)) {
+              existing.bankId == bank.bankId
+            }
             (deleted, _) <- NewStyle.function.deleteCustomerAttribute(customerAttributeId, Some(cc))
           } yield deleted
         }
@@ -8314,6 +8360,7 @@ object Http4s400 {
           $AuthenticatedUserIsRequired,
           $BankNotFound,
           UserHasMissingRoles,
+          CustomerAttributeNotFound,
           UnknownError
         ),
         List(apiTagCustomer, apiTagCustomerAttribute, apiTagAttribute),
@@ -8629,8 +8676,13 @@ object Http4s400 {
 
     lazy val getUserCustomerLinksByCustomerId: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "banks" / _ / "user_customer_links" / "customers" / customerId =>
-        EndpointHelpers.withUserAndBank(req) { (_, _, cc) =>
+        EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
           for {
+            (customer, _) <- NewStyle.function.getCustomerByCustomerId(customerId, Some(cc))
+            // only a customer of the bank in the path
+            _ <- code.util.Helper.booleanToFuture(CustomerNotFoundByCustomerId, 404, cc = Some(cc)) {
+              customer.bankId == bank.bankId.value
+            }
             (links, _) <- code.api.util.newstyle.UserCustomerLinkNewStyle
               .getUserCustomerLinks(customerId, Some(cc))
           } yield code.api.v2_0_0.JSONFactory200.createUserCustomerLinkJSONs(links)
@@ -9040,7 +9092,7 @@ object Http4s400 {
         |""",
         EmptyBody,
         userCustomerLinksJson,
-        List($AuthenticatedUserIsRequired, $BankNotFound, UnknownError),
+        List($AuthenticatedUserIsRequired, $BankNotFound, CustomerNotFoundByCustomerId, UnknownError),
         List(apiTagCustomer),
         Some(List(canGetUserCustomerLink)),
         http4sPartialFunction = Some(getUserCustomerLinksByCustomerId)
@@ -10454,9 +10506,9 @@ object Http4s400 {
     lazy val getBankLevelDynamicMessageDoc: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "management" / "banks" / bankIdStr / "dynamic-message-docs" / dynamicMessageDocId =>
         EndpointHelpers.withUser(req) { (_, cc) =>
-          // Lift bug-compat: passes None for bankId; preserved verbatim.
+          // only a doc of the bank in the path
           for {
-            (doc, _) <- NewStyle.function.getJsonDynamicMessageDocById(None, dynamicMessageDocId, Some(cc))
+            (doc, _) <- NewStyle.function.getJsonDynamicMessageDocById(Some(bankIdStr), dynamicMessageDocId, Some(cc))
           } yield doc
         }
     }

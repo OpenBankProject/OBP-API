@@ -3,7 +3,6 @@ package code.bankconnectors
 import com.openbankproject.commons.util.{JavaReflectUtils, ScalaSource}
 
 import java.lang.reflect.{Method, Modifier}
-import scala.jdk.CollectionConverters._
 import scala.reflect.NameTransformer
 
 /**
@@ -27,19 +26,17 @@ private[bankconnectors] object ConnectorMethods {
       catch { case _: NoSuchMethodException => false }
     }
 
-  private def isCallable(method: Method, nonPublic: Set[String]): Boolean = {
+  // `definedIn` is the class or trait the method is written in: its Scala signature tells which methods are public.
+  private def isCallable(method: Method, definedIn: Class[_]): Boolean = {
     val name = sourceName(method)
     Modifier.isPublic(method.getModifiers) && !Modifier.isStatic(method.getModifiers) && !method.isBridge &&
-      !method.isSynthetic && method.getParameterCount > 0 && !name.contains("$default$") && !nonPublic.contains(name) &&
+      !method.isSynthetic && method.getParameterCount > 0 && !name.contains("$default$") && !ScalaSource.isNonPublicMethod(definedIn, name, method.getParameterCount) &&
       !method.getName.contains("$_setter_$") // the setter scalac adds for a val of a trait is not a member in Scala
   }
 
-  private def nonPublicMembers(clazz: Class[_]): Set[String] = ScalaSource.nonPublicMembers(clazz)
-
   private val declared = new ScalaSource.KeptWhenSettled(ScalaSource.isSettled(classOf[Connector]))({
-    val nonPublic = nonPublicMembers(classOf[Connector])
     classOf[Connector].getDeclaredMethods.toList
-      .filter(it => isCallable(it, nonPublic) && !overridesAMember(it, classOf[Connector]))
+      .filter(it => isCallable(it, classOf[Connector]) && !overridesAMember(it, classOf[Connector]))
       .map(it => sourceName(it) -> it)
       .toMap
   })
@@ -60,7 +57,7 @@ private[bankconnectors] object ConnectorMethods {
     val membersOfAny = Map("equals" -> equals, "==" -> equals, "!=" -> equals)
     declaredIn(clazz).flatMap { case (method, definedIn) =>
       definedIn
-        .filter(it => it != classOf[Connector] && isCallable(method, nonPublicMembers(it)) && overridesAMember(method, it))
+        .filter(it => it != classOf[Connector] && isCallable(method, it) && overridesAMember(method, it))
         .map(_ => sourceName(method) -> method)
     }.toMap ++ membersOfAny
   }
