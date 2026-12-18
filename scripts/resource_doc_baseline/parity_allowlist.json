@@ -3155,9 +3155,9 @@
       "version": "v5_1_0",
       "endpoint": "createConsumer",
       "field": "description",
-      "reason": "Adds a paragraph pointing the developer of an app the installation runs itself (Portal, API Manager, Opey, OBP-Sentinel) to Platform Apps, so its Consumer can be granted Roles as Scopes. Adds the redirect URL rules, this instance's redirect URL host list, and a link to the Redirect URL glossary entry.",
+      "reason": "Adds a paragraph pointing the developer of an app the installation runs itself (Portal, API Manager, Opey, OBP-Sentinel) to Platform Apps, so its Consumer can be granted Roles as Scopes. Adds the redirect URL rules, this instance's redirect URL host list, and a link to the Redirect URL glossary entry. Says that use_tpp_signature_revocation_list checks the certificate against its CA's revocation list, downloaded from the address in the certificate, which OBP-API must be able to reach.",
       "lift_digest": "7e639520852912f5fbb9938d9d3f65943054eb8a158dfa7105416a43870d3ce4",
-      "http4s_digest": "0dc9ec5c88cccd750dc082dad3a38334251bfcd2c4bdb1e1b48ac3076f91aed8"
+      "http4s_digest": "835a2b2ee7309464e656ca21c609a08babeb091a8f4b2cb2d6c3d2628f2e65f2"
     },
     {
       "version": "v5_1_0",
