@@ -301,6 +301,25 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset{
       makeGetRequest(getUrl.GET <@ (user3)).code should equal(200)
     }
 
+    scenario("The ASPSP's own SCA front end can get a Consent Request", ApiEndpoint1, ApiEndpoint6, VersionOfApi) {
+      When("The consumer of user1 creates a Consent Request for the consumer of user3")
+      val createConsentResponse = makePostRequest(createConsentRequestUrl,
+        write(postConsentRequestJson.copy(consumer_id = Some(testConsumer3.consumerId.get))))
+      createConsentResponse.code should equal(201)
+      val consentRequestId = createConsentResponse.body.extract[ConsentRequestResponseJson].consent_request_id
+      val getUrl = v5_0_0_Request / "consumer" / "consent-requests" / consentRequestId
+
+      Then("The consumer of user2 cannot read it while it is not declared as the SCA front end")
+      setPropsValues("sca_front_end_consumer_ids" -> "")
+      makeGetRequest(getUrl.GET <@ (user2)).code should equal(400)
+
+      And("It can read it once the ASPSP declares it as its SCA front end")
+      setPropsValues("sca_front_end_consumer_ids" -> testConsumer2.consumerId.get)
+      val frontEndResponse = makeGetRequest(getUrl.GET <@ (user2))
+      frontEndResponse.code should equal(200)
+      frontEndResponse.body.extract[ConsentRequestResponseJson].consent_request_id should equal(consentRequestId)
+    }
+
   }
 
   Feature("The consent challenge is sent before Create Consent By CONSENT_REQUEST_ID answers v5.0.0") {

@@ -970,11 +970,13 @@ object Http4s500 {
             _ <- APIUtil.passesPsd2Aisp(callContextOpt)
             consentRequest <- Future(ConsentRequests.consentRequestProvider.vend.getConsentRequestById(consentRequestId))
               .map(i => unboxFullOrFail(i, callContextOpt, ConsentRequestNotFound))
-            // only the consumer that created it, or the one it names, may read it
+            // only the consumer that created it, the one it names, or the ASPSP's own SCA front end
+            // (sca_front_end_consumer_ids, the screen that shows it to the PSU) may read it
             targetConsumerId = Helpers.tryo((json.parse(consentRequest.payload) \ "consumer_id").extract[String]).toOption
             _ <- Helper.booleanToFuture(ConsentRequestNotFound, 400, callContextOpt) {
               callContextOpt.flatMap(_.consumer).map(_.consumerId.get)
-                .exists(id => id == consentRequest.consumerId || targetConsumerId.contains(id))
+                .exists(id => id == consentRequest.consumerId || targetConsumerId.contains(id) ||
+                  APIUtil.scaFrontEndConsumerIds.contains(id))
             }
           } yield JSONFactory500.createConsentRequestResponseJson(consentRequest)
         }
@@ -991,7 +993,7 @@ object Http4s500 {
       |
       |Use this endpoint to verify the contents of a Consent Request before the User answers it.
       |
-      |Authentication: Application access. Only the consumer that created the Consent Request, or the consumer named in its `consumer_id` field (the consumer the resulting Consent is for), can read it. Any other consumer gets the same answer as for an id that does not exist, so it cannot learn whether the Consent Request exists.
+      |Authentication: Application access. Only the consumer that created the Consent Request, the consumer named in its `consumer_id` field (the consumer the resulting Consent is for), or a consumer the bank lists in `sca_front_end_consumer_ids` as its own SCA front end (the screen that shows the Consent Request to the User), can read it. Any other consumer gets the same answer as for an id that does not exist, so it cannot learn whether the Consent Request exists.
       |
       |Treat CONSENT_REQUEST_IDs as sensitive all the same: they reveal entitlements, account routings, and contact details (email/phone) submitted at creation.
       |

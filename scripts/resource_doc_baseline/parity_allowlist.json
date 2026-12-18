@@ -3507,9 +3507,9 @@
       "version": "v5_0_0",
       "endpoint": "getConsentRequest",
       "field": "description",
-      "reason": "Says that only the creating consumer or the consumer named in consumer_id can read a Consent Request, which the endpoint now checks",
+      "reason": "Says that only the creating consumer, the consumer named in consumer_id, or a consumer listed in sca_front_end_consumer_ids can read a Consent Request, which the endpoint now checks",
       "lift_digest": "83a49c945e7123fbb11b55b5c69c0c6eb4b0ce907fb2ed9e72b2e76b6e3be2f0",
-      "http4s_digest": "257eb7c2d567e9d6b11be77ca7c2a77e496e8deeb3b30ef316eb171ddebdd30e"
+      "http4s_digest": "be1b4eba06079d1a37347b36f90389a16836c7691256021a9faeddfcfbdf2d67"
     },
     {
       "version": "v5_0_0",
