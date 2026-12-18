@@ -7955,6 +7955,9 @@ object Http4s700 {
     // The PSU choosing the accounts of a bank-offered Berlin Group consent before authorising it.
     resourceDocs ++= Http4s700MyConsents.resourceDocs
 
+    // Everything OBP-API holds about the calling User, for a data subject access request.
+    resourceDocs ++= Http4s700MyPersonalData.resourceDocs
+
     // Onward routes: the banks on other OBP instances that can be reached through a member of this one.
     resourceDocs ++= Http4s700OnwardRoutes.resourceDocs
 

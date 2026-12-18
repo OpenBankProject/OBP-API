@@ -383,6 +383,10 @@ MappedMetrics.cache.ttl.seconds.getStableMetrics=86400
 # 10 minutes - Metrics older than this are considered stable
 MappedMetrics.stable.boundary.seconds=600
 
+# How many seconds GET /my/personal-data keeps one User's export in memory, so that
+# repeated calls are cheap. A change to the User's data shows only after this time. 0 turns it off.
+# my_personal_data.cache.ttl.seconds=60
+
 ## Provider List Cache Configuration
 # Cache TTL for GET /providers endpoint (list of authentication providers)
 # Default: 3600 seconds (1 hour) - Provider list changes infrequently

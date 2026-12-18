@@ -8364,6 +8364,45 @@ object Glossary extends MdcLoggable  {
 				 |- [Get Retention Archive Entries](${apiExplorerUrl}/resource-docs/OBPv7.0.0?operationid=OBPv7.0.0-getRetentionArchiveEntries): `GET /obp/v7.0.0/management/banks/BANK_ID/retention-archive`
 				 |""".stripMargin)
 
+	// Where a person's rights over their own data are met in OBP-API, endpoint by endpoint.
+	glossaryItems += GlossaryItem(
+		title = "Data Subject Requests",
+		description =
+			s"""
+				 |# Data Subject Requests
+				 |
+				 |A **data subject** is the person that personal data is about. Data protection laws, for example Ghana's Data Protection Act, 2012 (Act 843) and the EU's GDPR, give that person rights over their data. The main ones are the right to see the data (access), to have it corrected (correction) and to have it removed (erasure).
+				 |
+				 |In OBP-API a person meets most of these rights themselves, as a logged in User, through the `/my` endpoints. These need no Role, and they only ever show or change the caller's own data.
+				 |
+				 |## Access
+				 |
+				 |[Get My Personal Data](${apiExplorerUrl}/resource-docs/OBPv7.0.0?operationid=OBPv7.0.0-getMyPersonalData) returns everything OBP-API holds about the User in one answer: the User record and Roles, user attributes and personal data fields, Consents, linked Customers with their attributes, the User's API calls and the audit entries about them. API calls and audit entries are paged with `limit` and `offset`. Each export is recorded with the User and the correlation id.
+				 |
+				 |- [Get My Personal Data](${apiExplorerUrl}/resource-docs/OBPv7.0.0?operationid=OBPv7.0.0-getMyPersonalData): `GET /obp/v7.0.0/my/personal-data`
+				 |- [Get User (Current)](${apiExplorerUrl}/resource-docs/OBPv7.0.0?operationid=OBPv7.0.0-getCurrentUser): `GET /obp/v7.0.0/users/current`
+				 |- [Get Personal Data Fields](${apiExplorerUrl}/resource-docs/OBPv6.0.0?operationid=OBPv6.0.0-getPersonalDataFields): `GET /obp/v6.0.0/my/personal-data-fields`
+				 |- [Get My Personal User Attributes](${apiExplorerUrl}/resource-docs/OBPv4.0.0?operationid=OBPv4.0.0-getMyPersonalUserAttributes): `GET /obp/v4.0.0/my/user/attributes`
+				 |- [Get My Consents](${apiExplorerUrl}/resource-docs/OBPv5.1.0?operationid=OBPv5.1.0-getMyConsents): `GET /obp/v5.1.0/my/consents`
+				 |- [Get My Customers](${apiExplorerUrl}/resource-docs/OBPv7.0.0?operationid=OBPv7.0.0-getMyCustomers): `GET /obp/v7.0.0/my/customers`
+				 |- [Get Metrics (My)](${apiExplorerUrl}/resource-docs/OBPv7.0.0?operationid=OBPv7.0.0-getMyMetrics): `GET /obp/v7.0.0/my/metrics`
+				 |
+				 |## Correction
+				 |
+				 |A User corrects their own personal data fields and attributes. Data about a Customer is held by the bank, so the person asks the bank to correct it.
+				 |
+				 |- [Update Personal Data Field](${apiExplorerUrl}/resource-docs/OBPv6.0.0?operationid=OBPv6.0.0-updatePersonalDataField): `PUT /obp/v6.0.0/my/personal-data-fields/USER_ATTRIBUTE_ID`
+				 |- [Update My Mobile Phone Number](${apiExplorerUrl}/resource-docs/OBPv7.0.0?operationid=OBPv7.0.0-updateMyMobilePhoneNumber): `PUT /obp/v7.0.0/my/user/mobile-phone-number`
+				 |
+				 |## Erasure
+				 |
+				 |A User deletes their own personal data fields. An operator with the Role CanDeleteUser deletes a User: OBP-API then scrambles the User's personal data, so it can no longer be read, and keeps the record so that references to it stay valid. A bank removes Customers with a retention policy, which archives, deletes or anonymises them; see ${getGlossaryItemLink("Data Retention")}.
+				 |
+				 |- [Delete Personal Data Field](${apiExplorerUrl}/resource-docs/OBPv6.0.0?operationid=OBPv6.0.0-deletePersonalDataField): `DELETE /obp/v6.0.0/my/personal-data-fields/USER_ATTRIBUTE_ID`
+				 |- [Delete a User](${apiExplorerUrl}/resource-docs/OBPv4.0.0?operationid=OBPv4.0.0-deleteUser): `DELETE /obp/v4.0.0/users/USER_ID`
+				 |- [Create Retention Policy](${apiExplorerUrl}/resource-docs/OBPv7.0.0?operationid=OBPv7.0.0-createRetentionPolicy): `POST /obp/v7.0.0/management/banks/BANK_ID/retention-policies`
+				 |""".stripMargin)
+
 	glossaryItems += GlossaryItem(
 		title = "IP Penalties",
 		description =
