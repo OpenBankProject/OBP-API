@@ -4193,7 +4193,11 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
                 case single :: Nil =>
                   logger.debug(s"Regulated entity by certificate: $single")
                   // Only one match, proceed to role check
-                  if (single.services.contains(serviceProvider)) {
+                  val statusRefusal = code.regulatedentities.RegulatedEntityStatus.refusal(single)
+                  // With regulated_entities.check_status on, only an active entity may call
+                  if (statusRefusal.isDefined) {
+                    ObpApiFailure(statusRefusal.get, 403, cc)
+                  } else if (single.services.contains(serviceProvider)) {
                     logger.debug(s"Regulated entity by certificate (single.services: ${single.services}, serviceProvider: $serviceProvider): ")
                     Full(true)
                   } else {

@@ -1548,6 +1548,13 @@ database_messages_scheduler_interval=3600
 # Possible cases: ONLINE, CERTIFICATE, NONE
 # In case isn't defined default value is "NONE"
 # requirePsd2Certificates=NONE
+#
+# Set this to true to check the status of a regulated entity, held in its ENTITY_STATUS attribute.
+# The status is one of applicant, active, suspended or revoked.
+# When it is true, only an active entity can call the API with its certificate or register a Consumer.
+# An entity with no ENTITY_STATUS attribute counts as active. Any other value is refused and logged as an error.
+# When it is false, which is the default, nothing is refused because of the status.
+# regulated_entities.check_status=false
 # -----------------------------------------------
 
 # -- SCA (Strong Customer Authentication) method for OTP challenge-------

@@ -5553,6 +5553,23 @@ object Glossary extends MdcLoggable  {
 				 |
 				 |This integration ensures that only properly registered and certificated Third Party Providers can access sensitive banking data and payment initiation services in compliance with PSD2 regulations.
 				 |
+				 |## Entity Status:
+				 |
+				 |A regulator can suspend a participant without deleting its regulated entity, so the entity's history is kept and the change can be undone. The status is held in a Regulated Entity Attribute named `ENTITY_STATUS`. Its value is one of:
+				 |
+				 |* `applicant`: the participant has applied but is not yet authorised.
+				 |* `active`: the participant is authorised.
+				 |* `suspended`: the regulator has stopped the participant for now.
+				 |* `revoked`: the regulator has withdrawn the participant's authorisation.
+				 |
+				 |OBP checks the status only when the property `regulated_entities.check_status` is true. It is false by default, and then the status changes nothing.
+				 |
+				 |When it is true, a call matched to a regulated entity by its certificate is accepted only if the entity is active. Registering a Consumer against an entity that is not active is also refused. Both are refused with the error `OBP-34104` and HTTP status 403, and the message names the status.
+				 |
+				 |An entity with no `ENTITY_STATUS` attribute counts as active, so existing entities keep working. Any other value is treated as not active and is logged as an error.
+				 |
+				 |Because the status is an attribute, a register fed through the Connector can supply it in the `attributes` of `getRegulatedEntities`, with no change to the connector messages.
+				 |
 				 |## Real-Time Entity / Certificate Retrieval:
 				 |
 				 |Regulated Entities can be retrieved in real time from the National Authority / National Bank through the following data flow patterns:
@@ -5611,6 +5628,11 @@ object Glossary extends MdcLoggable  {
 |          "attributeType": "STRING",
 |          "name": "CERTIFICATE_CA_NAME",
 |          "value": "BANK CA (test)"
+|        },
+|        {
+|          "attributeType": "STRING",
+|          "name": "ENTITY_STATUS",
+|          "value": "active"
 |        }
 |      ],
 |      "services": [

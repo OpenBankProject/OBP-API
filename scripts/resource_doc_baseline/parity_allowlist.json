@@ -2787,9 +2787,9 @@
       "version": "v5_1_0",
       "endpoint": "createConsumerDynamicRegistration",
       "field": "description",
-      "reason": "Documentation text only, reworded after the baseline was captured. URL, verb, request/response bodies, errors and tags are unchanged.",
+      "reason": "Documentation text only, reworded after the baseline was captured, and a line added for RegulatedEntityIsNotActive, which is returned when the prop regulated_entities.check_status is true and the regulated entity is not active. URL, verb, request and response bodies and tags are unchanged.",
       "lift_digest": "d9e5dcdf9bfc2bf70065662e57829a8e300cd1cc43ec40d0426a8f8de1792a85",
-      "http4s_digest": "7455859ab4a7fdf997030d33f990b79300b653a15d5b4279a63a10e7d796b20f"
+      "http4s_digest": "0899df7466e587c171cbbb5e45bd3bda429f303287d87b5ce7a65d29d0f06657"
     },
     {
       "version": "v5_1_0",
@@ -3355,9 +3355,9 @@
       "version": "v5_1_0",
       "endpoint": "createConsumerDynamicRegistration",
       "field": "errorResponseBodies",
-      "reason": "Adds InvalidRedirectUrl (OBP-20108): the redirect URL is now checked against the redirect URL rules (https, http only for loopback, reverse-domain app schemes; no wildcard, user information or fragment) before it is stored. Adds ConsumerCertificateAlreadyExists (OBP-35069): a client certificate that another Consumer already holds is refused, so a certificate always identifies one Consumer.",
+      "reason": "Adds InvalidRedirectUrl (OBP-20108): the redirect URL is now checked against the redirect URL rules (https, http only for loopback, reverse-domain app schemes; no wildcard, user information or fragment) before it is stored. Adds ConsumerCertificateAlreadyExists (OBP-35069): a client certificate that another Consumer already holds is refused, so a certificate always identifies one Consumer. Adds RegulatedEntityIsNotActive (OBP-34104): with the prop regulated_entities.check_status true, a Consumer cannot be registered against a regulated entity whose ENTITY_STATUS is not active.",
       "lift_digest": "4e74e64b929f5a2a290113b4f8bfabd520ea39ad6fa4fe1a498fe76bbb805631",
-      "http4s_digest": "9cc6cd0e01f36003d8306cce13295889030887e017f630fdbf7558e5e7979068"
+      "http4s_digest": "5552713501f3774db634ec969da7f663d9c874d588e6899e2dfdeaeadd98b08d"
     },
     {
       "version": "v5_1_0",
