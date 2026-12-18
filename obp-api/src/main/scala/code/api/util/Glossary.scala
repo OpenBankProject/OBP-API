@@ -3405,6 +3405,8 @@ object Glossary extends MdcLoggable  {
 				 |
 				 |A certificate that fails any of these is refused with OBP-20312 (the certificate's public key cannot be validated), and the request gets a 401.
 				 |
+				 |The same checks apply to a request signed with an `x-jws-signature` header (UK Open Banking and OBP), for the standards listed in the `force_jws` prop. There the certificate is the one in the `x5c` field of the JWS. It must also be the calling Consumer's registered client certificate, otherwise the request is refused with OBP-20312 as well. Deployments that do not set `force_jws` are not affected.
+				 |
 				 |## What you need to set up
 				 |
 				 |* OBP-API must be able to reach each CA's CRL address (http or https).
@@ -3446,6 +3448,7 @@ object Glossary extends MdcLoggable  {
 |
 |The Request is signed by the Consumer with a JWS using the client certificate of the Consumer. Example: [OBP-Hola private void requestIntercept](https://github.com/OpenBankProject/OBP-Hydra-OAuth2/blob/40359cf569a814c1aec4ce593303b39ddf9bdded/src/main/java/com/openbankproject/hydra/auth/RestTemplateConfig.java#L106)
 |The Request is verified by the OBP API Server using the JWS provided by the Consumer. See [OBP-API def verifySignedRequest](https://github.com/OpenBankProject/OBP-API/blob/752044a35ca73ea4d3563c6ced57ee80903b6d30/obp-api/src/main/scala/code/api/util/JwsUtil.scala#L121)
+|Before it checks the signature, OBP API checks the certificate in the `x5c` field of the JWS. The certificate must be issued by a CA in the trust store set by `truststore.path.tpp_signature`, and must not be revoked (see [Certificate Revocation](/glossary#Certificate-Revocation)). It must also be the client certificate registered for the Consumer that makes the call. If any of these checks fails, the request is refused with OBP-20312 and a 401. So a request signed with a self-made certificate, or with another Consumer's certificate, is refused.
 |The Response is signed by the OBP API Server with a JWS. See [OBP-API def signResponse](https://github.com/OpenBankProject/OBP-API/blob/752044a35ca73ea4d3563c6ced57ee80903b6d30/obp-api/src/main/scala/code/api/util/JwsUtil.scala#L233)
 |The Response is verified by the Client using the JWS provided by the OBP API Server. Example: [OBP-Hola private void responseIntercept](https://github.com/OpenBankProject/OBP-Hydra-OAuth2/blob/c2e4589ad7e6e6b156b54e535bdcd93638317ff7/src/main/java/com/openbankproject/hydra/auth/RestTemplateConfig.java#L121)
 |
