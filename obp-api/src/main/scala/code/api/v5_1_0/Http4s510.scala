@@ -777,7 +777,7 @@ object Http4s510 {
       |**Configuration properties (for runtime validation):**
       |- `truststore.path.tpp_signature` - Path to trust store for certificate validation during API requests
       |- `truststore.password.tpp_signature` - Trust store password
-      |- `use_tpp_signature_revocation_list` - Enable/disable CRL checking during requests (default: true)
+      |- `use_tpp_signature_revocation_list` - Check the certificate against its CA's revocation list (CRL), downloaded from the address in the certificate, during requests (default: true). OBP-API must be able to reach that address
       |- `consumer_validation_method_for_consent` - Set to "CONSUMER_CERTIFICATE" for cert-based validation
       |- `bypass_tpp_signature_validation` - Emergency bypass (default: false, use only for testing)
       |

@@ -250,10 +250,17 @@ jwt.use.ssl=false
 
 # Bypass TPP signature validation
 # bypass_tpp_signature_validation = false
-## Use TPP signature revocation list
-## - CRLs (Certificate Revocation Lists), or
-## - OCSP (Online Certificate Status Protocol).
+## Check TPP signature certificates (Berlin Group TPP-Signature-Certificate) against their CA's
+## revocation list (CRL). OBP-API downloads the CRL from the address written in each certificate
+## (its CRL Distribution Points, http or https), so it must be able to reach that address. It keeps
+## the CRL in memory until the CRL's own "next update" date, and keeps using it while the CA cannot
+## be reached. A revoked certificate is refused (OBP-20312), and so is one for which no valid CRL
+## is held. OCSP is not used. Set to false only where no CRL is reachable, e.g. local testing.
 # use_tpp_signature_revocation_list = true
+## How often OBP-API asks a CA for a newer CRL while the kept one is still valid (seconds)
+# tpp_signature_crl.refresh_interval_in_seconds = 300
+## How long OBP-API waits for a CA to connect and to answer when downloading a CRL (milliseconds)
+# tpp_signature_crl.timeout_in_milliseconds = 5000
 
 ## Reject Berlin Group TRANSACTIONS with status "received" after a defined time (in seconds)
 # berlin_group_outdated_transactions_time_in_seconds = 300

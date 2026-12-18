@@ -243,7 +243,7 @@ performs chain validation and can perform CRL/OCSP checks against the TPP's CA. 
 public edge, that responsibility moves to OBP — and the `PSD2-CERT` path does not do it today.
 
 Chain and revocation validation (`CertificateVerifier`, PKIX with CRL checking toggled by
-`use_tpp_signature_revocation_list`, `CertificateVerifier.scala:83-86`) is invoked from exactly one
+`use_tpp_signature_revocation_list`, `CertificateVerifier.validateCertificate`) is invoked from exactly one
 place: `BerlinGroupSigning.scala:193`, on the Berlin Group **signature** path. The `PSD2-CERT` path
 does none of it — the PSD2 gate goes straight to the regulated-entity lookup on issuer CN + serial
 (`APIUtil.scala:3871`, `APIUtil.scala:3888`), and the Consumer lookup is a PEM string match. JSSE
@@ -464,8 +464,15 @@ changes. Nothing below is planned work.
 
 Enable revocation checking on the TLS context and/or route the handshake certificate through
 `CertificateVerifier`, whose CRL machinery and `use_tpp_signature_revocation_list` toggle already
-exist (`CertificateVerifier.scala:83-86`) and are simply never reached from this path. Needs a test
+exist (`CertificateVerifier.validateCertificate`) and are simply never reached from this path. Needs a test
 with an actually revoked certificate — the piece that turns §6.2 from inference into fact.
+
+Note (December 2026): on the signature path the CRL check now works. Until then OBP-API turned
+revocation checking on but gave Java no CRL, so every signature certificate, good or revoked, was
+refused with "Could not determine revocation status" unless `use_tpp_signature_revocation_list=false`.
+OBP-API now downloads the CA's CRL itself from the address in the certificate, after the chain has
+been validated, and keeps it until its next update date (`TppCrlCache`). See the Glossary item
+Certificate-Revocation.
 
 Sizing depends on the answers in §11.7, so this is deliberately left unscheduled.
 

@@ -3390,6 +3390,39 @@ object Glossary extends MdcLoggable  {
 				 | """.stripMargin)
 
 	glossaryItems += GlossaryItem(
+		title = "Certificate-Revocation",
+		description =
+			s"""
+				 |A certificate authority (CA) can cancel a certificate before its expiry date. It does this, for example, when the private key is lost or the TPP loses its licence. The CA publishes the cancelled certificates in a Certificate Revocation List (CRL). Each certificate it issues gives the address of that list, in its "CRL Distribution Points".
+				 |
+				 |## What OBP-API checks
+				 |
+				 |When a Berlin Group request is signed (it carries the `TPP-Signature-Certificate`, `Signature` and `Digest` headers), OBP-API checks the signing certificate:
+				 |
+				 |1. Its dates: it must not be expired or not yet valid.
+				 |2. Its chain: it must be issued by a CA in the trust store set by `truststore.path.tpp_signature`. The chain is built from the TPP's certificate alone, so put the issuing CA (intermediate as well as root) in the trust store.
+				 |3. Its revocation: with `use_tpp_signature_revocation_list=true` (the default), OBP-API gets the CA's CRL from the address in the certificate. It refuses the certificate if its serial number is on the list. OBP-API only fetches that address after step 2 has passed, so it never fetches an address chosen by someone its trusted CAs did not certify.
+				 |
+				 |A certificate that fails any of these is refused with OBP-20312 (the certificate's public key cannot be validated), and the request gets a 401.
+				 |
+				 |## What you need to set up
+				 |
+				 |* OBP-API must be able to reach each CA's CRL address (http or https).
+				 |* OBP-API keeps each CRL in memory until its own "next update" date, so requests do not download it again. It asks the CA for a newer CRL every `tpp_signature_crl.refresh_interval_in_seconds` (default 300).
+				 |* If the CA cannot be reached, OBP-API keeps using the CRL it has until that CRL's next update date. So a short outage at a CA does not block its TPPs. Only when no valid CRL is held is the certificate refused.
+				 |* `tpp_signature_crl.timeout_in_milliseconds` (default 5000) limits how long OBP-API waits for a CA.
+				 |* OCSP (asking the CA about one certificate) is not used.
+				 |* For local testing without a reachable CRL, set `use_tpp_signature_revocation_list=false`. Revoked certificates are then accepted.
+				 |
+				 |## What it does not cover
+				 |
+				 |* Requests that are not signed (no `TPP-Signature-Certificate`) are not checked, so calls from Consumers without certificates are not affected.
+				 |* The mTLS client certificate (`PSD2-CERT`) is not checked for revocation by OBP-API. When a gateway or proxy terminates mTLS, configure the CRL check there (for example nginx `ssl_crl`).
+				 |
+				 |See also: [Regulated Entities](/glossary#Regulated-Entities).
+				 |""".stripMargin)
+
+	glossaryItems += GlossaryItem(
 		title = "Consumer, Consent, Transport and Payload Security",
 		description =
 			s"""
@@ -5489,6 +5522,7 @@ object Glossary extends MdcLoggable  {
 				 |* `truststore.path.tpp_signature` - Path to the truststore containing TPP certificates
 				 |* `truststore.password.tpp_signature` - Password for the TPP signature truststore
 				 |* `truststore.alias.tpp_signature` - Alias for the TPP signature certificate
+				 |* `use_tpp_signature_revocation_list` - Check TPP signature certificates against their CA's revocation list (default: true). See [Certificate Revocation](/glossary#Certificate-Revocation)
 				 |
 				 |**Fallback Certificate Configuration**:
 				 |
