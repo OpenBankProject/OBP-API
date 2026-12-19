@@ -55,19 +55,23 @@ class SqlServerIndexSnapshotGenerator extends IndexSnapshotGenerator {
   private def storedIndexName(database: Database, schemaName: Option[String], tableName: Option[String], indexName: String): Option[String] =
     database.getConnection match {
       case connection: JdbcConnection =>
+        // SCHEMA_ID(NULL) is NULL, so with no default schema name the session's own default schema is asked for
         val (condition, value) = tableName match {
           case Some(table) =>
             val qualifiedTable = (schemaName.toList :+ table).map(name => "[" + name.replace("]", "]]") + "]").mkString(".")
-            ("i.object_id = OBJECT_ID(?)", qualifiedTable)
+            ("i.object_id = OBJECT_ID(?)", Some(qualifiedTable))
           case None =>
-            ("i.object_id IN (SELECT t.object_id FROM sys.tables t WHERE t.schema_id = SCHEMA_ID(?))", database.getDefaultSchemaName)
+            Option(database.getDefaultSchemaName).filter(_.nonEmpty) match {
+              case Some(schema) => ("i.object_id IN (SELECT t.object_id FROM sys.tables t WHERE t.schema_id = SCHEMA_ID(?))", Some(schema))
+              case None => ("i.object_id IN (SELECT t.object_id FROM sys.tables t WHERE t.schema_id = SCHEMA_ID())", None)
+            }
         }
         try {
           val statement = connection.getUnderlyingConnection.prepareStatement(
             s"SELECT i.name FROM sys.indexes i WHERE $condition AND i.name = ?")
           try {
-            statement.setString(1, value)
-            statement.setString(2, indexName)
+            value.foreach(statement.setString(1, _))
+            statement.setString(if (value.isDefined) 2 else 1, indexName)
             val result = statement.executeQuery()
             try if (result.next()) Option(result.getString(1)) else None
             finally result.close()
