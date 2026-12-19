@@ -1043,9 +1043,9 @@
       "version": "v6_0_0",
       "endpoint": "getPopularApis",
       "field": "description",
-      "reason": "The public endpoint now uses only from_date and to_date, so filtering by user or app needs a Role. The description says which filters are ignored.",
+      "reason": "The public endpoint now uses only from_date and to_date, widened to whole hours, so filtering by user or app needs a Role. The description says which filters are ignored and how the period is widened.",
       "lift_digest": "23846b4ba3c1ae811448bcfeef69c445790d7d138dccac8f929e415f3a250f74",
-      "http4s_digest": "5a8117168f16e523c860e789cdfc5969a95c43e163cf170dbaae992f6e7bbb6b"
+      "http4s_digest": "d57956a76ec6d342b2303e35e6598837d7d0a53caf2f6901887f300575b6f779"
     },
     {
       "version": "v6_0_0",
