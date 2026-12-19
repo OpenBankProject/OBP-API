@@ -71,9 +71,9 @@ object MigrationOfConsentReferenceIdUuid {
   def migrate(name: String): Boolean = {
     val dbDriver = APIUtil.getPropsValue("db.driver") openOr "org.h2.Driver"
     val isH2 = dbDriver.contains("org.h2.Driver")
-    // H2 is only used in tests. Schemifier builds a fresh schema each run with the new
-    // column types already in place (MappedConsent.mConsentReferenceId via MappedUUID,
-    // ConsentItem.consentReferenceId via MappedString(36)), and v_consent is recreated by
+    // H2 is only used in tests. The changelog builds a fresh schema each run with the new
+    // column types already in place (mappedconsent.consent_reference_id and
+    // consent_item.consent_reference_id as VARCHAR(36)), and v_consent is recreated by
     // addConsentView earlier in the migration chain. Running the Postgres/MSSQL ALTERs
     // here would only break the fresh schema — gen_random_uuid()/USING-cast/UPDATE-FROM
     // are not H2 syntax, and a failure mid-way drops v_consent without recreating it.

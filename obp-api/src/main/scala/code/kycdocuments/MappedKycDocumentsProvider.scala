@@ -75,9 +75,9 @@ object MappedKycDocument {
   private def query(condition: Fragment): List[MappedKycDocument] =
     DoobieUtil.runQuery((selectColumns ++ condition).query[Row].to[List]).map(fromRow)
 
-  /** Newest first — updatedat is what orders the caller's list, so writes must stamp it. */
   def findById(id: String): Option[MappedKycDocument] = query(fr"WHERE mid = $id").headOption
 
+  /** Newest first — updatedat is what orders the caller's list, so writes must stamp it. */
   def findAllByCustomerId(customerId: String): List[MappedKycDocument] =
     query(fr"WHERE mcustomerid = $customerId ORDER BY updatedat DESC, id DESC")
 
