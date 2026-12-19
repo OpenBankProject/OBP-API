@@ -223,7 +223,14 @@ object AdapterAnswerShape extends MdcLoggable {
     }
   }
 
-  private def record(clazz: Class[_]): Record = records.computeIfAbsent(clazz, _ => Record(clazz))
+  // A Record is kept only once ScalaSource has a settled answer for the class: a read that failed gives no
+  // fields, and the next answer should try again rather than be held to that for the life of the process.
+  private def record(clazz: Class[_]): Record = Option(records.get(clazz)).getOrElse {
+    val settledBefore = ScalaSource.isSettled(clazz)
+    val read = Record(clazz)
+    if (settledBefore) records.putIfAbsent(clazz, read)
+    read
+  }
 
   private def fieldsOf(clazz: Class[_]): List[Field] = {
     val parameters = ScalaSource.constructors(clazz).flatMap(_.headOption).flatMap(_.headOption).getOrElse(Nil)
