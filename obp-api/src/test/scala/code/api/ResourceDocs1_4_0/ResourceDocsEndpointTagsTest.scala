@@ -45,9 +45,9 @@ class ResourceDocsEndpointTagsTest extends ResourceDocsV140ServerSetup {
 
   /** Counts the queries on the endpoint tag table that `body` makes. */
   private def endpointTagQueriesIn(body: => Any): Int = {
-    val before = EndpointTag.queriesRun.get()
+    val before = EndpointTag.queriesRun.count()
     body
-    (EndpointTag.queriesRun.get() - before).toInt
+    (EndpointTag.queriesRun.count() - before).toInt
   }
 
   /** Docs with operation ids no other suite uses, because each doc's JSON is cached by operation id. */

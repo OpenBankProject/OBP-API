@@ -71,11 +71,11 @@ object EndpointTag {
         bankId.filter(_.nonEmpty))
   }
 
-  /** How many queries this store has run, so a test can check that a listing reads the tags only once. */
-  private[code] val queriesRun = new java.util.concurrent.atomic.AtomicLong(0)
+  /** How many queries this store has run. A test uses it to check that a listing reads the tags only once. */
+  private[code] lazy val queriesRun = code.telemetry.Telemetry.counter("obp.api.endpoint_tag.queries")
 
   private def query(condition: Fragment): List[EndpointTag] = {
-    queriesRun.incrementAndGet()
+    queriesRun.increment()
     DoobieUtil.runQuery((selectColumns ++ condition).query[Row].to[List]).map(fromRow)
   }
 
