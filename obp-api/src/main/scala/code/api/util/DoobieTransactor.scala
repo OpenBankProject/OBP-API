@@ -424,13 +424,18 @@ object DoobieUtil extends MdcLoggable {
 
   /**
    * Runs a SELECT that locks the row it finds and waits at most `maxWaitSeconds` for it; after that it fails. The
-   * transaction can go on after a failure.
+   * transaction can go on after a failure. The SELECT ends with `forUpdate`.
+   *
+   * Oracle limits the wait itself, with FOR UPDATE WAIT. Its driver does not end a wait for a row lock when the query
+   * timeout passes, so a request would wait until the other one ends.
    */
-  def lockWithin[A: Read](select: Fragment, maxWaitSeconds: Int): ConnectionIO[Option[A]] =
-    select.query[A].inspect { (sql, prepare) =>
+  def lockWithin[A: Read](select: Fragment, maxWaitSeconds: Int): ConnectionIO[Option[A]] = {
+    val oracle = DBUtil.isOracle
+    val statementSql = if (oracle) select ++ fr"WAIT" ++ Fragment.const(maxWaitSeconds.toString) else select
+    statementSql.query[A].inspect { (sql, prepare) =>
       val limited = for {
         _ <- prepare
-        _ <- HPS.setQueryTimeout(maxWaitSeconds)
+        _ <- if (oracle) FPS.unit else HPS.setQueryTimeout(maxWaitSeconds)
         row <- HPS.executeQuery(HRS.getOption[A])
       } yield row
       // On H2 the limit would stay on the connection after the statement, so it is taken off again.
@@ -451,6 +456,7 @@ object DoobieUtil extends MdcLoggable {
         }
       } yield row
     }
+  }
 
   /**
    * Get database URL for checking database type
