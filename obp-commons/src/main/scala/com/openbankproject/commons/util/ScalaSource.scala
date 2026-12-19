@@ -374,7 +374,9 @@ object ScalaSource {
         .flatMap(_.declarations).filter(isLazyVal).map(it => encoded(it.name)).toSet
       Info(
         declaredMembers = declaredNames,
-        emptyParenMethods = declarations.filter(it => it.isDefDef && !it.isClassConstructor && it.paramSymss == List(Nil))
+        // a type parameter list such as the [A] of `def all[A](): List[A]` does not count as a parameter list
+        emptyParenMethods = declarations.filter(it => it.isDefDef && !it.isClassConstructor &&
+            it.paramSymss.filterNot(list => list.nonEmpty && list.forall(_.isTypeParam)) == List(Nil))
           .map(it => encoded(it.name)).toSet,
         nonPublicMembers = declarations.filter(isNonPublic).map(it => encoded(it.name)).toSet,
         // The parameters of all term parameter lists, as the method in the class file takes them.
