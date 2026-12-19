@@ -193,7 +193,7 @@ class OAuth2ConsumerResolutionTest extends ServerSetup {
       List(1, 2).foreach { _ =>
         val (user, cc) = idTokenProvider.applyIdTokenRules(tokenFor(clientId), CallContext())
         user should not be a[Failure]
-        cc.get.consumer.map(_.azp.get) should equal(Full(clientId))
+        cc.get.consumer.map(_.azp) should equal(Full(clientId))
       }
       Consumer.findAllByAzp(clientId).size should equal(1)
     }

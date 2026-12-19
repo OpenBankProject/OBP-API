@@ -336,7 +336,7 @@ class ConsumerTest extends V510ServerSetup {
       response.code should equal(400)
       (response.body \ "message").extract[String] should include(ConsumerCertificateAlreadyExists)
       Consumers.consumers.vend.getConsumerByConsumerId(secondConsumerId)
-        .openOrThrowException("the test consumer is gone").clientCertificate.get should not equal(first.client_certificate.head)
+        .openOrThrowException("the test consumer is gone").clientCertificate should not equal(first.client_certificate.head)
     }
 
     scenario("A Berlin Group TPP's new Consumer does not get a certificate another Consumer holds", VersionOfApi) {
@@ -353,7 +353,7 @@ class ConsumerTest extends V510ServerSetup {
         isActive = Some(true), name = None, appType = None, description = None, developerEmail = None,
         redirectURL = None, createdByUserId = None, certificate = None, logoUrl = None
       ).openOrThrowException("the TPP consumer was not made")
-      val updated = Consumers.consumers.vend.updateConsumer(tppConsumer.id.get, certificate = Some(pem))
+      val updated = Consumers.consumers.vend.updateConsumer(tppConsumer.id, certificate = Some(pem))
 
       Then("the certificate is refused, and a new Consumer cannot be made with it either")
       updated.asInstanceOf[net.liftweb.common.Failure].msg should equal(ConsumerCertificateAlreadyExists)

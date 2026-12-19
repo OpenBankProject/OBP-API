@@ -71,7 +71,7 @@ class GateyTest extends V600ServerSetup {
   private def limits(consumerId: String) = v7 / "management" / "consumers" / consumerId / "gatey-limits"
 
   private def message(response: code.setup.APIResponse) = response.body.extract[ErrorMessage].message
-  private def consumerId = testConsumer.consumerId.get
+  private def consumerId = testConsumer.consumerId
   private def bankId = testBankId1.value
 
   override def beforeEach(): Unit = {

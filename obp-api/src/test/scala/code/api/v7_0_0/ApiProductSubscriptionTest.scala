@@ -561,7 +561,7 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
       Given("A product with limits 10/100 whose collection needs a bank role and a system role, and no bank listed in the prop")
       val code = newProductCode()
       val collectionId = createCollectionRequiring("OBPv6.0.0-createApiProduct")
-      MappedApiCollectionEndpointsProvider.createApiCollectionEndpoint(collectionId, "OBPv6.0.0-getActiveRateLimitsNow").openOrThrowException("could not add endpoint")
+      DoobieApiCollectionEndpointsProvider.createApiCollectionEndpoint(collectionId, "OBPv6.0.0-getActiveRateLimitsNow").openOrThrowException("could not add endpoint")
       createProduct(code, Some(collectionId))
       val consumerId = createOwnedConsumer(resourceUser1.userId, "unlisted")
       grant(resourceUser2.userId, bankId, CanUpdateApiProductSubscriptionStatusAtOneBank.toString)

@@ -286,7 +286,7 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset with EnvVarOver
     scenario("Only the creating consumer or the consumer it names can get a Consent Request", ApiEndpoint1, ApiEndpoint6, VersionOfApi) {
       When("The consumer of user1 creates a Consent Request for the consumer of user3")
       val createConsentResponse = makePostRequest(createConsentRequestUrl,
-        write(postConsentRequestJson.copy(consumer_id = Some(testConsumer3.consumerId.get))))
+        write(postConsentRequestJson.copy(consumer_id = Some(testConsumer3.consumerId))))
       createConsentResponse.code should equal(201)
       val consentRequestId = createConsentResponse.body.extract[ConsentRequestResponseJson].consent_request_id
       val getUrl = v5_0_0_Request / "consumer" / "consent-requests" / consentRequestId

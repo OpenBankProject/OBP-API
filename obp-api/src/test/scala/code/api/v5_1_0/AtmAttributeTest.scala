@@ -34,7 +34,7 @@ import code.api.util.ApiRole._
 import code.api.util.{ApiRole, ErrorMessages}
 import code.api.util.ErrorMessages.{AtmAttributeNotFound, AtmNotFoundByAtmId, UserHasMissingRoles}
 import code.api.v5_1_0.Http4s510.Implementations5_1_0
-import code.atmattribute.AtmAttributeProvider
+import code.atmattribute.DoobieAtmAttributeProvider
 import code.entitlement.Entitlement
 import code.setup.DefaultUsers
 import com.github.dwickern.macros.NameOf.nameOf
@@ -164,7 +164,7 @@ class AtmAttributeTest extends V510ServerSetup with DefaultUsers {
       val otherBankId = BankId("other-" + java.util.UUID.randomUUID().toString)
       val otherAtmId = AtmId("other-" + java.util.UUID.randomUUID().toString)
       val otherAttribute = Await.result(
-        AtmAttributeProvider.createOrUpdateAtmAttribute(
+        DoobieAtmAttributeProvider.createOrUpdateAtmAttribute(
           otherBankId, otherAtmId, None, "other-name", AtmAttributeType.STRING, "other-value", Some(true)),
         Duration(30, "seconds")).openOrThrowException("the test attribute could not be created")
       val ownAtmId = createAtmAtBank(bankId).id.getOrElse("")
@@ -175,7 +175,7 @@ class AtmAttributeTest extends V510ServerSetup with DefaultUsers {
       Then("We should get a 404 and the attribute should be unchanged")
       response.code should equal(404)
       response.body.extract[ErrorMessage].message should startWith(AtmAttributeNotFound)
-      val stored = Await.result(AtmAttributeProvider.getAtmAttributeById(otherAttribute.atmAttributeId), Duration(30, "seconds"))
+      val stored = Await.result(DoobieAtmAttributeProvider.getAtmAttributeById(otherAttribute.atmAttributeId), Duration(30, "seconds"))
         .openOrThrowException("the test attribute should still exist")
       stored.bankId should equal(otherBankId)
       stored.atmId should equal(otherAtmId)

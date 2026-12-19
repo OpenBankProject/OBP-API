@@ -892,11 +892,10 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       val firstDay = LocalDate.of(2002, 1, 1)
       (0 until 6).foreach { i =>
         val day = Date.from(firstDay.plusDays(i).atTime(12, 0).atZone(java.time.ZoneId.systemDefault).toInstant)
-        code.transaction.MappedTransaction.create
-          .bank(APIUtil.defaultBankId).account(testAccountId1.value).transactionType("SEPA")
-          .tStartDate(day).tFinishDate(day).currency("EUR").amount(100L).newAccountBalance(0L)
-          .description("max rows test").status("COMPLETED")
-          .saveMe
+        code.transaction.MappedTransaction.insert(
+          bank = APIUtil.defaultBankId, account = testAccountId1.value, transactionType = "SEPA",
+          amount = 100L, newAccountBalance = 0L, currency = "EUR", tStartDate = day, tFinishDate = day,
+          description = "max rows test", status = "COMPLETED")
       }
       val wholeYear = List(("bookingStatus", "booked"), ("dateFrom", "2002-01-01"), ("dateTo", "2002-12-31"))
 
