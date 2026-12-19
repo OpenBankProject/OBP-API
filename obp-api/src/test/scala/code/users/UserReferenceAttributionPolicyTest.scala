@@ -65,6 +65,7 @@ class UserReferenceAttributionPolicyTest extends ServerSetup {
   /** The table each class a UserReference names writes to. */
   private val storeTables: Map[String, String] = Map(
     "code.DynamicData.DynamicDataOrganisationAccess" -> "dynamicdataorganisationaccess",
+    "code.gatey.GateyLimit" -> "gateylimit",
     "code.organisation.Organisation" -> "obporganisation",
     "code.organisation.OrganisationMember" -> "obporganisationmember",
     "code.dynamicentityauditchain.DynamicEntityAuditChain" -> "dynamic_entity_audit_chain",
