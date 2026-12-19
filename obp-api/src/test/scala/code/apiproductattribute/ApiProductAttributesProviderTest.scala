@@ -41,11 +41,12 @@ class ApiProductAttributesProviderTest extends ServerSetup {
       all.find(_.apiProductAttributeId == created.apiProductAttributeId).get.value should equal("2000")
     }
 
-    Scenario("an id with no matching row falls back to create") {
+    Scenario("an id with no matching row creates nothing") {
+      val before = provider.getApiProductAttributesByBankIdAndCode(bankId, productCode).openOrThrowException("listed")
       val result = provider.createOrUpdateApiProductAttribute(
         bankId, productCode, Some("does-not-exist"), "minBalance", "STRING", "0", Some(true))
-      result.isDefined should equal(true)
-      result.openOrThrowException("created").apiProductAttributeId should not equal "does-not-exist"
+      result.isDefined should equal(false)
+      provider.getApiProductAttributesByBankIdAndCode(bankId, productCode).openOrThrowException("listed") should equal(before)
     }
 
     Scenario("getApiProductAttributeById finds a single attribute") {
