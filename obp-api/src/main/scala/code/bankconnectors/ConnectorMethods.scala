@@ -55,7 +55,11 @@ private[bankconnectors] object ConnectorMethods {
     // listed, for example by GET /system/connector-method-names. Only equals is a method in the bytecode.
     val equals = classOf[Object].getMethod("equals", classOf[Object])
     val membersOfAny = Map("equals" -> equals, "==" -> equals, "!=" -> equals)
-    declaredIn(clazz).flatMap { case (method, definedIn) =>
+    val methods = declaredIn(clazz)
+    // Read every class the methods are defined in, even one with no method isCallable gets as far as asking
+    // ScalaSource about, so that isSettledFor holds once this has run.
+    methods.flatMap(_._2).distinct.filter(_ != classOf[Connector]).foreach(ScalaSource.nonPublicMembers)
+    methods.flatMap { case (method, definedIn) =>
       definedIn
         .filter(it => it != classOf[Connector] && isCallable(method, it) && overridesAMember(method, it))
         .map(_ => sourceName(method) -> method)
