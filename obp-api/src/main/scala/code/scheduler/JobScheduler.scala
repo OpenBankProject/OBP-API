@@ -184,14 +184,15 @@ object JobScheduler extends MdcLoggable {
   def currentHolder(jobName: String): Box[JobScheduler] = {
     val abandonedBefore = new java.sql.Timestamp(System.currentTimeMillis() - AbandonedAfterMillis)
     val abandoned = DoobieUtil.runQuery(
-      sql"""SELECT jobid, apiinstanceid, updatedat FROM jobscheduler
+      sql"""SELECT id, jobid, apiinstanceid, updatedat FROM jobscheduler
             WHERE name = $jobName AND updatedat < $abandonedBefore"""
-        .query[(Option[String], Option[String], Option[java.sql.Timestamp])].to[List])
-    abandoned.foreach { case (jobId, apiInstanceId, updatedAt) =>
+        .query[(Long, Option[String], Option[String], Option[java.sql.Timestamp])].to[List])
+    abandoned.foreach { case (id, jobId, apiInstanceId, updatedAt) =>
       logger.warn(s"Removing the lock of $jobName: job ${jobId.orNull} of instance ${apiInstanceId.orNull} last wrote to it at ${updatedAt.orNull}")
-      // The time is checked again by the DELETE, so a job that has just written to its row keeps it.
+      // The row is named by its id, which is never null. The time is checked again by the DELETE, so a job
+      // that has just written to its row keeps it.
       DoobieUtil.runUpdate(
-        sql"DELETE FROM jobscheduler WHERE jobid = ${jobId.orNull} AND updatedat < $abandonedBefore".update.run)
+        sql"DELETE FROM jobscheduler WHERE id = $id AND updatedat < $abandonedBefore".update.run)
     }
     findByName(jobName)
   }
@@ -224,7 +225,9 @@ object JobScheduler extends MdcLoggable {
     // An error must not end the heartbeat: the next one may get through.
     try RequestScopeConnection.outsideRequestTransaction {
       val now = new java.sql.Timestamp(System.currentTimeMillis())
-      DoobieUtil.runUpdate(sql"UPDATE jobscheduler SET updatedat = $now WHERE jobid = $jobId".update.run)
+      val written = DoobieUtil.runUpdate(sql"UPDATE jobscheduler SET updatedat = $now WHERE jobid = $jobId".update.run)
+      // Another instance removed the row as abandoned, and may run the job now as well.
+      if (written == 0) logger.warn(s"The lock row of job $jobId is gone: another instance may now run the same job")
     }
     catch { case NonFatal(e) => logger.warn(s"The lock row of job $jobId could not be refreshed", e) }
 

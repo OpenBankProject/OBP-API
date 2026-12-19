@@ -143,6 +143,16 @@ class ConcurrentSchedulerLockRaceTest extends ConcurrentRaceSetup with Eventuall
       JobScheduler.findAllByName(running).foreach(JobScheduler.delete)
     }
 
+    Scenario("K3b: the lock of a killed process is removed even when its row has no job id", ConcurrencyRace) {
+      val jobName = freshJobName("LockNoJobId")
+      JobScheduler.tryAcquire(jobName, "obp_shared_final", UUID.randomUUID().toString).isDefined should equal(true)
+      DoobieUtil.runUpdate(sql"UPDATE jobscheduler SET jobid = ${Option.empty[String]} WHERE name = $jobName".update.run) should equal(1)
+      lastWrittenAt(jobName, new Date(System.currentTimeMillis() - JobScheduler.AbandonedAfterMillis - 60000))
+
+      JobScheduler.currentHolder(jobName).isDefined should equal(false)
+      lockRowCount(jobName) should equal(0L)
+    }
+
     Scenario("K4: a job that runs longer than the limit keeps its lock, and gives it back at the end", ConcurrencyRace) {
       val jobName = freshJobName("LockLongJob")
       val lock = JobScheduler.tryAcquire(jobName, "obp_shared_final", UUID.randomUUID().toString)
