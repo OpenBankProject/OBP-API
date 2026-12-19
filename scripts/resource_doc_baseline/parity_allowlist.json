@@ -4006,6 +4006,62 @@
       "reason": "The Group AllBanks Roles were retired (2026-11-29): the description says to hold the OneBank Role at the Group's bank, which is SYS for a system level Group.",
       "lift_digest": "110331602e8594fb8b58fe774d8c12ca77a8c4fa292ee221c1f2da734a4431a2",
       "http4s_digest": "d94a3e0fd83e2eb676866b717e6be61185dede38908b8b1bbeeaf13c879aebbe"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "getBankAttribute",
+      "field": "errorResponseBodies",
+      "reason": "http4s lists BankAttributeNotFound: an unknown id now answers 404 with this code instead of an unspecified or connector error",
+      "lift_digest": "4a6bcd1dcace0d920f1d80476f4f604aa8beb71464f5b95d98ba1f1809ad2c74",
+      "http4s_digest": "85b01e4d5086571abf8d2540f0405fb890ec12eb51cc6845214cbe29d6e07803"
+    },
+    {
+      "version": "v5_1_0",
+      "endpoint": "getRegulatedEntityById",
+      "field": "errorResponseBodies",
+      "reason": "http4s lists RegulatedEntityNotFound: an unknown id now answers 404 with this code instead of an unspecified or connector error",
+      "lift_digest": "03874bf0b9ffdc9efb2d3127db59563174dfa562b545f42ef57360d3e625d060",
+      "http4s_digest": "bfaaf0c5954b8ac2899ae0576175b247f8701ee1d35bfe0f772e8d9881727eca"
+    },
+    {
+      "version": "v5_1_0",
+      "endpoint": "getAllRegulatedEntityAttributes",
+      "field": "errorResponseBodies",
+      "reason": "http4s lists RegulatedEntityNotFound: an unknown id now answers 404 with this code instead of an unspecified or connector error",
+      "lift_digest": "12ad62cb53de1ed64537da486e94cc24fab901e301123e5f601fcd17fade09b3",
+      "http4s_digest": "784953e6cfe566d9e7bf7b2abb88eab9c1feb6e8c3d8b29f114c1d91550cc709"
+    },
+    {
+      "version": "v5_1_0",
+      "endpoint": "getRegulatedEntityAttributeById",
+      "field": "errorResponseBodies",
+      "reason": "http4s lists RegulatedEntityNotFound: an unknown id now answers 404 with this code instead of an unspecified or connector error",
+      "lift_digest": "12ad62cb53de1ed64537da486e94cc24fab901e301123e5f601fcd17fade09b3",
+      "http4s_digest": "784953e6cfe566d9e7bf7b2abb88eab9c1feb6e8c3d8b29f114c1d91550cc709"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getAbacRule",
+      "field": "errorResponseBodies",
+      "reason": "http4s lists AbacRuleNotFound: an unknown id now answers 404 with this code instead of an unspecified or connector error",
+      "lift_digest": "f06cd9a2114625e9b6a37b8e57fa91e7bdb6586b9899fcd9265713aed3e873a4",
+      "http4s_digest": "4a35ed5cfbc4a3f87cdc5058a3b9f2f7a923cdd7104d6e1becf8d9e686c7b455"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getMandate",
+      "field": "errorResponseBodies",
+      "reason": "http4s lists MandateNotFound: an unknown id now answers 404 with this code instead of an unspecified or connector error",
+      "lift_digest": "45fbeae1b62c137cf97de74c7a65561721c688588696145d1b0b00eb149b0cb6",
+      "http4s_digest": "89566f8a5dafc59908057deec3bc75ed13357c67bb2260e06265273fca36dc5f"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getMandateProvision",
+      "field": "errorResponseBodies",
+      "reason": "http4s lists MandateProvisionNotFound: an unknown id now answers 404 with this code instead of an unspecified or connector error",
+      "lift_digest": "45fbeae1b62c137cf97de74c7a65561721c688588696145d1b0b00eb149b0cb6",
+      "http4s_digest": "e30c0bf8fb974bcc15b3d77b993979cf75e94407bd04940af7b9994e38da67fc"
     }
   ]
 }

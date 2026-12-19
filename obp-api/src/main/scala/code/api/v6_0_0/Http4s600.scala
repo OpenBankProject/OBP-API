@@ -6238,7 +6238,7 @@ object Http4s600 {
         EndpointHelpers.withUser(req) { (_, cc) =>
           for {
             rule <- Future(MappedAbacRuleProvider.getAbacRuleById(ruleId))
-              .map(unboxFullOrFail(_, Some(cc), s"ABAC Rule not found with ID: $ruleId", 404))
+              .map(unboxFullOrFail(_, Some(cc), s"$AbacRuleNotFound Current ABAC_RULE_ID is $ruleId", 404))
           } yield createAbacRuleJsonV600(rule)
         }
     }
@@ -6817,7 +6817,7 @@ object Http4s600 {
         EndpointHelpers.withBankAccount(req) { (_, _, cc) =>
           for {
             (mandate, _) <- BankConnector.connector.vend.getMandateById(mandateId, Some(cc))
-              .map(i => (unboxFullOrFail(i._1, Some(cc), s"Mandate not found. Mandate ID: $mandateId", 404), i._2))
+              .map(i => (unboxFullOrFail(i._1, Some(cc), s"$MandateNotFound Current MANDATE_ID is $mandateId", 404), i._2))
           } yield JSONFactory600.createMandateJsonV600(mandate)
         }
     }
@@ -6904,7 +6904,7 @@ object Http4s600 {
         EndpointHelpers.withUserAndBank(req) { (_, _, cc) =>
           for {
             (provision, _) <- BankConnector.connector.vend.getMandateProvisionById(provisionId, Some(cc))
-              .map(i => (unboxFullOrFail(i._1, Some(cc), s"Mandate provision not found. Provision ID: $provisionId", 404), i._2))
+              .map(i => (unboxFullOrFail(i._1, Some(cc), s"$MandateProvisionNotFound Current PROVISION_ID is $provisionId", 404), i._2))
           } yield JSONFactory600.createMandateProvisionJsonV600(provision)
         }
     }
@@ -14725,6 +14725,7 @@ object Http4s600 {
         List(
           AuthenticatedUserIsRequired,
           UserHasMissingRoles,
+          AbacRuleNotFound,
           UnknownError
         ),
         apiTagABAC :: Nil,
@@ -15700,6 +15701,7 @@ object Http4s600 {
           $AuthenticatedUserIsRequired,
           UserHasMissingRoles,
           $BankNotFound,
+          MandateNotFound,
           UnknownError
         ),
         apiTagMandate :: Nil,
@@ -15901,6 +15903,7 @@ object Http4s600 {
           $AuthenticatedUserIsRequired,
           UserHasMissingRoles,
           $BankNotFound,
+          MandateProvisionNotFound,
           UnknownError
         ),
         apiTagMandate :: Nil,
