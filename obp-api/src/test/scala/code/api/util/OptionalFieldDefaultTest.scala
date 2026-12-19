@@ -37,4 +37,12 @@ class OptionalFieldDefaultTest extends AnyFlatSpec with Matchers {
     probe.count should equal(0)
     probe.label should equal(null)
   }
+
+  "an @optional Option field of an OBP commons class that the JSON leaves out" should "be None, not null" in {
+    val body = parse("""{"value": {"currency": "EUR", "amount": "1"}, "description": "d"}""")
+      .extract[com.openbankproject.commons.model.TransactionRequestBodyAllTypes]
+    body.to_sandbox_tan should equal(None)
+    body.to_simple should equal(None)
+    body.description should equal("d")
+  }
 }

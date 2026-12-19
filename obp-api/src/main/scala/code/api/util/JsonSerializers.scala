@@ -597,8 +597,10 @@ object ObpCommonsProductDeserializer extends ObpDeSerializer[AnyRef] {
     val info = constructorInfo(clazz)
     val args: Seq[AnyRef] = info.constructor.params.map { param =>
       val jv = jObject \ param.name
+      // a missing @optional field gets its default value, None for an Option without one, and null otherwise
       val value =
-        if (jv == JNothing && info.optionalNames.contains(param.name)) null
+        if (jv == JNothing && info.optionalNames.contains(param.name))
+          param.defaultValue.map(_()).getOrElse(if (param.isOptional) None else null)
         else json.Extraction.extract(jv, param.argType)
       value.asInstanceOf[AnyRef]
     }
