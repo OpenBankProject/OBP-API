@@ -214,7 +214,11 @@ class DynamicEntityRoleRenameMigrationTest extends ServerSetup {
     MigrationScriptLogProvider.migrationScriptLogProvider.vend.getMigrationScriptLogs()
       .find(_.name == migrationName).map(_.remark).getOrElse("")
 
-  private val isSqlServer = APIUtil.getPropsValue("db.driver").openOr("").contains("sqlserver")
+  // SQL Server and MySQL (MariaDB is reached through the MySQL driver) compare text without case by default.
+  private val comparesWithoutCase = {
+    val driver = APIUtil.getPropsValue("db.driver").openOr("").toLowerCase
+    driver.contains("sqlserver") || driver.contains("mysql")
+  }
 
   Feature("The Dynamic Entity Role rename migration when two grants end up as one") {
 
@@ -284,8 +288,8 @@ class DynamicEntityRoleRenameMigrationTest extends ServerSetup {
       When("the Record pass runs")
       MigrationOfDynamicEntityRoleNames.renameEverywhere(s"roleRenameCaseCollision_$suffix") should equal(true)
 
-      Then("SQL Server, whose unique index ignores case, keeps one grant; a database that compares case keeps both")
-      entitlementsOf(user).size should equal(if (isSqlServer) 1 else 2)
+      Then("SQL Server and MySQL, whose unique index ignores case, keep one grant; a database that compares case keeps both")
+      entitlementsOf(user).size should equal(if (comparesWithoutCase) 1 else 2)
     }
   }
 }
