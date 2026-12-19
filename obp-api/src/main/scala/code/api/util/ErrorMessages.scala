@@ -1053,6 +1053,7 @@ object ErrorMessages {
   val ConsentAccountAccessDoesNotFit = "OBP-35063: The chosen account access does not fit the consent. Fill only the lists the consent has, name every account by IBAN, name at least one, and choose accounts at one bank. "
   val ConsentNotAwaitingAuthorisation = "OBP-35065: The consent is finished (terminated, rejected, revoked or expired), so it cannot be authorised or given a new authorisation. "
   val TooManyOpenAuthorisations = "OBP-35066: Too many authorisations have already been started on this resource. Answer one of them. "
+  val ResourceInUseByAnotherRequest = "OBP-35071: Another request is using the same payment, consent or signing basket. Try the request again. "
   val EmbeddedScaStepNotSupported = "OBP-35068: The Embedded SCA approach is not supported at this instance, so PSU authentication, " +
     "authentication method selection and authorisation confirmation requests are refused. " +
     "Start the authorisation with {\"scaAuthenticationData\": \"\"} and answer it with {\"scaAuthenticationData\": ...}. "
@@ -1399,6 +1400,7 @@ object ErrorMessages {
     AccountRoutingNotFound -> 404,
     BankAccountNotFoundByAccountId -> 404,
     OBPSchemeIsImplicit -> 409,
+    ResourceInUseByAnotherRequest -> 409,
     DoubleEntryTransactionNotFound -> 404,
     MeetingApiKeyNotConfigured -> 403,
     MeetingApiSecretNotConfigured -> 403,
