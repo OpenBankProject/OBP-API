@@ -47,6 +47,7 @@ class StoredProcedureMessagesFrozenTest extends AnyFlatSpec with Matchers {
 
   "The messages of the stored procedure connector" should "keep their fields and types" in {
     val frozen = Files.readAllLines(StoredProcedureMessagesFrozenUtil.path, UTF_8).asScala.toList
+      .map(StoredProcedureMessagesFrozenUtil.normalizeLine)
     val current = StoredProcedureMessagesFrozenUtil.lines
     withClue("no longer in the messages: ") { frozen.diff(current) shouldBe empty }
     withClue("new in the messages: ") { current.diff(frozen) shouldBe empty }
@@ -69,7 +70,13 @@ object StoredProcedureMessagesFrozenUtil {
     (for {
       (className, fields) <- RestConnector_vMar2019_FrozenUtil.fieldsOfMessages(own).toList
       (field, fieldType) <- fields
-    } yield s"$className\t$field\t$fieldType").sorted
+    } yield normalizeLine(s"$className\t$field\t$fieldType")).sorted
+  }
+
+  /** Spells the type of a line the same way whether it was read from TASTy or written by scala-reflect. */
+  def normalizeLine(line: String): String = line.split("\t", 3) match {
+    case Array(className, field, fieldType) => s"$className\t$field\t${code.util.FrozenTypeNames.normalize(fieldType)}"
+    case _ => line
   }
 
   def main(args: Array[String]): Unit = Files.write(path, lines.asJava, UTF_8)
