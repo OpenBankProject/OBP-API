@@ -149,10 +149,10 @@ jobs:
   #   Shard 3  ~155s  v6_0_0 only (isolated after v2_x moved to shard 7)
   #   Shard 4  ~183s  v5_1_0 v5_0_0 v3_0_0
   #   Shard 5  ~193s  ResourceDocs v3_1_0 v1_4_0 v1_3_0
-  #   Shard 6  ~168s  v7_0_0 http4sserver UKOpenBanking
+  #   Shard 6  ~168s  v7_0_0 http4sserver
   #   Shard 7  ~280s  model + views + customer + util + berlin + v2_x
   #   Shard 8  ~240s  connector + auth + login + mgmt + metrics + catch-all
-  #   Shard 9  ~110s  v4_0_0 Dynamic* (6 heavy test classes)
+  #   Shard 9  ~110s  v4_0_0 Dynamic* (6 heavy test classes) + UKOpenBanking
   # --------------------------------------------------------------------------
   test:
     needs: compile
@@ -200,11 +200,11 @@ jobs:
               code.api.v1_4_0
               code.api.v1_3_0
           - shard: 6
-            name: "v7 + http4sserver + UKOpenBanking"
+            name: "v7 + http4sserver"
+            # UKOpenBanking runs on shard 9: with it, this shard took over 75 minutes on MySQL and SQL Server.
             test_filter: >-
               code.api.v7_0_0
               code.api.http4sserver
-              code.api.UKOpenBanking
           - shard: 7
             name: "model + views + customer + util + small data + berlin + v2_x"
             # v2_0_0/v2_1_0/v2_2_0 moved here from shard 3 to rebalance after v6_0_0 was isolated.
@@ -252,13 +252,14 @@ jobs:
               code.metrics
               code.concurrency
           - shard: 9
-            name: "v4 Dynamic tests"
+            name: "v4 Dynamic + UKOpenBanking"
             # v4_0_0 Dynamic* split: 6 heavy test classes (DynamicEndpointHelperTest 4206 lines,
             # DynamicEndpointsTest 2548, DynamicEntityTest 1974, plus 3 smaller ones).
             # Prefix code.api.v4_0_0.Dynamic matches all 6 classes; shard 1's runtime
             # discovery excludes this same prefix so no test runs in both shards.
             test_filter: >-
               code.api.v4_0_0.Dynamic
+              code.api.UKOpenBanking
           - shard: 10
             name: "PropGatedPublicEndpoint (read_*_requires_role=true, allow_cascade_delete=false)"
             # JsonSchemaValidationPublicPropTrueTest / AuthenticationTypeValidationPublicPropTrueTest
@@ -476,12 +477,12 @@ jobs:
             SHARD3="code.api.v6_0_0"
             SHARD4="code.api.v5_1_0 code.api.v5_0_0 code.api.v3_0_0"
             SHARD5="code.api.ResourceDocs1_4_0 code.api.v3_1_0 code.api.v1_4_0 code.api.v1_3_0"
-            SHARD6="code.api.v7_0_0 code.api.http4sserver code.api.UKOpenBanking"
+            SHARD6="code.api.v7_0_0 code.api.http4sserver"
             SHARD7="code.model code.views code.customer code.usercustomerlinks \
                     code.api.util code.errormessages code.atms code.branches \
                     code.products code.crm code.accountHolder code.api.berlin \
                     code.api.v2_1_0 code.api.v2_2_0 code.api.v2_0_0"
-            SHARD9="code.api.v4_0_0.Dynamic"
+            SHARD9="code.api.v4_0_0.Dynamic code.api.UKOpenBanking"
             ASSIGNED="$SHARD1 $SHARD2 $SHARD3 $SHARD4 $SHARD5 $SHARD6 $SHARD7 $SHARD9 ${{ matrix.test_filter }}"
 
             # Discover all packages that contain at least one .scala test file

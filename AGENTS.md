@@ -513,11 +513,11 @@ Shards are defined per-matrix-entry in `.github/workflows/build_pull_request.yml
 | `code.api.v6_0_0` | 3 |
 | `code.api.v5_1_0`, `code.api.v5_0_0`, `code.api.v3_0_0` | 4 |
 | `code.api.ResourceDocs1_4_0`, `code.api.v3_1_0`, `code.api.v1_4_0`, `code.api.v1_3_0` | 5 |
-| `code.api.v7_0_0`, `code.api.http4sbridge`, `code.api.UKOpenBanking` | 6 |
+| `code.api.v7_0_0`, `code.api.http4sbridge` | 6 |
 | `code.model`, `code.views`, `code.customer`, `code.usercustomerlinks`, `code.api.util`, `code.errormessages`, `code.atms`, `code.branches`, `code.products`, `code.crm`, `code.accountHolder`, `code.api.berlin`, `code.api.v2_*` | 7 |
 | `code.connector`, `code.util`, `code.api.Authentication*`, `code.api.dauthTest`, `code.api.DirectLoginTest`, `code.api.gateWayloginTest`, `code.api.OBPRestHelperTest`, `code.entitlement`, `code.bankaccountcreation`, `code.bankconnectors`, `code.container`, `code.management`, `code.metrics`, `code.concurrency` | 8 |
 | anything else | **8** (catch-all) |
-| `code.api.v4_0_0.Dynamic*` | 9 |
+| `code.api.v4_0_0.Dynamic*`, `code.api.UKOpenBanking` | 9 |
 
 To explicitly move a package to a different shard, add it to that shard's `test_filter` block — it will be excluded from the catch-all automatically. `run_tests_parallel.sh` (local runner) uses a coarser 4-shard layout that folds all 9 CI shards' coverage into 4 wildcardSuites groups — see its own header comment for the mapping.
 
