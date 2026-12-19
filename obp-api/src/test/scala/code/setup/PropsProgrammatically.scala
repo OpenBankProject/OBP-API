@@ -28,7 +28,6 @@ TESOBE (http://www.tesobe.com/)
 package code.setup
 
 import net.liftweb.util.Props
-import org.apache.commons.lang3.reflect.FieldUtils
 import org.scalatest.{BeforeAndAfterAll, BeforeAndAfterEach, Suite}
 
 
@@ -38,13 +37,6 @@ import org.scalatest.{BeforeAndAfterAll, BeforeAndAfterEach, Suite}
  */
 trait PropsProgrammatically {
 
-  private def getLockedProviders = {
-    FieldUtils.readDeclaredField(Props, "net$liftweb$util$Props$$lockedProviders", true)
-      .asInstanceOf[List[Map[String, String]]]
-  }
-
-  def setPropsValues(keyValues: (String, String)*): Unit = {
-    val newLockedProviders = keyValues.toMap :: getLockedProviders
-    FieldUtils.writeDeclaredField(Props, "net$liftweb$util$Props$$lockedProviders", newLockedProviders,  true)
-  }
+  def setPropsValues(keyValues: (String, String)*): Unit =
+    LiftPropsProviders.write(keyValues.toMap :: LiftPropsProviders.read())
 }

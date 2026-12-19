@@ -40,7 +40,7 @@ import scala.collection.mutable.ListBuffer
  *
  * alterColumnUsernameProviderFirstnameAndLastnameAtAuthUser and alterUserAuthContextColumnKeyAndValueLength drop the
  * unique index of their table to widen its columns, and used to create it again without UNIQUE. They run once per
- * database, so correcting them does not help a database they have already run on. Schemifier does not help either: it
+ * database, so correcting them does not help a database they have already run on. The schema changelog does not help either: it
  * finds an index of the right name and leaves it alone.
  *
  * No row is removed. An index whose table holds two rows with the same key stays as it is. The keys are written to the

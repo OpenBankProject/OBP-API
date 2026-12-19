@@ -38,22 +38,22 @@ import code.api.util.ApiRole.{canAttachOpenCorridorPromise, canConfigureAmqpBank
 import code.api.util.ErrorMessages.{NotPositiveAmount, AccountIdAlreadyExists,AuthenticatedUserIsRequired, BankNotFound, DuplicateUsername, EntitlementAlreadyExists, InvalidAccountRoutings, InvalidJsonFormat, InvalidJsonValue, InvalidTenantIdFormat, InvalidPhoneNumber, InvalidRoutingSchemeName, UserFilterParametersNotSupported, InvalidTransactionRequestId, MessageOutboxRowNotFound, MessageOutboxRowNotSticky, MobileWalletDestinationNotFound, MobileWalletInvalidMsisdn, NotificationWebhookNotFound, AmqpBankBrokerNotConfigured, OpenCorridorDisabled, OpenCorridorPromiseEvidenceConflict, OpenCorridorPromiseNotPending, OpenCorridorPromiseTypeMismatch, OpenCorridorSameBankNotAllowed, OpenCorridorSettlementAddressMissing, OpenCorridorSignerWalletMissing, OpenCorridorSettlementNotFound, TenantAlreadyExists, TenantNotFound, PayeeLookupAddressMismatch, PayeeLookupIdentifierTypeNotRegistered, PayeeNotFound, RoutingSchemeAlreadyExists, RoutingSchemeExampleAddressMismatch, RoutingSchemeNotFound, SelfServiceBankCreationDisabled, SelfServiceBankLimitReached, SystemViewNotFound, UserHasMissingRoles, UserNotFoundByUserId, UtilityIdentifierTypeWrongCategory, UtilityInvalidIdentifier, UtilityTransactionRequestNotFound, OpenCorridorNetBelowMinimum, InvalidUtilityCallbackUrl}
 import code.utilitypayment.{UtilityCallbackStatus, UtilityPaymentCallbacks}
 import code.scheduler.JobScheduler
-import net.liftweb.mapper.By
 import code.api.Constant.SYSTEM_AUDITOR_VIEW_ID
 import code.views.MapperViews
 import code.api.util.ErrorMessages.{InsufficientAuthorisationToCreateTransactionRequest, PayeeLookupLimitReached}
-import code.payeelookup.{PayeeLookup, PayeeLookups}
+import code.payeelookup.PayeeLookups
 import code.views.system.ViewPermission
 import com.openbankproject.commons.model.ViewId
 import code.routingscheme.RoutingSchemes
-import code.model.dataAccess.{AuthUser, BankAccountRouting}
+import code.bankconnectors.DoobieBankAccountRoutingQueries
+import code.model.dataAccess.AuthUser
 import net.liftweb.util.Helpers.randomString
 import code.metrics.MappedMetric
 import code.customer.CustomerX
 import code.entitlement.Entitlement
 import code.tenant.Tenants
 import code.metadata.counterparties.Counterparties
-import com.openbankproject.commons.model.{BankId => CommBankId, CreditLimit, CreditRating, CustomerFaceImage}
+import com.openbankproject.commons.model.{AccountId, BankId => CommBankId, CreditLimit, CreditRating, CustomerFaceImage}
 import fs2.Stream
 import org.http4s.{Header, Headers, Method, Request, Uri}
 import org.typelevel.ci.CIString
@@ -643,10 +643,12 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
       val ownValue = s"own-${APIUtil.generateUUID().take(12)}"
       val otherValue = s"other-${APIUtil.generateUUID().take(12)}"
-      code.accountattribute.MappedAccountAttribute.create.mBankIdId(testBankId1.value)
-        .mAccountId(testAccountId0.value).mCode("P1").mName("SAME_ID").mType("STRING").mValue(ownValue).saveMe()
-      code.accountattribute.MappedAccountAttribute.create.mBankIdId(testBankId2.value)
-        .mAccountId(testAccountId0.value).mCode("P1").mName("SAME_ID").mType("STRING").mValue(otherValue).saveMe()
+      scala.concurrent.Await.result(code.accountattribute.AccountAttributeX.accountAttributeProvider.vend.createOrUpdateAccountAttribute(
+        testBankId1, testAccountId0, com.openbankproject.commons.model.ProductCode("P1"), None, "SAME_ID",
+        com.openbankproject.commons.model.enums.AccountAttributeType.STRING, ownValue, None), scala.concurrent.duration.Duration(10, "seconds"))
+      scala.concurrent.Await.result(code.accountattribute.AccountAttributeX.accountAttributeProvider.vend.createOrUpdateAccountAttribute(
+        testBankId2, testAccountId0, com.openbankproject.commons.model.ProductCode("P1"), None, "SAME_ID",
+        com.openbankproject.commons.model.enums.AccountAttributeType.STRING, otherValue, None), scala.concurrent.duration.Duration(10, "seconds"))
 
       When("GET /banks/BANK_ID/account-directory at the first bank")
       val (statusCode, json, _) = makeHttpRequest(s"$accountDirectoryPath?limit=1000", headers)
@@ -839,9 +841,13 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       s"subject-${APIUtil.generateUUID().take(8)}",
       code.messageoutbox.MessageOutbox.SUBJECT_TYPE_TRANSACTION_REQUEST_ID,
       "obp_credit_notification", testBankId2.value, "{}")
-    if (status != code.messageoutbox.MessageOutbox.STATUS_PENDING)
-      row.Status(status).LastError("OBP-BANK-NODE-COMMITMENT-MISMATCH").saveMe()
-    else row
+    if (status != code.messageoutbox.MessageOutbox.STATUS_PENDING) {
+      // The only non-PENDING status these scenarios seed is STICKY, which is what the
+      // operator retry endpoint acts on.
+      code.messageoutbox.MessageOutbox.markSticky(row.id, row.attempts, "OBP-BANK-NODE-COMMITMENT-MISMATCH")
+      code.messageoutbox.MessageOutbox.findById(row.id)
+        .openOrThrowException("the row just seeded must be readable")
+    } else row
   }
 
   Feature("Http4s700 message outbox operator endpoints") {
@@ -867,7 +873,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       statusCode shouldBe 200
       (json \ "rows") match {
         case JArray(rows) =>
-          val row = rows.find(r => (r \ "outbox_id") == JInt(sticky.id.get))
+          val row = rows.find(r => (r \ "outbox_id") == JInt(sticky.id))
             .getOrElse(fail("seeded sticky row should be listed"))
           (row \ "outbox_type") shouldBe JString("OPEN_CORRIDOR")
           (row \ "subject_id_type") shouldBe JString("transaction_request_id")
@@ -887,14 +893,14 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
 
       val sticky = seedOutboxRow(code.messageoutbox.MessageOutbox.STATUS_STICKY)
       val (retryCode, retryJson, _) = makeHttpRequestWithMethod(
-        "POST", s"/obp/v7.0.0/management/message-outbox/${sticky.id.get}/retry", headers)
+        "POST", s"/obp/v7.0.0/management/message-outbox/${sticky.id}/retry", headers)
       retryCode shouldBe 200
       (retryJson \ "status") shouldBe JString("PENDING")
       (retryJson \ "attempts") shouldBe JInt(0)
 
       val pendingRow = seedOutboxRow(code.messageoutbox.MessageOutbox.STATUS_PENDING)
       val (notStickyCode, notStickyJson, _) = makeHttpRequestWithMethod(
-        "POST", s"/obp/v7.0.0/management/message-outbox/${pendingRow.id.get}/retry", headers)
+        "POST", s"/obp/v7.0.0/management/message-outbox/${pendingRow.id}/retry", headers)
       notStickyCode shouldBe 400
       messageOf(notStickyJson) should include(MessageOutboxRowNotSticky)
 
@@ -909,12 +915,12 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
 
   /** Remove every jobscheduler lock row so a scenario starts from a clean table. */
   private def clearJobLocks(): Unit =
-    JobScheduler.findAll().foreach(JobScheduler.delete_!)
+    JobScheduler.deleteAll()
 
   /** Seed one jobscheduler lock row and return its job id. */
   private def seedJobLock(name: String = "MetricsArchiveScheduler", apiInstanceId: String = "test-node"): String = {
     val jobId = APIUtil.generateUUID()
-    JobScheduler.create.JobId(jobId).Name(name).ApiInstanceId(apiInstanceId).saveMe()
+    JobScheduler.createJob(jobId, name, apiInstanceId)
     jobId
   }
 
@@ -1055,7 +1061,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       Given("canDeleteSchedulerJobLock granted and one seeded lock")
       addEntitlement("", resourceUser1.userId, canDeleteSchedulerJobLock.toString)
       val seededJobId = seedJobLock()
-      JobScheduler.find(By(JobScheduler.JobId, seededJobId)).isDefined shouldBe true
+      JobScheduler.findByJobId(seededJobId).isDefined shouldBe true
 
       When("DELETE /obp/v7.0.0/management/system/scheduler/job-locks/{jobId} with DirectLogin header")
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
@@ -1064,7 +1070,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
 
       Then("Response is 204 and the lock row is gone")
       statusCode shouldBe 204
-      JobScheduler.find(By(JobScheduler.JobId, seededJobId)).isDefined shouldBe false
+      JobScheduler.findByJobId(seededJobId).isDefined shouldBe false
     }
 
     Scenario("Return 204 even when the job id does not exist (idempotent)", Http4s700RoutesTag) {
@@ -1345,13 +1351,13 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
     Scenario("Return 200 with user fields when authenticated with canGetAnyUser role", Http4s700RoutesTag) {
       Given("canGetAnyUser role granted to resourceUser1, who has a mobile phone number")
       addEntitlement("", resourceUser1.userId, canGetAnyUser.toString)
-      code.model.dataAccess.ResourceUser.find(
-        By(code.model.dataAccess.ResourceUser.userId_, resourceUser1.userId)
-      ).openOrThrowException("resourceUser1 must exist")
-        .MobilePhoneNumber("+49123456789")
-        .MobilePhoneNumberIsValidated(true)
-        .MobilePhoneNumberValidatedDate(new Date())
-        .save
+      val ruWithPhone = code.model.dataAccess.ResourceUser
+        .findByUserId(resourceUser1.userId)
+        .openOrThrowException("resourceUser1 must exist")
+      code.model.dataAccess.ResourceUser.update(ruWithPhone.copy(
+        mobilePhoneNumber = Some("+49123456789"),
+        mobilePhoneNumberIsValidated = Some(true),
+        mobilePhoneNumberValidatedDate = Some(new Date())))
 
       When(s"GET /obp/v7.0.0/users/user-id/${resourceUser1.userId} with DirectLogin header")
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
@@ -1422,13 +1428,11 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
 
     Scenario("Return 200 with mobile phone fields served natively by v7", Http4s700RoutesTag) {
       Given("resourceUser1 has a validated mobile phone number")
-      val ru = code.model.dataAccess.ResourceUser.find(
-        By(code.model.dataAccess.ResourceUser.userId_, resourceUser1.userId)
-      ).openOrThrowException("resourceUser1 must exist")
-      ru.MobilePhoneNumber("+49123456789")
-        .MobilePhoneNumberIsValidated(true)
-        .MobilePhoneNumberValidatedDate(new Date())
-        .save
+      val ru = code.model.dataAccess.ResourceUser.findByUserId(resourceUser1.userId).openOrThrowException("resourceUser1 must exist")
+      code.model.dataAccess.ResourceUser.update(ru.copy(
+        mobilePhoneNumber = Some("+49123456789"),
+        mobilePhoneNumberIsValidated = Some(true),
+        mobilePhoneNumberValidatedDate = Some(new Date())))
 
       When("GET /obp/v7.0.0/users/current with DirectLogin header")
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
@@ -1466,7 +1470,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
     def newUsername(): String = "v7reg" + randomString(10).toLowerCase + "@example.com"
 
     def deleteAuthUser(username: String): Unit =
-      AuthUser.find(By(AuthUser.username, username)).foreach(_.delete_!)
+      AuthUser.deleteAllByUsername(username)
 
     Scenario("Create a user with a mobile phone number, stored unverified, served natively by v7", Http4s700RoutesTag) {
       Given("email validation is skipped and a fresh username")
@@ -1497,8 +1501,8 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
 
       And("the ResourceUser carries the number, unverified")
-      val authUser = AuthUser.find(By(AuthUser.username, username)).openOrThrowException("user must have been created")
-      val ru = code.model.dataAccess.ResourceUser.find(By(code.model.dataAccess.ResourceUser.id, authUser.user.get))
+      val authUser = AuthUser.findByUsername(username).openOrThrowException("user must have been created")
+      val ru = code.model.dataAccess.ResourceUser.findByPrimaryKey(authUser.user)
         .openOrThrowException("resource user must exist")
       ru.mobilePhoneNumber shouldBe Some("+49 170 5556677")
       ru.mobilePhoneNumberIsValidated shouldBe Some(false)
@@ -1547,7 +1551,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
           }
         case _ => fail("Expected JSON object")
       }
-      AuthUser.find(By(AuthUser.username, username)).isDefined shouldBe false
+      AuthUser.findByUsername(username).isDefined shouldBe false
     }
 
     Scenario("Reject a duplicate username with 409", Http4s700RoutesTag) {
@@ -1598,13 +1602,11 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
 
     Scenario("Setting a different number resets the validated flag but keeps the validated date", Http4s700RoutesTag) {
       Given("resourceUser1 has a validated mobile phone number")
-      val ru = code.model.dataAccess.ResourceUser.find(
-        By(code.model.dataAccess.ResourceUser.userId_, resourceUser1.userId)
-      ).openOrThrowException("resourceUser1 must exist")
-      ru.MobilePhoneNumber("+49123456789")
-        .MobilePhoneNumberIsValidated(true)
-        .MobilePhoneNumberValidatedDate(new Date())
-        .save
+      val ru = code.model.dataAccess.ResourceUser.findByUserId(resourceUser1.userId).openOrThrowException("resourceUser1 must exist")
+      code.model.dataAccess.ResourceUser.update(ru.copy(
+        mobilePhoneNumber = Some("+49123456789"),
+        mobilePhoneNumberIsValidated = Some(true),
+        mobilePhoneNumberValidatedDate = Some(new Date())))
 
       When("PUT /obp/v7.0.0/my/user/mobile-phone-number with a new number")
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
@@ -1626,9 +1628,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       }
 
       And("the database reflects the new number with the flag reset")
-      val reloaded = code.model.dataAccess.ResourceUser.find(
-        By(code.model.dataAccess.ResourceUser.userId_, resourceUser1.userId)
-      ).openOrThrowException("resourceUser1 must exist")
+      val reloaded = code.model.dataAccess.ResourceUser.findByUserId(resourceUser1.userId).openOrThrowException("resourceUser1 must exist")
       reloaded.mobilePhoneNumber shouldBe Some("+49 170 5556677")
       reloaded.mobilePhoneNumberIsValidated shouldBe Some(false)
       reloaded.mobilePhoneNumberValidatedDate.isDefined shouldBe true
@@ -1636,13 +1636,11 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
 
     Scenario("Re-submitting the same number keeps the validated flag", Http4s700RoutesTag) {
       Given("resourceUser1 has a validated mobile phone number")
-      val ru = code.model.dataAccess.ResourceUser.find(
-        By(code.model.dataAccess.ResourceUser.userId_, resourceUser1.userId)
-      ).openOrThrowException("resourceUser1 must exist")
-      ru.MobilePhoneNumber("+49123456789")
-        .MobilePhoneNumberIsValidated(true)
-        .MobilePhoneNumberValidatedDate(new Date())
-        .save
+      val ru = code.model.dataAccess.ResourceUser.findByUserId(resourceUser1.userId).openOrThrowException("resourceUser1 must exist")
+      code.model.dataAccess.ResourceUser.update(ru.copy(
+        mobilePhoneNumber = Some("+49123456789"),
+        mobilePhoneNumberIsValidated = Some(true),
+        mobilePhoneNumberValidatedDate = Some(new Date())))
 
       When("PUT /obp/v7.0.0/my/user/mobile-phone-number with the same number")
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
@@ -1684,18 +1682,31 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
   Feature("Http4s700 getMyMetrics endpoint") {
 
     def createTestMetric(userId: String, userName: String, partialFunctionName: String): Unit =
-      MappedMetric.create
-        .userId(userId)
-        .userName(userName)
-        .url("/obp/v7.0.0/my/metrics-test")
-        .date(new Date())
-        .duration(42)
-        .appName("Http4s700RoutesTestApp")
-        .verb("GET")
-        .implementedByPartialFunction(partialFunctionName)
-        .implementedInVersion("v7.0.0")
-        .correlationId(java.util.UUID.randomUUID().toString)
-        .save
+      // Doobie: the store writes through the batch writer, so flush before reading back.
+      code.metrics.APIMetrics.apiMetrics.vend.saveMetric(
+        userId = userId,
+        url = "/obp/v7.0.0/my/metrics-test",
+        date = new Date(),
+        duration = 42L,
+        userName = userName,
+        appName = "Http4s700RoutesTestApp",
+        developerEmail = "",
+        consumerId = "",
+        implementedByPartialFunction = partialFunctionName,
+        implementedInVersion = "v7.0.0",
+        verb = "GET",
+        httpCode = None,
+        correlationId = java.util.UUID.randomUUID().toString,
+        responseBody = "",
+        sourceIp = "",
+        targetIp = "",
+        forwardedFor = "",
+        apiInstanceId = "",
+        consentReferenceId = null,
+        certificateTrust = null,
+        certificateTrustDetail = null,
+        authType = null)
+      code.metrics.MetricBatchWriter.flush()
 
     Scenario("Reject unauthenticated access to /my/metrics", Http4s700RoutesTag) {
       Given("GET /obp/v7.0.0/my/metrics with no auth headers")
@@ -1771,7 +1782,16 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
             case Some(JArray(rows)) =>
               rows should not be empty
               val userIds = rows.collect { case JObject(f) => toFieldMap(f).get("user_id") }.flatten
-              userIds.foreach(_ shouldBe JString(resourceUser1.userId))
+              // The server-locked user set is the whole point of this endpoint: a caller may only
+              // ever see their own calls. It was silently dropped once (OBPUserIds was not
+              // collected by MetricQuery), and nothing failed except this line - so name the
+              // other user explicitly, or the diagnosis is "some uuid did not equal some uuid".
+              withClue(s"GET /my/metrics returned rows belonging to another user. " +
+                       s"logged in as ${resourceUser1.userId}, also present: " +
+                       s"${userIds.distinct.collect { case JString(v) if v != resourceUser1.userId => v }} " +
+                       s"(resourceUser2 is ${resourceUser2.userId}) ") {
+                userIds.distinct should equal(List(JString(resourceUser1.userId)))
+              }
               val partialFunctions = rows.collect { case JObject(f) => toFieldMap(f).get("implemented_by_partial_function") }.flatten
               partialFunctions should contain(JString("getMyMetricsTestOwn"))
               partialFunctions should not contain JString("getMyMetricsTestOther")
@@ -2634,12 +2654,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       exampleAddress = address, description = "Test", downstreamRails = Nil,
       status = "ACTIVE", createdByUserId = resourceUser1.userId
     )
-    BankAccountRouting.create
-      .BankId(destBankId)
-      .AccountId(destAccountId)
-      .AccountRoutingScheme(scheme)
-      .AccountRoutingAddress(address)
-      .saveMe()
+    DoobieBankAccountRoutingQueries.create(CommBankId(destBankId), AccountId(destAccountId), scheme, address)
     scheme
   }
 
@@ -2796,8 +2811,10 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
         }
       } finally {
         // remove the seeded lookups so later scenarios are not limited
-        PayeeLookup.findAll(By(PayeeLookup.CreatedByUserId, resourceUser1.userId))
-          .filter(_.lookupId.startsWith(prefix)).foreach(_.delete_!)
+        import doobie.implicits._
+        code.api.util.DoobieUtil.runUpdate(
+          sql"DELETE FROM payeelookup WHERE createdbyuserid = ${Option(resourceUser1.userId)} AND lookupid LIKE ${Option(s"$prefix%")}"
+            .update.run)
       }
     }
   }
@@ -2880,12 +2897,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
           )
       }
       val msisdn = "9" + System.nanoTime().toString.takeRight(11)
-      BankAccountRouting.create
-        .BankId(testBankId2.value)
-        .AccountId(testAccountId1.value)
-        .AccountRoutingScheme(schemeName)
-        .AccountRoutingAddress(msisdn)
-        .saveMe()
+      DoobieBankAccountRoutingQueries.create(CommBankId(testBankId2.value), AccountId(testAccountId1.value), schemeName, msisdn)
       val body = s"""{"to":{"msisdn":"$msisdn"},"value":{"currency":"EUR","amount":"-1000"},"description":"x","country_code":"$country"}"""
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
       val (statusCode, json, _) = makeHttpRequestWithBody("POST", s"/obp/v7.0.0/banks/$bankId/accounts/$accountId/owner/transaction-request-types/MOBILE_WALLET/transaction-requests", body, headers)
@@ -3115,10 +3127,10 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       // The far bank id is stamped on the row — the settle-pair netting selects
       // promises by mTo_BankId, so a CBS-only beneficiary must still net.
       val row = code.transactionrequests.MappedTransactionRequest
-        .find(By(code.transactionrequests.MappedTransactionRequest.mTransactionRequestId, trId))
+        .findByTransactionRequestId(trId)
         .openOrThrowException("promise TR row should exist")
-      row.mTo_BankId.get shouldBe testBankId2.value
-      row.mTo_AccountId.get shouldBe cbsOnlyAccountId
+      row.toBankId shouldBe testBankId2.value
+      row.toAccountId shouldBe cbsOnlyAccountId
     }
 
     Scenario("Return 404 BankNotFound when the beneficiary bank is not registered", Http4s700RoutesTag) {
@@ -3179,10 +3191,8 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
   /** The path to report a promise. A bank must have published its wallet before it can report one, so this
     * publishes a test wallet for the bank first when it has none. */
   private def promiseEvidencePath(bankId: String, accountId: String, transactionRequestId: String): String = {
-    val published = BankAccountRouting.find(
-      By(BankAccountRouting.BankId, bankId),
-      By(BankAccountRouting.AccountId, code.api.Constant.INCOMING_SETTLEMENT_ACCOUNT_ID),
-      By(BankAccountRouting.AccountRoutingScheme, "CARDANO")).isDefined
+    val published = DoobieBankAccountRoutingQueries.findByBankAccountScheme(
+      CommBankId(bankId), AccountId(code.api.Constant.INCOMING_SETTLEMENT_ACCOUNT_ID), "CARDANO").isDefined
     if (!published) setIncomingSettlementCardanoAddress(bankId, s"addr_test_$bankId")
     promiseEvidencePathWithoutWallet(bankId, accountId, transactionRequestId)
   }
@@ -3355,7 +3365,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       Given("testConsumer2 holds the Scope at the bank; user2, a person, signs with it but holds no Entitlement")
       val transactionRequestId = createPendingPromise()
       val granted = code.scope.Scope.scope.vend.addScope(
-        testBankId1.value, testConsumer2.id.get.toString, canAttachOpenCorridorPromise.toString)
+        testBankId1.value, testConsumer2.id.toString, canAttachOpenCorridorPromise.toString)
       val path = promiseEvidencePath(testBankId1.value, testAccountId0.value, transactionRequestId)
       val ((personCode, _, _), (statusCode, json, _)) = try {
         (makeHttpRequestWithBody("POST", path, promiseEvidenceBody(), Map("DirectLogin" -> s"token=${token2.value}")),
@@ -3368,7 +3378,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       And("testConsumer2 acting as itself attaches the evidence, recorded as its own User")
       statusCode shouldBe 201
       val applicationsOwnUserId = code.model.UserX.findByProviderId(
-        code.api.OAuth2Login.OBPOIDC.clientCredentialsProvider, testConsumer2.key.get).map(_.userId).openOrThrowException("own User")
+        code.api.OAuth2Login.OBPOIDC.clientCredentialsProvider, testConsumer2.key).map(_.userId).openOrThrowException("own User")
       json match {
         case JObject(fields) =>
           toFieldMap(fields).get("reported_by_user_id") shouldBe Some(JString(applicationsOwnUserId))
@@ -3379,7 +3389,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
     Scenario("A CanAttachOpenCorridorPromise Scope at another bank does not authorize this bank's URL", Http4s700RoutesTag) {
       val headers = Map("DirectLogin" -> s"token=${ensurePlatformApp(testConsumer2); tokenApplication2.value}")
       val granted = code.scope.Scope.scope.vend.addScope(
-        testBankId2.value, testConsumer2.id.get.toString, canAttachOpenCorridorPromise.toString)
+        testBankId2.value, testConsumer2.id.toString, canAttachOpenCorridorPromise.toString)
       val (statusCode, json, _) = try makeHttpRequestWithBody("POST",
         promiseEvidencePath(testBankId1.value, testAccountId0.value, "some-tr-id"),
         promiseEvidenceBody(), headers)
@@ -3393,10 +3403,9 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       addEntitlement(testBankId1.value, resourceUser1.userId, canAttachOpenCorridorPromise.toString)
       val transactionRequestId = createPendingPromise()
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
-      val publishedBefore = BankAccountRouting.find(
-        By(BankAccountRouting.BankId, testBankId1.value),
-        By(BankAccountRouting.AccountId, code.api.Constant.INCOMING_SETTLEMENT_ACCOUNT_ID),
-        By(BankAccountRouting.AccountRoutingScheme, "CARDANO")).map(_.AccountRoutingAddress.get)
+      val publishedBefore = DoobieBankAccountRoutingQueries.findByBankAccountScheme(
+        CommBankId(testBankId1.value), AccountId(code.api.Constant.INCOMING_SETTLEMENT_ACCOUNT_ID), "CARDANO")
+        .map(_.accountRouting.address)
       setIncomingSettlementCardanoAddress(testBankId1.value, "")
 
       When("The bank's node reports the promise")
@@ -3555,8 +3564,8 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
   private def ensureSettlementAccounts(bankId: String, currency: String): Unit = {
     import code.model.dataAccess.MappedBankAccount
     List(code.api.Constant.INCOMING_SETTLEMENT_ACCOUNT_ID, code.api.Constant.OUTGOING_SETTLEMENT_ACCOUNT_ID).foreach { accountId =>
-      if (MappedBankAccount.find(By(MappedBankAccount.bank, bankId), By(MappedBankAccount.theAccountId, accountId)).isEmpty) {
-        MappedBankAccount.create.bank(bankId).theAccountId(accountId).accountCurrency(currency).saveMe()
+      if (MappedBankAccount.find(bankId, accountId).isEmpty) {
+        MappedBankAccount.insert(bankId, accountId, accountCurrency = currency)
       }
     }
   }
@@ -3564,18 +3573,14 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
   /** The bank's settlement address is the CARDANO routing on its incoming
     * settlement account; empty address removes the routing. */
   private def setIncomingSettlementCardanoAddress(bankId: String, address: String): Unit = {
-    val existing = BankAccountRouting.find(
-      By(BankAccountRouting.BankId, bankId),
-      By(BankAccountRouting.AccountId, code.api.Constant.INCOMING_SETTLEMENT_ACCOUNT_ID),
-      By(BankAccountRouting.AccountRoutingScheme, "CARDANO"))
-    if (address.isEmpty) existing.foreach(_.delete_!)
-    else existing
-      .getOrElse(BankAccountRouting.create
-        .BankId(bankId)
-        .AccountId(code.api.Constant.INCOMING_SETTLEMENT_ACCOUNT_ID)
-        .AccountRoutingScheme("CARDANO"))
-      .AccountRoutingAddress(address)
-      .saveMe()
+    val incomingAccountId = AccountId(code.api.Constant.INCOMING_SETTLEMENT_ACCOUNT_ID)
+    val existing = DoobieBankAccountRoutingQueries.findByBankAccountScheme(CommBankId(bankId), incomingAccountId, "CARDANO")
+    if (address.isEmpty) {
+      existing.foreach(_ => DoobieBankAccountRoutingQueries.deleteByBankAccountScheme(CommBankId(bankId), incomingAccountId, "CARDANO"))
+    } else existing match {
+      case Some(_) => DoobieBankAccountRoutingQueries.updateAddress(CommBankId(bankId), incomingAccountId, "CARDANO", address)
+      case None => DoobieBankAccountRoutingQueries.create(CommBankId(bankId), incomingAccountId, "CARDANO", address)
+    }
   }
 
   private def promiseStatus(transactionRequestId: String): String =
@@ -3695,7 +3700,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
     Scenario("A Consumer holding CanSettleOpenCorridor as a Scope at the bank passes the Role check as itself", Http4s700RoutesTag) {
       Given("testConsumer2 holds the Scope at the bank; user2, a person, signs with it but holds no Entitlement")
       val granted = code.scope.Scope.scope.vend.addScope(
-        testBankId1.value, testConsumer2.id.get.toString, canSettleOpenCorridor.toString)
+        testBankId1.value, testConsumer2.id.toString, canSettleOpenCorridor.toString)
       val ((personCode, _, _), (statusCode, json, _)) = try {
         (makeHttpRequestWithBody("POST", settlementsPath(testBankId1.value), settleBody("EUR"),
            Map("DirectLogin" -> s"token=${token2.value}")),
@@ -3714,7 +3719,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
     Scenario("A CanSettleOpenCorridor Scope at another bank does not authorize this bank's URL", Http4s700RoutesTag) {
       val headers = Map("DirectLogin" -> s"token=${ensurePlatformApp(testConsumer2); tokenApplication2.value}")
       val granted = code.scope.Scope.scope.vend.addScope(
-        testBankId2.value, testConsumer2.id.get.toString, canSettleOpenCorridor.toString)
+        testBankId2.value, testConsumer2.id.toString, canSettleOpenCorridor.toString)
       val (statusCode, json, _) = try makeHttpRequestWithBody("POST",
         settlementsPath(testBankId1.value), settleBody("EUR"), headers)
       finally code.scope.Scope.scope.vend.deleteScope(granted)
@@ -3759,13 +3764,13 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       And("Three pending promises: A→B 5.00 + 2.00, B→A 3.00")
       def assertPromiseRow(trId: String, fromBank: String, toBank: String): Unit = {
         val row = code.transactionrequests.MappedTransactionRequest
-          .find(By(code.transactionrequests.MappedTransactionRequest.mTransactionRequestId, trId))
+          .findByTransactionRequestId(trId)
           .openOrThrowException("promise TR row should exist")
-        withClue(s"TR $trId row: from=${row.mFrom_BankId.get} to=${row.mTo_BankId.get} " +
-          s"currency=${row.mBody_Value_Currency.get} status=${row.mStatus.get} type=${row.mType.get} — ") {
-          row.mFrom_BankId.get shouldBe fromBank
-          row.mTo_BankId.get shouldBe toBank
-          row.mBody_Value_Currency.get shouldBe currency
+        withClue(s"TR $trId row: from=${row.fromBankId} to=${row.toBankId} " +
+          s"currency=${row.bodyValueCurrency} status=${row.status} type=${row.transactionType} — ") {
+          row.fromBankId shouldBe fromBank
+          row.toBankId shouldBe toBank
+          row.bodyValueCurrency shouldBe currency
         }
       }
       val promise1 = createPendingPromise(amount = "5.00")
@@ -3932,12 +3937,11 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
 
       And("The settle accrued a platform fee per covered promise, owed by the originator")
       import code.opencorridorfees.OpenCorridorFeeAccrual
-      def accrualFor(trId: String) = OpenCorridorFeeAccrual.find(
-        net.liftweb.mapper.By(OpenCorridorFeeAccrual.TransactionRequestId, trId))
+      def accrualFor(trId: String) = OpenCorridorFeeAccrual.find(trId)
       def chargeOf(trId: String): BigDecimal = BigDecimal(
         code.transactionrequests.MappedTransactionRequest
-          .find(net.liftweb.mapper.By(code.transactionrequests.MappedTransactionRequest.mTransactionRequestId, trId))
-          .map(_.mCharge_Amount.get).openOrThrowException("promise TR row"))
+          .findByTransactionRequestId(trId)
+          .map(_.chargeAmount).openOrThrowException("promise TR row"))
       List(promise1 -> testBankId1.value, promise2 -> testBankId1.value, promise3 -> testBankId2.value)
         .foreach { case (trId, originator) =>
           val accrual = accrualFor(trId).openOrThrowException(s"accrual for $trId should exist")
@@ -4071,13 +4075,12 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       val (evidenceCode, _, _) = makeHttpRequestWithBody("POST",
         promiseEvidencePath(testBankId1.value, testAccountId0.value, reportedPromise), promiseEvidenceBody(), headers)
       evidenceCode shouldBe 201
-      code.transactionRequestAttribute.TransactionRequestAttribute.create
-        .BankId(testBankId1.value)
-        .TransactionRequestId(forgedPromise)
-        .Name(code.bankconnectors.opencorridor.OpenCorridorProcessor.PromiseAttributeCommitment)
-        .Type("STRING")
-        .`Value`("forged")
-        .saveMe()
+      scala.concurrent.Await.result(
+        code.transactionRequestAttribute.DoobieTransactionRequestAttributeProvider.createOrUpdateTransactionRequestAttribute(
+          testBankId1, com.openbankproject.commons.model.TransactionRequestId(forgedPromise), None,
+          code.bankconnectors.opencorridor.OpenCorridorProcessor.PromiseAttributeCommitment,
+          com.openbankproject.commons.model.enums.TransactionRequestAttributeType.STRING, "forged"),
+        scala.concurrent.duration.Duration(10, "seconds")).openOrThrowException("the forged attribute")
       code.messageoutbox.MessageOutbox.bySubjectId(forgedPromise) shouldBe Nil
 
       When("The pair is settled")
@@ -4433,12 +4436,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
           )
       }
       val msisdn = "8" + System.nanoTime().toString.takeRight(11)
-      BankAccountRouting.create
-        .BankId(testBankId2.value)
-        .AccountId(testAccountId1.value)
-        .AccountRoutingScheme(schemeName)
-        .AccountRoutingAddress(msisdn)
-        .saveMe()
+      DoobieBankAccountRoutingQueries.create(CommBankId(testBankId2.value), AccountId(testAccountId1.value), schemeName, msisdn)
       retire(schemeName)
       val body = s"""{"to":{"msisdn":"$msisdn"},"value":{"currency":"EUR","amount":"1"},"description":"x","country_code":"$country"}"""
       val headers = Map("DirectLogin" -> s"token=${token1.value}")
@@ -4498,12 +4496,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       exampleAddress = address, description = "Test biller", downstreamRails = Nil,
       status = "ACTIVE", createdByUserId = resourceUser1.userId
     )
-    BankAccountRouting.create
-      .BankId(destBankId)
-      .AccountId(destAccountId)
-      .AccountRoutingScheme(scheme)
-      .AccountRoutingAddress(address)
-      .saveMe()
+    DoobieBankAccountRoutingQueries.create(CommBankId(destBankId), AccountId(destAccountId), scheme, address)
     scheme
   }
 
@@ -4903,13 +4896,11 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       Given("a validated local-provider user")
       val username = "already-validated-" + System.currentTimeMillis()
       val email = s"$username@example.com"
-      val u = code.model.dataAccess.AuthUser.create
-        .username(username)
-        .email(email)
-        .provider(code.api.Constant.localIdentityProvider)
-        .password("Aa1!" + java.util.UUID.randomUUID().toString)
-        .validated(true)
-        .saveMe()
+      val u = code.model.dataAccess.AuthUser(
+        username = username,
+        email = email,
+        provider = code.api.Constant.localIdentityProvider,
+        validated = true).withPassword("Aa1!" + java.util.UUID.randomUUID().toString).saveMe()
       try {
         When("we POST the resend request")
         val body = s"""{"username":"$username","email":"$email"}"""
@@ -4932,13 +4923,11 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
       Given("an unvalidated local-provider user (validation email enabled)")
       val username = "needs-validation-" + System.currentTimeMillis()
       val email = s"$username@example.com"
-      val u = code.model.dataAccess.AuthUser.create
-        .username(username)
-        .email(email)
-        .provider(code.api.Constant.localIdentityProvider)
-        .password("Aa1!" + java.util.UUID.randomUUID().toString)
-        .validated(false)
-        .saveMe()
+      val u = code.model.dataAccess.AuthUser(
+        username = username,
+        email = email,
+        provider = code.api.Constant.localIdentityProvider,
+        validated = false).withPassword("Aa1!" + java.util.UUID.randomUUID().toString).saveMe()
       try {
         When("we POST the resend request")
         val body = s"""{"username":"$username","email":"$email"}"""
@@ -5287,7 +5276,7 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
 
       /** Simulate a consent granted by the human minting an agent user which creates a bank. */
       def createBankViaNewConsentAgent(humanUserId: String): String = {
-        val consent = code.consent.MappedConsent.create.mUserId(humanUserId).saveMe()
+        val consent = code.consent.MappedConsent.insertWithConsentId(APIUtil.generateUUID(), userId = humanUserId)
         val agentUser = code.users.Users.users.vend.createResourceUser(
           provider = "test-consent-issuer",
           providerId = Some(APIUtil.generateUUID()),
@@ -5300,12 +5289,13 @@ class Http4s700RoutesTest extends ServerSetupWithTestData {
           lastMarketingAgreementSignedDate = None
         ).openOrThrowException("Expected agent user to be created")
         val agentBankId = s"agent-made-${APIUtil.generateUUID().take(8)}"
-        code.model.dataAccess.MappedBank.create
-          .permalink(agentBankId)
-          .fullBankName("Agent Made Bank")
-          .shortBankName("Agent Made")
-          .CreatedByUserId(agentUser.userId)
-          .saveMe()
+        code.model.dataAccess.MappedBank.insert(
+          bankId = agentBankId,
+          fullBankName = "Agent Made Bank",
+          shortBankName = "Agent Made",
+          logoURL = "", websiteURL = "", swiftBIC = "", nationalIdentifier = "",
+          bankRoutingScheme = "", bankRoutingAddress = "",
+          createdByUserId = agentUser.userId)
         // What Create My Bank records, and what its quota counts.
         code.model.dataAccess.SelfServiceBank.record(agentBankId, agentUser.userId)
         agentBankId

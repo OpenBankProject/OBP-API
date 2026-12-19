@@ -33,12 +33,12 @@ import net.liftweb.common.{Box, Empty, Full}
 import net.liftweb.db.ConnectionManager
 import net.liftweb.util.{ConnectionIdentifier, DefaultConnectionIdentifier}
 import org.scalatest.{BeforeAndAfter, GivenWhenThen}
-import org.scalatest.featurespec.AnyFeatureSpec
-import org.scalatest.matchers.should.Matchers
 
 import java.lang.reflect.{InvocationHandler, Method, Proxy => JProxy}
 import java.sql.Connection
 import scala.concurrent.{ExecutionContext, Future}
+import org.scalatest.featurespec.AnyFeatureSpec
+import org.scalatest.matchers.should.Matchers
 
 /**
  * Unit tests for the request-scoped transaction infrastructure:

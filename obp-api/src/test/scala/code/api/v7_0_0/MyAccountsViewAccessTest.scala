@@ -93,11 +93,11 @@ class MyAccountsViewAccessTest extends ServerSetupWithTestData with DefaultUsers
   /** Headers for a user acting through an accepted consent, given by U, with the owner view on A only. */
   private def consentHeaders(bankId: String, accountA: String): Map[String, String] = {
     setPropsValues("consents.allowed" -> "true", "consumer_validation_method_for_consent" -> "CONSUMER_KEY_VALUE")
-    val consumerKey = Map(RequestHeader.`Consumer-Key` -> testConsumer3.key.get)
+    val consumerKey = Map(RequestHeader.`Consumer-Key` -> testConsumer3.key)
     val body = SwaggerDefinitionsJSON.postConsentImplicitJsonV310.copy(
       views = List(PostConsentViewJsonV310(bankId, accountA, Constant.SYSTEM_OWNER_VIEW_ID)),
       entitlements = Nil,
-      consumer_id = Some(testConsumer3.consumerId.get))
+      consumer_id = Some(testConsumer3.consumerId))
     val (created, json) = callApi("POST", "/obp/v5.1.0/my/consents/IMPLICIT",
       userU ++ consumerKey, compact(render(Extraction.decompose(body))))
     withClue(s"U could not create the consent: ${compact(render(json))} ") {

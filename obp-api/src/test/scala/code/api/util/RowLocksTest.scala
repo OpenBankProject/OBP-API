@@ -16,7 +16,7 @@ class RowLocksTest extends ServerSetup {
 
   /** Runs `body` while another connection holds the lock of a stored payment. */
   private def whileLocked[A](paymentId: String)(body: => A): A = {
-    MappedTransactionRequest.create.mTransactionRequestId(paymentId).mStatus("INITIATED").saveMe()
+    MappedTransactionRequest.insert(MappedTransactionRequest.empty.copy(transactionRequestId = paymentId, status = "INITIATED"))
     val holder = APIUtil.vendor.HikariDatasource.ds.getConnection()
     try {
       holder.setAutoCommit(false)

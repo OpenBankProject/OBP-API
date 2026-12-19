@@ -30,10 +30,10 @@ package code.util
 import code.api.util.PegdownOptions
 import code.api.util.PegdownOptions.convertPegdownToHtmlTweaked
 import org.scalatest.Tag
-import org.scalatest.flatspec.AnyFlatSpec
-import org.scalatest.matchers.should.Matchers
 
 import scala.xml.NodeSeq
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 class PegdownOptionsTest extends AnyFlatSpec with Matchers {
   /**

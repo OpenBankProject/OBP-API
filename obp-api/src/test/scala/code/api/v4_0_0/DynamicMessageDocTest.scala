@@ -100,10 +100,10 @@ class DynamicMessageDocTest extends V400ServerSetup {
 
       Then("provenance is captured server-side into the stored row (not surfaced in the frozen v4 response)")
       val storedMessageDoc = code.dynamicMessageDoc.DynamicMessageDoc
-        .find(net.liftweb.mapper.By(code.dynamicMessageDoc.DynamicMessageDoc.DynamicMessageDocId, dynamicMessageDoc.dynamicMessageDocId.getOrElse("")))
+        .findById(None, dynamicMessageDoc.dynamicMessageDocId.getOrElse(""))
         .openOrThrowException("stored dynamic message doc not found")
-      storedMessageDoc.CreatedByUserId.get should be (resourceUser1.userId)
-      storedMessageDoc.MethodBodyHash.get should be (code.api.util.APIUtil.dynamicCodeHash(postDynamicMessageDoc.programmingLang, postDynamicMessageDoc.decodedMethodBody))
+      storedMessageDoc.createdByUserId.get should be (resourceUser1.userId)
+      storedMessageDoc.methodBodyHash.get should be (code.api.util.APIUtil.dynamicCodeHash(postDynamicMessageDoc.programmingLang, postDynamicMessageDoc.decodedMethodBody))
 
 
       Then(s"we test the $ApiEndpoint2")

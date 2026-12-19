@@ -199,8 +199,9 @@ class AbacRuleTests extends V600ServerSetup with DefaultUsers {
       makePostRequest(request, write(execJson)).body.extract[AbacRuleResultJsonV600].result should equal(true)
 
       When("The rule's code is changed in the database without clearing this node's cache")
-      code.abacrule.AbacRule.find(net.liftweb.mapper.By(code.abacrule.AbacRule.AbacRuleId, ruleId))
-        .map(_.RuleCode("false").saveMe())
+      code.abacrule.AbacRule.findById(ruleId).foreach(r =>
+        code.abacrule.AbacRule.update(ruleId, r.ruleName, "false", r.ruleLanguage, r.description, r.policy,
+          r.isActive, r.updatedByUserId))
       val response = makePostRequest(request, write(execJson))
 
       Then("The new code is the one that runs")

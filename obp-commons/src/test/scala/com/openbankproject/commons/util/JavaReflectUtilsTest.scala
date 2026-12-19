@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package com.openbankproject.commons.util
 
+import com.openbankproject.commons.model.enums
 import net.liftweb.common.Full
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
@@ -125,6 +126,30 @@ class JavaReflectUtilsTestMembers extends JavaReflectUtilsTestMembersTrait {
   protected def hidden: String = "hidden"
 }
 
+object JavaReflectUtilsTestTypes {
+  type Result[T] = Option[List[T]]
+}
+
+class JavaReflectUtilsTestSignatures(val id: String, val sca: Option[enums.StrongCustomerAuthentication.SCA]) {
+  def find(name: String, limit: Int = 10): JavaReflectUtilsTestTypes.Result[(String, Int)] = None
+  protected def hidden(): Int = 1
+  val size: Int = 2
+}
+
+class JavaReflectUtilsTestGeneric[+T <: List[_]](val results: T) {
+  def first[A](items: List[A]): A = items.head
+}
+
+class JavaReflectUtilsTestOuter {
+  class Inner(val inClass: Int)
+}
+object JavaReflectUtilsTestOuter {
+  class InObject(val inObject: String)
+  object Deeper {
+    class Deepest(val deepest: Long)
+  }
+}
+
 trait JavaReflectUtilsTestOverridden {
   val kind: String = "trait"
   var count: Int = 0
@@ -205,8 +230,8 @@ class JavaReflectUtilsTest extends AnyFlatSpec with Matchers {
     JavaReflectUtils.primaryConstructorParameters(classOf[java.lang.StringBuilder]).size shouldBe 1
   }
 
-  "MixinForwarders.mixedInLazyVals" should "find the lazy vals a class gets from its traits, not its own" in {
-    MixinForwarders.mixedInLazyVals(classOf[JavaReflectUtilsTestRecord]).asScala shouldBe Set("createdAt")
+  "ScalaSource.mixedInLazyVals" should "find the lazy vals a class gets from its traits, not its own" in {
+    ScalaSource.mixedInLazyVals(classOf[JavaReflectUtilsTestRecord]) shouldBe Set("createdAt")
   }
 
   "MixinForwarders.methodOrder" should "give the methods in the order they are written in" in {
@@ -215,13 +240,20 @@ class JavaReflectUtilsTest extends AnyFlatSpec with Matchers {
     names shouldBe List("label", "isActive", "parenless", "withParens")
   }
 
-  "ScalaPickle" should "find the methods declared with an empty parameter list" in {
-    ScalaPickle.emptyParenMethods(classOf[JavaReflectUtilsTestRecord]).asScala shouldBe Set("isActive", "withParens")
-    ScalaPickle.emptyParenMethods(classOf[String]).asScala shouldBe empty
+  "ScalaSource" should "find the methods declared with an empty parameter list" in {
+    ScalaSource.emptyParenMethods(classOf[JavaReflectUtilsTestRecord]) shouldBe Set("isActive", "withParens")
+    ScalaSource.emptyParenMethods(classOf[String]) shouldBe empty
   }
 
-  it should "read the signature of a class once and give the same unmodifiable result on each call" in {
+  it should "read the signature of a class once and give the same result on each call" in {
     val clazz = classOf[JavaReflectUtilsTestRecord]
+    ScalaSource.of(clazz).get should be theSameInstanceAs ScalaSource.of(clazz).get
+    ScalaSource.of(classOf[String]) shouldBe None
+  }
+
+  "ScalaPickle" should "read the signature of a Scala 2 class once and give the same unmodifiable result on each call" in {
+    val clazz = classOf[scala.collection.immutable.ListMap[_, _]]
+    ScalaPickle.declaredMembers(clazz) should not be empty
     ScalaPickle.emptyParenMethods(clazz) should be theSameInstanceAs ScalaPickle.emptyParenMethods(clazz)
     ScalaPickle.declaredMembers(clazz) should be theSameInstanceAs ScalaPickle.declaredMembers(clazz)
     ScalaPickle.nonPublicMembers(clazz) should be theSameInstanceAs ScalaPickle.nonPublicMembers(clazz)
@@ -258,8 +290,8 @@ class JavaReflectUtilsTest extends AnyFlatSpec with Matchers {
   }
 
   it should "find the members that are not public in Scala" in {
-    ScalaPickle.nonPublicMembers(classOf[JavaReflectUtilsTestAccess]).asScala shouldBe Set("guarded", "packaged")
-    ScalaPickle.nonPublicMembers(JavaReflectUtilsTestAccessObject.getClass).asScala shouldBe Set("guarded")
+    ScalaSource.nonPublicMembers(classOf[JavaReflectUtilsTestAccess]) shouldBe Set("guarded", "packaged")
+    ScalaSource.nonPublicMembers(JavaReflectUtilsTestAccessObject.getClass) shouldBe Set("guarded")
   }
 
   "toValueObject" should "turn an object of an OBP class into a map of its public members" in {
@@ -269,6 +301,116 @@ class JavaReflectUtilsTest extends AnyFlatSpec with Matchers {
   it should "keep a case class as it is" in {
     val commons = JavaReflectUtilsTestBaseCommons("x", 2L)
     JavaReflectUtils.toValueObject(Full(commons)).asInstanceOf[AnyRef] should be theSameInstanceAs commons
+  }
+
+  "ScalaSource.sourceMembers" should "give the members as the source declares them, aliases kept" in {
+    val members = ScalaSource.sourceMembers(classOf[JavaReflectUtilsTestSignatures]).get
+    // the vals of the constructor are members too; the getter of the default argument of find is not in the source
+    members.map(_.name) shouldBe List("id", "sca", "find", "hidden", "size")
+
+    val find = members(2)
+    find.isDef shouldBe true
+    find.isNonPublic shouldBe false
+    find.parameterLists.map(_.map(_._1)) shouldBe List(List("name", "limit"))
+    find.parameterLists.head.map(_._2.className) shouldBe List("java.lang.String", "scala.Int")
+
+    val result = find.resultType
+    result.fullName shouldBe "com.openbankproject.commons.util.JavaReflectUtilsTestTypes.Result"
+    result.simpleName shouldBe "JavaReflectUtilsTestTypes.Result"
+    result.className shouldBe "scala.Option"
+    result.args.map(_.fullName) shouldBe List("scala.Tuple2")
+    // String is a member of the object Predef
+    result.args.head.args.map(_.simpleName) shouldBe List("Predef.String", "Int")
+
+    members(3).isNonPublic shouldBe true
+    members(4).isDef shouldBe false
+  }
+
+  "ScalaSource.sourceConstructorParameters" should "keep the object a type member belongs to" in {
+    val parameters = ScalaSource.sourceConstructorParameters(classOf[JavaReflectUtilsTestSignatures]).get
+    parameters.map(_._1) shouldBe List("id", "sca")
+    val sca = parameters(1)._2.args.head
+    sca.simpleName shouldBe "StrongCustomerAuthentication.SCA"
+    sca.fullName shouldBe "com.openbankproject.commons.model.enums.StrongCustomerAuthentication.SCA"
+    sca.className shouldBe "com.openbankproject.commons.model.enums.StrongCustomerAuthentication"
+  }
+
+  it should "give a type parameter by its name, not by its upper bound" in {
+    val results = ScalaSource.sourceConstructorParameters(classOf[JavaReflectUtilsTestGeneric[_]]).get.head._2
+    results shouldBe ScalaSource.SourceType("T", "T", "T", Nil)
+    val first = ScalaSource.sourceMembers(classOf[JavaReflectUtilsTestGeneric[_]]).get.find(_.name == "first").get
+    first.typeParameters shouldBe List("A")
+    first.parameterLists.head.head._2.args shouldBe List(ScalaSource.SourceType("A", "A", "A", Nil))
+    first.resultType shouldBe ScalaSource.SourceType("A", "A", "A", Nil)
+  }
+
+  it should "read a type parameter of the class, where a member uses it, by its name" in {
+    val results = ScalaSource.sourceMembers(classOf[JavaReflectUtilsTestGeneric[_]]).get.find(_.name == "results").get
+    results.resultType shouldBe ScalaSource.SourceType("T", "T", "T", Nil)
+  }
+
+  it should "not keep a failed read, so that the next call reads again" in {
+    val clazz = classOf[JavaReflectUtilsTestGeneric[_]]
+    ScalaSource.onTastyThread(clazz)(throw new IllegalStateException("read failed")) shouldBe None
+    ScalaSource.onTastyThread(clazz)(Some(1)) shouldBe Some(Some(1))
+    ScalaSource.onTastyThread(classOf[java.lang.StringBuilder])(Some(1)) shouldBe Some(None)
+
+    val cache = new java.util.concurrent.ConcurrentHashMap[String, Option[Int]]()
+    val reads = new java.util.concurrent.atomic.AtomicInteger()
+    def read(key: String): Option[Option[Int]] = if (reads.incrementAndGet() == 1) None else Some(Some(7))
+    ScalaSource.cached(cache, "key")(read) shouldBe None
+    ScalaSource.cached(cache, "key")(read) shouldBe Some(7)
+    ScalaSource.cached(cache, "key")(read) shouldBe Some(7)
+    reads.get shouldBe 2
+  }
+
+  it should "give up on a read that does not finish, so that the caller is not held, and run the next one" in {
+    val clazz = classOf[JavaReflectUtilsTestGeneric[_]]
+    val started = System.nanoTime()
+    ScalaSource.onTastyThread(clazz, timeoutMillis = 300)({ Thread.sleep(10000); Some(1) }) shouldBe None
+    (System.nanoTime() - started) should be < 5000000000L
+    ScalaSource.onTastyThread(clazz)(Some(2)) shouldBe Some(Some(2))
+  }
+
+  it should "say whether the answer for a class is settled" in {
+    val clazz = classOf[JavaReflectUtilsTestGeneric[_]]
+    ScalaSource.of(clazz)
+    ScalaSource.isSettled(clazz) shouldBe true
+    class NeverAskedAbout
+    ScalaSource.isSettled(classOf[NeverAskedAbout]) shouldBe false
+  }
+
+  "a value kept when settled" should "be worked out again until the answer it was worked out from is settled" in {
+    val settled = new java.util.concurrent.atomic.AtomicBoolean(false)
+    val computes = new java.util.concurrent.atomic.AtomicInteger()
+    val value = new ScalaSource.KeptWhenSettled(settled.get)(computes.incrementAndGet())
+    value.get shouldBe 1
+    value.get shouldBe 2
+    settled.set(true)
+    value.get shouldBe 3
+    value.get shouldBe 3
+  }
+
+  it should "not keep a value worked out while its answer was still unsettled, even if it settled meanwhile" in {
+    // Another caller can settle the answer while this one is still working from a failed read.
+    val settled = new java.util.concurrent.atomic.AtomicBoolean(false)
+    val computes = new java.util.concurrent.atomic.AtomicInteger()
+    val value = new ScalaSource.KeptWhenSettled(settled.get)({ val n = computes.incrementAndGet(); settled.set(true); n })
+    value.get shouldBe 1
+    value.get shouldBe 2
+    value.get shouldBe 2
+  }
+
+  "ScalaSource.sourceConstructorParameters" should "find a class nested in a class, and one nested in an object, by where they are declared" in {
+    def params(clazz: Class[_]) = ScalaSource.sourceConstructorParameters(clazz).map(_.map(_._1))
+    params(classOf[JavaReflectUtilsTestOuter#Inner]) shouldBe Some(List("inClass"))
+    params(classOf[JavaReflectUtilsTestOuter.InObject]) shouldBe Some(List("inObject"))
+    params(classOf[JavaReflectUtilsTestOuter.Deeper.Deepest]) shouldBe Some(List("deepest"))
+    ScalaSource.sourceMembers(JavaReflectUtilsTestOuter.Deeper.getClass).map(_.map(_.name)) shouldBe Some(Nil)
+  }
+
+  it should "give nothing for a class without TASTy" in {
+    ScalaSource.sourceConstructorParameters(classOf[java.lang.StringBuilder]) shouldBe None
   }
 
   "a val the class overrides from its trait" should "count as the class's own, and a var of the trait not" in {
@@ -283,11 +425,11 @@ class JavaReflectUtilsTest extends AnyFlatSpec with Matchers {
     JavaReflectUtils.toOther(null, classOf[JavaReflectUtilsTestBaseCommons]) shouldBe null
   }
 
-  "ScalaPickle" should "tell a public method from a protected overload and look through type parameters" in {
+  "ScalaSource" should "tell a public method from a protected overload and look through type parameters" in {
     val clazz = classOf[JavaReflectUtilsTestOverloads]
-    ScalaPickle.isNonPublicMethod(clazz, "find", 1) shouldBe false
-    ScalaPickle.isNonPublicMethod(clazz, "find", 2) shouldBe true
-    ScalaPickle.isNonPublicMethod(clazz, "convert", 1) shouldBe true
-    ScalaPickle.emptyParenMethods(clazz).asScala shouldBe Set("all")
+    ScalaSource.isNonPublicMethod(clazz, "find", 1) shouldBe false
+    ScalaSource.isNonPublicMethod(clazz, "find", 2) shouldBe true
+    ScalaSource.isNonPublicMethod(clazz, "convert", 1) shouldBe true
+    ScalaSource.emptyParenMethods(clazz) shouldBe Set("all")
   }
 }

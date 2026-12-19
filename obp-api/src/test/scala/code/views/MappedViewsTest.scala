@@ -39,12 +39,12 @@ class MappedViewsTest extends ServerSetup with DefaultUsers{
   
   override def beforeAll() = {
     super.beforeAll()
-    ViewDefinition.bulkDelete_!!()
+    ViewDefinition.deleteAll()
   }
   
   override def afterEach() = {
     super.afterEach()
-    ViewDefinition.bulkDelete_!!()
+    ViewDefinition.deleteAll()
   }
   
   val bankIdAccountId = BankIdAccountId(BankId("1"),AccountId("2"))
@@ -249,7 +249,7 @@ class MappedViewsTest extends ServerSetup with DefaultUsers{
         withClue(s"$viewId: ") {
           permissionsOf(viewId) should equal(afterFirst(viewId))
           val rows = ViewPermission.findSystemViewPermissions(ViewId(viewId))
-          rows.map(_.permission.get).distinct.size should equal(rows.size)
+          rows.map(_.permission).distinct.size should equal(rows.size)
         }
       }
     }

@@ -396,10 +396,10 @@ class DynamicResourceDocTest extends V400ServerSetup {
 
       Then("the stored row records the authenticated caller and the server-computed SHA-256 of the decoded body")
       def storedRow = code.dynamicResourceDoc.DynamicResourceDoc
-        .find(net.liftweb.mapper.By(code.dynamicResourceDoc.DynamicResourceDoc.DynamicResourceDocId, docId))
+        .findById(None, docId)
         .openOrThrowException("stored dynamic resource doc not found")
-      storedRow.CreatedByUserId.get should be(resourceUser1.userId)
-      storedRow.MethodBodyHash.get should be(code.api.util.APIUtil.dynamicCodeHash(posted.programmingLang, posted.decodedMethodBody))
+      storedRow.createdByUserId.get should be(resourceUser1.userId)
+      storedRow.methodBodyHash.get should be(code.api.util.APIUtil.dynamicCodeHash(posted.programmingLang, posted.decodedMethodBody))
 
       When("We update the doc with a changed method body")
       val changedMethodBody = URLEncoder.encode(
@@ -410,9 +410,9 @@ class DynamicResourceDocTest extends V400ServerSetup {
       updateResp.code should equal(200)
 
       Then("created_by_user_id is preserved, updated_by_user_id is recorded, and the hash reflects the new body")
-      storedRow.CreatedByUserId.get should be(resourceUser1.userId)
-      storedRow.UpdatedByUserId.get should be(resourceUser1.userId)
-      storedRow.MethodBodyHash.get should be(code.api.util.APIUtil.dynamicCodeHash(posted.programmingLang, URLDecoder.decode(changedMethodBody, "UTF-8")))
+      storedRow.createdByUserId.get should be(resourceUser1.userId)
+      storedRow.updatedByUserId.get should be(resourceUser1.userId)
+      storedRow.methodBodyHash.get should be(code.api.util.APIUtil.dynamicCodeHash(posted.programmingLang, URLDecoder.decode(changedMethodBody, "UTF-8")))
     }
 
     // Regression guard: rows created before the Lang column existed have a genuine SQL NULL there
@@ -437,11 +437,9 @@ class DynamicResourceDocTest extends V400ServerSetup {
       val docId = (createResp.body \ "dynamic_resource_doc_id").values.toString
 
       When("its lang column is forced to a genuine SQL NULL, bypassing the ORM (which always writes \"Scala\")")
-      import code.dynamicResourceDoc.DynamicResourceDoc
-      net.liftweb.mapper.DB.runUpdate(
-        s"UPDATE ${DynamicResourceDoc.dbTableName} SET ${DynamicResourceDoc.Lang.dbColumnName} = NULL " +
-          s"WHERE ${DynamicResourceDoc.DynamicResourceDocId.dbColumnName} = ?",
-        List(docId)
+      import doobie.implicits._
+      code.api.util.DoobieUtil.runUpdate(
+        sql"UPDATE dynamicresourcedoc SET lang = NULL WHERE dynamicresourcedocid = $docId".update.run
       )
 
       Then("GET still reports programming_lang as \"Scala\", not null or empty")

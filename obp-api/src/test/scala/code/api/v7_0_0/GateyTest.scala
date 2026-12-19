@@ -36,7 +36,6 @@ import code.gatey.{GateyDocs, GateyLimit, GateyLimitValues, GateyLimits}
 import com.openbankproject.commons.model.enums.BankAttributeType
 import com.openbankproject.commons.model.{BankId, ErrorMessage}
 import com.openbankproject.commons.util.ApiVersion
-import net.liftweb.mapper.By
 import org.json4s.JsonAST._
 import org.json4s.JsonDSL._
 import org.json4s.native.JsonMethods.{compact, render}
@@ -72,12 +71,12 @@ class GateyTest extends V600ServerSetup {
   private def limits(consumerId: String) = v7 / "management" / "consumers" / consumerId / "gatey-limits"
 
   private def message(response: code.setup.APIResponse) = response.body.extract[ErrorMessage].message
-  private def consumerId = testConsumer.consumerId.get
+  private def consumerId = testConsumer.consumerId
   private def bankId = testBankId1.value
 
   override def beforeEach(): Unit = {
     super.beforeEach()
-    GateyLimit.bulkDelete_!!(By(GateyLimit.ConsumerId, consumerId))
+    GateyLimit.deleteAllByConsumerId(consumerId)
     GateyDocs.useForTests(None)
   }
 

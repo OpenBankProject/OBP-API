@@ -29,13 +29,13 @@ package code.bankconnectors.rabbitmq
 
 import com.rabbitmq.client.AMQP.BasicProperties
 import com.rabbitmq.client.{Channel, Delivery, Envelope}
-import org.scalatest.flatspec.AnyFlatSpec
-import org.scalatest.matchers.should.Matchers
 
 import java.lang.reflect.{InvocationHandler, Method, Proxy}
 import java.util.UUID
 import scala.concurrent.Await
 import scala.concurrent.duration._
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 /**
  * O3: ResponseCallback.handle must complete the promise even when closing the channel fails.

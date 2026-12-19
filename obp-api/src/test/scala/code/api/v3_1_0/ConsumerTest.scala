@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
 package code.api.v3_1_0
 
 import com.openbankproject.commons.model.ErrorMessage
+import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole._
 import com.openbankproject.commons.util.ApiVersion
@@ -76,8 +77,7 @@ class ConsumerTest extends V310ServerSetup {
       // response310.body.extract[ErrorMessage].message should equal (errorMessage)
     // }
   // }
-  Feature("Get Consumers for current user - v3.1.0")
-  {
+  Feature("Get Consumers for current user - v3.1.0") {
     Scenario("We will Get Consumers for current user - NOT logged in", ApiEndpoint2, VersionOfApi) {
       When("We make a request v3.1.0")
       val request310 = (v3_1_0_Request / "management" / "users" / "current" / "consumers").GET

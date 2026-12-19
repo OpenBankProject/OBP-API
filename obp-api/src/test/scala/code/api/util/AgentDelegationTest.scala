@@ -37,6 +37,8 @@ import code.api.v2_1_0.TransactionRequestBodySandBoxTanJSON
 import code.bankconnectors.LocalMappedConnector
 import code.metadata.counterparties.{MappedCounterparty, MapperCounterparties}
 import code.consent.MappedConsent
+import code.consent.ConsentStatus
+import net.liftweb.util.Helpers.now
 import code.model.dataAccess.ResourceUser
 import code.setup.ServerSetup
 import code.model.dataAccess.MappedBank
@@ -46,7 +48,6 @@ import code.users.{AttributionPolicy, UserReference, Users}
 import com.openbankproject.commons.model.enums.ChallengeType
 import com.openbankproject.commons.model.{AccountId, AmountOfMoney, AmountOfMoneyJsonV121, BankAccount, BankAccountCommons, BankId, BankIdAccountId, TransactionRequestCharge, TransactionRequestId, TransactionRequestType}
 import net.liftweb.common.{Box, Failure, Full}
-import net.liftweb.mapper.By
 import org.json4s.JObject
 import org.json4s.JsonDSL._
 import org.scalatest.Tag
@@ -81,7 +82,17 @@ class AgentDelegationTest extends ServerSetup {
       lastMarketingAgreementSignedDate = None
     ).openOrThrowException("Expected resource user to be created")
 
-  private def storedField(value: String): String = Option(value).getOrElse("")
+  private def storedField(value: Option[String]): String = value.getOrElse("")
+
+  /**
+   * A consent row naming `userId` as its human, or naming nobody when empty.
+   *
+   * Upstream writes these with `createConsent(...)`; MappedConsent is a
+   * Doobie store on this branch, so the fixture goes through its insert instead. Only mUserId
+   * matters to these scenarios - the resolver reads nothing else off the consent.
+   */
+  private def createConsent(userId: String = ""): MappedConsent =
+    MappedConsent.insert(userId = userId, consumerId = "", status = ConsentStatus.ACCEPTED.toString)
 
   /** A BankAccount value the transaction-request provider can read without a database row behind
     * it: of an account it only reads the ids, routings, name and attributes. */
@@ -127,7 +138,7 @@ class AgentDelegationTest extends ServerSetup {
       callContext = Some(CallContext(user = Full(user)))
     )
     MappedTransactionRequest
-      .find(By(MappedTransactionRequest.mTransactionRequestId, transactionRequestId.value))
+      .findByTransactionRequestId(transactionRequestId.value)
       .openOrThrowException("expected the transaction request row to have been written")
   }
 
@@ -136,29 +147,29 @@ class AgentDelegationTest extends ServerSetup {
     Scenario("consent id only — survives the invitation-id None branch", AgentDelegationTag) {
       val consentId = generateUUID()
       val user = createUser(createdByConsentId = Some(consentId))
-      storedField(user.CreatedByConsentId.get) shouldBe consentId
-      storedField(user.CreatedByUserInvitationId.get) shouldBe ""
+      storedField(user.createdByConsentId) shouldBe consentId
+      storedField(user.createdByUserInvitationId) shouldBe ""
     }
 
     Scenario("invitation id only", AgentDelegationTag) {
       val invitationId = generateUUID()
       val user = createUser(createdByUserInvitationId = Some(invitationId))
-      storedField(user.CreatedByConsentId.get) shouldBe ""
-      storedField(user.CreatedByUserInvitationId.get) shouldBe invitationId
+      storedField(user.createdByConsentId) shouldBe ""
+      storedField(user.createdByUserInvitationId) shouldBe invitationId
     }
 
     Scenario("both ids set", AgentDelegationTag) {
       val consentId = generateUUID()
       val invitationId = generateUUID()
       val user = createUser(Some(consentId), Some(invitationId))
-      storedField(user.CreatedByConsentId.get) shouldBe consentId
-      storedField(user.CreatedByUserInvitationId.get) shouldBe invitationId
+      storedField(user.createdByConsentId) shouldBe consentId
+      storedField(user.createdByUserInvitationId) shouldBe invitationId
     }
 
     Scenario("neither id set", AgentDelegationTag) {
       val user = createUser()
-      storedField(user.CreatedByConsentId.get) shouldBe ""
-      storedField(user.CreatedByUserInvitationId.get) shouldBe ""
+      storedField(user.createdByConsentId) shouldBe ""
+      storedField(user.createdByUserInvitationId) shouldBe ""
     }
   }
 
@@ -171,7 +182,7 @@ class AgentDelegationTest extends ServerSetup {
 
     Scenario("a consent-minted agent resolves to the granting human", AgentDelegationTag) {
       val human = createUser()
-      val consent = MappedConsent.create.mUserId(human.userId).saveMe()
+      val consent = MappedConsent.insertWithConsentId(generateUUID(), userId = human.userId)
       val agent = createUser(createdByConsentId = Some(consent.consentId))
       CallContext(user = Full(agent)).onBehalfOfUserId shouldBe human.userId
     }
@@ -183,7 +194,7 @@ class AgentDelegationTest extends ServerSetup {
 
     Scenario("a populated consenter box wins over the DB chain", AgentDelegationTag) {
       val chainHuman = createUser()
-      val consent = MappedConsent.create.mUserId(chainHuman.userId).saveMe()
+      val consent = MappedConsent.insertWithConsentId(generateUUID(), userId = chainHuman.userId)
       val agent = createUser(createdByConsentId = Some(consent.consentId))
       val consenterHuman = createUser()
       CallContext(user = Full(agent), consenter = Full(consenterHuman))
@@ -212,7 +223,7 @@ class AgentDelegationTest extends ServerSetup {
 
     Scenario("a consent user resolves to the consent's user", AgentDelegationTag) {
       val human = createUser()
-      val consent = MappedConsent.create.mUserId(human.userId).saveMe()
+      val consent = createConsent(human.userId)
       val agent = createUser(createdByConsentId = Some(consent.consentId))
       Users.users.vend.resolveOnBehalfOfUserId(agent.userId) shouldBe Full(human.userId)
       Users.users.vend.actsForSelf(agent.userId) shouldBe false
@@ -229,19 +240,19 @@ class AgentDelegationTest extends ServerSetup {
     }
 
     Scenario("BG-style: consent with no human yet keeps the caller, and is NOT pinned in the cache", AgentDelegationTag) {
-      val consent = MappedConsent.create.saveMe()   // mUserId empty until authorisation
+      val consent = createConsent()   // mUserId empty until authorisation
       val agent = createUser(createdByConsentId = Some(consent.consentId))
       Users.users.vend.resolveOnBehalfOfUserId(agent.userId) shouldBe Full(agent.userId)
       val human = createUser()
-      consent.mUserId(human.userId).saveMe()          // authorisation binds the human
+      MappedConsent.setUserIdAndLastActionDate(consent.consentId, human.userId, now)          // authorisation binds the human
       Users.users.vend.resolveOnBehalfOfUserId(agent.userId) shouldBe Full(human.userId)
     }
 
     Scenario("invariant: a consent whose user is itself a consent user is refused, not resolved", AgentDelegationTag) {
       val human = createUser()
-      val consent1 = MappedConsent.create.mUserId(human.userId).saveMe()
+      val consent1 = createConsent(human.userId)
       val agent1 = createUser(createdByConsentId = Some(consent1.consentId))
-      val consent2 = MappedConsent.create.mUserId(agent1.userId).saveMe()   // names a consent user: data bug
+      val consent2 = createConsent(agent1.userId)   // names a consent user: data bug
       val agent2 = createUser(createdByConsentId = Some(consent2.consentId))
       Users.users.vend.resolveOnBehalfOfUserId(agent2.userId) shouldBe a[Failure]
       // and CallContext falls back to the caller rather than throwing
@@ -253,7 +264,7 @@ class AgentDelegationTest extends ServerSetup {
 
     Scenario("UseAuthenticatedUserId stores the caller and does not consult the resolver", AgentDelegationTag) {
       val human = createUser()
-      val consent = MappedConsent.create.mUserId(human.userId).saveMe()
+      val consent = createConsent(human.userId)
       val agent = createUser(createdByConsentId = Some(consent.consentId))
       val a = Users.users.vend.attributionOf(agent.userId, UserReference.Entitlement_UserId_ConsentScope).openOrThrowException("expected Full")
       a.userIdToStore shouldBe agent.userId
@@ -264,7 +275,7 @@ class AgentDelegationTest extends ServerSetup {
 
     Scenario("UseOnBehalfOfUserId stores the on-behalf-of user and reports the consent", AgentDelegationTag) {
       val human = createUser()
-      val consent = MappedConsent.create.mUserId(human.userId).saveMe()
+      val consent = createConsent(human.userId)
       val agent = createUser(createdByConsentId = Some(consent.consentId))
       val a = Users.users.vend.attributionOf(agent.userId, UserReference.Entitlement_UserId).openOrThrowException("expected Full")
       a.userId shouldBe agent.userId
@@ -286,7 +297,7 @@ class AgentDelegationTest extends ServerSetup {
     Scenario("Reject is Full for an original user and Failure for a consent user", AgentDelegationTag) {
       val human = createUser()
       Users.users.vend.attributionOf(human.userId, UserReference.Consent_UserId).map(_.userIdToStore) shouldBe Full(human.userId)
-      val consent = MappedConsent.create.mUserId(human.userId).saveMe()
+      val consent = createConsent(human.userId)
       val agent = createUser(createdByConsentId = Some(consent.consentId))
       val rejected = Users.users.vend.attributionOf(agent.userId, UserReference.Consent_UserId)
       rejected shouldBe a[Failure]
@@ -308,7 +319,7 @@ class AgentDelegationTest extends ServerSetup {
 
     Scenario("a grant targeting a consent user lands on its on-behalf-of user", AgentDelegationTag) {
       val human = createUser()
-      val consent = MappedConsent.create.mUserId(human.userId).saveMe()
+      val consent = createConsent(human.userId)
       val agent = createUser(createdByConsentId = Some(consent.consentId))
       val role = "CanGetConfig"
       val e = code.entitlement.Entitlement.entitlement.vend.addEntitlement("", agent.userId, role).openOrThrowException("expected the grant")
@@ -317,7 +328,7 @@ class AgentDelegationTest extends ServerSetup {
 
     Scenario("the consent engine's own scope copy stays on the consent user", AgentDelegationTag) {
       val human = createUser()
-      val consent = MappedConsent.create.mUserId(human.userId).saveMe()
+      val consent = createConsent(human.userId)
       val agent = createUser(createdByConsentId = Some(consent.consentId))
       val role = "CanGetConfig"
       val e = code.entitlement.Entitlement.entitlement.vend.addEntitlement("", agent.userId, role, createdByProcess = code.api.Constant.consent_user).openOrThrowException("expected the grant")
@@ -329,11 +340,11 @@ class AgentDelegationTest extends ServerSetup {
 
     Scenario("an account created by a consent user is held by its on-behalf-of user", AgentDelegationTag) {
       val human = createUser()
-      val consent = MappedConsent.create.mUserId(human.userId).saveMe()
+      val consent = createConsent(human.userId)
       val agent = createUser(createdByConsentId = Some(consent.consentId))
       val account = BankIdAccountId(BankId("agent-delegation-bank"), AccountId(generateUUID()))
       val holder = AccountHolders.accountHolders.vend.getOrCreateAccountHolder(agent, account).openOrThrowException("expected the holder row")
-      holder.user.get shouldBe human.userPrimaryKey.value
+      holder.userKey shouldBe human.userPrimaryKey.value
       AccountHolders.accountHolders.vend.getAccountHolders(account.bankId, account.accountId).map(_.userId) shouldBe Set(human.userId)
       AccountHolders.accountHolders.vend.getAccountsHeldByUser(agent) should not contain account
       AccountHolders.accountHolders.vend.getAccountsHeldByUser(human) should contain(account)
@@ -343,16 +354,16 @@ class AgentDelegationTest extends ServerSetup {
       val human = createUser()
       val account = BankIdAccountId(BankId("agent-delegation-bank"), AccountId(generateUUID()))
       val holder = AccountHolders.accountHolders.vend.getOrCreateAccountHolder(human, account).openOrThrowException("expected the holder row")
-      holder.user.get shouldBe human.userPrimaryKey.value
+      holder.userKey shouldBe human.userPrimaryKey.value
       AccountHolders.accountHolders.vend.getAccountHolders(account.bankId, account.accountId).map(_.userId) shouldBe Set(human.userId)
     }
 
     Scenario("a consent user whose consent has no human yet keeps the row on itself (fails closed)", AgentDelegationTag) {
-      val consent = MappedConsent.create.mUserId("").saveMe()
+      val consent = createConsent()
       val agent = createUser(createdByConsentId = Some(consent.consentId))
       val account = BankIdAccountId(BankId("agent-delegation-bank"), AccountId(generateUUID()))
       val holder = AccountHolders.accountHolders.vend.getOrCreateAccountHolder(agent, account).openOrThrowException("expected the holder row")
-      holder.user.get shouldBe agent.userPrimaryKey.value
+      holder.userKey shouldBe agent.userPrimaryKey.value
     }
   }
 
@@ -364,7 +375,7 @@ class AgentDelegationTest extends ServerSetup {
 
     Scenario("a personal row written by a consent user belongs to its on-behalf-of user and is read back for both", AgentDelegationTag) {
       val human = createUser()
-      val consent = MappedConsent.create.mUserId(human.userId).saveMe()
+      val consent = createConsent(human.userId)
       val agent = createUser(createdByConsentId = Some(consent.consentId))
       val id = generateUUID()
       val saved = dynamicData.save(None, entityName, noteJson(id), Some(agent.userId), isPersonalEntity = true).openOrThrowException("expected the row")
@@ -389,7 +400,7 @@ class AgentDelegationTest extends ServerSetup {
 
     Scenario("a dynamic entity definition created by a consent user is owned by its on-behalf-of user (DynamicEntity_UserId)", AgentDelegationTag) {
       val human = createUser()
-      val consent = MappedConsent.create.mUserId(human.userId).saveMe()
+      val consent = createConsent(human.userId)
       val agent = createUser(createdByConsentId = Some(consent.consentId))
       // DynamicEntityCommons takes the stored shape: one root key named after the entity, flags beside it.
       val definition: JObject =
@@ -410,7 +421,7 @@ class AgentDelegationTest extends ServerSetup {
 
     Scenario("a link created by a consent user belongs to its on-behalf-of user", AgentDelegationTag) {
       val human = createUser()
-      val consent = MappedConsent.create.mUserId(human.userId).saveMe()
+      val consent = createConsent(human.userId)
       val agent = createUser(createdByConsentId = Some(consent.consentId))
       val customerId = generateUUID()
       val link = links.createUserCustomerLink(agent.userId, customerId, new java.util.Date(), true)
@@ -429,7 +440,7 @@ class AgentDelegationTest extends ServerSetup {
     }
 
     Scenario("a consent user whose consent has no human yet keeps the row on itself (fails closed)", AgentDelegationTag) {
-      val consent = MappedConsent.create.mUserId("").saveMe()
+      val consent = createConsent()
       val agent = createUser(createdByConsentId = Some(consent.consentId))
       val customerId = generateUUID()
       val link = links.createUserCustomerLink(agent.userId, customerId, new java.util.Date(), true)
@@ -442,7 +453,7 @@ class AgentDelegationTest extends ServerSetup {
     // the lookup did not, the check would pass on the agent and then break the index on the human.
     Scenario("the pre-check lookup asks about the row the create would write", AgentDelegationTag) {
       val human = createUser()
-      val consent = MappedConsent.create.mUserId(human.userId).saveMe()
+      val consent = createConsent(human.userId)
       val agent = createUser(createdByConsentId = Some(consent.consentId))
       val customerId = generateUUID()
       links.createUserCustomerLink(human.userId, customerId, new java.util.Date(), true)
@@ -459,7 +470,7 @@ class AgentDelegationTest extends ServerSetup {
     // GET /banks/BANK_ID/user_customer_links/users/USER_ID, where the id is an explicit target.
     Scenario("listing by user id is not redirected, so an explicit target still answers for itself", AgentDelegationTag) {
       val human = createUser()
-      val consent = MappedConsent.create.mUserId(human.userId).saveMe()
+      val consent = createConsent(human.userId)
       val agent = createUser(createdByConsentId = Some(consent.consentId))
       val customerId = generateUUID()
       links.createUserCustomerLink(agent.userId, customerId, new java.util.Date(), true)
@@ -534,17 +545,17 @@ class AgentDelegationTest extends ServerSetup {
     Scenario("a request made by an original user names that user in both columns", AgentDelegationTag) {
       val human = createUser()
       val row = storedTransactionRequestFor(human)
-      storedField(row.mUserId.get) shouldBe human.userId
-      storedField(row.mOnBehalfOfUserId.get) shouldBe human.userId
+      storedField(Option(row.userId)) shouldBe human.userId
+      storedField(Option(row.onBehalfOfUserId)) shouldBe human.userId
     }
 
     Scenario("a request made by a consent user names the caller and its on-behalf-of user", AgentDelegationTag) {
       val human = createUser()
-      val consent = MappedConsent.create.mUserId(human.userId).saveMe()
+      val consent = createConsent(human.userId)
       val agent = createUser(createdByConsentId = Some(consent.consentId))
       val row = storedTransactionRequestFor(agent)
-      storedField(row.mUserId.get) shouldBe agent.userId
-      storedField(row.mOnBehalfOfUserId.get) shouldBe human.userId
+      storedField(Option(row.userId)) shouldBe agent.userId
+      storedField(Option(row.onBehalfOfUserId)) shouldBe human.userId
     }
 
     // Regression: the attribution used to supply BOTH columns, so a resolver Failure -- which is
@@ -552,22 +563,22 @@ class AgentDelegationTest extends ServerSetup {
     // longer said who made it. mUserId is read from the call context, never from the attribution.
     Scenario("a broken consent chain still names the caller, and leaves no on-behalf-of user", AgentDelegationTag) {
       val human = createUser()
-      val consent1 = MappedConsent.create.mUserId(human.userId).saveMe()
+      val consent1 = createConsent(human.userId)
       val agent1 = createUser(createdByConsentId = Some(consent1.consentId))
-      val consent2 = MappedConsent.create.mUserId(agent1.userId).saveMe()   // names a consent user: data bug
+      val consent2 = createConsent(agent1.userId)   // names a consent user: data bug
       val agent2 = createUser(createdByConsentId = Some(consent2.consentId))
       Users.users.vend.resolveOnBehalfOfUserId(agent2.userId) shouldBe a[Failure]   // the precondition this pins
       val row = storedTransactionRequestFor(agent2)
-      storedField(row.mUserId.get) shouldBe agent2.userId
-      storedField(row.mOnBehalfOfUserId.get) shouldBe ""
+      storedField(Option(row.userId)) shouldBe agent2.userId
+      storedField(Option(row.onBehalfOfUserId)) shouldBe ""
     }
 
     Scenario("a consent user whose consent has no human yet acts for itself (fails closed)", AgentDelegationTag) {
-      val consent = MappedConsent.create.mUserId("").saveMe()
+      val consent = createConsent()
       val agent = createUser(createdByConsentId = Some(consent.consentId))
       val row = storedTransactionRequestFor(agent)
-      storedField(row.mUserId.get) shouldBe agent.userId
-      storedField(row.mOnBehalfOfUserId.get) shouldBe agent.userId
+      storedField(Option(row.userId)) shouldBe agent.userId
+      storedField(Option(row.onBehalfOfUserId)) shouldBe agent.userId
     }
   }
 
@@ -594,8 +605,8 @@ class AgentDelegationTest extends ServerSetup {
     }
 
     def attemptCounterOf(challengeId: String): Int =
-      MappedExpectedChallengeAnswer.find(By(MappedExpectedChallengeAnswer.ChallengeId, challengeId))
-        .openOrThrowException("expected the challenge row to exist").AttemptCounter.get
+      MappedExpectedChallengeAnswer.findByChallengeId(challengeId)
+        .openOrThrowException("expected the challenge row to exist").attemptCounter
 
     Scenario("the person it was addressed to can answer it", AgentDelegationTag) {
       val human = createUser()
@@ -646,7 +657,7 @@ class AgentDelegationTest extends ServerSetup {
     // or, on an instance using the DUMMY SCA method, answered by the agent itself.
     Scenario("a payment started by an agent is authorised by the human it acts for", AgentDelegationTag) {
       val human = createUser()
-      val consent = MappedConsent.create.mUserId(human.userId).saveMe()
+      val consent = createConsent(human.userId)
       val agent = createUser(createdByConsentId = Some(consent.consentId))
       val recipient = challengeRecipientFor(agent)
       recipient.map(_.userId) shouldBe Full(human.userId)
@@ -654,16 +665,16 @@ class AgentDelegationTest extends ServerSetup {
     }
 
     Scenario("an agent whose consent names nobody cannot authorise the payment, and is refused", AgentDelegationTag) {
-      val consent = MappedConsent.create.mUserId("").saveMe()
+      val consent = createConsent()
       val agent = createUser(createdByConsentId = Some(consent.consentId))
       challengeRecipientFor(agent) shouldBe a[Failure]
     }
 
     Scenario("a broken consent chain is refused rather than left on the agent", AgentDelegationTag) {
       val human = createUser()
-      val consent1 = MappedConsent.create.mUserId(human.userId).saveMe()
+      val consent1 = createConsent(human.userId)
       val agent1 = createUser(createdByConsentId = Some(consent1.consentId))
-      val consent2 = MappedConsent.create.mUserId(agent1.userId).saveMe()   // names a consent user: data bug
+      val consent2 = createConsent(agent1.userId)   // names a consent user: data bug
       val agent2 = createUser(createdByConsentId = Some(consent2.consentId))
       challengeRecipientFor(agent2) shouldBe a[Failure]
     }
@@ -684,13 +695,13 @@ class AgentDelegationTest extends ServerSetup {
         logoURL = "", websiteURL = "", swiftBIC = "", national_identifier = "",
         bankRoutingScheme = "", bankRoutingAddress = "", callContext = callContext
       ).openOrThrowException("expected the bank to be created")
-      MappedBank.find(By(MappedBank.permalink, bankId))
+      MappedBank.findByBankId(BankId(bankId))
         .openOrThrowException("expected the bank row to have been written")
     }
 
     Scenario("a bank created by an original user is created by that user", AgentDelegationTag) {
       val human = createUser()
-      storedField(createBankAs(Some(CallContext(user = Full(human)))).CreatedByUserId.get) shouldBe human.userId
+      storedField(Option(createBankAs(Some(CallContext(user = Full(human)))).createdByUserId)) shouldBe human.userId
     }
 
     // The defect this closes, seen in the wild 2026-09-03: a bank created through Opey under a
@@ -698,17 +709,17 @@ class AgentDelegationTest extends ServerSetup {
     // "banks created by me" read once that consent was revoked.
     Scenario("a bank created by a consent user is created by its on-behalf-of user", AgentDelegationTag) {
       val human = createUser()
-      val consent = MappedConsent.create.mUserId(human.userId).saveMe()
+      val consent = createConsent(human.userId)
       val agent = createUser(createdByConsentId = Some(consent.consentId))
       val row = createBankAs(Some(CallContext(user = Full(agent))))
-      storedField(row.CreatedByUserId.get) shouldBe human.userId
-      storedField(row.CreatedByUserId.get) should not be agent.userId
+      storedField(Option(row.createdByUserId)) shouldBe human.userId
+      storedField(Option(row.createdByUserId)) should not be agent.userId
     }
 
     Scenario("a consent user whose consent has no human yet creates for itself (fails closed)", AgentDelegationTag) {
-      val consent = MappedConsent.create.mUserId("").saveMe()
+      val consent = createConsent()
       val agent = createUser(createdByConsentId = Some(consent.consentId))
-      storedField(createBankAs(Some(CallContext(user = Full(agent)))).CreatedByUserId.get) shouldBe agent.userId
+      storedField(Option(createBankAs(Some(CallContext(user = Full(agent)))).createdByUserId)) shouldBe agent.userId
     }
 
     // Berlin Group / UK consents carry their consenter on the request rather than in the stored
@@ -717,18 +728,22 @@ class AgentDelegationTest extends ServerSetup {
       val consenter = createUser()
       val caller = createUser()
       val row = createBankAs(Some(CallContext(user = Full(caller), consenter = Full(consenter))))
-      storedField(row.CreatedByUserId.get) shouldBe consenter.userId
+      storedField(Option(row.createdByUserId)) shouldBe consenter.userId
     }
 
     Scenario("no authenticated user leaves the creator empty", AgentDelegationTag) {
-      storedField(createBankAs(None).CreatedByUserId.get) shouldBe ""
+      storedField(Option(createBankAs(None).createdByUserId)) shouldBe ""
     }
   }
 
   Feature("Counterparties record both ids (UserReference.Counterparty_CreatedByUserId)") {
 
+    /** The two creator columns of one stored counterparty. createdByOnBehalfOfUserId is an
+      * internal audit column the store's row type does not carry, so both are read off the table. */
+    case class StoredCounterparty(createdByUserId: Option[String], createdByOnBehalfOfUserId: Option[String])
+
     /** Create a counterparty through the provider as `callerUserId`, and return the stored row. */
-    def createCounterpartyAs(callerUserId: String): MappedCounterparty = {
+    def createCounterpartyAs(callerUserId: String): StoredCounterparty = {
       val name = s"agent-delegation-cp-${generateUUID().take(8)}"
       MapperCounterparties.createCounterparty(
         createdByUserId = callerUserId, thisBankId = "agent-delegation-bank",
@@ -739,8 +754,13 @@ class AgentDelegationTest extends ServerSetup {
         otherAccountSecondaryRoutingScheme = "", otherAccountSecondaryRoutingAddress = "",
         description = "agent delegation test", currency = "EUR", bespoke = Nil
       ).openOrThrowException("expected the counterparty to be created")
-      MappedCounterparty.find(By(MappedCounterparty.mName, name))
-        .openOrThrowException("expected the counterparty row to have been written")
+      import doobie.implicits._
+      DoobieUtil.runQuery(
+        DoobieUtil.firstRowOf(sql"""SELECT mcreatedbyuserid, mcreatedbyonbehalfofuserid FROM mappedcounterparty
+              WHERE mname = $name ORDER BY id ASC""")
+          .query[(Option[String], Option[String])].option)
+        .map { case (createdBy, onBehalfOf) => StoredCounterparty(createdBy, onBehalfOf) }
+        .getOrElse(fail("expected the counterparty row to have been written"))
     }
 
     // Record-both, not redirect: mCreatedByUserId is published as created_by_user_id on the
@@ -748,39 +768,39 @@ class AgentDelegationTest extends ServerSetup {
     Scenario("a counterparty created by an original user names that user in both columns", AgentDelegationTag) {
       val human = createUser()
       val row = createCounterpartyAs(human.userId)
-      storedField(row.mCreatedByUserId.get) shouldBe human.userId
-      storedField(row.mCreatedByOnBehalfOfUserId.get) shouldBe human.userId
+      storedField(row.createdByUserId) shouldBe human.userId
+      storedField(row.createdByOnBehalfOfUserId) shouldBe human.userId
     }
 
     Scenario("a counterparty created by a consent user names the agent and its on-behalf-of user", AgentDelegationTag) {
       val human = createUser()
-      val consent = MappedConsent.create.mUserId(human.userId).saveMe()
+      val consent = createConsent(human.userId)
       val agent = createUser(createdByConsentId = Some(consent.consentId))
       val row = createCounterpartyAs(agent.userId)
-      storedField(row.mCreatedByUserId.get) shouldBe agent.userId
-      storedField(row.mCreatedByOnBehalfOfUserId.get) shouldBe human.userId
+      storedField(row.createdByUserId) shouldBe agent.userId
+      storedField(row.createdByOnBehalfOfUserId) shouldBe human.userId
     }
 
     Scenario("a consent user whose consent has no human yet acts for itself (fails closed)", AgentDelegationTag) {
-      val consent = MappedConsent.create.mUserId("").saveMe()
+      val consent = createConsent()
       val agent = createUser(createdByConsentId = Some(consent.consentId))
       val row = createCounterpartyAs(agent.userId)
-      storedField(row.mCreatedByUserId.get) shouldBe agent.userId
-      storedField(row.mCreatedByOnBehalfOfUserId.get) shouldBe agent.userId
+      storedField(row.createdByUserId) shouldBe agent.userId
+      storedField(row.createdByOnBehalfOfUserId) shouldBe agent.userId
     }
 
     // A broken chain must not blank the audit column: who sent money where is the question this
     // table exists to answer, so the actor is kept even when the human cannot be resolved.
     Scenario("a broken consent chain still names the actor in both columns", AgentDelegationTag) {
       val human = createUser()
-      val consent1 = MappedConsent.create.mUserId(human.userId).saveMe()
+      val consent1 = createConsent(human.userId)
       val agent1 = createUser(createdByConsentId = Some(consent1.consentId))
-      val consent2 = MappedConsent.create.mUserId(agent1.userId).saveMe()
+      val consent2 = createConsent(agent1.userId)
       val agent2 = createUser(createdByConsentId = Some(consent2.consentId))
       Users.users.vend.resolveOnBehalfOfUserId(agent2.userId) shouldBe a[Failure]
       val row = createCounterpartyAs(agent2.userId)
-      storedField(row.mCreatedByUserId.get) shouldBe agent2.userId
-      storedField(row.mCreatedByOnBehalfOfUserId.get) shouldBe agent2.userId
+      storedField(row.createdByUserId) shouldBe agent2.userId
+      storedField(row.createdByOnBehalfOfUserId) shouldBe agent2.userId
     }
   }
 
@@ -812,7 +832,7 @@ class AgentDelegationTest extends ServerSetup {
 
     Scenario("a record created by a consent user names the agent and its on-behalf-of user", AgentDelegationTag) {
       val human = createUser()
-      val consent = MappedConsent.create.mUserId(human.userId).saveMe()
+      val consent = createConsent(human.userId)
       val agent = createUser(createdByConsentId = Some(consent.consentId))
       val record = saveAs(agent.userId, newEntityName(), "R1")
       record.createdByUserId shouldBe Some(agent.userId)
@@ -823,7 +843,7 @@ class AgentDelegationTest extends ServerSetup {
 
     Scenario("an update changes only the updated pair, and the created pair keeps the original writer", AgentDelegationTag) {
       val human = createUser()
-      val consent = MappedConsent.create.mUserId(human.userId).saveMe()
+      val consent = createConsent(human.userId)
       val agent = createUser(createdByConsentId = Some(consent.consentId))
       val entityName = newEntityName()
       saveAs(agent.userId, entityName, "R1")

@@ -34,6 +34,8 @@ import code.setup.ServerSetup
 import org.json4s.JsonAST.{JNothing, JValue}
 import org.json4s.native.JsonMethods.parse
 import org.json4s.jvalue2monadic
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 /**
  * Covers OpenAPI31JSONFactory.

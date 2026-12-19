@@ -56,7 +56,7 @@ import com.openbankproject.commons.model.PinResetReason.{FORGOT, GOOD_SECURITY_P
 import com.openbankproject.commons.model._
 import com.openbankproject.commons.model.enums.TransactionRequestTypes._
 import com.openbankproject.commons.model.enums.{AttributeCategory, CardAttributeType, ChallengeType, TransactionRequestStatus}
-import com.openbankproject.commons.util.{ApiVersion, FieldNameApiVersions}
+import com.openbankproject.commons.util.{ApiVersion, FieldNameApiVersions, JavaReflectUtils}
 import com.openbankproject.commons.util.json
 
 import java.net.URLEncoder
@@ -391,6 +391,8 @@ object SwaggerDefinitionsJSON {
   lazy val updateViewJsonV300 = UpdateViewJsonV300(
     description = "this is for family",
     is_public = true,
+    // A value rather than None, so that the example shows the field.
+    is_firehose = Some(false),
     metadata_view = SYSTEM_OWNER_VIEW_ID,
     which_alias_to_use = "family",
     hide_metadata_if_alias_used = true,
@@ -3357,6 +3359,7 @@ object SwaggerDefinitionsJSON {
     description = "description",
     metadata_view = SYSTEM_OWNER_VIEW_ID,
     is_public = true,
+    is_firehose = Some(false),
     is_system = true,
     alias = "No",
     hide_metadata_if_alias_used = true,
@@ -3723,6 +3726,7 @@ object SwaggerDefinitionsJSON {
     description = "description",
     metadata_view = SYSTEM_OWNER_VIEW_ID,
     is_public = true,
+    is_firehose = Some(false),
     is_system = true,
     alias = "No",
     hide_metadata_if_alias_used = true,
@@ -4673,6 +4677,9 @@ object SwaggerDefinitionsJSON {
     api_standard = "Berlin Group",
     api_version = "v1.3",
     jwt_payload = Some(consentJWTV510),
+    // A value rather than None, so that the example shows the field.
+    frequency_per_day = Some(4),
+    remaining_requests = Some(3),
     note = """Tue, 15 Jul 2025 19:16:22
              ||---> Changed status from received to rejected for consent ID: 398""".stripMargin
   )
@@ -6563,9 +6570,10 @@ object SwaggerDefinitionsJSON {
   
   lazy val notSupportedYet = NotSupportedYet()
 
-  // This list used to be built from the vals of this object, and every definition here is a lazy val, which
-  // that lookup left out. So the list has always been empty, and the Swagger definitions come from the example
-  // bodies of the resource docs instead.
-  lazy val allFields: Seq[AnyRef] = Nil
+  // Every example of this object, its vals and lazy vals. allFields names itself so that it is not
+  // evaluated while it is being evaluated.
+  lazy val allFields: Seq[AnyRef] =
+    JavaReflectUtils.fieldValues(this, except = Set("allFields")).values.toList
+      .collect { case it: AnyRef if JavaReflectUtils.isObpObject(it) => it }
 
 }

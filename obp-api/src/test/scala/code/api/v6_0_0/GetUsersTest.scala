@@ -28,6 +28,8 @@ TESOBE (http://www.tesobe.com/)
 package code.api.v6_0_0
 
 import code.api.util.APIUtil.OAuth._
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 import code.api.util.ApiRole.CanGetAnyUser
 import code.api.util.ErrorMessages
 import code.api.util.ErrorMessages.UserHasMissingRoles

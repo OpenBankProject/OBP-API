@@ -29,7 +29,6 @@ package com.openbankproject.commons.util
 import java.util.regex.Pattern
 
 import scala.collection.{Factory, immutable}
-import scala.reflect.runtime.universe.Type
 
 /**
  * function utils
@@ -58,8 +57,6 @@ object Functions {
 
   private val obpTypeNamePattern = Pattern.compile("""(code|com\.openbankproject\.commons)\..+""")
 
-  @deprecated("needs scala-reflect, which Scala 3 does not have; use JavaReflectUtils.isObpObject or test the class name", "1.10.1")
-  def isOBPType(tp: Type) = obpTypeNamePattern.matcher(tp.typeSymbol.fullName).matches()
   def isOBPClass(clazz: Class[_]) = obpTypeNamePattern.matcher(clazz.getName).matches()
 
   /**
@@ -77,11 +74,13 @@ object Functions {
       // Iterable in place of Traversable and GenTraversableOnce: 2.13 removes both. Every value
       // these two actually meet - arrays and ordinary collections - is an Iterable, so the runtime
       // type tests keep selecting the same things.
+      // The nested arrays are flattened through a Seq: collecting them into an Array would need a
+      // ClassTag for Array[_], which Scala 3 cannot supply.
       def deepFlatten(arr: Array[_]): Array[Any] = {
-        arr.collect {
-          case a:Array[_] => a
-          case coll: Iterable[_] => coll.toArray[Any]
-        }.flatMap(deepFlatten(_)) ++
+        arr.toSeq.collect {
+          case a:Array[_] => deepFlatten(a)
+          case coll: Iterable[_] => deepFlatten(coll.toArray[Any])
+        }.flatten.toArray[Any] ++
           arr.filterNot(it => it.isInstanceOf[Array[_]] || it.isInstanceOf[Iterable[_]])
       }
 
@@ -114,7 +113,7 @@ object Functions {
 
           ret
         }
-        cache.get.getOrElse(x, addToCache)
+        cache.get.getOrElse(x, addToCache())
       }
     }
 

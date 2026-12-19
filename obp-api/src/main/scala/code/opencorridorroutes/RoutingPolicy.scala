@@ -27,7 +27,11 @@ TESOBE (http://www.tesobe.com/)
 
 package code.opencorridorroutes
 
-import net.liftweb.mapper._
+import code.api.util.DoobieUtil
+import doobie._
+import doobie.implicits._
+import doobie.implicits.javasql._
+import cats.syntax.all._
 import org.json4s._
 import org.json4s.native.Serialization
 
@@ -41,39 +45,98 @@ import java.util.Date
  * it: a hub. OBP-API chooses the hub, but only among those the sending bank has approved here, so a new hub cannot
  * carry a bank's payments until the bank approves it. A bank with no policy, or with no approved hubs, cannot pay
  * through hubs at all. Each bank has at most one policy, and each update replaces it whole.
+ *
+ * One row of opencorridorroutingpolicy. Upstream declares this as a Lift Mapper entity; here it is a Doobie store
+ * over the table the changelog creates (db.changelog-develop-merge-5.yaml), unique on bank_id. The hubs are a JSON
+ * list of scheme and address pairs, and the countries and hosts are comma separated.
  */
-class OpenCorridorRoutingPolicy extends LongKeyedMapper[OpenCorridorRoutingPolicy] with IdPK {
-  def getSingleton: OpenCorridorRoutingPolicy.type = OpenCorridorRoutingPolicy
+case class OpenCorridorRoutingPolicy(
+  id: Long,
+  bankId: String,
+  approvedHubs: String,
+  excludedCountries: String,
+  excludedObpHosts: String,
+  updatedAt: Option[Date],
+  updatedByUserId: String
+)
 
-  /** The sending bank the policy belongs to. */
-  object BankId extends MappedString(this, 255) {
-    override def dbColumnName = "bank_id"
-  }
-  /** The approved hubs, in the bank's order of preference, as a JSON list of scheme and address pairs. */
-  object ApprovedHubs extends MappedText(this) {
-    override def dbColumnName = "approved_hubs"
-  }
-  /** The ISO 3166 alpha-2 countries payments must not go to, comma separated. */
-  object ExcludedCountries extends MappedText(this) {
-    override def dbColumnName = "excluded_countries"
-  }
-  /** The OBP instances payments must not go to, named by host, comma separated. */
-  object ExcludedObpHosts extends MappedText(this) {
-    override def dbColumnName = "excluded_obp_hosts"
-  }
-  /** When the policy was last replaced. */
-  object UpdatedAt extends MappedDateTime(this) {
-    override def dbColumnName = "updated_at"
-  }
-  /** The user who last replaced the policy. */
-  object UpdatedByUserId extends MappedString(this, 255) {
-    override def dbColumnName = "updated_by_user_id"
-  }
-}
+object OpenCorridorRoutingPolicy {
 
-object OpenCorridorRoutingPolicy extends OpenCorridorRoutingPolicy with LongKeyedMetaMapper[OpenCorridorRoutingPolicy] {
-  override def dbTableName = "OpenCorridorRoutingPolicy"
-  override def dbIndexes = UniqueIndex(BankId) :: super.dbIndexes
+  private val selectColumns =
+    fr"""SELECT id, bank_id, approved_hubs, excluded_countries, excluded_obp_hosts, updated_at, updated_by_user_id
+         FROM opencorridorroutingpolicy"""
+
+  private type Row = (Long, Option[String], Option[String], Option[String], Option[String],
+    Option[java.sql.Timestamp], Option[String])
+
+  private def fromRow(r: Row): OpenCorridorRoutingPolicy =
+    OpenCorridorRoutingPolicy(r._1, r._2.orNull, r._3.orNull, r._4.orNull, r._5.orNull,
+      r._6.map(t => new Date(t.getTime)), r._7.orNull)
+
+  def find(bankId: String): Option[OpenCorridorRoutingPolicy] =
+    DoobieUtil.runQuery((selectColumns ++ fr"WHERE bank_id = ${Option(bankId)}").query[Row].to[List])
+      .map(fromRow).headOption
+
+  /**
+   * Replace the bank's policy. The bank's row is updated in place when it has one, so the unique index on bank_id
+   * is never broken.
+   */
+  def save(bankId: String, approvedHubs: String, excludedCountries: String, excludedObpHosts: String,
+           updatedAt: Date, updatedByUserId: String): Unit =
+    DoobieUtil.runUpdate(saveProgram(bankId, approvedHubs, excludedCountries, excludedObpHosts, updatedAt,
+      updatedByUserId))
+
+  private[opencorridorroutes] def saveProgram(bankId: String, approvedHubs: String, excludedCountries: String,
+                                              excludedObpHosts: String, updatedAt: Date,
+                                              updatedByUserId: String,
+                                              mySql: Boolean = code.api.util.DBUtil.isMySql): ConnectionIO[Unit] = {
+    val at = new java.sql.Timestamp(updatedAt.getTime)
+    val update: ConnectionIO[Int] =
+      sql"""UPDATE opencorridorroutingpolicy
+            SET approved_hubs = ${Option(approvedHubs)}, excluded_countries = ${Option(excludedCountries)},
+                excluded_obp_hosts = ${Option(excludedObpHosts)}, updated_at = $at,
+                updated_by_user_id = ${Option(updatedByUserId)}
+            WHERE bank_id = ${Option(bankId)}""".update.run
+    val insert: ConnectionIO[Int] =
+      sql"""INSERT INTO opencorridorroutingpolicy
+            (bank_id, approved_hubs, excluded_countries, excluded_obp_hosts, updated_at, updated_by_user_id)
+            VALUES (${Option(bankId)}, ${Option(approvedHubs)}, ${Option(excludedCountries)},
+                    ${Option(excludedObpHosts)}, $at, ${Option(updatedByUserId)})""".update.run
+    // Two first saves for one bank can both find no row; the unique index on bank_id refuses the second
+    // insert, and that save then replaces the row the first one wrote. Any other insert error is rethrown.
+    // The insert runs after a savepoint: within a request this is the request's transaction, and on
+    // Postgres a failed statement aborts it, so the retry would fail too unless it rolls back to that
+    // point first.
+    // On MySQL and MariaDB an UPDATE that finds no row takes a gap lock, so two first saves that have both
+    // run it then wait for each other to insert: InnoDB rolls one back as a deadlock, savepoint and all.
+    // One statement that inserts or replaces takes no such lock first.
+    val upsert: ConnectionIO[Int] =
+      sql"""INSERT INTO opencorridorroutingpolicy
+            (bank_id, approved_hubs, excluded_countries, excluded_obp_hosts, updated_at, updated_by_user_id)
+            VALUES (${Option(bankId)}, ${Option(approvedHubs)}, ${Option(excludedCountries)},
+                    ${Option(excludedObpHosts)}, $at, ${Option(updatedByUserId)})
+            ON DUPLICATE KEY UPDATE approved_hubs = VALUES(approved_hubs),
+                excluded_countries = VALUES(excluded_countries), excluded_obp_hosts = VALUES(excluded_obp_hosts),
+                updated_at = VALUES(updated_at), updated_by_user_id = VALUES(updated_by_user_id)""".update.run
+    if (mySql) upsert.void
+    else update.flatMap { updated =>
+      if (updated > 0) FC.pure(())
+      else FC.setSavepoint.flatMap { savepoint =>
+        insert.attempt.flatMap {
+          // Oracle's and SQL Server's drivers do not release savepoints; it then ends with the transaction.
+          case Right(_) => FC.releaseSavepoint(savepoint).attempt.void
+          case Left(insertError) =>
+            FC.rollback(savepoint) *>
+              update.flatMap(replaced => if (replaced > 0) FC.pure(()) else FC.raiseError[Unit](insertError))
+        }
+      }
+    }
+  }
+
+  def deleteAll(): Unit = {
+    DoobieUtil.runUpdate(sql"DELETE FROM opencorridorroutingpolicy".update.run)
+    ()
+  }
 }
 
 /** One hub a bank approves, named by one of its routings, for example BIC BANKBGB2. */
@@ -99,7 +162,7 @@ object RoutingPolicies {
 
   /** The bank's policy, or the empty policy when it has none. */
   def forBank(bankId: String): RoutingPolicyView =
-    OpenCorridorRoutingPolicy.find(By(OpenCorridorRoutingPolicy.BankId, bankId)).map(toView).openOr(emptyFor(bankId))
+    OpenCorridorRoutingPolicy.find(bankId).map(toView).getOrElse(emptyFor(bankId))
 
   /** Replace the bank's whole policy. */
   def replaceForBank(
@@ -109,16 +172,13 @@ object RoutingPolicies {
     excludedObpHosts: List[String],
     updatedByUserId: String
   ): RoutingPolicyView = {
-    // The bank's row is updated in place when it has one, so the unique index on bank_id is never broken.
-    val row = OpenCorridorRoutingPolicy.find(By(OpenCorridorRoutingPolicy.BankId, bankId))
-      .openOr(OpenCorridorRoutingPolicy.create.BankId(bankId))
-    row
-      .ApprovedHubs(Serialization.write(approvedHubs))
-      .ExcludedCountries(excludedCountries.mkString(","))
-      .ExcludedObpHosts(excludedObpHosts.mkString(","))
-      .UpdatedAt(new Date())
-      .UpdatedByUserId(updatedByUserId)
-      .saveMe()
+    OpenCorridorRoutingPolicy.save(
+      bankId,
+      Serialization.write(approvedHubs),
+      excludedCountries.mkString(","),
+      excludedObpHosts.mkString(","),
+      new Date(),
+      updatedByUserId)
     forBank(bankId)
   }
 
@@ -127,11 +187,11 @@ object RoutingPolicies {
 
   private def toView(row: OpenCorridorRoutingPolicy): RoutingPolicyView =
     RoutingPolicyView(
-      bankId = row.BankId.get,
-      approvedHubs = scala.util.Try(Serialization.read[List[ApprovedHubRouting]](row.ApprovedHubs.get)).getOrElse(Nil),
-      excludedCountries = commaList(row.ExcludedCountries.get),
-      excludedObpHosts = commaList(row.ExcludedObpHosts.get),
-      updatedAt = Option(row.UpdatedAt.get),
-      updatedByUserId = row.UpdatedByUserId.get
+      bankId = row.bankId,
+      approvedHubs = scala.util.Try(Serialization.read[List[ApprovedHubRouting]](row.approvedHubs)).getOrElse(Nil),
+      excludedCountries = commaList(row.excludedCountries),
+      excludedObpHosts = commaList(row.excludedObpHosts),
+      updatedAt = row.updatedAt,
+      updatedByUserId = row.updatedByUserId
     )
 }

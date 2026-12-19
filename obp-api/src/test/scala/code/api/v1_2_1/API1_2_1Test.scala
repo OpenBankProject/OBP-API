@@ -2353,7 +2353,7 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val bankId = randomBank
       val bankAccount : AccountJSON = randomPrivateAccount(bankId)
       val userId = resourceUser1.idGivenByProvider
-      val ownerViewUsersBefore = AccountAccess.findAllByBankIdAccountIdViewId(BankId(bankId), AccountId(bankAccount.id), ViewId(SYSTEM_OWNER_VIEW_ID)).flatMap(_.user_fk.obj.toList).map(_.userId).distinct
+      val ownerViewUsersBefore = AccountAccess.findAllByBankIdAccountIdViewId(BankId(bankId), AccountId(bankAccount.id), ViewId(SYSTEM_OWNER_VIEW_ID)).flatMap(a => code.model.dataAccess.ResourceUser.findByPrimaryKey(a.userPrimaryKey).toList).map(_.userId).distinct
       ownerViewUsersBefore should equal (List(resourceUser1.userId))
       val viewsBefore = userViewCountViaKeptVersion(bankId, bankAccount.id, userId, user1)
 
@@ -5062,14 +5062,14 @@ class API1_2_1Test extends ServerSetupWithTestData with DefaultUsers with Privat
       val randomNarrative = randomString(20)
       When("the request is sent")
       val postReply = postNarrativeForOneTransaction(bankId, bankAccount.id, view, transaction.id, randomNarrative, None)
-      org.scalameta.logger.elem(postReply)
+      println(s"postReply = $postReply")
       Then("we should get a 401 code")
       postReply.code should equal (401)
       And("we should get an error message")
       postReply.body.extract[ErrorMessage].message.nonEmpty should equal (true)
       And("the narrative should not be added")
       val getReply = getNarrativeForOneTransaction(bankId, bankAccount.id, view, transaction.id, user1)
-      org.scalameta.logger.elem(getReply)
+      println(s"getReply = $getReply")
       val theNarrativeAfterThePost : TransactionNarrativeJSON = getReply.body.extract[TransactionNarrativeJSON]
       randomNarrative should not equal (theNarrativeAfterThePost.narrative)
     }

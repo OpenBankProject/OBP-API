@@ -1,0 +1,484 @@
+databaseChangeLog:
+  # Columns for a database whose tables were made before the baseline was written.
+  #
+  # The baseline creates a table only when it is missing. A table made by a build from March 2026 or
+  # later is there, but it lacks the columns that were added after that build. Schemifier used to add
+  # such columns at every start, and this branch has no Schemifier. Without them the baseline cannot
+  # create its indexes on them, and the application does not start.
+  #
+  # This file comes before the baseline, so that the columns are there when the indexes are created.
+  # Each changeset runs only when the table exists and the column does not. On an empty database none
+  # of them runs, and the baseline creates the tables complete.
+  #
+  # Columns that a later changelog adds are not repeated here.
+
+  - changeSet:
+      id: add-older-table-column-apiproduct-tags
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: apiproduct
+        - not:
+            - columnExists:
+                tableName: apiproduct
+                columnName: tags
+      changes:
+        - addColumn:
+            tableName: apiproduct
+            columns:
+              - column: {name: tags, type: VARCHAR(2000)}
+
+  - changeSet:
+      id: add-older-table-column-consumer-jwksuri
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: consumer
+        - not:
+            - columnExists:
+                tableName: consumer
+                columnName: jwksuri
+      changes:
+        - addColumn:
+            tableName: consumer
+            columns:
+              - column: {name: jwksuri, type: VARCHAR(500)}
+
+  - changeSet:
+      id: add-older-table-column-dynamicentity-userowlevelaccess
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: dynamicentity
+        - not:
+            - columnExists:
+                tableName: dynamicentity
+                columnName: userowlevelaccess
+      changes:
+        - addColumn:
+            tableName: dynamicentity
+            columns:
+              - column: {name: userowlevelaccess, type: BOOLEAN}
+
+  - changeSet:
+      id: add-older-table-column-mappedbank-createdbyuserid
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: mappedbank
+        - not:
+            - columnExists:
+                tableName: mappedbank
+                columnName: createdbyuserid
+      changes:
+        - addColumn:
+            tableName: mappedbank
+            columns:
+              - column: {name: createdbyuserid, type: VARCHAR(255)}
+
+  - changeSet:
+      id: add-older-table-column-mappedconnectormetric-apiinstanceid
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: mappedconnectormetric
+        - not:
+            - columnExists:
+                tableName: mappedconnectormetric
+                columnName: apiinstanceid
+      changes:
+        - addColumn:
+            tableName: mappedconnectormetric
+            columns:
+              - column: {name: apiinstanceid, type: VARCHAR(255)}
+
+  - changeSet:
+      id: add-older-table-column-mappedconsent-consent_reference_id
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: mappedconsent
+        - not:
+            - columnExists:
+                tableName: mappedconsent
+                columnName: consent_reference_id
+      changes:
+        - addColumn:
+            tableName: mappedconsent
+            columns:
+              - column: {name: consent_reference_id, type: VARCHAR(36)}
+
+  - changeSet:
+      id: add-older-table-column-mappedconsent-jwt_expires_at
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: mappedconsent
+        - not:
+            - columnExists:
+                tableName: mappedconsent
+                columnName: jwt_expires_at
+      changes:
+        - addColumn:
+            tableName: mappedconsent
+            columns:
+              - column: {name: jwt_expires_at, type: "${timestamp.type}"}
+
+  - changeSet:
+      id: add-older-table-column-mappedconsent-mjsonwebtokenpayload
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: mappedconsent
+        - not:
+            - columnExists:
+                tableName: mappedconsent
+                columnName: mjsonwebtokenpayload
+      changes:
+        - addColumn:
+            tableName: mappedconsent
+            columns:
+              - column: {name: mjsonwebtokenpayload, type: "${unbounded.varchar.type}"}
+
+  - changeSet:
+      id: add-older-table-column-mappedentitlement-granted_by_user_id
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: mappedentitlement
+        - not:
+            - columnExists:
+                tableName: mappedentitlement
+                columnName: granted_by_user_id
+      changes:
+        - addColumn:
+            tableName: mappedentitlement
+            columns:
+              - column: {name: granted_by_user_id, type: VARCHAR(44)}
+
+  - changeSet:
+      id: add-older-table-column-mappedtransactionrequest-mconsumerid
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: mappedtransactionrequest
+        - not:
+            - columnExists:
+                tableName: mappedtransactionrequest
+                columnName: mconsumerid
+      changes:
+        - addColumn:
+            tableName: mappedtransactionrequest
+            columns:
+              - column: {name: mconsumerid, type: VARCHAR(100)}
+
+  - changeSet:
+      id: add-older-table-column-mappedtransactionrequest-monbehalfofuserid
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: mappedtransactionrequest
+        - not:
+            - columnExists:
+                tableName: mappedtransactionrequest
+                columnName: monbehalfofuserid
+      changes:
+        - addColumn:
+            tableName: mappedtransactionrequest
+            columns:
+              - column: {name: monbehalfofuserid, type: VARCHAR(100)}
+
+  - changeSet:
+      id: add-older-table-column-mappedtransactionrequest-moriginator_accountroutingaddress
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: mappedtransactionrequest
+        - not:
+            - columnExists:
+                tableName: mappedtransactionrequest
+                columnName: moriginator_accountroutingaddress
+      changes:
+        - addColumn:
+            tableName: mappedtransactionrequest
+            columns:
+              - column: {name: moriginator_accountroutingaddress, type: VARCHAR(128)}
+
+  - changeSet:
+      id: add-older-table-column-mappedtransactionrequest-moriginator_accountroutingscheme
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: mappedtransactionrequest
+        - not:
+            - columnExists:
+                tableName: mappedtransactionrequest
+                columnName: moriginator_accountroutingscheme
+      changes:
+        - addColumn:
+            tableName: mappedtransactionrequest
+            columns:
+              - column: {name: moriginator_accountroutingscheme, type: VARCHAR(32)}
+
+  - changeSet:
+      id: add-older-table-column-mappedtransactionrequest-moriginator_address
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: mappedtransactionrequest
+        - not:
+            - columnExists:
+                tableName: mappedtransactionrequest
+                columnName: moriginator_address
+      changes:
+        - addColumn:
+            tableName: mappedtransactionrequest
+            columns:
+              - column: {name: moriginator_address, type: VARCHAR(2000)}
+
+  - changeSet:
+      id: add-older-table-column-mappedtransactionrequest-moriginator_name
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: mappedtransactionrequest
+        - not:
+            - columnExists:
+                tableName: mappedtransactionrequest
+                columnName: moriginator_name
+      changes:
+        - addColumn:
+            tableName: mappedtransactionrequest
+            columns:
+              - column: {name: moriginator_name, type: VARCHAR(140)}
+
+  - changeSet:
+      id: add-older-table-column-mappedtransactionrequest-muserid
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: mappedtransactionrequest
+        - not:
+            - columnExists:
+                tableName: mappedtransactionrequest
+                columnName: muserid
+      changes:
+        - addColumn:
+            tableName: mappedtransactionrequest
+            columns:
+              - column: {name: muserid, type: VARCHAR(100)}
+
+  - changeSet:
+      id: add-older-table-column-metric-apiinstanceid
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: metric
+        - not:
+            - columnExists:
+                tableName: metric
+                columnName: apiinstanceid
+      changes:
+        - addColumn:
+            tableName: metric
+            columns:
+              - column: {name: apiinstanceid, type: VARCHAR(255)}
+
+  - changeSet:
+      id: add-older-table-column-metric-certificate_trust
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: metric
+        - not:
+            - columnExists:
+                tableName: metric
+                columnName: certificate_trust
+      changes:
+        - addColumn:
+            tableName: metric
+            columns:
+              - column: {name: certificate_trust, type: VARCHAR(32)}
+
+  - changeSet:
+      id: add-older-table-column-metric-certificate_trust_detail
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: metric
+        - not:
+            - columnExists:
+                tableName: metric
+                columnName: certificate_trust_detail
+      changes:
+        - addColumn:
+            tableName: metric
+            columns:
+              - column: {name: certificate_trust_detail, type: VARCHAR(255)}
+
+  - changeSet:
+      id: add-older-table-column-metric-consent_reference_id
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: metric
+        - not:
+            - columnExists:
+                tableName: metric
+                columnName: consent_reference_id
+      changes:
+        - addColumn:
+            tableName: metric
+            columns:
+              - column: {name: consent_reference_id, type: VARCHAR(36)}
+
+  - changeSet:
+      id: add-older-table-column-metricarchive-apiinstanceid
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: metricarchive
+        - not:
+            - columnExists:
+                tableName: metricarchive
+                columnName: apiinstanceid
+      changes:
+        - addColumn:
+            tableName: metricarchive
+            columns:
+              - column: {name: apiinstanceid, type: VARCHAR(255)}
+
+  - changeSet:
+      id: add-older-table-column-metricarchive-certificate_trust
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: metricarchive
+        - not:
+            - columnExists:
+                tableName: metricarchive
+                columnName: certificate_trust
+      changes:
+        - addColumn:
+            tableName: metricarchive
+            columns:
+              - column: {name: certificate_trust, type: VARCHAR(32)}
+
+  - changeSet:
+      id: add-older-table-column-metricarchive-certificate_trust_detail
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: metricarchive
+        - not:
+            - columnExists:
+                tableName: metricarchive
+                columnName: certificate_trust_detail
+      changes:
+        - addColumn:
+            tableName: metricarchive
+            columns:
+              - column: {name: certificate_trust_detail, type: VARCHAR(255)}
+
+  - changeSet:
+      id: add-older-table-column-metricarchive-consent_reference_id
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: metricarchive
+        - not:
+            - columnExists:
+                tableName: metricarchive
+                columnName: consent_reference_id
+      changes:
+        - addColumn:
+            tableName: metricarchive
+            columns:
+              - column: {name: consent_reference_id, type: VARCHAR(36)}
+
+  - changeSet:
+      id: add-older-table-column-resourceuser-isnaturalperson
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: resourceuser
+        - not:
+            - columnExists:
+                tableName: resourceuser
+                columnName: isnaturalperson
+      changes:
+        - addColumn:
+            tableName: resourceuser
+            columns:
+              - column: {name: isnaturalperson, type: BOOLEAN}
+
+  - changeSet:
+      id: add-older-table-column-resourceuser-principaluserid
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: resourceuser
+        - not:
+            - columnExists:
+                tableName: resourceuser
+                columnName: principaluserid
+      changes:
+        - addColumn:
+            tableName: resourceuser
+            columns:
+              - column: {name: principaluserid, type: VARCHAR(100)}
+
+  - changeSet:
+      id: fill-older-consent-reference-ids
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - columnExists:
+            tableName: mappedconsent
+            columnName: consent_reference_id
+      comment: >-
+        Gives every consent from before the column existed a reference id of its own. The baseline then
+        creates a unique index on the column, and SQL Server allows only one NULL in a unique index.
+        Postgres gets its UUID from md5, because gen_random_uuid() needs Postgres 13 or an extension.
+      changes:
+        - sql:
+            dbms: h2
+            sql: UPDATE mappedconsent SET consent_reference_id = LOWER(CAST(RANDOM_UUID() AS VARCHAR(36))) WHERE consent_reference_id IS NULL
+        - sql:
+            dbms: postgresql
+            sql: "UPDATE mappedconsent SET consent_reference_id = CAST(CAST(md5(CAST(random() AS text) || CAST(clock_timestamp() AS text) || CAST(id AS text)) AS uuid) AS VARCHAR(36)) WHERE consent_reference_id IS NULL"
+        - sql:
+            dbms: mssql
+            sql: UPDATE mappedconsent SET consent_reference_id = LOWER(CONVERT(NVARCHAR(36), NEWID())) WHERE consent_reference_id IS NULL
+        - sql:
+            dbms: mysql,mariadb
+            sql: UPDATE mappedconsent SET consent_reference_id = UUID() WHERE consent_reference_id IS NULL
+        - sql:
+            dbms: oracle
+            sql: 'UPDATE mappedconsent SET consent_reference_id = LOWER(REGEXP_REPLACE(RAWTOHEX(SYS_GUID()), ''(.{8})(.{4})(.{4})(.{4})(.{12})'', ''\1-\2-\3-\4-\5'')) WHERE consent_reference_id IS NULL'

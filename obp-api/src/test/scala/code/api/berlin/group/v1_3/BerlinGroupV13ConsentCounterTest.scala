@@ -87,9 +87,14 @@ class BerlinGroupV13ConsentCounterTest extends BerlinGroupConsentFixtures {
       val provider = Consents.consentProvider.vend
       // Used once yesterday: today's first access writes 1 over 1, so only the day can tell the writes apart.
       val yesterday = new java.util.Date(System.currentTimeMillis() - 24L * 60 * 60 * 1000)
-      code.consent.MappedConsent.find(net.liftweb.mapper.By(code.consent.MappedConsent.mConsentId, consentId))
-        .openOrThrowException("consent must exist")
-        .mUsesSoFarTodayCounter(1).mUsesSoFarTodayCounterUpdatedAt(yesterday).saveMe()
+      locally {
+        import doobie.implicits._
+        import doobie.implicits.javasql._
+        val updatedAt = new java.sql.Timestamp(yesterday.getTime)
+        code.api.util.DoobieUtil.runUpdate(
+          sql"""UPDATE mappedconsent SET musessofartodaycounter = 1, musessofartodaycounterupdatedat = $updatedAt
+                WHERE mconsentid = ${Option(consentId)}""".update.run) should equal(1)
+      }
       val racers = 12
       val pool = Executors.newFixedThreadPool(racers)
       val gate = new CountDownLatch(1)

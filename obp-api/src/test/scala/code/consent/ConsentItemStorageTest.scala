@@ -26,12 +26,12 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.consent
 
-import code.api.util.{APIUtil, CertificateUtil, ConsentJWT, ConsentView, ErrorMessages}
+import code.api.util.{APIUtil, CertificateUtil, ConsentJWT, ConsentView, DoobieUtil, ErrorMessages}
 import code.setup.ServerSetup
 import com.nimbusds.jwt.JWTClaimsSet
 import com.openbankproject.commons.util.JsonAliases.compactRender
 import net.liftweb.common.Failure
-import net.liftweb.mapper.By
+import doobie.implicits._
 import org.json4s.{DefaultFormats, Extraction}
 import org.scalatest.Tag
 
@@ -46,7 +46,7 @@ class ConsentItemStorageTest extends ServerSetup {
   object ConsentItemStorage extends Tag("ConsentItemStorage")
 
   private def storeTokenNaming(bankIds: String*) = {
-    val consent = MappedConsent.create.mStatus("received").saveMe()
+    val consent = MappedConsent.insert(userId = "", consumerId = "", status = "received")
     val now = System.currentTimeMillis() / 1000
     val claims = ConsentJWT(createdByUserId = "", sub = APIUtil.generateUUID(), iss = "", aud = "", jti = consent.consentId,
       iat = now, nbf = now, exp = now + 3600, request_headers = Nil, name = None, email = None, entitlements = Nil,
@@ -56,12 +56,16 @@ class ConsentItemStorageTest extends ServerSetup {
     (consent, Consents.consentProvider.vend.setJsonWebToken(consent.consentId, token))
   }
 
+  private def itemBankIds(consentReferenceId: String): List[String] =
+    DoobieUtil.runQuery(
+      sql"SELECT bank_id FROM consent_item WHERE consent_reference_id = $consentReferenceId".query[String].to[List])
+
   Feature("What a consent covers is stored together with its token") {
 
     Scenario("the consent item is written", ConsentItemStorage) {
       val (consent, stored) = storeTokenNaming("bank-1")
       stored.map(_.consentId).toOption shouldBe Some(consent.consentId)
-      ConsentItem.findAll(By(ConsentItem.consentReferenceId, consent.consentReferenceId)).map(_.bankId.get) shouldBe List("bank-1")
+      itemBankIds(consent.consentReferenceId) shouldBe List("bank-1")
     }
 
     Scenario("a view without a bank gets no item, and the other views still do", ConsentItemStorage) {
@@ -69,7 +73,7 @@ class ConsentItemStorageTest extends ServerSetup {
       val (consent, stored) = storeTokenNaming(null, "", "bank-1")
       Then("the consent is stored, with an item for the view that names a bank")
       stored.map(_.consentId).toOption shouldBe Some(consent.consentId)
-      ConsentItem.findAll(By(ConsentItem.consentReferenceId, consent.consentReferenceId)).map(_.bankId.get) shouldBe List("bank-1")
+      itemBankIds(consent.consentReferenceId) shouldBe List("bank-1")
     }
 
     Scenario("a consent item that cannot be written is reported to the caller", ConsentItemStorage) {

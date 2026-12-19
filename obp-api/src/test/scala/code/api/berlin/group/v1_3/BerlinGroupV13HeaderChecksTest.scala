@@ -40,7 +40,6 @@ import java.time.format.DateTimeFormatter
 import java.util.{Date, Locale, UUID}
 import scala.concurrent.Await
 import scala.concurrent.duration._
-import org.json4s.jvalue2extractable
 
 /**
  * The header checks of BerlinGroupCheck must hold for every way a request can reach an endpoint.
@@ -135,13 +134,11 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
   Feature("an X-Request-ID that created a resource is not accepted again") {
 
     def recordCreatedBy(requestId: String): Unit =
-      MappedMetric.create
-        .url(ConsentsUrl)
-        .date(new Date())
-        .verb("POST")
-        .httpCode(201)
-        .correlationId(requestId)
-        .save
+      MappedMetric.insert(userId = "", url = ConsentsUrl, date = new Date(), duration = 0L, userName = "",
+        appName = "", developerEmail = "", consumerId = "", implementedByPartialFunction = "",
+        implementedInVersion = "", verb = "POST", httpCode = 201, correlationId = requestId, responseBody = "",
+        sourceIp = "", targetIp = "", apiInstanceId = "", consentReferenceId = "", certificateTrust = "",
+        certificateTrustDetail = "")
 
     Scenario("a POST reusing it is refused", BerlinGroupV13HeaderChecks) {
       val requestId = UUID.randomUUID().toString

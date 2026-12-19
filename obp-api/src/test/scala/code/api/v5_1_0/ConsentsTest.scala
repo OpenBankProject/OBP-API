@@ -29,9 +29,8 @@ import org.json4s._
 import code.api.{Constant, RequestHeader}
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.berlin.group.v1_3.JSONFactory_BERLIN_GROUP_1_3.{ConsentAccessAccountsJson, ConsentAccessJson}
-import code.model.dataAccess.BankAccountRouting
+import code.bankconnectors.DoobieBankAccountRoutingQueries
 import com.openbankproject.commons.model.enums.AccountRoutingScheme
-import net.liftweb.mapper.By
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole._
 import code.api.util.{Consent, ConsentView}
@@ -87,7 +86,7 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
       address = testAccountId1.value), Constant.SYSTEM_OWNER_VIEW_ID))
   lazy val postConsentRequestJsonV310 = SwaggerDefinitionsJSON.postConsentRequestJsonV500
     .copy(entitlements=Some(entitlements))
-    .copy(consumer_id=Some(testConsumer.consumerId.get))
+    .copy(consumer_id=Some(testConsumer.consumerId))
     .copy(bank_id=Some(bankId))
     .copy(account_access=accountAccess)
 
@@ -116,7 +115,7 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
     storeConsentOfUser2(views, roles).consentReferenceId
 
   private def storeConsentOfUser2(views: List[ConsentView], roles: List[PostConsentEntitlementJsonV310]) = {
-    val consumerId = testConsumer.consumerId.get
+    val consumerId = testConsumer.consumerId
     val consent = Consents.consentProvider.vend.createObpConsent(resourceUser2, "12345678", None, Some(testConsumer))
       .openOrThrowException("consent")
     val body = PostConsentBodyCommonJson(false, None, Nil, roles, Some(consumerId), None, None, None)
@@ -124,9 +123,16 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
     Consents.consentProvider.vend.setJsonWebToken(consent.consentId, jwt).openOrThrowException("consent with JWT")
   }
 
+  // the consent with no user, as one that no user has claimed yet
+  private def withoutUser(consentId: String): String = {
+    code.consent.MappedConsent.setUserIdAndLastActionDate(consentId, null, new java.util.Date())
+      .openOrThrowException("consent without a user")
+    consentId
+  }
+
   // an IBAN of a test account at the given bank, or at any other bank
   private def ibanAt(atBank: Boolean): String =
-    BankAccountRouting.findAll(By(BankAccountRouting.AccountRoutingScheme, AccountRoutingScheme.IBAN.toString))
+    DoobieBankAccountRoutingQueries.findAllByScheme(AccountRoutingScheme.IBAN.toString)
       .find(r => (r.bankId.value == bankId) == atBank)
       .map(_.accountRouting.address).getOrElse(throw new IllegalStateException("no test account with an IBAN"))
 
@@ -405,8 +411,8 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
     Scenario("A Role holder at one bank cannot bind a consent of another bank to a user", UpdateConsentUserIdByConsentId, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanUpdateConsentUserAtOneBank.toString)
       // consents that no user has claimed yet
-      val otherBankConsent = storeConsentOfUser2(List(viewAtOtherBank), Nil).mUserId(null).saveMe().consentId
-      val thisBankConsent = storeConsentOfUser2(List(viewAtThisBank), Nil).mUserId(null).saveMe().consentId
+      val otherBankConsent = withoutUser(storeConsentOfUser2(List(viewAtOtherBank), Nil).consentId)
+      val thisBankConsent = withoutUser(storeConsentOfUser2(List(viewAtThisBank), Nil).consentId)
       val body = write(PutConsentUserJsonV400(user_id = resourceUser1.userId))
 
       When("user1 binds a consent with views only at another bank")

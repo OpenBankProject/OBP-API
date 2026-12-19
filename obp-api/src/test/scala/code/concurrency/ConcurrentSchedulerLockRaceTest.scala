@@ -27,9 +27,9 @@ TESOBE (http://www.tesobe.com/)
 package code.concurrency
 
 import code.scheduler.JobScheduler
-import net.liftweb.db.DB
-import net.liftweb.mapper.By
-import net.liftweb.util.DefaultConnectionIdentifier
+import code.api.util.DoobieUtil
+import doobie.implicits._
+import doobie.implicits.javasql._
 import org.scalatest.concurrent.Eventually
 import org.scalatest.time.{Millis, Seconds, Span}
 
@@ -45,7 +45,7 @@ import scala.util.Success
  * These scenarios pin the properties that make it a lock rather than a hint:
  *
  *  K1. A second acquire of a held lock is refused — deterministic, and the direct regression
- *      guard for `UniqueIndex(Name)`. Without that index the second INSERT simply succeeds
+ *      guard for the unique index on `name`. Without that index the second INSERT simply succeeds
  *      and both callers believe they hold the lock.
  *  K2. Under a barrier fan-out exactly one of N simultaneous acquirers wins, and the losers
  *      come back with a verdict rather than an escaped exception — the constraint violation
@@ -57,21 +57,16 @@ import scala.util.Success
 class ConcurrentSchedulerLockRaceTest extends ConcurrentRaceSetup with Eventually {
 
   /** Makes the lock row of `jobName` look as if its job last wrote to it at `time`. */
-  private def lastWrittenAt(jobName: String, time: Date): Unit =
-    // Mapper's save() sets updatedAt to the present time, so this writes the column directly.
-    DB.use(DefaultConnectionIdentifier) { connection =>
-      DB.prepareStatement("UPDATE jobscheduler SET updatedat = ? WHERE name = ?", connection) { statement =>
-        statement.setTimestamp(1, new java.sql.Timestamp(time.getTime))
-        statement.setString(2, jobName)
-        statement.executeUpdate() should equal(1)
-      }
-    }
+  private def lastWrittenAt(jobName: String, time: Date): Unit = {
+    val at = new java.sql.Timestamp(time.getTime)
+    DoobieUtil.runUpdate(sql"UPDATE jobscheduler SET updatedat = $at WHERE name = $jobName".update.run) should equal(1)
+  }
 
   /** A job name unique to one scenario, so suites sharing this JVM's H2 never collide. */
   private def freshJobName(prefix: String): String = s"$prefix-${UUID.randomUUID()}"
 
   private def lockRowCount(jobName: String): Long =
-    JobScheduler.count(By(JobScheduler.Name, jobName))
+    JobScheduler.findAllByName(jobName).size.toLong
 
   Feature("JobScheduler leader lock under concurrent acquisition") {
 
@@ -88,7 +83,7 @@ class ConcurrentSchedulerLockRaceTest extends ConcurrentRaceSetup with Eventuall
       Then("it is refused, and the table still holds exactly one row for that job")
       withClue(
         "JobScheduler.tryAcquire returned a lock to a second caller while the first still holds it. " +
-        "Mutual exclusion here comes from UniqueIndex(Name) on the jobscheduler table; without it " +
+        "Mutual exclusion here comes from the unique index on name on the jobscheduler table; without it " +
         "'find no row, then create' lets every contender insert its own row and every contender " +
         "then runs the job — "
       ) {
@@ -97,10 +92,10 @@ class ConcurrentSchedulerLockRaceTest extends ConcurrentRaceSetup with Eventuall
       lockRowCount(jobName) should equal(1L)
 
       And("releasing it lets the next caller in")
-      JobScheduler.delete_!(first.openOrThrowException("first acquire must have produced a row"))
+      JobScheduler.delete(first.openOrThrowException("first acquire must have produced a row"))
       val third = JobScheduler.tryAcquire(jobName, "instance-b", UUID.randomUUID().toString)
       third.isDefined should equal(true)
-      JobScheduler.delete_!(third.openOrThrowException("third acquire must have produced a row"))
+      JobScheduler.delete(third.openOrThrowException("third acquire must have produced a row"))
     }
 
     Scenario("K2: exactly one of many simultaneous acquirers wins, and losers get a verdict not an exception", ConcurrencyRace) {
@@ -127,7 +122,7 @@ class ConcurrentSchedulerLockRaceTest extends ConcurrentRaceSetup with Eventuall
       }
       lockRowCount(jobName) should equal(1L)
 
-      winners.foreach(w => JobScheduler.delete_!(w.openOrThrowException("winner must have produced a row")))
+      winners.foreach(w => JobScheduler.delete(w.openOrThrowException("winner must have produced a row")))
     }
 
     Scenario("K3: the lock of a killed process is taken over, the lock of a running job is not", ConcurrencyRace) {
@@ -145,7 +140,17 @@ class ConcurrentSchedulerLockRaceTest extends ConcurrentRaceSetup with Eventuall
       lockRowCount(abandoned) should equal(0L)
       JobScheduler.currentHolder(running).isDefined should equal(true)
 
-      JobScheduler.findAll(By(JobScheduler.Name, running)).foreach(JobScheduler.delete_!)
+      JobScheduler.findAllByName(running).foreach(JobScheduler.delete)
+    }
+
+    Scenario("K3b: the lock of a killed process is removed even when its row has no job id", ConcurrencyRace) {
+      val jobName = freshJobName("LockNoJobId")
+      JobScheduler.tryAcquire(jobName, "obp_shared_final", UUID.randomUUID().toString).isDefined should equal(true)
+      DoobieUtil.runUpdate(sql"UPDATE jobscheduler SET jobid = ${Option.empty[String]} WHERE name = $jobName".update.run) should equal(1)
+      lastWrittenAt(jobName, new Date(System.currentTimeMillis() - JobScheduler.AbandonedAfterMillis - 60000))
+
+      JobScheduler.currentHolder(jobName).isDefined should equal(false)
+      lockRowCount(jobName) should equal(0L)
     }
 
     Scenario("K4: a job that runs longer than the limit keeps its lock, and gives it back at the end", ConcurrencyRace) {
@@ -155,7 +160,7 @@ class ConcurrentSchedulerLockRaceTest extends ConcurrentRaceSetup with Eventuall
       JobScheduler.whileHeld(lock, heartbeatMillis = 100) {
         lastWrittenAt(jobName, new Date(System.currentTimeMillis() - JobScheduler.AbandonedAfterMillis - 60000))
         eventually(timeout(Span(10, Seconds)), interval(Span(50, Millis))) {
-          JobScheduler.find(By(JobScheduler.Name, jobName)).map(_.updatedAt.get.getTime).getOrElse(0L) should be >
+          JobScheduler.findByName(jobName).toOption.flatMap(job => JobScheduler.lastWrittenAt(job.jobId)).map(_.getTime).getOrElse(0L) should be >
             (System.currentTimeMillis() - 60000)
         }
         JobScheduler.currentHolder(jobName).isDefined should equal(true)

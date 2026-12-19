@@ -1,0 +1,27 @@
+databaseChangeLog:
+  # Schema for the sixth origin/develop merge: the index on metricarchive.metricid.
+  #
+  # Upstream declares it on MetricArchive.dbIndexes for Lift's Schemifier to create. This branch has
+  # no Schemifier, so the index is declared here, with the name Schemifier gives it. The
+  # indexExists guard records the changeset as run on a database where Schemifier already built it.
+
+  - changeSet:
+      id: add-metricarchive-metricid-index
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - indexExists:
+                indexName: metricarchive_metricid
+                tableName: metricarchive
+      comment: >-
+        The metrics archive job looks each archived row up by metricid twice: once to skip rows
+        already archived, and once to check the copy before it deletes the live row. Without this
+        index both lookups scan the whole archive, so archiving one row costs more as the archive
+        grows.
+      changes:
+        - createIndex:
+            tableName: metricarchive
+            indexName: metricarchive_metricid
+            columns:
+              - column: {name: metricid}

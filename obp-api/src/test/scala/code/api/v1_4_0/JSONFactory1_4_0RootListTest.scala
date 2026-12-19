@@ -28,10 +28,10 @@ TESOBE (http://www.tesobe.com/)
 package code.api.v1_4_0
 
 import org.json4s.JsonAST.{JNothing, JString, JValue}
+import org.json4s.jvalue2monadic
 import org.json4s.native.JsonMethods.parse
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
-import org.json4s.jvalue2monadic
 
 /**
  * A response body that is a bare Scala collection must be described as an array of its element.

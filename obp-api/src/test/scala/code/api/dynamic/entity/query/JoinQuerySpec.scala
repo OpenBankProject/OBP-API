@@ -33,7 +33,7 @@ import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 
 /**
- * Pure unit tests for the one-hop join feature (obp_exists / obp_not_exists) and the value-absence
+ * Pure unit tests for the one-hop join Feature(obp_exists / obp_not_exists) and the value-absence
  * operators (is_null / not_set): query-param parsing, definition-driven edge resolution in the planner,
  * and in-memory nullary-op evaluation. No server / DB — the EXISTS/NOT EXISTS SQL itself is exercised by
  * the Postgres-gated integration suite. See ideas/DYNAMIC_ENTITY_JOIN_QUERIES.md.

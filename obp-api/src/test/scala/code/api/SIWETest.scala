@@ -35,10 +35,10 @@ import cats.effect.unsafe.implicits.global
 import code.api.util.APIUtil.HTTPParam
 import org.http4s.{Method, Request, Uri}
 import org.scalatest.GivenWhenThen
-import org.scalatest.featurespec.AnyFeatureSpec
-import org.scalatest.matchers.should.Matchers
 import org.web3j.crypto.{Keys, Sign}
 import org.web3j.utils.Numeric
+import org.scalatest.featurespec.AnyFeatureSpec
+import org.scalatest.matchers.should.Matchers
 
 /**
  * Pure unit tests for the SIWE (Sign-In With Ethereum, EIP-4361) auth method.

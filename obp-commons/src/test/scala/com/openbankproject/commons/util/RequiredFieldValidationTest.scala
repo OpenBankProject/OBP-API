@@ -30,14 +30,14 @@ package com.openbankproject.commons.util
 import scala.annotation.meta.getter
 import com.openbankproject.commons.util.ApiVersion._
 import org.scalatest.Tag
-import org.scalatest.flatspec.AnyFlatSpec
-import org.scalatest.matchers.should.Matchers
 import org.scalatest.PartialFunctionValues._
 
 import Functions.Implicits.RichCollection
 import org.json4s._
 import com.openbankproject.commons.util.JsonAliases._
 import RequiredFieldValidation.getRequiredInfo
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 class RequiredFieldValidationTestRanked[T <: Comparable[T]](val top: T, val name: String)
 

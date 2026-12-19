@@ -40,7 +40,6 @@ import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
 import org.json4s.JsonAST.{JArray, JField, JObject, JString}
-import net.liftweb.mapper.By
 import net.liftweb.util.Helpers._
 import org.scalatest.{BeforeAndAfter, Tag}
 
@@ -95,18 +94,16 @@ class DirectLoginV600Test extends V600ServerSetup with BeforeAndAfter {
     // TestPasswordConfig.VALID_PASSWORD is generated per JVM unless pinned in props, and
     // ServerSetup preserves AuthUser rows across suites and runs. So an existing row created by
     // an earlier JVM carries a password this run does not know: reset it instead of skipping.
-    AuthUser.find(By(AuthUser.username, USERNAME)) match {
+    AuthUser.findByUsername(USERNAME) match {
       case net.liftweb.common.Full(existing) =>
-        existing.password(VALID_PW).validated(true).save
+        AuthUser.update(existing.withPassword(VALID_PW).copy(validated = true))
       case _ =>
-        AuthUser.create.
-          email(EMAIL).
-          username(USERNAME).
-          password(VALID_PW).
-          validated(true).
-          firstName(randomString(10)).
-          lastName(randomString(10)).
-          saveMe()
+        AuthUser(
+          email = EMAIL,
+          username = USERNAME,
+          validated = true,
+          firstName = randomString(10),
+          lastName = randomString(10)).withPassword(VALID_PW).saveMe()
     }
 
     if (Consumers.consumers.vend.getConsumerByConsumerKey(KEY).isEmpty)
@@ -114,15 +111,13 @@ class DirectLoginV600Test extends V600ServerSetup with BeforeAndAfter {
         Some(KEY), Some(SECRET), Some(true), Some("test application"), None, Some("description"), Some("eveline@example.com"), None,None,None,None,None).openOrThrowException(attemptedToOpenAnEmptyBox)
 
 
-    if (AuthUser.find(By(AuthUser.username, USERNAME_DISABLED)).isEmpty)
-      AuthUser.create.
-        email(EMAIL_DISABLED).
-        username(USERNAME_DISABLED).
-        password(PASSWORD_DISABLED).
-        validated(true).
-        firstName(randomString(10)).
-        lastName(randomString(10)).
-        saveMe()
+    if (AuthUser.findByUsername(USERNAME_DISABLED).isEmpty)
+      AuthUser(
+        email = EMAIL_DISABLED,
+        username = USERNAME_DISABLED,
+        validated = true,
+        firstName = randomString(10),
+        lastName = randomString(10)).withPassword(PASSWORD_DISABLED).saveMe()
 
     if (Consumers.consumers.vend.getConsumerByConsumerKey(KEY_DISABLED).isEmpty)
       Consumers.consumers.vend.createConsumer(
@@ -422,16 +417,14 @@ class DirectLoginV600Test extends V600ServerSetup with BeforeAndAfter {
         format(username, VALID_PW, KEY))
       
       // Delete the user
-      AuthUser.findAll(By(AuthUser.username, username)).map(_.delete_!)
+      AuthUser.findAllByUsername(username).map(_.delete_!)
       // Create the user
-      AuthUser.create.
-        email(EMAIL).
-        username(username).
-        password(VALID_PW).
-        validated(true).
-        firstName(randomString(10)).
-        lastName(randomString(10)).
-        saveMe()
+      AuthUser(
+        email = EMAIL,
+        username = username,
+        validated = true,
+        firstName = randomString(10),
+        lastName = randomString(10)).withPassword(VALID_PW).saveMe()
 
       When("the header and credentials are good")
       lazy val response = makePostRequestAdditionalHeader(directLoginV600Request, "", List(accessControlOriginHeader, header))

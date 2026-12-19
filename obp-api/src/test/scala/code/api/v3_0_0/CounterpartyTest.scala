@@ -28,6 +28,7 @@ TESOBE (http://www.tesobe.com/)
 package code.api.v3_0_0
 
 import code.api.Constant._
+import org.json4s.jvalue2extractable
 import com.openbankproject.commons.util.ApiVersion
 import code.api.v3_0_0.Http4s300.Implementations3_0_0
 import com.github.dwickern.macros.NameOf.nameOf

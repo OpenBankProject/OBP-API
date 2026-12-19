@@ -757,8 +757,8 @@ object SwaggerJSONFactory extends MdcLoggable {
       //
       // Only the type test moves. These cases each carry a second, independent clause testing for
       // an enumeration, and those are ordered among themselves: isNestEnumeration digs to the
-      // innermost type argument, so Option[List[Colour]] satisfies isNestEnumeration[Option[_]]
-      // exactly as well as isNestEnumeration[Option[List[_]]], and only the latter is right for it.
+      // innermost type argument, so Option[List[Colour]] satisfies isNestEnumeration for Option[_]
+      // exactly as well as for Option[List[_]], and only the latter is right for it.
       // Carrying the Option[_] enumeration clause up here with the type test made every optional
       // list of enumerations a string. It stays below, after the list forms have had their turn.
       case t if isOption(classOf[String], classOf[JString], classOf[XString])                                                  => s""" {"type":"string" $example}"""
@@ -847,6 +847,16 @@ object SwaggerJSONFactory extends MdcLoggable {
         buildSwaggerSchema(tp, value)
 
       //JValue type
+      // A field declared as a bare JValue whose example is empty is not a documentation bug: the
+      // value is genuinely absent from some responses. DynamicChangeRequestJsonV700.current_payload
+      // is JNothing for a CREATE - there is no current payload to show - and json4s omits the field
+      // from the body entirely. No type can be recovered, and "object" is exactly what the null
+      // branch further down already answers for the same field. The guard below still fails every
+      // other declared type whose example is empty, which is where it earns its keep.
+      case _ if is(classOf[JValue]) &&
+                (exampleValue == null || exampleValue == JNull || exampleValue == JNothing) =>
+        """ {"type":"object"}"""
+
       case _ if exampleValue == JNull || exampleValue == JNothing => throw new RuntimeException("Example should neither be JNothing nor JNull")
 
       case _ if is(classOf[JArray])                =>
@@ -1018,7 +1028,7 @@ object SwaggerJSONFactory extends MdcLoggable {
             value
           }.filterNot(it => it == null || it == Nil || it == None || it.isInstanceOf[EmptyBox])
 
-        refValues.flatMap(getNestedRefEntities(_, excludeTypes)) ::: resultTail
+          refValues.flatMap(getNestedRefEntities(_, excludeTypes)) ::: resultTail
       }
     }
 

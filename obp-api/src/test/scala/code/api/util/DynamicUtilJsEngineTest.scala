@@ -28,11 +28,11 @@ TESOBE (http://www.tesobe.com/)
 package code.api.util
 
 import net.liftweb.common.{Full, Failure}
-import org.scalatest.flatspec.AnyFlatSpec
-import org.scalatest.matchers.should.Matchers
 
 import scala.concurrent.Await
 import scala.concurrent.duration._
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 /**
  * Verifies that the GraalVM Polyglot JS engine (org.graalvm.polyglot:polyglot 24.x)

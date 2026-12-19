@@ -25,20 +25,23 @@ TESOBE (http://www.tesobe.com/)
 
   */
 
+
 package code.bankconnectors
 
 import code.api.util.CustomJsonFormats
 import code.util.Helper.MdcLoggable
 import com.openbankproject.commons.model.JsonFieldReName
 import com.openbankproject.commons.model.enums.SimpleEnum
-import com.openbankproject.commons.util.{EnumValue, ReflectUtils, optional}
+import com.openbankproject.commons.util.{EnumValue, JavaReflectUtils, ReflectUtils, ScalaPickle, ScalaSource, optional}
 import net.liftweb.common.Box
 import net.liftweb.util.StringHelpers
 import org.json4s._
 
+import java.lang.reflect.Modifier
 import java.util.Date
 import java.util.concurrent.ConcurrentHashMap
-import scala.reflect.runtime.{universe => ru}
+import scala.jdk.CollectionConverters._
+import scala.reflect.NameTransformer
 
 /**
  * Compares an adapter's answer with the InBound class it should be, and names what differs by JSON path and
@@ -48,6 +51,9 @@ import scala.reflect.runtime.{universe => ru}
  *
  * Not a deviation: null, a missing `Option`, `@optional` or defaulted field, a field the class does not have, a
  * number or boolean where a string belongs (it is read as its text), and `data` in an answer that reports an error.
+ *
+ * The fields of a class and their types come from its Scala signature (ScalaSource). A type that cannot be told
+ * is taken to accept anything, so a class the signature does not describe gives no deviations rather than false ones.
  */
 object AdapterAnswerShape extends MdcLoggable {
 
@@ -71,9 +77,12 @@ object AdapterAnswerShape extends MdcLoggable {
     logger.warn(s"The answer of $messageName deviates from its message: ${describe(deviations)}")
 
   def deviations[T](answer: JValue)(implicit m: Manifest[T]): List[Deviation] =
-    deviations(answer, ReflectUtils.classToType(m.runtimeClass))
+    deviations(answer, typeOf(m))
 
-  def deviations(answer: JValue, inBound: ru.Type): List[Deviation] = {
+  def deviations(answer: JValue, inBound: Class[_]): List[Deviation] =
+    deviations(answer, TypeOf(inBound.getName, Some(inBound), Nil))
+
+  private def deviations(answer: JValue, inBound: TypeOf): List[Deviation] = {
     val errorCode = answer \ "status" \ "errorCode"
     val reportsError = errorCode match {
       case JString(code) => code.trim.nonEmpty
@@ -85,16 +94,52 @@ object AdapterAnswerShape extends MdcLoggable {
       .distinct
   }
 
+  /** A type as far as it can be told: the name the signature gives, its class if that can be loaded, and its arguments. */
+  private case class TypeOf(name: String, clazz: Option[Class[_]], args: List[TypeOf])
+
+  private def typeOf(m: Manifest[_]): TypeOf =
+    TypeOf(m.runtimeClass.getName, Some(m.runtimeClass), m.typeArguments.map(typeOf))
+
+  private def typeOf(scalaType: ScalaPickle.ScalaType): TypeOf =
+    if (scalaType.isTypeParameter) TypeOf("", None, Nil)
+    else TypeOf(scalaType.symbol, classNamed(scalaType.symbol), scalaType.args.asScala.toList.map(typeOf))
+
+  // the names the signature gives to the aliases in scala.package and scala.Predef
+  private val aliases = Map(
+    "String" -> "java.lang.String", "List" -> "scala.collection.immutable.List", "Seq" -> "scala.collection.immutable.Seq",
+    "Vector" -> "scala.collection.immutable.Vector", "Iterable" -> "scala.collection.Iterable",
+    "Map" -> "scala.collection.immutable.Map", "Set" -> "scala.collection.immutable.Set",
+    "BigDecimal" -> "scala.math.BigDecimal", "BigInt" -> "scala.math.BigInt")
+
+  private val numbers = Set("scala.Int", "scala.Long", "scala.Short", "scala.Byte", "scala.Double", "scala.Float", "scala.Char")
+
+  /** The class of a symbol, such as a.b.Outer.Inner for the class a.b.Outer$Inner. */
+  private def classNamed(symbol: String): Option[Class[_]] = {
+    val name =
+      if (symbol.startsWith("scala.package.") || symbol.startsWith("scala.Predef."))
+        aliases.getOrElse(symbol.substring(symbol.lastIndexOf('.') + 1), symbol)
+      else symbol
+    val parts = name.split('.').toList
+    // a.b.C.D may be the class a.b.C$D, so the dots from the right are tried as $ one after the other
+    (parts.length to 1 by -1).iterator
+      .map(i => (parts.take(i) :+ parts.drop(i).mkString("$")).filter(_.nonEmpty) match {
+        case prefix if i == parts.length => prefix.mkString(".")
+        case prefix => prefix.init.mkString(".") + "$" + prefix.last
+      })
+      .flatMap(candidate => try ReflectUtils.forClassOption(candidate) catch { case _: LinkageError => None })
+      .nextOption()
+  }
+
   private sealed trait Shape
   private case object Anything extends Shape
   private case class Scalar(name: String, accepts: JValue => Boolean) extends Shape
   private case class Elements(element: Shape) extends Shape
   private case class Entries(value: Shape) extends Shape
-  private case class Record(tp: ru.Type) extends Shape {
+  private case class Record(clazz: Class[_]) extends Shape {
     // read from the class when first needed, because a class can contain itself
-    lazy val fields: List[Field] = fieldsOf(tp)
+    lazy val fields: List[Field] = fieldsOf(clazz)
     // these classes are read from snake_case names too
-    lazy val camelizes: Boolean = tp <:< ru.typeOf[JsonFieldReName]
+    lazy val camelizes: Boolean = classOf[JsonFieldReName].isAssignableFrom(clazz)
   }
   private case class Field(name: String, shape: Shape, needed: Boolean)
 
@@ -149,37 +194,58 @@ object AdapterAnswerShape extends MdcLoggable {
     case _ => "object"
   }
 
-  // reflection is slow, so a class is looked at once
-  private val records = new ConcurrentHashMap[String, Record]()
+  // reading a signature is slow, so a class is looked at once
+  private val records = new ConcurrentHashMap[Class[_], Record]()
 
-  private def shapeOf(declared: ru.Type): Shape = {
-    val tp = declared.dealias
-    def argument = tp.typeArgs.lastOption.map(shapeOf).getOrElse(Anything)
-    if (tp <:< ru.typeOf[Null]) Anything
-    else if (tp <:< ru.typeOf[Option[_]] || tp <:< ru.typeOf[Box[_]]) argument
-    else if (tp <:< ru.typeOf[String]) text
-    else if (tp <:< ru.typeOf[BigDecimal] || tp <:< ru.typeOf[java.math.BigDecimal]) textOnly
-    else if (tp <:< ru.typeOf[Date]) date
-    else if (tp <:< ru.typeOf[Boolean] || tp <:< ru.typeOf[java.lang.Boolean]) boolean
-    else if (tp <:< ru.typeOf[AnyVal] || tp <:< ru.typeOf[java.lang.Number] || tp <:< ru.typeOf[BigInt]) number
-    else if (tp <:< ru.typeOf[EnumValue] || tp <:< ru.typeOf[SimpleEnum]) textOnly
-    else if (tp <:< ru.typeOf[JValue]) Anything
-    else if (tp <:< ru.typeOf[scala.collection.Map[_, _]]) Entries(argument)
-    else if (tp <:< ru.typeOf[Iterable[_]] || tp <:< ru.typeOf[Array[_]]) Elements(argument)
-    else if (!ReflectUtils.isObpType(tp)) Anything
-    else if (tp.typeSymbol.isAbstract)
-      ReflectUtils.findImplementedClass(tp.typeSymbol.fullName).map(c => record(ReflectUtils.classToType(c))).getOrElse(Anything)
-    else if (ReflectUtils.isCaseClass(tp.typeSymbol)) record(tp)
-    else Anything
+  private def isA(tp: TypeOf, classes: Class[_]*): Boolean = tp.clazz.exists(c => classes.exists(_.isAssignableFrom(c)))
+
+  private def isOptional(tp: TypeOf): Boolean = isA(tp, classOf[Option[_]], classOf[Box[_]])
+
+  private def shapeOf(tp: TypeOf): Shape = {
+    def argument = tp.args.lastOption.map(shapeOf).getOrElse(Anything)
+    if (isOptional(tp)) argument
+    else if (tp.name == "scala.Boolean" || isA(tp, classOf[java.lang.Boolean])) boolean
+    else if (numbers.contains(tp.name)) number
+    else if (isA(tp, classOf[String])) text
+    else if (isA(tp, classOf[BigDecimal], classOf[java.math.BigDecimal])) textOnly
+    else if (isA(tp, classOf[Date])) date
+    else if (isA(tp, classOf[java.lang.Number], classOf[BigInt], classOf[java.lang.Character])) number
+    else if (isA(tp, classOf[EnumValue], classOf[SimpleEnum])) textOnly
+    else if (isA(tp, classOf[JValue])) Anything
+    else if (isA(tp, classOf[scala.collection.Map[_, _]])) Entries(argument)
+    else if (tp.name == "scala.Array" || tp.clazz.exists(_.isArray) || isA(tp, classOf[Iterable[_]])) Elements(argument)
+    else tp.clazz match {
+      case Some(c) if !ReflectUtils.isObpClass(c) => Anything
+      case Some(c) if c.isInterface || Modifier.isAbstract(c.getModifiers) =>
+        ReflectUtils.findImplementedClass(c).map(record).getOrElse(Anything)
+      case Some(c) if ReflectUtils.isCaseClass(c) => record(c)
+      case _ => Anything
+    }
   }
 
-  private def record(tp: ru.Type): Record = records.computeIfAbsent(tp.toString, _ => Record(tp))
+  // A Record is kept only once ScalaSource has a settled answer for the class: a read that failed gives no
+  // fields, and the next answer should try again rather than be held to that for the life of the process.
+  private def record(clazz: Class[_]): Record = Option(records.get(clazz)).getOrElse {
+    val settledBefore = ScalaSource.isSettled(clazz)
+    val read = Record(clazz)
+    if (settledBefore) records.putIfAbsent(clazz, read)
+    read
+  }
 
-  private def fieldsOf(tp: ru.Type): List[Field] =
-    ReflectUtils.getPrimaryConstructor(tp).paramLists.headOption.getOrElse(Nil).map { param =>
-      val paramType = param.typeSignatureIn(tp).dealias
-      val optionalField = paramType <:< ru.typeOf[Option[_]] || paramType <:< ru.typeOf[Box[_]] ||
-        param.asTerm.isParamWithDefault || param.annotations.exists(_.tree.tpe <:< ru.typeOf[optional])
-      Field(param.name.decodedName.toString, shapeOf(paramType), needed = !optionalField)
+  private def fieldsOf(clazz: Class[_]): List[Field] = {
+    val parameters = ScalaSource.constructors(clazz).flatMap(_.headOption).flatMap(_.headOption).getOrElse(Nil)
+    val javaParameters = JavaReflectUtils.primaryConstructorParameters(clazz)
+    val companion = ReflectUtils.forClassOption(clazz.getName + "$")
+    val defaults = companion.toList.flatMap(_.getDeclaredMethods.toList).map(_.getName)
+      .filter(_.startsWith("$lessinit$greater$default$")).toSet
+    val annotatedFields = clazz.getDeclaredFields.toList.filter(_.isAnnotationPresent(classOf[optional])).map(_.getName).toSet
+    parameters.zipWithIndex.map { case (parameter, index) =>
+      val paramType = typeOf(parameter.`type`)
+      val optionalField = isOptional(paramType) ||
+        defaults.contains(s"$$lessinit$$greater$$default$$${index + 1}") ||
+        annotatedFields.contains(parameter.name) ||
+        javaParameters.lift(index).exists(_.isAnnotationPresent(classOf[optional]))
+      Field(NameTransformer.decode(parameter.name), shapeOf(paramType), needed = !optionalField)
     }
+  }
 }

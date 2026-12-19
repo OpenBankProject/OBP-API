@@ -28,6 +28,7 @@ TESOBE (http://www.tesobe.com/)
 package code.api.v2_2_0
 
 import com.openbankproject.commons.model.ErrorMessage
+import org.json4s.{jvalue2extractable, jvalue2monadic}
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole
 import code.api.util.ErrorMessages.InvalidISOCurrencyCode
@@ -43,6 +44,15 @@ import org.json4s.jvalue2extractable
 import org.json4s.jvalue2monadic
 
 class ExchangeRateTest extends V220ServerSetup with DefaultUsers {
+
+  /** Whether a rate is stored for exactly this bank and currency pair, in this direction. */
+  private def fxRateExists(bankId: String, fromCurrencyCode: String, toCurrencyCode: String): Boolean = {
+    import doobie.implicits._
+    code.api.util.DoobieUtil.runQuery(
+      sql"""SELECT COUNT(*) FROM mappedfxrate
+            WHERE mbankid = $bankId AND mfromcurrencycode = $fromCurrencyCode AND mtocurrencycode = $toCurrencyCode"""
+        .query[Int].unique) > 0
+  }
 
   /**
     * Test tags
@@ -67,7 +77,7 @@ class ExchangeRateTest extends V220ServerSetup with DefaultUsers {
 
     Scenario("We Get Current FxRate", VersionOfApi, ApiEndpoint1) {
       val testBank = testBankId1
-      val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(user1.get._1.key).map(_.id.get.toString).getOrElse("")
+      val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(user1.get._1.key).map(_.id.toString).getOrElse("")
       Scope.scope.vend.addScope(testBank.value, consumerId, ApiRole.canReadFx.toString())
       val requestGet = (v2_2Request / "banks" / testBank.value / "fx" / "EUR" / "EUR" ).GET <@ (user1)
       val responseGet = makeGetRequest(requestGet)
@@ -77,7 +87,7 @@ class ExchangeRateTest extends V220ServerSetup with DefaultUsers {
     
     Scenario("We Get Current FxRate with wrong ISO from currency code", VersionOfApi, ApiEndpoint1) {
       val testBank = testBankId1
-      val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(user1.get._1.key).map(_.id.get.toString).getOrElse("")
+      val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(user1.get._1.key).map(_.id.toString).getOrElse("")
       Scope.scope.vend.addScope(testBank.value, consumerId, ApiRole.canReadFx.toString())
       val requestGet = (v2_2Request / "banks" / testBank.value / "fx" / "EUR1" / "EUR" ).GET <@ (user1)
       val responseGet = makeGetRequest(requestGet)
@@ -88,7 +98,7 @@ class ExchangeRateTest extends V220ServerSetup with DefaultUsers {
 
     Scenario("We Get Current FxRate with wrong ISO to currency code", VersionOfApi, ApiEndpoint1) {
       val testBank = testBankId1
-      val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(user1.get._1.key).map(_.id.get.toString).getOrElse("")
+      val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(user1.get._1.key).map(_.id.toString).getOrElse("")
       Scope.scope.vend.addScope(testBank.value, consumerId, ApiRole.canReadFx.toString())
       val requestGet = (v2_2Request / "banks" / testBank.value / "fx" / "EUR" / "EUR1" ).GET <@ (user1)
       val responseGet = makeGetRequest(requestGet)
@@ -99,7 +109,7 @@ class ExchangeRateTest extends V220ServerSetup with DefaultUsers {
 
     Scenario("Currency codes in any letter case name the same currency", VersionOfApi, ApiEndpoint1, ApiEndpoint2) {
       val testBank = testBankId1
-      val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(user1.get._1.key).map(_.id.get.toString).getOrElse("")
+      val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(user1.get._1.key).map(_.id.toString).getOrElse("")
       Scope.scope.vend.addScope(testBank.value, consumerId, ApiRole.canReadFx.toString())
       Entitlement.entitlement.vend.addEntitlement(testBank.value, resourceUser1.userId, ApiRole.canCreateFxRate.toString())
 
@@ -134,11 +144,7 @@ class ExchangeRateTest extends V220ServerSetup with DefaultUsers {
       Then("We should get a 201 for the path bank, and no rate at the other bank")
       responsePut.code should equal(201)
       (responsePut.body \ "bank_id").extract[String] should equal(pathBank.value)
-      code.fx.MappedFXRate.find(
-        net.liftweb.mapper.By(code.fx.MappedFXRate.mBankId, otherBank.value),
-        net.liftweb.mapper.By(code.fx.MappedFXRate.mFromCurrencyCode, "GBP"),
-        net.liftweb.mapper.By(code.fx.MappedFXRate.mToCurrencyCode, "JPY")
-      ).isDefined should equal(false)
+      fxRateExists(otherBank.value, "GBP", "JPY") should equal(false)
     }
   }
 }

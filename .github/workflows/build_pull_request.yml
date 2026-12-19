@@ -17,6 +17,9 @@ on:
           - sqlserver
           - sqlserver2017
           - postgres
+          - mysql
+          - mariadb
+          - oracle
 
 env:
   DOCKER_HUB_ORGANIZATION: ${{ vars.DOCKER_HUB_ORGANIZATION }}
@@ -59,6 +62,20 @@ jobs:
       - name: Lint — test-isolation (no setPropsValues at class/feature body)
         run: python3 .github/scripts/check_test_isolation.py
 
+      - name: Lint — nullable columns are read through Option
+        run: python3 .github/scripts/check_nullable_column_reads.py
+
+      - name: Lint — the changelog still carries the scripts' data migrations
+        run: python3 .github/scripts/check_changelog_data_migrations.py
+
+      - name: Lint — a Commons list is converted, never cast
+        run: python3 .github/scripts/check_no_blind_commons_casts.py
+
+      - name: Lint — every baseline changeset carries its existence precondition
+        run: python3 .github/scripts/check_changelog_preconditions.py
+
+      - name: Lint — every test class is selected by a shard
+        run: python3 .github/scripts/check_shard_coverage.py
       - name: Lint — resource-doc parity (Lift baseline vs live http4s ResourceDocs)
         run: |
           # Compares every ResourceDoc field (url, verb, summary, description, example
@@ -126,15 +143,15 @@ jobs:
   #   Shard 3  ~250s  v6_0_0 (split from v2_x; v2_x moved to shard 7)
   #   Shard 4  ~232s  v5_1_0 + v5_0_0 + v3_0_0
   #   Shard 5  ~252s  ResourceDocs + v3_1_0 + v1_4_0 + v1_3_0
-  #   Shard 6  ~200s  v7_0_0 + http4sserver + UKOpenBanking
+  #   Shard 6  ~200s  v7_0_0 + http4sserver
   #   Shard 7  ~280s  model + views + customer + util + berlin + small data + v2_x
   #   Shard 8  ~240s  connector + auth + login + mgmt + metrics + catch-all
-  #   Shard 9  ~300s  v4_0_0 Dynamic* (6 classes: 9 400+ lines each)
+  #   Shard 9  ~300s  v4_0_0 Dynamic* (6 classes: 9 400+ lines each) + UKOpenBanking
   # --------------------------------------------------------------------------
   test:
     needs: compile
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ (inputs.database == 'sqlserver' || inputs.database == 'sqlserver2017' || inputs.database == 'postgres' || contains(github.event.pull_request.labels.*.name, 'test-sqlserver') || contains(github.event.pull_request.labels.*.name, 'test-postgres') || contains(github.event.head_commit.message, '[test-sqlserver]') || contains(github.event.head_commit.message, '[test-postgres]')) && 90 || 35 }}
+    timeout-minutes: ${{ (inputs.database == 'sqlserver' || inputs.database == 'sqlserver2017' || inputs.database == 'postgres' || inputs.database == 'mysql' || inputs.database == 'mariadb' || inputs.database == 'oracle' || contains(github.event.pull_request.labels.*.name, 'test-sqlserver') || contains(github.event.pull_request.labels.*.name, 'test-postgres') || contains(github.event.head_commit.message, '[test-sqlserver]') || contains(github.event.head_commit.message, '[test-postgres]')) && 90 || 35 }}
     strategy:
       fail-fast: false
       matrix:
@@ -177,11 +194,11 @@ jobs:
               code.api.v1_4_0
               code.api.v1_3_0
           - shard: 6
-            name: "v7 + http4sserver + UKOpenBanking"
+            name: "v7 + http4sserver"
+            # UKOpenBanking runs on shard 9: with it, this shard took over 75 minutes on MySQL and SQL Server.
             test_filter: >-
               code.api.v7_0_0
               code.api.http4sserver
-              code.api.UKOpenBanking
           - shard: 7
             name: "model + views + customer + util + small data + berlin + v2_x"
             # v2_0_0/v2_1_0/v2_2_0 moved here from shard 3 to rebalance after v6_0_0 was isolated.
@@ -217,7 +234,10 @@ jobs:
               code.api.gateWayloginTest
               code.api.OBPRestHelperTest
               code.api.AliveCheckRoutesTest
-              code.api.Http4sOpenIdConnect
+              code.api.OAuth2
+              code.api.SIWETest
+              code.api.JsonFactorySignatureTest
+              code.api.ViewModerationConventionsTest
               code.entitlement
               code.bankaccountcreation
               code.bankconnectors
@@ -226,13 +246,14 @@ jobs:
               code.metrics
               code.concurrency
           - shard: 9
-            name: "v4 Dynamic tests"
+            name: "v4 Dynamic + UKOpenBanking"
             # v4_0_0 Dynamic* split: 6 heavy test classes (DynamicEndpointHelperTest 4206 lines,
             # DynamicEndpointsTest 2548, DynamicEntityTest 1974, plus 3 smaller ones).
             # Prefix code.api.v4_0_0.Dynamic matches all 6 classes; shard 1's runtime
             # discovery excludes this same prefix so no test runs in both shards.
             test_filter: >-
               code.api.v4_0_0.Dynamic
+              code.api.UKOpenBanking
           - shard: 10
             name: "PropGatedPublicEndpoint (read_*_requires_role=true, allow_cascade_delete=false)"
             # JsonSchemaValidationPublicPropTrueTest / AuthenticationTypeValidationPublicPropTrueTest
@@ -263,6 +284,24 @@ jobs:
           - 6379:6379
         options: >-
           --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      # PostgresMigrationTest is the only thing that exercises the Postgres DDL, and it used to
+      # cancel itself here for want of a server - a cancelled test reports as a pass, so the
+      # Postgres half of the schema was never checked in CI at all. The service makes it run;
+      # OBP_TEST_POSTGRES_REQUIRED below makes its absence a failure rather than a silent skip.
+      # Only the shard that owns code.api.util runs the test, and the flag is inert on the rest.
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres # NOSONAR throwaway database of the CI job, not a secret
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
@@ -330,6 +369,11 @@ jobs:
             echo "Configuring $TEST_DB connection properties..."
             echo "db.driver=$TEST_DB_DRIVER" >> obp-api/src/main/resources/props/test.default.props
             echo "db.url=$TEST_DB_URL" >> obp-api/src/main/resources/props/test.default.props
+            # Oracle takes the user and password as properties rather than in the url.
+            if [ -n "$TEST_DB_USER" ]; then
+              echo "db.user=$TEST_DB_USER" >> obp-api/src/main/resources/props/test.default.props
+              echo "db.password=$TEST_DB_PASSWORD" >> obp-api/src/main/resources/props/test.default.props
+            fi
           else
             echo "Using default H2 database."
           fi
@@ -385,6 +429,10 @@ jobs:
           # ConnectorMethodTest, AbacRuleTests, DynamicResourceDocTest, DynamicMessageDocTest
           # and DynamicCodeKillSwitchTest's ON scenarios can still compile/execute dynamic code.
           echo allow_user_generated_scala_code=true >> obp-api/src/main/resources/props/test.default.props
+          # The runners are on a JDK with no SecurityManager (JEP 486), so the sandbox enforces
+          # nothing and compileScalaCode refuses without this second, explicit acceptance. CI is
+          # the case that switch is written for: knowingly unsandboxed, on throwaway data.
+          echo allow_user_generated_scala_code_without_sandbox=true >> obp-api/src/main/resources/props/test.default.props
 
       - name: Run tests — shard ${{ matrix.shard }} (${{ matrix.name }})
         env:
@@ -398,6 +446,11 @@ jobs:
           # RedisTestTarget turns that cancellation into a failure wherever this is set.
           # Developers leave it unset and keep the skip.
           OBP_TEST_REDIS_REQUIRED: "true"
+          OBP_TEST_POSTGRES_URL: jdbc:postgresql://localhost:5432/postgres
+          OBP_TEST_POSTGRES_USER: postgres
+          OBP_TEST_POSTGRES_PASSWORD: postgres # NOSONAR throwaway database of the CI job, not a secret
+          # Turns PostgresMigrationTest's self-cancellation into a failure - see PostgresTestTarget.
+          OBP_TEST_POSTGRES_REQUIRED: "true"
         run: |
           # wildcardSuites requires comma-separated package prefixes (-w per entry).
           # The YAML >- scalar collapses newlines to spaces, so we convert here.
@@ -428,12 +481,13 @@ jobs:
             SHARD3="code.api.v6_0_0"
             SHARD4="code.api.v5_1_0 code.api.v5_0_0 code.api.v3_0_0"
             SHARD5="code.api.ResourceDocs1_4_0 code.api.v3_1_0 code.api.v1_4_0 code.api.v1_3_0"
-            SHARD6="code.api.v7_0_0 code.api.http4sserver code.api.UKOpenBanking"
+            SHARD6="code.api.v7_0_0 code.api.http4sserver"
             SHARD7="code.model code.views code.customer code.usercustomerlinks \
                     code.api.util code.errormessages code.atms code.branches \
                     code.products code.crm code.accountHolder code.api.berlin \
                     code.api.v2_1_0 code.api.v2_2_0 code.api.v2_0_0"
-            ASSIGNED="$SHARD1 $SHARD2 $SHARD3 $SHARD4 $SHARD5 $SHARD6 $SHARD7 ${{ matrix.test_filter }}"
+            SHARD9="code.api.v4_0_0.Dynamic code.api.UKOpenBanking"
+            ASSIGNED="$SHARD1 $SHARD2 $SHARD3 $SHARD4 $SHARD5 $SHARD6 $SHARD7 $SHARD9 ${{ matrix.test_filter }}"
 
             # Discover all packages that contain at least one .scala test file
             ALL_PKGS=$(find obp-api/src/test/scala obp-commons/src/test/scala \

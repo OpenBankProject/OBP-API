@@ -29,12 +29,12 @@ package code.api.cache
 
 import java.util.UUID
 
-import org.scalatest.flatspec.AnyFlatSpec
-import org.scalatest.matchers.should.Matchers
 
 import code.setup.RedisTestTarget
 
 import scala.concurrent.duration._
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 /**
  * Exercises the two cache behaviours the MethodRouting cache relies on, end-to-end

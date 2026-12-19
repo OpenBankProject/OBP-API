@@ -184,37 +184,43 @@ object ConnectorEndpoints {
     ).filter(_.isDefined).map(_.openOrThrowException("Impossible exception!"))
   }
 
-  private def isA(tpe: java.lang.reflect.Type, clazz: Class[_]): Boolean = clazz.isAssignableFrom(JavaTypes.rawClass(tpe))
-  private def hasTypeArgOf(tpe: java.lang.reflect.Type, clazz: Class[_]): Boolean =
-    JavaTypes.typeArgs(tpe).headOption.exists(isA(_, clazz))
-
-  // Option[CallContext], or the Seq[OBPQueryParam] that a parameter `queryParams: OBPQueryParam*` is
-  private def isCallContextOrQueryParams(tpe: java.lang.reflect.Type): Boolean =
-    (isA(tpe, classOf[Option[_]]) && hasTypeArgOf(tpe, classOf[CallContext])) ||
-      (isA(tpe, classOf[Seq[_]]) && hasTypeArgOf(tpe, classOf[OBPQueryParam]))
-
   /**
-   * The methods of one connector, found by reflection. Built once per connector name and cached, so the
+   * The methods of one connector, found by Java reflection. Built once per connector name and cached, so the
    * exported connector follows the prop.
+   *
+   * Parameter names and generic types are read from the class file (the compiler records both), not from
+   * Scala runtime reflection: that cannot read the Scala 3 pickles, reports every parameter as `x$1`, and
+   * fails with a cyclic reference when it lists the members of a connector.
    */
   final class ExportedConnector(connector: Connector) {
 
+    // Scala 3 forwards the methods a connector inherits from a trait through methods the compiler marks
+    // bridge and synthetic, and erases their generic types, so a parameter is told apart by its name and its
+    // erased class. The connectors name them the same everywhere, and getParamValues relies on that too.
+    private def isCallContext(parameter: java.lang.reflect.Parameter): Boolean =
+      parameter.getName == "callContext" && parameter.getType == classOf[Option[_]]
+
+    private def isQueryParams(parameter: java.lang.reflect.Parameter): Boolean =
+      parameter.getName == "queryParams" && classOf[scala.collection.Seq[_]].isAssignableFrom(parameter.getType)
+
     // (methodName, paramNames, method, allParamNames, fn: paramName => isOption)
-    val allMethods: List[(String, List[String], java.lang.reflect.Method, List[String], String => Boolean)] = {
+    val allMethods: List[(String, List[String], java.lang.reflect.Method, List[String], String => Boolean)] =
       connector.getClass.getMethods.toList
-        .filterNot(it => it.isBridge || it.isSynthetic)
-        .map(it => {
-          val allParams = it.getParameters.toList
-          val allNames = allParams.map(_.getName.trim)
+        .filterNot(_.getName.contains("$"))
+        // a method and its bridge have the same parameters: keep the method
+        .groupBy(method => (method.getName, method.getParameterTypes.toList.map(_.getName)))
+        .toList
+        // in a stable order, so getMethod picks the same overload on every start
+        .sortBy { case ((name, parameterTypes), _) => (name, parameterTypes.size, parameterTypes.mkString(",")) }
+        .map { case (_, sameSignature) => sameSignature.find(!_.isBridge).getOrElse(sameSignature.head) }
+        .map { method =>
+          val allParams = method.getParameters.toList
+          val allNames = allParams.map(_.getName)
           // names exclude callContext and queryParams
-          val names = allParams
-            .filterNot(param => isCallContextOrQueryParams(param.getParameterizedType))
-            .map(_.getName.trim)
-          val paramNameToIsOption: Map[String, Boolean] = allParams.map(param => (param.getName.trim, isA(param.getParameterizedType, classOf[Option[_]]))).toMap
-          val isParamOption: String => Boolean = name => paramNameToIsOption.get(name).filter(true ==).isDefined
-          (NameTransformer.decode(it.getName), names, it, allNames, isParamOption)
-        })
-    }
+          val names = allParams.filterNot(p => isCallContext(p) || isQueryParams(p)).map(_.getName)
+          val optionNames = allParams.filter(_.getType == classOf[Option[_]]).map(_.getName).toSet
+          (method.getName, names, method, allNames, optionNames.contains _)
+        }
 
     /** The method of that name whose parameters the body supplies; with overloads, the one with the most. */
     def getMethod(methodName: String, json: JValue): Option[java.lang.reflect.Method] = {

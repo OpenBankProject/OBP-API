@@ -64,7 +64,7 @@ object DataBaseCleanerScheduler extends MdcLoggable {
   private def runOnce(): Unit =
     JobScheduler.currentHolder(jobName) match {
       case Full(job) => // There is an ongoing/hanging job
-        logger.info(s"Cannot start $jobName.start.run due to ongoing job. Job ID: ${job.JobId}")
+        logger.info(s"Cannot start $jobName.start.run due to ongoing job. Job ID: ${job.jobId}")
       case _ => // Start a new job, unless another instance takes the lock first
         val uniqueId = generateUUID()
         JobScheduler.tryAcquire(jobName, apiInstanceId, uniqueId) match {

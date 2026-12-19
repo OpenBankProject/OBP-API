@@ -30,11 +30,11 @@ package code.api.v1_4_0
 import code.api.util.CustomJsonFormats
 import code.util.Helper.MdcLoggable
 import org.scalatest.{BeforeAndAfterAll, BeforeAndAfterEach, GivenWhenThen}
-import org.scalatest.featurespec.AnyFeatureSpec
-import org.scalatest.matchers.should.Matchers
 
 import java.lang.reflect.Field
 import java.util.Date
+import org.scalatest.featurespec.AnyFeatureSpec
+import org.scalatest.matchers.should.Matchers
 
 class JSONFactory1_4_0_LightTest extends AnyFeatureSpec 
   with BeforeAndAfterEach 

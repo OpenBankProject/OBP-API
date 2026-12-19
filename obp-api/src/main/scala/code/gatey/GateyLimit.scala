@@ -27,67 +27,109 @@ TESOBE (http://www.tesobe.com/)
 
 package code.gatey
 
-import code.util.MappedUUID
+import code.api.util.{APIUtil, DoobieUtil}
+import doobie._
+import doobie.implicits._
+import doobie.implicits.javasql._
 import net.liftweb.common.{Box, Empty, Full}
-import net.liftweb.mapper._
 import net.liftweb.util.Helpers.tryo
 
+import java.sql.Timestamp
 import java.util.Date
 
 /**
- * One limit on how much a Consumer may use Gatey, the OBP AI Gateway, in tokens or in cost.
- *
- * Gatey enforces these limits itself, with its own counters; OBP-API only holds them and tells Gatey which apply
- * (GET /obp/v7.0.0/banks/BANK_ID/my/gatey-access). They are kept apart from RateLimiting on purpose: those rows
- * are call limits, read by OBP-API's own rate limiter, with defaults from the rate_limiting_per_* props. A Gatey
- * limit never affects ordinary API calls, and has no defaults: every value is given when it is made.
- *
- * See the Glossary item "Gatey".
+ * One Gatey limit of a Consumer, as the gateylimit table holds it. Empty user, bank and model group columns mean
+ * the limit holds for every User, bank or model.
  */
-class GateyLimit extends GateyLimitTrait with LongKeyedMapper[GateyLimit] with IdPK with CreatedUpdated {
-  def getSingleton: GateyLimit.type = GateyLimit
+case class GateyLimit(
+  id: Long,
+  gateyLimitId: String,
+  consumerId: String,
+  userId: Option[String],
+  bankId: Option[String],
+  unit: String,
+  modelGroup: Option[String],
+  perMinute: Long,
+  perHour: Long,
+  perDay: Long,
+  perMonth: Long,
+  maxConcurrentStreams: Long,
+  fromDate: Date,
+  toDate: Date,
+  createdByUserId: String,
+  createdAtDate: Date,
+  updatedAtDate: Date
+) extends GateyLimitTrait
 
-  object GateyLimitId extends MappedUUID(this)
-  // Consumer.consumerId is a MappedString(250); mirror it.
-  object ConsumerId extends MappedString(this, 250)
-  // Empty: every User of the Consumer, and the Consumer acting as itself.
-  object UserId extends MappedString(this, 250)
-  // Empty: every call. SYS: calls that name no bank. Otherwise one bank.
-  object BankId extends MappedString(this, 255)
-  object Unit extends MappedString(this, 20)
-  // Empty: every model.
-  object ModelGroup extends MappedString(this, 100)
-  object PerMinute extends MappedLong(this)
-  object PerHour extends MappedLong(this)
-  object PerDay extends MappedLong(this)
-  object PerMonth extends MappedLong(this)
-  object MaxConcurrentStreams extends MappedLong(this)
-  object FromDate extends MappedDateTime(this)
-  object ToDate extends MappedDateTime(this)
-  object CreatedByUserId extends MappedString(this, 250)
+object GateyLimit {
 
-  private def optional(value: String): Option[String] = Option(value).map(_.trim).filter(_.nonEmpty)
+  private val selectColumns =
+    fr"""SELECT id, gateylimitid, consumerid, userid, bankid, unit, modelgroup, perminute, perhour, perday, permonth,
+                maxconcurrentstreams, fromdate, todate, createdbyuserid, createdat, updatedat
+         FROM gateylimit"""
 
-  override def gateyLimitId: String = GateyLimitId.get
-  override def consumerId: String = ConsumerId.get
-  override def userId: Option[String] = optional(UserId.get)
-  override def bankId: Option[String] = optional(BankId.get)
-  override def unit: String = Unit.get
-  override def modelGroup: Option[String] = optional(ModelGroup.get)
-  override def perMinute: Long = PerMinute.get
-  override def perHour: Long = PerHour.get
-  override def perDay: Long = PerDay.get
-  override def perMonth: Long = PerMonth.get
-  override def maxConcurrentStreams: Long = MaxConcurrentStreams.get
-  override def fromDate: Date = FromDate.get
-  override def toDate: Date = ToDate.get
-  override def createdByUserId: String = CreatedByUserId.get
-  override def createdAtDate: Date = createdAt.get
-  override def updatedAtDate: Date = updatedAt.get
-}
+  private type Row = (Long, Option[String], Option[String], Option[String], Option[String], Option[String],
+    Option[String], Option[Long], Option[Long], Option[Long], Option[Long], Option[Long], Option[Timestamp],
+    Option[Timestamp], Option[String], Option[Timestamp], Option[Timestamp])
 
-object GateyLimit extends GateyLimit with LongKeyedMetaMapper[GateyLimit] {
-  override def dbIndexes = UniqueIndex(GateyLimitId) :: Index(ConsumerId) :: super.dbIndexes
+  private def optional(value: Option[String]): Option[String] = value.map(_.trim).filter(_.nonEmpty)
+  // A java.sql.Timestamp is written by json4s as an empty object, so the dates are handed out as java.util.Date.
+  private def date(value: Option[Timestamp]): Date = value.map(t => new Date(t.getTime)).orNull
+
+  private def fromRow(row: Row): GateyLimit = row match {
+    case (id, gateyLimitId, consumerId, userId, bankId, unit, modelGroup, perMinute, perHour, perDay, perMonth,
+          maxConcurrentStreams, fromDate, toDate, createdByUserId, createdAt, updatedAt) =>
+      GateyLimit(id, gateyLimitId.orNull, consumerId.orNull, optional(userId), optional(bankId), unit.orNull,
+        optional(modelGroup), perMinute.getOrElse(0L), perHour.getOrElse(0L), perDay.getOrElse(0L),
+        perMonth.getOrElse(0L), maxConcurrentStreams.getOrElse(0L), date(fromDate), date(toDate),
+        createdByUserId.orNull, date(createdAt), date(updatedAt))
+  }
+
+  private def query(condition: Fragment): List[GateyLimit] =
+    DoobieUtil.runQuery((selectColumns ++ condition).query[Row].to[List]).map(fromRow)
+
+  private def timestamp(value: Date): Timestamp = new Timestamp(value.getTime)
+
+  def findByIdOfConsumer(consumerId: String, gateyLimitId: String): Box[GateyLimit] =
+    query(fr"WHERE gateylimitid = $gateyLimitId AND consumerid = $consumerId").headOption match {
+      case Some(limit) => Full(limit)
+      case None => Empty
+    }
+
+  /** Every limit of the Consumer, whatever its dates, oldest first. */
+  def findAllByConsumerId(consumerId: String): List[GateyLimit] =
+    query(fr"WHERE consumerid = $consumerId ORDER BY id ASC")
+
+  def insert(consumerId: String, values: GateyLimitValues, createdByUserId: String): GateyLimit = {
+    val gateyLimitId = APIUtil.generateUUID()
+    val now = new Timestamp(System.currentTimeMillis())
+    DoobieUtil.runUpdate(
+      sql"""INSERT INTO gateylimit (gateylimitid, consumerid, userid, bankid, unit, modelgroup, perminute, perhour,
+              perday, permonth, maxconcurrentstreams, fromdate, todate, createdbyuserid, createdat, updatedat)
+            VALUES ($gateyLimitId, ${Option(consumerId)}, ${values.userId.getOrElse("")}, ${values.bankId.getOrElse("")},
+              ${Option(values.unit)}, ${values.modelGroup.getOrElse("")}, ${values.perMinute}, ${values.perHour},
+              ${values.perDay}, ${values.perMonth}, ${values.maxConcurrentStreams}, ${timestamp(values.fromDate)},
+              ${timestamp(values.toDate)}, ${Option(createdByUserId)}, $now, $now)""".update.run)
+    findByIdOfConsumer(consumerId, gateyLimitId).openOrThrowException("the Gatey limit was just inserted")
+  }
+
+  def update(consumerId: String, gateyLimitId: String, values: GateyLimitValues): Int = {
+    val now = new Timestamp(System.currentTimeMillis())
+    DoobieUtil.runUpdate(
+      sql"""UPDATE gateylimit SET userid = ${values.userId.getOrElse("")}, bankid = ${values.bankId.getOrElse("")},
+              unit = ${Option(values.unit)}, modelgroup = ${values.modelGroup.getOrElse("")},
+              perminute = ${values.perMinute}, perhour = ${values.perHour}, perday = ${values.perDay},
+              permonth = ${values.perMonth}, maxconcurrentstreams = ${values.maxConcurrentStreams},
+              fromdate = ${timestamp(values.fromDate)}, todate = ${timestamp(values.toDate)}, updatedat = $now
+            WHERE gateylimitid = $gateyLimitId AND consumerid = $consumerId""".update.run)
+  }
+
+  def delete(consumerId: String, gateyLimitId: String): Boolean =
+    DoobieUtil.runUpdate(
+      sql"DELETE FROM gateylimit WHERE gateylimitid = $gateyLimitId AND consumerid = $consumerId".update.run) > 0
+
+  def deleteAllByConsumerId(consumerId: String): Int =
+    DoobieUtil.runUpdate(sql"DELETE FROM gateylimit WHERE consumerid = $consumerId".update.run)
 }
 
 trait GateyLimitTrait {
@@ -146,41 +188,28 @@ object GateyLimits {
               else None)
   }
 
-  private def write(row: GateyLimit, values: GateyLimitValues): GateyLimit =
-    row.UserId(values.userId.getOrElse(""))
-      .BankId(values.bankId.getOrElse(""))
-      .Unit(values.unit)
-      .ModelGroup(values.modelGroup.getOrElse(""))
-      .PerMinute(values.perMinute)
-      .PerHour(values.perHour)
-      .PerDay(values.perDay)
-      .PerMonth(values.perMonth)
-      .MaxConcurrentStreams(values.maxConcurrentStreams)
-      .FromDate(values.fromDate)
-      .ToDate(values.toDate)
-
   def create(consumerId: String, values: GateyLimitValues, createdByUserId: String): Box[GateyLimitTrait] =
-    tryo(write(GateyLimit.create.ConsumerId(consumerId).CreatedByUserId(createdByUserId), values).saveMe())
+    tryo(GateyLimit.insert(consumerId, values, createdByUserId))
 
   /** The limit GATEY_LIMIT_ID of this Consumer; a limit of another Consumer is not found. */
   def get(consumerId: String, gateyLimitId: String): Box[GateyLimitTrait] =
-    GateyLimit.find(By(GateyLimit.GateyLimitId, gateyLimitId), By(GateyLimit.ConsumerId, consumerId))
+    GateyLimit.findByIdOfConsumer(consumerId, gateyLimitId)
 
   def update(consumerId: String, gateyLimitId: String, values: GateyLimitValues): Box[GateyLimitTrait] =
-    GateyLimit.find(By(GateyLimit.GateyLimitId, gateyLimitId), By(GateyLimit.ConsumerId, consumerId)) match {
-      case Full(row) => tryo(write(row, values).saveMe())
+    GateyLimit.findByIdOfConsumer(consumerId, gateyLimitId) match {
+      case Full(_) => tryo(GateyLimit.update(consumerId, gateyLimitId, values)).flatMap(_ => GateyLimit.findByIdOfConsumer(consumerId, gateyLimitId))
       case other => other
     }
 
   def delete(consumerId: String, gateyLimitId: String): Box[Boolean] =
-    GateyLimit.find(By(GateyLimit.GateyLimitId, gateyLimitId), By(GateyLimit.ConsumerId, consumerId)) match {
-      case Full(row) => tryo(row.delete_!)
+    GateyLimit.findByIdOfConsumer(consumerId, gateyLimitId) match {
+      case Full(_) => tryo(GateyLimit.delete(consumerId, gateyLimitId))
       case _ => Empty
     }
 
   /** Every limit of the Consumer, whatever its dates, oldest first. */
   def getByConsumer(consumerId: String): List[GateyLimitTrait] =
-    GateyLimit.findAll(By(GateyLimit.ConsumerId, consumerId), OrderBy(GateyLimit.id, Ascending))
+    GateyLimit.findAllByConsumerId(consumerId)
 
   /**
    * The limits that apply now to a call from this Consumer, for this User (None when the application acts as

@@ -195,7 +195,7 @@ class DynamicEntityTest extends V600ServerSetup {
 
     Scenario("Create System Dynamic Entity with consumer scope (no user entitlement)", ApiEndpoint1, VersionOfApi) {
       // Add scope to consumer instead of entitlement to user — it counts when the Consumer, a Platform App, acts as itself
-      val addedScope = Scope.scope.vend.addScope(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, testConsumer.id.get.toString, ApiRole.CanCreateDynamicEntityDefinition.toString)
+      val addedScope = Scope.scope.vend.addScope(DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID, testConsumer.id.toString, ApiRole.CanCreateDynamicEntityDefinition.toString)
 
       When("We create a dynamic entity using consumer with scope")
       val request = (v6_0_0_Request / "management" / "system-dynamic-entities").POST <@(application1)

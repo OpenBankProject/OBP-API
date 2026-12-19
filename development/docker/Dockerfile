@@ -16,4 +16,8 @@ RUN addgroup -S obp && adduser -S -h /app -G obp obp
 COPY --from=maven /usr/src/OBP-API/obp-api/target/lib /app/lib
 COPY --from=maven /usr/src/OBP-API/obp-api/target/obp-api.jar /app/obp-api.jar
 USER obp
-ENTRYPOINT ["java", "-jar", "/app/obp-api.jar"]
+# -cp, not -jar: a manifest Class-Path never reaches the `java.class.path` system property, and both
+# DotcScalaCompiler and json4s's ScalaSigReader build a runtime compiler classpath out of that
+# property. Under -jar they see the thin jar alone and every dynamic-code and Scala-3 field-type
+# path fails on a server that otherwise boots fine. See .github/Dockerfile_PreBuild.
+ENTRYPOINT ["java", "-cp", "/app/obp-api.jar:/app/lib/*", "bootstrap.http4s.Http4sServer"]

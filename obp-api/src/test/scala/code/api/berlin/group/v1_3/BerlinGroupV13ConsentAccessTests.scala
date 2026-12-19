@@ -28,6 +28,7 @@ TESOBE (http://www.tesobe.com/)
 package code.api.berlin.group.v1_3
 
 import code.api.berlin.group.ConstantsBG
+import org.json4s.jvalue2extractable
 import code.api.berlin.group.v1_3.JSONFactory_BERLIN_GROUP_1_3._
 import code.api.berlin.group.v1_3.model.ScaStatusResponse
 import code.api.util.APIUtil
@@ -285,8 +286,8 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
         developerEmail = Some("eveline@example.com"), redirectURL = None, createdByUserId = Some(resourceUser1.userId),
         None, None, None
       ).openOrThrowException("test consumer creation failed")
-      code.model.dataAccess.AuthUser.create.email(s"$key@example.com").username(key)
-        .password(code.setup.TestPasswordConfig.VALID_PASSWORD).validated(true).firstName("x").lastName("y").saveMe()
+      code.model.dataAccess.AuthUser(firstName = "x", lastName = "y", username = key, email = s"$key@example.com", validated = true)
+        .withPassword(code.setup.TestPasswordConfig.VALID_PASSWORD).saveMe()
       val person = code.users.Users.users.vend.getUserByProviderId(code.api.Constant.localIdentityProvider, key)
         .openOrThrowException("sign-up made no user")
 
@@ -356,8 +357,8 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
   // testConsumer2, so it would be refused on the Consumer half first.
   private lazy val secondPsuOfTestConsumerToken = Tokens.tokens.vend.createToken(
     Access,
-    Some(testConsumer.id.get),
-    Some(resourceUser2.id.get),
+    Some(testConsumer.id),
+    Some(resourceUser2.id),
     Some(randomString(40).toLowerCase),
     Some(randomString(40).toLowerCase),
     Some(tokenDuration),
@@ -367,7 +368,7 @@ class BerlinGroupV13ConsentAccessTests extends BerlinGroupConsentFixtures {
   ).openOrThrowException("test second PSU token creation failed")
 
   private lazy val secondPsuOfTestConsumerSession =
-    Some(consumer, Token(secondPsuOfTestConsumerToken.key.get, secondPsuOfTestConsumerToken.secret.get))
+    Some(consumer, Token(secondPsuOfTestConsumerToken.key, secondPsuOfTestConsumerToken.secret))
 
   private def startAuthorisation(
     consentId: String,

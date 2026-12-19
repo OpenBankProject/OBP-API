@@ -268,9 +268,10 @@ object MessageDocsSwaggerDefinitions
   
   val adapterImplementation = AdapterImplementation("- Core", 2)
   
-  // allFields itself is still null while this runs, so the filter leaves it out.
+  // allFields is taken out of the map by name, not only filtered out as the null it still is while
+  // this runs: the order of the map, and so the order of the Swagger definitions, depends on its keys.
   val allFields: List[AnyRef] =
-    JavaReflectUtils.declaredValValues(this).values.toList
+    (JavaReflectUtils.declaredValValues(this) - "allFields").values.toList
       .filter(it => it != null && it.isInstanceOf[AnyRef])
       .map(_.asInstanceOf[AnyRef])
 }

@@ -130,11 +130,11 @@ class FunctionsTest extends AnyFlatSpec with Matchers {
     val array: Array[Int] = null
 
     val noNullStr = str(10) ?: "World"
-    val noNullArray = array ?: Array()
+    val noNullArray = array ?: Array[Int]()
 
     noNullStr should be equals "Hello"
 
-    noNullArray should be equals Array()
+    noNullArray should be equals Array[Int]()
 
 
 

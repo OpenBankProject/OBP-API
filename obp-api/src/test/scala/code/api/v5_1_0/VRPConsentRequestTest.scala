@@ -252,7 +252,7 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
       val consentRequestId = createConsentResponse.body.extract[ConsentRequestResponseJson].consent_request_id
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetAnyUser.toString)
       def vrpViews = ViewDefinition.findAll().count(_.viewId.value.startsWith(Constant.VRP_VIEW_ID_PREFIX))
-      def counterparties = code.metadata.counterparties.MappedCounterparty.count
+      def counterparties = { import doobie.implicits._; code.api.util.DoobieUtil.runQuery(sql"SELECT COUNT(*) FROM mappedcounterparty".query[Long].unique) }
       val (viewsBefore, counterpartiesBefore) = (vrpViews, counterparties)
       val response = makePostRequest(createConsentByConsentRequestIdEmail(consentRequestId), write(""))
 
@@ -272,7 +272,7 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
       setPropsValues("consents.max_time_to_live" -> "999")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetAnyUser.toString)
       def vrpViews = ViewDefinition.findAll().count(_.viewId.value.startsWith(Constant.VRP_VIEW_ID_PREFIX))
-      def counterparties = code.metadata.counterparties.MappedCounterparty.count
+      def counterparties = { import doobie.implicits._; code.api.util.DoobieUtil.runQuery(sql"SELECT COUNT(*) FROM mappedcounterparty".query[Long].unique) }
       val (viewsBefore, counterpartiesBefore) = (vrpViews, counterparties)
       val response = makePostRequest(createConsentByConsentRequestIdEmail(consentRequestId), write(""))
 
@@ -292,7 +292,7 @@ class VRPConsentRequestTest extends V510ServerSetup with PropsReset{
       val consentRequestId = createConsentResponse.body.extract[ConsentRequestResponseJson].consent_request_id
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetAnyUser.toString)
       def vrpViews = ViewDefinition.findAll().count(_.viewId.value.startsWith(Constant.VRP_VIEW_ID_PREFIX))
-      def vrpGrants = AccountAccess.findAll().count(_.view_id.get.startsWith(Constant.VRP_VIEW_ID_PREFIX))
+      def vrpGrants = AccountAccess.findAll().count(_.viewId.startsWith(Constant.VRP_VIEW_ID_PREFIX))
       val (viewsBefore, grantsBefore) = (vrpViews, vrpGrants)
       val response = makePostRequest(createConsentBySmsUrl(consentRequestId), write(""))
 

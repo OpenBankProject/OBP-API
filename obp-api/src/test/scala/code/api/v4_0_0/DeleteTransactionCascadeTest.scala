@@ -28,20 +28,15 @@ TESOBE (http://www.tesobe.com/)
 package code.api.v4_0_0
 
 import code.api.util.APIUtil.OAuth._
+import org.json4s.jvalue2extractable
 import code.api.util.ApiRole
 import code.api.util.ApiRole.CanDeleteTransactionCascade
 import code.api.util.ErrorMessages.{UserHasMissingRoles, AuthenticatedUserIsRequired}
 import code.api.v4_0_0.Http4s400.Implementations4_0_0
 import code.entitlement.Entitlement
-import code.metadata.comments.MappedComment
-import code.metadata.narrative.MappedNarrative
-import code.metadata.transactionimages.MappedTransactionImage
-import code.metadata.wheretags.MappedWhereTag
-import code.transactionattribute.MappedTransactionAttribute
 import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
-import net.liftweb.mapper.By
 import org.scalatest.Tag
 import org.json4s.jvalue2extractable
 

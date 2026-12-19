@@ -36,13 +36,13 @@ import code.api.v2_0_0.Http4s200.Implementations2_0_0
 import code.api.v2_1_0.Http4s210.Implementations2_1_0
 import code.setup.DefaultUsers
 import code.TransactionTypes.TransactionType.TransactionTypeProvider
-import code.transaction_types.MappedTransactionType
-import net.liftweb.mapper.By
 import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.model.{AmountOfMoneyJsonV121, ErrorMessage, TransactionTypeId}
 import com.openbankproject.commons.util.ApiVersion
 import org.json4s.native.Serialization._
 import org.scalatest.Tag
+import code.api.util.DoobieUtil
+import doobie.implicits._
 
 /**
   * Created by zhanghongwei on 17/11/16.
@@ -68,7 +68,8 @@ class CreateTransactionTypeTest extends V210ServerSetup with DefaultUsers {
 
   override def afterAll(): Unit = {
     super.afterAll()
-    MappedTransactionType.bulkDelete_!!()
+    // The Lift entity is gone; the table is Doobie/Flyway-owned now.
+    DoobieUtil.runUpdate(sql"DELETE FROM mappedtransactiontype".update.run)
   }
 
   Feature("Assuring that endpoint 'Create Transaction Type at bank' works as expected - v2.1.0") {
@@ -194,7 +195,7 @@ class CreateTransactionTypeTest extends V210ServerSetup with DefaultUsers {
       responsePut.code should equal(400)
       responsePut.body.extract[ErrorMessage].message should startWith (ErrorMessages.InvalidJsonValue)
       And("No Transaction Type was created")
-      MappedTransactionType.count(By(MappedTransactionType.mTransactionTypeId, "other-bank-new")) should equal(0)
+      transactionTypeCount("other-bank-new") should equal(0)
     }
 
     // an existing type is updated by id, so the id of another bank's type must be refused
@@ -218,6 +219,12 @@ class CreateTransactionTypeTest extends V210ServerSetup with DefaultUsers {
       stored.summary should equal(otherBankType.summary)
     }
   }
+  /** How many stored Transaction Types carry this id, read off the table. */
+  private def transactionTypeCount(transactionTypeId: String): Int =
+    DoobieUtil.runQuery(
+      sql"SELECT COUNT(*) FROM mappedtransactiontype WHERE mtransactiontypeid = $transactionTypeId"
+        .query[Int].unique)
+
   /**
     * set CanCreateTransactionType Entitlements to user1
     */

@@ -29,6 +29,8 @@ package code.api.berlin.group.v1_3
 
 import org.json4s._
 import code.api.Constant.SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_VIEW_ID
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 import code.api.berlin.group.ConstantsBG
 import code.api.berlin.group.v1_3.JSONFactory_BERLIN_GROUP_1_3.{AuthorisationJsonV13, ErrorMessagesBG, InitiatePaymentResponseJson, PostSigningBasketJsonV13, SigningBasketGetResponseJson, SigningBasketResponseJson}
 import code.api.berlin.group.v1_3.model.TransactionStatus
@@ -36,18 +38,19 @@ import code.api.berlin.group.v1_3.{Http4sBGv13SigningBaskets => APIMethods_Signi
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ErrorMessages._
 import code.model.TokenType
-import code.model.dataAccess.{BankAccountRouting, MappedBankAccount}
+import code.model.dataAccess.MappedBankAccount
 import code.setup.APIResponse
 import com.openbankproject.commons.model.User
 import code.signingbaskets.{MappedSigningBasket, MappedSigningBasketPayment, SigningBasketX}
 import code.token.Tokens
 import code.transactionChallenge.Challenges
 import code.transactionrequests.MappedTransactionRequest
+import code.bankconnectors.{BankAccountRoutingRow, DoobieBankAccountRoutingQueries}
+import code.setup.{APIResponse, DefaultUsers}
 import code.views.Views
 import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.model.ViewId
 import com.openbankproject.commons.model.enums.{AccountRoutingScheme, PaymentServiceTypes, StrongCustomerAuthenticationStatus, TransactionRequestTypes}
-import net.liftweb.mapper.By
 import net.liftweb.util.Helpers.randomString
 import net.liftweb.util.TimeHelpers.TimeSpan
 import org.json4s.native.Serialization.write
@@ -87,13 +90,11 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
     409 -> Set("REFERENCE_STATUS_INVALID", "STATUS_INVALID")
   )
 
-  private def ibanAccounts = BankAccountRouting
-    .findAll(By(BankAccountRouting.AccountRoutingScheme, AccountRoutingScheme.IBAN.toString))
+  private def ibanAccounts = DoobieBankAccountRoutingQueries
+    .findAllByScheme(AccountRoutingScheme.IBAN.toString)
     .filterNot(_.bankId.value == "DEFAULT_BANK_ID_NOT_SET")
 
-  private def balanceOf(routing: BankAccountRouting) = MappedBankAccount.find(
-    By(MappedBankAccount.bank, routing.bankId.value),
-    By(MappedBankAccount.theAccountId, routing.accountId.value))
+  private def balanceOf(routing: BankAccountRoutingRow) = MappedBankAccount.find(routing.bankId.value, routing.accountId.value)
     .map(_.balance).openOrThrowException("Can not be empty here")
 
   private def basketsUrl = V1_3_BG / "signing-baskets"
@@ -181,13 +182,13 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
     SigningBasketX.signingBasketProvider.vend.getSigningBasketByBasketId(basketId).toOption.map(_.basket.status)
 
   private def storedPaymentStatus(paymentId: String): String =
-    MappedTransactionRequest.find(By(MappedTransactionRequest.mTransactionRequestId, paymentId))
-      .map(_.mStatus.get).openOrThrowException(s"payment $paymentId must exist")
+    MappedTransactionRequest.findByTransactionRequestId(paymentId)
+      .map(_.status).openOrThrowException(s"payment $paymentId must exist")
 
   private def storedChallengeCount(basketId: String): Int =
     Challenges.ChallengeProvider.vend.getChallengesByBasketId(basketId).map(_.size).openOrThrowException("challenges must be readable")
 
-  private def storedBasketCount(): Long = MappedSigningBasket.count()
+  private def storedBasketCount(): Long = MappedSigningBasket.findAll().size.toLong
 
   private def tppCode(response: APIResponse): String = response.body.extract[ErrorMessagesBG].tppMessages.head.code
 
@@ -203,8 +204,8 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
   private lazy val samePsuUnderSecondConsumer = {
     val token = Tokens.tokens.vend.createToken(
       TokenType.Access,
-      Some(testConsumer2.id.get),
-      Some(resourceUser1.id.get),
+      Some(testConsumer2.id),
+      Some(resourceUser1.id),
       Some(randomString(40).toLowerCase),
       Some(randomString(40).toLowerCase),
       Some(tokenDuration),
@@ -212,15 +213,15 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
       Some(new java.util.Date(System.currentTimeMillis())),
       None
     ).openOrThrowException("test token creation failed")
-    Some(consumer2, Token(token.key.get, token.secret.get))
+    Some(consumer2, Token(token.key, token.secret))
   }
 
   // resourceUser2's token, issued under the same consumer as user1: same TPP, a different PSU.
   private lazy val otherPsuUnderSameConsumer = {
     val token = Tokens.tokens.vend.createToken(
       TokenType.Access,
-      Some(testConsumer.id.get),
-      Some(resourceUser2.id.get),
+      Some(testConsumer.id),
+      Some(resourceUser2.id),
       Some(randomString(40).toLowerCase),
       Some(randomString(40).toLowerCase),
       Some(tokenDuration),
@@ -228,7 +229,7 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
       Some(new java.util.Date(System.currentTimeMillis())),
       None
     ).openOrThrowException("test token creation failed")
-    Some(consumer, Token(token.key.get, token.secret.get))
+    Some(consumer, Token(token.key, token.secret))
   }
 
   Feature(s"test the BG v1.3 - ${createSigningBasket.name}") {
@@ -648,8 +649,8 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
     Scenario("S1: a basket created before ownership was recorded is quarantined, for everybody", BerlinGroupV1_3, SBS, getSigningBasket, deleteSigningBasket, startSigningBasketAuthorisation) {
       // The shape every basket had before ownership existed: a status, members, and no consumer or PSU.
       val payment = initiatePayment()
-      val legacy = MappedSigningBasket.create.Status("RCVD").saveMe()
-      MappedSigningBasketPayment.create.BasketId(legacy.basketId).PaymentId(payment).saveMe()
+      val legacy = MappedSigningBasket.insert("RCVD", consumerId = null)
+      MappedSigningBasketPayment.insert(legacy.basketId, payment)
 
       List(
         "GET basket" -> makeGetRequest(basketUrl(legacy.basketId).GET <@ (user1)),
@@ -694,7 +695,7 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
       // basket of user1's TPP directly, as a basket stored before members were checked could be.
       val foreignPayment = initiatePayment(as = user2, initiator = resourceUser2)
       val basketId = SigningBasketX.signingBasketProvider.vend
-        .createSigningBasket(Some(List(foreignPayment)), None, testConsumer.consumerId.get)
+        .createSigningBasket(Some(List(foreignPayment)), None, testConsumer.consumerId)
         .openOrThrowException("basket").basketId
       val started = startAuthorisation(basketId)
       started.code should equal(201)
@@ -805,16 +806,14 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
     ibanAccounts.size should be >= 3
     val creditor = ibanAccounts(1)
     val payment = initiatePayment(creditorIban = Some(creditor.accountRouting.address))
-    BankAccountRouting.findAll(
-      By(BankAccountRouting.AccountRoutingScheme, AccountRoutingScheme.IBAN.toString),
-      By(BankAccountRouting.BankId, creditor.bankId.value),
-      By(BankAccountRouting.AccountId, creditor.accountId.value),
-      By(BankAccountRouting.AccountRoutingAddress, creditor.accountRouting.address)).foreach(_.delete_!)
+    // (bankId, accountId, scheme) is unique, so this is the one row that carries the creditor's IBAN.
+    DoobieBankAccountRoutingQueries.deleteByBankAccountScheme(
+      creditor.bankId, creditor.accountId, AccountRoutingScheme.IBAN.toString)
     payment
   }
 
   private def storedBasketStatusRaw(basketId: String): String =
-    MappedSigningBasket.find(By(MappedSigningBasket.BasketId, basketId)).map(_.Status.get).openOrThrowException("basket")
+    MappedSigningBasket.findByBasketId(basketId).map(_.status).openOrThrowException("basket")
 
   Feature("BG v1.3 signing baskets - answering the authorisation books the payments, and only then is the basket ACTC") {
     Scenario("S4: both payments are booked once and the basket is ACTC", BerlinGroupV1_3, SBS, updateSigningBasketPsuData) {
@@ -899,8 +898,8 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
       val ibanFrom = ibanAccounts.head
       val ibanTo = ibanAccounts.last
       val payment = initiatePayment()
-      MappedTransactionRequest.find(By(MappedTransactionRequest.mTransactionRequestId, payment)).openOrThrowException("payment")
-        .mStatus("INITIATED").saveMe()
+      MappedTransactionRequest.findByTransactionRequestId(payment).openOrThrowException("payment")
+      MappedTransactionRequest.setStatus(payment, "INITIATED")
       val basketId = createBasket(List(payment))
       val authorisationId = (startAuthorisation(basketId).body \ "authorisationId").extract[String]
       val (fromBefore, toBefore) = (balanceOf(ibanFrom), balanceOf(ibanTo))
@@ -942,8 +941,8 @@ class SigningBasketServiceSBSApiTest extends BerlinGroupConsentFixtures {
         val second = initiatePayment()
         val basketId = createBasket(List(first, second))
         val authorisationId = (startAuthorisation(basketId).body \ "authorisationId").extract[String]
-        MappedTransactionRequest.find(By(MappedTransactionRequest.mTransactionRequestId, second)).openOrThrowException("payment")
-          .mStatus(status).saveMe()
+        MappedTransactionRequest.findByTransactionRequestId(second).openOrThrowException("payment")
+        MappedTransactionRequest.setStatus(second, status)
         val before = balanceOf(ibanFrom)
         withClue(s"a payment that is $status: ") {
           answerAuthorisation(basketId, authorisationId).code should equal(409)

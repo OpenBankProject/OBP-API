@@ -42,7 +42,8 @@ import code.api.v4_0_0.PostViewJsonV400
 import code.consent.{ConsentStatus, ConsentTrait, Consents}
 import code.model.TokenType.Access
 import code.model.UserX
-import code.model.dataAccess.{BankAccountRouting, ResourceUser}
+import code.bankconnectors.DoobieBankAccountRoutingQueries
+import code.model.dataAccess.ResourceUser
 import code.setup.{APIResponse, DefaultUsers}
 import code.token.Tokens
 import code.views.Views
@@ -51,7 +52,6 @@ import com.openbankproject.commons.model.{AccountId, AccountRouting, BankAccount
 import code.accountholders.AccountHolders
 import com.openbankproject.commons.model.enums.AccountRoutingScheme
 import org.json4s.native.Serialization.write
-import net.liftweb.mapper.By
 import net.liftweb.util.Helpers.randomString
 import net.liftweb.util.TimeHelpers.TimeSpan
 import org.scalatest.Tag
@@ -122,8 +122,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
   private def authoriseAvailableAccountsConsentWithConnectorRouting(consentBody: PostConsentJson, routing: AccountRouting): (AccountId, List[(String, String, String)]) = {
     val accountId = AccountId("connector-iban-" + randomString(8))
     createAccountRelevantResource(Some(resourceUser1), testBankId1, accountId, "EUR")
-    BankAccountRouting.findAll(By(BankAccountRouting.BankId, testBankId1.value), By(BankAccountRouting.AccountId, accountId.value))
-      .foreach(_.delete_!)
+    DoobieBankAccountRoutingQueries.deleteByBankAccount(testBankId1, accountId)
     try withConnectorRoutings(BankIdAccountId(testBankId1, accountId), routing) {
       val responsePost = makePostRequest((V1_3_BG / "consents").POST <@ (user1), write(consentBody))
       responsePost.code should equal(201)
@@ -260,8 +259,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
     Scenario("An account without an IBAN is listed and shown without an iban field", BerlinGroupV1_3, getAccountList, getAccountDetails) {
       val accountId = AccountId("bg-no-iban-" + randomString(8))
       createAccountRelevantResource(None, testBankId1, accountId, "EUR")
-      BankAccountRouting.findAll(By(BankAccountRouting.BankId, testBankId1.value), By(BankAccountRouting.AccountId, accountId.value))
-        .foreach(_.delete_!)
+      DoobieBankAccountRoutingQueries.deleteByBankAccount(testBankId1, accountId)
       val readAccounts = Views.views.vend.getOrCreateSystemView(SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID)
         .openOrThrowException("the ReadAccountsBerlinGroup system view")
       Views.views.vend.grantAccessToSystemView(testBankId1, accountId, readAccounts, resourceUser1)
@@ -809,23 +807,22 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
     /** A booked transaction on testAccountId1 whose counterparty is `holder`, with `iban` as its IBAN routing if non-empty. */
     def bookedTransaction(amount: Long, holder: String, iban: String): String = {
       val now = new Date()
-      code.transaction.MappedTransaction.create
-        .bank(APIUtil.defaultBankId)
-        .account(testAccountId1.value)
-        .transactionType("SEPA")
-        .tStartDate(now)
-        .tFinishDate(now)
-        .currency("EUR")
-        .amount(amount)
-        .newAccountBalance(0L)
-        .description("counterparty test")
-        .counterpartyAccountHolder(holder)
-        .counterpartyIban(iban)
-        .CPOtherAccountRoutingScheme(if (iban.isEmpty) "ACCOUNT_NUMBER" else "IBAN")
-        .CPOtherAccountRoutingAddress(if (iban.isEmpty) "4711" else iban)
-        .status("COMPLETED")
-        .saveMe
-        .transactionId.get
+      code.transaction.MappedTransaction.insert(
+        bank = APIUtil.defaultBankId,
+        account = testAccountId1.value,
+        transactionType = "SEPA",
+        amount = amount,
+        newAccountBalance = 0L,
+        currency = "EUR",
+        tStartDate = now,
+        tFinishDate = now,
+        description = "counterparty test",
+        counterpartyAccountHolder = holder,
+        counterpartyIban = iban,
+        cpOtherAccountRoutingScheme = if (iban.isEmpty) "ACCOUNT_NUMBER" else "IBAN",
+        cpOtherAccountRoutingAddress = if (iban.isEmpty) "4711" else iban,
+        status = "COMPLETED"
+      ).transactionId
     }
 
     Scenario("The payer of an incoming transaction and the payee of an outgoing one are the counterparty, and an absent IBAN is left out", BerlinGroupV1_3, getTransactionList) {
@@ -864,11 +861,11 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       val firstDay = LocalDate.of(2001, 1, 1)
       val ids = (0 until 60).map { i =>
         val day = Date.from(firstDay.plusDays(i).atTime(12, 0).atZone(java.time.ZoneId.systemDefault).toInstant)
-        code.transaction.MappedTransaction.create
-          .bank(APIUtil.defaultBankId).account(testAccountId1.value).transactionType("SEPA")
-          .tStartDate(day).tFinishDate(day).currency("EUR").amount(100L).newAccountBalance(0L)
-          .description("date range test").status("COMPLETED")
-          .saveMe.transactionId.get
+        code.transaction.MappedTransaction.insert(
+          bank = APIUtil.defaultBankId, account = testAccountId1.value, transactionType = "SEPA",
+          amount = 100L, newAccountBalance = 0L, currency = "EUR", tStartDate = day, tFinishDate = day,
+          description = "date range test", status = "COMPLETED"
+        ).transactionId
       }.toSet
 
       def bookedIds(params: List[(String, String)]): Set[String] = {
@@ -895,11 +892,10 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       val firstDay = LocalDate.of(2002, 1, 1)
       (0 until 6).foreach { i =>
         val day = Date.from(firstDay.plusDays(i).atTime(12, 0).atZone(java.time.ZoneId.systemDefault).toInstant)
-        code.transaction.MappedTransaction.create
-          .bank(APIUtil.defaultBankId).account(testAccountId1.value).transactionType("SEPA")
-          .tStartDate(day).tFinishDate(day).currency("EUR").amount(100L).newAccountBalance(0L)
-          .description("max rows test").status("COMPLETED")
-          .saveMe
+        code.transaction.MappedTransaction.insert(
+          bank = APIUtil.defaultBankId, account = testAccountId1.value, transactionType = "SEPA",
+          amount = 100L, newAccountBalance = 0L, currency = "EUR", tStartDate = day, tFinishDate = day,
+          description = "max rows test", status = "COMPLETED")
       }
       val wholeYear = List(("bookingStatus", "booked"), ("dateFrom", "2002-01-01"), ("dateTo", "2002-12-31"))
 
@@ -1012,7 +1008,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
   Feature(s"BG v1.3 - $createConsent") {
     Scenario("Authentication User, test succeed", BerlinGroupV1_3, createConsent) {
       val testBankId = testAccountId1
-      val accountsRoutingIban = BankAccountRouting.findAll(By(BankAccountRouting.AccountRoutingScheme, AccountRoutingScheme.IBAN.toString))
+      val accountsRoutingIban = DoobieBankAccountRoutingQueries.findAllByScheme(AccountRoutingScheme.IBAN.toString)
       val acountRoutingIban = accountsRoutingIban.head
       val postJsonBody = PostConsentJson(
         access = ConsentAccessJson(
@@ -1051,7 +1047,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
   Feature(s"BG v1.3 - $createConsent and $deleteConsent") {
     Scenario("Authentication User, test succeed", BerlinGroupV1_3, createConsent) {
       val testBankId = testAccountId1
-      val accountsRoutingIban = BankAccountRouting.findAll(By(BankAccountRouting.AccountRoutingScheme, AccountRoutingScheme.IBAN.toString))
+      val accountsRoutingIban = DoobieBankAccountRoutingQueries.findAllByScheme(AccountRoutingScheme.IBAN.toString)
       val acountRoutingIban = accountsRoutingIban.head
       val postJsonBody = PostConsentJson(
         access = ConsentAccessJson(
@@ -1102,7 +1098,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
   Feature(s"BG v1.3 - $createConsent and $getConsentInformation and $getConsentStatus") {
     Scenario("Authentication User, test succeed", BerlinGroupV1_3, createConsent) {
       val testBankId = testAccountId1
-      val accountsRoutingIban = BankAccountRouting.findAll(By(BankAccountRouting.AccountRoutingScheme, AccountRoutingScheme.IBAN.toString))
+      val accountsRoutingIban = DoobieBankAccountRoutingQueries.findAllByScheme(AccountRoutingScheme.IBAN.toString)
       val acountRoutingIban = accountsRoutingIban.head
       val postJsonBody = PostConsentJson(
         access = ConsentAccessJson(
@@ -1150,7 +1146,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
 
     Feature(s"BG v1.3 - ${startConsentAuthorisationTransactionAuthorisation.name} ") {
       Scenario("Authentication User, test succeed", BerlinGroupV1_3, startConsentAuthorisationTransactionAuthorisation) {
-        val accountsRoutingIban = BankAccountRouting.findAll(By(BankAccountRouting.AccountRoutingScheme, AccountRoutingScheme.IBAN.toString))
+        val accountsRoutingIban = DoobieBankAccountRoutingQueries.findAllByScheme(AccountRoutingScheme.IBAN.toString)
         val acountRoutingIban = accountsRoutingIban.head
         val postJsonBody = PostConsentJson(
           access = ConsentAccessJson(
@@ -1210,7 +1206,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
 
     Feature(s"BG v1.3 - ${startConsentAuthorisationTransactionAuthorisation.name} and ${getConsentAuthorisation.name} and ${getConsentScaStatus.name} and ${updateConsentsPsuDataTransactionAuthorisation.name}") {
       Scenario("Authentication User, test succeed", BerlinGroupV1_3, startConsentAuthorisationTransactionAuthorisation) {
-        val accountsRoutingIban = BankAccountRouting.findAll(By(BankAccountRouting.AccountRoutingScheme, AccountRoutingScheme.IBAN.toString))
+        val accountsRoutingIban = DoobieBankAccountRoutingQueries.findAllByScheme(AccountRoutingScheme.IBAN.toString)
         val acountRoutingIban = accountsRoutingIban.head
         val postJsonBody = PostConsentJson(
           access = ConsentAccessJson(
@@ -1376,7 +1372,7 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       Then("The client's own user, named after the client id kept in azp, must not become the owner")
       val createdConsent = Consents.consentProvider.vend.getConsentByConsentId(consentId).openOrThrowException("test consent lookup failed")
       Option(createdConsent.userId).forall(_.isBlank) should be (true)
-      createdConsent.consumerId should be (azpOnlyConsumer.consumerId.get)
+      createdConsent.consumerId should be (azpOnlyConsumer.consumerId)
 
       Then("So the PSU can read it before authorising it")
       val read = makeGetRequest((baseRequest / "obp" / "v5.1.0" / "user" / "current" / "consents" / consentId).GET <@ (user1))

@@ -1500,7 +1500,7 @@ trait RestConnector_vMar2019 extends Connector with CommonConnectorMessageDocs w
       }
 
     val jsonToSend = if(jValue == JNothing) "" else compactRender(jValue)
-    val request = prepareHttpRequest(paramUrl, method, HttpProtocol("HTTP/1.1"), jsonToSend).withHeaders(buildHeaders(paramUrl,jsonToSend,callContext))
+    val request = prepareHttpRequest(paramUrl, method, HttpProtocols.`HTTP/1.1`, jsonToSend).withHeaders(buildHeaders(paramUrl,jsonToSend,callContext))
     logger.debug(s"RestConnector_vMar2019 request is : $request")
     val responseFuture = makeHttpRequest(request)
 
@@ -1686,7 +1686,7 @@ trait RestConnector_vMar2019 extends Connector with CommonConnectorMessageDocs w
         compactRender(builtJson)
       case _ => org.json4s.native.Serialization.write(outBound)
     }
-    val request = prepareHttpRequest(url, method, HttpProtocol("HTTP/1.1"), outBoundJson).withHeaders(buildHeaders(url, outBoundJson, callContext))
+    val request = prepareHttpRequest(url, method, HttpProtocols.`HTTP/1.1`, outBoundJson).withHeaders(buildHeaders(url, outBoundJson, callContext))
     logger.debug(s"RestConnector_vMar2019 request is : $request")
     // The answer comes in on a thread of the client's own. keepThreadLocals brings the request's values back for the
     // work that follows, so that work stays on the request's database connection. convertToId is part of that work:

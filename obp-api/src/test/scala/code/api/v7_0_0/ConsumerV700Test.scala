@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v7_0_0
 
+import org.json4s.jvalue2extractable
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.APIUtil
 import code.api.util.APIUtil.OAuth._
@@ -69,7 +70,7 @@ class ConsumerV700Test extends V600ServerSetup {
 
   Feature(s"Consumer responses without the key, version $VersionOfApi") {
     Scenario("A user without the Role cannot get a Consumer", GetConsumer, VersionOfApi) {
-      val response = makeGetRequest((v7_0_0_Request / "management" / "consumers" / testConsumer.consumerId.get).GET <@ (user1))
+      val response = makeGetRequest((v7_0_0_Request / "management" / "consumers" / testConsumer.consumerId).GET <@ (user1))
       response.code should equal(403)
       response.body.toString should include(canGetConsumers.toString)
     }
@@ -125,7 +126,7 @@ class ConsumerV700Test extends V600ServerSetup {
     Scenario("A disabled Consumer stays disabled after its redirect URL changes", UpdateConsumerRedirectURL, VersionOfApi) {
       val (consumerId, _) = createConsumerAsUser1()
       val consumer = code.consumer.Consumers.consumers.vend.getConsumerByConsumerId(consumerId).openOrThrowException("the test consumer is gone")
-      code.consumer.Consumers.consumers.vend.updateConsumer(consumer.id.get, isActive = Some(false))
+      code.consumer.Consumers.consumers.vend.updateConsumer(consumer.id, isActive = Some(false))
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canUpdateConsumerRedirectUrl.toString)
       setPropsValues("consumers_enabled_by_default" -> "true")
 
@@ -133,7 +134,7 @@ class ConsumerV700Test extends V600ServerSetup {
         write(SwaggerDefinitionsJSON.consumerRedirectUrlJSON))
       response.code should equal(200)
       code.consumer.Consumers.consumers.vend.getConsumerByConsumerId(consumerId)
-        .openOrThrowException("the test consumer is gone").isActive.get should equal(false)
+        .openOrThrowException("the test consumer is gone").isActive should equal(false)
     }
 
     Scenario("The v5.1.0 updates keep the field but redact the key", UpdateConsumerName, VersionOfApi) {

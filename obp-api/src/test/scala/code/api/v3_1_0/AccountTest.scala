@@ -43,7 +43,6 @@ import code.api.v3_0_0.Http4s300.Implementations3_0_0
 import code.api.v3_1_0.Http4s310.Implementations3_1_0
 import code.api.v2_0_0.Http4s200.Implementations2_0_0
 import code.entitlement.Entitlement
-import code.model.dataAccess.BankAccountRouting
 import code.setup.DefaultUsers
 import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.model.enums.AccountRoutingScheme

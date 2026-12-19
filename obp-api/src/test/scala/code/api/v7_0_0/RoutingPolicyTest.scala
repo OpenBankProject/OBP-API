@@ -26,23 +26,22 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v7_0_0
 
+import org.json4s.jvalue2monadic
+import org.json4s.jvalue2extractable
 import code.api.Constant.INCOMING_SETTLEMENT_ACCOUNT_ID
 import code.api.util.APIUtil
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.{canAttachOpenCorridorPromise, canGetOpenCorridorRoutingPolicy, canUpdateOnwardRoutes, canUpdateOpenCorridorRoutingPolicy}
 import code.api.util.ErrorMessages.{AuthenticatedUserIsRequired, OpenCorridorDirectPaymentCannotConvert, OpenCorridorNoOnwardRoute, OpenCorridorRouteNotAllowedByPolicy, OpenCorridorRoutingPolicyHubNotMember, UserHasMissingRoles}
 import code.api.v6_0_0.V600ServerSetup
+import code.bankconnectors.DoobieBankAccountRoutingQueries
 import code.entitlement.Entitlement
-import code.model.dataAccess.BankAccountRouting
 import com.github.dwickern.macros.NameOf.nameOf
-import com.openbankproject.commons.model.ErrorMessage
+import com.openbankproject.commons.model.{AccountId, BankId, ErrorMessage}
 import com.openbankproject.commons.util.ApiVersion
 import com.openbankproject.commons.util.JsonAliases.parse
-import net.liftweb.mapper.By
 import org.json4s.JsonAST.{JBool, JString}
 import org.scalatest.Tag
-import org.json4s.jvalue2extractable
-import org.json4s.jvalue2monadic
 
 // A sending bank's routing policy, and Open Corridor payments that OBP-API sends through a hub within it.
 class RoutingPolicyTest extends V600ServerSetup {
@@ -96,11 +95,9 @@ class RoutingPolicyTest extends V600ServerSetup {
 
   // A bank reports a promise only once it has published the wallet it signs with.
   private def publishWallet(bankId: String): Unit = {
-    val routing = BankAccountRouting
-    if (routing.find(By(routing.BankId, bankId), By(routing.AccountId, INCOMING_SETTLEMENT_ACCOUNT_ID),
-        By(routing.AccountRoutingScheme, "CARDANO")).isEmpty)
-      routing.create.BankId(bankId).AccountId(INCOMING_SETTLEMENT_ACCOUNT_ID)
-        .AccountRoutingScheme("CARDANO").AccountRoutingAddress(s"addr_test_$bankId").saveMe()
+    val settlement = AccountId(INCOMING_SETTLEMENT_ACCOUNT_ID)
+    if (DoobieBankAccountRoutingQueries.findByBankAccountScheme(BankId(bankId), settlement, "CARDANO").isEmpty)
+      DoobieBankAccountRoutingQueries.create(BankId(bankId), settlement, "CARDANO", s"addr_test_$bankId")
   }
 
   private def accountCurrency: String =

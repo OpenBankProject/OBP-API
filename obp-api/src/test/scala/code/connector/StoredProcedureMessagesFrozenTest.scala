@@ -35,7 +35,6 @@ import java.net.URI
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path, Paths}
 import scala.jdk.CollectionConverters._
-import scala.reflect.runtime.universe._
 
 /**
  * The messages only the stored procedure connector sends. RestConnector_vMar2019_FrozenTest covers the others,
@@ -48,6 +47,7 @@ class StoredProcedureMessagesFrozenTest extends AnyFlatSpec with Matchers {
 
   "The messages of the stored procedure connector" should "keep their fields and types" in {
     val frozen = Files.readAllLines(StoredProcedureMessagesFrozenUtil.path, UTF_8).asScala.toList
+      .map(StoredProcedureMessagesFrozenUtil.normalizeLine)
     val current = StoredProcedureMessagesFrozenUtil.lines
     withClue("no longer in the messages: ") { frozen.diff(current) shouldBe empty }
     withClue("new in the messages: ") { current.diff(frozen) shouldBe empty }
@@ -61,14 +61,22 @@ object StoredProcedureMessagesFrozenUtil {
 
   /** One line for each field: the class, the field and its type. */
   def lines: List[String] = {
-    val procedureMethods = typeOf[StoredProcedureConnector_vDec2019].decls.toList
-      .filter(m => m.isMethod && m.overrides.nonEmpty && m.asMethod.paramLists.flatten.nonEmpty)
-      .map(_.name.toString)
+    // the Connector methods with parameters that the stored procedure connector implements itself
+    val procedureMethods = classOf[StoredProcedureConnector_vDec2019].getDeclaredMethods.toList
+      .filterNot(_.getName.contains("$"))
+      .filter(m => m.getParameterCount > 0 && RestConnector_vMar2019_FrozenUtil.connectorAbstractMethodNames.contains(m.getName))
+      .map(_.getName)
     val own = procedureMethods.distinct.diff(RestConnector_vMar2019_FrozenUtil.connectorMethodNames)
     (for {
       (className, fields) <- RestConnector_vMar2019_FrozenUtil.fieldsOfMessages(own).toList
       (field, fieldType) <- fields
-    } yield s"$className\t$field\t$fieldType").sorted
+    } yield normalizeLine(s"$className\t$field\t$fieldType")).sorted
+  }
+
+  /** Spells the type of a line the same way whether it was read from TASTy or written by scala-reflect. */
+  def normalizeLine(line: String): String = line.split("\t", 3) match {
+    case Array(className, field, fieldType) => s"$className\t$field\t${code.util.FrozenTypeNames.normalize(fieldType)}"
+    case _ => line
   }
 
   def main(args: Array[String]): Unit = Files.write(path, lines.asJava, UTF_8)

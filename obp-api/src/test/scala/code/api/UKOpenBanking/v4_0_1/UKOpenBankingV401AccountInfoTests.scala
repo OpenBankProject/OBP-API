@@ -40,7 +40,6 @@ import com.openbankproject.commons.model.{BankIdAccountId, ErrorMessage, ViewId}
 import com.openbankproject.commons.model.enums.ChallengeType
 import com.openbankproject.commons.util.ApiVersion
 import net.liftweb.common.{Failure, Full}
-import net.liftweb.mapper.By
 import org.mindrot.jbcrypt.BCrypt
 import org.json4s._
 import org.scalatest.Tag
@@ -104,7 +103,7 @@ class UKOpenBankingV401AccountInfoTests extends UKOpenBankingV401ServerSetup {
       user = Some(resourceUser1),
       bankId = None,
       accountIds = None,
-      consumerId = Some(testConsumer.consumerId.get),
+      consumerId = Some(testConsumer.consumerId),
       permissions = consentPermissions,
       expirationDateTime = Some(DateWithDayFormat.parse("2030-01-01")),
       transactionFromDateTime = Some(DateWithDayFormat.parse("2020-01-01")),
@@ -140,7 +139,7 @@ class UKOpenBankingV401AccountInfoTests extends UKOpenBankingV401ServerSetup {
       user = None,
       bankId = None,
       accountIds = None,
-      consumerId = Some(testConsumer.consumerId.get),
+      consumerId = Some(testConsumer.consumerId),
       permissions = consentPermissions,
       expirationDateTime = Some(DateWithDayFormat.parse("2030-01-01")),
       transactionFromDateTime = Some(DateWithDayFormat.parse("2020-01-01")),
@@ -965,9 +964,8 @@ class UKOpenBankingV401AccountInfoTests extends UKOpenBankingV401ServerSetup {
   // its row, because the attempt counter on it is what limits the next guesses. Rows of other types
   // on the same consent stay: the Berlin Group authorisation endpoints list theirs after answering.
   private def consentChallengesOf(consentId: String, challengeType: ChallengeType.Value) =
-    MappedExpectedChallengeAnswer.findAll(
-      By(MappedExpectedChallengeAnswer.ConsentId, consentId),
-      By(MappedExpectedChallengeAnswer.ChallengeType, challengeType.toString))
+    MappedExpectedChallengeAnswer.findAllByConsentId(consentId)
+      .filter(_.challengeType == challengeType.toString)
   private def seedConsentChallenge(consentId: String, challengeType: ChallengeType.Value): String = {
     val challengeId = java.util.UUID.randomUUID.toString
     val salt = BCrypt.gensalt()

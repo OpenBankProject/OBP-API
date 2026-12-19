@@ -26,9 +26,9 @@ TESOBE (http://www.tesobe.com/)
   */
 
 package code.api.util.http4s
-
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
+
 
 class Http4sConfigUtilTest extends AnyFlatSpec with Matchers {
   

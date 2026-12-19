@@ -50,7 +50,7 @@ object SigningBasketNewStyle {
    * all answer the same way, so the endpoint is not a way to learn which basket ids exist.
    */
   def getOwnBasket(basketId: String, callContext: Option[CallContext]): Future[SigningBasketContent] = {
-    val callingConsumer = callContext.flatMap(_.consumer.toOption).map(_.consumerId.get)
+    val callingConsumer = callContext.flatMap(_.consumer.toOption).map(_.consumerId)
     val callingUser = callContext.flatMap(_.user.toOption).map(_.userId)
     Future(SigningBasketX.signingBasketProvider.vend.getSigningBasketByBasketId(basketId).toOption).flatMap { found =>
       booleanToFuture(SigningBasketNotFound, failCode = 403, cc = callContext) {

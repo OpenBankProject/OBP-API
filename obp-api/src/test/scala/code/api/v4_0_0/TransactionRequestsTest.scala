@@ -1801,10 +1801,11 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
         val helper = defaultSetup(CARD.toString)
 
         Given("the card is put on the hot list")
-        val card = code.cards.MappedPhysicalCard.find(
-          net.liftweb.mapper.By(code.cards.MappedPhysicalCard.mBankCardNumber, helper.transactionRequestBodyCard.card.card_number)
-        ).openOrThrowException("the test card was not created")
-        card.mOnHotList(true).saveMe()
+        val cardNumber = helper.transactionRequestBodyCard.card.card_number
+        code.api.util.DoobieUtil.runUpdate {
+          import doobie.implicits._
+          sql"UPDATE mappedphysicalcard SET monhotlist = ${true} WHERE mbankcardnumber = $cardNumber".update.run
+        }
 
         When("the owner of the card's account presents the right card details")
         val response = helper.makeCreateTransReqRequestCard
@@ -2150,9 +2151,11 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
         val requestId = com.openbankproject.commons.model.TransactionRequestId(created.id)
         val payment = code.bankconnectors.Connector.connector.vend
           .getTransactionRequestImpl(requestId, None).map(_._1).openOrThrowException("the payment must be stored")
-        code.transactionrequests.MappedTransactionRequest
-          .find(net.liftweb.mapper.By(code.transactionrequests.MappedTransactionRequest.mTransactionRequestId, created.id))
-          .foreach(_.delete_!)
+        locally {
+          import doobie.implicits._
+          code.api.util.DoobieUtil.runUpdate(
+            sql"DELETE FROM mappedtransactionrequest WHERE mtransactionrequestid = ${created.id}".update.run)
+        }
         val bookings = new java.util.concurrent.atomic.AtomicInteger(0)
 
         val responses = withPaymentHeldOutsideMappedStore(payment, bookings) {

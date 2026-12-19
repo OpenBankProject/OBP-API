@@ -147,9 +147,7 @@ class AttributeDefinitionCardTest extends V400ServerSetup {
       Then("We should get a 404 and the definition is kept")
       deleteResponse.code should equal(404)
       deleteResponse.body.extract[ErrorMessage].message should equal(AttributeNotFound)
-      code.api.attributedefinition.AttributeDefinition.find(
-        net.liftweb.mapper.By(code.api.attributedefinition.AttributeDefinition.AttributeDefinitionId, definitionId)
-      ).isDefined should be (true)
+      code.api.attributedefinition.AttributeDefinition.findByAttributeDefinitionId(definitionId).isDefined should be (true)
     }
   }
 

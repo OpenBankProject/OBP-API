@@ -101,11 +101,11 @@ class ConnectorMethodTest extends V400ServerSetup {
       connectorMethod.connectorMethodId shouldNot be (null)
 
       Then("provenance is captured server-side into the stored row (not surfaced in the frozen v4 response)")
-      val storedConnectorMethod = code.connectormethod.ConnectorMethod
-        .find(net.liftweb.mapper.By(code.connectormethod.ConnectorMethod.ConnectorMethodId, connectorMethod.connectorMethodId.getOrElse("")))
+      val storedConnectorMethod = code.connectormethod.DoobieConnectorMethodProvider
+        .getByIdWithProvenance(connectorMethod.connectorMethodId.getOrElse(""))
         .openOrThrowException("stored connector method not found")
-      storedConnectorMethod.CreatedByUserId.get should be (resourceUser1.userId)
-      storedConnectorMethod.MethodBodyHash.get should be (code.api.util.APIUtil.dynamicCodeHash(postConnectorMethod.programmingLang, postConnectorMethod.decodedMethodBody))
+      storedConnectorMethod.createdByUserId.get should be (resourceUser1.userId)
+      storedConnectorMethod.methodBodyHash.get should be (code.api.util.APIUtil.dynamicCodeHash(postConnectorMethod.programmingLang, postConnectorMethod.decodedMethodBody))
 
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanCreateMethodRouting.toString)
       

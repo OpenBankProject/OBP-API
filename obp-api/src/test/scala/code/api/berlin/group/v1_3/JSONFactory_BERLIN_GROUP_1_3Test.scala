@@ -33,8 +33,8 @@ import code.setup.PropsReset
 import com.openbankproject.commons.model._
 import org.json4s._
 import com.openbankproject.commons.util.JsonAliases._
-import org.scalatest.featurespec.AnyFeatureSpec
 import org.scalatest.GivenWhenThen
+import org.scalatest.featurespec.AnyFeatureSpec
 import org.scalatest.matchers.should.Matchers
 
 
@@ -231,7 +231,15 @@ class JSONFactory_BERLIN_GROUP_1_3Test extends AnyFeatureSpec with Matchers with
 
   Feature("createPostConsentResponseJson builds the scaRedirect link of a consent under redirection") {
     def consentResponse(consentId: String) = {
-      val consent = code.consent.MappedConsent.create.mConsentId(consentId).mStatus("received")
+      val now = new java.util.Date()
+      val consent = code.consent.MappedConsent(
+        consentPrimaryKey = 0, consentId = consentId, userId = "", secret = "", status = "received", challenge = "",
+        salt = "", jsonWebToken = "", jsonWebTokenPayload = "", jwtExpiresAt = now, consumerId = "",
+        consentRequestId = "", apiStandard = "", apiVersion = "", recurringIndicator = false, validUntil = now,
+        frequencyPerDay = 0, usesSoFarTodayCounter = 0, usesSoFarTodayCounterUpdatedAt = now,
+        combinedServiceIndicator = false, lastActionDate = now, expirationDateTime = now, transactionFromDateTime = now,
+        transactionToDateTime = now, statusUpdateDateTime = now, note = "", consentReferenceId = "", createdAt = now,
+        updatedAt = now)
       JSONFactory_BERLIN_GROUP_1_3.createPostConsentResponseJson(consent)
     }
     def scaRedirectOf(consentId: String): JValue =
