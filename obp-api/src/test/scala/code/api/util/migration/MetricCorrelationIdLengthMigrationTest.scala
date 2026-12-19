@@ -109,6 +109,7 @@ class MetricCorrelationIdLengthMigrationTest extends ServerSetup {
 
     Scenario("on the schema the changelog creates, the migration succeeds and changes nothing", MetricCorrelationIdLength) {
       assume(!isH2, "the migration's ALTER statement targets Postgres and SQL Server")
+      assume(Migration.legacyScriptsApplyTo(driver), "the legacy migrations do not run on MySQL, MariaDB and Oracle")
       val run = APIUtil.generateUUID().take(8)
 
       Given("the column as the changelog creates it, with its index")
