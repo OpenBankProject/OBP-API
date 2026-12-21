@@ -4256,6 +4256,14 @@
       "reason": "The Group AllBanks Roles were retired (2026-11-29): the description says to hold the OneBank Role at the Group's bank, which is SYS for a system level Group.",
       "lift_digest": "110331602e8594fb8b58fe774d8c12ca77a8c4fa292ee221c1f2da734a4431a2",
       "http4s_digest": "d94a3e0fd83e2eb676866b717e6be61185dede38908b8b1bbeeaf13c879aebbe"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "resetPasswordComplete",
+      "field": "errorResponseBodies",
+      "reason": "The endpoint now names its three ways a reset link can fail (not valid, expired, used or replaced) instead of returning UnknownError for all of them.",
+      "lift_digest": "484292784c903239ae90d5a84a8feaecdfbc7e3ac3dda09922e59a068171a5c4",
+      "http4s_digest": "c07657be9258c6b4addc50a374a1e7c9d7cbae84d29a28cc53d0506ac99b97e3"
     }
   ]
 }
