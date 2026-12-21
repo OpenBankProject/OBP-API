@@ -1028,6 +1028,7 @@ object ToSchemify extends MdcLoggable {
     MappedSigningBasketPayment,
     MappedSigningBasketConsent,
     MappedRegulatedEntity,
+    code.regulatedentities.RegulatedEntityCertificate,
     AtmAttribute,
     AbacRule,
     code.mandate.Mandate,

@@ -40,7 +40,7 @@ import org.json4s.JValue
  * Unlike the stock connector DTOs, these bodies carry NO
  * `outboundAdapterCallContext` wrapper and the field names ARE the wire format
  * (lower_snake_case): OBP-API publishes one AMQP message per operation to the
- * bank's vhost queue `obp_rpc_queue` with the AMQP properties carrying the
+ * bank's vhost queue `obp_bank_node_queue` with the AMQP properties carrying the
  * routing metadata (`messageId` = operation, `correlationId`, `replyTo`), and
  * the Bank Node parses the body directly into its own snake_case types.
  *

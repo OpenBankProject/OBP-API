@@ -229,7 +229,7 @@ object MappedPhysicalCardProvider extends PhysicalCardProvider {
             .mAccount(mappedBankAccountPrimaryKey) // Card <-MappedLongForeignKey-> BankAccount, so need the primary key here.
             .mCustomerId(customerId)
             .mBrand(brand)
-            .mCVV(HashUtil.Sha256Hash(cvv))
+            .mCVV(HashUtil.cardCvvHash(bankCardNumber, cvv))
             .saveMe()
         } ?~! ErrorMessages.CreateCardError
     }

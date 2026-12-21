@@ -281,6 +281,34 @@ class TransactionRequestAttributesTest extends V400ServerSetup {
     }
   }
 
+  Feature(s"test $ApiEndpoint2 version $VersionOfApi - request and attribute must belong to the path") {
+    if (!APIUtil.getPropsAsBoolValue("transactionRequests_enabled", defaultValue = false)) {
+      ignore("An attribute is updated only through its own bank, account and transaction request", ApiEndpoint2, VersionOfApi) {}
+    } else {
+      Scenario("An attribute is updated only through its own bank, account and transaction request", ApiEndpoint2, VersionOfApi) {
+        val otherAccountId = testAccountId0.value
+        val transactionRequestId = randomTransactionRequestViaEndpoint(bankId, accountId, view, user1).transaction_request_id
+        val otherTransactionRequestId = randomTransactionRequestViaEndpoint(bankId, otherAccountId, view, user1).transaction_request_id
+        val attributeId = createTransactionRequestAttributeEndpoint(bankId, accountId, transactionRequestId, user1)
+        Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, canUpdateTransactionRequestAttributeAtOneBank.toString())
+
+        When("We name an account the transaction request is not paid from")
+        val wrongAccount = (v4_0_0_Request / "banks" / bankId / "accounts" / otherAccountId / "transaction-requests" / transactionRequestId / "attributes" / attributeId).PUT <@ (user1)
+        val wrongAccountResponse = makePutRequest(wrongAccount, write(putTransactionRequestAttributeJsonV400))
+        Then("We should get a 404")
+        wrongAccountResponse.code should equal(404)
+        wrongAccountResponse.body.extract[ErrorMessage].message should include(InvalidTransactionRequestId)
+
+        When("We name another transaction request than the one the attribute belongs to")
+        val wrongRequest = (v4_0_0_Request / "banks" / bankId / "accounts" / otherAccountId / "transaction-requests" / otherTransactionRequestId / "attributes" / attributeId).PUT <@ (user1)
+        val wrongRequestResponse = makePutRequest(wrongRequest, write(putTransactionRequestAttributeJsonV400))
+        Then("We should get a 404")
+        wrongRequestResponse.code should equal(404)
+        wrongRequestResponse.body.extract[ErrorMessage].message should equal(TransactionRequestAttributeNotFound)
+      }
+    }
+  }
+
   Feature(s"test $ApiEndpoint3 version $VersionOfApi - authorized access - with role - wrong transactionRequestAttributeId") {
     if (!APIUtil.getPropsAsBoolValue("transactionRequests_enabled", defaultValue = false)) {
       ignore("We will call the endpoint without user credentials", ApiEndpoint2, VersionOfApi) {}
@@ -332,6 +360,34 @@ class TransactionRequestAttributesTest extends V400ServerSetup {
         responseWithId.body.extract[TransactionRequestAttributeResponseJson].name should equal(postTransactionRequestAttributeJsonV400.name)
         responseWithId.body.extract[TransactionRequestAttributeResponseJson].value should equal(postTransactionRequestAttributeJsonV400.value)
         responseWithId.body.extract[TransactionRequestAttributeResponseJson].`type` should equal(postTransactionRequestAttributeJsonV400.attribute_type)
+      }
+    }
+  }
+
+  Feature(s"test $ApiEndpoint4 version $VersionOfApi - request and attribute must belong to the path") {
+    if (!APIUtil.getPropsAsBoolValue("transactionRequests_enabled", defaultValue = false)) {
+      ignore("An attribute is read only through its own bank, account and transaction request", ApiEndpoint4, VersionOfApi) {}
+    } else {
+      Scenario("An attribute is read only through its own bank, account and transaction request", ApiEndpoint4, VersionOfApi) {
+        val otherAccountId = testAccountId0.value
+        val transactionRequestId = randomTransactionRequestViaEndpoint(bankId, accountId, view, user1).transaction_request_id
+        val otherTransactionRequestId = randomTransactionRequestViaEndpoint(bankId, otherAccountId, view, user1).transaction_request_id
+        val attributeId = createTransactionRequestAttributeEndpoint(bankId, accountId, transactionRequestId, user1)
+        Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, canGetTransactionRequestAttributeAtOneBank.toString())
+
+        When("We name an account the transaction request is not paid from")
+        val wrongAccount = (v4_0_0_Request / "banks" / bankId / "accounts" / otherAccountId / "transaction-requests" / transactionRequestId / "attributes" / attributeId).GET <@ (user1)
+        val wrongAccountResponse = makeGetRequest(wrongAccount)
+        Then("We should get a 404")
+        wrongAccountResponse.code should equal(404)
+        wrongAccountResponse.body.extract[ErrorMessage].message should include(InvalidTransactionRequestId)
+
+        When("We name another transaction request than the one the attribute belongs to")
+        val wrongRequest = (v4_0_0_Request / "banks" / bankId / "accounts" / otherAccountId / "transaction-requests" / otherTransactionRequestId / "attributes" / attributeId).GET <@ (user1)
+        val wrongRequestResponse = makeGetRequest(wrongRequest)
+        Then("We should get a 404")
+        wrongRequestResponse.code should equal(404)
+        wrongRequestResponse.body.extract[ErrorMessage].message should equal(TransactionRequestAttributeNotFound)
       }
     }
   }

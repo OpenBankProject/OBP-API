@@ -227,9 +227,48 @@ class AtmAttributeTest extends V510ServerSetup with DefaultUsers {
       response.body.extract[ErrorMessage].message should startWith(AtmNotFoundByAtmId)
       Entitlement.entitlement.vend.deleteEntitlement(entitlement)
     }
+    Scenario(s"We try to delete an ATM attribute of another bank or ATM via $ApiEndpoint3 - Authorized access", ApiEndpoint3, VersionOfApi) {
+      def createAttribute(attributeBankId: BankId, attributeAtmId: AtmId) = Await.result(
+        AtmAttributeProvider.createOrUpdateAtmAttribute(
+          attributeBankId, attributeAtmId, None, "a-name", AtmAttributeType.STRING, "a-value", Some(true)),
+        Duration(30, "seconds")).openOrThrowException("the test attribute could not be created")
+      def isStored(attributeId: String) =
+        Await.result(AtmAttributeProvider.getAtmAttributeById(attributeId), Duration(30, "seconds")).isDefined
+
+      Given("An attribute of the ATM in the path, one of another ATM of the bank, and one of another bank")
+      val ownAtmId = createAtmAtBank(bankId).id.getOrElse("")
+      val ownAttribute = createAttribute(BankId(bankId), AtmId(ownAtmId))
+      val otherAtmAttribute = createAttribute(BankId(bankId), AtmId("other-" + java.util.UUID.randomUUID().toString))
+      val otherBankAttribute = createAttribute(BankId("other-" + java.util.UUID.randomUUID().toString), AtmId(ownAtmId))
+      val entitlement = Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, ApiRole.CanDeleteAtmAttribute.toString)
+      def deleteAttribute(attributeId: String) = makeDeleteRequest(
+        (v5_1_0_Request / "banks" / bankId / "atms" / ownAtmId / "attributes" / attributeId).DELETE <@ (user1))
+
+      for (otherAttribute <- List(otherAtmAttribute, otherBankAttribute)) {
+        When("We delete an attribute that the ATM in the path does not have")
+        val response = deleteAttribute(otherAttribute.atmAttributeId)
+        Then("We should get a 404 and the attribute should still exist")
+        response.code should equal(404)
+        response.body.extract[ErrorMessage].message should startWith(AtmAttributeNotFound)
+        isStored(otherAttribute.atmAttributeId) should equal(true)
+      }
+
+      When("We delete an attribute id that does not exist")
+      val unknownResponse = deleteAttribute("DOES_NOT_EXIST")
+      Then("We should get the same 404")
+      unknownResponse.code should equal(404)
+      unknownResponse.body.extract[ErrorMessage].message should startWith(AtmAttributeNotFound)
+
+      When("We delete the attribute of the ATM in the path")
+      val ownResponse = deleteAttribute(ownAttribute.atmAttributeId)
+      Then("We should get a 204 and the attribute should be gone")
+      ownResponse.code should equal(204)
+      isStored(ownAttribute.atmAttributeId) should equal(false)
+      Entitlement.entitlement.vend.deleteEntitlement(entitlement)
+    }
   }
 
-  
+
   Feature(s"Assuring that endpoint $ApiEndpoint4 works as expected - $VersionOfApi") {
     Scenario(s"We try to consume endpoint $ApiEndpoint4 - Anonymous access", ApiEndpoint4, VersionOfApi) {
       When("We make the request")
@@ -312,6 +351,24 @@ class AtmAttributeTest extends V510ServerSetup with DefaultUsers {
       And("We should get a message: " + s"$AtmNotFoundByAtmId")
       response.code should equal(404)
       response.body.extract[ErrorMessage].message should startWith(AtmNotFoundByAtmId)
+      Entitlement.entitlement.vend.deleteEntitlement(entitlement)
+    }
+    Scenario(s"We try to get an ATM attribute of another bank via $ApiEndpoint5 - Authorized access", ApiEndpoint5, VersionOfApi) {
+      Given("An ATM attribute that belongs to another bank's ATM")
+      val otherBankId = BankId("other-" + java.util.UUID.randomUUID().toString)
+      val otherAtmId = AtmId("other-" + java.util.UUID.randomUUID().toString)
+      val otherAttribute = Await.result(
+        AtmAttributeProvider.createOrUpdateAtmAttribute(
+          otherBankId, otherAtmId, None, "other-name", AtmAttributeType.STRING, "other-value", Some(true)),
+        Duration(30, "seconds")).openOrThrowException("the test attribute could not be created")
+      val ownAtmId = createAtmAtBank(bankId).id.getOrElse("")
+      val entitlement = Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, ApiRole.CanGetAtmAttribute.toString)
+      When("We get it through the bank and ATM in the path")
+      val request = (v5_1_0_Request / "banks" / bankId / "atms" / ownAtmId / "attributes" / otherAttribute.atmAttributeId).GET <@ (user1)
+      val response = makeGetRequest(request)
+      Then("We should get a 404")
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should startWith(AtmAttributeNotFound)
       Entitlement.entitlement.vend.deleteEntitlement(entitlement)
     }
   }

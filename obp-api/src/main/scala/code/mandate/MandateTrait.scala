@@ -370,6 +370,9 @@ object MappedMandateProvider extends MandateProvider {
   override def deleteMandate(mandateId: String): Box[Boolean] = {
     for {
       mandate <- Mandate.find(By(Mandate.MandateId, mandateId))
+      // the mandate's provisions and signatory panels go with it
+      _ <- tryo(MandateProvision.bulkDelete_!!(By(MandateProvision.MandateId, mandateId)))
+      _ <- tryo(SignatoryPanel.bulkDelete_!!(By(SignatoryPanel.MandateId, mandateId)))
       deleted <- tryo(mandate.delete_!)
     } yield deleted
   }

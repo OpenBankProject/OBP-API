@@ -3390,6 +3390,41 @@ object Glossary extends MdcLoggable  {
 				 | """.stripMargin)
 
 	glossaryItems += GlossaryItem(
+		title = "Certificate-Revocation",
+		description =
+			s"""
+				 |A certificate authority (CA) can cancel a certificate before its expiry date. It does this, for example, when the private key is lost or the TPP loses its licence. The CA publishes the cancelled certificates in a Certificate Revocation List (CRL). Each certificate it issues gives the address of that list, in its "CRL Distribution Points".
+				 |
+				 |## What OBP-API checks
+				 |
+				 |When a Berlin Group request is signed (it carries the `TPP-Signature-Certificate`, `Signature` and `Digest` headers), OBP-API checks the signing certificate:
+				 |
+				 |1. Its dates: it must not be expired or not yet valid.
+				 |2. Its chain: it must be issued by a CA in the trust store set by `truststore.path.tpp_signature`. The chain is built from the TPP's certificate alone, so put the issuing CA (intermediate as well as root) in the trust store.
+				 |3. Its revocation: with `use_tpp_signature_revocation_list=true` (the default), OBP-API gets the CA's CRL from the address in the certificate. It refuses the certificate if its serial number is on the list. OBP-API only fetches that address after step 2 has passed, so it never fetches an address chosen by someone its trusted CAs did not certify.
+				 |
+				 |A certificate that fails any of these is refused with OBP-20312 (the certificate's public key cannot be validated), and the request gets a 401.
+				 |
+				 |The same checks apply to a request signed with an `x-jws-signature` header (UK Open Banking and OBP), for the standards listed in the `force_jws` prop. There the certificate is the one in the `x5c` field of the JWS. It must also be the calling Consumer's registered client certificate, otherwise the request is refused with OBP-20312 as well. Deployments that do not set `force_jws` are not affected.
+				 |
+				 |## What you need to set up
+				 |
+				 |* OBP-API must be able to reach each CA's CRL address (http or https).
+				 |* OBP-API keeps each CRL in memory until its own "next update" date, so requests do not download it again. It asks the CA for a newer CRL every `tpp_signature_crl.refresh_interval_in_seconds` (default 300).
+				 |* If the CA cannot be reached, OBP-API keeps using the CRL it has until that CRL's next update date. So a short outage at a CA does not block its TPPs. Only when no valid CRL is held is the certificate refused.
+				 |* `tpp_signature_crl.timeout_in_milliseconds` (default 5000) limits how long OBP-API waits for a CA.
+				 |* OCSP (asking the CA about one certificate) is not used.
+				 |* For local testing without a reachable CRL, set `use_tpp_signature_revocation_list=false`. Revoked certificates are then accepted.
+				 |
+				 |## What it does not cover
+				 |
+				 |* Requests that are not signed (no `TPP-Signature-Certificate`) are not checked, so calls from Consumers without certificates are not affected.
+				 |* The mTLS client certificate (`PSD2-CERT`) is not checked for revocation by OBP-API. When a gateway or proxy terminates mTLS, configure the CRL check there (for example nginx `ssl_crl`).
+				 |
+				 |See also: [Regulated Entities](/glossary#Regulated-Entities).
+				 |""".stripMargin)
+
+	glossaryItems += GlossaryItem(
 		title = "Consumer, Consent, Transport and Payload Security",
 		description =
 			s"""
@@ -3413,6 +3448,7 @@ object Glossary extends MdcLoggable  {
 |
 |The Request is signed by the Consumer with a JWS using the client certificate of the Consumer. Example: [OBP-Hola private void requestIntercept](https://github.com/OpenBankProject/OBP-Hydra-OAuth2/blob/40359cf569a814c1aec4ce593303b39ddf9bdded/src/main/java/com/openbankproject/hydra/auth/RestTemplateConfig.java#L106)
 |The Request is verified by the OBP API Server using the JWS provided by the Consumer. See [OBP-API def verifySignedRequest](https://github.com/OpenBankProject/OBP-API/blob/752044a35ca73ea4d3563c6ced57ee80903b6d30/obp-api/src/main/scala/code/api/util/JwsUtil.scala#L121)
+|Before it checks the signature, OBP API checks the certificate in the `x5c` field of the JWS. The certificate must be issued by a CA in the trust store set by `truststore.path.tpp_signature`, and must not be revoked (see [Certificate Revocation](/glossary#Certificate-Revocation)). It must also be the client certificate registered for the Consumer that makes the call. If any of these checks fails, the request is refused with OBP-20312 and a 401. So a request signed with a self-made certificate, or with another Consumer's certificate, is refused.
 |The Response is signed by the OBP API Server with a JWS. See [OBP-API def signResponse](https://github.com/OpenBankProject/OBP-API/blob/752044a35ca73ea4d3563c6ced57ee80903b6d30/obp-api/src/main/scala/code/api/util/JwsUtil.scala#L233)
 |The Response is verified by the Client using the JWS provided by the OBP API Server. Example: [OBP-Hola private void responseIntercept](https://github.com/OpenBankProject/OBP-Hydra-OAuth2/blob/c2e4589ad7e6e6b156b54e535bdcd93638317ff7/src/main/java/com/openbankproject/hydra/auth/RestTemplateConfig.java#L121)
 |
@@ -5457,6 +5493,8 @@ object Glossary extends MdcLoggable  {
 			s"""
 				 |In the context of the Open Bank Project (OBP), a "Regulated Entity" refers to organizations that are recognized and authorized to provide financial services under regulatory frameworks. These entities are overseen by regulatory authorities to ensure compliance with financial regulations and standards.
 				 |
+				 |OBP's regulated entities are modelled on the European Banking Authority (EBA) register of payment and electronic money institutions under PSD2.
+				 |
 				 |## Key Points About Regulated Entities in OBP:
 				 |
 				 |**Endpoint for Retrieval**: You can retrieve information about regulated entities using the ${getApiExplorerLink("Get Regulated Entities", "OBPv5.1.0-regulatedEntities")} endpoint. This does not require authentication and provides data on various regulated entities, including their services, entity details, and more.
@@ -5489,6 +5527,7 @@ object Glossary extends MdcLoggable  {
 				 |* `truststore.path.tpp_signature` - Path to the truststore containing TPP certificates
 				 |* `truststore.password.tpp_signature` - Password for the TPP signature truststore
 				 |* `truststore.alias.tpp_signature` - Alias for the TPP signature certificate
+				 |* `use_tpp_signature_revocation_list` - Check TPP signature certificates against their CA's revocation list (default: true). See [Certificate Revocation](/glossary#Certificate-Revocation)
 				 |
 				 |**Fallback Certificate Configuration**:
 				 |
@@ -5513,6 +5552,39 @@ object Glossary extends MdcLoggable  {
 				 |**Berlin Group/UK Open Banking Integration**: Many Berlin Group (v1.3) and UK Open Banking (v3.1.0) API endpoints automatically call `passesPsd2Aisp()` and related functions to validate regulated entity certificates.
 				 |
 				 |This integration ensures that only properly registered and certificated Third Party Providers can access sensitive banking data and payment initiation services in compliance with PSD2 regulations.
+				 |
+				 |## Entity Status:
+				 |
+				 |A regulator can suspend a participant without deleting its regulated entity, so the entity's history is kept and the change can be undone. The status is held in a Regulated Entity Attribute named `ENTITY_STATUS`. Its value is one of:
+				 |
+				 |* `applicant`: the participant has applied but is not yet authorised.
+				 |* `active`: the participant is authorised.
+				 |* `suspended`: the regulator has stopped the participant for now.
+				 |* `revoked`: the regulator has withdrawn the participant's authorisation.
+				 |
+				 |OBP checks the status only when the property `regulated_entities.check_status` is true. It is false by default, and then the status changes nothing.
+				 |
+				 |When it is true, a call matched to a regulated entity by its certificate is accepted only if the entity is active. Registering a Consumer against an entity that is not active is also refused. Both are refused with the error `OBP-34104` and HTTP status 403, and the message names the status.
+				 |
+				 |An entity with no `ENTITY_STATUS` attribute counts as active, so existing entities keep working. Any other value is treated as not active and is logged as an error.
+				 |
+				 |Because the status is an attribute, a register fed through the Connector can supply it in the `attributes` of `getRegulatedEntities`, with no change to the connector messages.
+				 |
+				 |## Certificates and renewal:
+				 |
+				 |A regulated entity may hold several certificates, each with its own valid-from and valid-to dates. This lets the regulator add a new certificate before the old one expires, so the entity can renew its certificate without a gap in service.
+				 |
+				 |The certificates are managed with these v6.0.0 endpoints:
+				 |
+				 |* `POST /regulated-entities/REGULATED_ENTITY_ID/certificates` adds a certificate. It needs the role `CanCreateRegulatedEntityCertificate`. When the valid-from and valid-to dates are left out, the certificate's own validity period is used.
+				 |* `GET /regulated-entities/REGULATED_ENTITY_ID/certificates` lists the certificates. It needs the role `CanGetRegulatedEntityCertificates`. Each one says whether it is current.
+				 |* `DELETE /regulated-entities/REGULATED_ENTITY_ID/certificates/REGULATED_ENTITY_CERTIFICATE_ID` deletes a certificate. It needs the role `CanDeleteRegulatedEntityCertificate`.
+				 |
+				 |The certificate check accepts any current certificate of an active entity. A certificate is current while the time is between its valid-from and valid-to dates. OBP finds the certificate by its SHA-256 fingerprint, so the whole certificate must match.
+				 |
+				 |A certificate that has expired, or whose valid-from date has not come yet, is refused with the error `OBP-34105` and HTTP status 401. Berlin Group calls report it as `CERTIFICATE_EXPIRED`. If the entity is suspended or revoked, the call is refused with `OBP-34104`, as described above, even when its certificate is current.
+				 |
+				 |An entity can still be matched in the older ways: by its `CERTIFICATE_SERIAL_NUMBER` and `CERTIFICATE_CA_NAME` attributes, or, when a Consumer is registered, by its single `entity_certificate_public_key`. Those ways have no dates.
 				 |
 				 |## Real-Time Entity / Certificate Retrieval:
 				 |
@@ -5572,6 +5644,11 @@ object Glossary extends MdcLoggable  {
 |          "attributeType": "STRING",
 |          "name": "CERTIFICATE_CA_NAME",
 |          "value": "BANK CA (test)"
+|        },
+|        {
+|          "attributeType": "STRING",
+|          "name": "ENTITY_STATUS",
+|          "value": "active"
 |        }
 |      ],
 |      "services": [
@@ -8323,6 +8400,45 @@ object Glossary extends MdcLoggable  {
 				 |- [Update Retention Run Approval](${apiExplorerUrl}/resource-docs/OBPv7.0.0?operationid=OBPv7.0.0-updateRetentionRunApproval): `PUT /obp/v7.0.0/management/banks/BANK_ID/retention-runs/RETENTION_RUN_ID/approval`
 				 |- [Create Retention Hold](${apiExplorerUrl}/resource-docs/OBPv7.0.0?operationid=OBPv7.0.0-createRetentionHold): `POST /obp/v7.0.0/management/banks/BANK_ID/retention-holds`
 				 |- [Get Retention Archive Entries](${apiExplorerUrl}/resource-docs/OBPv7.0.0?operationid=OBPv7.0.0-getRetentionArchiveEntries): `GET /obp/v7.0.0/management/banks/BANK_ID/retention-archive`
+				 |""".stripMargin)
+
+	// Where a person's rights over their own data are met in OBP-API, endpoint by endpoint.
+	glossaryItems += GlossaryItem(
+		title = "Data Subject Requests",
+		description =
+			s"""
+				 |# Data Subject Requests
+				 |
+				 |A **data subject** is the person that personal data is about. Data protection laws, for example Ghana's Data Protection Act, 2012 (Act 843) and the EU's GDPR, give that person rights over their data. The main ones are the right to see the data (access), to have it corrected (correction) and to have it removed (erasure).
+				 |
+				 |In OBP-API a person meets most of these rights themselves, as a logged in User, through the `/my` endpoints. These need no Role, and they only ever show or change the caller's own data.
+				 |
+				 |## Access
+				 |
+				 |[Get My Personal Data](${apiExplorerUrl}/resource-docs/OBPv7.0.0?operationid=OBPv7.0.0-getMyPersonalData) returns everything OBP-API holds about the User in one answer: the User record and Roles, user attributes and personal data fields, Consents, linked Customers with their attributes, the User's API calls and the audit entries about them. API calls and audit entries are paged with `limit` and `offset`. Each export is recorded with the User and the correlation id.
+				 |
+				 |- [Get My Personal Data](${apiExplorerUrl}/resource-docs/OBPv7.0.0?operationid=OBPv7.0.0-getMyPersonalData): `GET /obp/v7.0.0/my/personal-data`
+				 |- [Get User (Current)](${apiExplorerUrl}/resource-docs/OBPv7.0.0?operationid=OBPv7.0.0-getCurrentUser): `GET /obp/v7.0.0/users/current`
+				 |- [Get Personal Data Fields](${apiExplorerUrl}/resource-docs/OBPv6.0.0?operationid=OBPv6.0.0-getPersonalDataFields): `GET /obp/v6.0.0/my/personal-data-fields`
+				 |- [Get My Personal User Attributes](${apiExplorerUrl}/resource-docs/OBPv4.0.0?operationid=OBPv4.0.0-getMyPersonalUserAttributes): `GET /obp/v4.0.0/my/user/attributes`
+				 |- [Get My Consents](${apiExplorerUrl}/resource-docs/OBPv5.1.0?operationid=OBPv5.1.0-getMyConsents): `GET /obp/v5.1.0/my/consents`
+				 |- [Get My Customers](${apiExplorerUrl}/resource-docs/OBPv7.0.0?operationid=OBPv7.0.0-getMyCustomers): `GET /obp/v7.0.0/my/customers`
+				 |- [Get Metrics (My)](${apiExplorerUrl}/resource-docs/OBPv7.0.0?operationid=OBPv7.0.0-getMyMetrics): `GET /obp/v7.0.0/my/metrics`
+				 |
+				 |## Correction
+				 |
+				 |A User corrects their own personal data fields and attributes. Data about a Customer is held by the bank, so the person asks the bank to correct it.
+				 |
+				 |- [Update Personal Data Field](${apiExplorerUrl}/resource-docs/OBPv6.0.0?operationid=OBPv6.0.0-updatePersonalDataField): `PUT /obp/v6.0.0/my/personal-data-fields/USER_ATTRIBUTE_ID`
+				 |- [Update My Mobile Phone Number](${apiExplorerUrl}/resource-docs/OBPv7.0.0?operationid=OBPv7.0.0-updateMyMobilePhoneNumber): `PUT /obp/v7.0.0/my/user/mobile-phone-number`
+				 |
+				 |## Erasure
+				 |
+				 |A User deletes their own personal data fields. An operator with the Role CanDeleteUser deletes a User: OBP-API then scrambles the User's personal data, so it can no longer be read, and keeps the record so that references to it stay valid. A bank removes Customers with a retention policy, which archives, deletes or anonymises them; see ${getGlossaryItemLink("Data Retention")}.
+				 |
+				 |- [Delete Personal Data Field](${apiExplorerUrl}/resource-docs/OBPv6.0.0?operationid=OBPv6.0.0-deletePersonalDataField): `DELETE /obp/v6.0.0/my/personal-data-fields/USER_ATTRIBUTE_ID`
+				 |- [Delete a User](${apiExplorerUrl}/resource-docs/OBPv4.0.0?operationid=OBPv4.0.0-deleteUser): `DELETE /obp/v4.0.0/users/USER_ID`
+				 |- [Create Retention Policy](${apiExplorerUrl}/resource-docs/OBPv7.0.0?operationid=OBPv7.0.0-createRetentionPolicy): `POST /obp/v7.0.0/management/banks/BANK_ID/retention-policies`
 				 |""".stripMargin)
 
 	glossaryItems += GlossaryItem(

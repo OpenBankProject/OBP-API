@@ -203,6 +203,7 @@ object Migration extends MdcLoggable {
       markSelfServiceBanks(startedBeforeSchemifier)
       restoreUniqueIndexesOnSqlServer(startedBeforeSchemifier)
       ensureConsentViewExists()
+      scopeMappedSocialMediaToBank()
     }
 
     /**
@@ -921,6 +922,13 @@ object Migration extends MdcLoggable {
       val name = nameOf(dropMappedBadLoginAttemptIndex())
       runOnce(name) {
         MigrationOfMappedBadLoginAttemptDropIndex.dropUniqueIndex(name)
+      }
+    }
+
+    private def scopeMappedSocialMediaToBank(): Boolean = {
+      val name = nameOf(scopeMappedSocialMediaToBank())
+      runOnce(name) {
+        MigrationOfMappedSocialMediaBank.scopeToBank(name)
       }
     }
 

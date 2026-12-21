@@ -265,5 +265,35 @@ class CustomerTest extends V600ServerSetup {
       And("error should be " + CustomerNumberAlreadyExists)
       response.body.extract[ErrorMessage].message should equal(CustomerNumberAlreadyExists)
     }
+
+    Scenario("We will refuse a parent customer from another bank", ApiEndpoint4, VersionOfApi) {
+      Given("A customer at the second bank")
+      val otherBankId = testBankId2.value
+      Entitlement.entitlement.vend.addEntitlement(otherBankId, resourceUser1.userId, CanCreateCustomer.toString)
+      val parentJson = PostCustomerJsonV600(
+        legal_name = "Parent At Other Bank",
+        customer_type = Some("CORPORATE"),
+        mobile_phone_number = "+44 07972 444 879"
+      )
+      val parentRequest = (v6_0_0_Request / "banks" / otherBankId / "customers").POST <@ (user1)
+      val parentResponse = makePostRequest(parentRequest, write(parentJson))
+      parentResponse.code should equal(201)
+      val parent = parentResponse.body.extract[CustomerJsonV600]
+
+      When("We create a customer at the first bank with that customer as its parent")
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanCreateCustomer.toString)
+      val postJson = PostCustomerJsonV600(
+        legal_name = "Child At First Bank",
+        customer_type = Some("SUBSIDIARY"),
+        parent_customer_id = Some(parent.customer_id),
+        mobile_phone_number = "+44 07972 444 880"
+      )
+      val request = (v6_0_0_Request / "banks" / bankId / "customers").POST <@ (user1)
+      val response = makePostRequest(request, write(postJson))
+      Then("We should get a 404")
+      response.code should equal(404)
+      And("error should be " + ParentCustomerNotFound)
+      response.body.extract[ErrorMessage].message should equal(ParentCustomerNotFound)
+    }
   }
 }

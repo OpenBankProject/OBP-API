@@ -168,6 +168,38 @@ class CacheEndpointsTest extends V600ServerSetup {
     }
   }
 
+  Feature(s"test $ApiEndpoint2 version $VersionOfApi - Counting keys with SCAN") {
+    Scenario("getCacheInfo counts a namespace's keys and samples their TTLs in one walk", ApiEndpoint2, VersionOfApi) {
+      import code.api.{Constant, JedisMethod}
+      import code.api.cache.Redis
+      Given("Seven keys with a one hour TTL in the abac_rule namespace")
+      val prefix = Constant.getVersionedCachePrefix(Constant.ABAC_RULE_NAMESPACE) + s"scan_test_${java.util.UUID.randomUUID()}_"
+      val keys = (1 to 7).map(i => s"$prefix$i").toList
+      keys.foreach(key => Redis.use(JedisMethod.SET, key, Some(3600), Some("x")))
+      try {
+        Then("One walk counts all seven keys and keeps a sample of five of them")
+        val (count, sample) = Redis.countAndSampleKeys(s"$prefix*", 5)
+        count should equal(7)
+        sample.size should equal(5)
+        keys should contain allElementsOf sample
+        Redis.countKeys(s"$prefix*") should equal(7)
+        Redis.scanKeys(s"$prefix*").sorted should equal(keys.sorted)
+
+        When("We get the cache info")
+        Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetCacheInfo.toString)
+        val response = makeGetRequest((v6_0_0_Request / "system" / "cache" / "info").GET <@ (user1))
+        response.code should equal(200)
+        val cacheInfo = response.body.extract[CacheInfoJsonV600]
+        Then("Redis is available and the namespace counts at least the seven keys")
+        cacheInfo.redis_available should equal(true)
+        val abac = cacheInfo.namespaces.find(_.namespace_id == Constant.ABAC_RULE_NAMESPACE)
+        abac.map(_.key_count).getOrElse(0) should be >= 7
+      } finally {
+        keys.foreach(key => Redis.use(JedisMethod.DELETE, key, None, None))
+      }
+    }
+  }
+
   // ============================================================================================================
   // POST /management/cache/namespaces/invalidate - Invalidate Cache Namespace
   // ============================================================================================================

@@ -32,7 +32,7 @@ import code.api.{Constant, JedisMethod}
 import code.api.cache.Redis
 import code.setup.OBPReq
 import code.api.util.ApiRole.{CanCreateRateLimits, CanDeleteRateLimits, CanGetRateLimits, CanUpdateRateLimits}
-import code.api.util.ErrorMessages.{UserHasMissingRoles, AuthenticatedUserIsRequired, TooManyRequests, RateLimitScopeNotSupported}
+import code.api.util.ErrorMessages.{UserHasMissingRoles, AuthenticatedUserIsRequired, TooManyRequests, RateLimitScopeNotSupported, RateLimitingNotFound}
 import code.api.v6_0_0.Http4s600.Implementations6_0_0
 import code.consumer.Consumers
 import code.ratelimiting.RateLimitingDI
@@ -676,6 +676,48 @@ class RateLimitsTest extends V600ServerSetup {
         deleteLimit(consumerId3, id)
         resetCallCounters(consumerId3)
       }
+    }
+  }
+
+  Feature("A rate limit is changed or deleted only through the consumer it belongs to") {
+    lazy val consumerId1: String = Consumers.consumers.vend.getConsumerByConsumerKey(user1.get._1.key).map(_.consumerId.get).getOrElse("")
+
+    Scenario("Updating an unknown rate limit is refused with 404", UpdateRateLimits, VersionOfApi) {
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanUpdateRateLimits.toString)
+      val update = makePutRequest(
+        (v6_0_0_Request / "management" / "consumers" / consumerId3 / "consumer" / "rate-limits" / "no-such-rate-limit").PUT <@ (user1),
+        write(callLimitJson("-1", "-1", "-1")))
+      update.code should equal(404)
+      update.body.extract[ErrorMessage].message should equal(RateLimitingNotFound)
+    }
+
+    Scenario("Updating or deleting another consumer's rate limit is refused with 404 and leaves it as it was", UpdateRateLimits, ApiEndpoint2, VersionOfApi) {
+      Given("A rate limit of consumer3")
+      val id = createLimit(consumerId3, callLimitJson("-1", "-1", "-1"))
+      try {
+        When("We update it through the path of another consumer")
+        Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanUpdateRateLimits.toString)
+        val update = makePutRequest(
+          (v6_0_0_Request / "management" / "consumers" / consumerId1 / "consumer" / "rate-limits" / id).PUT <@ (user1),
+          write(callLimitJson("0", "0", "0")))
+        Then("it is refused with 404")
+        update.code should equal(404)
+        update.body.extract[ErrorMessage].message should equal(RateLimitingNotFound)
+
+        When("We delete it through the path of another consumer")
+        Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanDeleteRateLimits.toString)
+        val delete = makeDeleteRequest(
+          (v6_0_0_Request / "management" / "consumers" / consumerId1 / "consumer" / "rate-limits" / id).DELETE <@ (user1))
+        Then("it is refused with 404")
+        delete.code should equal(404)
+        delete.body.extract[ErrorMessage].message should equal(RateLimitingNotFound)
+
+        And("the rate limit is still there, unchanged")
+        val stored = scala.concurrent.Await.result(RateLimitingDI.rateLimiting.vend.getByRateLimitingId(id),
+          scala.concurrent.duration.Duration(10, "seconds")).openOrThrowException("expected the rate limit")
+        stored.perSecondCallLimit should equal(-1L)
+        callAsUser3().code should equal(200)
+      } finally deleteLimit(consumerId3, id)
     }
   }
 }

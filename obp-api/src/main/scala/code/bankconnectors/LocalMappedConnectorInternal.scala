@@ -996,7 +996,7 @@ object LocalMappedConnectorInternal extends MdcLoggable {
               transactionRequestBodyCard.card.name_on_card.equalsIgnoreCase(nameOnCardFromCbs)
             }
             _ <- Helper.booleanToFuture(s"$InvalidJsonValue cvv is not matched", cc=callContext) {
-              HashUtil.Sha256Hash(transactionRequestBodyCard.card.cvv).equals(cvvFromCbs)
+              HashUtil.cardCvvMatches(cardFromCbs.bankCardNumber, transactionRequestBodyCard.card.cvv, cvvFromCbs)
             }
 
           } yield{

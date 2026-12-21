@@ -143,9 +143,9 @@ class CustomerTest extends V200ServerSetup with DefaultUsers {
   // }
 
   // a customer created straight through the provider, at the given bank
-  private def createCustomerAtBank(bankId: String) =
+  private def createCustomerAtBank(bankId: String, number: String = APIUtil.generateUUID()) =
     CustomerX.customerProvider.vend.addCustomer(
-      BankId(bankId), APIUtil.generateUUID(), "Social Media Test", "+49 123 456", "social-media-test@example.com",
+      BankId(bankId), number, "Social Media Test", "+49 123 456", "social-media-test@example.com",
       CustomerFaceImage(new Date(), "http://example.com/face.png"),
       new Date(), "single", 0, Nil, "Bachelor", "employed", true, new Date(),
       None, None, "", "", ""
@@ -167,7 +167,8 @@ class CustomerTest extends V200ServerSetup with DefaultUsers {
       And("We should get a message: " + ErrorMessages.CustomerNotFoundByCustomerId)
       response.body.extract[ErrorMessage].message should startWith (ErrorMessages.CustomerNotFoundByCustomerId)
       And("No handle is stored for that customer")
-      SocialMediaHandle.socialMediaHandleProvider.vend.getSocialMedias(otherBankCustomer.number) should equal(Nil)
+      SocialMediaHandle.socialMediaHandleProvider.vend.getSocialMedias(testBankId1.value, otherBankCustomer.number) should equal(Nil)
+      SocialMediaHandle.socialMediaHandleProvider.vend.getSocialMedias(testBankId2.value, otherBankCustomer.number) should equal(Nil)
     }
   }
 
@@ -176,7 +177,7 @@ class CustomerTest extends V200ServerSetup with DefaultUsers {
     Scenario("The CUSTOMER_ID in the path belongs to another bank - v2.0.0") {
       Given("A customer at the second bank with a handle, and the Role at the first bank only")
       val otherBankCustomer = createCustomerAtBank(testBankId2.value)
-      SocialMediaHandle.socialMediaHandleProvider.vend.addSocialMedias(otherBankCustomer.number, "twitter", "@other-bank-customer", new Date(), new Date())
+      SocialMediaHandle.socialMediaHandleProvider.vend.addSocialMedias(testBankId2.value, otherBankCustomer.number, "twitter", "@other-bank-customer", new Date(), new Date())
       Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, ApiRole.CanGetSocialMediaHandles.toString)
 
       When("We get the handles of that customer at the first bank")
@@ -187,6 +188,27 @@ class CustomerTest extends V200ServerSetup with DefaultUsers {
       response.code should equal(404)
       And("We should get a message: " + ErrorMessages.CustomerNotFoundByCustomerId)
       response.body.extract[ErrorMessage].message should startWith (ErrorMessages.CustomerNotFoundByCustomerId)
+    }
+
+    Scenario("A customer at the first bank has the same number as another bank's customer with a handle - v2.0.0") {
+      Given("Customers with one number at both banks, a handle for the second bank's, and the Role at the first bank")
+      val number = APIUtil.generateUUID()
+      val otherBankCustomer = createCustomerAtBank(testBankId2.value, number)
+      val ownCustomer = createCustomerAtBank(testBankId1.value, number)
+      SocialMediaHandle.socialMediaHandleProvider.vend.addSocialMedias(testBankId2.value, otherBankCustomer.number, "twitter", "@other-bank-customer", new Date(), new Date()) should equal(true)
+      Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, ApiRole.CanGetSocialMediaHandles.toString)
+
+      When("We get the handles of the first bank's customer")
+      val request = (v2_0Request / "banks" / testBankId1.value / "customers" / ownCustomer.customerId / "social_media_handles").GET <@ (user1)
+      val response = makeGetRequest(request)
+
+      Then("We should get a 200 with no handles")
+      response.code should equal(200)
+      (response.body \ "checks").children should equal(Nil)
+      And("The first bank's customer can be given its own handle")
+      SocialMediaHandle.socialMediaHandleProvider.vend.addSocialMedias(testBankId1.value, ownCustomer.number, "twitter", "@own-customer", new Date(), new Date()) should equal(true)
+      SocialMediaHandle.socialMediaHandleProvider.vend.getSocialMedias(testBankId1.value, number).map(_.handle) should equal(List("@own-customer"))
+      SocialMediaHandle.socialMediaHandleProvider.vend.getSocialMedias(testBankId2.value, number).map(_.handle) should equal(List("@other-bank-customer"))
     }
   }
 

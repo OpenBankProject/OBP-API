@@ -40,6 +40,10 @@ import scala.util.{Failure, Success, Try}
 
 object CertificateVerifier extends MdcLoggable {
 
+  /** Whether a TPP signature certificate is checked against its CA's revocation list. */
+  def revocationCheckEnabled: Boolean =
+    APIUtil.getPropsAsBoolValue("use_tpp_signature_revocation_list", defaultValue = true)
+
   /**
    * Loads a trust store (`.p12` file) from a configured path.
    *
@@ -80,8 +84,10 @@ object CertificateVerifier extends MdcLoggable {
    * - Parses the PEM certificate into an `X509Certificate` using `parsePemToX509Certificate`.
    * - Loads the trust store using `loadTrustStore()`.
    * - Extracts trusted root CAs from the trust store.
-   * - Creates PKIX validation parameters and disables revocation checking.
-   * - Validates the certificate using Java's `CertPathValidator`.
+   * - Validates the certificate chain using Java's `CertPathValidator`.
+   * - When `use_tpp_signature_revocation_list` is true (the default), and only once the chain is
+   *   known to come from a trusted CA, checks the certificate against its CA's revocation list
+   *   (CRL), downloaded from the address in the certificate and kept by `TppCrlCache`.
    *
    * @param pemCertificate The X.509 certificate in PEM format.
    * @return `true` if the certificate is valid and trusted, otherwise `false`.
@@ -107,16 +113,22 @@ object CertificateVerifier extends MdcLoggable {
 
       // Set up PKIX parameters for validation
       val pkixParams = new PKIXParameters(trustAnchors)
-      if(APIUtil.getPropsAsBoolValue("use_tpp_signature_revocation_list", defaultValue = true)) {
-        pkixParams.setRevocationEnabled(true) // Enable CRL checks
-      } else {
-        pkixParams.setRevocationEnabled(false) // Disable CRL checks
-      }
-
-      // Validate certificate chain
       val certPath = CertificateFactory.getInstance("X.509").generateCertPath(Collections.singletonList(certificate))
       val validator = CertPathValidator.getInstance("PKIX")
+
+      // Validate the certificate chain first, without revocation: the CRL address is only
+      // trusted, and only fetched, once a trusted CA is known to have written it
+      pkixParams.setRevocationEnabled(false)
       validator.validate(certPath, pkixParams)
+
+      if (revocationCheckEnabled) {
+        // Then check it against its CA's revocation list. With no valid CRL Java refuses it
+        // ("Could not determine revocation status").
+        val crls = TppCrlCache.crlsFor(certificate)
+        pkixParams.addCertStore(CertStore.getInstance("Collection", new CollectionCertStoreParameters(crls.asJava)))
+        pkixParams.setRevocationEnabled(true)
+        validator.validate(certPath, pkixParams)
+      }
 
       logger.info("Certificate is valid and trusted.")
       true

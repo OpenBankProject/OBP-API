@@ -44,9 +44,10 @@ object SocialMediaHandle extends SimpleInjector {
 // TODO Rename to SocialMediaHandlesProvider etc.
 trait SocialMediaHandleProvider {
 
-  def getSocialMedias(customerNumber: String) : List[SocialMedia]
+  // a customer number is unique only within its bank, so both need the bank
+  def getSocialMedias(bankId: String, customerNumber: String) : List[SocialMedia]
 
-  def addSocialMedias(customerNumber: String, `type`: String, handle: String, dateAdded: Date, dateActivated: Date) : Boolean
+  def addSocialMedias(bankId: String, customerNumber: String, `type`: String, handle: String, dateAdded: Date, dateActivated: Date) : Boolean
 
 }
 

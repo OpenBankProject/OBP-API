@@ -250,10 +250,17 @@ jwt.use.ssl=false
 
 # Bypass TPP signature validation
 # bypass_tpp_signature_validation = false
-## Use TPP signature revocation list
-## - CRLs (Certificate Revocation Lists), or
-## - OCSP (Online Certificate Status Protocol).
+## Check TPP signature certificates (Berlin Group TPP-Signature-Certificate) against their CA's
+## revocation list (CRL). OBP-API downloads the CRL from the address written in each certificate
+## (its CRL Distribution Points, http or https), so it must be able to reach that address. It keeps
+## the CRL in memory until the CRL's own "next update" date, and keeps using it while the CA cannot
+## be reached. A revoked certificate is refused (OBP-20312), and so is one for which no valid CRL
+## is held. OCSP is not used. Set to false only where no CRL is reachable, e.g. local testing.
 # use_tpp_signature_revocation_list = true
+## How often OBP-API asks a CA for a newer CRL while the kept one is still valid (seconds)
+# tpp_signature_crl.refresh_interval_in_seconds = 300
+## How long OBP-API waits for a CA to connect and to answer when downloading a CRL (milliseconds)
+# tpp_signature_crl.timeout_in_milliseconds = 5000
 
 ## Reject Berlin Group TRANSACTIONS with status "received" after a defined time (in seconds)
 # berlin_group_outdated_transactions_time_in_seconds = 300
@@ -375,6 +382,10 @@ MappedMetrics.cache.ttl.seconds.getStableMetrics=86400
 
 # 10 minutes - Metrics older than this are considered stable
 MappedMetrics.stable.boundary.seconds=600
+
+# How many seconds GET /my/personal-data keeps one User's export in memory, so that
+# repeated calls are cheap. A change to the User's data shows only after this time. 0 turns it off.
+# my_personal_data.cache.ttl.seconds=60
 
 ## Provider List Cache Configuration
 # Cache TTL for GET /providers endpoint (list of authentication providers)
@@ -1087,6 +1098,8 @@ password_reset_token_expiry_minutes=120
 # allow_gateway_login=false
 # Define secret used to validate JWT token
 # jwt_token_secret=your-at-least-256-bit-secret-token
+# Key for the keyed hash of each card's CVV; jwt_token_secret is used if unset
+# card.cvv_hmac_key=your-at-least-256-bit-secret
 # Define comma separated list of allowed IP addresses
 # gateway.host=127.0.0.1
 
@@ -1434,6 +1447,8 @@ featured_apis=elasticSearchWarehouseV300
 #rest_connector_sends_x-sign_header=false
 
 # -- RabbitMQ connector --------------------------------------------
+# The shared broker. A bank can have its own instead: see PUT /obp/v7.0.0/banks/BANK_ID/amqp-broker.
+# These settings are then needed only for the other banks, and for calls that name no bank.
 # rabbitmq_connector.host=localhost
 # rabbitmq_connector.port=5672
 # rabbitmq_connector.username=obp
@@ -1512,8 +1527,13 @@ database_messages_scheduler_interval=3600
 # and none is created either: every endpoint that creates a consent or a consent request answers OBP-35007.
 # consents.allowed=true
 #
-# In order to pin a consent to a consumer we can use the property consumer_validation_method_for_consent
-# Possibile values are: CONSUMER_CERTIFICATE, CONSUMER_KEY_VALUE, NONE
+# consumer_validation_method_for_consent says how the caller proves it is the Consumer a consent was given to:
+#   CONSUMER_CERTIFICATE (the default): the client certificate in PSD2-CERT, which a trusted proxy must set from a real mTLS handshake.
+#   TPP_SIGNATURE_CERTIFICATE: the certificate in the TPP-Signature-Certificate header.
+#   CLIENT_CREDENTIALS_TOKEN: only the Consumer's own client-credentials token, sent in the Authorization header. No secret travels with each request, and a consent id alone is useless to anyone else.
+#   CONSUMER_KEY_VALUE: the Consumer-Key header. The consumer key is not a secret, so a consent id together with it is enough to use the consent.
+#   NONE: no check. A consent id alone is enough to use the consent.
+# Under every value, a client-credentials token of the consent's own Consumer is accepted, except under the two certificate values, which also need the certificate.
 # consumer_validation_method_for_consent=CONSUMER_CERTIFICATE
 #
 # Maximum allowed time_to_live (in seconds) for a consent. Default is 7776000 (90 days), matching PSD2 AIS / UK Open Banking.
@@ -1533,6 +1553,13 @@ database_messages_scheduler_interval=3600
 # Possible cases: ONLINE, CERTIFICATE, NONE
 # In case isn't defined default value is "NONE"
 # requirePsd2Certificates=NONE
+#
+# Set this to true to check the status of a regulated entity, held in its ENTITY_STATUS attribute.
+# The status is one of applicant, active, suspended or revoked.
+# When it is true, only an active entity can call the API with its certificate or register a Consumer.
+# An entity with no ENTITY_STATUS attribute counts as active. Any other value is refused and logged as an error.
+# When it is false, which is the default, nothing is refused because of the status.
+# regulated_entities.check_status=false
 # -----------------------------------------------
 
 # -- SCA (Strong Customer Authentication) method for OTP challenge-------
@@ -2099,6 +2126,11 @@ user_account_is_validated = false
 # An aggregate reads every metric row in its range, so the cost grows with the range; a
 # longer range is refused with 400. A call without from_date covers this many days.
 # aggregate_metrics_max_days = 31
+
+# The smallest group GET /management/policy-statistics shows. A group of API calls or consents
+# counted fewer times than this is left out, so that a small group cannot point to one person
+# or one firm. 1 shows every group.
+# policy_statistics.minimum_group_size = 10
 
 
 # Data retention: how long the resources of a space (a bank, or SYS) stay live, and what happens to

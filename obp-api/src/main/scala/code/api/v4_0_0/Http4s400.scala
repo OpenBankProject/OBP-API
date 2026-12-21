@@ -4004,9 +4004,13 @@ object Http4s400 {
 
     lazy val getBankAttribute: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "banks" / _ / "attributes" / bankAttributeId =>
-        EndpointHelpers.withBank(req) { (_, cc) =>
+        EndpointHelpers.withBank(req) { (bank, cc) =>
           for {
             (attribute, _) <- NewStyle.function.getBankAttributeById(bankAttributeId, Some(cc))
+            // only an attribute of the bank in the path can be read
+            _ <- code.util.Helper.booleanToFuture(BankAttributeNotFound, 404, Some(cc)) {
+              attribute.bankId == bank.bankId
+            }
           } yield JSONFactory400.createBankAttributeJson(attribute)
         }
     }
@@ -4829,11 +4833,13 @@ object Http4s400 {
     // ─── Customer Attribute ──────────────────────────────────────────────────
 
     private def checkCustomerBank(customer: com.openbankproject.commons.model.Customer,
-                                   bankId: String, customerId: String, cc: CallContext): Future[Box[Unit]] =
+                                   bankId: String, customerId: String, cc: CallContext,
+                                   failCode: Int = 400): Future[Box[Unit]] =
       code.util.Helper.booleanToFuture(
         InvalidCustomerBankId
           .replaceAll("Bank Id.", s"Bank Id ($bankId).")
           .replaceAll("The Customer", s"The Customer($customerId)"),
+        failCode = failCode,
         cc = Some(cc)) { customer.bankId == bankId }
 
     lazy val createCustomerAttribute: Http4sRoute = Http4sRoute {
@@ -4912,7 +4918,11 @@ object Http4s400 {
               400, Some(cc)) {
               com.openbankproject.commons.model.enums.TransactionAttributeType.withName(postedData.`type`)
             }
-            (_, _) <- NewStyle.function.getTransactionAttributeById(transactionAttributeId, Some(cc))
+            (existing, _) <- NewStyle.function.getTransactionAttributeById(transactionAttributeId, Some(cc))
+            // only an attribute of the bank and transaction in the path
+            _ <- code.util.Helper.booleanToFuture(TransactionAttributeNotFound, 404, Some(cc)) {
+              existing.bankId == bank.bankId && existing.transactionId == TransactionId(transactionIdStr)
+            }
             (attr, _) <- NewStyle.function.createOrUpdateTransactionAttribute(
               bank.bankId, TransactionId(transactionIdStr), Some(transactionAttributeId),
               postedData.name, attrType, postedData.value, Some(cc))
@@ -4949,11 +4959,17 @@ object Http4s400 {
     }
 
     lazy val updateTransactionRequestAttribute: Http4sRoute = Http4sRoute {
-      case req @ PUT -> `prefixPath` / "banks" / bankIdStr / "accounts" / _ / "transaction-requests" / transactionRequestIdStr / "attributes" / transactionRequestAttributeId =>
+      case req @ PUT -> `prefixPath` / "banks" / bankIdStr / "accounts" / accountIdStr / "transaction-requests" / transactionRequestIdStr / "attributes" / transactionRequestAttributeId =>
         EndpointHelpers.withUserAndBankAndBody[TransactionRequestAttributeJsonV400, Any](req) { (_, bank, postedData, cc) =>
           for {
-            (_, _) <- NewStyle.function.getTransactionRequestImpl(
+            (transactionRequest, _) <- NewStyle.function.getTransactionRequestImpl(
               TransactionRequestId(transactionRequestIdStr), Some(cc))
+            // only a request paid from the bank and account in the path
+            _ <- code.util.Helper.booleanToFuture(
+              s"$InvalidTransactionRequestId Current TransactionRequestId($transactionRequestIdStr) ", 404, Some(cc)) {
+              transactionRequest.from.bank_id == bank.bankId.value &&
+                transactionRequest.from.account_id == accountIdStr
+            }
             attrType <- NewStyle.function.tryons(
               s"$InvalidJsonFormat The `Type` field can only accept the following field: " +
                 AttributeTypeDocs.typesWithExamples,
@@ -4962,6 +4978,11 @@ object Http4s400 {
             }
             (existing, _) <- NewStyle.function.getTransactionRequestAttributeById(
               transactionRequestAttributeId, Some(cc))
+            // only an attribute of the request and bank in the path
+            _ <- code.util.Helper.booleanToFuture(TransactionRequestAttributeNotFound, 404, Some(cc)) {
+              existing.bankId == bank.bankId &&
+                existing.transactionRequestId.value == transactionRequestIdStr
+            }
             // Open Corridor's own attributes can be neither renamed to nor edited
             _ <- code.util.Helper.booleanToFuture(openCorridorAttributeNameRefused, 400, Some(cc)) {
               !(postedData.name :: existing.name :: Nil)
@@ -5191,7 +5212,7 @@ object Http4s400 {
         transactionAttributeJsonV400,
         transactionAttributeResponseJson,
         List($AuthenticatedUserIsRequired, $BankNotFound, $BankAccountNotFound,
-        InvalidJsonFormat, UnknownError),
+        InvalidJsonFormat, TransactionAttributeNotFound, UnknownError),
         List(apiTagTransaction, apiTagTransactionAttribute, apiTagAttribute),
         Some(List(canUpdateTransactionAttributeAtOneBank)),
         http4sPartialFunction = Some(updateTransactionAttribute)
@@ -5233,7 +5254,8 @@ object Http4s400 {
         transactionRequestAttributeJsonV400,
         transactionRequestAttributeResponseJson,
         List($AuthenticatedUserIsRequired, $BankNotFound, $BankAccountNotFound,
-        InvalidJsonFormat, InvalidJsonValue, UnknownError),
+        InvalidJsonFormat, InvalidJsonValue, InvalidTransactionRequestId,
+        TransactionRequestAttributeNotFound, UnknownError),
         List(apiTagTransactionRequest, apiTagTransactionRequestAttribute, apiTagAttribute),
         Some(List(canUpdateTransactionRequestAttributeAtOneBank)),
         http4sPartialFunction = Some(updateTransactionRequestAttribute)
@@ -5920,6 +5942,11 @@ object Http4s400 {
             _ <- code.util.Helper.booleanToFuture(
               s"$InvalidHttpProtocol Only Support `HTTP/1.1` currently. Current value is (${postJson.http_protocol})",
               cc = Some(cc)) { postJson.http_protocol.equals("HTTP/1.1") }
+            // only urls that OBP may send webhook requests to
+            urlProblem = code.messageoutbox.WebhookUrlCheck.problem(postJson.url)
+            _ <- code.util.Helper.booleanToFuture(s"$InvalidDynamicEntityWebhookUrl${urlProblem.getOrElse("")}", 400, Some(cc)) {
+              urlProblem.isEmpty
+            }
             onCreateTransaction = code.api.util.ApiTrigger.onCreateTransaction.toString()
             wh <- code.webhook.SystemAccountNotificationWebhookTrait
               .systemAccountNotificationWebhook.vend
@@ -5943,6 +5970,10 @@ object Http4s400 {
             _ <- code.util.Helper.booleanToFuture(
               s"$InvalidHttpProtocol Only Support `HTTP/1.1` currently. Current value is (${postJson.http_protocol})",
               cc = Some(cc)) { postJson.http_protocol.equals("HTTP/1.1") }
+            urlProblem = code.messageoutbox.WebhookUrlCheck.problem(postJson.url)
+            _ <- code.util.Helper.booleanToFuture(s"$InvalidDynamicEntityWebhookUrl${urlProblem.getOrElse("")}", 400, Some(cc)) {
+              urlProblem.isEmpty
+            }
             onCreateTransaction = code.api.util.ApiTrigger.onCreateTransaction.toString()
             wh <- code.webhook.BankAccountNotificationWebhookTrait
               .bankAccountNotificationWebhook.vend
@@ -6094,7 +6125,7 @@ object Http4s400 {
         |""",
         accountNotificationWebhookPostJson,
         systemAccountNotificationWebhookJson,
-        List(UnknownError),
+        List(InvalidDynamicEntityWebhookUrl, UnknownError),
         apiTagWebhook :: apiTagBank :: Nil,
         Some(List(canCreateSystemAccountNotificationWebhook)),
         http4sPartialFunction = Some(createSystemAccountNotificationWebhook)
@@ -6115,7 +6146,7 @@ object Http4s400 {
         |""",
         accountNotificationWebhookPostJson,
         bankAccountNotificationWebhookJson,
-        List(AuthenticatedUserIsRequired, $BankNotFound, UnknownError),
+        List(AuthenticatedUserIsRequired, $BankNotFound, InvalidDynamicEntityWebhookUrl, UnknownError),
         apiTagWebhook :: apiTagBank :: Nil,
         Some(List(canCreateAccountNotificationWebhookAtOneBank)),
         http4sPartialFunction = Some(createBankAccountNotificationWebhook)
@@ -6669,6 +6700,10 @@ object Http4s400 {
             (_, _) <- NewStyle.function.getTransaction(
               account.bankId, account.accountId, TransactionId(transactionIdStr), Some(cc))
             (attr, _) <- NewStyle.function.getTransactionAttributeById(transactionAttributeId, Some(cc))
+            // only an attribute of the bank and transaction in the path
+            _ <- code.util.Helper.booleanToFuture(TransactionAttributeNotFound, 404, Some(cc)) {
+              attr.bankId == account.bankId && attr.transactionId.value == transactionIdStr
+            }
           } yield JSONFactory400.createTransactionAttributeJson(attr)
         }
     }
@@ -6687,12 +6722,23 @@ object Http4s400 {
 
     lazy val getTransactionRequestAttributeById: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "banks" / _ / "accounts" / _ / "transaction-requests" / transactionRequestIdStr / "attributes" / transactionRequestAttributeId =>
-        EndpointHelpers.withBankAccount(req) { (_, _, cc) =>
+        EndpointHelpers.withBankAccount(req) { (_, account, cc) =>
           for {
-            (_, _) <- NewStyle.function.getTransactionRequestImpl(
+            (transactionRequest, _) <- NewStyle.function.getTransactionRequestImpl(
               TransactionRequestId(transactionRequestIdStr), Some(cc))
+            // only a request paid from the bank and account in the path
+            _ <- code.util.Helper.booleanToFuture(
+              s"$InvalidTransactionRequestId Current TransactionRequestId($transactionRequestIdStr) ", 404, Some(cc)) {
+              transactionRequest.from.bank_id == account.bankId.value &&
+                transactionRequest.from.account_id == account.accountId.value
+            }
             (attr, _) <- NewStyle.function.getTransactionRequestAttributeById(
               transactionRequestAttributeId, Some(cc))
+            // only an attribute of the request and bank in the path
+            _ <- code.util.Helper.booleanToFuture(TransactionRequestAttributeNotFound, 404, Some(cc)) {
+              attr.bankId == account.bankId &&
+                attr.transactionRequestId.value == transactionRequestIdStr
+            }
           } yield JSONFactory400.createTransactionRequestAttributeJson(attr)
         }
     }
@@ -6920,7 +6966,7 @@ object Http4s400 {
         |""",
         EmptyBody,
         transactionAttributeResponseJson,
-        List($AuthenticatedUserIsRequired, $BankNotFound, $BankAccountNotFound, InvalidJsonFormat, UnknownError),
+        List($AuthenticatedUserIsRequired, $BankNotFound, $BankAccountNotFound, InvalidJsonFormat, TransactionAttributeNotFound, UnknownError),
         List(apiTagTransaction, apiTagTransactionAttribute, apiTagAttribute),
         Some(List(canGetTransactionAttributeAtOneBank)),
         http4sPartialFunction = Some(getTransactionAttributeById)
@@ -6958,7 +7004,7 @@ object Http4s400 {
         |""",
         EmptyBody,
         transactionRequestAttributeResponseJson,
-        List($AuthenticatedUserIsRequired, $BankNotFound, $BankAccountNotFound, InvalidJsonFormat, UnknownError),
+        List($AuthenticatedUserIsRequired, $BankNotFound, $BankAccountNotFound, InvalidJsonFormat, InvalidTransactionRequestId, TransactionRequestAttributeNotFound, UnknownError),
         List(apiTagTransactionRequest, apiTagTransactionRequestAttribute, apiTagAttribute),
         Some(List(canGetTransactionRequestAttributeAtOneBank)),
         http4sPartialFunction = Some(getTransactionRequestAttributeById)
@@ -7893,10 +7939,16 @@ object Http4s400 {
     }
 
     lazy val deleteBankLevelEndpointTag: Http4sRoute = Http4sRoute {
-      case req @ DELETE -> `prefixPath` / "management" / "banks" / _ / "endpoints" / _ / "tags" / endpointTagId =>
-        EndpointHelpers.withUserAndBankDelete(req) { (_, _, cc) =>
+      case req @ DELETE -> `prefixPath` / "management" / "banks" / _ / "endpoints" / operationId / "tags" / endpointTagId =>
+        EndpointHelpers.withUserAndBankDelete(req) { (_, bank, cc) =>
           for {
-            (_, _) <- NewStyle.function.getEndpointTag(endpointTagId, Some(cc))
+            (storedTag, callContext) <- NewStyle.function.getEndpointTag(endpointTagId, Some(cc))
+            // only a tag of this bank and this operation can be deleted here
+            _ <- code.util.Helper.booleanToFuture(
+              s"$EndpointTagNotFoundByEndpointTagId Current ENDPOINT_TAG_ID is $endpointTagId",
+              404, callContext) {
+              storedTag.bankId == Some(bank.bankId.value) && storedTag.operationId == operationId
+            }
             (deleted, _) <- NewStyle.function.deleteEndpointTag(endpointTagId, Some(cc))
           } yield deleted
         }
@@ -7940,8 +7992,13 @@ object Http4s400 {
 
     lazy val deleteBankAttribute: Http4sRoute = Http4sRoute {
       case req @ DELETE -> `prefixPath` / "banks" / _ / "attributes" / bankAttributeId =>
-        EndpointHelpers.withUserAndBankDelete(req) { (_, _, cc) =>
+        EndpointHelpers.withUserAndBankDelete(req) { (_, bank, cc) =>
           for {
+            (existing, _) <- NewStyle.function.getBankAttributeById(bankAttributeId, Some(cc))
+            // only an attribute of the bank in the path can be deleted
+            _ <- code.util.Helper.booleanToFuture(BankAttributeNotFound, 404, Some(cc)) {
+              existing.bankId == bank.bankId
+            }
             (_, _) <- NewStyle.function.deleteBankAttribute(bankAttributeId, Some(cc))
           } yield ()
         }
@@ -8285,7 +8342,7 @@ object Http4s400 {
         "Delete Bank Level Endpoint Tag",
         s"""Delete Bank Level Endpoint Tag.""",
         EmptyBody, Full(true),
-        List($AuthenticatedUserIsRequired, $BankNotFound, UserHasMissingRoles, UnknownError),
+        List($AuthenticatedUserIsRequired, $BankNotFound, UserHasMissingRoles, EndpointTagNotFoundByEndpointTagId, UnknownError),
         List(apiTagApi),
         Some(List(canDeleteBankLevelEndpointTag)),
         http4sPartialFunction = Some(deleteBankLevelEndpointTag))
@@ -8368,7 +8425,7 @@ object Http4s400 {
         |""",
         EmptyBody,
         EmptyBody,
-        List(UserHasMissingRoles, BankNotFound, UnknownError),
+        List(UserHasMissingRoles, BankNotFound, BankAttributeNotFound, UnknownError),
         List(apiTagBank, apiTagBankAttribute, apiTagAttribute),
         Some(List(canDeleteBankAttribute)),
         http4sPartialFunction = Some(deleteBankAttribute)
@@ -8679,6 +8736,8 @@ object Http4s400 {
         EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
           for {
             (customer, _) <- NewStyle.function.getCustomerByCustomerId(customerId, Some(cc))
+            // only customers of the bank in the path
+            _ <- checkCustomerBank(customer, bank.bankId.value, customerId, cc, 404)
             (messages, _) <- NewStyle.function.getCustomerMessages(customer, bank.bankId, Some(cc))
           } yield JSONFactory400.createCustomerMessagesJson(messages)
         }
@@ -8690,6 +8749,7 @@ object Http4s400 {
           (_, bank, postedData, cc) =>
             for {
               (customer, _) <- NewStyle.function.getCustomerByCustomerId(customerId, Some(cc))
+              _ <- checkCustomerBank(customer, bank.bankId.value, customerId, cc, 404)
               (_, _) <- NewStyle.function.createCustomerMessage(
                 customer, bank.bankId, postedData.transport, postedData.message,
                 postedData.from_department, postedData.from_person, Some(cc))
@@ -9094,7 +9154,7 @@ object Http4s400 {
         """,
         EmptyBody,
         customerMessagesJsonV400,
-        List(AuthenticatedUserIsRequired, $BankNotFound, UnknownError),
+        List(AuthenticatedUserIsRequired, $BankNotFound, InvalidCustomerBankId, UnknownError),
         List(apiTagMessage, apiTagCustomer),
         Some(List(canGetCustomerMessages)),
         http4sPartialFunction = Some(getCustomerMessages)
@@ -9115,7 +9175,8 @@ object Http4s400 {
         successMessage,
         List(
           AuthenticatedUserIsRequired,
-          $BankNotFound
+          $BankNotFound,
+          InvalidCustomerBankId
         ),
         List(apiTagMessage, apiTagCustomer, apiTagPerson),
         Some(List(canCreateCustomerMessage)),
@@ -9242,7 +9303,7 @@ object Http4s400 {
         |""",
         EmptyBody,
         bankAttributeResponseJsonV400,
-        List($AuthenticatedUserIsRequired, $BankNotFound, InvalidJsonFormat, UnknownError),
+        List($AuthenticatedUserIsRequired, $BankNotFound, InvalidJsonFormat, BankAttributeNotFound, UnknownError),
         List(apiTagBank, apiTagBankAttribute, apiTagAttribute),
         Some(List(canGetBankAttribute)),
         http4sPartialFunction = Some(getBankAttribute)
@@ -9591,7 +9652,13 @@ object Http4s400 {
               400, Some(cc)) {
               com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[EndpointTagJson400]
             }
-            (_, callContext) <- NewStyle.function.getEndpointTag(endpointTagId, Some(cc))
+            (storedTag, callContext) <- NewStyle.function.getEndpointTag(endpointTagId, Some(cc))
+            // only a tag of this bank and this operation can be changed here
+            _ <- code.util.Helper.booleanToFuture(
+              s"$EndpointTagNotFoundByEndpointTagId Current ENDPOINT_TAG_ID is $endpointTagId",
+              404, callContext) {
+              storedTag.bankId == Some(bankIdStr) && storedTag.operationId == operationId
+            }
             (exists, callContext2) <- NewStyle.function.checkBankLevelEndpointTagExists(
               bankIdStr, operationId, endpointTag.tag_name, callContext)
             _ <- code.util.Helper.booleanToFuture(

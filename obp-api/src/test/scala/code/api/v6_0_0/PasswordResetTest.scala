@@ -311,6 +311,7 @@ class PasswordResetTest extends V600ServerSetup with code.setup.EnvVarOverride {
       And("The token should be invalidated (using the same token again should fail)")
       val response600Again = makePostRequest(request600, write(completeJson))
       response600Again.code should equal(400)
+      response600Again.body.extract[ErrorMessage].message should equal(PasswordResetLinkUsedOrReplaced)
 
       // Clean up
       AuthUser.find(By(AuthUser.username, testUsername)).map(_.delete_!)
@@ -334,8 +335,37 @@ class PasswordResetTest extends V600ServerSetup with code.setup.EnvVarOverride {
       val request600 = (v6_0_0_Request / "users" / "password").POST
       val completeJson = JSONFactory600.PostResetPasswordCompleteJsonV600(expiredToken, strongPassword)
       val response600 = makePostRequest(request600, write(completeJson))
-      Then("We should get a 400")
+      Then("We should get a 400 saying the link has expired")
       response600.code should equal(400)
+      response600.body.extract[ErrorMessage].message should equal(PasswordResetLinkExpired)
+
+      // Clean up
+      AuthUser.find(By(AuthUser.username, testUsername)).map(_.delete_!)
+    }
+
+    Scenario("Fail to reset password with a link that a newer reset email replaced", ApiEndpoint3, VersionOfApi) {
+      val testUsername = "replaced@tesobe.com"
+      val authUser: AuthUser = AuthUser.create
+        .email(testUsername)
+        .username(testUsername)
+        .password(strongPassword)
+        .validated(true)
+        .saveMe()
+      val olderUniqueId = UUID.randomUUID().toString.replace("-", "")
+      authUser.uniqueId.set(olderUniqueId)
+      authUser.save
+      val olderToken = createJwtToken(olderUniqueId)
+      And("A newer reset request gives the user a new one-time code")
+      authUser.uniqueId.set(UUID.randomUUID().toString.replace("-", ""))
+      authUser.save
+
+      When("We try to complete the reset with the older link")
+      val request600 = (v6_0_0_Request / "users" / "password").POST
+      val completeJson = JSONFactory600.PostResetPasswordCompleteJsonV600(olderToken, "NewStr0ng!Pass123")
+      val response600 = makePostRequest(request600, write(completeJson))
+      Then("We should get a 400 saying the link was used or replaced, with no internal details")
+      response600.code should equal(400)
+      response600.body.extract[ErrorMessage].message should equal(PasswordResetLinkUsedOrReplaced)
 
       // Clean up
       AuthUser.find(By(AuthUser.username, testUsername)).map(_.delete_!)
@@ -346,8 +376,9 @@ class PasswordResetTest extends V600ServerSetup with code.setup.EnvVarOverride {
       val request600 = (v6_0_0_Request / "users" / "password").POST
       val completeJson = JSONFactory600.PostResetPasswordCompleteJsonV600("bogus_token_12345", strongPassword)
       val response600 = makePostRequest(request600, write(completeJson))
-      Then("We should get a 400")
+      Then("We should get a 400 saying the link is not valid")
       response600.code should equal(400)
+      response600.body.extract[ErrorMessage].message should equal(PasswordResetLinkNotValid)
     }
 
     Scenario("Fail to reset password with empty token", ApiEndpoint3, VersionOfApi) {

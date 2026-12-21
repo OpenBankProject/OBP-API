@@ -73,7 +73,7 @@ import code.metrics.APIMetrics
 import code.model.dataAccess.AuthUser
 import code.model.{AppType, Consumer}
 import code.ratelimiting.{RateLimiting, RateLimitingDI}
-import code.regulatedentities.MappedRegulatedEntityProvider
+import code.regulatedentities.{MappedRegulatedEntityProvider, RegulatedEntityStatus}
 import code.userlocks.UserLocksProvider
 import code.users.Users
 import code.util.Helper
@@ -378,6 +378,11 @@ object Http4s510 {
             _ <- Helper.booleanToFuture(s"$InvalidJsonValue BANK_ID has to be the same in the URL and Body", 400, Some(cc)) {
               atmJson.bank_id == bankId.value
             }
+            // creating never overwrites an ATM: changing one needs the update Role
+            existingAtm <- Connector.connector.vend.getAtm(bankId, AtmId(atmJson.id.get), Some(cc))
+            _ <- Helper.booleanToFuture(AtmIdAlreadyExists, 409, Some(cc)) {
+              existingAtm.isEmpty
+            }
             atm <- NewStyle.function.tryons(CouldNotTransformJsonToInternalModel + " Atm", 400, Some(cc)) {
               JSONFactory510.transformToAtmFromV510(atmJson)
             }
@@ -396,7 +401,7 @@ object Http4s510 {
       s"""Create ATM.""",
       postAtmJsonV510,
       atmJsonV510,
-      List($AuthenticatedUserIsRequired, InvalidJsonFormat, UnknownError),
+      List($AuthenticatedUserIsRequired, InvalidJsonFormat, AtmIdAlreadyExists, UnknownError),
       List(apiTagATM),
       Some(List(canCreateAtm, canCreateAtmAtAnyBank)),
       http4sPartialFunction = Some(createAtm)
@@ -772,7 +777,7 @@ object Http4s510 {
       |**Configuration properties (for runtime validation):**
       |- `truststore.path.tpp_signature` - Path to trust store for certificate validation during API requests
       |- `truststore.password.tpp_signature` - Trust store password
-      |- `use_tpp_signature_revocation_list` - Enable/disable CRL checking during requests (default: true)
+      |- `use_tpp_signature_revocation_list` - Check the certificate against its CA's revocation list (CRL), downloaded from the address in the certificate, during requests (default: true). OBP-API must be able to reach that address
       |- `consumer_validation_method_for_consent` - Set to "CONSUMER_CERTIFICATE" for cert-based validation
       |- `bypass_tpp_signature_validation` - Emergency bypass (default: false, use only for testing)
       |
@@ -1507,6 +1512,10 @@ object Http4s510 {
           for {
             (_, _) <- NewStyle.function.getAtm(bankId, atmId, Some(cc))
             (attribute, _) <- NewStyle.function.getAtmAttributeById(atmAttributeId, Some(cc))
+            // show it only if it belongs to this ATM at this bank
+            _ <- Helper.booleanToFuture(AtmAttributeNotFound, 404, Some(cc)) {
+              attribute.bankId == bankId && attribute.atmId == atmId
+            }
           } yield JSONFactory510.createAtmAttributeJson(attribute)
         }
     }
@@ -1523,7 +1532,7 @@ object Http4s510 {
       |""",
       EmptyBody,
       atmAttributeResponseJsonV510,
-      List($AuthenticatedUserIsRequired, $BankNotFound, InvalidJsonFormat, UnknownError),
+      List($AuthenticatedUserIsRequired, $BankNotFound, InvalidJsonFormat, AtmAttributeNotFound, UnknownError),
       List(apiTagATM, apiTagAtmAttribute, apiTagAttribute),
       Some(List(canGetAtmAttribute, canGetAtmAttributeAtAnyBank)),
       http4sPartialFunction = Some(getAtmAttribute)
@@ -1580,6 +1589,11 @@ object Http4s510 {
           val bankId = BankId(bankIdStr); val atmId = AtmId(atmIdStr)
           for {
             (_, _) <- NewStyle.function.getAtm(bankId, atmId, Some(cc))
+            (attributes, _) <- NewStyle.function.getAtmAttributesByAtm(bankId, atmId, Some(cc))
+            // delete only an attribute this ATM has
+            _ <- Helper.booleanToFuture(AtmAttributeNotFound, 404, Some(cc)) {
+              attributes.exists(_.atmAttributeId == atmAttributeId)
+            }
             (deleted, _) <- NewStyle.function.deleteAtmAttribute(atmAttributeId, Some(cc))
           } yield deleted
         }
@@ -1599,7 +1613,7 @@ object Http4s510 {
       |""",
       EmptyBody,
       EmptyBody,
-      List($AuthenticatedUserIsRequired, $BankNotFound, UserHasMissingRoles, UnknownError),
+      List($AuthenticatedUserIsRequired, $BankNotFound, UserHasMissingRoles, AtmAttributeNotFound, UnknownError),
       List(apiTagATM, apiTagAtmAttribute, apiTagAttribute),
       Some(List(canDeleteAtmAttribute, canDeleteAtmAttributeAtAnyBank)),
       http4sPartialFunction = Some(deleteAtmAttribute)
@@ -2221,7 +2235,12 @@ object Http4s510 {
       case req @ DELETE -> `prefixPath` / "users" / userId / "non-personal" / "attributes" / userAttributeId =>
         EndpointHelpers.withUserDelete(req) { (_, cc) =>
           for {
-            (_, _) <- NewStyle.function.getUserByUserId(userId, Some(cc))
+            (user, _) <- NewStyle.function.getUserByUserId(userId, Some(cc))
+            (attributes, _) <- NewStyle.function.getNonPersonalUserAttributes(user.userId, Some(cc))
+            // only this user's non-personal attributes can be deleted here
+            _ <- Helper.booleanToFuture(UserAttributeNotFound, 404, Some(cc)) {
+              attributes.exists(_.userAttributeId == userAttributeId)
+            }
             (deleted, _) <- Connector.connector.vend.deleteUserAttribute(userAttributeId, Some(cc))
               .map(i => (connectorEmptyResponse(i._1, Some(cc)), i._2))
           } yield deleted
@@ -2235,7 +2254,7 @@ object Http4s510 {
       |${userAuthenticationMessage(true)}
       |""".stripMargin,
       EmptyBody, EmptyBody,
-      List(AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidConnectorResponse, UnknownError),
+      List(AuthenticatedUserIsRequired, UserHasMissingRoles, UserAttributeNotFound, InvalidConnectorResponse, UnknownError),
       List(apiTagUser),
       Some(List(canDeleteNonPersonalUserAttribute)),
       http4sPartialFunction = Some(deleteNonPersonalUserAttribute)
@@ -3201,9 +3220,23 @@ object Http4s510 {
             _ <- code.api.util.RedirectUrlValidation.checkRedirectUrls(postedJson.redirect_url.getOrElse(""), Some(cc), applyHostList = false)
             certificateInfo: CertificateInfoJsonV510 <- Future(X509.getCertificateInfo(pem))
               .map(unboxFullOrFail(_, Some(cc), X509GeneralError))
-            _ <- Helper.booleanToFuture(RegulatedEntityNotFoundByCertificate, 400, Some(cc)) {
-              MappedRegulatedEntityProvider.getRegulatedEntities()
-                .exists(_.entityCertificatePublicKey.replace("""\n""", "") == pem.getOrElse("").replace("""\n""", ""))
+            // An entity also matches when it holds this certificate and today is within its dates
+            parsedCertificate = pem.flatMap(p => Helpers.tryo(code.api.util.BerlinGroupSigning.parseCertificate(p)).toOption)
+            entityIdsWithCurrentCertificate = parsedCertificate.toList
+              .flatMap(c => code.regulatedentities.RegulatedEntityCertificates.entityIdsWithCurrentCertificate(c))
+            matchingEntities = MappedRegulatedEntityProvider.getRegulatedEntities()
+              .filter(e => e.entityCertificatePublicKey.replace("""\n""", "") == pem.getOrElse("").replace("""\n""", "") ||
+                entityIdsWithCurrentCertificate.contains(e.entityId))
+            _ <- Helper.booleanToFuture(
+              parsedCertificate.map(code.api.util.BerlinGroupSigning.noEntityByCertificateMessage)
+                .getOrElse(RegulatedEntityNotFoundByCertificate), 400, Some(cc)) {
+              matchingEntities.nonEmpty
+            }
+            // With regulated_entities.check_status on, only an active entity may register
+            refusals = matchingEntities.map(RegulatedEntityStatus.refusal(_))
+            statusRefusal = if (refusals.contains(None)) None else refusals.headOption.flatten
+            _ <- Helper.booleanToFuture(statusRefusal.getOrElse(RegulatedEntityIsNotActive), 403, Some(cc)) {
+              statusRefusal.isEmpty
             }
             (consumer, _) <- createConsumerNewStyle(
               key = Some(Helpers.randomString(40).toLowerCase),
@@ -3311,6 +3344,8 @@ object Http4s510 {
       |**Error Scenarios:**
       |- JWT signature invalid → `PostJsonIsNotSigned` (400)
       |- Certificate not in Regulated Entity registry → `RegulatedEntityNotFoundByCertificate` (400)
+      |- Regulated Entity is not active, when the prop `regulated_entities.check_status` is true → `RegulatedEntityIsNotActive` (403)
+      |- Certificate held by a Regulated Entity, but expired or not yet valid → `RegulatedEntityCertificateIsNotCurrent` (400)
       |- Invalid JWT format → `InvalidJsonFormat` (400)
       |- Missing PSD2-CERT header → Signature verification fails
       |
@@ -3319,7 +3354,8 @@ object Http4s510 {
       |""",
       ConsumerJwtPostJsonV510("eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJkZXNjcmlwdGlvbiI6IlRQUCBkZXNjcmlwdGlvbiJ9.c5gPPsyUmnVW774y7h2xyLXg0wdtu25nbU2AvOmyzcWa7JTdCKuuy3CblxueGwqYkQDDQIya1Qny4blyAvh_a1Q28LgzEKBcH7Em9FZXerhkvR9v4FWbCC5AgNLdQ7sR8-rUQdShmJcGDKdVmsZjuO4XhY2Zx0nFnkcvYfsU9bccoAvkKpVJATXzwBqdoEOuFlplnbxsMH1wWbAd3hbcPPWTdvO43xavNZTB5ybgrXVDEYjw8D-98_ZkqxS0vfvhJ4cGefHViaFzp6zXm7msdBpcE__O9rFbdl9Gvup_bsMbrHJioIrmc2d15Yc-tTNTF9J4qjD_lNxMRlx5o2TZEw"),
       consumerJsonV510,
-      List(InvalidJsonFormat, InvalidRedirectUrl, ConsumerCertificateAlreadyExists, UnknownError),
+      List(InvalidJsonFormat, InvalidRedirectUrl, ConsumerCertificateAlreadyExists, RegulatedEntityIsNotActive,
+        RegulatedEntityCertificateIsNotCurrent, UnknownError),
       List(apiTagDirectory, apiTagConsumer),
       Some(Nil),
       http4sPartialFunction = Some(createConsumerDynamicRegistration)

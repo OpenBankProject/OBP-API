@@ -397,6 +397,10 @@ To populate the OBP database with sandbox data:
 
 OBP-API runs on http4s Ember. Standard security headers (Cache-Control, X-Frame-Options, X-Content-Type-Options, Correlation-Id, etc.) are applied automatically by `Http4sStandardHeaders` (wired into `Http4sApp.httpApp`) to all responses. Cookie flags and other session-related settings can be configured via the props file.
 
+### Checking TPP certificates for revocation
+
+When a Berlin Group request is signed (`TPP-Signature-Certificate` header), OBP-API checks the certificate against the trust store in `truststore.path.tpp_signature` and, with `use_tpp_signature_revocation_list=true` (the default), against its CA's Certificate Revocation List (CRL). OBP-API downloads the CRL from the address written in the certificate, so the server must be able to reach each CA's CRL address. It keeps each CRL until the CRL's own next update date and keeps using it while the CA cannot be reached (`tpp_signature_crl.refresh_interval_in_seconds`, `tpp_signature_crl.timeout_in_milliseconds`). A revoked certificate is refused, and so is one for which no valid CRL is held. Requests without a signature certificate are not affected. For local testing without a reachable CRL, set `use_tpp_signature_revocation_list=false`. See the Glossary item Certificate-Revocation and `docs/MTLS.md`.
+
 ## Server Mode Configuration (Removed)
 
 **IMPORTANT:** The `server_mode` configuration property has been completely removed from OBP-API.

@@ -967,6 +967,16 @@ object Http4s600 {
     }
 
 
+    // a parent customer, when given, must exist at the bank in the path
+    private def checkParentCustomerAtBank(parentId: String, bankId: BankId, callContext: Option[CallContext]): Future[Unit] =
+      if (parentId.isEmpty) Future.successful(())
+      else for {
+        (parent, _) <- NewStyle.function.getCustomerByCustomerId(parentId, callContext)
+        _ <- Helper.booleanToFuture(ParentCustomerNotFound, 404, callContext) {
+          parent.bankId == bankId.value
+        }
+      } yield ()
+
     // Route: POST /obp/v6.0.0/banks/BANK_ID/customers (201)
     lazy val createCustomer: Http4sRoute = Http4sRoute {
       case req @ POST -> `prefixPath` / "banks" / bankIdStr / "customers" =>
@@ -1009,8 +1019,7 @@ object Http4s600 {
               List("INDIVIDUAL", "CORPORATE", "SUBSIDIARY").contains(customerType)
             }
             parentCustomerIdValue = postedData.parent_customer_id.getOrElse("")
-            _ <- if (parentCustomerIdValue.nonEmpty) NewStyle.function.getCustomerByCustomerId(parentCustomerIdValue, callContext).map(_ => ())
-                 else Future.successful(())
+            _ <- checkParentCustomerAtBank(parentCustomerIdValue, bankId, callContext)
             (customer, _) <- NewStyle.function.createCustomerC2(
               bankId, postedData.legal_name, customerNumber, postedData.mobile_phone_number,
               postedData.email.getOrElse(""),
@@ -1785,7 +1794,10 @@ object Http4s600 {
       getAbacRuleSchema,
       backupSystemDynamicEntity,
       backupBankLevelDynamicEntity,
-      deleteSystemDynamicEntityCascade
+      deleteSystemDynamicEntityCascade,
+      createRegulatedEntityCertificate,
+      getRegulatedEntityCertificates,
+      deleteRegulatedEntityCertificate
       // createCorporateCustomer + createRetailCustomer deferred — share
       // the 60-line date-parsing/customer-number generation logic of
       // createCustomer (already migrated); will batch as a focused pass.
@@ -3569,13 +3581,15 @@ object Http4s600 {
     // PUT /obp/v6.0.0/banks/BANK_ID/chat-rooms/CHAT_ROOM_ID/open-room
     lazy val setBankChatRoomOpenRoom: Http4sRoute = Http4sRoute {
       case req @ PUT -> `prefixPath` / "banks" / _ / "chat-rooms" / chatRoomId / "open-room" =>
-        EndpointHelpers.withUserAndBank(req) { (_, _, cc) =>
+        EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
           val rawBody = cc.httpBody.getOrElse("")
           for {
             json <- Future(com.openbankproject.commons.util.JsonAliases.parse(rawBody))
             isOpenRoom = (json \ "is_open_room").extractOrElse[Boolean](false)
             roomBox <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend.getChatRoom(chatRoomId))
-            _ <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
+            room <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
+            // only a room of the bank in the path can be changed here
+            _ <- Helper.booleanToFuture(ChatRoomNotFound, 404, cc = Some(cc)) { room.bankId == bank.bankId.value }
             updBox <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend
               .setIsOpenRoom(chatRoomId, isOpenRoom))
             updated <- Future(unboxFullOrFail(updBox, Some(cc),
@@ -3594,7 +3608,9 @@ object Http4s600 {
             json <- Future(com.openbankproject.commons.util.JsonAliases.parse(rawBody))
             isOpenRoom = (json \ "is_open_room").extractOrElse[Boolean](false)
             roomBox <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend.getChatRoom(chatRoomId))
-            _ <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
+            room <- Future(unboxFullOrFail(roomBox, Some(cc), ChatRoomNotFound, 404))
+            // only a system room, one with no bank, can be changed here
+            _ <- Helper.booleanToFuture(ChatRoomNotFound, 404, cc = Some(cc)) { room.bankId.isEmpty }
             updBox <- Future(code.chat.ChatRoomTrait.chatRoomProvider.vend
               .setIsOpenRoom(chatRoomId, isOpenRoom))
             updated <- Future(unboxFullOrFail(updBox, Some(cc),
@@ -4559,8 +4575,9 @@ object Http4s600 {
 
     lazy val getSignatoryPanels: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "banks" / _ / "mandates" / mandateId / "signatory-panels" =>
-        EndpointHelpers.withUserAndBank(req) { (_, _, cc) =>
+        EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
           for {
+            _ <- checkMandateOfBank(bank.bankId.value, mandateId, cc)
             (panelsBox, _) <- BankConnector.connector.vend.getSignatoryPanelsByMandateId(
               mandateId, Some(cc)).map(i => (i._1, i._2))
             panels <- Future(unboxFullOrFail(panelsBox, Some(cc),
@@ -4568,6 +4585,15 @@ object Http4s600 {
           } yield JSONFactory600.createSignatoryPanelsJsonV600(panels)
         }
     }
+
+    // only a mandate that exists and belongs to the bank in the path
+    private def checkMandateOfBank(bankId: String, mandateId: String, cc: CallContext): Future[Box[Unit]] =
+      for {
+        (mandateBox, _) <- BankConnector.connector.vend.getMandateById(mandateId, Some(cc))
+        ok <- Helper.booleanToFuture(s"$MandateNotFound Current MANDATE_ID($mandateId)", 404, cc = Some(cc)) {
+          mandateBox.exists(_.bankId == bankId)
+        }
+      } yield ok
 
     // only a panel of the mandate in the path, whose mandate is of the bank in the path
     private def getSignatoryPanelInPath(bankId: String, mandateId: String, panelId: String,
@@ -4693,22 +4719,19 @@ object Http4s600 {
             _ <- Helper.booleanToFuture(InvalidStrongPasswordFormat, 400, Some(cc)) {
               APIUtil.fullPasswordValidation(postedData.new_password)
             }
-            _ <- Helper.booleanToFuture(s"$UnknownError Invalid or expired reset token", cc = Some(cc)) {
+            _ <- Helper.booleanToFuture(PasswordResetLinkNotValid, 400, Some(cc)) {
               try CertificateUtil.verifywtWithHmacProtection(token) catch { case _: Exception => false }
             }
-            uniqueId <- NewStyle.function.tryons(
-              s"$UnknownError Invalid or expired reset token", 400, Some(cc)) {
-              val signedJWT = com.nimbusds.jwt.SignedJWT.parse(token)
-              val expiration = signedJWT.getJWTClaimsSet.getExpirationTime
-              if (expiration == null || expiration.before(new java.util.Date()))
-                throw new Exception("Token has expired")
-              signedJWT.getJWTClaimsSet.getSubject
+            claims = com.nimbusds.jwt.SignedJWT.parse(token).getJWTClaimsSet
+            _ <- Helper.booleanToFuture(PasswordResetLinkExpired, 400, Some(cc)) {
+              Option(claims.getExpirationTime).exists(_.after(new java.util.Date()))
             }
-            authUserBox <- Future(code.model.dataAccess.AuthUser.findUserByValidationToken(uniqueId))
-            user <- NewStyle.function.tryons(
-              s"$UnknownError Invalid or expired reset token", 400, Some(cc)) {
-              authUserBox.openOrThrowException("User not found")
+            // Each reset request and each completed reset give the user a new one-time code, so no user holds the code of a used or replaced link.
+            authUserBox <- Future(code.model.dataAccess.AuthUser.findUserByValidationToken(claims.getSubject))
+            _ <- Helper.booleanToFuture(PasswordResetLinkUsedOrReplaced, 400, Some(cc)) {
+              authUserBox.isDefined
             }
+            user = authUserBox.openOrThrowException(attemptedToOpenAnEmptyBox)
           } yield {
             user.password.set(postedData.new_password)
             user.uniqueId.set(java.util.UUID.randomUUID().toString.replace("-", ""))
@@ -5096,9 +5119,7 @@ object Http4s600 {
               List("CORPORATE", "SUBSIDIARY").contains(customerType)
             }
             parentId = postedData.parent_customer_id.getOrElse("")
-            _ <- if (parentId.nonEmpty)
-              NewStyle.function.getCustomerByCustomerId(parentId, Some(cc)).map(_ => ())
-            else Future.successful(())
+            _ <- checkParentCustomerAtBank(parentId, bankId, Some(cc))
             (customer, _) <- NewStyle.function.createCustomerC2(
               bankId, postedData.legal_name, customerNumber, postedData.mobile_phone_number,
               postedData.email.getOrElse(""),
@@ -5795,12 +5816,19 @@ object Http4s600 {
     }
 
 
+    // only a link of the bank in the path; another bank's link is not found
+    private def getCustomerLinkAtBank(bankIdStr: String, customerLinkId: String, cc: CallContext) =
+      for {
+        (link, _) <- NewStyle.function.getCustomerLinkById(customerLinkId, Some(cc))
+        _ <- Helper.booleanToFuture(CustomerLinkNotFound, 404, Some(cc))(link.bankId == bankIdStr)
+      } yield link
+
     // Route: GET /obp/v6.0.0/banks/BANK_ID/customer-links/CUSTOMER_LINK_ID
     lazy val getCustomerLinkById: Http4sRoute = Http4sRoute {
-      case req @ GET -> `prefixPath` / "banks" / _ / "customer-links" / customerLinkId =>
+      case req @ GET -> `prefixPath` / "banks" / bankIdStr / "customer-links" / customerLinkId =>
         EndpointHelpers.withUserAndBank(req) { (_, _, cc) =>
           for {
-            (link, _) <- NewStyle.function.getCustomerLinkById(customerLinkId, Some(cc))
+            link <- getCustomerLinkAtBank(bankIdStr, customerLinkId, cc)
           } yield JSONFactory600.createCustomerLinkJson(link)
         }
     }
@@ -5808,13 +5836,14 @@ object Http4s600 {
 
     // Route: PUT /obp/v6.0.0/banks/BANK_ID/customer-links/CUSTOMER_LINK_ID
     lazy val updateCustomerLink: Http4sRoute = Http4sRoute {
-      case req @ PUT -> `prefixPath` / "banks" / _ / "customer-links" / customerLinkId =>
+      case req @ PUT -> `prefixPath` / "banks" / bankIdStr / "customer-links" / customerLinkId =>
         EndpointHelpers.executeAndRespond(req) { implicit cc =>
           val rawBody = cc.httpBody.getOrElse("")
           for {
             postedData <- NewStyle.function.tryons(s"$InvalidJsonFormat The Json body should be the PutCustomerLinkJsonV600", 400, Some(cc)) {
               com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[PutCustomerLinkJsonV600]
             }
+            _ <- getCustomerLinkAtBank(bankIdStr, customerLinkId, cc)
             (updated, _) <- NewStyle.function.updateCustomerLinkById(customerLinkId, postedData.relationship_to, Some(cc))
           } yield JSONFactory600.createCustomerLinkJson(updated)
         }
@@ -5823,9 +5852,10 @@ object Http4s600 {
 
     // Route: DELETE /obp/v6.0.0/banks/BANK_ID/customer-links/CUSTOMER_LINK_ID (204)
     lazy val deleteCustomerLink: Http4sRoute = Http4sRoute {
-      case req @ DELETE -> `prefixPath` / "banks" / _ / "customer-links" / customerLinkId =>
+      case req @ DELETE -> `prefixPath` / "banks" / bankIdStr / "customer-links" / customerLinkId =>
         EndpointHelpers.executeDelete(req) { implicit cc =>
           for {
+            _ <- getCustomerLinkAtBank(bankIdStr, customerLinkId, cc)
             _ <- NewStyle.function.deleteCustomerLinkById(customerLinkId, Some(cc))
           } yield ""
         }
@@ -6471,15 +6501,19 @@ object Http4s600 {
             _ <- Helper.booleanToFuture(s"$RateLimitScopeNotSupported Remove: ${scopeFields.mkString(", ")}", 400, Some(cc)) {
               scopeFields.isEmpty
             }
-            existing <- RateLimitingDI.rateLimiting.vend.getByRateLimitingId(rateLimitingId)
-            _ <- RateLimitingDI.rateLimiting.vend.updateConsumerCallLimits(
+            // only a record of the consumer in the path
+            existing <- RateLimitingDI.rateLimiting.vend.getByRateLimitingId(rateLimitingId).map { box =>
+              unboxFullOrFail(box.filter(_.consumerId == consumerId), Some(cc), RateLimitingNotFound, 404)
+            }
+            updatedBox <- RateLimitingDI.rateLimiting.vend.updateConsumerCallLimits(
               rateLimitingId, postJson.from_date, postJson.to_date,
               // rateLimitScopeFields has refused any value that is not blank; the bank_id of a record an
               // API Product Subscription wrote is kept.
-              None, None, existing.toOption.flatMap(_.bankId),
+              None, None, existing.bankId,
               Some(postJson.per_second_call_limit), Some(postJson.per_minute_call_limit),
               Some(postJson.per_hour_call_limit), Some(postJson.per_day_call_limit),
               Some(postJson.per_week_call_limit), Some(postJson.per_month_call_limit))
+            _ <- Future(unboxFullOrFail(updatedBox, Some(cc), UpdateConsumerError, 400)) // refuse an unsaved update
             date = new java.util.Date()
             (activeRateLimit, ids) <- RateLimitingUtil.getActiveRateLimitsWithIds(consumerId, date)
           } yield JSONFactory600.createActiveRateLimitsJsonV600FromCallLimit(activeRateLimit, ids, date)
@@ -6493,6 +6527,10 @@ object Http4s600 {
         EndpointHelpers.executeDelete(req) { cc =>
           for {
             _ <- NewStyle.function.getConsumerByConsumerId(consumerId, Some(cc))
+            // delete only a record that belongs to this consumer
+            _ <- RateLimitingDI.rateLimiting.vend.getByRateLimitingId(rateLimitingId).map { box =>
+              unboxFullOrFail(box.filter(_.consumerId == consumerId), Some(cc), RateLimitingNotFound, 404)
+            }
             _ <- RateLimitingDI.rateLimiting.vend.deleteByRateLimitingId(rateLimitingId)
           } yield ()
         }
@@ -6813,11 +6851,15 @@ object Http4s600 {
 
     // Route: GET /obp/v6.0.0/banks/BANK_ID/accounts/ACCOUNT_ID/mandates/MANDATE_ID
     lazy val getMandate: Http4sRoute = Http4sRoute {
-      case req @ GET -> `prefixPath` / "banks" / _ / "accounts" / _ / "mandates" / mandateId =>
+      case req @ GET -> `prefixPath` / "banks" / bankId / "accounts" / accountId / "mandates" / mandateId =>
         EndpointHelpers.withBankAccount(req) { (_, _, cc) =>
           for {
             (mandate, _) <- BankConnector.connector.vend.getMandateById(mandateId, Some(cc))
               .map(i => (unboxFullOrFail(i._1, Some(cc), s"Mandate not found. Mandate ID: $mandateId", 404), i._2))
+            // show only a mandate of the bank and account in the path
+            _ <- Helper.booleanToFuture(s"$MandateNotFound Current MANDATE_ID($mandateId)", 404, cc = Some(cc)) {
+              mandate.bankId == bankId && mandate.accountId == accountId
+            }
           } yield JSONFactory600.createMandateJsonV600(mandate)
         }
     }
@@ -6825,12 +6867,17 @@ object Http4s600 {
 
     // Route: PUT /obp/v6.0.0/banks/BANK_ID/accounts/ACCOUNT_ID/mandates/MANDATE_ID
     lazy val updateMandate: Http4sRoute = Http4sRoute {
-      case req @ PUT -> `prefixPath` / "banks" / _ / "accounts" / _ / "mandates" / mandateId =>
+      case req @ PUT -> `prefixPath` / "banks" / bankId / "accounts" / accountId / "mandates" / mandateId =>
         EndpointHelpers.executeAndRespond(req) { implicit cc =>
           val rawBody = cc.httpBody.getOrElse("")
           for {
             updateJson <- NewStyle.function.tryons(InvalidJsonFormat, 400, Some(cc)) {
               com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[UpdateMandateJsonV600]
+            }
+            // only a mandate of the bank and account in the path
+            (mandateBox, _) <- BankConnector.connector.vend.getMandateById(mandateId, Some(cc))
+            _ <- Helper.booleanToFuture(s"$MandateNotFound Current MANDATE_ID($mandateId)", 404, cc = Some(cc)) {
+              mandateBox.exists(m => m.bankId == bankId && m.accountId == accountId)
             }
             validFrom <- parseMandateDate(updateJson.valid_from, "valid_from", cc)
             validTo <- parseMandateDate(updateJson.valid_to, "valid_to", cc)
@@ -6846,9 +6893,14 @@ object Http4s600 {
 
     // Route: DELETE /obp/v6.0.0/banks/BANK_ID/accounts/ACCOUNT_ID/mandates/MANDATE_ID (204)
     lazy val deleteMandate: Http4sRoute = Http4sRoute {
-      case req @ DELETE -> `prefixPath` / "banks" / _ / "accounts" / _ / "mandates" / mandateId =>
+      case req @ DELETE -> `prefixPath` / "banks" / bankId / "accounts" / accountId / "mandates" / mandateId =>
         EndpointHelpers.executeDelete(req) { implicit cc =>
           for {
+            // delete only a mandate of the bank and account in the path
+            (mandateBox, _) <- BankConnector.connector.vend.getMandateById(mandateId, Some(cc))
+            _ <- Helper.booleanToFuture(s"$MandateNotFound Current MANDATE_ID($mandateId)", 404, cc = Some(cc)) {
+              mandateBox.exists(m => m.bankId == bankId && m.accountId == accountId)
+            }
             _ <- BankConnector.connector.vend.deleteMandate(mandateId, Some(cc))
               .map(i => (unboxFullOrFail(i._1, Some(cc), s"Could not delete mandate. Mandate ID: $mandateId"), i._2))
           } yield ""
@@ -6863,13 +6915,18 @@ object Http4s600 {
 
     // Route: POST /obp/v6.0.0/banks/BANK_ID/mandates/MANDATE_ID/provisions (201)
     lazy val createMandateProvision: Http4sRoute = Http4sRoute {
-      case req @ POST -> `prefixPath` / "banks" / _ / "mandates" / mandateId / "provisions" =>
+      case req @ POST -> `prefixPath` / "banks" / bankId / "mandates" / mandateId / "provisions" =>
         EndpointHelpers.executeFutureCreated(req) {
           implicit val cc: CallContext = req.callContext
           val rawBody = cc.httpBody.getOrElse("")
           for {
             createJson <- NewStyle.function.tryons(InvalidJsonFormat, 400, Some(cc)) {
               com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[CreateMandateProvisionJsonV600]
+            }
+            // only a mandate of the bank in the path
+            (mandateBox, _) <- BankConnector.connector.vend.getMandateById(mandateId, Some(cc))
+            _ <- Helper.booleanToFuture(s"$MandateNotFound Current MANDATE_ID($mandateId)", 404, cc = Some(cc)) {
+              mandateBox.exists(_.bankId == bankId)
             }
             sigReqJson = serializeSignatoryRequirements(createJson.signatory_requirements)
             (provision, _) <- BankConnector.connector.vend.createMandateProvision(
@@ -6889,8 +6946,9 @@ object Http4s600 {
     // Route: GET /obp/v6.0.0/banks/BANK_ID/mandates/MANDATE_ID/provisions
     lazy val getMandateProvisions: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "banks" / _ / "mandates" / mandateId / "provisions" =>
-        EndpointHelpers.withUserAndBank(req) { (_, _, cc) =>
+        EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
           for {
+            _ <- checkMandateOfBank(bank.bankId.value, mandateId, cc)
             (provisions, _) <- BankConnector.connector.vend.getMandateProvisionsByMandateId(mandateId, Some(cc))
               .map(i => (unboxFullOrFail(i._1, Some(cc), s"Could not get provisions for mandate: $mandateId"), i._2))
           } yield JSONFactory600.createMandateProvisionsJsonV600(provisions)
@@ -6900,9 +6958,10 @@ object Http4s600 {
 
     // Route: GET /obp/v6.0.0/banks/BANK_ID/mandates/MANDATE_ID/provisions/PROVISION_ID
     lazy val getMandateProvision: Http4sRoute = Http4sRoute {
-      case req @ GET -> `prefixPath` / "banks" / _ / "mandates" / _ / "provisions" / provisionId =>
-        EndpointHelpers.withUserAndBank(req) { (_, _, cc) =>
+      case req @ GET -> `prefixPath` / "banks" / _ / "mandates" / mandateId / "provisions" / provisionId =>
+        EndpointHelpers.withUserAndBank(req) { (_, bank, cc) =>
           for {
+            _ <- checkMandateProvisionInPath(bank.bankId.value, mandateId, provisionId, cc)
             (provision, _) <- BankConnector.connector.vend.getMandateProvisionById(provisionId, Some(cc))
               .map(i => (unboxFullOrFail(i._1, Some(cc), s"Mandate provision not found. Provision ID: $provisionId", 404), i._2))
           } yield JSONFactory600.createMandateProvisionJsonV600(provision)
@@ -6910,15 +6969,27 @@ object Http4s600 {
     }
 
 
+    // only a provision of the mandate in the path, whose mandate is of the bank in the path
+    private def checkMandateProvisionInPath(bankId: String, mandateId: String, provisionId: String,
+                                            cc: CallContext): Future[Box[Unit]] =
+      for {
+        (provisionBox, _) <- BankConnector.connector.vend.getMandateProvisionById(provisionId, Some(cc))
+        (mandateBox, _) <- BankConnector.connector.vend.getMandateById(mandateId, Some(cc))
+        ok <- Helper.booleanToFuture(s"$MandateProvisionNotFound Current PROVISION_ID($provisionId)", 404, cc = Some(cc)) {
+          provisionBox.exists(_.mandateId == mandateId) && mandateBox.exists(_.bankId == bankId)
+        }
+      } yield ok
+
     // Route: PUT /obp/v6.0.0/banks/BANK_ID/mandates/MANDATE_ID/provisions/PROVISION_ID
     lazy val updateMandateProvision: Http4sRoute = Http4sRoute {
-      case req @ PUT -> `prefixPath` / "banks" / _ / "mandates" / _ / "provisions" / provisionId =>
+      case req @ PUT -> `prefixPath` / "banks" / bankId / "mandates" / mandateId / "provisions" / provisionId =>
         EndpointHelpers.executeAndRespond(req) { implicit cc =>
           val rawBody = cc.httpBody.getOrElse("")
           for {
             updateJson <- NewStyle.function.tryons(InvalidJsonFormat, 400, Some(cc)) {
               com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[UpdateMandateProvisionJsonV600]
             }
+            _ <- checkMandateProvisionInPath(bankId, mandateId, provisionId, cc)
             sigReqJson = serializeSignatoryRequirements(updateJson.signatory_requirements)
             (provision, _) <- BankConnector.connector.vend.updateMandateProvision(
               provisionId, updateJson.provision_name, updateJson.provision_description,
@@ -6936,15 +7007,81 @@ object Http4s600 {
 
     // Route: DELETE /obp/v6.0.0/banks/BANK_ID/mandates/MANDATE_ID/provisions/PROVISION_ID (204)
     lazy val deleteMandateProvision: Http4sRoute = Http4sRoute {
-      case req @ DELETE -> `prefixPath` / "banks" / _ / "mandates" / _ / "provisions" / provisionId =>
+      case req @ DELETE -> `prefixPath` / "banks" / bankId / "mandates" / mandateId / "provisions" / provisionId =>
         EndpointHelpers.executeDelete(req) { implicit cc =>
           for {
+            _ <- checkMandateProvisionInPath(bankId, mandateId, provisionId, cc)
             _ <- BankConnector.connector.vend.deleteMandateProvision(provisionId, Some(cc))
               .map(i => (unboxFullOrFail(i._1, Some(cc), s"Could not delete provision. Provision ID: $provisionId"), i._2))
           } yield ""
         }
     }
 
+    // ─── Regulated Entity certificates (3) ──────────────────────────────
+
+    // A Regulated Entity that does not exist answers 404, not the connector's 400
+    private def regulatedEntityOr404(entityId: String, cc: CallContext): Future[com.openbankproject.commons.model.RegulatedEntityTrait] =
+      BankConnector.connector.vend.getRegulatedEntityByEntityId(entityId, Some(cc))
+        .map(i => unboxFullOrFail(i._1, Some(cc), RegulatedEntityNotFound, 404))
+
+    // Route: POST /obp/v6.0.0/regulated-entities/REGULATED_ENTITY_ID/certificates (201)
+    lazy val createRegulatedEntityCertificate: Http4sRoute = Http4sRoute {
+      case req @ POST -> `prefixPath` / "regulated-entities" / entityId / "certificates" =>
+        EndpointHelpers.executeFutureCreated(req) {
+          implicit val cc: CallContext = req.callContext
+          for {
+            entity <- regulatedEntityOr404(entityId, cc)
+            postedJson <- NewStyle.function.tryons(
+              s"$InvalidJsonFormat The Json body should be the PostRegulatedEntityCertificateJsonV600", 400, Some(cc)) {
+              com.openbankproject.commons.util.JsonAliases.parse(cc.httpBody.getOrElse("")).extract[PostRegulatedEntityCertificateJsonV600]
+            }
+            certificate <- NewStyle.function.tryons(InvalidRegulatedEntityCertificate, 400, Some(cc)) {
+              code.api.util.BerlinGroupSigning.parseCertificate(postedJson.certificate_pem)
+            }
+            // With no dates given, the certificate is accepted for its whole own validity
+            validFrom <- postedJson.valid_from.map(parseMandateDate(_, "valid_from", cc))
+              .getOrElse(Future.successful(certificate.getNotBefore))
+            validTo <- postedJson.valid_to.map(parseMandateDate(_, "valid_to", cc))
+              .getOrElse(Future.successful(certificate.getNotAfter))
+            _ <- Helper.booleanToFuture(InvalidRegulatedEntityCertificateDates, 400, Some(cc)) {
+              validFrom.before(validTo) && !validFrom.before(certificate.getNotBefore) && !validTo.after(certificate.getNotAfter)
+            }
+            _ <- Helper.booleanToFuture(RegulatedEntityCertificateAlreadyExists, 409, Some(cc)) {
+              !code.regulatedentities.RegulatedEntityCertificates.getByFingerprint(certificate)
+                .exists(_.regulatedEntityId == entity.entityId)
+            }
+            created <- Future(code.regulatedentities.RegulatedEntityCertificates.createCertificate(
+              entity.entityId, postedJson.certificate_pem.trim, certificate, validFrom, validTo))
+              .map(unboxFullOrFail(_, Some(cc), s"$UnknownError The certificate could not be saved.", 500))
+          } yield JSONFactory600.createRegulatedEntityCertificateJsonV600(created)
+        }
+    }
+
+    // Route: GET /obp/v6.0.0/regulated-entities/REGULATED_ENTITY_ID/certificates
+    lazy val getRegulatedEntityCertificates: Http4sRoute = Http4sRoute {
+      case req @ GET -> `prefixPath` / "regulated-entities" / entityId / "certificates" =>
+        EndpointHelpers.executeAndRespond(req) { implicit cc =>
+          for {
+            entity <- regulatedEntityOr404(entityId, cc)
+            certificates <- Future(code.regulatedentities.RegulatedEntityCertificates.getCertificates(entity.entityId))
+          } yield RegulatedEntityCertificatesJsonV600(certificates.map(JSONFactory600.createRegulatedEntityCertificateJsonV600))
+        }
+    }
+
+    // Route: DELETE /obp/v6.0.0/regulated-entities/REGULATED_ENTITY_ID/certificates/REGULATED_ENTITY_CERTIFICATE_ID (204)
+    lazy val deleteRegulatedEntityCertificate: Http4sRoute = Http4sRoute {
+      case req @ DELETE -> `prefixPath` / "regulated-entities" / entityId / "certificates" / certificateId =>
+        EndpointHelpers.executeDelete(req) { implicit cc =>
+          for {
+            entity <- regulatedEntityOr404(entityId, cc)
+            // A certificate of another entity is answered as if it did not exist
+            _ <- Future(code.regulatedentities.RegulatedEntityCertificates.getCertificate(entity.entityId, certificateId))
+              .map(unboxFullOrFail(_, Some(cc), RegulatedEntityCertificateNotFound, 404))
+            _ <- Future(code.regulatedentities.RegulatedEntityCertificates.deleteCertificate(entity.entityId, certificateId))
+              .map(unboxFullOrFail(_, Some(cc), s"$UnknownError The certificate could not be deleted.", 500))
+          } yield ""
+        }
+    }
 
     // `lazy val`: `resourceDocs +=` registrations are interleaved with endpoint
     // definitions throughout the rest of this object body (244 calls, all AFTER
@@ -6989,6 +7126,101 @@ object Http4s600 {
     registerBatch7()
     registerBatch8()
     registerBatch9()
+    registerRegulatedEntityCertificateDocs()
+
+    // The docs of the endpoints that manage a Regulated Entity's several certificates
+    private def registerRegulatedEntityCertificateDocs(): Unit = {
+      val exampleCertificate = RegulatedEntityCertificateJsonV600(
+        regulated_entity_certificate_id = "b3a5c7e2-6d1f-4c8a-9e2b-1f0d3c4a5b6e",
+        regulated_entity_id = "0d4f6a2c-8b1e-4f3a-a7c5-2e9b8d1f0a3c",
+        certificate_pem = "-----BEGIN CERTIFICATE-----\nMIIDdzCCAl+gAwIBAgIE...\n-----END CERTIFICATE-----",
+        fingerprint_sha256 = "5f2b8c0e9a7d4136b1c8e2f04a9d7c3b6e1f0a2d4c8b9e7f3a1d5c2b0e4f6a8c",
+        serial_number = "1082",
+        issuer = "CN=BANK CA (test),O=Bank,C=GH",
+        subject = "CN=Bank X TPP,O=Bank X,C=GH",
+        valid_from = "2026-01-01T00:00:00Z",
+        valid_to = "2027-01-01T00:00:00Z",
+        is_current = true
+      )
+      val certificatesNote =
+        s"""A Regulated Entity may hold several certificates, each with its own valid-from and valid-to dates.
+        |This lets a new certificate be added before the old one expires, so the entity can renew without a gap.
+        |
+        |The certificate check accepts a certificate only while the time is between its valid-from and valid-to dates.
+        |It also refuses an entity that is not active, when the property `regulated_entities.check_status` is true.
+        |See [Regulated Entities](/glossary#Regulated-Entities).
+        |""".stripMargin
+      resourceDocs += ResourceDoc(
+        implementedInApiVersion,
+        nameOf(createRegulatedEntityCertificate),
+        "POST",
+        "/regulated-entities/REGULATED_ENTITY_ID/certificates",
+        "Create Regulated Entity Certificate",
+        s"""Add a certificate to a Regulated Entity.
+        |
+        |$certificatesNote
+        |`certificate_pem` is an X.509 certificate in PEM format.
+        |`valid_from` and `valid_to` are optional and use the format yyyy-MM-dd'T'HH:mm:ss'Z'.
+        |When they are left out, the certificate's own validity period is used.
+        |They must fall within that period, and valid_from must be before valid_to.
+        |
+        |${userAuthenticationMessage(true)}
+        |""".stripMargin,
+        PostRegulatedEntityCertificateJsonV600(
+          certificate_pem = "-----BEGIN CERTIFICATE-----\nMIIDdzCCAl+gAwIBAgIE...\n-----END CERTIFICATE-----",
+          valid_from = Some("2026-01-01T00:00:00Z"),
+          valid_to = Some("2027-01-01T00:00:00Z")
+        ),
+        exampleCertificate,
+        List($AuthenticatedUserIsRequired, UserHasMissingRoles, RegulatedEntityNotFound, InvalidJsonFormat,
+          InvalidRegulatedEntityCertificate, InvalidDateFormat, InvalidRegulatedEntityCertificateDates,
+          RegulatedEntityCertificateAlreadyExists, UnknownError),
+        List(apiTagDirectory, apiTagApi),
+        Some(List(canCreateRegulatedEntityCertificate)),
+        http4sPartialFunction = Some(createRegulatedEntityCertificate)
+      )
+      resourceDocs += ResourceDoc(
+        implementedInApiVersion,
+        nameOf(getRegulatedEntityCertificates),
+        "GET",
+        "/regulated-entities/REGULATED_ENTITY_ID/certificates",
+        "Get Regulated Entity Certificates",
+        s"""Get the certificates of a Regulated Entity, the earliest valid-from date first.
+        |
+        |$certificatesNote
+        |`is_current` is true when the certificate check accepts the certificate now.
+        |
+        |${userAuthenticationMessage(true)}
+        |""".stripMargin,
+        EmptyBody,
+        RegulatedEntityCertificatesJsonV600(List(exampleCertificate)),
+        List($AuthenticatedUserIsRequired, UserHasMissingRoles, RegulatedEntityNotFound, UnknownError),
+        List(apiTagDirectory, apiTagApi),
+        Some(List(canGetRegulatedEntityCertificates)),
+        http4sPartialFunction = Some(getRegulatedEntityCertificates)
+      )
+      resourceDocs += ResourceDoc(
+        implementedInApiVersion,
+        nameOf(deleteRegulatedEntityCertificate),
+        "DELETE",
+        "/regulated-entities/REGULATED_ENTITY_ID/certificates/REGULATED_ENTITY_CERTIFICATE_ID",
+        "Delete Regulated Entity Certificate",
+        s"""Delete a certificate of a Regulated Entity.
+        |
+        |$certificatesNote
+        |Once it is deleted, the certificate check no longer accepts the certificate for this entity.
+        |
+        |${userAuthenticationMessage(true)}
+        |""".stripMargin,
+        EmptyBody,
+        EmptyBody,
+        List($AuthenticatedUserIsRequired, UserHasMissingRoles, RegulatedEntityNotFound,
+          RegulatedEntityCertificateNotFound, UnknownError),
+        List(apiTagDirectory, apiTagApi),
+        Some(List(canDeleteRegulatedEntityCertificate)),
+        http4sPartialFunction = Some(deleteRegulatedEntityCertificate)
+      )
+    }
 
     private def registerBatch1(): Unit = {
       resourceDocs += ResourceDoc(
@@ -12905,7 +13137,7 @@ object Http4s600 {
             description = "Board directors authorised to sign",
             user_ids = List("user-id-1", "user-id-2", "user-id-3")
           ))),
-          List($AuthenticatedUserIsRequired, UserHasMissingRoles, $BankNotFound, UnknownError),
+          List($AuthenticatedUserIsRequired, UserHasMissingRoles, $BankNotFound, MandateNotFound, UnknownError),
           apiTagMandate :: Nil,
           Some(canGetSignatoryPanel :: Nil),
           http4sPartialFunction = Some(getSignatoryPanels)
@@ -13058,7 +13290,7 @@ object Http4s600 {
           ResetPasswordCompleteResponseJsonV600(
             "Password has been reset successfully."
           ),
-          List(InvalidJsonFormat, InvalidStrongPasswordFormat, UnknownError),
+          List(InvalidJsonFormat, InvalidStrongPasswordFormat, PasswordResetLinkNotValid, PasswordResetLinkExpired, PasswordResetLinkUsedOrReplaced, UnknownError),
           apiTagUser :: Nil,
           None,
           http4sPartialFunction = Some(resetPasswordComplete)
@@ -15164,6 +15396,7 @@ object Http4s600 {
           InvalidConsumerId,
           ConsumerNotFoundByConsumerId,
           RateLimitScopeNotSupported,
+          RateLimitingNotFound,
           UserHasMissingRoles,
           UpdateConsumerError,
           UnknownError
@@ -15192,6 +15425,7 @@ object Http4s600 {
           $AuthenticatedUserIsRequired,
           InvalidConsumerId,
           ConsumerNotFoundByConsumerId,
+          RateLimitingNotFound,
           UserHasMissingRoles,
           UnknownError
         ),
@@ -15700,6 +15934,7 @@ object Http4s600 {
           $AuthenticatedUserIsRequired,
           UserHasMissingRoles,
           $BankNotFound,
+          MandateNotFound,
           UnknownError
         ),
         apiTagMandate :: Nil,
@@ -15745,6 +15980,7 @@ object Http4s600 {
           UserHasMissingRoles,
           $BankNotFound,
           InvalidJsonFormat,
+          MandateNotFound,
           UnknownError
         ),
         apiTagMandate :: Nil,
@@ -15767,6 +16003,7 @@ object Http4s600 {
           $AuthenticatedUserIsRequired,
           UserHasMissingRoles,
           $BankNotFound,
+          MandateNotFound,
           UnknownError
         ),
         apiTagMandate :: Nil,
@@ -15826,6 +16063,7 @@ object Http4s600 {
           UserHasMissingRoles,
           $BankNotFound,
           InvalidJsonFormat,
+          MandateNotFound,
           UnknownError
         ),
         apiTagMandate :: Nil,
@@ -15865,6 +16103,7 @@ object Http4s600 {
           $AuthenticatedUserIsRequired,
           UserHasMissingRoles,
           $BankNotFound,
+          MandateNotFound,
           UnknownError
         ),
         apiTagMandate :: Nil,
@@ -15901,6 +16140,7 @@ object Http4s600 {
           $AuthenticatedUserIsRequired,
           UserHasMissingRoles,
           $BankNotFound,
+          MandateProvisionNotFound,
           UnknownError
         ),
         apiTagMandate :: Nil,
@@ -15950,6 +16190,7 @@ object Http4s600 {
           UserHasMissingRoles,
           $BankNotFound,
           InvalidJsonFormat,
+          MandateProvisionNotFound,
           UnknownError
         ),
         apiTagMandate :: Nil,
@@ -15972,6 +16213,7 @@ object Http4s600 {
           $AuthenticatedUserIsRequired,
           UserHasMissingRoles,
           $BankNotFound,
+          MandateProvisionNotFound,
           UnknownError
         ),
         apiTagMandate :: Nil,

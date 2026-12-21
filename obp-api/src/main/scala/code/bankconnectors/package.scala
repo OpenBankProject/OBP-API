@@ -114,7 +114,14 @@ package object bankconnectors extends MdcLoggable {
       connectorMethodResult
     }
 
-    def routeToConnector(method: Method, args: Array[AnyRef]): AnyRef = {
+    // The name that open calls are counted under. Each bank is counted separately, so a bank that answers slowly does not make a method too busy for the others.
+    def limitName(method: Method, args: Array[AnyRef]): String =
+      bankIdOf(method.getParameters.map(_.getName).zip(args)) match {
+        case Some(bankId) => s"${method.getName} BANK_ID: $bankId"
+        case None => method.getName
+      }
+
+    def routeToConnector(method: Method, args: Array[AnyRef], serviceName: => String): AnyRef = {
       val methodName = method.getName
       val argNameToValue: Array[(String, AnyRef)] = method.getParameters.map(_.getName).zip(args)
       // TODO: getConnectorNameAndMethodRouting is also called inside invokeMethod.
@@ -154,8 +161,8 @@ package object bankconnectors extends MdcLoggable {
         recordConnectorTrace(connectorName, methodName, method, args, duration, isSuccess, TrySuccess(connectorMethodResult))
       }
 
-      if (connectorMethodResult.isInstanceOf[Future[_]] && canOpenFuture(method.getName)) {
-        FutureUtil.futureWithLimits(connectorMethodResult.asInstanceOf[Future[_]], method.getName)
+      if (connectorMethodResult.isInstanceOf[Future[_]] && canOpenFuture(serviceName)) {
+        FutureUtil.futureWithLimits(connectorMethodResult.asInstanceOf[Future[_]], serviceName)
       }
       logger.debug(s"do required field validation for ${connectorMethod.toGenericString}")
       val apiVersion = ApiVersionHolder.getApiVersion
@@ -190,13 +197,27 @@ package object bankconnectors extends MdcLoggable {
         // toolchain migration owes its callers. `method.invoke(target, args: _*)` is unaffected:
         // it compiles to Java varargs and an empty array means the same as null there.
         val args: Array[AnyRef] = if (rawArgs == null) Array.empty[AnyRef] else rawArgs
-        if (method.getReturnType.getName == "scala.concurrent.Future" && !canOpenFuture(method.getName)) {
-          throw new RuntimeException(ServiceIsTooBusy + s"Current Service(${method.getName})")
-        } else if (method.getName.contains("$default$") || ConnectorProxy.isInheritedMember(method)) {
+        if (method.getName.contains("$default$") || ConnectorProxy.isInheritedMember(method)) {
           delegateToStub(method, args)
         } else {
-          routeToConnector(method, args)
+          val argNames = method.getParameters.map(_.getName)
+          val accountLists = AccountsAtSeveralBanks.split(method.getName, args,
+            accounts => getConnectorNameAndMethodRouting(method.getName, argNames.zip(accounts +: args.tail))._2)
+          if (accountLists.isEmpty) invokeForOneBank(method, args)
+          else {
+            val callContext = args.collectFirst { case Some(cc: CallContext) => cc }
+            val answers = accountLists.map(accounts => invokeForOneBank(method, accounts +: args.tail))
+            ExecutionContext.keepThreadLocals(AccountsAtSeveralBanks.merge(method.getName, answers, callContext))
+          }
         }
+      }
+
+      private def invokeForOneBank(method: Method, args: Array[AnyRef]): AnyRef = {
+        lazy val serviceName = limitName(method, args)
+        if (method.getReturnType.getName == "scala.concurrent.Future" && !canOpenFuture(serviceName)) {
+          throw new RuntimeException(ServiceIsTooBusy + s"Current Service($serviceName)")
+        }
+        routeToConnector(method, args, serviceName)
       }
     }
     ConnectorProxy.create(intercept)
@@ -243,6 +264,14 @@ package object bankconnectors extends MdcLoggable {
   }
 
   /**
+   * The bank a connector call is for: the first argument that is a bank id, or else the first bank id found inside an argument.
+   * The order matters. A payment holds two accounts, and it is for the bank of the first one, the account that pays.
+   */
+  private[bankconnectors] def bankIdOf(argNameToValue: Array[(String, AnyRef)]): Option[String] =
+    argNameToValue.collectFirst { case BankIdExtractor(bankId) => bankId }
+      .orElse(argNameToValue.iterator.map { case (_, value) => findBankIdIn(value) }.collectFirst { case Some(bankId) => bankId })
+
+  /**
    * according connector method name, bankId and call parameters to find connector name and MethodRouting
    * @param methodName connector method name
    * @param argNameToValue connector method parameterName -> parameterValue
@@ -251,12 +280,7 @@ package object bankconnectors extends MdcLoggable {
   def getConnectorNameAndMethodRouting(methodName: String, argNameToValue: Array[(String, AnyRef)]): (Box[MethodRoutingT], String) = {
     val args = argNameToValue.map(_._2)
 
-    var bankId: Option[String] = argNameToValue collectFirst {
-      case BankIdExtractor(v) => v
-    }
-    if(bankId.isEmpty) {
-      bankId = args.toStream.map(findBankIdIn(_)).find(_.isDefined).flatten
-    }
+    val bankId: Option[String] = bankIdOf(argNameToValue)
 
     val methodRouting: Box[MethodRoutingT] = bankId match {
       case None if methodName == "dynamicEntityProcess" => {
