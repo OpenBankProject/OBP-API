@@ -302,12 +302,12 @@ object Consent extends MdcLoggable {
       // still applied below: a token is no certificate.
       case Full(consumerFromConsent) if consumerFromConsent.isActive.get == true && callContext.consumerAuthenticatedByToken &&
         callContext.consumer.exists(_.consumerId.get == consumerFromConsent.consumerId.get) &&
-        Set("CONSUMER_KEY_VALUE", "NONE").contains(
+        Set("CONSUMER_KEY_VALUE", "NONE", "CLIENT_CREDENTIALS_TOKEN").contains(
           APIUtil.getPropsValue(nameOfProperty = "consumer_validation_method_for_consent", defaultValue = "CONSUMER_CERTIFICATE")) =>
         Full(true)
       case Full(consumerFromConsent) if consumerFromConsent.isActive.get == true => // Consumer is active
         val validationMethod = APIUtil.getPropsValue(nameOfProperty = "consumer_validation_method_for_consent", defaultValue = "CONSUMER_CERTIFICATE")
-        if(validationMethod != "CONSUMER_CERTIFICATE" && Props.mode == Props.RunModes.Production) {
+        if(!Set("CONSUMER_CERTIFICATE", "CLIENT_CREDENTIALS_TOKEN").contains(validationMethod) && Props.mode == Props.RunModes.Production) {
           logger.warn(s"consumer_validation_method_for_consent is not set to CONSUMER_CERTIFICATE! The current value is: ${validationMethod}")
         }
         validationMethod match {
@@ -353,6 +353,10 @@ object Consent extends MdcLoggable {
             } else { // This consent can NOT be used by current application
               Failure(s"${ErrorMessages.ConsentDoesNotMatchConsumer} TPP_SIGNATURE_CERTIFICATE")
             }
+          // Only the Consumer's own client-credentials token proves it, and the first case above accepts that.
+          // Reaching here means there was none, or it was another Consumer's.
+          case "CLIENT_CREDENTIALS_TOKEN" =>
+            Failure(ErrorMessages.ConsentNeedsClientCredentialsToken)
           case "NONE" => // This instance does not require validation method
             Full(true)
           case _ => // This instance does not specify validation method
@@ -1007,6 +1011,10 @@ object Consent extends MdcLoggable {
           implicit val dateFormats = CustomJsonFormats.formats
           JwtUtil.getSignedPayloadAsJson(storedConsent.jsonWebToken).map(parse(_).extract[ConsentJWT])
         } ?~! ErrorMessages.ConsentNotFound
+        // Where only a client-credentials token proves the Consumer, a certificate or Consumer-Key header does not.
+        _ <- if (callContext.consumerAuthenticatedByToken ||
+                 APIUtil.getPropsValue("consumer_validation_method_for_consent", "CONSUMER_CERTIFICATE") != "CLIENT_CREDENTIALS_TOKEN") Full(true)
+             else Failure(ErrorMessages.ConsentNeedsClientCredentialsToken)
         _ <- checkConsumerIsActiveAndMatchedUK(
           consentJwt,
           callContext.consumer.map(_.consumerId.get)

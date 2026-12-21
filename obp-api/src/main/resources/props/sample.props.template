@@ -1527,8 +1527,13 @@ database_messages_scheduler_interval=3600
 # and none is created either: every endpoint that creates a consent or a consent request answers OBP-35007.
 # consents.allowed=true
 #
-# In order to pin a consent to a consumer we can use the property consumer_validation_method_for_consent
-# Possibile values are: CONSUMER_CERTIFICATE, CONSUMER_KEY_VALUE, NONE
+# consumer_validation_method_for_consent says how the caller proves it is the Consumer a consent was given to:
+#   CONSUMER_CERTIFICATE (the default): the client certificate in PSD2-CERT, which a trusted proxy must set from a real mTLS handshake.
+#   TPP_SIGNATURE_CERTIFICATE: the certificate in the TPP-Signature-Certificate header.
+#   CLIENT_CREDENTIALS_TOKEN: only the Consumer's own client-credentials token, sent in the Authorization header. No secret travels with each request, and a consent id alone is useless to anyone else.
+#   CONSUMER_KEY_VALUE: the Consumer-Key header. The consumer key is not a secret, so a consent id together with it is enough to use the consent.
+#   NONE: no check. A consent id alone is enough to use the consent.
+# Under every value, a client-credentials token of the consent's own Consumer is accepted, except under the two certificate values, which also need the certificate.
 # consumer_validation_method_for_consent=CONSUMER_CERTIFICATE
 #
 # Maximum allowed time_to_live (in seconds) for a consent. Default is 7776000 (90 days), matching PSD2 AIS / UK Open Banking.

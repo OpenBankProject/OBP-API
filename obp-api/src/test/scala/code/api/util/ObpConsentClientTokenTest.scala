@@ -239,4 +239,54 @@ class ObpConsentClientTokenTest extends ServerSetup with DefaultUsers {
       read(consentId, None, Some(tpp.key.get)).isRight shouldBe true
     }
   }
+
+  Feature("A OBP consent where consumer_validation_method_for_consent is CLIENT_CREDENTIALS_TOKEN") {
+
+    def onlyClientCredentialsTokens(): Unit = {
+      useTestIdentityProvider()
+      setPropsValues("consumer_validation_method_for_consent" -> "CLIENT_CREDENTIALS_TOKEN")
+    }
+
+    Scenario("the consent's own client-credentials token is accepted", ObpConsentClientToken) {
+      onlyClientCredentialsTokens()
+      val clientId = "tpp-" + randomString(10).toLowerCase
+      val consentId = acceptedConsentOf(consumerFor(clientId, realm))
+
+      read(consentId, Some(token(realm, clientId)), None).isRight shouldBe true
+    }
+
+    Scenario("the Consumer's real key without a token is refused: the consent id and key are not enough", ObpConsentClientToken) {
+      onlyClientCredentialsTokens()
+      val clientId = "tpp-" + randomString(10).toLowerCase
+      val tpp = consumerFor(clientId, realm)
+      val consentId = acceptedConsentOf(tpp)
+
+      refusal(read(consentId, None, Some(tpp.key.get))) should include(ErrorMessages.ConsentNeedsClientCredentialsToken)
+    }
+
+    Scenario("a token issued to a person does not count, even with the Consumer's real key", ObpConsentClientToken) {
+      onlyClientCredentialsTokens()
+      val clientId = "tpp-" + randomString(10).toLowerCase
+      val tpp = consumerFor(clientId, realm)
+      val consentId = acceptedConsentOf(tpp)
+      val persons = token(realm, clientId, person = Some(resourceUser1Name))
+
+      refusal(read(consentId, Some(persons), Some(tpp.key.get))) should include(ErrorMessages.ConsentNeedsClientCredentialsToken)
+    }
+
+    Scenario("another TPP's client-credentials token is refused", ObpConsentClientToken) {
+      onlyClientCredentialsTokens()
+      val clientId = "tpp-" + randomString(10).toLowerCase
+      val otherClientId = "tpp-" + randomString(10).toLowerCase
+      val consentId = acceptedConsentOf(consumerFor(clientId, realm))
+      consumerFor(otherClientId, realm)
+
+      refusal(read(consentId, Some(token(realm, otherClientId)), None)) should include(ErrorMessages.ConsentNotFound)
+    }
+
+    Scenario("without a token the answer is the same whether the consent exists or not", ObpConsentClientToken) {
+      onlyClientCredentialsTokens()
+      refusal(read(UUID.randomUUID().toString, None, None)) should include(ErrorMessages.ConsentNeedsClientCredentialsToken)
+    }
+  }
 }
