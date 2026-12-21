@@ -210,6 +210,9 @@ object BerlinGroupSigning extends MdcLoggable {
       .getOrElse("CN not found")
 
     val serialNumber = certificate.getSerialNumber.toString
+    // An entity also matches when it holds this certificate and today is within its dates
+    val entityIdsWithCurrentCertificate =
+      code.regulatedentities.RegulatedEntityCertificates.entityIdsWithCurrentCertificate(certificate)
 
     for {
       (entities, _) <- getRegulatedEntitiesNewStyle(callContext)
@@ -235,10 +238,16 @@ object BerlinGroupSigning extends MdcLoggable {
           logger.debug(s"[MATCH] Entity '${entity.entityName}' (Code: ${entity.entityCode}) matches CN='$issuerCN', Serial='$serialNumber' " +
             s"(Attributes found: Serial='$serialLog', CA Name='$caNameLog', All Attributes: [$allAttrsLog])")
 
-        isMatch
+        isMatch || entityIdsWithCurrentCertificate.contains(entity.entityId)
       }
     }
   }
+
+  // The refusal when no entity matched: a held but expired certificate is named as such
+  def noEntityByCertificateMessage(certificate: X509Certificate): String =
+    if (code.regulatedentities.RegulatedEntityCertificates.isHeldButNotCurrent(certificate))
+      ErrorMessages.RegulatedEntityCertificateIsNotCurrent
+    else ErrorMessages.RegulatedEntityNotFoundByCertificate
 
 
   /**
@@ -441,7 +450,7 @@ object BerlinGroupSigning extends MdcLoggable {
     } yield {
       entities match {
         case Nil =>
-          (ObpApiFailure(ErrorMessages.RegulatedEntityNotFoundByCertificate, 401, forwardResult._2), forwardResult._2)
+          (ObpApiFailure(noEntityByCertificateMessage(certificate), 401, forwardResult._2), forwardResult._2)
 
         case single :: Nil =>
           code.regulatedentities.RegulatedEntityStatus.refusal(single) match {

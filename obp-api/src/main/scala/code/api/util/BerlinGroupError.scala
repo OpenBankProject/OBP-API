@@ -106,6 +106,7 @@ object BerlinGroupError {
       case "401" if message.contains("OBP-20300") => "CERTIFICATE_BLOCKED"
       case "401" if message.contains("OBP-34102") => "CERTIFICATE_BLOCKED"
       case "401" if message.contains("OBP-34103") => "CERTIFICATE_BLOCKED"
+      case "401" if message.contains("OBP-34105") => "CERTIFICATE_EXPIRED"
 
       case "401" if message.contains("OBP-20312") => "CERTIFICATE_INVALID"
       case "401" if message.contains("OBP-20310") => "SIGNATURE_INVALID"

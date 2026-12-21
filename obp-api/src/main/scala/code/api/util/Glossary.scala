@@ -5570,6 +5570,22 @@ object Glossary extends MdcLoggable  {
 				 |
 				 |Because the status is an attribute, a register fed through the Connector can supply it in the `attributes` of `getRegulatedEntities`, with no change to the connector messages.
 				 |
+				 |## Certificates and renewal:
+				 |
+				 |A regulated entity may hold several certificates, each with its own valid-from and valid-to dates. This lets the regulator add a new certificate before the old one expires, so the entity can renew its certificate without a gap in service.
+				 |
+				 |The certificates are managed with these v6.0.0 endpoints:
+				 |
+				 |* `POST /regulated-entities/REGULATED_ENTITY_ID/certificates` adds a certificate. It needs the role `CanCreateRegulatedEntityCertificate`. When the valid-from and valid-to dates are left out, the certificate's own validity period is used.
+				 |* `GET /regulated-entities/REGULATED_ENTITY_ID/certificates` lists the certificates. It needs the role `CanGetRegulatedEntityCertificates`. Each one says whether it is current.
+				 |* `DELETE /regulated-entities/REGULATED_ENTITY_ID/certificates/REGULATED_ENTITY_CERTIFICATE_ID` deletes a certificate. It needs the role `CanDeleteRegulatedEntityCertificate`.
+				 |
+				 |The certificate check accepts any current certificate of an active entity. A certificate is current while the time is between its valid-from and valid-to dates. OBP finds the certificate by its SHA-256 fingerprint, so the whole certificate must match.
+				 |
+				 |A certificate that has expired, or whose valid-from date has not come yet, is refused with the error `OBP-34105` and HTTP status 401. Berlin Group calls report it as `CERTIFICATE_EXPIRED`. If the entity is suspended or revoked, the call is refused with `OBP-34104`, as described above, even when its certificate is current.
+				 |
+				 |An entity can still be matched in the older ways: by its `CERTIFICATE_SERIAL_NUMBER` and `CERTIFICATE_CA_NAME` attributes, or, when a Consumer is registered, by its single `entity_certificate_public_key`. Those ways have no dates.
+				 |
 				 |## Real-Time Entity / Certificate Retrieval:
 				 |
 				 |Regulated Entities can be retrieved in real time from the National Authority / National Bank through the following data flow patterns:

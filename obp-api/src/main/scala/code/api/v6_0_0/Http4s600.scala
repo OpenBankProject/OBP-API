@@ -1794,7 +1794,10 @@ object Http4s600 {
       getAbacRuleSchema,
       backupSystemDynamicEntity,
       backupBankLevelDynamicEntity,
-      deleteSystemDynamicEntityCascade
+      deleteSystemDynamicEntityCascade,
+      createRegulatedEntityCertificate,
+      getRegulatedEntityCertificates,
+      deleteRegulatedEntityCertificate
       // createCorporateCustomer + createRetailCustomer deferred — share
       // the 60-line date-parsing/customer-number generation logic of
       // createCustomer (already migrated); will batch as a focused pass.
@@ -4716,22 +4719,19 @@ object Http4s600 {
             _ <- Helper.booleanToFuture(InvalidStrongPasswordFormat, 400, Some(cc)) {
               APIUtil.fullPasswordValidation(postedData.new_password)
             }
-            _ <- Helper.booleanToFuture(s"$UnknownError Invalid or expired reset token", cc = Some(cc)) {
+            _ <- Helper.booleanToFuture(PasswordResetLinkNotValid, 400, Some(cc)) {
               try CertificateUtil.verifywtWithHmacProtection(token) catch { case _: Exception => false }
             }
-            uniqueId <- NewStyle.function.tryons(
-              s"$UnknownError Invalid or expired reset token", 400, Some(cc)) {
-              val signedJWT = com.nimbusds.jwt.SignedJWT.parse(token)
-              val expiration = signedJWT.getJWTClaimsSet.getExpirationTime
-              if (expiration == null || expiration.before(new java.util.Date()))
-                throw new Exception("Token has expired")
-              signedJWT.getJWTClaimsSet.getSubject
+            claims = com.nimbusds.jwt.SignedJWT.parse(token).getJWTClaimsSet
+            _ <- Helper.booleanToFuture(PasswordResetLinkExpired, 400, Some(cc)) {
+              Option(claims.getExpirationTime).exists(_.after(new java.util.Date()))
             }
-            authUserBox <- Future(code.model.dataAccess.AuthUser.findUserByValidationToken(uniqueId))
-            user <- NewStyle.function.tryons(
-              s"$UnknownError Invalid or expired reset token", 400, Some(cc)) {
-              authUserBox.openOrThrowException("User not found")
+            // Each reset request and each completed reset give the user a new one-time code, so no user holds the code of a used or replaced link.
+            authUserBox <- Future(code.model.dataAccess.AuthUser.findUserByValidationToken(claims.getSubject))
+            _ <- Helper.booleanToFuture(PasswordResetLinkUsedOrReplaced, 400, Some(cc)) {
+              authUserBox.isDefined
             }
+            user = authUserBox.openOrThrowException(attemptedToOpenAnEmptyBox)
           } yield {
             user.password.set(postedData.new_password)
             user.uniqueId.set(java.util.UUID.randomUUID().toString.replace("-", ""))
@@ -7017,6 +7017,71 @@ object Http4s600 {
         }
     }
 
+    // ─── Regulated Entity certificates (3) ──────────────────────────────
+
+    // A Regulated Entity that does not exist answers 404, not the connector's 400
+    private def regulatedEntityOr404(entityId: String, cc: CallContext): Future[com.openbankproject.commons.model.RegulatedEntityTrait] =
+      BankConnector.connector.vend.getRegulatedEntityByEntityId(entityId, Some(cc))
+        .map(i => unboxFullOrFail(i._1, Some(cc), RegulatedEntityNotFound, 404))
+
+    // Route: POST /obp/v6.0.0/regulated-entities/REGULATED_ENTITY_ID/certificates (201)
+    lazy val createRegulatedEntityCertificate: Http4sRoute = Http4sRoute {
+      case req @ POST -> `prefixPath` / "regulated-entities" / entityId / "certificates" =>
+        EndpointHelpers.executeFutureCreated(req) {
+          implicit val cc: CallContext = req.callContext
+          for {
+            entity <- regulatedEntityOr404(entityId, cc)
+            postedJson <- NewStyle.function.tryons(
+              s"$InvalidJsonFormat The Json body should be the PostRegulatedEntityCertificateJsonV600", 400, Some(cc)) {
+              com.openbankproject.commons.util.JsonAliases.parse(cc.httpBody.getOrElse("")).extract[PostRegulatedEntityCertificateJsonV600]
+            }
+            certificate <- NewStyle.function.tryons(InvalidRegulatedEntityCertificate, 400, Some(cc)) {
+              code.api.util.BerlinGroupSigning.parseCertificate(postedJson.certificate_pem)
+            }
+            // With no dates given, the certificate is accepted for its whole own validity
+            validFrom <- postedJson.valid_from.map(parseMandateDate(_, "valid_from", cc))
+              .getOrElse(Future.successful(certificate.getNotBefore))
+            validTo <- postedJson.valid_to.map(parseMandateDate(_, "valid_to", cc))
+              .getOrElse(Future.successful(certificate.getNotAfter))
+            _ <- Helper.booleanToFuture(InvalidRegulatedEntityCertificateDates, 400, Some(cc)) {
+              validFrom.before(validTo) && !validFrom.before(certificate.getNotBefore) && !validTo.after(certificate.getNotAfter)
+            }
+            _ <- Helper.booleanToFuture(RegulatedEntityCertificateAlreadyExists, 409, Some(cc)) {
+              !code.regulatedentities.RegulatedEntityCertificates.getByFingerprint(certificate)
+                .exists(_.regulatedEntityId == entity.entityId)
+            }
+            created <- Future(code.regulatedentities.RegulatedEntityCertificates.createCertificate(
+              entity.entityId, postedJson.certificate_pem.trim, certificate, validFrom, validTo))
+              .map(unboxFullOrFail(_, Some(cc), s"$UnknownError The certificate could not be saved.", 500))
+          } yield JSONFactory600.createRegulatedEntityCertificateJsonV600(created)
+        }
+    }
+
+    // Route: GET /obp/v6.0.0/regulated-entities/REGULATED_ENTITY_ID/certificates
+    lazy val getRegulatedEntityCertificates: Http4sRoute = Http4sRoute {
+      case req @ GET -> `prefixPath` / "regulated-entities" / entityId / "certificates" =>
+        EndpointHelpers.executeAndRespond(req) { implicit cc =>
+          for {
+            entity <- regulatedEntityOr404(entityId, cc)
+            certificates <- Future(code.regulatedentities.RegulatedEntityCertificates.getCertificates(entity.entityId))
+          } yield RegulatedEntityCertificatesJsonV600(certificates.map(JSONFactory600.createRegulatedEntityCertificateJsonV600))
+        }
+    }
+
+    // Route: DELETE /obp/v6.0.0/regulated-entities/REGULATED_ENTITY_ID/certificates/REGULATED_ENTITY_CERTIFICATE_ID (204)
+    lazy val deleteRegulatedEntityCertificate: Http4sRoute = Http4sRoute {
+      case req @ DELETE -> `prefixPath` / "regulated-entities" / entityId / "certificates" / certificateId =>
+        EndpointHelpers.executeDelete(req) { implicit cc =>
+          for {
+            entity <- regulatedEntityOr404(entityId, cc)
+            // A certificate of another entity is answered as if it did not exist
+            _ <- Future(code.regulatedentities.RegulatedEntityCertificates.getCertificate(entity.entityId, certificateId))
+              .map(unboxFullOrFail(_, Some(cc), RegulatedEntityCertificateNotFound, 404))
+            _ <- Future(code.regulatedentities.RegulatedEntityCertificates.deleteCertificate(entity.entityId, certificateId))
+              .map(unboxFullOrFail(_, Some(cc), s"$UnknownError The certificate could not be deleted.", 500))
+          } yield ""
+        }
+    }
 
     // `lazy val`: `resourceDocs +=` registrations are interleaved with endpoint
     // definitions throughout the rest of this object body (244 calls, all AFTER
@@ -7061,6 +7126,101 @@ object Http4s600 {
     registerBatch7()
     registerBatch8()
     registerBatch9()
+    registerRegulatedEntityCertificateDocs()
+
+    // The docs of the endpoints that manage a Regulated Entity's several certificates
+    private def registerRegulatedEntityCertificateDocs(): Unit = {
+      val exampleCertificate = RegulatedEntityCertificateJsonV600(
+        regulated_entity_certificate_id = "b3a5c7e2-6d1f-4c8a-9e2b-1f0d3c4a5b6e",
+        regulated_entity_id = "0d4f6a2c-8b1e-4f3a-a7c5-2e9b8d1f0a3c",
+        certificate_pem = "-----BEGIN CERTIFICATE-----\nMIIDdzCCAl+gAwIBAgIE...\n-----END CERTIFICATE-----",
+        fingerprint_sha256 = "5f2b8c0e9a7d4136b1c8e2f04a9d7c3b6e1f0a2d4c8b9e7f3a1d5c2b0e4f6a8c",
+        serial_number = "1082",
+        issuer = "CN=BANK CA (test),O=Bank,C=GH",
+        subject = "CN=Bank X TPP,O=Bank X,C=GH",
+        valid_from = "2026-01-01T00:00:00Z",
+        valid_to = "2027-01-01T00:00:00Z",
+        is_current = true
+      )
+      val certificatesNote =
+        s"""A Regulated Entity may hold several certificates, each with its own valid-from and valid-to dates.
+        |This lets a new certificate be added before the old one expires, so the entity can renew without a gap.
+        |
+        |The certificate check accepts a certificate only while the time is between its valid-from and valid-to dates.
+        |It also refuses an entity that is not active, when the property `regulated_entities.check_status` is true.
+        |See [Regulated Entities](/glossary#Regulated-Entities).
+        |""".stripMargin
+      resourceDocs += ResourceDoc(
+        implementedInApiVersion,
+        nameOf(createRegulatedEntityCertificate),
+        "POST",
+        "/regulated-entities/REGULATED_ENTITY_ID/certificates",
+        "Create Regulated Entity Certificate",
+        s"""Add a certificate to a Regulated Entity.
+        |
+        |$certificatesNote
+        |`certificate_pem` is an X.509 certificate in PEM format.
+        |`valid_from` and `valid_to` are optional and use the format yyyy-MM-dd'T'HH:mm:ss'Z'.
+        |When they are left out, the certificate's own validity period is used.
+        |They must fall within that period, and valid_from must be before valid_to.
+        |
+        |${userAuthenticationMessage(true)}
+        |""".stripMargin,
+        PostRegulatedEntityCertificateJsonV600(
+          certificate_pem = "-----BEGIN CERTIFICATE-----\nMIIDdzCCAl+gAwIBAgIE...\n-----END CERTIFICATE-----",
+          valid_from = Some("2026-01-01T00:00:00Z"),
+          valid_to = Some("2027-01-01T00:00:00Z")
+        ),
+        exampleCertificate,
+        List($AuthenticatedUserIsRequired, UserHasMissingRoles, RegulatedEntityNotFound, InvalidJsonFormat,
+          InvalidRegulatedEntityCertificate, InvalidDateFormat, InvalidRegulatedEntityCertificateDates,
+          RegulatedEntityCertificateAlreadyExists, UnknownError),
+        List(apiTagDirectory, apiTagApi),
+        Some(List(canCreateRegulatedEntityCertificate)),
+        http4sPartialFunction = Some(createRegulatedEntityCertificate)
+      )
+      resourceDocs += ResourceDoc(
+        implementedInApiVersion,
+        nameOf(getRegulatedEntityCertificates),
+        "GET",
+        "/regulated-entities/REGULATED_ENTITY_ID/certificates",
+        "Get Regulated Entity Certificates",
+        s"""Get the certificates of a Regulated Entity, the earliest valid-from date first.
+        |
+        |$certificatesNote
+        |`is_current` is true when the certificate check accepts the certificate now.
+        |
+        |${userAuthenticationMessage(true)}
+        |""".stripMargin,
+        EmptyBody,
+        RegulatedEntityCertificatesJsonV600(List(exampleCertificate)),
+        List($AuthenticatedUserIsRequired, UserHasMissingRoles, RegulatedEntityNotFound, UnknownError),
+        List(apiTagDirectory, apiTagApi),
+        Some(List(canGetRegulatedEntityCertificates)),
+        http4sPartialFunction = Some(getRegulatedEntityCertificates)
+      )
+      resourceDocs += ResourceDoc(
+        implementedInApiVersion,
+        nameOf(deleteRegulatedEntityCertificate),
+        "DELETE",
+        "/regulated-entities/REGULATED_ENTITY_ID/certificates/REGULATED_ENTITY_CERTIFICATE_ID",
+        "Delete Regulated Entity Certificate",
+        s"""Delete a certificate of a Regulated Entity.
+        |
+        |$certificatesNote
+        |Once it is deleted, the certificate check no longer accepts the certificate for this entity.
+        |
+        |${userAuthenticationMessage(true)}
+        |""".stripMargin,
+        EmptyBody,
+        EmptyBody,
+        List($AuthenticatedUserIsRequired, UserHasMissingRoles, RegulatedEntityNotFound,
+          RegulatedEntityCertificateNotFound, UnknownError),
+        List(apiTagDirectory, apiTagApi),
+        Some(List(canDeleteRegulatedEntityCertificate)),
+        http4sPartialFunction = Some(deleteRegulatedEntityCertificate)
+      )
+    }
 
     private def registerBatch1(): Unit = {
       resourceDocs += ResourceDoc(
@@ -13130,7 +13290,7 @@ object Http4s600 {
           ResetPasswordCompleteResponseJsonV600(
             "Password has been reset successfully."
           ),
-          List(InvalidJsonFormat, InvalidStrongPasswordFormat, UnknownError),
+          List(InvalidJsonFormat, InvalidStrongPasswordFormat, PasswordResetLinkNotValid, PasswordResetLinkExpired, PasswordResetLinkUsedOrReplaced, UnknownError),
           apiTagUser :: Nil,
           None,
           http4sPartialFunction = Some(resetPasswordComplete)

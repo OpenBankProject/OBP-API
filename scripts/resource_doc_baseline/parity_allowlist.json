@@ -905,6 +905,24 @@
     },
     {
       "version": "v6_0_0",
+      "endpoint": "createRegulatedEntityCertificate",
+      "reason": "New in v6.0.0 for certificate renewal: adds one of the several certificates a Regulated Entity may hold. No Lift predecessor.",
+      "identity_digest": "ffab53c83be700e167da8bacda354c06169e647315ad6a3557aa21b7ac0fdaed"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getRegulatedEntityCertificates",
+      "reason": "New in v6.0.0 for certificate renewal: lists the certificates a Regulated Entity holds. No Lift predecessor.",
+      "identity_digest": "b3529774cde11372dec4a67dd7ce388692b3210ccca69be1cb8f36a065dfedd8"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "deleteRegulatedEntityCertificate",
+      "reason": "New in v6.0.0 for certificate renewal: deletes one certificate of a Regulated Entity. No Lift predecessor.",
+      "identity_digest": "e732ff4e9821bd4ac08adf31182838ea03a539538ed24a07734ca854b2717790"
+    },
+    {
+      "version": "v6_0_0",
       "endpoint": "createConsent",
       "reason": "v6.0.0 now registers its own explicit ResourceDoc for POST /my/consents/IMPLICIT (previously served only via the v5.1.0 doc through version aggregation); real, deliberate addition, not drift.",
       "identity_digest": "c02bfcf72b542dc309204ecebda8155e0bdbafdc6d9515cd609c1e3ec87f1969"
@@ -2787,9 +2805,9 @@
       "version": "v5_1_0",
       "endpoint": "createConsumerDynamicRegistration",
       "field": "description",
-      "reason": "Documentation text only, reworded after the baseline was captured, and a line added for RegulatedEntityIsNotActive, which is returned when the prop regulated_entities.check_status is true and the regulated entity is not active. URL, verb, request and response bodies and tags are unchanged.",
+      "reason": "Documentation text only, reworded after the baseline was captured, with lines added for RegulatedEntityIsNotActive (returned when the prop regulated_entities.check_status is true and the entity is not active) and for RegulatedEntityCertificateIsNotCurrent (returned when the certificate is held by an entity but has expired or is not valid yet). URL, verb, request and response bodies and tags are unchanged.",
       "lift_digest": "d9e5dcdf9bfc2bf70065662e57829a8e300cd1cc43ec40d0426a8f8de1792a85",
-      "http4s_digest": "0899df7466e587c171cbbb5e45bd3bda429f303287d87b5ce7a65d29d0f06657"
+      "http4s_digest": "2ac55a7183e4c7c7a064c39eb11f76b8e6e2872f9e2fae3d712300e48b620f25"
     },
     {
       "version": "v5_1_0",
@@ -3355,9 +3373,9 @@
       "version": "v5_1_0",
       "endpoint": "createConsumerDynamicRegistration",
       "field": "errorResponseBodies",
-      "reason": "Adds InvalidRedirectUrl (OBP-20108): the redirect URL is now checked against the redirect URL rules (https, http only for loopback, reverse-domain app schemes; no wildcard, user information or fragment) before it is stored. Adds ConsumerCertificateAlreadyExists (OBP-35069): a client certificate that another Consumer already holds is refused, so a certificate always identifies one Consumer. Adds RegulatedEntityIsNotActive (OBP-34104): with the prop regulated_entities.check_status true, a Consumer cannot be registered against a regulated entity whose ENTITY_STATUS is not active.",
+      "reason": "Adds InvalidRedirectUrl (OBP-20108): the redirect URL is now checked against the redirect URL rules (https, http only for loopback, reverse-domain app schemes; no wildcard, user information or fragment) before it is stored. Adds ConsumerCertificateAlreadyExists (OBP-35069): a client certificate that another Consumer already holds is refused, so a certificate always identifies one Consumer. Adds RegulatedEntityIsNotActive (OBP-34104): with the prop regulated_entities.check_status true, a Consumer cannot be registered against a regulated entity whose ENTITY_STATUS is not active. Adds RegulatedEntityCertificateIsNotCurrent (OBP-34105): a certificate that a regulated entity holds, but that has expired or is not valid yet, is refused, so an entity can renew by adding a new certificate before the old one expires.",
       "lift_digest": "4e74e64b929f5a2a290113b4f8bfabd520ea39ad6fa4fe1a498fe76bbb805631",
-      "http4s_digest": "5552713501f3774db634ec969da7f663d9c874d588e6899e2dfdeaeadd98b08d"
+      "http4s_digest": "e64a1535a92e99cf8a0fbb2030ec7b9dbb6f5fb1e35f5b7ec9f5e914f8d343dc"
     },
     {
       "version": "v5_1_0",

@@ -377,6 +377,9 @@ object ErrorMessages {
   val RedirectUrlHostNotAllowed = "OBP-20109: Redirect URL host not allowed. This instance only accepts redirect URLs that point to the hosts listed for it. Rejected entry: "
   // OBP-20110 (OwnerViewAccessMustRemain) is retired: account holders and the last owner can now lose their owner view access.
   val CannotRevokeOwnAccountAccess = "OBP-20111: Cannot revoke your own account access. A user cannot revoke their own access to the views of an account; another user with permission to revoke access must do it."
+  val PasswordResetLinkNotValid = "OBP-20112: This password reset link is not valid. Please check that you copied the whole link, or ask for a new password reset email."
+  val PasswordResetLinkExpired = "OBP-20113: This password reset link has expired. Please ask for a new password reset email."
+  val PasswordResetLinkUsedOrReplaced = "OBP-20114: This password reset link can no longer be used. Either it has already been used, or a newer password reset email has been sent. Please use the link in the newest email, or ask for a new one."
 
   // OAuth 2
   val ApplicationNotIdentified = "OBP-20200: The application cannot be identified. "
@@ -991,6 +994,12 @@ object ErrorMessages {
   val RegulatedEntityNotFoundByCertificate = "OBP-34102: Regulated Entity cannot be found by provided certificate."
   val RegulatedEntityAmbiguityByCertificate = "OBP-34103: More than 1 Regulated Entity found by provided certificate."
   val RegulatedEntityIsNotActive = "OBP-34104: The Regulated Entity is not active, so it cannot call the API or register a Consumer."
+  // A Regulated Entity may hold several certificates, each valid between its own two dates
+  val RegulatedEntityCertificateIsNotCurrent = "OBP-34105: The certificate belongs to a Regulated Entity, but it is not valid now. It has expired, or its valid-from date has not come yet."
+  val RegulatedEntityCertificateNotFound = "OBP-34106: Regulated Entity Certificate not found. Please specify a valid value for REGULATED_ENTITY_CERTIFICATE_ID."
+  val InvalidRegulatedEntityCertificate = "OBP-34107: The certificate is not a valid X.509 certificate in PEM format."
+  val InvalidRegulatedEntityCertificateDates = "OBP-34108: The valid-from date must be before the valid-to date, and both must fall within the certificate's own validity period."
+  val RegulatedEntityCertificateAlreadyExists = "OBP-34109: The Regulated Entity already holds this certificate."
   val PostJsonIsNotSigned = "OBP-34110: JWT at the post json cannot be verified."
 
   // Consents
@@ -1066,6 +1075,7 @@ object ErrorMessages {
   val ConsentAccessNotStored = "OBP-35070: What this consent covers could not be stored, so the consent was not saved. Try the request again. "
   val InvalidPlatformAppDeclaration = "OBP-35048: Invalid Platform App declaration. Send at most 100 required_scopes, each with a known role_name, a bank_id that suits the Role (empty for a system Role), and needed_for between 1 and 1000 characters; version is at most 100 characters."
   val ConsentNotFoundByConsentReferenceId = "OBP-35071: No consent with this CONSENT_REFERENCE_ID was found at the bank in the URL. "
+  val ConsentNeedsClientCredentialsToken = "OBP-35072: This instance accepts a consent only from the Consumer it was given to, proved by that Consumer's own client-credentials token. Get a token with the client-credentials grant and send it in the Authorization header with the consent. A token issued to a person does not count, and neither does a Consumer-Key header. "
   val ConsumerCertificateAlreadyExists = "OBP-35069: Another Consumer already holds this client certificate. A client certificate identifies one Consumer only, so send a different certificate or none. "
 
   //Authorisations

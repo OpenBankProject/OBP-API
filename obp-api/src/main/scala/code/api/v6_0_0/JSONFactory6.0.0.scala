@@ -816,6 +816,28 @@ case class MandateJsonV600(
 
 case class MandatesJsonV600(mandates: List[MandateJsonV600])
 
+// A certificate of a Regulated Entity; dates default to the certificate's own
+case class PostRegulatedEntityCertificateJsonV600(
+    certificate_pem: String,
+    valid_from: Option[String],
+    valid_to: Option[String]
+)
+
+case class RegulatedEntityCertificateJsonV600(
+    regulated_entity_certificate_id: String,
+    regulated_entity_id: String,
+    certificate_pem: String,
+    fingerprint_sha256: String,
+    serial_number: String,
+    issuer: String,
+    subject: String,
+    valid_from: String,
+    valid_to: String,
+    is_current: Boolean
+)
+
+case class RegulatedEntityCertificatesJsonV600(certificates: List[RegulatedEntityCertificateJsonV600])
+
 // Mandate Provision JSON case classes
 
 case class SignatoryRequirementJsonV600(
@@ -2286,6 +2308,23 @@ object JSONFactory600 extends CustomJsonFormats with MdcLoggable {
     df.setTimeZone(java.util.TimeZone.getTimeZone("UTC"))
     df
   }
+
+  // is_current says whether the certificate check accepts the certificate now
+  def createRegulatedEntityCertificateJsonV600(
+    certificate: code.regulatedentities.RegulatedEntityCertificateTrait
+  ): RegulatedEntityCertificateJsonV600 =
+    RegulatedEntityCertificateJsonV600(
+      regulated_entity_certificate_id = certificate.regulatedEntityCertificateId,
+      regulated_entity_id = certificate.regulatedEntityId,
+      certificate_pem = certificate.certificatePem,
+      fingerprint_sha256 = certificate.fingerprint,
+      serial_number = certificate.serialNumber,
+      issuer = certificate.issuer,
+      subject = certificate.subject,
+      valid_from = dateFormatter.format(certificate.validFrom),
+      valid_to = dateFormatter.format(certificate.validTo),
+      is_current = certificate.isCurrentAt(new java.util.Date())
+    )
 
   def createMandateJsonV600(mandate: code.mandate.MandateTrait): MandateJsonV600 = {
     MandateJsonV600(

@@ -1043,6 +1043,16 @@ object ApiRole extends MdcLoggable{
   case class CanDeleteRegulatedEntityAttribute(requiresBankId: Boolean = false) extends ApiRole
   lazy val canDeleteRegulatedEntityAttribute = CanDeleteRegulatedEntityAttribute()
 
+  // Roles to manage the several certificates a Regulated Entity may hold
+  case class CanCreateRegulatedEntityCertificate(requiresBankId: Boolean = false) extends ApiRole
+  lazy val canCreateRegulatedEntityCertificate = CanCreateRegulatedEntityCertificate()
+
+  case class CanGetRegulatedEntityCertificates(requiresBankId: Boolean = false) extends ApiRole
+  lazy val canGetRegulatedEntityCertificates = CanGetRegulatedEntityCertificates()
+
+  case class CanDeleteRegulatedEntityCertificate(requiresBankId: Boolean = false) extends ApiRole
+  lazy val canDeleteRegulatedEntityCertificate = CanDeleteRegulatedEntityCertificate()
+
   case class CanGetCounterpartyAttribute(requiresBankId: Boolean = true) extends ApiRole
   lazy val canGetCounterpartyAttribute = CanGetCounterpartyAttribute()
 

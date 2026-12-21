@@ -3220,9 +3220,16 @@ object Http4s510 {
             _ <- code.api.util.RedirectUrlValidation.checkRedirectUrls(postedJson.redirect_url.getOrElse(""), Some(cc), applyHostList = false)
             certificateInfo: CertificateInfoJsonV510 <- Future(X509.getCertificateInfo(pem))
               .map(unboxFullOrFail(_, Some(cc), X509GeneralError))
+            // An entity also matches when it holds this certificate and today is within its dates
+            parsedCertificate = pem.flatMap(p => Helpers.tryo(code.api.util.BerlinGroupSigning.parseCertificate(p)).toOption)
+            entityIdsWithCurrentCertificate = parsedCertificate.toList
+              .flatMap(c => code.regulatedentities.RegulatedEntityCertificates.entityIdsWithCurrentCertificate(c))
             matchingEntities = MappedRegulatedEntityProvider.getRegulatedEntities()
-              .filter(_.entityCertificatePublicKey.replace("""\n""", "") == pem.getOrElse("").replace("""\n""", ""))
-            _ <- Helper.booleanToFuture(RegulatedEntityNotFoundByCertificate, 400, Some(cc)) {
+              .filter(e => e.entityCertificatePublicKey.replace("""\n""", "") == pem.getOrElse("").replace("""\n""", "") ||
+                entityIdsWithCurrentCertificate.contains(e.entityId))
+            _ <- Helper.booleanToFuture(
+              parsedCertificate.map(code.api.util.BerlinGroupSigning.noEntityByCertificateMessage)
+                .getOrElse(RegulatedEntityNotFoundByCertificate), 400, Some(cc)) {
               matchingEntities.nonEmpty
             }
             // With regulated_entities.check_status on, only an active entity may register
@@ -3338,6 +3345,7 @@ object Http4s510 {
       |- JWT signature invalid → `PostJsonIsNotSigned` (400)
       |- Certificate not in Regulated Entity registry → `RegulatedEntityNotFoundByCertificate` (400)
       |- Regulated Entity is not active, when the prop `regulated_entities.check_status` is true → `RegulatedEntityIsNotActive` (403)
+      |- Certificate held by a Regulated Entity, but expired or not yet valid → `RegulatedEntityCertificateIsNotCurrent` (400)
       |- Invalid JWT format → `InvalidJsonFormat` (400)
       |- Missing PSD2-CERT header → Signature verification fails
       |
@@ -3346,7 +3354,8 @@ object Http4s510 {
       |""",
       ConsumerJwtPostJsonV510("eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJkZXNjcmlwdGlvbiI6IlRQUCBkZXNjcmlwdGlvbiJ9.c5gPPsyUmnVW774y7h2xyLXg0wdtu25nbU2AvOmyzcWa7JTdCKuuy3CblxueGwqYkQDDQIya1Qny4blyAvh_a1Q28LgzEKBcH7Em9FZXerhkvR9v4FWbCC5AgNLdQ7sR8-rUQdShmJcGDKdVmsZjuO4XhY2Zx0nFnkcvYfsU9bccoAvkKpVJATXzwBqdoEOuFlplnbxsMH1wWbAd3hbcPPWTdvO43xavNZTB5ybgrXVDEYjw8D-98_ZkqxS0vfvhJ4cGefHViaFzp6zXm7msdBpcE__O9rFbdl9Gvup_bsMbrHJioIrmc2d15Yc-tTNTF9J4qjD_lNxMRlx5o2TZEw"),
       consumerJsonV510,
-      List(InvalidJsonFormat, InvalidRedirectUrl, ConsumerCertificateAlreadyExists, RegulatedEntityIsNotActive, UnknownError),
+      List(InvalidJsonFormat, InvalidRedirectUrl, ConsumerCertificateAlreadyExists, RegulatedEntityIsNotActive,
+        RegulatedEntityCertificateIsNotCurrent, UnknownError),
       List(apiTagDirectory, apiTagConsumer),
       Some(Nil),
       http4sPartialFunction = Some(createConsumerDynamicRegistration)
