@@ -4181,9 +4181,9 @@
       "version": "v6_0_0",
       "endpoint": "updateAbacRule",
       "field": "errorResponseBodies",
-      "reason": "Adds InvalidAbacRuleLanguage for an unknown rule_language, and DynamicCodeExecutionDisabled, which a Scala rule gets when allow_user_generated_scala_code is false.",
+      "reason": "Adds InvalidAbacRuleLanguage for an unknown rule_language, and DynamicCodeExecutionDisabled, which a Scala rule gets when allow_user_generated_scala_code is false. Also lists AbacRuleNotFound, which it returns for a rule that does not exist.",
       "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
-      "http4s_digest": "a18be24451bc4acf527afeaae3f11348472d23eb10b306a302cef5c863d66825"
+      "http4s_digest": "bcb813d333f9b0bac7d673197006a538f6600bdc178287239ef2b4fcfad0c169"
     },
     {
       "version": "v6_0_0",
@@ -4344,6 +4344,22 @@
       "reason": "Lists GroupNotFound, which the endpoint returns for a Group that does not exist",
       "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
       "http4s_digest": "9cdecf1394b7f955aa9ee446e0252f22ccd89bce1894fe22e0d4cd734d8ce4af"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "executeAbacRule",
+      "field": "errorResponseBodies",
+      "reason": "Lists AbacRuleNotFound, which the endpoint returns for a rule that does not exist",
+      "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
+      "http4s_digest": "756a6760c2f842fa0b31e7fea1b92fc7f9ced943c7d26cc9ec6449a80d6ee548"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "deleteAbacRule",
+      "field": "errorResponseBodies",
+      "reason": "Lists AbacRuleNotFound, which the endpoint returns for a rule that does not exist",
+      "lift_digest": "f06cd9a2114625e9b6a37b8e57fa91e7bdb6586b9899fcd9265713aed3e873a4",
+      "http4s_digest": "4a35ed5cfbc4a3f87cdc5058a3b9f2f7a923cdd7104d6e1becf8d9e686c7b455"
     }
   ]
 }

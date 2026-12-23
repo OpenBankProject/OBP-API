@@ -6247,7 +6247,7 @@ object Glossary extends MdcLoggable  {
 				 |  -d '{}'
 				 |```
 				 |
-				 |**Response:** `{"error": "ABAC Rule not found with ID: nonexistent-rule"}`
+				 |**Response:** `{"code": 404, "message": "OBP-38007: ABAC rule not found. Please specify a valid value for ABAC_RULE_ID. Current ABAC_RULE_ID is nonexistent-rule"}`
 				 |
 				 |### Error 2: Invalid Context
 				 |

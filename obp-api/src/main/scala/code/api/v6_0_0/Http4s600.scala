@@ -5261,7 +5261,7 @@ object Http4s600 {
               com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[ExecuteAbacRuleJsonV600]
             }
             ruleBox <- Future(code.abacrule.MappedAbacRuleProvider.getAbacRuleById(ruleId))
-            _ <- Future(unboxFullOrFail(ruleBox, Some(cc), s"ABAC Rule not found with ID: $ruleId", 404))
+            _ <- Future(unboxFullOrFail(ruleBox, Some(cc), s"$AbacRuleNotFound Current ABAC_RULE_ID is $ruleId", 404))
             effectiveUserId = execJson.authenticated_user_id.getOrElse(u.userId)
             result <- code.abacrule.AbacRuleEngine.executeRule(
               ruleId = ruleId, authenticatedUserId = effectiveUserId,
@@ -6319,7 +6319,7 @@ object Http4s600 {
             validation <- AbacRuleEngine.validateRuleCodeAsync(updateJson.rule_code, ruleLanguage)
             _ <- failOnInvalidAbacRuleCode(validation, cc)
             _ <- Future(MappedAbacRuleProvider.getAbacRuleById(ruleId))
-              .map(unboxFullOrFail(_, Some(cc), s"ABAC Rule not found with ID: $ruleId", 404))
+              .map(unboxFullOrFail(_, Some(cc), s"$AbacRuleNotFound Current ABAC_RULE_ID is $ruleId", 404))
             intercepted <- Future(MakerChecker.intercept(
               com.openbankproject.commons.model.enums.DynamicChangeRequestTargetType.ABAC_RULE,
               com.openbankproject.commons.model.enums.DynamicChangeRequestOperation.UPDATE, Some(ruleId), cc))
@@ -6348,7 +6348,7 @@ object Http4s600 {
           implicit val cc: CallContext = req.callContext
           for {
             _ <- Future(MappedAbacRuleProvider.getAbacRuleById(ruleId))
-              .map(unboxFullOrFail(_, Some(cc), s"Could not delete ABAC rule with ID: $ruleId", 400))
+              .map(unboxFullOrFail(_, Some(cc), s"$AbacRuleNotFound Current ABAC_RULE_ID is $ruleId", 404))
             intercepted <- Future(MakerChecker.intercept(
               com.openbankproject.commons.model.enums.DynamicChangeRequestTargetType.ABAC_RULE,
               com.openbankproject.commons.model.enums.DynamicChangeRequestOperation.DELETE, Some(ruleId), cc))
@@ -13842,6 +13842,7 @@ object Http4s600 {
             AuthenticatedUserIsRequired,
             UserHasMissingRoles,
             InvalidJsonFormat,
+            AbacRuleNotFound,
             UnknownError
           ),
           apiTagABAC :: Nil,
@@ -15110,6 +15111,7 @@ object Http4s600 {
           InvalidJsonFormat,
           InvalidAbacRuleLanguage,
           DynamicCodeExecutionDisabled,
+          AbacRuleNotFound,
           UnknownError
         ),
         apiTagABAC :: Nil,
@@ -15136,6 +15138,7 @@ object Http4s600 {
         List(
           AuthenticatedUserIsRequired,
           UserHasMissingRoles,
+          AbacRuleNotFound,
           UnknownError
         ),
         apiTagABAC :: Nil,

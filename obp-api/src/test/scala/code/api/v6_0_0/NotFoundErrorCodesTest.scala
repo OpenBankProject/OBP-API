@@ -8,6 +8,7 @@ import code.entitlement.Entitlement
 import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
 import org.json4s.jvalue2extractable
+import org.json4s.native.Serialization.write
 import org.scalatest.Tag
 
 /** Looking up a record by an id that does not exist answers 404 with that record's own error code. */
@@ -29,6 +30,9 @@ class NotFoundErrorCodesTest extends V600ServerSetup {
       grant(canGetMandate, bankId)
       grant(canGetMandateProvision, bankId)
       grant(canGetAbacRule)
+      grant(canExecuteAbacRule)
+      grant(canUpdateAbacRule)
+      grant(canDeleteAbacRule)
       grant(canGetBankAttribute, bankId)
       grant(canGetProductAttribute, bankId)
       grant(canGetRegulatedEntityAttributes)
@@ -41,6 +45,14 @@ class NotFoundErrorCodesTest extends V600ServerSetup {
           makeGetRequest((v6_0_0_Request / "banks" / bankId / "mandates" / missing / "provisions" / missing).GET <@ (user1))),
         ("GET ABAC rule", AbacRuleNotFound,
           makeGetRequest((v6_0_0_Request / "management" / "abac-rules" / missing).GET <@ (user1))),
+        ("execute ABAC rule", AbacRuleNotFound,
+          makePostRequest((v6_0_0_Request / "management" / "abac-rules" / missing / "execute").POST <@ (user1), "{}")),
+        ("PUT ABAC rule", AbacRuleNotFound,
+          makePutRequest((v6_0_0_Request / "management" / "abac-rules" / missing).PUT <@ (user1),
+            write(UpdateAbacRuleJsonV600("no-such-rule", "account != null && account.balance < 0", "Unknown", "account-access",
+              is_active = true, rule_language = Some("cel"))))),
+        ("DELETE ABAC rule", AbacRuleNotFound,
+          makeDeleteRequest((v6_0_0_Request / "management" / "abac-rules" / missing).DELETE <@ (user1))),
         ("GET bank attribute", BankAttributeNotFound,
           makeGetRequest((v4 / "banks" / bankId / "attributes" / missing).GET <@ (user1))),
         ("GET product attribute", ProductAttributeNotFound,
