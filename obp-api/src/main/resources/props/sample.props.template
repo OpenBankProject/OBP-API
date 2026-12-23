@@ -2320,7 +2320,7 @@ securelogging_mask_email=true
 # messaging.channel.max.messages=1000
 
 # The Consumers that are this ASPSP's own Strong Customer Authentication front end, comma separated
-# consumer ids. Two consent standards need this, for the same reason: the approval screen arrives
+# consumer ids. These consent flows need this, for the same reason: the approval screen arrives
 # under its own Consumer rather than the TPP's, and nothing in the request tells it apart from a
 # second TPP holding a PSU session, so it has to be declared.
 #
@@ -2328,6 +2328,8 @@ securelogging_mask_email=true
 #   UK Open Banking -- the screen reads the consent to show the PSU which permissions, status and
 #     expiry they are being asked to approve. Only while the consent is still unclaimed; once a PSU
 #     is bound to it, a declared front end gets no further than any other caller.
+#   OBP Consent Requests -- the screen reads a Consent Request (Get Consent Request) to show the PSU
+#     what a TPP asks for, although the Consent Request was created by, and names, other Consumers.
 #
 # Leave empty unless you run your own SCA screen: empty keeps the creating-TPP rule applying to
 # everyone. The older berlin_group_sca_front_end_consumer_ids below is still read, so an instance
