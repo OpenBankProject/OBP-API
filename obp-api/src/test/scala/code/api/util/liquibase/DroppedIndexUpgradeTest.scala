@@ -107,7 +107,9 @@ class DroppedIndexUpgradeTest extends ServerSetup {
       val sharedNumber = APIUtil.generateUUID().take(20)
       try {
         List("bank-a" -> ownNumber, "bank-a" -> sharedNumber, "bank-b" -> sharedNumber).foreach { case (bank, number) =>
-          execute("INSERT INTO mappedcustomer (mbank, mnumber) VALUES (?, ?)", bank, number)
+          // The customer id is unique, and SQL Server counts two missing ids as the same one.
+          execute("INSERT INTO mappedcustomer (mcustomerid, mbank, mnumber) VALUES (?, ?, ?)",
+            APIUtil.generateUUID(), bank, number)
         }
         List(ownNumber, sharedNumber).foreach { number =>
           execute(s"INSERT INTO $socialMediaTable (mcustomernumber) VALUES (?)", number)
