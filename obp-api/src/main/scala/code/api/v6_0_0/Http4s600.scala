@@ -5977,6 +5977,13 @@ object Http4s600 {
     }
 
 
+    private val MillisPerHour = 3600000L
+    private def floorToHour(millis: Long): Long = Math.floorDiv(millis, MillisPerHour) * MillisPerHour
+    private def ceilToHour(millis: Long): Long = {
+      val floor = floorToHour(millis)
+      if (floor == millis || floor > Long.MaxValue - MillisPerHour) floor else floor + MillisPerHour
+    }
+
     // Route: GET /obp/v6.0.0/api/popular-endpoints
     lazy val getPopularApis: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "api" / "popular-endpoints" =>
@@ -5987,9 +5994,12 @@ object Http4s600 {
             // This endpoint is public, so keep only the date range. Filters such as user_id,
             // consumer_id, app_name, correlation_id and url would show what one user or app calls,
             // and a caller's limit would replace the cap of 50.
+            // The period is widened to whole hours, from_date down and to_date up. The ranking is cached by its
+            // period, so an anonymous caller can no longer make the metrics be counted afresh on every request
+            // by moving the dates a little.
             dateRange = qp.collect {
-              case fromDate: code.api.util.OBPFromDate => fromDate
-              case toDate: code.api.util.OBPToDate => toDate
+              case code.api.util.OBPFromDate(from) => code.api.util.OBPFromDate(new java.util.Date(floorToHour(from.getTime)))
+              case code.api.util.OBPToDate(to) => code.api.util.OBPToDate(new java.util.Date(ceilToHour(to.getTime)))
             }
             withLimit = code.api.util.OBPLimit(50) :: dateRange
             topApis <- APIMetrics.apiMetrics.vend.getTopApisFuture(withLimit)
@@ -14344,7 +14354,7 @@ object Http4s600 {
         |
         |This endpoint is public and does not require authentication.
         |
-        |You can narrow the period with the from_date and to_date query parameters. All other metrics filters, such as user_id, consumer_id, app_name, correlation_id, url and limit, are ignored. Use Get Metrics or Get Top APIs, which need a Role, to filter by user or app.
+        |You can narrow the period with the from_date and to_date query parameters. The period is widened to whole hours: from_date is moved back and to_date forward to the hour. All other metrics filters, such as user_id, consumer_id, app_name, correlation_id, url and limit, are ignored. Use Get Metrics or Get Top APIs, which need a Role, to filter by user or app.
         |
         |The response contains a simple list of operation_id strings, ordered by popularity (most called first).
         |

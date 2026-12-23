@@ -117,5 +117,20 @@ class PopularApisTest extends V600ServerSetup {
       Then("from_date and to_date still apply, so the list is empty")
       emptyPeriod.operation_ids shouldBe empty
     }
+
+    Scenario("An anonymous caller asks for a period that does not start or end on the hour", ApiEndpoint1, VersionOfApi) {
+      Given("Calls at 09:59, 10:20 and 11:20 on 10 June 2031")
+      saveCall("popular-user-e", "popular-consumer-e", "getBankAccountsHeld", "2031-06-10T09:59:00.000Z")
+      saveCall("popular-user-e", "popular-consumer-e", "getBanks", "2031-06-10T10:20:00.000Z")
+      saveCall("popular-user-e", "popular-consumer-e", "getBank", "2031-06-10T11:20:00.000Z")
+
+      When("We ask for 10:30 to 10:40")
+      val withinTheHour = getPopularEndpoints(List(
+        "from_date" -> "2031-06-10T10:30:00.000Z",
+        "to_date" -> "2031-06-10T10:40:00.000Z"))
+      Then("The period is widened to whole hours, 10:00 to 11:00, so only the 10:20 call counts")
+      withinTheHour.operation_ids.size should equal(1)
+      withinTheHour.operation_ids.head should endWith("-getBanks")
+    }
   }
 }
