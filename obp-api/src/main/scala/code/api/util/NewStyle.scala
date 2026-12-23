@@ -2062,7 +2062,7 @@ object NewStyle extends MdcLoggable{
         productAttributeId: String,
         callContext: Option[CallContext]
       ) map {
-        i => (connectorEmptyResponse(i._1, callContext), i._2)
+        i => (unboxFullOrFail(i._1, callContext, s"$ProductAttributeNotFound Current PRODUCT_ATTRIBUTE_ID is $productAttributeId", 404), i._2)
       }
     }
     
@@ -2074,7 +2074,7 @@ object NewStyle extends MdcLoggable{
         bankAttributeId: String,
         callContext: Option[CallContext]
       ) map {
-        i => (connectorEmptyResponse(i._1, callContext), i._2)
+        i => (unboxFullOrFail(i._1, callContext, s"$BankAttributeNotFound Current BANK_ATTRIBUTE_ID is $bankAttributeId", 404), i._2)
       }
     }
     

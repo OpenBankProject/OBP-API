@@ -85,7 +85,6 @@ object RowLocks {
   def lockSigningBasket(basketId: String): Future[Boolean] =
     waitForLocks(List(basketId))(DoobieSigningBasketQueries.lockSigningBasket(_, MaxLockWaitSeconds).isDefined)
 
-  val LockFailed = "Another request is using the same payment, consent or signing basket. Try the request again."
 }
 
 /**

@@ -11,7 +11,7 @@
 # build, the server and the tests can never run on different JDKs. Aborts if the
 # required JDK is absent.
 . "$(dirname "${BASH_SOURCE[0]}")/scripts/java_env.sh"
-# CI (build_pull_request.yml / build_container.yml) uses 9 shards across 9 VMs;
+# CI (build_pull_request.yml / build_container.yml) uses 12 shards across 12 VMs;
 # this script uses 4 coarser shards that achieve identical coverage via the
 # catch-all mechanism, without exhausting the single local DB connection pool
 # (> 4 shards causes connection-pool contention and spurious failures).
@@ -130,7 +130,7 @@ alloc_free_port() {
 }
 
 # ── Shard definitions ─────────────────────────────────────────────────────
-# Deliberately coarser than CI's 9 shards: CI splits each package onto its own
+# Deliberately coarser than CI's 12 shards: CI splits each package onto its own
 # VM; locally we merge packages to stay within the shared DB connection pool.
 # Coverage is identical: the catch-all (build_s4) picks up any package not
 # named here, same as CI's shard-8 catch-all.

@@ -62,8 +62,11 @@ object Redis extends MdcLoggable {
   poolConfig.setMaxTotal(128)
   poolConfig.setMaxIdle(128)
   poolConfig.setMinIdle(16)
+  // A connection is checked with a PING when it is leased. Checking it again when it is given back
+  // would add a second round trip to every Redis command, and a broken connection is caught on the
+  // next lease anyway.
   poolConfig.setTestOnBorrow(true)
-  poolConfig.setTestOnReturn(true)
+  poolConfig.setTestOnReturn(false)
   poolConfig.setTestWhileIdle(true)
   poolConfig.setMinEvictableIdleTimeMillis(30*60*1000)
   poolConfig.setTimeBetweenEvictionRunsMillis(30*60*1000)

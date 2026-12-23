@@ -36,7 +36,7 @@ import code.metrics.MappedMetric
 import code.util.Helper.MdcLoggable
 import com.openbankproject.commons.model.User
 import com.openbankproject.commons.util.ApiVersion
-import net.liftweb.common.{Box, Empty}
+import net.liftweb.common.{Box, Empty, Failure}
 
 import scala.concurrent.Future
 import com.openbankproject.commons.ExecutionContext.Implicits.global
@@ -412,6 +412,18 @@ object BerlinGroupCheck extends MdcLoggable {
       isScaFrontEndRequest(verb, url) &&
       Consent.isScaFrontEnd(consumer.map(_.consumerId.get))
   }
+
+  /**
+   * Whether the header checks of [[validate]] refuse this Berlin Group request.
+   *
+   * Authentication runs before those checks, and it is there that a consent's daily allowance is
+   * spent (ConsentUtil). A request they refuse is answered 400 and never served, so it must not
+   * spend an access: with the default mandatory headers, which include PSU-IP-Address, every read
+   * that leaves it out would otherwise use up the allowance without reaching the account.
+   */
+  def refusedByHeaderChecks(verb: String, url: String, reqHeaders: List[HTTPParam]): Boolean =
+    url.contains(ConstantsBG.berlinGroupVersion1.urlPrefix) &&
+      validateHeaders(verb, url, reqHeaders, (Empty, None))._1.isInstanceOf[Failure]
 
   /** Whether any Consent-ID, Consent-Id or Consent-JWT header is present, whatever its value. */
   private def presentsAConsent(reqHeaders: List[HTTPParam]): Boolean =
