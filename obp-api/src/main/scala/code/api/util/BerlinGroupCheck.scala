@@ -36,9 +36,10 @@ import code.metrics.MappedMetric
 import code.util.Helper.MdcLoggable
 import com.openbankproject.commons.model.User
 import com.openbankproject.commons.util.ApiVersion
-import net.liftweb.common.{Box, Empty, Failure}
+import net.liftweb.common.{Box, Empty}
 
 import scala.concurrent.Future
+import scala.util.Try
 import com.openbankproject.commons.ExecutionContext.Implicits.global
 import net.liftweb.mapper.By
 
@@ -423,7 +424,8 @@ object BerlinGroupCheck extends MdcLoggable {
    */
   def refusedByHeaderChecks(verb: String, url: String, reqHeaders: List[HTTPParam]): Boolean =
     url.contains(ConstantsBG.berlinGroupVersion1.urlPrefix) &&
-      validateHeaders(verb, url, reqHeaders, (Empty, None))._1.isInstanceOf[Failure]
+      // validateHeaders reports a refusal by throwing it (fullBoxOrException).
+      Try(validateHeaders(verb, url, reqHeaders, (Empty, None))).isFailure
 
   /** Whether any Consent-ID, Consent-Id or Consent-JWT header is present, whatever its value. */
   private def presentsAConsent(reqHeaders: List[HTTPParam]): Boolean =

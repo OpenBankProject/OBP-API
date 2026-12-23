@@ -323,8 +323,9 @@ class BerlinGroupConsentClientTokenTest extends BerlinGroupConsentFixtures {
       val clientId = "tpp-" + randomString(10).toLowerCase
       val consentId = validConsentOf(consumerFor(clientId, realm))
 
-      // Without X-Request-ID the request is answered 400 by the header checks that follow authentication.
-      (1 to 3).foreach(_ => read(consentId, Some(token(realm, clientId)), Some(clientId), served = true))
+      // Without X-Request-ID the request is answered 400, but by the header checks that follow authentication,
+      // so authentication itself accepts it.
+      (1 to 3).foreach(_ => read(consentId, Some(token(realm, clientId)), Some(clientId), served = true).isRight shouldBe true)
       usesSoFarToday(consentId) shouldBe Full(0)
 
       read(consentId, Some(token(realm, clientId)), Some(clientId), served = true,
