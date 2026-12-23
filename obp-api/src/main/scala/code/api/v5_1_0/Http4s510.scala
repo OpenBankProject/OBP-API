@@ -1794,7 +1794,7 @@ object Http4s510 {
       """.stripMargin,
       regulatedEntityAttributeRequestJsonV510,
       regulatedEntityAttributeResponseJsonV510,
-      List($AuthenticatedUserIsRequired, InvalidJsonFormat, UnknownError),
+      List($AuthenticatedUserIsRequired, InvalidJsonFormat, RegulatedEntityNotFound, UnknownError),
       List(apiTagDirectory, apiTagApi),
       Some(List(canCreateRegulatedEntityAttribute)),
       http4sPartialFunction = Some(createRegulatedEntityAttribute)
@@ -1823,7 +1823,7 @@ object Http4s510 {
       """.stripMargin,
       EmptyBody,
       EmptyBody,
-      List($AuthenticatedUserIsRequired, UnknownError),
+      List($AuthenticatedUserIsRequired, RegulatedEntityNotFound, UnknownError),
       List(apiTagDirectory, apiTagApi),
       Some(List(canDeleteRegulatedEntityAttribute)),
       http4sPartialFunction = Some(deleteRegulatedEntityAttribute)
@@ -1926,7 +1926,7 @@ object Http4s510 {
       """.stripMargin,
       regulatedEntityAttributeRequestJsonV510,
       regulatedEntityAttributeResponseJsonV510,
-      List($AuthenticatedUserIsRequired, InvalidJsonFormat, UnknownError),
+      List($AuthenticatedUserIsRequired, InvalidJsonFormat, RegulatedEntityNotFound, UnknownError),
       List(apiTagDirectory, apiTagApi),
       Some(List(canUpdateRegulatedEntityAttribute)),
       http4sPartialFunction = Some(updateRegulatedEntityAttribute)

@@ -4360,6 +4360,30 @@
       "reason": "Lists AbacRuleNotFound, which the endpoint returns for a rule that does not exist",
       "lift_digest": "f06cd9a2114625e9b6a37b8e57fa91e7bdb6586b9899fcd9265713aed3e873a4",
       "http4s_digest": "4a35ed5cfbc4a3f87cdc5058a3b9f2f7a923cdd7104d6e1becf8d9e686c7b455"
+    },
+    {
+      "version": "v5_1_0",
+      "endpoint": "createRegulatedEntityAttribute",
+      "field": "errorResponseBodies",
+      "reason": "Lists RegulatedEntityNotFound, which the endpoint returns for a regulated entity that does not exist",
+      "lift_digest": "8b9e9294a47baff632975336cec3da4c29f3ca3b8398ec5875e9b5d1712f0140",
+      "http4s_digest": "c62c29acb8c4573ca5cc69a8c8e04fd8f0cefbca5e618be8489ccc4b9ba7db4e"
+    },
+    {
+      "version": "v5_1_0",
+      "endpoint": "updateRegulatedEntityAttribute",
+      "field": "errorResponseBodies",
+      "reason": "Lists RegulatedEntityNotFound, which the endpoint returns for a regulated entity that does not exist",
+      "lift_digest": "8b9e9294a47baff632975336cec3da4c29f3ca3b8398ec5875e9b5d1712f0140",
+      "http4s_digest": "c62c29acb8c4573ca5cc69a8c8e04fd8f0cefbca5e618be8489ccc4b9ba7db4e"
+    },
+    {
+      "version": "v5_1_0",
+      "endpoint": "deleteRegulatedEntityAttribute",
+      "field": "errorResponseBodies",
+      "reason": "Lists RegulatedEntityNotFound, which the endpoint returns for a regulated entity that does not exist",
+      "lift_digest": "12ad62cb53de1ed64537da486e94cc24fab901e301123e5f601fcd17fade09b3",
+      "http4s_digest": "784953e6cfe566d9e7bf7b2abb88eab9c1feb6e8c3d8b29f114c1d91550cc709"
     }
   ]
 }
