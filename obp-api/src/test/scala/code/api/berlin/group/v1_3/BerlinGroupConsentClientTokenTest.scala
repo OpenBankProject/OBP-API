@@ -296,8 +296,9 @@ class BerlinGroupConsentClientTokenTest extends BerlinGroupConsentFixtures {
     ).asInstanceOf[ConsentProvider]
 
   // Only X-Request-ID is mandatory here, so a read passes the Berlin Group header checks exactly when it sends one.
-  private def onlyRequestIdIsMandatory(): Unit =
+  private def onlyRequestIdIsMandatory(): Unit = {
     setPropsValues("berlin_group_mandatory_headers" -> RequestHeader.`X-Request-ID`)
+  }
 
   private def usesSoFarToday(consentId: String) =
     Consents.consentProvider.vend.getConsentByConsentId(consentId).map(_.usesSoFarTodayCounter)
