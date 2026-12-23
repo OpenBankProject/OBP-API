@@ -144,9 +144,9 @@ object Http4s700Groups {
         val dryRun = isDryRun(req)
         for {
           group <- Future(GroupTrait.group.vend.getGroup(groupId))
-            .map(APIUtil.unboxFullOrFail(_, Some(cc), s"$UnknownError Group not found", 404))
+            .map(APIUtil.unboxFullOrFail(_, Some(cc), GroupNotFound, 404))
           _ <- Helper.booleanToFuture(missingRolesMessage, failCode = 403, cc = Some(cc))(mayAddAndRemove(group.bankId, user.userId, cc))
-          _ <- Helper.booleanToFuture(s"$UnknownError Group is not enabled", 400, Some(cc))(group.isEnabled)
+          _ <- Helper.booleanToFuture(GroupNotEnabled, 400, Some(cc))(group.isEnabled)
           granted <- Entitlement.entitlement.vend.getEntitlementsByGroupId(groupId)
             .map(APIUtil.unboxFullOrFail(_, Some(cc), s"$UnknownError Cannot get entitlements", 400))
           members = GroupMemberships.userIdsOfGroup(groupId, granted)
@@ -195,7 +195,7 @@ object Http4s700Groups {
         entitlements_moved = List(GroupMemberRoleMovedJsonV700("CanGetAccount", "group-id-456"))
       ))
     ),
-    List($AuthenticatedUserIsRequired, UserHasMissingRoles, UnknownError),
+    List($AuthenticatedUserIsRequired, UserHasMissingRoles, GroupNotFound, GroupNotEnabled, UnknownError),
     List(apiTagGroup, apiTagUser, apiTagEntitlement),
     None,
     http4sPartialFunction = Some(syncGroupMembers)
@@ -232,10 +232,10 @@ object Http4s700Groups {
         val dryRun = isDryRun(req)
         for {
           group <- Future(GroupTrait.group.vend.getGroup(groupId))
-            .map(APIUtil.unboxFullOrFail(_, Some(cc), s"$UnknownError Group not found", 404))
+            .map(APIUtil.unboxFullOrFail(_, Some(cc), GroupNotFound, 404))
           _ <- Helper.booleanToFuture(missingRolesMessage, failCode = 403, cc = Some(cc))(mayAddAndRemove(group.bankId, user.userId, cc))
           _ <- NewStyle.function.findByUserId(userId, Some(cc))
-          _ <- Helper.booleanToFuture(s"$UnknownError Group is not enabled", 400, Some(cc))(group.isEnabled)
+          _ <- Helper.booleanToFuture(GroupNotEnabled, 400, Some(cc))(group.isEnabled)
           granted <- Entitlement.entitlement.vend.getEntitlementsByGroupId(groupId)
             .map(APIUtil.unboxFullOrFail(_, Some(cc), s"$UnknownError Cannot get entitlements", 400))
           _ <- Helper.booleanToFuture(s"$UnknownError The User is not a member of the Group", 404, Some(cc))(
@@ -284,7 +284,7 @@ object Http4s700Groups {
         entitlements_moved = List(GroupMemberRoleMovedJsonV700("CanGetAccount", "group-id-456"))
       ))
     ),
-    List($AuthenticatedUserIsRequired, UserHasMissingRoles, UserNotFoundById, UnknownError),
+    List($AuthenticatedUserIsRequired, UserHasMissingRoles, UserNotFoundById, GroupNotFound, GroupNotEnabled, UnknownError),
     List(apiTagGroup, apiTagUser, apiTagEntitlement),
     None,
     http4sPartialFunction = Some(syncGroupMember)

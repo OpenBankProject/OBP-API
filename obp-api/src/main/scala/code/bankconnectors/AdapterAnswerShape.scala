@@ -156,7 +156,7 @@ object AdapterAnswerShape extends MdcLoggable {
     val tp = declared.dealias
     def argument = tp.typeArgs.lastOption.map(shapeOf).getOrElse(Anything)
     if (tp <:< ru.typeOf[Null]) Anything
-    else if (tp <:< ru.typeOf[Option[_]] || tp <:< ru.typeOf[Box[_]]) argument
+    else if (ReflectUtils.isSubtype(tp, ru.typeOf[Option[_]]) || ReflectUtils.isSubtype(tp, ru.typeOf[Box[_]])) argument
     else if (tp <:< ru.typeOf[String]) text
     else if (tp <:< ru.typeOf[BigDecimal] || tp <:< ru.typeOf[java.math.BigDecimal]) textOnly
     else if (tp <:< ru.typeOf[Date]) date
@@ -164,8 +164,8 @@ object AdapterAnswerShape extends MdcLoggable {
     else if (tp <:< ru.typeOf[AnyVal] || tp <:< ru.typeOf[java.lang.Number] || tp <:< ru.typeOf[BigInt]) number
     else if (tp <:< ru.typeOf[EnumValue] || tp <:< ru.typeOf[SimpleEnum]) textOnly
     else if (tp <:< ru.typeOf[JValue]) Anything
-    else if (tp <:< ru.typeOf[scala.collection.Map[_, _]]) Entries(argument)
-    else if (tp <:< ru.typeOf[Iterable[_]] || tp <:< ru.typeOf[Array[_]]) Elements(argument)
+    else if (ReflectUtils.isSubtype(tp, ru.typeOf[scala.collection.Map[_, _]])) Entries(argument)
+    else if (ReflectUtils.isSubtype(tp, ru.typeOf[Iterable[_]]) || ReflectUtils.isSubtype(tp, ru.typeOf[Array[_]])) Elements(argument)
     else if (!ReflectUtils.isObpType(tp)) Anything
     else if (tp.typeSymbol.isAbstract)
       ReflectUtils.findImplementedClass(tp.typeSymbol.fullName).map(c => record(ReflectUtils.classToType(c))).getOrElse(Anything)

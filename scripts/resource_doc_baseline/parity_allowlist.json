@@ -1043,9 +1043,9 @@
       "version": "v6_0_0",
       "endpoint": "getPopularApis",
       "field": "description",
-      "reason": "The public endpoint now uses only from_date and to_date, so filtering by user or app needs a Role. The description says which filters are ignored.",
+      "reason": "The public endpoint now uses only from_date and to_date, widened to whole hours, so filtering by user or app needs a Role. The description says which filters are ignored and how the period is widened.",
       "lift_digest": "23846b4ba3c1ae811448bcfeef69c445790d7d138dccac8f929e415f3a250f74",
-      "http4s_digest": "5a8117168f16e523c860e789cdfc5969a95c43e163cf170dbaae992f6e7bbb6b"
+      "http4s_digest": "d57956a76ec6d342b2303e35e6598837d7d0a53caf2f6901887f300575b6f779"
     },
     {
       "version": "v6_0_0",
@@ -3507,9 +3507,9 @@
       "version": "v5_0_0",
       "endpoint": "getConsentRequest",
       "field": "description",
-      "reason": "Says that only the creating consumer or the consumer named in consumer_id can read a Consent Request, which the endpoint now checks",
+      "reason": "Says that only the creating consumer, the consumer named in consumer_id, or a consumer listed in sca_front_end_consumer_ids can read a Consent Request, which the endpoint now checks",
       "lift_digest": "83a49c945e7123fbb11b55b5c69c0c6eb4b0ce907fb2ed9e72b2e76b6e3be2f0",
-      "http4s_digest": "257eb7c2d567e9d6b11be77ca7c2a77e496e8deeb3b30ef316eb171ddebdd30e"
+      "http4s_digest": "be1b4eba06079d1a37347b36f90389a16836c7691256021a9faeddfcfbdf2d67"
     },
     {
       "version": "v5_0_0",
@@ -4062,6 +4062,54 @@
       "reason": "http4s lists MandateProvisionNotFound: an unknown id now answers 404 with this code instead of an unspecified or connector error",
       "lift_digest": "45fbeae1b62c137cf97de74c7a65561721c688588696145d1b0b00eb149b0cb6",
       "http4s_digest": "e30c0bf8fb974bcc15b3d77b993979cf75e94407bd04940af7b9994e38da67fc"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "addUserToGroup",
+      "field": "errorResponseBodies",
+      "reason": "Lists GroupNotFound and GroupNotEnabled, which the endpoint returns for a Group that does not exist or is not enabled",
+      "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
+      "http4s_digest": "b8f81d380ade0ece84096633b4e0d38e5720b46474dc39f473adfba0f5d01707"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "deleteGroup",
+      "field": "errorResponseBodies",
+      "reason": "Lists GroupNotFound, which the endpoint returns for a Group that does not exist",
+      "lift_digest": "f06cd9a2114625e9b6a37b8e57fa91e7bdb6586b9899fcd9265713aed3e873a4",
+      "http4s_digest": "64dec0c65f35d974d4b97748181c106f1e0b76df7a761db45ac8225e8cfdc2cb"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getGroup",
+      "field": "errorResponseBodies",
+      "reason": "Lists GroupNotFound, which the endpoint returns for a Group that does not exist",
+      "lift_digest": "f06cd9a2114625e9b6a37b8e57fa91e7bdb6586b9899fcd9265713aed3e873a4",
+      "http4s_digest": "64dec0c65f35d974d4b97748181c106f1e0b76df7a761db45ac8225e8cfdc2cb"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getGroupEntitlements",
+      "field": "errorResponseBodies",
+      "reason": "Lists GroupNotFound, which the endpoint returns for a Group that does not exist",
+      "lift_digest": "f06cd9a2114625e9b6a37b8e57fa91e7bdb6586b9899fcd9265713aed3e873a4",
+      "http4s_digest": "64dec0c65f35d974d4b97748181c106f1e0b76df7a761db45ac8225e8cfdc2cb"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "removeUserFromGroup",
+      "field": "errorResponseBodies",
+      "reason": "Lists GroupNotFound, which the endpoint returns for a Group that does not exist",
+      "lift_digest": "f06cd9a2114625e9b6a37b8e57fa91e7bdb6586b9899fcd9265713aed3e873a4",
+      "http4s_digest": "64dec0c65f35d974d4b97748181c106f1e0b76df7a761db45ac8225e8cfdc2cb"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "updateGroup",
+      "field": "errorResponseBodies",
+      "reason": "Lists GroupNotFound, which the endpoint returns for a Group that does not exist",
+      "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
+      "http4s_digest": "9cdecf1394b7f955aa9ee446e0252f22ccd89bce1894fe22e0d4cd734d8ce4af"
     }
   ]
 }

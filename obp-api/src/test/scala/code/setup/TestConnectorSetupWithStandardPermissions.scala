@@ -35,7 +35,7 @@ import code.api.util.ErrorMessages._
 import code.model._
 import code.model.dataAccess._
 import code.views.MapperViews.getExistingCustomView
-import code.views.system.{ViewDefinition, ViewPermission}
+import code.views.system.ViewDefinition
 import code.views.{MapperViews, Views}
 import com.openbankproject.commons.model._
 import net.liftweb.common.{Failure, Full, ParamFailure}
@@ -127,9 +127,30 @@ trait TestConnectorSetupWithStandardPermissions extends TestConnectorSetup {
     Views.views.vend.getOrCreateSystemView(viewId).openOrThrowException(attemptedToOpenAnEmptyBox)
   }
  
-  protected def createPublicView(bankId: BankId, accountId: AccountId) : View = {
-    Views.views.vend.getOrCreateCustomPublicView(bankId: BankId, accountId: AccountId, CUSTOM_PUBLIC_VIEW_ID).openOrThrowException(attemptedToOpenAnEmptyBox)
-  }
+  /**
+    * The view MapperViews.getOrCreateCustomPublicView creates, with its permissions stored in one batch.
+    * TestDatabaseTest checks that the two views stay the same.
+    */
+  protected def createPublicView(bankId: BankId, accountId: AccountId) : View =
+    getExistingCustomView(bankId, accountId, CUSTOM_PUBLIC_VIEW_ID) match {
+      case net.liftweb.common.Empty =>
+        val view = ViewDefinition.create.
+          isSystem_(false).
+          isFirehose_(true).
+          name_("_Public").
+          description_(CUSTOM_PUBLIC_VIEW_ID).
+          view_id(CUSTOM_PUBLIC_VIEW_ID).
+          isPublic_(true).
+          bank_id(bankId.value).
+          account_id(accountId.value).
+          usePrivateAliasIfOneExists_(false).
+          usePublicAliasIfOneExists_(true).
+          hideOtherAccountMetadataIfAlias_(true).
+          saveMe()
+        TestDatabase.addPermissionsToNewCustomView(view, SYSTEM_PUBLIC_VIEW_PERMISSION)
+        view
+      case existing => existing.openOrThrowException(attemptedToOpenAnEmptyBox)
+    }
 
   def createCustomRandomView(bankId: BankId, accountId: AccountId) : View = {
     {
@@ -160,10 +181,7 @@ trait TestConnectorSetupWithStandardPermissions extends TestConnectorSetup {
               hideOtherAccountMetadataIfAlias_(false).
               saveMe()
           }
-          view.map(ViewPermission.resetViewPermissions(
-            _,
-            SYSTEM_CUSTOM_VIEW_PERMISSION_TEST
-          ))
+          view.foreach(TestDatabase.addPermissionsToNewCustomView(_, SYSTEM_CUSTOM_VIEW_PERMISSION_TEST))
 
           view
         }
@@ -183,6 +201,6 @@ trait TestConnectorSetupWithStandardPermissions extends TestConnectorSetup {
     }
 
     //empty the relational db tables after each test
-    ToSchemify.models.filterNot(exclusion).foreach(_.bulkDelete_!!())
+    TestDatabase.emptyTables(ToSchemify.models.filterNot(exclusion))
   }
 }

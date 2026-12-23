@@ -239,7 +239,7 @@ trait LocalMappedConnectorTestSetup extends TestConnectorSetupWithStandardPermis
     }
 
     //empty the relational db tables after each test
-    ToSchemify.models.filterNot(exclusion).foreach(_.bulkDelete_!!())
+    TestDatabase.emptyTables(ToSchemify.models.filterNot(exclusion))
     
     // Delete only THIS shard's namespaced Redis keys. Each parallel shard uses a distinct
     // api_instance_id (OBP_API_INSTANCE_ID) -> distinct getGlobalCacheNamespacePrefix, so a
