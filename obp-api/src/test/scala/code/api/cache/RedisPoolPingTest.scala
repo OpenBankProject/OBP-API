@@ -28,7 +28,6 @@ package code.api.cache
 import code.setup.RedisTestTarget
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
-import redis.clients.jedis.Jedis
 
 /**
  * Every Redis command OBP-API sends leases a connection from the pool. The pool checks a connection
@@ -38,9 +37,8 @@ class RedisPoolPingTest extends AnyFlatSpec with Matchers {
 
   /** The number of PING commands Redis has served, read on a connection of its own. */
   private def pingsServed(): Long = {
-    val jedis = new Jedis(Redis.url, Redis.port)
+    val jedis = Redis.newSubscriberConnection()
     try {
-      if (Redis.password != null) jedis.auth(Redis.password)
       val calls = """cmdstat_ping:calls=(\d+)""".r
       calls.findFirstMatchIn(jedis.info("commandstats")).map(_.group(1).toLong).getOrElse(0L)
     } finally jedis.close()
@@ -50,12 +48,16 @@ class RedisPoolPingTest extends AnyFlatSpec with Matchers {
     RedisTestTarget.requireReachable(Redis.isRedisReady, "the Redis pool check")
     val leases = 40
     val key = s"redis-pool-ping-test-${java.util.UUID.randomUUID()}"
-    val before = pingsServed()
-    (1 to leases).foreach { _ =>
-      val jedis = Redis.jedisPool.getResource
-      try jedis.get(key) finally jedis.close()
+    def pingsForAllLeases(): Long = {
+      val before = pingsServed()
+      (1 to leases).foreach { _ =>
+        val jedis = Redis.jedisPool.getResource
+        try jedis.get(key) finally jedis.close()
+      }
+      pingsServed() - before
     }
-    val pings = pingsServed() - before
+    // Redis counts the PINGs of all its clients, so others can only add to a round: the lowest round is the closest.
+    val pings = (1 to 5).map(_ => pingsForAllLeases()).min
     withClue(s"$leases leases led to $pings PINGs: ") {
       pings should be >= leases.toLong
       pings should be < (leases * 3 / 2).toLong
