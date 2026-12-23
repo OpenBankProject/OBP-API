@@ -520,7 +520,7 @@ object Http4sBGv13PIS extends MdcLoggable {
   private def lockOwnPayment(paymentId: String, callContext: Option[CallContext]): OBPReturnType[TransactionRequest] =
     for {
       hasLock <- RowLocks.lockTransactionRequest(paymentId)
-      _ <- Helper.booleanToFuture(s"$UnknownError ${RowLocks.LockFailed}", 500, callContext)(hasLock)
+      _ <- Helper.booleanToFuture(ResourceInUseByAnotherRequest, 409, callContext)(hasLock)
       locked <- getOwnPaymentImpl(paymentId, callContext)
     } yield locked
 
