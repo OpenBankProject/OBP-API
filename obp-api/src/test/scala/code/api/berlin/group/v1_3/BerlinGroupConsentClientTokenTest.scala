@@ -157,10 +157,12 @@ class BerlinGroupConsentClientTokenTest extends BerlinGroupConsentFixtures {
   }
 
   /** Authentication of a Berlin Group account read with these credentials: the user and call context, or the refusal. */
-  private def read(consentId: String, bearer: Option[String], consumerKeyHeader: Option[String], served: Boolean = false)
+  private def read(consentId: String, bearer: Option[String], consumerKeyHeader: Option[String], served: Boolean = false,
+                   requestId: Option[String] = None)
   : Either[String, (Box[code.api.util.CallContext], Box[com.openbankproject.commons.model.User])] = {
     val headers = List(HTTPParam(RequestHeader.`Consent-ID`, List(consentId))) ++
-      consumerKeyHeader.map(k => HTTPParam(RequestHeader.`Consumer-Key`, List(k)))
+      consumerKeyHeader.map(k => HTTPParam(RequestHeader.`Consumer-Key`, List(k))) ++
+      requestId.map(id => HTTPParam(RequestHeader.`X-Request-ID`, List(id)))
     // A served request carries the ResourceDoc of the endpoint that serves it; only then is a use counted.
     val cc = CallContext(url = "/berlin-group/v1.3/accounts",
       verb = "GET", requestHeaders = headers, authReqHeaderField = Box(bearer.map(t => s"Bearer $t")),
@@ -293,26 +295,52 @@ class BerlinGroupConsentClientTokenTest extends BerlinGroupConsentFixtures {
         catch { case e: java.lang.reflect.InvocationTargetException => throw e.getCause }
     ).asInstanceOf[ConsentProvider]
 
+  // Only X-Request-ID is mandatory here, so a read passes the Berlin Group header checks exactly when it sends one.
+  private def onlyRequestIdIsMandatory(): Unit = {
+    setPropsValues("berlin_group_mandatory_headers" -> RequestHeader.`X-Request-ID`)
+  }
+
+  private def usesSoFarToday(consentId: String) =
+    Consents.consentProvider.vend.getConsentByConsentId(consentId).map(_.usesSoFarTodayCounter)
+
   Feature("Counting a Berlin Group consent's uses without the PSU") {
 
     Scenario("a use without the PSU is counted", ConsentClientToken) {
       useTestIdentityProvider()
+      onlyRequestIdIsMandatory()
       val clientId = "tpp-" + randomString(10).toLowerCase
       val consentId = validConsentOf(consumerFor(clientId, realm))
 
-      read(consentId, Some(token(realm, clientId)), Some(clientId), served = true).isRight shouldBe true
+      read(consentId, Some(token(realm, clientId)), Some(clientId), served = true,
+        requestId = Some(UUID.randomUUID().toString)).isRight shouldBe true
 
-      Consents.consentProvider.vend.getConsentByConsentId(consentId)
-        .map(_.usesSoFarTodayCounter) shouldBe Full(1)
+      usesSoFarToday(consentId) shouldBe Full(1)
+    }
+
+    Scenario("a read the header checks refuse is not counted", ConsentClientToken) {
+      useTestIdentityProvider()
+      onlyRequestIdIsMandatory()
+      val clientId = "tpp-" + randomString(10).toLowerCase
+      val consentId = validConsentOf(consumerFor(clientId, realm))
+
+      // Without X-Request-ID the request is answered 400 by the header checks that follow authentication.
+      (1 to 3).foreach(_ => read(consentId, Some(token(realm, clientId)), Some(clientId), served = true))
+      usesSoFarToday(consentId) shouldBe Full(0)
+
+      read(consentId, Some(token(realm, clientId)), Some(clientId), served = true,
+        requestId = Some(UUID.randomUUID().toString)).isRight shouldBe true
+      usesSoFarToday(consentId) shouldBe Full(1)
     }
 
     Scenario("a use without the PSU is refused when it cannot be recorded", ConsentClientToken) {
       useTestIdentityProvider()
+      onlyRequestIdIsMandatory()
       val clientId = "tpp-" + randomString(10).toLowerCase
       val consentId = validConsentOf(consumerFor(clientId, realm))
 
       val result = Consents.consentProvider.doWith(consentsThatCannotCountUses) {
-        read(consentId, Some(token(realm, clientId)), Some(clientId), served = true)
+        read(consentId, Some(token(realm, clientId)), Some(clientId), served = true,
+          requestId = Some(UUID.randomUUID().toString))
       }
 
       refusal(result) should include(ErrorMessages.ConsentAccessNotRecorded.trim)
