@@ -9242,7 +9242,7 @@ object Http4s400 {
         |""",
         EmptyBody,
         bankAttributeResponseJsonV400,
-        List($AuthenticatedUserIsRequired, $BankNotFound, InvalidJsonFormat, UnknownError),
+        List($AuthenticatedUserIsRequired, $BankNotFound, BankAttributeNotFound, InvalidJsonFormat, UnknownError),
         List(apiTagBank, apiTagBankAttribute, apiTagAttribute),
         Some(List(canGetBankAttribute)),
         http4sPartialFunction = Some(getBankAttribute)
