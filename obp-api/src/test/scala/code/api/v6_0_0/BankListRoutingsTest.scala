@@ -38,7 +38,7 @@ import java.util.UUID
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger}
 
 /**
- * A list of banks reads the bank routing table once, however many banks it holds, and shows each
+ * A list of banks reads the bank routing table once for every 1000 banks it holds, and shows each
  * bank's routings as Get Bank shows them.
  */
 class BankListRoutingsTest extends V600ServerSetup {
@@ -84,9 +84,19 @@ class BankListRoutingsTest extends V600ServerSetup {
       listed(1).bank_routings.map(_.scheme) should equal(List("OBP", "BIC", "BLZ"))
     }
 
-    scenario("a list reads the bank routings with one query, however many banks it holds", BankListRoutings) {
+    scenario("a list of up to 1000 banks reads the bank routings with one query", BankListRoutings) {
       val banks = someBanks()
       bankRoutingQueriesIn(JSONFactory600.createBanksJsonV600(banks.map(_ -> Nil))) should equal(1)
+    }
+
+    scenario("a longer list of banks is read in groups of 1000 ids", BankListRoutings) {
+      val stored = someBanks().tail.map(_.bankId.value)
+      val unknown = (1 to 2500).toList.map(n => s"bank-list-routings-unknown-$n")
+      // Stored banks in the first, the second and the last group of ids.
+      val ids = stored.take(1) ::: unknown.take(1200) ::: stored.slice(1, 2) ::: unknown.drop(1200) ::: stored.drop(2)
+      lazy val routings = BankRouting.routingsOfBanks(ids)
+      bankRoutingQueriesIn(routings) should equal(3)
+      routings should equal(stored.map(id => id -> BankRouting.routingsOf(id)).toMap)
     }
 
     scenario("one bank's routings are read once", BankListRoutings) {

@@ -64,10 +64,14 @@ object BankRouting extends BankRouting with LongKeyedMetaMapper[BankRouting] {
   def routingsOf(bankId: String): List[BankRoutingJson] =
     findAll(By(BankId, bankId), OrderBy(id, Ascending)).map(_.bankRouting)
 
-  /** The routings of each of these banks, read with one query, each bank's in the order they were stored. */
+  // Oracle refuses an IN list of more than 1000 values, and SQL Server a statement of more than
+  // 2100 parameters, so a longer list of banks is read in groups of this size.
+  private val MaxBankIdsPerQuery = 1000
+
+  /** The routings of each of these banks, read with one query for every 1000 banks, each bank's in the order they were stored. */
   def routingsOfBanks(bankIds: List[String]): Map[String, List[BankRoutingJson]] =
-    if (bankIds.isEmpty) Map.empty
-    else findAll(ByList(BankId, bankIds.distinct), OrderBy(id, Ascending))
+    bankIds.distinct.grouped(MaxBankIdsPerQuery).toList
+      .flatMap(someIds => findAll(ByList(BankId, someIds), OrderBy(id, Ascending)))
       .groupBy(_.BankId.get)
       .map { case (bankId, rows) => bankId -> rows.map(_.bankRouting) }
 

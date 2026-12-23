@@ -145,7 +145,7 @@ object RoutingRules {
 
   /**
    * Each bank's routings list, by bank id, for a response that shows many banks. Banks stored in
-   * this database have theirs read from the bank routing table with one query for all of them;
+   * this database have theirs read from the bank routing table with one query for every 1000 of them;
    * banks from other connectors bring theirs with them.
    */
   def bankRoutingListsOf(banks: List[Bank]): Map[String, List[BankRoutingJson]] = {
