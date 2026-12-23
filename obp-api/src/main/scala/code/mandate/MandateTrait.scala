@@ -308,6 +308,10 @@ object MandateProvision {
     findByProvisionId(provisionId)
   }
 
+  def deleteByMandateId(mandateId: String): Int =
+    DoobieUtil.runUpdate(
+      sql"DELETE FROM mandateprovision WHERE mandateid = ${opt(mandateId)}".update.run)
+
   def deleteByProvisionId(provisionId: String): Boolean =
     DoobieUtil.runUpdate(
       sql"DELETE FROM mandateprovision WHERE provisionid = ${opt(provisionId)}".update.run) > 0
@@ -384,6 +388,10 @@ object SignatoryPanel {
         .update.run)
     findByPanelId(panelId)
   }
+
+  def deleteByMandateId(mandateId: String): Int =
+    DoobieUtil.runUpdate(
+      sql"DELETE FROM signatorypanel WHERE mandateid = ${opt(mandateId)}".update.run)
 
   def deleteByPanelId(panelId: String): Boolean =
     DoobieUtil.runUpdate(
@@ -534,6 +542,9 @@ object MappedMandateProvider extends MandateProvider {
   override def deleteMandate(mandateId: String): Box[Boolean] =
     for {
       existing <- Mandate.findByMandateId(mandateId)
+      // the mandate's provisions and signatory panels go with it
+      _ <- tryo(MandateProvision.deleteByMandateId(existing.mandateId))
+      _ <- tryo(SignatoryPanel.deleteByMandateId(existing.mandateId))
       deleted <- tryo(Mandate.deleteByMandateId(existing.mandateId))
     } yield deleted
 

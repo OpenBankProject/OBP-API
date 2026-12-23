@@ -49,6 +49,9 @@ object MappedConsentProvider extends ConsentProvider with code.util.Helper.MdcLo
   override def getConsentByConsentId(consentId: String): Box[MappedConsent] =
     MappedConsent.findByConsentId(consentId)
 
+  override def getConsentByConsentReferenceId(consentReferenceId: String): Box[MappedConsent] =
+    MappedConsent.findByConsentReferenceId(consentReferenceId)
+
   override def getConsentByConsentRequestId(consentRequestId: String): Box[MappedConsent] =
     MappedConsent.findByConsentRequestId(consentRequestId)
   
@@ -632,6 +635,10 @@ object MappedConsent {
     }
 
   def findAll(): List[MappedConsent] = query(Fragment.empty)
+
+  /** The consents created in [from, to). */
+  def findAllCreatedBetween(from: Date, to: Date): List[MappedConsent] =
+    query(fr"WHERE createdat >= ${timestamp(from)} AND createdat < ${timestamp(to)}")
 
   /**
    * The other live recurring consents one PSU granted one TPP under a standard.

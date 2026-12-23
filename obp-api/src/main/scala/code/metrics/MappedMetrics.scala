@@ -635,6 +635,11 @@ object MappedMetric extends MetricStore[MappedMetric] {
  *
  * `metricId` is the primary key the row had in `metric`, and is what the archiver de-duplicates
  * on - the two tables have unrelated id sequences.
+ *
+ * `url` has no index. It holds up to 2000 characters, more than SQL Server (1700 bytes, NVARCHAR)
+ * and Postgres (2704 bytes) can put in an index entry, so a row with a long url could not be
+ * archived. Nothing looks up the archive by url. db.changelog-develop-merge-11.yaml drops the index
+ * that the baseline changelog creates.
  */
 case class MetricArchive(
   archivePrimaryKey: Long,

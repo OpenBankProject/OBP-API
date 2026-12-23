@@ -235,4 +235,54 @@ class UKConsentClientTokenTest extends UKOpenBankingV401ServerSetup {
       read(keyed, None, Some(testConsumer.key)).isRight shouldBe true
     }
   }
+
+  Feature("A UK consent where consumer_validation_method_for_consent is CLIENT_CREDENTIALS_TOKEN") {
+
+    def onlyClientCredentialsTokens(): Unit = {
+      useTestIdentityProvider()
+      setPropsValues("consumer_validation_method_for_consent" -> "CLIENT_CREDENTIALS_TOKEN")
+    }
+
+    Scenario("the consent's own client-credentials token is accepted", UKConsentClientToken) {
+      onlyClientCredentialsTokens()
+      val clientId = "tpp-" + randomString(10).toLowerCase
+      val consentId = authorisedConsentOf(consumerFor(clientId, realm))
+
+      read(consentId, Some(token(realm, clientId)), None).isRight shouldBe true
+    }
+
+    Scenario("the Consumer's real key without a token is refused: the consent id and key are not enough", UKConsentClientToken) {
+      onlyClientCredentialsTokens()
+      val clientId = "tpp-" + randomString(10).toLowerCase
+      val tpp = consumerFor(clientId, realm)
+      val consentId = authorisedConsentOf(tpp)
+
+      refusal(read(consentId, None, Some(tpp.key))) should include(ErrorMessages.ConsentNeedsClientCredentialsToken)
+    }
+
+    Scenario("a token issued to a person does not count, even with the Consumer's real key", UKConsentClientToken) {
+      onlyClientCredentialsTokens()
+      val clientId = "tpp-" + randomString(10).toLowerCase
+      val tpp = consumerFor(clientId, realm)
+      val consentId = authorisedConsentOf(tpp)
+      val persons = token(realm, clientId, person = Some(resourceUser1Name))
+
+      refusal(read(consentId, Some(persons), Some(tpp.key))) should include(ErrorMessages.ConsentNeedsClientCredentialsToken)
+    }
+
+    Scenario("another TPP's client-credentials token is refused", UKConsentClientToken) {
+      onlyClientCredentialsTokens()
+      val clientId = "tpp-" + randomString(10).toLowerCase
+      val otherClientId = "tpp-" + randomString(10).toLowerCase
+      val consentId = authorisedConsentOf(consumerFor(clientId, realm))
+      consumerFor(otherClientId, realm)
+
+      refusal(read(consentId, Some(token(realm, otherClientId)), None)) should include(ErrorMessages.ConsentDoesNotMatchConsumer)
+    }
+
+    Scenario("without a token the answer is the same whether the consent exists or not", UKConsentClientToken) {
+      onlyClientCredentialsTokens()
+      refusal(read(UUID.randomUUID().toString, None, None)) should include(ErrorMessages.ConsentNeedsClientCredentialsToken)
+    }
+  }
 }

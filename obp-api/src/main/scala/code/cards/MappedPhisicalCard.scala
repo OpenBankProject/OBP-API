@@ -416,7 +416,7 @@ object MappedPhysicalCardProvider extends PhysicalCardProvider {
             nameOnCard, issueNumber, serialNumber, validFrom, expires, enabled, cancelled,
             onHotList, technology, networks.mkString(","), allows.mkString(","), accountKey,
             requestedDate, reasonRequested, collected.map(_.date), posted.map(_.date), customerId,
-            HashUtil.Sha256Hash(cvv), brand)
+            HashUtil.cardCvvHash(bankCardNumber, cvv), brand)
         } ?~! ErrorMessages.CreateCardError
     }
     result match {

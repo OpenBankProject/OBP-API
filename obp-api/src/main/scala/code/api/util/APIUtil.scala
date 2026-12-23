@@ -2808,6 +2808,7 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
     // OBP-API supports two methods for identifying/validating API consumers (applications):
     // 1. CONSUMER_CERTIFICATE - Uses mTLS certificates or certificate headers (more secure, PSD2 compliant)
     // 2. CONSUMER_KEY_VALUE - Uses traditional API keys in request headers (simpler for dev/test)
+    // 3. CLIENT_CREDENTIALS_TOKEN - Only the Consumer's own client-credentials token (no secret on each request)
     
     // Step 1: Always attempt to identify consumer via certificate/mTLS
     // This looks for TPP-Signature-Certificate or PSD2-CERT headers, or mTLS client certificates
@@ -2830,7 +2831,7 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
         // Consumer key found BUT system is configured for certificate validation
         // Ignore the consumer key and return Empty (will rely on certificate validation instead)
         // This prevents MatchError when consumer key is present but method != "CONSUMER_KEY_VALUE"
-        logger.warn(s"Consumer key provided in request but OBP is configured for certificate validation (method=$method). Ignoring consumer key and using certificate validation instead.")
+        logger.warn(s"Consumer key provided in request but consumer_validation_method_for_consent is $method, so the key does not identify the Consumer of a consent. Ignoring it.")
         Empty
         
       case None =>
@@ -2863,7 +2864,13 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
 
     // A consent presented without a TPP token of a known identity provider: the Consumer comes from the
     // certificate or the Consumer-Key header, as configured.
-    def berlinGroupConsentWithoutToken = {
+    // Where consumer_validation_method_for_consent is CLIENT_CREDENTIALS_TOKEN, a consent with no client-credentials
+    // token of its Consumer is refused before it is looked up, so the answer is the same whether the consent exists or not.
+    val consentNeedsClientCredentialsToken = method == "CLIENT_CREDENTIALS_TOKEN"
+    def refuseConsentWithoutClientCredentialsToken: Future[(Box[User], Option[CallContext])] =
+      Future((fullBoxOrException(Empty ~> APIFailureNewStyle(ErrorMessages.ConsentNeedsClientCredentialsToken, 401, Some(cc.toLight))), Some(cc)))
+
+    def berlinGroupConsentWithoutToken = if (consentNeedsClientCredentialsToken) refuseConsentWithoutClientCredentialsToken else {
       // Choose consumer based on validation method configuration
       val consumerForConsent = if (method == "CONSUMER_KEY_VALUE" && consumerByConsumerKey.isDefined) {
         consumerByConsumerKey
@@ -2876,7 +2883,8 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
     // This may later be cross checked via the value in consumer_validation_method_for_consent.
     // Get the source of truth for Consumer (e.g. CONSUMER_CERTIFICATE) as early as possible.
     def obpOrUkConsentWithoutToken =
-      applyObpOrUkConsentRules(cc.copy(consumer = consumerByCertificate.orElse(consumerByConsumerKey)))
+      if (consentNeedsClientCredentialsToken) refuseConsentWithoutClientCredentialsToken
+      else applyObpOrUkConsentRules(cc.copy(consumer = consumerByCertificate.orElse(consumerByConsumerKey)))
     // A token that proves no TPP: one of an identity provider this instance does not know, one sent while
     // OAuth2 is off, or one issued to a person. It is ignored, and the consent is read as without a token.
     def tokenProvesNoTpp(message: String): Boolean =
@@ -4190,11 +4198,15 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
             } yield {
               tpps match {
                 case Nil =>
-                  ObpApiFailure(RegulatedEntityNotFoundByCertificate, 401, cc)
+                  ObpApiFailure(BerlinGroupSigning.noEntityByCertificateMessage(certificate), 401, cc)
                 case single :: Nil =>
                   logger.debug(s"Regulated entity by certificate: $single")
                   // Only one match, proceed to role check
-                  if (single.services.contains(serviceProvider)) {
+                  val statusRefusal = code.regulatedentities.RegulatedEntityStatus.refusal(single)
+                  // With regulated_entities.check_status on, only an active entity may call
+                  if (statusRefusal.isDefined) {
+                    ObpApiFailure(statusRefusal.get, 403, cc)
+                  } else if (single.services.contains(serviceProvider)) {
                     logger.debug(s"Regulated entity by certificate (single.services: ${single.services}, serviceProvider: $serviceProvider): ")
                     Full(true)
                   } else {
@@ -5248,11 +5260,13 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
     // because it reflects the cumulative number of calls ever started, not the current load.
     // The null-guard initialises to (0, 1) and subtracts 1 → (0, 0), which is the safe
     // no-op fallback if decrement is somehow called before any increment.
-    val (serviceNameCounterLatest, serviceNameOpenFuturesCounterLatest) =
-      serviceNameCountersMap.compute(serviceName, (_, old) => {
+    // An entry with no open futures is removed. The name can contain a bank id that a caller sent, so
+    // keeping every name ever seen would let the map grow without limit.
+    val latest = serviceNameCountersMap.compute(serviceName, (_, old) => {
         val (totalCallCount, openFuturesCount) = if (old == null) (0, 1) else old
-        (totalCallCount, openFuturesCount - 1)
+        if (openFuturesCount <= 1) null else (totalCallCount, openFuturesCount - 1)
       })
+    val (serviceNameCounterLatest, serviceNameOpenFuturesCounterLatest) = if (latest == null) (0, 0) else latest
     logger.debug(s"decrementFutureCounter says: serviceName is $serviceName, serviceNameCounterLatest is $serviceNameCounterLatest, serviceNameOpenFuturesCounterLatest is ${serviceNameOpenFuturesCounterLatest}")
   }
 

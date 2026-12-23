@@ -157,6 +157,27 @@ class BankAttributeTests extends V400ServerSetup with DefaultUsers {
       response.code should equal(403)
       response.body.extract[ErrorMessage].message should startWith(UserHasMissingRoles + CanDeleteBankAttribute)
     }
+    Scenario(s"We try to delete an attribute of another bank through $ApiEndpoint3", ApiEndpoint3, VersionOfApi) {
+      Given("An attribute at one bank, and the delete Role at another bank")
+      val otherBankId = if (bankId == testBankId1.value) testBankId2.value else testBankId1.value
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanCreateBankAttribute.toString)
+      val requestPost = (v4_0_0_Request / "banks" / bankId / "attribute").POST <@ (user1)
+      val responsePost = makePostRequest(requestPost, write(bankAttributeJsonV400))
+      responsePost.code should equal(201)
+      val attributeId = responsePost.body.extract[BankAttributeResponseJsonV400].bank_attribute_id
+      Entitlement.entitlement.vend.addEntitlement(otherBankId, resourceUser1.userId, CanDeleteBankAttribute.toString)
+
+      When("We delete it through the other bank's path")
+      val requestDelete = (v4_0_0_Request / "banks" / otherBankId / "attributes" / attributeId).DELETE <@ (user1)
+      val responseDelete = makeDeleteRequest(requestDelete)
+
+      Then("We should get a 404 and the attribute should still exist at its bank")
+      responseDelete.code should equal(404)
+      responseDelete.body.extract[ErrorMessage].message should equal(ErrorMessages.BankAttributeNotFound)
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanGetBankAttribute.toString)
+      val requestGet = (v4_0_0_Request / "banks" / bankId / "attributes" / attributeId).GET <@ (user1)
+      makeGetRequest(requestGet).code should equal(200)
+    }
   }
 
   
@@ -199,6 +220,24 @@ class BankAttributeTests extends V400ServerSetup with DefaultUsers {
       And("We should get a message: " + s"$CanGetBankAttribute entitlement required")
       response.code should equal(403)
       response.body.extract[ErrorMessage].message should startWith(UserHasMissingRoles + CanGetBankAttribute)
+    }
+    Scenario(s"We try to read an attribute of another bank through $ApiEndpoint5", ApiEndpoint5, VersionOfApi) {
+      Given("An attribute at one bank, and the read Role at another bank")
+      val otherBankId = if (bankId == testBankId1.value) testBankId2.value else testBankId1.value
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanCreateBankAttribute.toString)
+      val requestPost = (v4_0_0_Request / "banks" / bankId / "attribute").POST <@ (user1)
+      val responsePost = makePostRequest(requestPost, write(bankAttributeJsonV400))
+      responsePost.code should equal(201)
+      val attributeId = responsePost.body.extract[BankAttributeResponseJsonV400].bank_attribute_id
+      Entitlement.entitlement.vend.addEntitlement(otherBankId, resourceUser1.userId, CanGetBankAttribute.toString)
+
+      When("We read it through the other bank's path")
+      val request = (v4_0_0_Request / "banks" / otherBankId / "attributes" / attributeId).GET <@ (user1)
+      val response = makeGetRequest(request)
+
+      Then("We should get a 404")
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should equal(ErrorMessages.BankAttributeNotFound)
     }
   }
 

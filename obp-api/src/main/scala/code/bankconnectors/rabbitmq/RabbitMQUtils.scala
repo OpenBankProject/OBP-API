@@ -28,7 +28,8 @@ TESOBE (http://www.tesobe.com/)
 package code.bankconnectors.rabbitmq
 
 import org.json4s._
-import code.api.util.ErrorMessages.AdapterUnknownError
+import code.amqpbroker.{AmqpBankBroker, AmqpBankConnections}
+import code.api.util.ErrorMessages.{AdapterUnknownError, BankAdapterQueueNotFound, UnknownError}
 import code.api.util.ErrorUtil
 import code.bankconnectors.Connector
 import code.util.Helper.MdcLoggable
@@ -85,11 +86,11 @@ class ResponseCallback(val rabbitCorrelationId: String, channel: Channel) extend
  */
 object RabbitMQUtils extends MdcLoggable{
 
-  val host = APIUtil.getPropsValue("rabbitmq_connector.host").openOrThrowException("mandatory property rabbitmq_connector.host is missing!")
-  val port = APIUtil.getPropsAsIntValue("rabbitmq_connector.port").openOrThrowException("mandatory property rabbitmq_connector.port is missing!")
-  val username = APIUtil.getPropsValue("rabbitmq_connector.username").openOrThrowException("mandatory property rabbitmq_connector.username is missing!")
-  val password = APIUtil.getPropsValue("rabbitmq_connector.password").openOrThrowException("mandatory property rabbitmq_connector.password is missing!")
-  val virtualHost = APIUtil.getPropsValue("rabbitmq_connector.virtual_host").openOrThrowException("mandatory property rabbitmq_connector.virtual_host is missing!")
+  lazy val host = APIUtil.getPropsValue("rabbitmq_connector.host").openOrThrowException("mandatory property rabbitmq_connector.host is missing!")
+  lazy val port = APIUtil.getPropsAsIntValue("rabbitmq_connector.port").openOrThrowException("mandatory property rabbitmq_connector.port is missing!")
+  lazy val username = APIUtil.getPropsValue("rabbitmq_connector.username").openOrThrowException("mandatory property rabbitmq_connector.username is missing!")
+  lazy val password = APIUtil.getPropsValue("rabbitmq_connector.password").openOrThrowException("mandatory property rabbitmq_connector.password is missing!")
+  lazy val virtualHost = APIUtil.getPropsValue("rabbitmq_connector.virtual_host").openOrThrowException("mandatory property rabbitmq_connector.virtual_host is missing!")
   
   val (keystorePath, keystorePassword, truststorePath, truststorePassword) = if (APIUtil.getPropsAsBoolValue("rabbitmq.use.ssl", false)) {
     (
@@ -115,6 +116,8 @@ object RabbitMQUtils extends MdcLoggable{
   private implicit val formats: org.json4s.Formats = code.api.util.CustomJsonFormats.nullTolerateFormats
   
   val RPC_QUEUE_NAME: String = APIUtil.getPropsValue("rabbitmq_connector.request_queue", "obp_rpc_queue")
+  /** The queue a bank's own Adapter reads, on the bank's virtual host. Its Bank Node, if it has one, reads another queue there: see OpenCorridorPublisher. */
+  val BANK_ADAPTER_QUEUE_NAME = "obp_rpc_queue"
   val RPC_REPLY_TO_QUEUE_NAME_PREFIX: String = APIUtil.getPropsValue("rabbitmq_connector.response_queue_prefix", "obp_reply_queue")
 
   // Application-level cap on how long to wait for an adapter reply. Kept below the 60s reply-queue TTL/x-expires above.
@@ -123,7 +126,28 @@ object RabbitMQUtils extends MdcLoggable{
 
   val cancelCallback: CancelCallback = (consumerTag: String) =>  logger.info(s"consumerTag($consumerTag) is  cancelled!!")
   
-  def sendRequestUndGetResponseFromRabbitMQ[T: Manifest](messageId: String, outBound: TopicTrait): Future[Box[T]] = {
+  /** Whether a passive declare failed because there is no such queue, and not for another reason such as a lost connection. */
+  private def isQueueNotFound(e: java.io.IOException): Boolean = e.getCause match {
+    case signal: ShutdownSignalException => signal.getReason match {
+      case close: AMQP.Channel.Close => close.getReplyCode == AMQP.NOT_FOUND
+      case _ => false
+    }
+    case _ => false
+  }
+
+  /** The broker record of this bank, if it has one. A failed lookup is an error: treating it as no record would send the bank's message to the shared queue. */
+  private def bankBrokerOf(bankId: Option[String]): Option[AmqpBankBroker] =
+    bankId.map(AmqpBankBroker.findByBankId) match {
+      case Some(Full(broker)) => Some(broker)
+      case Some(failure: Failure) => throw new RuntimeException(s"$UnknownError Could not read the broker record of the bank. ${failure.msg}")
+      case _ => None
+    }
+
+  /**
+   * Send a message to an Adapter and wait for its answer. A bank with a broker record (AmqpBankBroker) has its own Adapter, which reads BANK_ADAPTER_QUEUE_NAME on the bank's own virtual host.
+   * Messages for other banks, and those for no particular bank, go to the shared broker in the rabbitmq_connector.* props. A bank with a record never falls back to the shared broker.
+   */
+  def sendRequestUndGetResponseFromRabbitMQ[T: Manifest](messageId: String, outBound: TopicTrait, bankId: Option[String]): Future[Box[T]] = {
 
     val rabbitRequestJsonString: String = write(outBound) // convert OutBound to json string
 
@@ -131,18 +155,29 @@ object RabbitMQUtils extends MdcLoggable{
 
     val rabbitResponseJsonFuture  = {
       try {
-        val connection = RabbitMQConnectionPool.borrowConnection()
-        connectionOpt = Some(connection)
+        val bankBroker = bankBrokerOf(bankId)
+        val requestQueueName = if (bankBroker.isDefined) BANK_ADAPTER_QUEUE_NAME else RPC_QUEUE_NAME
+        val connection = bankBroker match {
+          case Some(broker) => AmqpBankConnections.connectionFor(broker)
+          case None =>
+            val sharedConnection = RabbitMQConnectionPool.borrowConnection()
+            connectionOpt = Some(sharedConnection) // only a connection from the pool is returned to it
+            sharedConnection
+        }
         // Check if queue already exists using a temporary channel (passive declare closes channel on failure)
         val queueExists = try {
           val tempChannel = connection.createChannel()
           try {
-            tempChannel.queueDeclarePassive(RPC_QUEUE_NAME)
+            tempChannel.queueDeclarePassive(requestQueueName)
             true
           } finally {
             if (tempChannel.isOpen) tempChannel.close()
           }
         } catch {
+          case e: java.io.IOException if bankBroker.isDefined =>
+            // The Adapter makes this queue. OBP-API must not: its arguments differ, and the Adapter could then not start.
+            if (isQueueNotFound(e)) throw new RuntimeException(s"$BankAdapterQueueNotFound BANK_ID: ${bankId.getOrElse("")}")
+            else throw e
           case _: java.io.IOException => false
         }
 
@@ -150,7 +185,7 @@ object RabbitMQUtils extends MdcLoggable{
         // Only declare queue if it doesn't already exist (avoids argument conflicts with external adapters)
         if (!queueExists) {
           channel.queueDeclare(
-            RPC_QUEUE_NAME,  // Queue name
+            requestQueueName,  // Queue name
             true,            // durable: non-persis, here set durable = true
             false,           // exclusive: non-excl4, here set exclusive = false
             false,           // autoDelete: delete, here set autoDelete = false
@@ -167,7 +202,7 @@ object RabbitMQUtils extends MdcLoggable{
         ).getQueue
 
         logger.debug(s"${RabbitMQConnector_vOct2024.toString} outBoundJson: $messageId = $rabbitRequestJsonString")
-        logger.info(s"[RabbitMQ] Sending message to queue: $RPC_QUEUE_NAME, messageId: $messageId, replyTo: $replyQueueName")
+        logger.info(s"[RabbitMQ] Sending message to queue: $requestQueueName, bankId: ${bankId.getOrElse("")}, messageId: $messageId, replyTo: $replyQueueName")
         
         val rabbitMQCorrelationId = UUID.randomUUID().toString
         val rabbitMQProps = new BasicProperties.Builder()
@@ -175,8 +210,10 @@ object RabbitMQUtils extends MdcLoggable{
           .contentType("application/json")
           .correlationId(rabbitMQCorrelationId)
           .replyTo(replyQueueName)
+          // Nobody waits for the answer after this long. Without it, a payment left on the queue of a stopped Adapter would be made when the Adapter starts again.
+          .expiration(RABBITMQ_RESPONSE_TIMEOUT_IN_MILLIS.toString)
           .build()
-        channel.basicPublish("", RPC_QUEUE_NAME, rabbitMQProps, rabbitRequestJsonString.getBytes("UTF-8"))
+        channel.basicPublish("", requestQueueName, rabbitMQProps, rabbitRequestJsonString.getBytes("UTF-8"))
         logger.info(s"[RabbitMQ] Message published, correlationId: $rabbitMQCorrelationId, waiting for response on: $replyQueueName")
 
         val responseCallback = new ResponseCallback(rabbitMQCorrelationId, channel)

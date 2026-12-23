@@ -54,6 +54,7 @@ SCHEMA_CHANGELOGS = [
     CHANGELOG_DIR / "db.changelog-develop-merge-8.yaml",
     CHANGELOG_DIR / "db.changelog-develop-merge-9.yaml",
     CHANGELOG_DIR / "db.changelog-develop-merge-10.yaml",
+    CHANGELOG_DIR / "db.changelog-develop-merge-11.yaml",
     CHANGELOG_DIR / "db.changelog-mysql.yaml",
     CHANGELOG_DIR / "db.changelog-oracle.yaml",
     CHANGELOG_DIR / "db.changelog-sqlserver.yaml",
@@ -166,10 +167,19 @@ def main():
             if "onFail: MARK_RAN" not in body or not re.search(r"^\s*- sqlCheck:$", body, re.M):
                 problems.append(f"{cs_id}: replacing an index needs an onFail: MARK_RAN sqlCheck that finds the old one")
             continue
+        if "- dropIndex:" in body:
+            # An index can be dropped only while it is there, so the precondition finds it, not negated.
+            index = re.search(r"^\s*indexName: (\S+)$", body, re.M)
+            if ("onFail: MARK_RAN" not in body or not re.search(r"^\s*- indexExists:$", body, re.M)
+                    or re.search(r"^\s*- not:$", body, re.M)
+                    or index is None or body.count(f"indexName: {index.group(1)}") < 2):
+                problems.append(f"{cs_id}: dropIndex needs an onFail: MARK_RAN indexExists that finds the same index")
+            continue
         statements = re.findall(r"^\s*sql: (.+)$", body, re.M)
-        if statements and all(re.match(r"""['"]?UPDATE \S+ SET (\S+) = .+ WHERE \1 IS NULL['"]?$""", one) for one in statements):
-            # Filling a column only where it is NULL leaves existing values alone, so it needs to know only
-            # that the column is there.
+        only_blanks = r"""['"]?UPDATE \S+ SET (\S+) = .+ WHERE (?:\1 IS NULL['"]?|\(\1 IS NULL OR \1 = ''\) AND .+)$"""
+        if statements and all(re.match(only_blanks, one) for one in statements):
+            # Filling a column only where it is NULL or empty leaves existing values alone, so it needs to
+            # know only that the column is there.
             if "onFail: MARK_RAN" not in body or not re.search(r"^\s*- columnExists:$", body, re.M):
                 problems.append(f"{cs_id}: filling a column needs an onFail: MARK_RAN columnExists for it")
             continue

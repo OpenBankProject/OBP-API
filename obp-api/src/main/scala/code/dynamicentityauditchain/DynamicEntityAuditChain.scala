@@ -702,4 +702,10 @@ object DynamicEntityAuditEntry {
   /** How many entries there are, in every chain. */
   def count: Long =
     DoobieUtil.runQuery(sql"SELECT COUNT(*) FROM dynamic_entity_audit_entry".query[Long].unique)
+
+  /** The entries a User made and the entries about records the User owns, newest first. */
+  def findNewestByUserOrOwner(userId: String, limit: Int): List[DynamicEntityAuditEntry] =
+    DoobieUtil.runQuery(findIO(DoobieUtil.limitOf(
+      fr"WHERE user_id = ${Option(userId)} OR owner_user_id = ${Option(userId)}" ++
+        fr"ORDER BY recorded_at_millis DESC, chain_id ASC, sequence DESC", limit)))
 }

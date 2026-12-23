@@ -111,6 +111,7 @@ class MigratedTablesExistTest extends ServerSetup {
     "mappedkyccheck",
     "mappedkycdocument",
     "mappedsocialmedia",
+    "regulatedentitycertificate",
     "chatroom",
     "chatmessage",
     "participant",
@@ -262,7 +263,6 @@ class MigratedTablesExistTest extends ServerSetup {
     "MAPPEDKYCMEDIA" -> "MAPPEDKYCMEDIA_MID",
     "MAPPEDKYCCHECK" -> "MAPPEDKYCCHECK_MID",
     "MAPPEDKYCDOCUMENT" -> "MAPPEDKYCDOCUMENT_MID",
-    "MAPPEDSOCIALMEDIA" -> "MAPPEDSOCIALMEDIA_MCUSTOMERNUMBER",
     "CHATROOM" -> "CHATROOM_BANKID_NAME",
     "CHATMESSAGE" -> "CHATMESSAGE_CHATMESSAGEID",
     "PARTICIPANT" -> "PARTICIPANT_CHATROOMID_USERID",
@@ -326,7 +326,8 @@ class MigratedTablesExistTest extends ServerSetup {
     "MAPPEDTRANSACTIONIMAGE" -> "MAPPEDTRANSACTIONIMAGE_IMAGEID",
     "CONSENT_ITEM" -> "CONSENT_ITEM_CONSENT_ITEM_ID",
     // The scheduler lock: one row for each job name.
-    "JOBSCHEDULER" -> "JOBSCHEDULER_NAME"
+    "JOBSCHEDULER" -> "JOBSCHEDULER_NAME",
+    "REGULATEDENTITYCERTIFICATE" -> "REGULATEDENTITYCERTIFICATE_REGULATEDENTITYCERTIFICATEID"
   )
 
   /**
@@ -353,7 +354,11 @@ class MigratedTablesExistTest extends ServerSetup {
     "CONNECTOR_TRACE" -> "CONNECTOR_TRACE_FUNCTIONNAME",
     "CONNECTOR_TRACE" -> "CONNECTOR_TRACE_USERID",
     "CONNECTOR_TRACE" -> "CONNECTOR_TRACE_BANKID",
-    "CONSENT_ITEM" -> "CONSENT_ITEM_BANK_ID"
+    "CONSENT_ITEM" -> "CONSENT_ITEM_BANK_ID",
+    // A customer may have several handles, looked up by bank and number.
+    "MAPPEDSOCIALMEDIA" -> "MAPPEDSOCIALMEDIA_BANK_MCUSTOMERNUMBER",
+    "REGULATEDENTITYCERTIFICATE" -> "REGULATEDENTITYCERTIFICATE_REGULATEDENTITYID",
+    "REGULATEDENTITYCERTIFICATE" -> "REGULATEDENTITYCERTIFICATE_FINGERPRINT"
   )
 
   /**

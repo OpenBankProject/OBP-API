@@ -46,6 +46,8 @@ object Consents extends SimpleInjector {
 trait ConsentProvider {
   def getConsents(queryParams: List[OBPQueryParam]): (List[MappedConsent], Long)
   def getConsentByConsentId(consentId: String): Box[MappedConsent]
+  /** The consent with this consent reference id: the name of a consent that is safe to show, unlike its consent id. */
+  def getConsentByConsentReferenceId(consentReferenceId: String): Box[MappedConsent]
   def getConsentByConsentRequestId(consentRequestId: String): Box[MappedConsent]
   def updateConsentStatus(consentId: String, status: ConsentStatus): Box[MappedConsent]
   def updateConsentUser(consentId: String, user: User): Box[MappedConsent]

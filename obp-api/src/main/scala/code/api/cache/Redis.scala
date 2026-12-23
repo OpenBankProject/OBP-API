@@ -666,42 +666,73 @@ object Redis extends MdcLoggable {
   }
 
 
+  /** Runs onPage on each page of keys matching the pattern. Throws when Redis cannot be reached. */
+  private def forEachKeyPage(pattern: String)(onPage: java.util.List[String] => Unit): Unit =
+    withJedis { jedis =>
+      // SCAN in small steps so Redis is never blocked walking the whole keyspace
+      val params = new redis.clients.jedis.ScanParams().`match`(pattern).count(1000)
+      var cursor = redis.clients.jedis.ScanParams.SCAN_POINTER_START
+      // Scala 3 has no do-while: the body is the condition, so it still runs at least once
+      while ({
+        val page = jedis.scan(cursor, params)
+        onPage(page.getResult)
+        cursor = page.getStringCursor
+        cursor != redis.clients.jedis.ScanParams.SCAN_POINTER_START
+      }) ()
+    }
+
   /**
-   * Scan Redis keys matching a pattern using KEYS command
-   * Note: In production with large datasets, consider using SCAN instead
+   * Scan Redis keys matching a pattern using SCAN
    *
    * @param pattern Redis pattern (e.g., "rl_counter_*", "rd_*")
-   * @return List of matching keys
+   * @return List of matching keys, empty when Redis cannot be reached
    */
   def scanKeys(pattern: String): List[String] = {
-    var jedisConnection: Option[Jedis] = None
+    import scala.jdk.CollectionConverters._
+    val keys = scala.collection.mutable.LinkedHashSet[String]()
     try {
-      jedisConnection = Some(jedisPool.getResource())
-      val jedis = jedisConnection.get
-
-      import scala.jdk.CollectionConverters._
-      val keys = jedis.keys(pattern)
-      keys.asScala.toList
-
+      forEachKeyPage(pattern)(page => keys ++= page.asScala)
+      keys.toList
     } catch {
       case e: Throwable =>
         logger.error(s"Error scanning Redis keys with pattern $pattern: ${e.getMessage}")
         List.empty
-    } finally {
-      if (jedisConnection.isDefined && jedisConnection.get != null)
-        jedisConnection.foreach(_.close())
     }
+  }
+
+  /**
+   * Count keys matching a pattern, and keep the first few as a sample, in one walk.
+   * SCAN may return a key twice while Redis resizes, so the count can be slightly high.
+   * Throws when Redis cannot be reached, so the caller can say Redis is unavailable.
+   *
+   * @param pattern Redis pattern (e.g., "rl_counter_*")
+   * @return Number of matching keys and up to sampleSize of them
+   */
+  def countAndSampleKeys(pattern: String, sampleSize: Int): (Int, List[String]) = {
+    import scala.jdk.CollectionConverters._
+    var count = 0
+    val sample = scala.collection.mutable.ListBuffer[String]()
+    // count each page without keeping its keys, apart from the sample
+    forEachKeyPage(pattern) { page =>
+      count += page.size
+      if (sample.size < sampleSize) sample ++= page.asScala.take(sampleSize - sample.size)
+    }
+    (count, sample.toList)
   }
 
   /**
    * Count keys matching a pattern
    *
    * @param pattern Redis pattern (e.g., "rl_counter_*")
-   * @return Number of matching keys
+   * @return Number of matching keys, 0 when Redis cannot be reached
    */
-  def countKeys(pattern: String): Int = {
-    scanKeys(pattern).size
-  }
+  def countKeys(pattern: String): Int =
+    try countAndSampleKeys(pattern, 0)._1
+    catch {
+      case e: Throwable =>
+        logger.error(s"Error counting Redis keys with pattern $pattern: ${e.getMessage}")
+        0
+    }
 
   /**
    * Get a sample key matching a pattern (first found)

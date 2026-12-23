@@ -131,8 +131,8 @@ class UserAttributesTest extends V510ServerSetup {
 
       Then("We delete it again, we should get the can not find error")
       val responseDeleteUserAttributeAgain = makeDeleteRequest(requestDeleteUserAttribute)
-      Then("We should get a 400")
-      responseDeleteUserAttributeAgain.code should equal(400)
+      Then("We should get a 404")
+      responseDeleteUserAttributeAgain.code should equal(404)
       responseDeleteUserAttributeAgain.body.extract[ErrorMessage].message contains (UserAttributeNotFound) shouldBe( true)
 
 
@@ -196,6 +196,42 @@ class UserAttributesTest extends V510ServerSetup {
       response510.code should equal(403)
       response510.body.extract[ErrorMessage].message contains (UserHasMissingRoles) shouldBe (true)
       response510.body.extract[ErrorMessage].message contains (ApiRole.CanGetNonPersonalUserAttributes.toString()) shouldBe (true)
+    }
+
+    Scenario(s"We will call the $ApiEndpoint2 with an attribute of another user or a personal attribute", ApiEndpoint2, VersionOfApi) {
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.CanCreateNonPersonalUserAttribute.toString)
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.CanDeleteNonPersonalUserAttribute.toString)
+
+      Given("A non-personal attribute of user2")
+      val requestCreate = (v5_1_0_Request / "users" / resourceUser2.userId / "non-personal" / "attributes").POST <@ (user1)
+      val responseCreate = makePostRequest(requestCreate, write(postUserAttributeJsonV510))
+      responseCreate.code should equal(201)
+      val otherUsersAttributeId = responseCreate.body.extract[UserAttributeResponseJsonV510].user_attribute_id
+
+      When("We delete it through user1's USER_ID")
+      val requestDeleteOther = (v5_1_0_Request / "users" / resourceUser1.userId / "non-personal" / "attributes" / otherUsersAttributeId).DELETE <@ (user1)
+      val responseDeleteOther = makeDeleteRequest(requestDeleteOther)
+      Then("We should get a 404")
+      responseDeleteOther.code should equal(404)
+      responseDeleteOther.body.extract[ErrorMessage].message contains (UserAttributeNotFound) shouldBe (true)
+
+      Given("A personal attribute of user1")
+      val personalAttributeId = scala.concurrent.Await.result(
+        code.users.MappedUserAttributeProvider.createOrUpdateUserAttribute(
+          resourceUser1.userId, None, "PERSONAL_NAME",
+          com.openbankproject.commons.model.enums.UserAttributeType.STRING, "value", true),
+        scala.concurrent.duration.Duration(10, "seconds")).openOrThrowException("attribute").userAttributeId
+
+      When("We delete it through the non-personal endpoint")
+      val requestDeletePersonal = (v5_1_0_Request / "users" / resourceUser1.userId / "non-personal" / "attributes" / personalAttributeId).DELETE <@ (user1)
+      val responseDeletePersonal = makeDeleteRequest(requestDeletePersonal)
+      Then("We should get a 404")
+      responseDeletePersonal.code should equal(404)
+      responseDeletePersonal.body.extract[ErrorMessage].message contains (UserAttributeNotFound) shouldBe (true)
+
+      Then("Both attributes are still there")
+      code.users.UserAttribute.findById(otherUsersAttributeId).isDefined shouldBe (true)
+      code.users.UserAttribute.findById(personalAttributeId).isDefined shouldBe (true)
     }
   }
   

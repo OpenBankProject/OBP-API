@@ -736,6 +736,10 @@ object ApiRole extends MdcLoggable{
   case class CanGetTrafficSources(requiresBankId: Boolean = false) extends ApiRole
   lazy val canGetTrafficSources = CanGetTrafficSources()
 
+  // Reads anonymised usage statistics of the whole instance, so it has no bank id
+  case class CanGetPolicyStatistics(requiresBankId: Boolean = false) extends ApiRole
+  lazy val canGetPolicyStatistics = CanGetPolicyStatistics()
+
   case class CanGetSignalStats(requiresBankId: Boolean = false) extends ApiRole
   lazy val canGetSignalStats = CanGetSignalStats()
 
@@ -1038,6 +1042,16 @@ object ApiRole extends MdcLoggable{
 
   case class CanDeleteRegulatedEntityAttribute(requiresBankId: Boolean = false) extends ApiRole
   lazy val canDeleteRegulatedEntityAttribute = CanDeleteRegulatedEntityAttribute()
+
+  // Roles to manage the several certificates a Regulated Entity may hold
+  case class CanCreateRegulatedEntityCertificate(requiresBankId: Boolean = false) extends ApiRole
+  lazy val canCreateRegulatedEntityCertificate = CanCreateRegulatedEntityCertificate()
+
+  case class CanGetRegulatedEntityCertificates(requiresBankId: Boolean = false) extends ApiRole
+  lazy val canGetRegulatedEntityCertificates = CanGetRegulatedEntityCertificates()
+
+  case class CanDeleteRegulatedEntityCertificate(requiresBankId: Boolean = false) extends ApiRole
+  lazy val canDeleteRegulatedEntityCertificate = CanDeleteRegulatedEntityCertificate()
 
   case class CanGetCounterpartyAttribute(requiresBankId: Boolean = true) extends ApiRole
   lazy val canGetCounterpartyAttribute = CanGetCounterpartyAttribute()

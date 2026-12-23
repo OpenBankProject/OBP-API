@@ -573,6 +573,30 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
     }
   }
 
+  Feature("The orphaned record diagnostics") {
+
+    Scenario("records with no definition are counted per entity and space", VersionOfApi) {
+      // rows saved straight to the table, as if their definition had been deleted
+      val entityName = newEntityName()
+      val bankId = testBankId1.value
+      val rows = List(bankId, bankId, SYS).map { space =>
+        val recordId = UUID.randomUUID().toString
+        code.DynamicData.DynamicData.insert(recordId, entityName, "{}", Some(space), None, false,
+          resourceUser1.userId, resourceUser1.userId)
+        (space, recordId)
+      }
+      try {
+        val definitions = DynamicEntityProvider.connectorMethodProvider.vend.getDynamicEntities(None, true)
+        val orphaned = DiagnosticDynamicEntityCheck.checkOrphanedRecords(definitions)
+        orphaned.map(_.entityName) should not contain "ERROR"
+        orphaned.filter(_.entityName == entityName).map(o => (o.bankId, o.recordCount)).toSet should equal(
+          Set((bankId, 2L), (SYS, 1L)))
+      } finally rows.foreach { case (space, recordId) =>
+        code.DynamicData.DynamicData.delete(Some(space), entityName, recordId)
+      }
+    }
+  }
+
   Feature("SYS is only a space where an endpoint says so") {
 
     Scenario("an endpoint that needs a real bank still answers 404 for SYS", VersionOfApi) {

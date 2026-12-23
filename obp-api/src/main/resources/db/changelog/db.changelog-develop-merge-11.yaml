@@ -1,0 +1,154 @@
+databaseChangeLog:
+  # Schema for the eleventh develop merge: several certificates per Regulated Entity, social media
+  # handles kept per bank, and no index on the url of an archived metric.
+  #
+  # Upstream declares these on Mapper entities for Lift's Schemifier, and changes existing rows and
+  # indexes with two legacy migrations. This branch has no Schemifier, and the legacy migrations do
+  # not run on MySQL, MariaDB or Oracle, so all of it is here. Each changeset is guarded, so a
+  # database that already has the change records it as run.
+  #
+  # The baseline no longer creates the two indexes dropped here. It must not: an existing database may
+  # already hold several handles for one customer number, or a url too long to index.
+
+  - changeSet:
+      id: create-table-regulatedentitycertificate
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: regulatedentitycertificate
+      comment: >-
+        The certificates of a Regulated Entity, each with the dates between which it is accepted.
+        A certificate is found by the SHA-256 hash of its DER encoding.
+      changes:
+        - createTable:
+            tableName: regulatedentitycertificate
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints: {primaryKey: true, nullable: false}
+              - column: {name: regulatedentitycertificateid, type: VARCHAR(36)}
+              - column: {name: regulatedentityid, type: VARCHAR(100)}
+              - column: {name: certificatepem, type: '${text.type}'}
+              - column: {name: fingerprint, type: VARCHAR(64)}
+              - column: {name: serialnumber, type: VARCHAR(128)}
+              - column: {name: issuer, type: VARCHAR(512)}
+              - column: {name: subject, type: VARCHAR(512)}
+              - column: {name: validfrom, type: '${timestamp.type}'}
+              - column: {name: validto, type: '${timestamp.type}'}
+              - column: {name: createdat, type: '${timestamp.type}'}
+              - column: {name: updatedat, type: '${timestamp.type}'}
+
+  - changeSet:
+      id: create-index-regulatedentitycertificate_regulatedentityid
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - indexExists:
+                indexName: regulatedentitycertificate_regulatedentityid
+                tableName: regulatedentitycertificate
+      changes:
+        - createIndex:
+            tableName: regulatedentitycertificate
+            indexName: regulatedentitycertificate_regulatedentityid
+            columns:
+              - column: {name: regulatedentityid}
+
+  - changeSet:
+      id: create-index-regulatedentitycertificate_fingerprint
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - indexExists:
+                indexName: regulatedentitycertificate_fingerprint
+                tableName: regulatedentitycertificate
+      changes:
+        - createIndex:
+            tableName: regulatedentitycertificate
+            indexName: regulatedentitycertificate_fingerprint
+            columns:
+              - column: {name: fingerprint}
+
+  - changeSet:
+      id: create-index-regulatedentitycertificate_regulatedentitycertificateid
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - indexExists:
+                indexName: regulatedentitycertificate_regulatedentitycertificateid
+                tableName: regulatedentitycertificate
+      changes:
+        - createIndex:
+            tableName: regulatedentitycertificate
+            indexName: regulatedentitycertificate_regulatedentitycertificateid
+            unique: true
+            columns:
+              - column: {name: regulatedentitycertificateid}
+
+  - changeSet:
+      id: drop-index-mappedsocialmedia_mcustomernumber
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - indexExists:
+            indexName: mappedsocialmedia_mcustomernumber
+            tableName: mappedsocialmedia
+      comment: A customer may have several handles, and a customer number is unique only within its bank.
+      changes:
+        - dropIndex:
+            tableName: mappedsocialmedia
+            indexName: mappedsocialmedia_mcustomernumber
+
+  - changeSet:
+      id: create-index-mappedsocialmedia_bank_mcustomernumber
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - indexExists:
+                indexName: mappedsocialmedia_bank_mcustomernumber
+                tableName: mappedsocialmedia
+      changes:
+        - createIndex:
+            tableName: mappedsocialmedia
+            indexName: mappedsocialmedia_bank_mcustomernumber
+            columns:
+              - column: {name: bank}
+              - column: {name: mcustomernumber}
+
+  - changeSet:
+      id: fill-mappedsocialmedia-bank
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - columnExists:
+            tableName: mappedsocialmedia
+            columnName: bank
+      comment: >-
+        Gives each handle stored without a bank the bank of its customer, where exactly one customer
+        has the number, so the bank is certain.
+      changes:
+        - sql:
+            sql: UPDATE mappedsocialmedia SET bank = (SELECT c.mbank FROM mappedcustomer c WHERE c.mnumber = mappedsocialmedia.mcustomernumber) WHERE (bank IS NULL OR bank = '') AND (SELECT COUNT(*) FROM mappedcustomer c WHERE c.mnumber = mappedsocialmedia.mcustomernumber) = 1
+
+  - changeSet:
+      id: drop-index-metricarchive_url
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - indexExists:
+            indexName: metricarchive_url
+            tableName: metricarchive
+      comment: >-
+        The url holds up to 2000 characters, more than some databases can put in an index entry, so a
+        row with a long url could not be archived. Nothing looks up the archive by url.
+      changes:
+        - dropIndex:
+            tableName: metricarchive
+            indexName: metricarchive_url

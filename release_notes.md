@@ -3,6 +3,19 @@
 ### Most recent changes at top of file
 ```
 Date          Commit        Action
+18/12/2026    TBD           FIXED: checking TPP signature certificates for revocation. With use_tpp_signature_revocation_list
+                            on, which is the default, every signed Berlin Group request was refused with "Could not
+                            determine revocation status", whether its certificate was good or revoked. OBP-API now
+                            downloads each CA's revocation list (CRL) from the address in the certificate and keeps it
+                            until the list's own next update date. If the CA cannot be reached, it keeps using the list
+                            it has until that list expires. Requests without a signature certificate are not affected.
+                            NEW PROPS, both optional:
+                            tpp_signature_crl.refresh_interval_in_seconds (default 300): how often OBP-API asks the CA
+                            for a newer list.
+                            tpp_signature_crl.timeout_in_milliseconds (default 5000): how long one download may take.
+                            OPERATORS: OBP-API must be able to reach the CRL addresses in the TPPs' certificates over
+                            HTTP or HTTPS. If it cannot, and has no valid list kept, the request is refused with
+                            OBP-20312. Set use_tpp_signature_revocation_list=false to switch the check off.
 12/12/2026    TBD           CHANGED: cancelling a payment, for ADAPTERS. When the PSU has authorised the cancellation
                             of a booked payment, OBP-API asks the bank to carry it out, with the new connector method
                             confirmPaymentCancellation. Please add it to your adapter: the stored procedure

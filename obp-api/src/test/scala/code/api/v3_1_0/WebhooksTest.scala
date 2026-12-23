@@ -191,6 +191,23 @@ class WebhooksTest extends V310ServerSetup {
       response310.code should equal(200)
       response310.body.extract[AccountWebhooksJson]
     }
+    Scenario("We will try to Update an Account Web Hook of another bank with a Role " + canUpdateWebhook, ApiEndpoint3, VersionOfApi) {
+      val otherBankId = testBankId2.value
+      Entitlement.entitlement.vend.addEntitlement(otherBankId, resourceUser1.userId, CanCreateWebhook.toString)
+      When("We create a web hook at the other bank")
+      val createRequest310 = (v3_1_0_Request / "banks" / otherBankId / "account-web-hooks").POST <@(user1)
+      val createResponse310 = makePostRequest(createRequest310, write(postJson))
+      createResponse310.code should equal(201)
+      val id = createResponse310.body.extract[AccountWebhookJson].account_webhook_id
+      val bankId = testBankId1.value
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanUpdateWebhook.toString)
+      When("We update it through a bank where we hold the Role")
+      val request310 = (v3_1_0_Request / "banks" / bankId / "account-web-hooks").PUT <@(user1)
+      val response310 = makePutRequest(request310, write(accountWebhookPutJson.copy(account_webhook_id = id)))
+      Then("We should get a 404")
+      response310.code should equal(404)
+      response310.body.extract[ErrorMessage].message should startWith (WebhookNotFound)
+    }
   }
 
 

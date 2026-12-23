@@ -1793,6 +1793,31 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     }
 
     if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
+      ignore("A card's CVV is stored only as a keyed hash, and still lets the card pay", ApiEndpoint10) {}
+    } else {
+      Scenario("A card's CVV is stored only as a keyed hash, and still lets the card pay", ApiEndpoint10) {
+        setPropsValues("transactionRequests_supported_types" -> "SEPA,SANDBOX_TAN,FREE_FORM,COUNTERPARTY,ACCOUNT,ACCOUNT_OTP,SIMPLE,CARD")
+        setPropsValues("CARD_OTP_INSTRUCTION_TRANSPORT" -> "DUMMY")
+        val helper = defaultSetup(CARD.toString)
+        val cardJson = helper.transactionRequestBodyCard.card
+
+        Then("the stored CVV is not the plain hash of the three digits")
+        val card = code.cards.MappedPhysicalCard.findByCardNumber(cardJson.card_number)
+          .openOrThrowException("the test card was not created")
+        cardJson.cvv should fullyMatch regex "[0-9]{3}"
+        card.cvv should not equal Some(code.api.util.HashUtil.Sha256Hash(cardJson.cvv))
+        card.cvv should equal (Some(code.api.util.HashUtil.cardCvvHash(cardJson.card_number, cardJson.cvv)))
+
+        When("the owner presents the right card details")
+        val response = helper.makeCreateTransReqRequestCard
+
+        Then("the payment goes through")
+        response.code should equal(201)
+        helper.checkBankAccountBalance(true)
+      }
+    }
+
+    if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
       ignore("A blocked card cannot pay", ApiEndpoint10) {}
     } else {
       Scenario("A blocked card cannot pay", ApiEndpoint10) {

@@ -32,8 +32,8 @@ import code.api.{CertificateConstants, Constant}
 import code.util.Helper.MdcLoggable
 import com.nimbusds.jose.crypto.RSASSAVerifier
 import com.nimbusds.jose.jwk.JWK
-import com.nimbusds.jose.util.JSONObjectUtils
-import com.nimbusds.jose.{JWSAlgorithm, JWSHeader, JWSObject, Payload}
+import com.nimbusds.jose.util.{JSONObjectUtils, X509CertUtils}
+import com.nimbusds.jose.{JWSAlgorithm, JWSHeader, JWSObject, JWSSigner, Payload}
 import com.openbankproject.commons.model.User
 import net.liftweb.common.{Box, Failure, Full}
 import code.api.util.APIUtil.HTTPParam
@@ -157,9 +157,13 @@ object JwsUtil extends MdcLoggable {
           val pem: String = getPem(forwardResult._2.map(_.requestHeaders).getOrElse(Nil))
           X509.validate(pem) match {
             case Full(true) => // PEM certificate is ok
-              val jwkPublic: JWK = X509.pemToRsaJwk(pem)
-              val isVerified = JwsUtil.verifyJws(jwkPublic.toRSAKey.toRSAPublicKey, body.getOrElse(""), reqHeaders, verb, url)
-              if (isVerified) forwardResult else (Failure(ErrorMessages.X509PublicKeyCannotVerify), forwardResult._2)
+              x5cCertificateProblem(pem, forwardResult._2) match {
+                case Some(problem) => ErrorUtil.apiFailure(problem, 401)(forwardResult)
+                case None =>
+                  val jwkPublic: JWK = X509.pemToRsaJwk(pem)
+                  val isVerified = JwsUtil.verifyJws(jwkPublic.toRSAKey.toRSAPublicKey, body.getOrElse(""), reqHeaders, verb, url)
+                  if (isVerified) forwardResult else (Failure(ErrorMessages.X509PublicKeyCannotVerify), forwardResult._2)
+              }
             case Failure(msg, t, c) => (Failure(msg, t, c), forwardResult._2) // PEM certificate is not valid
             case _ => (Failure(ErrorMessages.X509GeneralError), forwardResult._2) // PEM certificate cannot be validated
           }
@@ -167,7 +171,33 @@ object JwsUtil extends MdcLoggable {
     } else {
       forwardResult
     }
-    
+
+  }
+
+  /**
+   * Why the certificate in the x5c header of a signed request cannot be trusted, or None if it can.
+   * The signature only proves that the request was not changed. This proves who signed it: the
+   * certificate must be issued by a CA in the trust store, must not be revoked, and must be the
+   * calling Consumer's registered certificate. It is checked the same way as a Berlin Group
+   * TPP-Signature-Certificate, so `bypass_tpp_signature_validation` skips the CA check here too.
+   */
+  private def x5cCertificateProblem(pem: String, callContext: Option[CallContext]): Option[String] = {
+    val certificate = X509CertUtils.parse(pem)
+    val bypassValidation = APIUtil.getPropsAsBoolValue("bypass_tpp_signature_validation", defaultValue = false)
+    val registeredCertificate = callContext.flatMap(_.consumer.toOption)
+      .map(_.clientCertificate).filter(c => c != null && c.trim.nonEmpty)
+    if (!bypassValidation && !CertificateVerifier.validateCertificate(certificate))
+      Some(s"${ErrorMessages.X509PublicKeyCannotBeValidated} The certificate in the x5c header was not issued by a trusted CA, or it has been revoked.")
+    else if (!registeredCertificate.exists(sameCertificate(pem, _)))
+      Some(s"${ErrorMessages.X509PublicKeyCannotBeValidated} The certificate in the x5c header is not the calling Consumer's registered certificate.")
+    else None
+  }
+
+  // Compare only the Base64 content, as the stored PEM may lack markers or line breaks.
+  private def sameCertificate(pem1: String, pem2: String): Boolean = {
+    def base64Of(pem: String) = pem.replace(CertificateConstants.BEGIN_CERT, "")
+      .replace(CertificateConstants.END_CERT, "").replaceAll("\\s+", "")
+    base64Of(pem1) == base64Of(pem2)
   }
   
   def forceVerifyRequestSignResponse(url: String): Boolean = {
@@ -205,7 +235,9 @@ object JwsUtil extends MdcLoggable {
                                         contentType: String,
                                         psuIpAddress: Option[String] = None,
                                         psuGeoLocation: Option[String] = None,
-                                        signingTime: Option[ZonedDateTime] = None
+                                        signingTime: Option[ZonedDateTime] = None,
+                                        signer: JWSSigner = CertificateUtil.rsaSigner,
+                                        x5c: String = CertificateUtil.x5c
                                        ): List[HTTPParam] = {
     val digest = "SHA-256=" + computeDigest(body.getOrElse(""))
     // The payload which will not be encoded and must be passed to
@@ -254,7 +286,7 @@ object JwsUtil extends MdcLoggable {
     logger.debug("signRequestResponseCommon says before Create and sign JWS")
     val jwsProtectedHeader: JWSHeader = new JWSHeader.Builder(JWSAlgorithm.RS256)
       .base64URLEncodePayload(false)
-      .x509CertChain(List(new com.nimbusds.jose.util.Base64(CertificateUtil.x5c)).asJava)
+      .x509CertChain(List(new com.nimbusds.jose.util.Base64(x5c)).asJava)
       .criticalParams(criticalParams)
       .customParam("sigT", sigT)
       .customParam("sigD", JSONObjectUtils.parse(sigD))
@@ -264,7 +296,7 @@ object JwsUtil extends MdcLoggable {
 
     // Compute the RSA signature
     logger.debug("signRequestResponseCommon says before Compute the RSA signature")
-    jwsObject.sign(CertificateUtil.rsaSigner)
+    jwsObject.sign(signer)
 
     val isDetached = true
     val jws: String = jwsObject.serialize(isDetached)
@@ -294,11 +326,14 @@ object JwsUtil extends MdcLoggable {
    * This function simulates signing request at a TPP app.
    * @param body HTTP body of an request 
    * @param verb HTTP method of an request
-   * @param url HTTP relative path of an request 
+   * @param url HTTP relative path of an request
+   * @param signer the TPP's private key; OBP-API's own key by default
+   * @param x5c the TPP's certificate (Base64 DER, no PEM markers); OBP-API's own by default
    * @return Request header params: x-jws-signature and digest
    */
-  def signRequest(body: Box[String], verb: String, url: String, contentType: String, signingTime: Option[ZonedDateTime] = None): List[HTTPParam] = {
-    signRequestResponseCommon(body, verb, url, "request-target", contentType, signingTime = signingTime)
+  def signRequest(body: Box[String], verb: String, url: String, contentType: String, signingTime: Option[ZonedDateTime] = None,
+                  signer: JWSSigner = CertificateUtil.rsaSigner, x5c: String = CertificateUtil.x5c): List[HTTPParam] = {
+    signRequestResponseCommon(body, verb, url, "request-target", contentType, signingTime = signingTime, signer = signer, x5c = x5c)
   }
   
 }

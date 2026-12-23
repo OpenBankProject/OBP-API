@@ -152,4 +152,32 @@ class SignatoryPanelTest extends V600ServerSetup {
       panelCount(mandateId) should equal(1)
     }
   }
+
+  object ApiEndpoint3 extends Tag(nameOf(Implementations6_0_0.getSignatoryPanels))
+
+  def getPanels(bankId: String, mandateId: String) =
+    makeGetRequest((v6 / "banks" / bankId / "mandates" / mandateId / "signatory-panels").GET <@ (user1))
+
+  Feature(s"Get Signatory Panels - $VersionOfApi") {
+
+    Scenario("The panels of a mandate of another bank are not shown, and it answers 404", VersionOfApi, ApiEndpoint3) {
+      val otherMandateId = createMandate(testBankId2.value)
+      createPanel(otherMandateId)
+      grant(testBankId1.value, CanGetSignatoryPanel.toString)
+
+      val response = getPanels(testBankId1.value, otherMandateId)
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should startWith(MandateNotFound)
+    }
+
+    Scenario("The panels of a mandate of the bank in the path are shown", VersionOfApi, ApiEndpoint3) {
+      val mandateId = createMandate(testBankId1.value)
+      createPanel(mandateId)
+      grant(testBankId1.value, CanGetSignatoryPanel.toString)
+
+      val response = getPanels(testBankId1.value, mandateId)
+      response.code should equal(200)
+      response.body.extract[SignatoryPanelsJsonV600].signatory_panels.map(_.mandate_id) should equal(List(mandateId))
+    }
+  }
 }

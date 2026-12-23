@@ -40,6 +40,7 @@ import com.openbankproject.commons.model.{Meta, _}
 import net.liftweb.common._
 import org.json4s._
 import org.json4s.JsonDSL._
+import com.openbankproject.commons.util.JavaReflectUtils
 import com.openbankproject.commons.util.JsonAliases._
 import net.liftweb.util.StringHelpers
 
@@ -1451,7 +1452,7 @@ trait RabbitMQConnector_vOct2024 extends Connector with CommonConnectorMessageDo
   // any change here is a breaking change to that contract.
   //
   // Unlike the dynamic docs above, these messages are published server-initiated
-  // to the BANK's own RabbitMQ vhost (queue `obp_rpc_queue`), with the operation
+  // to the BANK's own RabbitMQ vhost (queue `obp_bank_node_queue`), with the operation
   // in the AMQP `messageId` property and the body serialized flat (lower_snake_case,
   // no outboundAdapterCallContext wrapper). The reply arrives on `replyTo`
   // correlated by `correlationId`, as the OBP inbound envelope with
@@ -1635,13 +1636,23 @@ trait RabbitMQConnector_vOct2024 extends Connector with CommonConnectorMessageDo
   }
 
   private[this] def sendRequest[T <: InBoundTrait[_]: Manifest](process: String, outBound: TopicTrait, callContext: Option[CallContext]): Future[Box[T]] = {
+    // The bank is found the way Method Routing finds it, so both choose the same one. The call context is left out: it can name other banks.
+    val bankId = bankIdOf(JavaReflectUtils.constructorArgs(outBound).toArray.collect {
+      case (name, value: AnyRef) if !value.isInstanceOf[OutboundAdapterCallContext] => name -> value
+    })
     //transfer accountId to accountReference and customerId to customerReference in outBound
     Helper.convertToReference(outBound)
     // The answer comes in on a thread of the client's own. keepThreadLocals brings the request's values back for the
     // work that follows, so that work stays on the request's database connection.
-    com.openbankproject.commons.ExecutionContext.keepThreadLocals(RabbitMQUtils.sendRequestUndGetResponseFromRabbitMQ[T](process, outBound))
+    val answer =
+      try RabbitMQUtils.sendRequestUndGetResponseFromRabbitMQ[T](process, outBound, bankId)
+      catch { case e: Exception => Future.failed(e) }
+    com.openbankproject.commons.ExecutionContext.keepThreadLocals(answer)
       .map(Helper.convertToId(_))
       .recoverWith {
+        // These two say only which bank it is, so the caller may see them.
+        case e: Exception if e.getMessage != null && (e.getMessage.startsWith(AmqpBankBrokerUnavailable) || e.getMessage.startsWith(BankAdapterQueueNotFound)) =>
+          Future(Failure(e.getMessage))
         case e: Exception => Future(Failure(ErrorUtil.adapterUnknownError(e)))
       }
   }

@@ -116,7 +116,7 @@ The Bank Node consumer is implemented against this. Source of truth:
 ### 4.1 Transport / topology
 
 - Each bank consumes on **its own vhost**, e.g. `/bank.ke.01.kcs`.
-- Queue name: **`obp_rpc_queue`** (the bank's `request_queue`).
+- Queue name: **`obp_bank_node_queue`** (the bank's `request_queue`).
 - OBP-API publishes one message with AMQP properties:
   - `messageId` = the operation (the four values below),
   - `correlationId` = a UUID,
@@ -318,7 +318,7 @@ TransactionRequest:
 > endpoints `PUT|GET|DELETE /banks/BANK_ID/open-corridor/broker` (system role
 > `CanConfigureOpenCorridorBroker`; password write-only, never echoed).
 > `OpenCorridorPublisher` does publish-and-await-reply to the bank's vhost
-> (queue `obp_rpc_queue`, AMQP messageId/correlationId/replyTo, §4.2 envelope
+> (queue `obp_bank_node_queue`, AMQP messageId/correlationId/replyTo, §4.2 envelope
 > parse) with one cached auto-recovering connection per bank — deliberately
 > self-contained from `RabbitMQUtils` (whose object init hard-requires the
 > global `rabbitmq_connector.*` props describing the OBP adapter broker, not

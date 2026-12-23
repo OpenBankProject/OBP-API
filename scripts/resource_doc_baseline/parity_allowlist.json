@@ -905,6 +905,24 @@
     },
     {
       "version": "v6_0_0",
+      "endpoint": "createRegulatedEntityCertificate",
+      "reason": "New in v6.0.0 for certificate renewal: adds one of the several certificates a Regulated Entity may hold. No Lift predecessor.",
+      "identity_digest": "ffab53c83be700e167da8bacda354c06169e647315ad6a3557aa21b7ac0fdaed"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getRegulatedEntityCertificates",
+      "reason": "New in v6.0.0 for certificate renewal: lists the certificates a Regulated Entity holds. No Lift predecessor.",
+      "identity_digest": "b3529774cde11372dec4a67dd7ce388692b3210ccca69be1cb8f36a065dfedd8"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "deleteRegulatedEntityCertificate",
+      "reason": "New in v6.0.0 for certificate renewal: deletes one certificate of a Regulated Entity. No Lift predecessor.",
+      "identity_digest": "e732ff4e9821bd4ac08adf31182838ea03a539538ed24a07734ca854b2717790"
+    },
+    {
+      "version": "v6_0_0",
       "endpoint": "createConsent",
       "reason": "v6.0.0 now registers its own explicit ResourceDoc for POST /my/consents/IMPLICIT (previously served only via the v5.1.0 doc through version aggregation); real, deliberate addition, not drift.",
       "identity_digest": "c02bfcf72b542dc309204ecebda8155e0bdbafdc6d9515cd609c1e3ec87f1969"
@@ -937,11 +955,59 @@
     },
     {
       "version": "v6_0_0",
+      "endpoint": "updateMandate",
+      "field": "errorResponseBodies",
+      "reason": "Added MandateNotFound: the mandate must belong to the bank and account in the path, else 404.",
+      "lift_digest": "afa2f28a2d44b130dfa42a02777f442983ae13304b937d1d12c94c8d496908e3",
+      "http4s_digest": "b270043a73b662f5677186870858dfcd9ea7df87f3c5afff3222585d6508c2ed"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getMandate",
+      "field": "errorResponseBodies",
+      "reason": "Added MandateNotFound: a mandate of another bank or account now answers 404",
+      "lift_digest": "45fbeae1b62c137cf97de74c7a65561721c688588696145d1b0b00eb149b0cb6",
+      "http4s_digest": "89566f8a5dafc59908057deec3bc75ed13357c67bb2260e06265273fca36dc5f"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "deleteMandate",
+      "field": "errorResponseBodies",
+      "reason": "Added MandateNotFound: a mandate of another bank or account now answers 404",
+      "lift_digest": "45fbeae1b62c137cf97de74c7a65561721c688588696145d1b0b00eb149b0cb6",
+      "http4s_digest": "89566f8a5dafc59908057deec3bc75ed13357c67bb2260e06265273fca36dc5f"
+    },
+    {
+      "version": "v6_0_0",
       "endpoint": "getSignatoryPanel",
       "field": "errorResponseBodies",
       "reason": "Added SignatoryPanelNotFound: a panel not of the mandate and bank in the path answers 404.",
       "lift_digest": "45fbeae1b62c137cf97de74c7a65561721c688588696145d1b0b00eb149b0cb6",
       "http4s_digest": "797071963313f03d90ff2718373d5a5e673d489ebaebb12abc620dc3f4a180be"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getSignatoryPanels",
+      "field": "errorResponseBodies",
+      "reason": "Added MandateNotFound: a mandate of another bank answers 404.",
+      "lift_digest": "45fbeae1b62c137cf97de74c7a65561721c688588696145d1b0b00eb149b0cb6",
+      "http4s_digest": "89566f8a5dafc59908057deec3bc75ed13357c67bb2260e06265273fca36dc5f"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getMandateProvisions",
+      "field": "errorResponseBodies",
+      "reason": "Added MandateNotFound: a mandate of another bank answers 404.",
+      "lift_digest": "45fbeae1b62c137cf97de74c7a65561721c688588696145d1b0b00eb149b0cb6",
+      "http4s_digest": "89566f8a5dafc59908057deec3bc75ed13357c67bb2260e06265273fca36dc5f"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getMandateProvision",
+      "field": "errorResponseBodies",
+      "reason": "Added MandateProvisionNotFound: a provision not of the mandate and bank in the path answers 404.",
+      "lift_digest": "45fbeae1b62c137cf97de74c7a65561721c688588696145d1b0b00eb149b0cb6",
+      "http4s_digest": "e30c0bf8fb974bcc15b3d77b993979cf75e94407bd04940af7b9994e38da67fc"
     },
     {
       "version": "v6_0_0",
@@ -958,6 +1024,30 @@
       "reason": "Added SignatoryPanelNotFound: a panel not of the mandate and bank in the path answers 404.",
       "lift_digest": "45fbeae1b62c137cf97de74c7a65561721c688588696145d1b0b00eb149b0cb6",
       "http4s_digest": "797071963313f03d90ff2718373d5a5e673d489ebaebb12abc620dc3f4a180be"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "updateMandateProvision",
+      "field": "errorResponseBodies",
+      "reason": "Added MandateProvisionNotFound: a provision not of the mandate and bank in the path answers 404.",
+      "lift_digest": "afa2f28a2d44b130dfa42a02777f442983ae13304b937d1d12c94c8d496908e3",
+      "http4s_digest": "6007afd0e47da1438deef7a75cec975e37d94f9665a10be4fbbe65c20d2e629c"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "deleteMandateProvision",
+      "field": "errorResponseBodies",
+      "reason": "Added MandateProvisionNotFound: a provision not of the mandate and bank in the path answers 404.",
+      "lift_digest": "45fbeae1b62c137cf97de74c7a65561721c688588696145d1b0b00eb149b0cb6",
+      "http4s_digest": "e30c0bf8fb974bcc15b3d77b993979cf75e94407bd04940af7b9994e38da67fc"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "createMandateProvision",
+      "field": "errorResponseBodies",
+      "reason": "Added MandateNotFound: a provision is created only for a mandate of the bank in the path, else 404.",
+      "lift_digest": "afa2f28a2d44b130dfa42a02777f442983ae13304b937d1d12c94c8d496908e3",
+      "http4s_digest": "b270043a73b662f5677186870858dfcd9ea7df87f3c5afff3222585d6508c2ed"
     },
     {
       "version": "v6_0_0",
@@ -1065,6 +1155,38 @@
     },
     {
       "version": "v4_0_0",
+      "endpoint": "deleteBankLevelEndpointTag",
+      "field": "errorResponseBodies",
+      "reason": "Added EndpointTagNotFoundByEndpointTagId: a tag of another bank, another operation or the system level is refused with 404.",
+      "lift_digest": "539a3f33f0d6ea0276b6e3f0171b796a54a6fa2ac67753776dc74c63f7599b3d",
+      "http4s_digest": "a2c9b85b72d7568142b6971862342d30102841eeb3aa5092b52260b0bd3282ac"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "createBankAccountNotificationWebhook",
+      "field": "errorResponseBodies",
+      "reason": "Added InvalidDynamicEntityWebhookUrl: the endpoint now refuses a webhook url that OBP may not send requests to",
+      "lift_digest": "258e59c1dbd6bc624b2c26bc1db7b62eedebccc8a159cc0446075809fbe9fc71",
+      "http4s_digest": "3e0ee5293d60e2a885629cc2b6a3559e09efb4da512c37b9adde526fdba32d84"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "deleteBankAttribute",
+      "field": "errorResponseBodies",
+      "reason": "Added BankAttributeNotFound: the delete now returns 404 when the attribute belongs to another bank than the one in the path.",
+      "lift_digest": "e411ab351074a0055e9e38d197a6c0e27be6eddcc2158d1026e23c6735b9fbd9",
+      "http4s_digest": "3c1ff4bd912dfa9a387a892427d4744e052e37a899265ae2596f87a9ce81397a"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "createSystemAccountNotificationWebhook",
+      "field": "errorResponseBodies",
+      "reason": "Added InvalidDynamicEntityWebhookUrl: the endpoint now refuses a webhook url that OBP may not send requests to",
+      "lift_digest": "03874bf0b9ffdc9efb2d3127db59563174dfa562b545f42ef57360d3e625d060",
+      "http4s_digest": "bd178da1a92d86d218294213697de9707d89eca1c1abaed9580a25cca1bd1b3e"
+    },
+    {
+      "version": "v4_0_0",
       "endpoint": "addAccount",
       "field": "errorResponseBodies",
       "reason": "Added AccountRoutingGivenByBank: routings such as IBAN may be given only on a sandbox or with CanCreateAccount at the bank",
@@ -1081,6 +1203,30 @@
     },
     {
       "version": "v4_0_0",
+      "endpoint": "createCustomerMessage",
+      "field": "errorResponseBodies",
+      "reason": "Added InvalidCustomerBankId: the endpoint now refuses a customer that does not belong to the bank in the path.",
+      "lift_digest": "23eb58301ee4dc3be7458b06cc0397d14227dd3bc73a25c966bf335bc5d070c2",
+      "http4s_digest": "696cd4ff9837711504426d4c9bcd7f28ad0018d549817e28685980c8d3a2a7bb"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "getCustomerMessages",
+      "field": "errorResponseBodies",
+      "reason": "Added InvalidCustomerBankId: the endpoint now refuses a customer that does not belong to the bank in the path.",
+      "lift_digest": "258e59c1dbd6bc624b2c26bc1db7b62eedebccc8a159cc0446075809fbe9fc71",
+      "http4s_digest": "816fc759eedbbe9e307b30d445759203e2bf5a3d0469be3dce85d42026572515"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "updateTransactionAttribute",
+      "field": "errorResponseBodies",
+      "reason": "Added TransactionAttributeNotFound: the endpoint returns 404 when the attribute belongs to another bank or transaction than the one in the path.",
+      "lift_digest": "22b42cf46ffc484c35e2d723be48a60b1e6871529fe4babb89ea85783d51845b",
+      "http4s_digest": "30b6ce6499bca030e96eed948193347bc47cbd034428692df8767c5725c2ed63"
+    },
+    {
+      "version": "v4_0_0",
       "endpoint": "createTransactionRequestAttribute",
       "field": "errorResponseBodies",
       "reason": "Added InvalidJsonValue: attribute names starting with open_corridor_ are refused, as only Open Corridor writes its promise evidence",
@@ -1091,9 +1237,17 @@
       "version": "v4_0_0",
       "endpoint": "updateTransactionRequestAttribute",
       "field": "errorResponseBodies",
-      "reason": "Added InvalidJsonValue: attributes named open_corridor_ cannot be edited or renamed to, as only Open Corridor writes its promise evidence",
+      "reason": "Added InvalidJsonValue: attributes named open_corridor_ cannot be edited or renamed to, as only Open Corridor writes its promise evidence. Added InvalidTransactionRequestId and TransactionRequestAttributeNotFound: a 404 when the request or the attribute is not of the bank and account in the path",
       "lift_digest": "22b42cf46ffc484c35e2d723be48a60b1e6871529fe4babb89ea85783d51845b",
-      "http4s_digest": "0910a8510d3fb7ecc2a65867f0c21834c7998f5c3d8c2cf3e7241ef70fd7dfec"
+      "http4s_digest": "608a2322b7ceb6d489a7423cf520c7742776cfdc2f047ab582ecd7685207a385"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "getTransactionRequestAttributeById",
+      "field": "errorResponseBodies",
+      "reason": "Added InvalidTransactionRequestId and TransactionRequestAttributeNotFound: the endpoint now returns 404 when the transaction request is not paid from the account in the path, or the attribute does not belong to that bank and transaction request.",
+      "lift_digest": "22b42cf46ffc484c35e2d723be48a60b1e6871529fe4babb89ea85783d51845b",
+      "http4s_digest": "99025e28bffa68d8fe0464a40919d0a80d84a61647562de2094dd2a0ca79db38"
     },
     {
       "version": "v4_0_0",
@@ -1102,6 +1256,14 @@
       "reason": "Added BankAttributeNotFound: the endpoint now returns 404 when the attribute belongs to another bank than the one in the path.",
       "lift_digest": "f0e3fc093d8749570c7520dabdb672bbb7a6f84d2f03fa9c138762e8c976981a",
       "http4s_digest": "4e654381b12329d5db77cbb35db5fbc71e695a4809d712ac5b0addb4cf540512"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "getBankAttribute",
+      "field": "errorResponseBodies",
+      "reason": "Added BankAttributeNotFound: the endpoint now returns 404 when the attribute belongs to another bank than the one in the path.",
+      "lift_digest": "4a6bcd1dcace0d920f1d80476f4f604aa8beb71464f5b95d98ba1f1809ad2c74",
+      "http4s_digest": "1114a5ca3852c277f6a2854e3ee4ede3b264ccbead6278bbee18c84b5ec4136e"
     },
     {
       "version": "v4_0_0",
@@ -1198,6 +1360,14 @@
       "reason": "Added InvalidBankLevelDynamicEndpointHost: when the endpoint belongs to a bank, its new host must not be in this instance's own network",
       "lift_digest": "22b8b3cdbd788717a3b3f696e106fb035930d0462dc4567c30d5a777193d0f99",
       "http4s_digest": "6e8b0cea55cf75b3f917270035520fcf37b7d228b94992adc19fe743dcfd5efc"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "getTransactionAttributeById",
+      "field": "errorResponseBodies",
+      "reason": "Added TransactionAttributeNotFound: the endpoint now returns 404 when the attribute belongs to another bank or transaction than the path",
+      "lift_digest": "22b42cf46ffc484c35e2d723be48a60b1e6871529fe4babb89ea85783d51845b",
+      "http4s_digest": "30b6ce6499bca030e96eed948193347bc47cbd034428692df8767c5725c2ed63"
     },
     {
       "version": "v4_0_0",
@@ -1401,6 +1571,22 @@
     },
     {
       "version": "v5_1_0",
+      "endpoint": "deleteNonPersonalUserAttribute",
+      "field": "errorResponseBodies",
+      "reason": "Added UserAttributeNotFound: the attribute must be a non-personal attribute of the user in the path",
+      "lift_digest": "f09fd66652a237a62200f6e6c7e1a96858e101ee24a9bc8718c0d332899d936b",
+      "http4s_digest": "9803103f97704cc210a46adde127dd69b97fca61f48a3ba73c8ceec8dcfb0850"
+    },
+    {
+      "version": "v5_1_0",
+      "endpoint": "getAtmAttribute",
+      "field": "errorResponseBodies",
+      "reason": "Added AtmAttributeNotFound: the endpoint returns 404 when the attribute does not belong to the ATM and bank in the path.",
+      "lift_digest": "4a6bcd1dcace0d920f1d80476f4f604aa8beb71464f5b95d98ba1f1809ad2c74",
+      "http4s_digest": "c4b2b14d4ddff8df5026b0823f7a824a866356dc9ed5250b894a2ca2adecc599"
+    },
+    {
+      "version": "v5_1_0",
       "endpoint": "revokeMyConsent",
       "field": "requestVerb",
       "reason": "Lift's doc used inconsistent casing (\"Delete\"); http4s DELETE matches the actual HTTP verb",
@@ -1414,6 +1600,22 @@
       "reason": "Added AtmAttributeNotFound: the endpoint now answers 404 when the ATM attribute does not belong to the bank and ATM in the path.",
       "lift_digest": "539a3f33f0d6ea0276b6e3f0171b796a54a6fa2ac67753776dc74c63f7599b3d",
       "http4s_digest": "85e459b33f68c498bb299dfe4f13df2023faf79d288632c62817b6c119a8ee9c"
+    },
+    {
+      "version": "v5_1_0",
+      "endpoint": "deleteAtmAttribute",
+      "field": "errorResponseBodies",
+      "reason": "Added AtmAttributeNotFound: the endpoint now answers 404 when the ATM in the path does not have the attribute.",
+      "lift_digest": "539a3f33f0d6ea0276b6e3f0171b796a54a6fa2ac67753776dc74c63f7599b3d",
+      "http4s_digest": "85e459b33f68c498bb299dfe4f13df2023faf79d288632c62817b6c119a8ee9c"
+    },
+    {
+      "version": "v5_1_0",
+      "endpoint": "createAtm",
+      "field": "errorResponseBodies",
+      "reason": "Added AtmIdAlreadyExists: Create ATM refuses an id that the bank already uses, so it cannot overwrite an ATM",
+      "lift_digest": "8b9e9294a47baff632975336cec3da4c29f3ca3b8398ec5875e9b5d1712f0140",
+      "http4s_digest": "d493932eecf42df8793495d2f09022c74caa1cae02bfd6b8d3ac2975505da1f6"
     },
     {
       "version": "v6_0_0",
@@ -1801,6 +2003,14 @@
     },
     {
       "version": "v3_1_0",
+      "endpoint": "enableDisableAccountWebhook",
+      "field": "errorResponseBodies",
+      "reason": "Added WebhookNotFound: a webhook of a bank other than the one in the path is refused with 404, as if it did not exist.",
+      "lift_digest": "03874bf0b9ffdc9efb2d3127db59563174dfa562b545f42ef57360d3e625d060",
+      "http4s_digest": "9aecba9a6ec84108ac807ae41c0b6cd5b8ecc5c364daa41b0e2dbc76f0d8488f"
+    },
+    {
+      "version": "v3_1_0",
       "endpoint": "getAccountApplication",
       "field": "errorResponseBodies",
       "reason": "Added AccountApplicationNotFound: the application is answered as not found when its customer is at another bank than BANK_ID",
@@ -1827,9 +2037,9 @@
       "version": "v3_1_0",
       "endpoint": "updateCardAttribute",
       "field": "errorResponseBodies",
-      "reason": "Added UserHasMissingRoles: canUpdateCardsForBank is now required at BANK_ID so only bank staff can overwrite card attributes",
+      "reason": "Added UserHasMissingRoles: canUpdateCardsForBank is now required at BANK_ID so only bank staff can overwrite card attributes. Added CardAttributeNotFound: an attribute that does not belong to the card and bank in the path is answered with 404",
       "lift_digest": "ab6b9a504c9dafbcc134976d9f0b976cbe222c9054b9c811c5570adfb79ae6ce",
-      "http4s_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5"
+      "http4s_digest": "5f472c80bfe8f7766c9edde7850f4a4cd9ad7cfc868a1bedd1892a437f0e1e38"
     },
     {
       "version": "v3_1_0",
@@ -2038,6 +2248,30 @@
       "reason": "ACCOUNT_ID -> NEW_ACCOUNT_ID, PUT-creates-account convention.",
       "lift_digest": "1c0ca8143e3e026ebd7129941384db521bac7e280dc0bcf11399e89a1575a6e5",
       "http4s_digest": "996f7a532a9fd29d5a20500f888ca982522856316442612d4ce4087702ae1c3b"
+    },
+    {
+      "version": "v5_0_0",
+      "endpoint": "deleteCustomerAccountLinkById",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerAccountLinkNotFoundById: the link is refused with 404 unless it belongs to the bank in the URL",
+      "lift_digest": "539a3f33f0d6ea0276b6e3f0171b796a54a6fa2ac67753776dc74c63f7599b3d",
+      "http4s_digest": "3c78dd558edd7b5892dced820993c3ef728955db8343f2fe06d5c1b419b10e0a"
+    },
+    {
+      "version": "v5_0_0",
+      "endpoint": "getCustomerAccountLinkById",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerAccountLinkNotFoundById: the link is refused with 404 unless it belongs to the bank in the URL",
+      "lift_digest": "539a3f33f0d6ea0276b6e3f0171b796a54a6fa2ac67753776dc74c63f7599b3d",
+      "http4s_digest": "3c78dd558edd7b5892dced820993c3ef728955db8343f2fe06d5c1b419b10e0a"
+    },
+    {
+      "version": "v5_0_0",
+      "endpoint": "updateCustomerAccountLinkById",
+      "field": "errorResponseBodies",
+      "reason": "Added CustomerAccountLinkNotFoundById: the link is refused with 404 unless it belongs to the bank in the URL",
+      "lift_digest": "539a3f33f0d6ea0276b6e3f0171b796a54a6fa2ac67753776dc74c63f7599b3d",
+      "http4s_digest": "3c78dd558edd7b5892dced820993c3ef728955db8343f2fe06d5c1b419b10e0a"
     },
     {
       "version": "v5_0_0",
@@ -2475,9 +2709,17 @@
       "version": "v6_0_0",
       "endpoint": "updateRateLimits",
       "field": "errorResponseBodies",
-      "reason": "Lists RateLimitScopeNotSupported, the 400 for a rate limit that names an api_name, api_version or bank_id.",
+      "reason": "Lists RateLimitScopeNotSupported, the 400 for a rate limit that names an api_name, api_version or bank_id, and RateLimitingNotFound, the 404 for a RATE_LIMITING_ID that is unknown or belongs to another consumer.",
       "lift_digest": "73a6aab6d272e734f76807465010e55db340ee57091b9590ee564de48566a42a",
-      "http4s_digest": "2d7e7df55e5ff6575b522f6dcf0716be5ea3f4f4ca6c1324596ae0be8b8398a0"
+      "http4s_digest": "936f0d6d65d2b24c0b341c10e4c2f088125d349da8d437dcfef806a77fab9d17"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "deleteCallLimits",
+      "field": "errorResponseBodies",
+      "reason": "Lists RateLimitingNotFound, the 404 for a RATE_LIMITING_ID that is unknown or belongs to another consumer.",
+      "lift_digest": "cfde9b6886f2cec2dd81e1c86b44f27217c9a74ea6e7ccede0c1864316ce7a9f",
+      "http4s_digest": "e6fa8ac0948185f23767430962c6d5b8a53be2d2777cb663804a431cde2f4ea3"
     },
     {
       "version": "v1_4_0",
@@ -2563,9 +2805,9 @@
       "version": "v5_1_0",
       "endpoint": "createConsumerDynamicRegistration",
       "field": "description",
-      "reason": "Documentation text only, reworded after the baseline was captured. URL, verb, request/response bodies, errors and tags are unchanged.",
+      "reason": "Documentation text only, reworded after the baseline was captured, with lines added for RegulatedEntityIsNotActive (returned when the prop regulated_entities.check_status is true and the entity is not active) and for RegulatedEntityCertificateIsNotCurrent (returned when the certificate is held by an entity but has expired or is not valid yet). URL, verb, request and response bodies and tags are unchanged.",
       "lift_digest": "d9e5dcdf9bfc2bf70065662e57829a8e300cd1cc43ec40d0426a8f8de1792a85",
-      "http4s_digest": "7455859ab4a7fdf997030d33f990b79300b653a15d5b4279a63a10e7d796b20f"
+      "http4s_digest": "2ac55a7183e4c7c7a064c39eb11f76b8e6e2872f9e2fae3d712300e48b620f25"
     },
     {
       "version": "v5_1_0",
@@ -2931,9 +3173,9 @@
       "version": "v5_1_0",
       "endpoint": "createConsumer",
       "field": "description",
-      "reason": "Adds a paragraph pointing the developer of an app the installation runs itself (Portal, API Manager, Opey, OBP-Sentinel) to Platform Apps, so its Consumer can be granted Roles as Scopes. Adds the redirect URL rules, this instance's redirect URL host list, and a link to the Redirect URL glossary entry.",
+      "reason": "Adds a paragraph pointing the developer of an app the installation runs itself (Portal, API Manager, Opey, OBP-Sentinel) to Platform Apps, so its Consumer can be granted Roles as Scopes. Adds the redirect URL rules, this instance's redirect URL host list, and a link to the Redirect URL glossary entry. Says that use_tpp_signature_revocation_list checks the certificate against its CA's revocation list, downloaded from the address in the certificate, which OBP-API must be able to reach.",
       "lift_digest": "7e639520852912f5fbb9938d9d3f65943054eb8a158dfa7105416a43870d3ce4",
-      "http4s_digest": "0dc9ec5c88cccd750dc082dad3a38334251bfcd2c4bdb1e1b48ac3076f91aed8"
+      "http4s_digest": "835a2b2ee7309464e656ca21c609a08babeb091a8f4b2cb2d6c3d2628f2e65f2"
     },
     {
       "version": "v5_1_0",
@@ -3131,9 +3373,9 @@
       "version": "v5_1_0",
       "endpoint": "createConsumerDynamicRegistration",
       "field": "errorResponseBodies",
-      "reason": "Adds InvalidRedirectUrl (OBP-20108): the redirect URL is now checked against the redirect URL rules (https, http only for loopback, reverse-domain app schemes; no wildcard, user information or fragment) before it is stored. Adds ConsumerCertificateAlreadyExists (OBP-35069): a client certificate that another Consumer already holds is refused, so a certificate always identifies one Consumer.",
+      "reason": "Adds InvalidRedirectUrl (OBP-20108): the redirect URL is now checked against the redirect URL rules (https, http only for loopback, reverse-domain app schemes; no wildcard, user information or fragment) before it is stored. Adds ConsumerCertificateAlreadyExists (OBP-35069): a client certificate that another Consumer already holds is refused, so a certificate always identifies one Consumer. Adds RegulatedEntityIsNotActive (OBP-34104): with the prop regulated_entities.check_status true, a Consumer cannot be registered against a regulated entity whose ENTITY_STATUS is not active. Adds RegulatedEntityCertificateIsNotCurrent (OBP-34105): a certificate that a regulated entity holds, but that has expired or is not valid yet, is refused, so an entity can renew by adding a new certificate before the old one expires.",
       "lift_digest": "4e74e64b929f5a2a290113b4f8bfabd520ea39ad6fa4fe1a498fe76bbb805631",
-      "http4s_digest": "9cc6cd0e01f36003d8306cce13295889030887e017f630fdbf7558e5e7979068"
+      "http4s_digest": "e64a1535a92e99cf8a0fbb2030ec7b9dbb6f5fb1e35f5b7ec9f5e914f8d343dc"
     },
     {
       "version": "v5_1_0",
@@ -3454,6 +3696,14 @@
       "reason": "Added CustomerNotFoundByCustomerId (404): the customer must be at BANK_ID, else a bank-level Role updates customers at any bank",
       "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
       "http4s_digest": "3e88e7991ab67e6003f7b61db2d636c2d235017e02312ef328559958dc8dd1c3"
+    },
+    {
+      "version": "v3_1_0",
+      "endpoint": "createProductCollection",
+      "field": "errorResponseBodies",
+      "reason": "Added ProductCollectionCodeAlreadyUsed: the PUT refuses to replace a collection whose products belong to another bank",
+      "lift_digest": "a4853c126a0a5d06e9413ede12d84b41606ed6755e90dd65ea198e6823d25315",
+      "http4s_digest": "aad632285febff6af20b258adba75c17eb4c216502a6753713aa23dd83b87bec"
     },
     {
       "version": "v3_1_0",
@@ -4006,6 +4256,14 @@
       "reason": "The Group AllBanks Roles were retired (2026-11-29): the description says to hold the OneBank Role at the Group's bank, which is SYS for a system level Group.",
       "lift_digest": "110331602e8594fb8b58fe774d8c12ca77a8c4fa292ee221c1f2da734a4431a2",
       "http4s_digest": "d94a3e0fd83e2eb676866b717e6be61185dede38908b8b1bbeeaf13c879aebbe"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "resetPasswordComplete",
+      "field": "errorResponseBodies",
+      "reason": "The endpoint now names its three ways a reset link can fail (not valid, expired, used or replaced) instead of returning UnknownError for all of them.",
+      "lift_digest": "484292784c903239ae90d5a84a8feaecdfbc7e3ac3dda09922e59a068171a5c4",
+      "http4s_digest": "c07657be9258c6b4addc50a374a1e7c9d7cbae84d29a28cc53d0506ac99b97e3"
     }
   ]
 }

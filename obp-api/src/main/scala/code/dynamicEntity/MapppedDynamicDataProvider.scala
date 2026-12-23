@@ -393,6 +393,14 @@ object DynamicData {
 
   def findAll(): List[DynamicData] = query(fr"ORDER BY id ASC")
 
+  /** (entity name, bank id as stored, number of records) for every entity and space that holds records. */
+  def countByEntityAndBank(): List[(String, Option[String], Long)] =
+    DoobieUtil.runQuery(
+      sql"SELECT dynamicentityname, bankid, COUNT(*) FROM dynamicdata GROUP BY dynamicentityname, bankid"
+        .query[(Option[String], Option[String], Long)]
+        .to[List]
+    ).map { case (entityName, bankId, records) => (entityName.orNull, bankId, records) }
+
   def find(bankId: Option[String], entityName: String, id: String, ownership: Option[Ownership]): Box[DynamicData] =
     one(inSpace(bankId, entityName) ++ fr"AND dynamicdataid = $id" ++ owned(ownership))
 

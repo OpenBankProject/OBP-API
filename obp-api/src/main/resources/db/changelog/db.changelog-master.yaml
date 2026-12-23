@@ -277,6 +277,8 @@ databaseChangeLog:
   - include:
       file: db/changelog/db.changelog-sqlserver.yaml
   - include:
+      file: db/changelog/db.changelog-develop-merge-11.yaml
+  - include:
       file: db/changelog/db.changelog-oidc-views.yaml
   - include:
       file: db/changelog/db.changelog-app-views.yaml

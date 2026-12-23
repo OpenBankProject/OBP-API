@@ -147,10 +147,31 @@ class CustomerMessageTest extends V400ServerSetup {
       messages.head.from_department should be(createMessageJsonV400.from_department)
       messages.head.from_person should be(createMessageJsonV400.from_person)
       messages.head.message should be(createMessageJsonV400.message)
-      messages.head.transport should be(createMessageJsonV400.transport) 
-      
+      messages.head.transport should be(createMessageJsonV400.transport)
+
     }
-    
+
+    Scenario("We will use a customer of another bank through this bank's path", ApiEndpoint1, ApiEndpoint2, VersionOfApi) {
+      val bankId = testBankId1.value
+      val otherCustomerId = createAndGetCustomerIdViaEndpoint(testBankId2.value, resourceUser1.userId)
+
+      Then("We grant the roles to user1 at this bank only")
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, canCreateCustomerMessage.toString)
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, canGetCustomerMessages.toString)
+
+      val request400 = (v4_0_0_Request / "banks" / bankId / "customers" / otherCustomerId / "messages").POST <@(user1)
+      val response400 = makePostRequest(request400, write(createMessageJsonV400))
+      Then("We should get a 404")
+      response400.code should equal(404)
+      response400.body.extract[ErrorMessage].message contains InvalidCustomerBankId.split(":").head should be (true)
+
+      val requestGet400 = (v4_0_0_Request / "banks" / bankId / "customers" / otherCustomerId / "messages").GET <@(user1)
+      val responseGet400 = makeGetRequest(requestGet400)
+      Then("We should get a 404")
+      responseGet400.code should equal(404)
+      responseGet400.body.extract[ErrorMessage].message contains InvalidCustomerBankId.split(":").head should be (true)
+    }
+
   }
 
 

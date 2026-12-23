@@ -2275,6 +2275,10 @@ object Http4s500 {
         EndpointHelpers.withBank(req) { (_, cc) =>
           for {
             (link, _) <- NewStyle.function.getCustomerAccountLinkById(customerAccountLinkId, Some(cc))
+            // only show a link of the bank in the URL
+            _ <- Helper.booleanToFuture(failMsg = CustomerAccountLinkNotFoundById, failCode = 404, cc = Some(cc)) {
+              link.bankId == bankIdStr
+            }
           } yield JSONFactory500.createCustomerAccountLinkJson(link)
         }
     }
@@ -2292,7 +2296,7 @@ object Http4s500 {
       |""",
       EmptyBody,
       customerAccountLinkJson,
-      List($AuthenticatedUserIsRequired, $BankNotFound, UserHasMissingRoles, UnknownError),
+      List($AuthenticatedUserIsRequired, $BankNotFound, UserHasMissingRoles, CustomerAccountLinkNotFoundById, UnknownError),
       List(apiTagCustomer),
       Some(List(canGetCustomerAccountLink)),
       http4sPartialFunction = Some(getCustomerAccountLinkById)
@@ -2309,7 +2313,11 @@ object Http4s500 {
               s"$InvalidJsonFormat The Json body should be the $UpdateCustomerAccountLinkJson ", 400, Some(cc)) {
               com.openbankproject.commons.util.JsonAliases.parse(cc.httpBody.getOrElse("")).extract[UpdateCustomerAccountLinkJson]
             }
-            (_, _) <- NewStyle.function.getCustomerAccountLinkById(customerAccountLinkId, Some(cc))
+            (existing, _) <- NewStyle.function.getCustomerAccountLinkById(customerAccountLinkId, Some(cc))
+            // only update a link of the bank in the URL
+            _ <- Helper.booleanToFuture(failMsg = CustomerAccountLinkNotFoundById, failCode = 404, cc = Some(cc)) {
+              existing.bankId == bankIdStr
+            }
             (link, _) <- NewStyle.function.updateCustomerAccountLinkById(customerAccountLinkId, postedData.relationship_type, Some(cc))
           } yield JSONFactory500.createCustomerAccountLinkJson(link)
         }
@@ -2328,7 +2336,7 @@ object Http4s500 {
       |""",
       updateCustomerAccountLinkJson,
       customerAccountLinkJson,
-      List($AuthenticatedUserIsRequired, $BankNotFound, UserHasMissingRoles, UnknownError),
+      List($AuthenticatedUserIsRequired, $BankNotFound, UserHasMissingRoles, CustomerAccountLinkNotFoundById, UnknownError),
       List(apiTagCustomer),
       Some(List(canUpdateCustomerAccountLink)),
       http4sPartialFunction = Some(updateCustomerAccountLinkById)
@@ -2338,7 +2346,11 @@ object Http4s500 {
       case req @ DELETE -> `prefixPath` / "banks" / bankIdStr / "customer-account-links" / customerAccountLinkId =>
         EndpointHelpers.withUserAndBankDelete(req) { (_, _, cc) =>
           for {
-            (_, _) <- NewStyle.function.getCustomerAccountLinkById(customerAccountLinkId, Some(cc))
+            (link, _) <- NewStyle.function.getCustomerAccountLinkById(customerAccountLinkId, Some(cc))
+            // only delete a link of the bank in the URL
+            _ <- Helper.booleanToFuture(failMsg = CustomerAccountLinkNotFoundById, failCode = 404, cc = Some(cc)) {
+              link.bankId == bankIdStr
+            }
             (deleted, _) <- NewStyle.function.deleteCustomerAccountLinkById(customerAccountLinkId, Some(cc))
           } yield deleted
         }
@@ -2357,7 +2369,7 @@ object Http4s500 {
       |""",
       EmptyBody,
       EmptyBody,
-      List($AuthenticatedUserIsRequired, $BankNotFound, UserHasMissingRoles, UnknownError),
+      List($AuthenticatedUserIsRequired, $BankNotFound, UserHasMissingRoles, CustomerAccountLinkNotFoundById, UnknownError),
       List(apiTagCustomer),
       Some(List(canDeleteCustomerAccountLink)),
       http4sPartialFunction = Some(deleteCustomerAccountLinkById)

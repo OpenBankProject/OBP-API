@@ -35,7 +35,7 @@ import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.CanCreateCustomer
 import code.api.util.ApiRole
 // for the 403 scenarios: the error body and its message
-import code.api.util.ErrorMessages.UserHasMissingRoles
+import code.api.util.ErrorMessages.{CardAttributeNotFound, UserHasMissingRoles}
 import com.openbankproject.commons.model.ErrorMessage
 import code.api.v3_1_0.Http4s310.Implementations3_1_0
 import code.cardattribute.DoobieCardAttributeProvider
@@ -162,6 +162,39 @@ class CardAttributeTest extends V310ServerSetup with DefaultUsers {
       Then("We should get a 403 naming the missing role")
       response.code should equal(403)
       response.body.extract[ErrorMessage].message should equal(UserHasMissingRoles + ApiRole.canUpdateCardsForBank)
+    }
+
+    Scenario("Update Card Attribute refuses an attribute of another bank's card", VersionOfApi) {
+      Given("a card at the bank in the path, and an attribute of a card at another bank")
+      val account = MappedBankAccount.find(testBankId1.value, testAccountId1.value)
+        .openOrThrowException("test account not found")
+      val cardId = MappedPhysicalCard.insert(
+        cardId = randomString(10), bankId = testBankId1.value, bankCardNumber = randomString(16),
+        cardType = "Debit", nameOnCard = "", issueNumber = "", serialNumber = randomString(10),
+        validFrom = new java.util.Date(), expires = new java.util.Date(), enabled = true,
+        cancelled = false, onHotList = false, technology = "", networks = "", allows = "",
+        accountKey = account.accountPrimaryKey, replacementDate = None, replacementReason = None,
+        collected = None, posted = None, customerId = "", cvv = "", brand = "").cardId
+      val otherCardId = randomString(10)
+      val attributeId = Await.result(
+        DoobieCardAttributeProvider.createOrUpdateCardAttribute(
+          Some(testBankId2), Some(otherCardId), None, "TAX_NUMBER", CardAttributeType.STRING, "123"),
+        Duration(30, "seconds")).openOrThrowException("the test attribute could not be created")
+        .cardAttributeId.getOrElse("")
+      Entitlement.entitlement.vend.addEntitlement(testBankId1.value, resourceUser1.userId, ApiRole.canUpdateCardsForBank.toString)
+
+      When("user1, with the role at the bank in the path, puts that attribute through their own card")
+      val request = (v3_1_0_Request / "management" / "banks" / testBankId1.value / "cards" / cardId / "attributes" / attributeId).PUT <@ (user1)
+      val response = makePutRequest(request, write(CardAttributeJson("TAX_NUMBER", "STRING", "999")))
+
+      Then("We should get a 404 and the attribute is left as it was")
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should startWith(CardAttributeNotFound)
+      val kept = Await.result(DoobieCardAttributeProvider.getCardAttributeById(attributeId), Duration(30, "seconds"))
+        .openOrThrowException("attribute not found")
+      kept.cardId should equal(Some(otherCardId))
+      kept.bankId should equal(Some(testBankId2))
+      kept.value should equal("123")
     }
   }
 

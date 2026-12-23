@@ -1440,7 +1440,7 @@ of the "Read Transaction List" call within the _links subfield.
   }
 }""")),
       // The X509 / regulated-entity errors come from passesPsd2Aisp, when PSD2 certificates are required
-      List(AuthenticatedUserIsRequired, X509CannotGetCertificate, RegulatedEntityNotFoundByCertificate, X509ActionIsNotAllowed, X509GeneralError, UnknownError),
+      List(AuthenticatedUserIsRequired, X509CannotGetCertificate, RegulatedEntityNotFoundByCertificate, RegulatedEntityIsNotActive, X509ActionIsNotAllowed, X509GeneralError, UnknownError),
       ApiTag("Account Information Service (AIS)") :: Nil,
       http4sPartialFunction = Some(getTransactionDetails)
     )

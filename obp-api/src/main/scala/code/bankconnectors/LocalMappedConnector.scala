@@ -1154,31 +1154,36 @@ object LocalMappedConnector extends Connector with MdcLoggable {
         (accountBalance)
       }
 
-      val allCurrencies = accountsBalances.map(_.balance.currency)
-      val mostCommonCurrency = if (allCurrencies.isEmpty) "EUR" else allCurrencies.groupBy(identity).map { case (currency, occurrences) => currency -> occurrences.size }.maxBy(_._2)._1
-
-      val allCommonCurrencyBalances = for {
-        accountBalance <- accountsBalances
-        requestAccountCurrency = accountBalance.balance.currency
-        requestAccountAmount = BigDecimal(accountBalance.balance.amount)
-        //From change from requestAccount Currency to mostCommon Currency
-        rate <- fx.exchangeRate(requestAccountCurrency, mostCommonCurrency, None, callContext)
-        requestChangedCurrencyAmount = fx.convert(requestAccountAmount, Some(rate), mostCommonCurrency)
-      } yield {
-        requestChangedCurrencyAmount
-      }
-
-      val overallBalance = allCommonCurrencyBalances.sum
-
-      (Full(AccountsBalances(
-        accounts = accountsBalances,
-        overallBalance = AmountOfMoney(
-          mostCommonCurrency,
-          overallBalance.toString
-        ),
-        overallBalanceDate = now
-      )), callContext)
+      (Full(accountsBalancesOf(accountsBalances, callContext)), callContext)
     }
+
+  /** These account balances with their overall balance, in the currency most of the accounts have. */
+  private[bankconnectors] def accountsBalancesOf(accountsBalances: List[AccountBalance], callContext: Option[CallContext]): AccountsBalances = {
+    val allCurrencies = accountsBalances.map(_.balance.currency)
+    val mostCommonCurrency = if (allCurrencies.isEmpty) "EUR" else allCurrencies.groupBy(identity).map { case (currency, occurrences) => currency -> occurrences.size }.maxBy(_._2)._1
+
+    val allCommonCurrencyBalances = for {
+      accountBalance <- accountsBalances
+      requestAccountCurrency = accountBalance.balance.currency
+      requestAccountAmount = BigDecimal(accountBalance.balance.amount)
+      //From change from requestAccount Currency to mostCommon Currency
+      rate <- fx.exchangeRate(requestAccountCurrency, mostCommonCurrency, None, callContext)
+      requestChangedCurrencyAmount = fx.convert(requestAccountAmount, Some(rate), mostCommonCurrency)
+    } yield {
+      requestChangedCurrencyAmount
+    }
+
+    val overallBalance = allCommonCurrencyBalances.sum
+
+    AccountsBalances(
+      accounts = accountsBalances,
+      overallBalance = AmountOfMoney(
+        mostCommonCurrency,
+        overallBalance.toString
+      ),
+      overallBalanceDate = now
+    )
+  }
 
   override def getBankAccountBalances(bankIdAccountId: BankIdAccountId, callContext: Option[CallContext]): OBPReturnType[Box[AccountBalances]] =
     Future {

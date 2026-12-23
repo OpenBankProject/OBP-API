@@ -33,12 +33,13 @@ import code.dynamicEntity.DynamicEntityT
 import org.json4s._
 import com.openbankproject.commons.util.JsonAliases._
 import org.apache.commons.lang3.StringUtils
+import code.util.Helper.MdcLoggable
 
 /**
  * Diagnostic utility to identify dynamic entities with malformed boolean field examples
  * and orphaned dynamic entity records (data rows with no matching definition).
  */
-object DiagnosticDynamicEntityCheck {
+object DiagnosticDynamicEntityCheck extends MdcLoggable {
 
   case class BooleanFieldIssue(
     entityName: String,
@@ -196,23 +197,24 @@ object DiagnosticDynamicEntityCheck {
       // Get all data records and group by (entityName, bankId). A definition names the system space
       // as None, while its records store SYS in the bank id column, so the column is read through the
       // same conversion; reading it raw would report every system level record as orphaned.
-      val allDataRecords = DynamicData.findAll()
-      val grouped = allDataRecords.groupBy { record =>
-        (record.dynamicEntityName, code.api.dynamic.entity.helper.DynamicEntitySpace.bankIdOrNoneForSystem(record.bankId.orNull))
-      }
+      // the database counts the rows per entity and bank, so no record is loaded
+      val grouped = DynamicData.countByEntityAndBank().groupMapReduce { case (entityName, bankId, _) =>
+        (entityName, code.api.dynamic.entity.helper.DynamicEntitySpace.bankIdOrNoneForSystem(bankId.orNull))
+      }(_._3)(_ + _)
 
       // Find groups that have no matching definition
-      grouped.flatMap { case ((entityName, bankId), records) =>
+      grouped.flatMap { case ((entityName, bankId), recordCount) =>
         if (!definedEntities.contains((entityName, bankId))) {
           Some(OrphanedEntityInfo(
             entityName = entityName,
             bankId = code.api.dynamic.entity.helper.DynamicEntitySpace.bankIdOrSystem(bankId),
-            recordCount = records.size.toLong
+            recordCount = recordCount
           ))
         } else None
       }.toList.sortBy(o => (o.entityName, o.bankId))
     } catch {
-      case e: Throwable =>
+      case e: Exception =>
+        logger.error(s"Could not check for orphaned dynamic entity records: ${e.getMessage}", e)
         List(OrphanedEntityInfo("ERROR", "", 0))
     }
   }

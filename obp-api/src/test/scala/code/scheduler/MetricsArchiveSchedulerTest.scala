@@ -65,10 +65,10 @@ class MetricsArchiveSchedulerTest extends ServerSetup {
     JobScheduler.findAllByName(jobName).foreach(JobScheduler.delete)
   }
 
-  private def seedMetric(date: Date, correlationId: String): MappedMetric = {
+  private def seedMetric(date: Date, correlationId: String, url: String = "http://example.com/foo"): MappedMetric = {
     val id = MappedMetric.insert(
       userId = "user-1",
-      url = "http://example.com/foo",
+      url = url,
       date = date,
       duration = 1L,
       userName = "uname",
@@ -142,6 +142,27 @@ class MetricsArchiveSchedulerTest extends ServerSetup {
       MetricArchive.findByMetricId(recentRow.metricPrimaryKey).isDefined should equal(false)
 
       And("the run records exactly one moved row and is successful")
+      val run = outcome.asInstanceOf[RunCompleted].run
+      run.success should equal(true)
+      run.rowsMovedToArchive should equal(1)
+    }
+
+    Scenario("An old row whose url is longer than SQL Server can index is archived with its whole url") {
+      // Internet scanners send probe URLs of well over 1000 characters. SQL Server keys a
+      // nonclustered index at no more than 1700 bytes, and the column is NVARCHAR (2 bytes a
+      // character), so an index on metricarchive.url made the archive insert of such a row fail.
+      val longUrl = "/obp/v1.4.0/resource-docs/v5.1.0/swagger?" + ("%24%7B%40java.lang.Runtime%40getRuntime%28%29%7D" * 25)
+      longUrl.length should be > 1000
+      val oldRow = seedMetric(daysAgo(800), validUuid(), longUrl)
+
+      val outcome = MetricsArchiveScheduler.runOnce()
+      outcome shouldBe a[RunCompleted]
+
+      Then("the row is in the archive with its url unchanged, and gone from metric")
+      MetricArchive.findByMetricId(oldRow.metricPrimaryKey).map(_.getUrl()) should equal(net.liftweb.common.Full(longUrl))
+      MappedMetric.findByPrimaryKey(oldRow.metricPrimaryKey).isDefined should equal(false)
+
+      And("the run is successful")
       val run = outcome.asInstanceOf[RunCompleted].run
       run.success should equal(true)
       run.rowsMovedToArchive should equal(1)

@@ -2779,8 +2779,12 @@ object Http4s310 {
             isActive <- NewStyle.function.tryons(
               s"$InvalidBoolean Possible values of the json field is_active are true or false.",
               400, Some(cc)) { putJson.is_active.toBoolean }
-            _ <- AccountWebhook.accountWebhook.vend.getAccountWebhookByIdFuture(putJson.account_webhook_id) map {
+            existing <- AccountWebhook.accountWebhook.vend.getAccountWebhookByIdFuture(putJson.account_webhook_id) map {
               unboxFullOrFail(_, Some(cc), WebhookNotFound)
+            }
+            // only webhooks of the bank in the path can be changed
+            _ <- code.util.Helper.booleanToFuture(WebhookNotFound, 404, Some(cc)) {
+              existing.bankId == bank.bankId.value
             }
             wh <- AccountWebhook.accountWebhook.vend.updateAccountWebhookFuture(
               accountWebhookId = putJson.account_webhook_id,
@@ -2803,7 +2807,7 @@ object Http4s310 {
       |""",
       accountWebhookPutJson,
       accountWebhookJson,
-      List(UnknownError),
+      List(WebhookNotFound, UnknownError),
       apiTagWebhook :: apiTagBank :: Nil,
       Some(List(canUpdateWebhook)),
       http4sPartialFunction = Some(enableDisableAccountWebhook)
@@ -3725,6 +3729,13 @@ object Http4s310 {
               val codes = product.parent_product_code :: product.children_product_codes
               codes.forall(i => existingCodes.contains(i))
             }
+            (oldCollection, _) <- NewStyle.function.getProductCollection(collectionCodeStr, Some(cc))
+            (oldItems, _) <- NewStyle.function.getProductCollectionItems(collectionCodeStr, Some(cc))
+            // replace a collection only when all its products are this bank's
+            _ <- code.util.Helper.booleanToFuture(ProductCollectionCodeAlreadyUsed, 400, Some(cc)) {
+              val existingCodes = products.map(_.code.value).toSet
+              (oldCollection.map(_.productCode) ++ oldItems.map(_.memberProductCode)).forall(existingCodes.contains)
+            }
             (productCollection, _) <- NewStyle.function.getOrCreateProductCollection(
               collectionCodeStr, List(product.parent_product_code), Some(cc))
             (productCollectionItems, _) <- NewStyle.function.getOrCreateProductCollectionItems(
@@ -3760,7 +3771,7 @@ object Http4s310 {
       |""",
       putProductCollectionsV310,
       productCollectionsJsonV310,
-      List(AuthenticatedUserIsRequired, BankNotFound, UserHasMissingRoles, UnknownError),
+      List(AuthenticatedUserIsRequired, BankNotFound, UserHasMissingRoles, ProductCollectionCodeAlreadyUsed, UnknownError),
       List(apiTagProductCollection, apiTagProduct),
       Some(List(canMaintainProductCollection)),
       http4sPartialFunction = Some(createProductCollection)
@@ -3982,7 +3993,11 @@ object Http4s310 {
           for {
             (_, _) <- NewStyle.function.getBank(BankId(bankIdStr), Some(cc))
             (_, _) <- NewStyle.function.getPhysicalCardForBank(BankId(bankIdStr), cardIdStr, Some(cc))
-            (_, _) <- NewStyle.function.getCardAttributeById(cardAttributeIdStr, Some(cc))
+            (existing, _) <- NewStyle.function.getCardAttributeById(cardAttributeIdStr, Some(cc))
+            // only an attribute of the card and bank in the path
+            _ <- code.util.Helper.booleanToFuture(CardAttributeNotFound, 404, Some(cc)) {
+              existing.cardId == Some(cardIdStr) && existing.bankId == Some(BankId(bankIdStr))
+            }
             cardAttrType <- NewStyle.function.tryons(
               s"$InvalidJsonFormat The `Type` field can only accept the following field: " +
                 AttributeTypeDocs.typesWithExamples,
@@ -4022,7 +4037,7 @@ object Http4s310 {
       CardAttributeType.DOUBLE,
       cardAttributeValueExample.value),
       // UserHasMissingRoles: the middleware answers 403 without the role below
-      List(AuthenticatedUserIsRequired, UserHasMissingRoles, InvalidJsonFormat, UnknownError),
+      List(AuthenticatedUserIsRequired, UserHasMissingRoles, CardAttributeNotFound, InvalidJsonFormat, UnknownError),
       List(apiTagCard, apiTagCardAttribute, apiTagAttribute),
       // the role at BANK_ID is required, else any logged-in user overwrites attributes of any bank's cards
       Some(List(canUpdateCardsForBank)),

@@ -65,16 +65,16 @@ object MappedSocialMedia {
   private def query(condition: Fragment): List[MappedSocialMedia] =
     DoobieUtil.runQuery((selectColumns ++ condition).query[Row].to[List]).map(fromRow)
 
-  /** Newest first — updatedat is what orders the caller's list, so writes must stamp it. */
-  def findAllByCustomerNumber(customerNumber: String): List[MappedSocialMedia] =
-    query(fr"WHERE mcustomernumber = $customerNumber ORDER BY updatedat DESC, id DESC")
-
   /**
-   * Mapper's `.save` swallowed a failing write and returned false; the unique index on
-   * mcustomernumber makes a second handle for the same customer exactly that case, so the
-   * INSERT is caught rather than allowed to propagate.
+   * A customer number is unique only within its bank, so both are needed. Newest first — updatedat is
+   * what orders the caller's list, so writes must stamp it.
    */
-  def insert(customerNumber: String, mediaType: String, handle: String, dateAdded: Date,
+  def findAllByBankAndCustomerNumber(bankId: String, customerNumber: String): List[MappedSocialMedia] =
+    query(fr"WHERE bank = ${Option(bankId)} AND mcustomernumber = ${Option(customerNumber)}" ++
+      fr"ORDER BY updatedat DESC, id DESC")
+
+  /** Mapper's `.save` swallowed a failing write and returned false, so the INSERT is caught here too. */
+  def insert(bankId: String, customerNumber: String, mediaType: String, handle: String, dateAdded: Date,
              dateActivated: Date): Boolean = {
     val now = new java.sql.Timestamp(System.currentTimeMillis())
     val added = new java.sql.Timestamp(dateAdded.getTime)
@@ -82,8 +82,9 @@ object MappedSocialMedia {
     net.liftweb.util.Helpers.tryo {
       DoobieUtil.runUpdate(
         sql"""INSERT INTO mappedsocialmedia
-              (mcustomernumber, mtype, mhandle, mdateadded, mdateactivated, createdat, updatedat)
-              VALUES ($customerNumber, $mediaType, $handle, $added, $activated, $now, $now)"""
+              (bank, mcustomernumber, mtype, mhandle, mdateadded, mdateactivated, createdat, updatedat)
+              VALUES (${Option(bankId)}, ${Option(customerNumber)}, ${Option(mediaType)}, ${Option(handle)},
+                      $added, $activated, $now, $now)"""
           .update.run)
     }.isDefined
   }
@@ -96,10 +97,10 @@ object MappedSocialMedia {
 
 object MappedSocialMediasProvider extends SocialMediaHandleProvider {
 
-  override def getSocialMedias(customerNumber: String): List[MappedSocialMedia] =
-    MappedSocialMedia.findAllByCustomerNumber(customerNumber)
+  override def getSocialMedias(bankId: String, customerNumber: String): List[MappedSocialMedia] =
+    MappedSocialMedia.findAllByBankAndCustomerNumber(bankId, customerNumber)
 
-  override def addSocialMedias(customerNumber: String, `type`: String, handle: String,
+  override def addSocialMedias(bankId: String, customerNumber: String, `type`: String, handle: String,
                                dateAdded: Date, dateActivated: Date): Boolean =
-    MappedSocialMedia.insert(customerNumber, `type`, handle, dateAdded, dateActivated)
+    MappedSocialMedia.insert(bankId, customerNumber, `type`, handle, dateAdded, dateActivated)
 }

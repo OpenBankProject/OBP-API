@@ -35,11 +35,15 @@ import code.api.util.ApiRole._
 import code.api.util.ErrorMessages._
 import code.api.v4_0_0.Http4s400.Implementations4_0_0
 import code.entitlement.Entitlement
+import code.transactionattribute.DoobieTransactionAttributeProvider
 import com.github.dwickern.macros.NameOf.nameOf
-import com.openbankproject.commons.model.{BankId, ErrorMessage}
+import com.openbankproject.commons.model.{BankId, ErrorMessage, TransactionId}
+import com.openbankproject.commons.model.enums.TransactionAttributeType
 import com.openbankproject.commons.util.ApiVersion
 import org.json4s.native.Serialization.write
 import org.scalatest.Tag
+import scala.concurrent.Await
+import scala.concurrent.duration.Duration
 
 
 class TransactionAttributesTest extends V400ServerSetup {
@@ -218,6 +222,34 @@ class TransactionAttributesTest extends V400ServerSetup {
     }
   }
 
+  Feature(s"test $ApiEndpoint2 version $VersionOfApi - attribute of another transaction") {
+    Scenario("We try to update an attribute that belongs to another bank and transaction", ApiEndpoint2, VersionOfApi) {
+      lazy val transaction = randomTransactionViaEndpoint(bankId, accountId, view)
+      lazy val transactionId = transaction.id
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, canUpdateTransactionAttributeAtOneBank.toString)
+
+      Given("An attribute stored for a transaction at another bank")
+      val otherAttribute = Await.result(
+        DoobieTransactionAttributeProvider.createOrUpdateTransactionAttribute(
+          BankId("other-bank-id"), TransactionId("other-transaction-id"), None, "original",
+          TransactionAttributeType.STRING, "original value"),
+        Duration(30, "seconds")).openOrThrowException("the test attribute could not be created")
+
+      When("We update it through the path of our own transaction")
+      val request400 = (v4_0_0_Request / "banks" / bankId / "accounts"/ accountId /"transactions" / transactionId / "attributes" / otherAttribute.transactionAttributeId).PUT <@ (user1)
+      val response400 = makePutRequest(request400, write(putTransactionAttributeJsonV400))
+      Then("We should get a 404 and the attribute should be unchanged")
+      response400.code should equal(404)
+      response400.body.extract[ErrorMessage].message should equal(TransactionAttributeNotFound)
+      val stored = Await.result(
+        DoobieTransactionAttributeProvider.getTransactionAttributeById(otherAttribute.transactionAttributeId),
+        Duration(30, "seconds")).openOrThrowException("attribute should still exist")
+      stored.bankId.value should equal("other-bank-id")
+      stored.transactionId.value should equal("other-transaction-id")
+      stored.name should equal("original")
+    }
+  }
+
     Feature(s"test $ApiEndpoint3 version $VersionOfApi - authorized access - with role - wrong transactionAttributeId") {
       Scenario("We will call the endpoint without user credentials", ApiEndpoint2, VersionOfApi) {
 
@@ -264,5 +296,28 @@ class TransactionAttributesTest extends V400ServerSetup {
         responseWithId.body.extract[TransactionAttributeResponseJson].`type` equals(postTransactionAttributeJsonV400.`type`) should be (true)
       }
     }
-  
+
+    Feature(s"test $ApiEndpoint4 version $VersionOfApi - attribute of another bank and transaction") {
+      Scenario("We ask for another bank's attribute through our own transaction", ApiEndpoint4, VersionOfApi) {
+        lazy val transaction = randomTransactionViaEndpoint(bankId, accountId, view)
+        lazy val transactionId = transaction.id
+
+        // an attribute stored at another bank, on another transaction
+        val otherAttribute = scala.concurrent.Await.result(
+          code.transactionattribute.TransactionAttributeX.transactionAttributeProvider.vend.createOrUpdateTransactionAttribute(
+            testBankId2, com.openbankproject.commons.model.TransactionId("other-transaction-id"), None,
+            "secret", com.openbankproject.commons.model.enums.TransactionAttributeType.STRING, "other bank's value"),
+          scala.concurrent.duration.Duration.Inf
+        ).openOrThrowException("the attribute could not be created")
+
+        Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, canGetTransactionAttributeAtOneBank.toString)
+
+        val request400 = (v4_0_0_Request / "banks" / bankId / "accounts"/ accountId /"transactions" / transactionId / "attributes" / otherAttribute.transactionAttributeId).GET <@ (user1)
+        val response400 = makeGetRequest(request400)
+        Then("We should get a 404")
+        response400.code should equal(404)
+        response400.body.extract[ErrorMessage].message should equal(TransactionAttributeNotFound)
+      }
+    }
+
 }

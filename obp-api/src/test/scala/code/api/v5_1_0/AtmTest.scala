@@ -95,6 +95,23 @@ class AtmTest extends V510ServerSetup with DefaultUsers {
       responseGet.body.extract[ErrorMessage].message contains (canCreateAtmAtAnyBank.toString()) shouldBe (true)
       responseGet.body.extract[ErrorMessage].message contains (canCreateAtm.toString()) shouldBe (true)
     }
+
+    Scenario(s"We try to create an ATM with the id of an existing ATM via $ApiEndpoint1 - Authorized access", ApiEndpoint1, VersionOfApi) {
+      Given("An ATM that already exists at the bank")
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.CanCreateAtmAtAnyBank.toString)
+      val requestCreate = (v5_1_0_Request / "banks" / bankId / "atms").POST <@ (user1)
+      val responseFirst = makePostRequest(requestCreate, write(atmJsonV510.copy(bank_id = bankId, atm_type = "original")))
+      responseFirst.code should equal(201)
+      val atmId = responseFirst.body.extract[AtmJsonV510].id.getOrElse("")
+      When("We create an ATM with the same id again")
+      val responseSecond = makePostRequest(requestCreate, write(atmJsonV510.copy(bank_id = bankId, id = Some(atmId), atm_type = "replaced")))
+      Then("We should get a 409 and the existing ATM should be unchanged")
+      responseSecond.code should equal(409)
+      responseSecond.body.extract[ErrorMessage].message should equal(ErrorMessages.AtmIdAlreadyExists)
+      val responseGet = makeGetRequest((v5_1_0_Request / "banks" / bankId / "atms" / atmId).GET)
+      responseGet.code should equal(200)
+      responseGet.body.extract[AtmJsonV510].atm_type shouldBe ("original")
+    }
   }
 
 

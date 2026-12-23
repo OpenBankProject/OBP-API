@@ -40,6 +40,23 @@ object HashUtil {
     hashedValue
   }
   
+  // a keyed hash, so a stored CVV cannot be found by trying all 1000 values
+  def cardCvvHash(cardNumber: String, cvv: String): String = {
+    import javax.crypto.Mac
+    import javax.crypto.spec.SecretKeySpec
+    val key = APIUtil.getPropsValue("card.cvv_hmac_key").getOrElse(ApiPropsWithAlias.jwtTokenSecret)
+    val mac = Mac.getInstance("HmacSHA256")
+    mac.init(new SecretKeySpec(key.getBytes("UTF-8"), "HmacSHA256"))
+    String.format("%064x", new BigInteger(1, mac.doFinal(s"$cardNumber:$cvv".getBytes("UTF-8"))))
+  }
+
+  // also accepts the unkeyed hash that cards made before the keyed one still hold
+  def cardCvvMatches(cardNumber: String, cvv: String, stored: String): Boolean = {
+    import java.security.MessageDigest
+    def same(hash: String) = MessageDigest.isEqual(hash.getBytes("UTF-8"), stored.getBytes("UTF-8"))
+    same(cardCvvHash(cardNumber, cvv)) | same(Sha256Hash(cvv))
+  }
+
   // Single Point of Entry in order to calculate ETag
   def calculateETag(url: String, httpBody: Box[String]): String = {
     HashUtil.Sha256Hash(s"${url}${httpBody.getOrElse("")}")

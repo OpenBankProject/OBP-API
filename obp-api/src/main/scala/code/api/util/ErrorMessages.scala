@@ -206,7 +206,8 @@ object ErrorMessages {
   val FilterDurationFormatError = s"OBP-10029: wrong value for `duration` parameter. Please send a positive integer (=>0)!"
   val FilterIsDeletedFormatError = s"OBP-10036: is_deleted parameter can only take two values: TRUE or FALSE!"
   val AggregateMetricsDateRangeTooLong = "OBP-10069: The date range is too long for aggregate metrics. Set from_date and to_date closer together. "
-  val TransactionListTooLong = "OBP-10070: The account has more transactions in this date range than one response can hold. Set dateFrom and dateTo closer together."
+  val InvalidPolicyStatisticsMonths = "OBP-10071: Invalid months. Give from_month and to_month as YYYY-MM. from_month must not be after to_month, and the two may be at most 24 months apart."
+  val TransactionListTooLong = "OBP-10070:The account has more transactions in this date range than one response can hold. Set dateFrom and dateTo closer together."
 
   val InvalidApiVersionString = "OBP-00027: Invalid API Version string. We could not find the version specified."
   val IncorrectTriggerName = "OBP-10039: Incorrect Trigger name:"
@@ -376,6 +377,9 @@ object ErrorMessages {
   val RedirectUrlHostNotAllowed = "OBP-20109: Redirect URL host not allowed. This instance only accepts redirect URLs that point to the hosts listed for it. Rejected entry: "
   // OBP-20110 (OwnerViewAccessMustRemain) is retired: account holders and the last owner can now lose their owner view access.
   val CannotRevokeOwnAccountAccess = "OBP-20111: Cannot revoke your own account access. A user cannot revoke their own access to the views of an account; another user with permission to revoke access must do it."
+  val PasswordResetLinkNotValid = "OBP-20112: This password reset link is not valid. Please check that you copied the whole link, or ask for a new password reset email."
+  val PasswordResetLinkExpired = "OBP-20113: This password reset link has expired. Please ask for a new password reset email."
+  val PasswordResetLinkUsedOrReplaced = "OBP-20114: This password reset link can no longer be used. Either it has already been used, or a newer password reset email has been sent. Please use the link in the newest email, or ask for a new one."
 
   // OAuth 2
   val ApplicationNotIdentified = "OBP-20200: The application cannot be identified. "
@@ -690,6 +694,7 @@ object ErrorMessages {
 
   val SignatoryPanelNotFound = "OBP-30654: Signatory Panel not found. Please specify a valid value for PANEL_ID of the MANDATE_ID and BANK_ID in the path."
   val MandateNotFound = "OBP-30655: Mandate not found. Please specify a valid value for MANDATE_ID of a mandate of the BANK_ID in the path."
+  val MandateProvisionNotFound = "OBP-30656: Mandate Provision not found. Please specify a valid value for PROVISION_ID of the MANDATE_ID and BANK_ID in the path."
 
   // Data retention (OBP-30582 .. OBP-30596)
   val RetentionPolicyNotFound = "OBP-30609: Retention policy not found in this space. Please specify a valid value for RETENTION_POLICY_ID."
@@ -737,6 +742,8 @@ object ErrorMessages {
   val PayeeLookupLimitReached = "OBP-30651: This User has made too many payee lookups in the last hour. Please try again later."
   val KycDocumentIdAlreadyUsed = "OBP-30663: Another customer already has a KYC document with this KYC_DOCUMENT_ID. Please specify a different value for KYC_DOCUMENT_ID."
   val KycMediaIdAlreadyUsed = "OBP-30664: Another customer already has KYC media with this KYC_MEDIA_ID. Please specify a different value for KYC_MEDIA_ID."
+  val AtmIdAlreadyExists = "OBP-30665: This bank already has an ATM with this id. Please specify a different id, or use Update ATM to change the ATM."
+  val ProductCollectionCodeAlreadyUsed = "OBP-30666: Another bank already has a Product Collection with this COLLECTION_CODE. Please specify a different value for COLLECTION_CODE."
 
   // Mobile-Wallet transaction-request (OBP-30531 .. OBP-30535)
   val PayeeLookupExpiredOrNotFound = "OBP-30531: verified_payee_lookup_id is unknown or has expired. Lookups are valid for 10 minutes."
@@ -915,6 +922,7 @@ object ErrorMessages {
   val GroupMembershipRequestNotInitiated = "OBP-30289: The Group Membership Request has already been answered. Only a request with the status INITIATED can be approved, rejected or withdrawn."
   val GroupMembershipRequestCommentRequired = "OBP-30290: Say why the Group Membership Request is rejected: comment is required."
   val CardNotUsable = "OBP-30291: The Card cannot be used to pay. It is not enabled, or it is cancelled, or it is on the hot list."
+  val RateLimitingNotFound = "OBP-30292: Rate Limit not found. Please specify a valid value for RATE_LIMITING_ID for this CONSUMER_ID."
 
   val TaxResidenceNotFound = "OBP-30300: Tax Residence not found by TAX_RESIDENCE_ID. "
   val CustomerAddressNotFound = "OBP-30310: Customer's Address not found by CUSTOMER_ADDRESS_ID. "
@@ -985,6 +993,13 @@ object ErrorMessages {
   val RegulatedEntityNotDeleted = "OBP-34101: Regulated Entity cannot be deleted. Please specify a valid value for REGULATED_ENTITY_ID."
   val RegulatedEntityNotFoundByCertificate = "OBP-34102: Regulated Entity cannot be found by provided certificate."
   val RegulatedEntityAmbiguityByCertificate = "OBP-34103: More than 1 Regulated Entity found by provided certificate."
+  val RegulatedEntityIsNotActive = "OBP-34104: The Regulated Entity is not active, so it cannot call the API or register a Consumer."
+  // A Regulated Entity may hold several certificates, each valid between its own two dates
+  val RegulatedEntityCertificateIsNotCurrent = "OBP-34105: The certificate belongs to a Regulated Entity, but it is not valid now. It has expired, or its valid-from date has not come yet."
+  val RegulatedEntityCertificateNotFound = "OBP-34106: Regulated Entity Certificate not found. Please specify a valid value for REGULATED_ENTITY_CERTIFICATE_ID."
+  val InvalidRegulatedEntityCertificate = "OBP-34107: The certificate is not a valid X.509 certificate in PEM format."
+  val InvalidRegulatedEntityCertificateDates = "OBP-34108: The valid-from date must be before the valid-to date, and both must fall within the certificate's own validity period."
+  val RegulatedEntityCertificateAlreadyExists = "OBP-34109: The Regulated Entity already holds this certificate."
   val PostJsonIsNotSigned = "OBP-34110: JWT at the post json cannot be verified."
 
   // Consents
@@ -1059,6 +1074,8 @@ object ErrorMessages {
   val ConsentAccessNotRecorded = "OBP-35067: The use of this consent could not be recorded against its daily allowance. Try the request again. "
   val ConsentAccessNotStored = "OBP-35070: What this consent covers could not be stored, so the consent was not saved. Try the request again. "
   val InvalidPlatformAppDeclaration = "OBP-35048: Invalid Platform App declaration. Send at most 100 required_scopes, each with a known role_name, a bank_id that suits the Role (empty for a system Role), and needed_for between 1 and 1000 characters; version is at most 100 characters."
+  val ConsentNotFoundByConsentReferenceId = "OBP-35071: No consent with this CONSENT_REFERENCE_ID was found at the bank in the URL. "
+  val ConsentNeedsClientCredentialsToken = "OBP-35072: This instance accepts a consent only from the Consumer it was given to, proved by that Consumer's own client-credentials token. Get a token with the client-credentials grant and send it in the Authorization header with the consent. A token issued to a person does not count, and neither does a Consumer-Key header. "
   val ConsumerCertificateAlreadyExists = "OBP-35069: Another Consumer already holds this client certificate. A client certificate identifies one Consumer only, so send a different certificate or none. "
 
   //Authorisations
@@ -1283,6 +1300,8 @@ object ErrorMessages {
   val AdapterTimeOurError = "OBP-60014: Adapter Timeout Error. "
   val AdapterFunctionNotImplemented = "OBP-60015: Adapter Function Not Implemented."
   val SaveTransactionRequestDescriptionException = "OBP-60016: Save Transaction Request Description Exception. "
+  val AmqpBankBrokerUnavailable = "OBP-60017: The message broker of this bank cannot be reached. Please try again later."
+  val BankAdapterQueueNotFound = "OBP-60018: There is no Adapter queue for this bank. The bank's Adapter creates it when it first connects to the bank's virtual host."
 
   // MethodRouting Exceptions (OBP-7XXXX)
   val InvalidBankIdRegex = "OBP-70001: Incorrect regex for bankIdPattern."

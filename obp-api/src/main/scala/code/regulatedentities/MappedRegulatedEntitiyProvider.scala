@@ -182,5 +182,9 @@ object MappedRegulatedEntityProvider extends RegulatedEntityProvider {
     }
 
   override def deleteRegulatedEntity(id: String): Box[Boolean] =
-    tryo(MappedRegulatedEntity.deleteByEntityId(id))
+    tryo {
+      // An entity's certificates go with it, so none is left matching nothing
+      RegulatedEntityCertificates.deleteCertificates(id)
+      MappedRegulatedEntity.deleteByEntityId(id)
+    }
 }

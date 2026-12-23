@@ -9240,23 +9240,6 @@ databaseChangeLog:
         indexName: mappedkycdocument_user_c
         tableName: mappedkycdocument
 - changeSet:
-    id: create-index-mappedsocialmedia_mcustomernumber
-    author: obp
-    preConditions:
-      - onFail: MARK_RAN
-      - not:
-          - indexExists:
-              indexName: mappedsocialmedia_mcustomernumber
-              tableName: mappedsocialmedia
-    changes:
-    - createIndex:
-        columns:
-        - column:
-            name: mcustomernumber
-        indexName: mappedsocialmedia_mcustomernumber
-        tableName: mappedsocialmedia
-        unique: true
-- changeSet:
     id: create-index-mappedsocialmedia_user_c
     author: obp
     preConditions:
@@ -11165,24 +11148,6 @@ databaseChangeLog:
         - column:
             name: consumerid
         indexName: metricarchive_consumerid
-        tableName: metricarchive
-- changeSet:
-    id: create-index-metricarchive_url
-    author: obp
-    # MySQL caps an index key at 3072 bytes; db.changelog-mysql.yaml builds this one there.
-    dbms: '!mysql,!mariadb'
-    preConditions:
-      - onFail: MARK_RAN
-      - not:
-          - indexExists:
-              indexName: metricarchive_url
-              tableName: metricarchive
-    changes:
-    - createIndex:
-        columns:
-        - column:
-            name: url
-        indexName: metricarchive_url
         tableName: metricarchive
 - changeSet:
     id: create-index-metricarchive_date_c

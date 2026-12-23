@@ -5459,9 +5459,12 @@ object Http4s700 {
       "PUT",
       "/banks/BANK_ID/amqp-broker",
       "Set AMQP Bank Broker",
-      """Register (or replace) the AMQP broker coordinates for a bank — where OBP-API publishes messages destined for that bank's own infrastructure. Named by transport, not by consumer; Open Corridor Interface C is the first consumer.
+      """Register (or replace) the AMQP broker coordinates for a bank — where OBP-API publishes messages destined for that bank's own infrastructure. One registration per bank (upsert semantics). A change takes effect on the next message.
         |
-        |Each onboarded bank's Bank Node consumes Interface C messages on its own vhost with its own credentials; OBP-API publishes `obp_credit_notification` to the creditor bank's vhost and `obp_settlement_instruction` / `obp_settlement_advice` using the coordinates registered here. One registration per bank (upsert semantics).
+        |Each bank has its own virtual host on the broker. Two programs at the bank can read from it, each from its own queue:
+        |
+        |* The bank's Adapter reads `obp_rpc_queue`. When Method Routing sends a call for this bank to the RabbitMQ Connector, the message goes there. The Adapter creates the queue when it first connects. A bank that has no registration here uses the shared broker in the `rabbitmq_connector.*` props. A bank that has one never uses the shared broker.
+        |* The bank's Open Corridor Bank Node reads `obp_bank_node_queue`. OBP-API publishes `obp_credit_notification` to the creditor bank's vhost and `obp_settlement_instruction` / `obp_settlement_advice` there.
         |
         |The password is write-only and never returned by any endpoint.
         |
@@ -5482,7 +5485,7 @@ object Http4s700 {
       "GET",
       "/banks/BANK_ID/amqp-broker",
       "Get AMQP Bank Broker",
-      """Get the registered Open Corridor RabbitMQ broker coordinates for a bank (password omitted).
+      """Get the registered RabbitMQ broker coordinates for a bank (password omitted).
         |
         |Authentication is Required.""".stripMargin,
       EmptyBody,
@@ -7068,6 +7071,17 @@ object Http4s700 {
       (version, s"/obp/$version/management$scope/$segment$id")
     }
 
+    /** True when the target is in the space the request names: that bank, or system level. */
+    private def targetInScope(targetType: DynamicChangeRequestTargetType, targetId: String, bankId: Option[String]): Boolean = {
+      val wanted = bankId.filter(_.nonEmpty)
+      def sameSpace(found: Option[String]) = found.flatMap(Option(_)).filter(_.nonEmpty) == wanted
+      targetType match {
+        case DYNAMIC_RESOURCE_DOC => code.dynamicResourceDoc.DynamicResourceDocProvider.provider.vend.getById(None, targetId).exists(r => sameSpace(r.bankId))
+        case DYNAMIC_MESSAGE_DOC  => code.dynamicMessageDoc.DynamicMessageDocProvider.provider.vend.getById(None, targetId).exists(r => sameSpace(r.bankId))
+        case _                    => true
+      }
+    }
+
     private val changeRequestExample = DynamicChangeRequestJsonV700(
       dynamic_change_request_id = "0d1c9e3c-6c2b-4c1e-9a53-2d5b2f0d7f11",
       target_type = "DYNAMIC_RESOURCE_DOC",
@@ -7127,6 +7141,10 @@ object Http4s700 {
             roles = makerRolesFor(targetType, operation, bankLevel)
             _ <- Helper.booleanToFuture(UserHasMissingRoles + roles.mkString(" or "), failCode = 403, cc = Some(cc)) {
               APIUtil.hasAtLeastOneEntitlement(postJson.bank_id.getOrElse(""), u.userId, roles)
+            }
+            // only targets in the bank the role was checked at, or system level
+            _ <- Helper.booleanToFuture(s"$DynamicChangeRequestTargetNotFound ${targetType} ${postJson.target_id.getOrElse("")}", 404, Some(cc)) {
+              operation == DynamicChangeRequestOperation.CREATE || targetInScope(targetType, postJson.target_id.getOrElse(""), postJson.bank_id)
             }
             (verb, path) = {
               val (_, p) = syntheticRequestPath(targetType, postJson.target_id, postJson.bank_id)
@@ -7259,8 +7277,10 @@ object Http4s700 {
                 case scala.util.Success(ps) => ps
                 case scala.util.Failure(e) => List(code.api.util.DynamicUtil.CompileProblem(0, 0, "ERROR", Option(e.getMessage).getOrElse(e.toString)))
               }
+              // building a Java class runs its constructor, so Java skips this step
+              val isJava = code.api.util.APIUtil.normaliseDynamicCodeLanguage(programmingLang) == "java"
               val dependencyError: Option[String] =
-                if (problems.nonEmpty) None
+                if (problems.nonEmpty || isJava) None
                 else scala.util.Try(code.api.dynamic.endpoint.helper.CompiledObjects(body.example_request_body, body.success_response_body, body.method_body, programmingLang).validateDependency()) match {
                   case scala.util.Success(_) => None
                   case scala.util.Failure(e: code.api.JsonResponseException) => Some(com.openbankproject.commons.util.JsonAliases.compactRender(e.jsonResponse.body))
@@ -7303,6 +7323,8 @@ object Http4s700 {
         |The compiler diagnostics are produced without running anything. When the body compiles, the dependency check builds it as Create would,
         |so the same rules apply as for creating: the
         |`allow_user_generated_scala_code` kill switch, the create role, and at most $dynamicCompileCallsPerMinute calls per minute per user.
+        |A Java body gets no dependency check here, because building it would run its constructor and static initialisers;
+        |Create Dynamic Resource Doc checks it.
         |
         |Built for editors that let an author, or an assistant such as Opey, iterate on a body until it compiles before submitting it.
         |
@@ -7911,6 +7933,9 @@ object Http4s700 {
     // Where traffic is coming from: the busiest Consumers, addresses, and callers and endpoints.
     resourceDocs ++= Http4s700TrafficSources.resourceDocs
 
+    // Anonymised usage statistics for policy work: calls and consents by participant type, use case and month.
+    resourceDocs ++= Http4s700PolicyStatistics.resourceDocs
+
     // Deployment Checks: is this instance, and what sits in front of it, set up correctly.
     resourceDocs ++= Http4s700DeploymentChecks.resourceDocs
 
@@ -7947,6 +7972,12 @@ object Http4s700 {
 
     // The PSU choosing the accounts of a bank-offered Berlin Group consent before authorising it.
     resourceDocs ++= Http4s700MyConsents.resourceDocs
+
+    // Bank staff listing, reading and revoking consents by their consent reference id, never their consent id.
+    resourceDocs ++= Http4s700ManagementConsents.resourceDocs
+
+    // Everything OBP-API holds about the calling User, for a data subject access request.
+    resourceDocs ++= Http4s700MyPersonalData.resourceDocs
 
     // Onward routes: the banks on other OBP instances that can be reached through a member of this one.
     resourceDocs ++= Http4s700OnwardRoutes.resourceDocs

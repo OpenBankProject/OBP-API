@@ -77,19 +77,6 @@ databaseChangeLog:
         - sql:
             sql: CREATE UNIQUE INDEX accountaccess_bank_id_account_id_view_id_user_fk_consumer_id ON accountaccess (bank_id(200), account_id(200), view_id, user_fk, consumer_id)
   - changeSet:
-      id: mysql-create-index-metricarchive_url
-      author: obp
-      dbms: mysql,mariadb
-      preConditions:
-        - onFail: MARK_RAN
-        - not:
-            - indexExists:
-                indexName: metricarchive_url
-                tableName: metricarchive
-      changes:
-        - sql:
-            sql: CREATE INDEX metricarchive_url ON metricarchive (url(768))
-  - changeSet:
       id: mysql-create-index-consumer_account_access_bank_id_account_id
       author: obp
       dbms: mysql,mariadb
