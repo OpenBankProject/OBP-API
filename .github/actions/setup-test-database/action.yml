@@ -77,12 +77,13 @@ runs:
             -e ACCEPT_EULA=Y -e MSSQL_PID=Developer -e "MSSQL_SA_PASSWORD=$SA_PASSWORD" \
             "$MSSQL_IMAGE"
           SQLCMD=(docker exec sqlserver "$SQLCMD_BIN" -S localhost -U sa -P "$SA_PASSWORD" "${SQLCMD_TRUST[@]}" -b)
-          wait_until_ready sqlserver 5 "${SQLCMD[@]}" -Q 'SELECT 1'
-          "${SQLCMD[@]}" -Q "CREATE DATABASE obp_test_only"
+          # SQL Server can drop connections again just after its first answer, so creating the database is
+          # itself the readiness check and is tried again until it works.
+          wait_until_ready sqlserver 5 "${SQLCMD[@]}" -Q "IF DB_ID('obp_test_only') IS NULL CREATE DATABASE obp_test_only"
           echo "TEST_DB_DRIVER=com.microsoft.sqlserver.jdbc.SQLServerDriver" >> "$GITHUB_ENV"
           echo "TEST_DB_URL=jdbc:sqlserver://localhost:1433;databaseName=obp_test_only;user=sa;password=$SA_PASSWORD;encrypt=false" >> "$GITHUB_ENV"
-          # Shards on a server database run longer than on H2, and shard 6 (v7 + UK Open Banking) has taken
-          # from 30 to over 50 minutes on SQL Server depending on the runner, so it gets 75 minutes.
+          # Shards on a server database run longer than on H2, up to about 20 minutes on SQL Server and
+          # depending on the runner. 75 minutes leaves room for a slow one.
           echo "TEST_TIMEOUT_SECONDS=4500" >> "$GITHUB_ENV"
         elif [ "$DB_CHOICE" = "postgres" ]; then
           docker run -d --name postgres -p 5432:5432 \

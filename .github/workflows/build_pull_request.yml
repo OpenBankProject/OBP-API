@@ -23,11 +23,11 @@ env:
 
 # ---------------------------------------------------------------------------
 # compile  — compiles everything once, packages the JAR, uploads classes
-# test     — 3-way matrix downloads compiled output and runs a shard of tests
+# test     — 12-way matrix downloads compiled output and runs a shard of tests
 #
 # Wall-clock target:
 #   compile ~10 min  (parallel with setup of test shards)
-#   tests   ~8 min   (8 shards in parallel after compile finishes)
+#   tests   ~8 min   (12 shards in parallel after compile finishes)
 #   total   ~18 min  (vs ~40+ min single-job)
 # ---------------------------------------------------------------------------
 
@@ -118,7 +118,7 @@ jobs:
           path: pull/
 
   # --------------------------------------------------------------------------
-  # Job 2: test (9-way matrix)
+  # Job 2: test (12-way matrix)
   #
   # Shard assignment (based on actual clean-run timings on ubuntu-latest 2-core):
   #   Shard 1  ~300s  v4_0_0 non-Dynamic (58 classes; Dynamic* split to shard 9)
@@ -126,10 +126,13 @@ jobs:
   #   Shard 3  ~250s  v6_0_0 (split from v2_x; v2_x moved to shard 7)
   #   Shard 4  ~232s  v5_1_0 + v5_0_0 + v3_0_0
   #   Shard 5  ~252s  ResourceDocs + v3_1_0 + v1_4_0 + v1_3_0
-  #   Shard 6  ~200s  v7_0_0 + http4sserver + UKOpenBanking
+  #   Shard 6  ~200s  v7_0_0 + http4sserver
   #   Shard 7  ~280s  model + views + customer + util + berlin + small data + v2_x
   #   Shard 8  ~240s  connector + auth + login + mgmt + metrics + catch-all
   #   Shard 9  ~300s  v4_0_0 Dynamic* (6 classes: 9 400+ lines each)
+  #   Shard 10         PropGatedPublicEndpoint (see the matrix entry)
+  #   Shard 11         stored procedure connector on SQL Server
+  #   Shard 12         UKOpenBanking (split from shard 6)
   # --------------------------------------------------------------------------
   test:
     needs: compile
@@ -177,11 +180,10 @@ jobs:
               code.api.v1_4_0
               code.api.v1_3_0
           - shard: 6
-            name: "v7 + http4sserver + UKOpenBanking"
+            name: "v7 + http4sserver"
             test_filter: >-
               code.api.v7_0_0
               code.api.http4sserver
-              code.api.UKOpenBanking
           - shard: 7
             name: "model + views + customer + util + small data + berlin + v2_x"
             # v2_0_0/v2_1_0/v2_2_0 moved here from shard 3 to rebalance after v6_0_0 was isolated.
@@ -203,7 +205,7 @@ jobs:
               code.api.v2_0_0
           - shard: 8
             name: "connector + auth + login + mgmt + metrics + remaining (catch-all)"
-            # catch-all shard: appends any test package not assigned to shards 1-7
+            # catch-all shard: appends any test package not assigned to shards 1-7, 9 and 12
             # Root-level code.api tests use class-name prefix matching (lowercase classes).
             # NOTE: classes that sit DIRECTLY in package code.api must be listed here by
             # FQN-prefix — the catch-all marks the parent package code.api as "covered" once
@@ -255,6 +257,11 @@ jobs:
             database: sqlserver
             test_filter: >-
               code.bankconnectors.storedprocedure.StoredProcedureConnectorSqlServerTest
+          - shard: 12
+            name: "UKOpenBanking"
+            # Split from shard 6, which was the slowest shard on PostgreSQL and SQL Server.
+            test_filter: >-
+              code.api.UKOpenBanking
 
     services:
       redis:
@@ -417,7 +424,7 @@ jobs:
           fi
 
           # Shard 8 is the catch-all: append any test package not explicitly
-          # assigned to shards 1–7 and 9, so new packages are never silently skipped.
+          # assigned to shards 1–7, 9 and 12, so new packages are never silently skipped.
           if [ "${{ matrix.shard }}" = "8" ]; then
             # Shard 1 discovers v4 non-Dynamic classes at runtime (see above); shard 9
             # covers Dynamic*. Use code.api.v4_0_0 as the assigned prefix so the
@@ -428,12 +435,13 @@ jobs:
             SHARD3="code.api.v6_0_0"
             SHARD4="code.api.v5_1_0 code.api.v5_0_0 code.api.v3_0_0"
             SHARD5="code.api.ResourceDocs1_4_0 code.api.v3_1_0 code.api.v1_4_0 code.api.v1_3_0"
-            SHARD6="code.api.v7_0_0 code.api.http4sserver code.api.UKOpenBanking"
+            SHARD6="code.api.v7_0_0 code.api.http4sserver"
             SHARD7="code.model code.views code.customer code.usercustomerlinks \
                     code.api.util code.errormessages code.atms code.branches \
                     code.products code.crm code.accountHolder code.api.berlin \
                     code.api.v2_1_0 code.api.v2_2_0 code.api.v2_0_0"
-            ASSIGNED="$SHARD1 $SHARD2 $SHARD3 $SHARD4 $SHARD5 $SHARD6 $SHARD7 ${{ matrix.test_filter }}"
+            SHARD12="code.api.UKOpenBanking"
+            ASSIGNED="$SHARD1 $SHARD2 $SHARD3 $SHARD4 $SHARD5 $SHARD6 $SHARD7 $SHARD12 ${{ matrix.test_filter }}"
 
             # Discover all packages that contain at least one .scala test file
             ALL_PKGS=$(find obp-api/src/test/scala obp-commons/src/test/scala \
