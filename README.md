@@ -1055,14 +1055,12 @@ OBP-API uses the following core technologies:
 
 - **HTTP Server:** [http4s](https://http4s.org/) with [Cats Effect](https://typelevel.org/cats-effect/) (`IOApp`). The server runs on http4s Ember in a single process on a single port.
 - **Routing:** Priority-based routing defined in `Http4sApp.scala` (`baseServices`). Every API version (v1.2.1 → v7.0.0), Berlin Group (v1.3 + v2), UK Open Banking (v2.0 + v3.1), dynamic entity/endpoint dispatch, resource-docs, and the auth handlers (DirectLogin, OpenID Connect, AliveCheck) are served by native http4s `HttpRoutes[IO]`. Any unmatched `/obp/*` path returns a JSON 404 from `notFoundCatchAll` — there is no Lift fallback.
-- **ORM / Database:** [Lift Mapper](http://www.liftweb.net/) for database access and schema management.
-- **JSON:** Lift JSON utilities (`net.liftweb.json`) are used for parsing/serialization alongside native http4s handling.
+- **Database access:** [Doobie](https://typelevel.org/doobie/). Each table has a case class for its rows and plain SQL for its reads and writes.
+- **Database tables:** [Liquibase](https://www.liquibase.com/) creates and changes the tables at start, from the changelog in `obp-api/src/main/resources/db/changelog/`. It writes the SQL for PostgreSQL, H2, MySQL, MariaDB, SQL Server and Oracle. A new table, column or index needs a new changelog step: see `docs/SCALA_3.md` and the Liquibase section of `CLAUDE.md`.
+- **Language:** Scala 3.
+- **JSON:** Lift JSON utilities (`net.liftweb.json`) are used for parsing/serialization alongside native http4s handling. Lift is otherwise used only for `Box` and a few utilities.
 
 The Lift → http4s migration described above is complete; the tracking doc used during the migration was retired once it finished.
-
-Liftweb architecture: [http://exploring.liftweb.net/master/index-9.html](http://exploring.liftweb.net/master/index-9.html).
-
-A good book on Lift: "Lift in Action" by Timothy Perrett published by Manning.
 
 ## Endpoint Request and Response Example
 

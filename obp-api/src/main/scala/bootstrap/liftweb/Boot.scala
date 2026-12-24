@@ -188,7 +188,7 @@ class Boot extends MdcLoggable {
     // an explicit call rather than relying on some other code path to touch the object.
     ProcessLifecycle.start()
 
-    logger.info("Mapper database info: " + Migration.DbFunction.mapperDatabaseInfo)
+    logger.info("Database info: " + Migration.DbFunction.mapperDatabaseInfo)
 
     // NOTE: both executeScripts passes below run after createDefaultChatRoom() above (which was
     // schemifyAll() before Schemifier - the schema-building half of it - was removed; only the
@@ -200,14 +200,14 @@ class Boot extends MdcLoggable {
     DbFunction.tableExistsByName("resourceuser") match {
       case true => // DB already exists
         Migration.database.executeScripts(startedBeforeSchemifier = true)
-        logger.info("The Mapper database already exists. Running the existing-DB migration pass (post-Schemifier; migrations needing fresh schema skip themselves).")
-      case false => // Fresh DB — its migrations run in the catch-all pass below (after Schemifier)
-        logger.info("The Mapper database is still not created. The scripts are going to be executed AFTER Lift Mapper Schemifier.")
+        logger.info("The database already has its tables. Running the code migrations for an existing database (migrations that need a new database skip themselves).")
+      case false => // Fresh DB — its migrations run in the catch-all pass below
+        logger.info("The database has no tables yet. The code migrations run after Liquibase has created them.")
     }
 
     // Migration Scripts are used to update the model of OBP-API DB to a latest version.
 
-    // Please note that migration scripts are executed after Lift Mapper Schemifier
+    // The code migrations run after Liquibase has brought the tables up to date (LiquibaseSchemaSetup.runIfEnabled above).
     Migration.database.executeScripts(startedBeforeSchemifier = false)
 
     // Code hashes cover the programming language as well as the body; move existing rows (and the

@@ -383,12 +383,13 @@ The Open Bank Project (OBP) is an open-source RESTful API platform for banks tha
 
 **Backend (OBP-API):**
 
-- Language: Scala 2.13
-- Framework: HTTP4S (API logic and runtime server); Lift survives only as the Mapper ORM
+- Language: Scala 3
+- Framework: HTTP4S (API logic and runtime server); Lift is used only for `Box`, JSON and a few utilities
 - Build Tool: Maven 3
 - Server: HTTP4S (Ember) - standalone executable JAR, no application server required
 - Concurrency: Cats Effect IO for request handling; Pekko (the renamed Akka fork; connector names and props keep the `akka` spelling) for the Akka connector
-- Database access: Lift Mapper, and Doobie for queries that need plain SQL or row locking (for example atomic balance updates)
+- Database access: Doobie, with plain SQL for each table's reads and writes
+- Database tables: Liquibase creates and changes them at start, from the changelog in `obp-api/src/main/resources/db/changelog/`, for PostgreSQL, H2, MySQL, MariaDB, SQL Server and Oracle
 - JDK: OpenJDK 25 (pinned; see `<java.version>` in `pom.xml`)
 - Modules: `obp-commons` + `obp-api` (2-module structure)
 
@@ -3440,9 +3441,6 @@ For comprehensive use case examples and implementation guides, see the dedicated
   <!-- Connector logging -->
   <logger name="code.bankconnectors" level="INFO"/>
 
-  <!-- Database queries -->
-  <logger name="net.liftweb.mapper" level="WARN"/>
-
   <root level="INFO">
     <appender-ref ref="FILE"/>
     <appender-ref ref="CONSOLE"/>
@@ -3698,10 +3696,9 @@ GET /obp/v5.1.0/management/metrics?
 
 # Enable connector timing logs
 <logger name="code.bankconnectors" level="DEBUG"/>
-
-# Check database query performance
-<logger name="net.liftweb.mapper" level="DEBUG"/>
 ```
+
+OBP-API does not log each database query. To find slow queries, use the database's own log, for example `log_min_duration_statement` in PostgreSQL.
 
 **Solutions:**
 
@@ -4572,7 +4569,7 @@ The Open Bank Project follows an agile roadmap that evolves based on feedback fr
 
 **Status:** Done for the server; v7.0.0 is BLEEDING-EDGE
 
-Every API version, the Berlin Group and UK Open Banking APIs, and the login and OpenID Connect routes are now served natively by http4s and Cats Effect IO, on Scala 2.13. Lift remains only as the Mapper ORM, and Jetty is no longer used. New endpoints are added in v7.0.0.
+Every API version, the Berlin Group and UK Open Banking APIs, and the login and OpenID Connect routes are now served natively by http4s and Cats Effect IO, on Scala 3. Lift is used only for `Box`, JSON and a few utilities, and Jetty is no longer used. New endpoints are added in v7.0.0.
 
 **Next:**
 

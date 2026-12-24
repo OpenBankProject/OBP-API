@@ -52,8 +52,7 @@ import scala.collection.mutable.HashMap
  * Postgres refuses `ALTER COLUMN ... TYPE` on a column a view references:
  * `ERROR: cannot alter type of a column used by a view or rule`. This is the recurring "schema drift"
  * that aborts boot. It bites whenever a view (e.g. `v_consent`,
- * `v_metric`) pins a column that a migration — or Lift Schemifier matching a changed model field width —
- * wants to alter.
+ * `v_metric`) pins a column that a migration, or a Liquibase changelog step, wants to alter.
  *
  * DO NOT fix this by dropping all views on boot/migrate: in a multi-node deployment another node may be
  * live and querying those views, so a global drop (even transient) errors the serving node.
@@ -62,9 +61,9 @@ import scala.collection.mutable.HashMap
  * DO: when you add a migration that alters a column a view references, make that single `runOnce`
  * migration do, as one unit (Postgres DDL is transactional, so other nodes never see the view missing):
  *   DROP VIEW <only the dependent view(s)>  ->  ALTER COLUMN ...  ->  CREATE [OR REPLACE] VIEW ...
- * Only drop a view when you must (to alter a column it pins). For a Schemifier-driven width change on a
- * viewed column, drop the view in the pre-Schemifier pass (`startedBeforeSchemifier == true`) and
- * recreate it in the post-Schemifier pass.
+ * Only drop a view when you must (to alter a column it pins). A width change to a column now belongs in a
+ * new Liquibase changelog step, not in a migration: when the column is one a view pins, that step drops the
+ * view, alters the column and creates the view again.
  *
  * To REPAIR an already-drifted DB forward-only, do NOT edit/duplicate the original migration — `runOnce`
  * skips it once logged (`isExecuted`). Add a NEW migration (new name) doing DROP+ALTER+CREATE; it runs

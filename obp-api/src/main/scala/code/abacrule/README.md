@@ -416,13 +416,13 @@ lazy val createAbacRule: OBPEndpoint = {
 
 ### Timestamp Fields
 
-The `MappedAbacRule` class uses Lift's `CreatedUpdated` trait which automatically provides:
+Each rule row (`AbacRule`, in `AbacRuleTrait.scala`) has two timestamp columns:
 - `createdAt`: Timestamp when rule was created
 - `updatedAt`: Timestamp when rule was last updated
 
 These fields are:
 - ✅ Stored in the database
-- ✅ Automatically managed by Lift Mapper
+- ✅ Set by the SQL that creates and updates a rule
 - ❌ Not exposed in JSON responses (to keep API responses clean)
 - ✅ Available internally for auditing
 
@@ -433,7 +433,7 @@ The JSON response only includes `created_by_user_id` and `updated_by_user_id` fo
 - **Rule Compilation**: Synchronized via ConcurrentHashMap
 - **Cache Access**: Thread-safe through concurrent collections
 - **Lazy Initialization**: Scala's lazy val is thread-safe by default
-- **Database Access**: Handled by Lift Mapper's connection pooling
+- **Database Access**: Doobie, using the application's HikariCP connection pool
 
 ## Support
 

@@ -933,7 +933,7 @@ object Glossary extends MdcLoggable  {
                  |
                  |The default implementation of the connector is the "mapped" connector.
                  |
-                 |It's called "mapped" because the default datasource on OBP is a relational database, and access to that database is always done through an Object-Relational Mapper (ORM) called Mapper (from a framework we use called Liftweb).
+                 |The default datasource on OBP is a relational database. It's called "mapped" because OBP-API first reached that database through an Object-Relational Mapper (ORM) called Mapper, from the Liftweb framework. Today OBP-API reaches the database through Doobie, with plain SQL, and Liquibase creates the tables. The name "mapped" stayed.
                  |
                  |
                  |<pre>
@@ -977,7 +977,7 @@ object Glossary extends MdcLoggable  {
                  |
                  | The advantage of the Indirect Connector is that you can write the Adapter in any language and the Connector and Adapter are decoupled (you just have to respect the Outbound / Inbound message format).
                  |
-                 | The default Connector in OBP is a Direct Connector called "mapped". It is called the "mapped" connector because it talks directly to the OBP database (Postgres, MySQL, Oracle, MSSQL etc.) via the Liftweb ORM which is called Mapper.
+                 | The default Connector in OBP is a Direct Connector called "mapped". It talks directly to the OBP database (Postgres, MySQL, Oracle, MSSQL etc.). The name "mapped" comes from Mapper, the Liftweb ORM that OBP-API used for the database before Doobie.
                  |
                  |If you want to create your own (Direct) Connector you can fork any of the connectors within OBP.
                  |

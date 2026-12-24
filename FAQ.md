@@ -24,7 +24,7 @@ In summary, we:
 
 In more detail:
 
-0) At boot time, `Boot.scala` initialises Lift Mapper (the database / ORM layer) and OBP configuration. It no longer registers any HTTP routes — endpoint dispatch is served entirely by native http4s.
+0) At boot time, `Boot.scala` reads the OBP configuration, lets Liquibase bring the database tables up to date, and runs any code migrations that have not run yet. It no longer registers any HTTP routes — endpoint dispatch is served entirely by native http4s.
 
 1) For each API version, `enableVersionIfAllowed(ApiVersion.v3_0_0)` gates the version against the Props (`api_enabled_versions` / `api_disabled_versions`). This now only records and logs whether the version is enabled.
 

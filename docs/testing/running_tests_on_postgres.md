@@ -14,10 +14,7 @@ db.url=jdbc:postgresql://localhost:5432/obp_test_only?user=obp_test_only&passwor
 
 - This DB is **disposable** — `ServerSetupWithTestData` re-seeds the test fixtures
   on every run, so it is always safe to wipe its contents.
-- On boot, Lift's **Schemifier** syncs the schema (CREATE TABLE / ALTER TABLE),
-  then the **migration** scripts run (`code.api.util.migration.*`), which also
-  create the SQL views (`v_consent`, `v_metric`, `v_fast_firehose_accounts`, …)
-  and the materialized view `mv_fast_firehose_accounts`.
+- On boot, **Liquibase** creates and changes the tables from the changelog in `obp-api/src/main/resources/db/changelog/`, and creates the views the application reads (`v_consent` and the OIDC views). Then the **migration** scripts run (`code.api.util.migration.*`), which also create the SQL views `v_consent` and `v_metric`.
 
 Connect manually with:
 
@@ -104,9 +101,7 @@ or a variant like:
 
 ### Why
 
-Schemifier wants to `ALTER` a column (e.g. widen `metric.correlationid`,
-`mappedconsent.mjsonwebtoken`), but a **view or materialized view created by a
-migration depends on that column**, so Postgres refuses the alter. Because this
+A changelog step or a migration wants to `ALTER` a column (e.g. widen `metric.correlationid`, `mappedconsent.mjsonwebtoken`), but a **view or materialized view depends on that column**, so Postgres refuses the alter. Because this
 happens in `ServerSetup.$init$`, it aborts **every** suite in that DB — it is not
 specific to whatever test you're trying to run, and it is **not** caused by your
 code change.
@@ -117,7 +112,7 @@ Dropping views one at a time is whack-a-mole (drop `v_consent` → it next block
 ### Fix — reset the test DB schema
 
 The clean, reliable fix is to drop **all** objects in the test DB's `public`
-schema and let Schemifier + migrations rebuild from scratch. The `obp_test_only`
+schema and let Liquibase and the migrations rebuild from scratch. The `obp_test_only`
 user is **not** the owner of schema `public` (so `DROP SCHEMA public` fails with
 "must be owner of schema public"), but it does own the tables/views/sequences it
 created — so drop those individually:
@@ -146,8 +141,7 @@ PGPASSWORD=changeme psql -h localhost -U obp_test_only -d obp_test_only -t \
 table; the standalone `DROP SEQUENCE` lines then just print harmless
 "does not exist, skipping" notices.)
 
-Re-run the suite — Schemifier now CREATEs every table fresh (no ALTER conflicts)
-and the migrations recreate the views, so boot succeeds.
+Re-run the suite — Liquibase now CREATEs every table fresh (no ALTER conflicts) and the views are created again, so boot succeeds.
 
 > If you have superuser/owner access you can do the equivalent in one shot:
 > `DROP SCHEMA public CASCADE; CREATE SCHEMA public;` then re-grant. The
@@ -155,7 +149,7 @@ and the migrations recreate the views, so boot succeeds.
 
 ### When does drift happen?
 
-When the *expected* schema (model field widths/types, or migration-created views)
+When the *expected* schema (column widths and types in the changelog, or the views)
 has changed since the test DB was last built, and the old objects are still
 present. A fresh teammate's DB won't hit it; a long-lived local DB across many
 branches will. The reset above is the cure regardless of which column/view trips
