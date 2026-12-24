@@ -3,6 +3,34 @@
 ### Most recent changes at top of file
 ```
 Date          Commit        Action
+24/12/2026    TBD           CHANGED: OBP-API is built with Scala 3, and Liquibase now creates and changes the database
+                            tables, for OPERATORS and DEVELOPERS. Lift Mapper and its Schemifier are gone: Doobie reads
+                            and writes the rows, and the tables are described once in db/changelog/, from which
+                            Liquibase writes the SQL for PostgreSQL, H2, MySQL, MariaDB, SQL Server and Oracle.
+                            OPERATORS, before the first start on this version:
+                            1. Back up the database. The first start adopts the existing tables, and going back to an
+                               earlier version afterwards has not been tested.
+                            2. Expect the first start to take longer. Liquibase checks every table and index, records
+                               the ones that are already there, and creates what is missing. On a large database, new
+                               indexes can take minutes, so allow for that in health checks.
+                            3. The first start also removes rows that repeat a key which must be unique, keeping the
+                               oldest row, so that the unique index can be created. These are the clean-ups that
+                               earlier code migrations did on some databases.
+                            Liquibase records each step in the table DATABASECHANGELOG, and whether it ran or found
+                            its object already there. When several instances start against one database, one of them
+                            changes the tables while the others wait, using DATABASECHANGELOGLOCK. If a start is killed
+                            part-way, the next one carries on from where it stopped. If the next start waits for ever
+                            on the lock, clear it: DELETE FROM DATABASECHANGELOGLOCK.
+                            A bank that applies schema changes itself can set liquibase.enabled=false and run the
+                            changelog with its own tools. Then nothing else creates the tables.
+                            FIXED, compared with the first Scala 3 build: a database from a recent Scala 2 build could
+                            stop at start with "could not create unique index dynamicdata_dynamicdataid" when two
+                            Dynamic Entities held a record with the same id. Liquibase no longer recreates the three
+                            old Dynamic Entity indexes that the newer ones replaced.
+                            DEVELOPERS: a new table, column or index needs a new changelog step, with a precondition
+                            that checks whether its object is already there. Never edit a step a database may have
+                            run: Liquibase refuses to start when a step's checksum has changed. The table names are
+                            unchanged, so existing databases need no renaming. See docs/SCALA_3.md.
 23/12/2026    TBD           CHANGED: status and error code when a record does not exist, for CLIENTS. An unknown id now
                             answers HTTP 404 with the record's own code. It was HTTP 400 for bank attributes, product
                             attributes and regulated entities, and for Delete ABAC Rule. Mandates, mandate provisions, ABAC

@@ -50,6 +50,19 @@ TYPE_RENAMES = {
 
 AUTHOR = "obp"
 
+# Baseline indexes that a later changelog replaces, each with the index that replaces it.
+#
+# The baseline creates such an index when it is missing, and a later changelog drops it again. A database built by
+# a recent Scala 2 develop already has the replacement and not the old index. Its data may then break the old
+# index: the same record id can now appear in two entities. Creating the old index on such a database fails, so
+# OBP-API does not start. The baseline therefore skips the old index when its replacement is already there. On a
+# new database the replacement is made later, so the old index is still created there and dropped as before.
+SUPERSEDED_INDEXES = {
+    "dynamicdata_dynamicdataid": "dynamicdata_bankid_dynamicentityname_dynamicdataid",
+    "dynamicdataaccess_dynamicdataid_userid": "dynamicdataaccess_bankid_entityname_dynamicdataid_userid",
+    "dynamicresourcedoc_requesturl_requestverb": "dynamicresourcedoc_bankid_requesturl_requestverb",
+}
+
 
 def stable_ids(lines):
     """Replace each timestamped id with one derived from the object the changeset creates.
@@ -129,6 +142,12 @@ def existence_preconditions(lines):
             out.append(f"{indent}      - indexExists:\n")
             out.append(f"{indent}          indexName: {index.group(1)}\n")
             out.append(f"{indent}          tableName: {table.group(1)}\n")
+            replacement = SUPERSEDED_INDEXES.get(index.group(1))
+            if replacement is not None:
+                out.append(f"{indent}  - not:\n")
+                out.append(f"{indent}      - indexExists:\n")
+                out.append(f"{indent}          indexName: {replacement}\n")
+                out.append(f"{indent}          tableName: {table.group(1)}\n")
         i += 2
     return out
 
