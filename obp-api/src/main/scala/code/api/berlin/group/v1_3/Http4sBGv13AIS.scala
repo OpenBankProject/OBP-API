@@ -642,7 +642,7 @@ object Http4sBGv13AIS extends MdcLoggable {
   private def lockAndGetConsent(consentId: String, callContext: Option[CallContext]): Future[ConsentTrait] =
     for {
       hasLock <- RowLocks.lockConsent(consentId)
-      _ <- booleanToFuture(failMsg = s"$UnknownError ${RowLocks.LockFailed}", failCode = 500, cc = callContext)(hasLock)
+      _ <- booleanToFuture(failMsg = ResourceInUseByAnotherRequest, failCode = 409, cc = callContext)(hasLock)
       consent <- Future(Consents.consentProvider.vend.getConsentByConsentId(consentId)) map {
         unboxFullOrFail(_, callContext, ConsentNotFound, 403)
       }

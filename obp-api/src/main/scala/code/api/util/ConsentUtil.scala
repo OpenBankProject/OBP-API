@@ -842,8 +842,14 @@ object Consent extends MdcLoggable {
      */
     def isTheServingPass: Boolean = callContext.resourceDocument.isDefined
 
+    // Whether this request spends one of the consent's daily accesses: it is the serving pass of a
+    // request made without the PSU, and the header checks that follow authentication will not refuse it.
+    lazy val spendsAnAccess: Boolean = isTheServingPass &&
+      BerlinGroupCheck.isTppRequestsWithoutPsuInvolvement(callContext.requestHeaders) &&
+      !BerlinGroupCheck.refusedByHeaderChecks(callContext.verb, callContext.url, callContext.requestHeaders)
+
     def checkFrequencyPerDay(storedConsent: consent.ConsentTrait) = {
-      if(isTheServingPass && BerlinGroupCheck.isTppRequestsWithoutPsuInvolvement(callContext.requestHeaders)) {
+      if(spendsAnAccess) {
         def isSameDay(date1: Date, date2: Date): Boolean = {
           val fmt = new SimpleDateFormat("yyyyMMdd")
           fmt.format(date1).equals(fmt.format(date2))
@@ -895,9 +901,8 @@ object Consent extends MdcLoggable {
                     // Spend one access. The counter was read at the top of this call, so another request may
                     // have spent in between: the write only succeeds if the counter is still what was read,
                     // and otherwise the allowance is worked out again from the fresh value.
-                    val spendsAccess = isTheServingPass && BerlinGroupCheck.isTppRequestsWithoutPsuInvolvement(callContext.requestHeaders)
                     val outcome =
-                      if (!spendsAccess) ConsentAccessCounter.Spent
+                      if (!spendsAnAccess) ConsentAccessCounter.Spent
                       else ConsentAccessCounter.spend[code.consent.ConsentTrait](
                         storedConsent,
                         c => checkFrequencyPerDay(c),

@@ -91,7 +91,7 @@ object RegulatedEntityNewStyle {
     callContext: Option[CallContext]
   ): OBPReturnType[RegulatedEntityTrait] = {
     Connector.connector.vend.getRegulatedEntityByEntityId(id, callContext: Option[CallContext]) map { i =>
-      (unboxFullOrFail(i._1, callContext,s"$InvalidConnectorResponse getRegulatedEntityByEntityId ", 400 ), i._2)
+      (unboxFullOrFail(i._1, callContext, s"$RegulatedEntityNotFound Current REGULATED_ENTITY_ID is $id", 404), i._2)
     }
   }
   def deleteRegulatedEntityNewStyle(id: String,

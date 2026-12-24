@@ -100,7 +100,7 @@ object Http4sBGv13SigningBaskets extends MdcLoggable {
   private def lockOwnBasket(basketId: String, callContext: Option[CallContext]) =
     for {
       hasLock <- RowLocks.lockSigningBasket(basketId)
-      _ <- booleanToFuture(s"$UnknownError ${RowLocks.LockFailed}", failCode = 500, cc = callContext)(hasLock)
+      _ <- booleanToFuture(ResourceInUseByAnotherRequest, failCode = 409, cc = callContext)(hasLock)
       basket <- SigningBasketNewStyle.getOwnBasket(basketId, callContext)
     } yield basket
 
@@ -556,7 +556,7 @@ This applies in the following scenarios:
           // account, so a basket that then waited for its next payment could deadlock with an answer to that
           // payment's own authorisation, or with another basket that lists the same payments.
           paymentsLocked <- RowLocks.lockTransactionRequests(paymentIds)
-          _ <- booleanToFuture(s"$UnknownError ${RowLocks.LockFailed}", failCode = 500, cc = callContext)(paymentsLocked)
+          _ <- booleanToFuture(ResourceInUseByAnotherRequest, failCode = 409, cc = callContext)(paymentsLocked)
           payments <- Future(paymentIds.map(id => Connector.connector.vend.getTransactionRequestImpl(TransactionRequestId(id), callContext)))
           _ <- booleanToFuture(SigningBasketMemberNotFound, failCode = 400, cc = callContext)(payments.forall(_.isDefined))
           // Every payment has to be waiting for SCA now, so that the answer does not book some of them and then stop.

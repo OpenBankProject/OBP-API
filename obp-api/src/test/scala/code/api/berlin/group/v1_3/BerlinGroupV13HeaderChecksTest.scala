@@ -91,6 +91,21 @@ class BerlinGroupV13HeaderChecksTest extends BerlinGroupServerSetupV1_3 {
     }
   }
 
+  Feature("whether the header checks refuse a request can be asked without making it") {
+
+    Scenario("a request is refused exactly when a mandatory header is missing or wrong", BerlinGroupV13HeaderChecks) {
+      def refused(url: String, headers: (String, String)*): Boolean =
+        BerlinGroupCheck.refusedByHeaderChecks("GET", url, headers.toList.map { case (k, v) => HTTPParam(k, List(v)) })
+
+      refused(AccountsUrl) shouldBe true
+      refused(AccountsUrl, RequestIdHeader -> "not-a-uuid") shouldBe true
+      refused(AccountsUrl, RequestIdHeader -> UUID.randomUUID().toString) shouldBe false
+      withClue("the checks are for Berlin Group requests only: ") {
+        refused("/obp/v5.1.0/banks") shouldBe false
+      }
+    }
+  }
+
   Feature("the Date header is compared with the clock") {
 
     Scenario("a Date of this minute is accepted", BerlinGroupV13HeaderChecks) {

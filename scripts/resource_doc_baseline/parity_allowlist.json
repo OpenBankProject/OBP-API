@@ -1133,9 +1133,9 @@
       "version": "v6_0_0",
       "endpoint": "getPopularApis",
       "field": "description",
-      "reason": "The public endpoint now uses only from_date and to_date, so filtering by user or app needs a Role. The description says which filters are ignored.",
+      "reason": "The public endpoint now uses only from_date and to_date, widened to whole hours, so filtering by user or app needs a Role. The description says which filters are ignored and how the period is widened.",
       "lift_digest": "23846b4ba3c1ae811448bcfeef69c445790d7d138dccac8f929e415f3a250f74",
-      "http4s_digest": "5a8117168f16e523c860e789cdfc5969a95c43e163cf170dbaae992f6e7bbb6b"
+      "http4s_digest": "d57956a76ec6d342b2303e35e6598837d7d0a53caf2f6901887f300575b6f779"
     },
     {
       "version": "v6_0_0",
@@ -3757,9 +3757,9 @@
       "version": "v5_0_0",
       "endpoint": "getConsentRequest",
       "field": "description",
-      "reason": "Says that only the creating consumer or the consumer named in consumer_id can read a Consent Request, which the endpoint now checks",
+      "reason": "Says that only the creating consumer, the consumer named in consumer_id, or a consumer listed in sca_front_end_consumer_ids can read a Consent Request, which the endpoint now checks",
       "lift_digest": "83a49c945e7123fbb11b55b5c69c0c6eb4b0ce907fb2ed9e72b2e76b6e3be2f0",
-      "http4s_digest": "257eb7c2d567e9d6b11be77ca7c2a77e496e8deeb3b30ef316eb171ddebdd30e"
+      "http4s_digest": "be1b4eba06079d1a37347b36f90389a16836c7691256021a9faeddfcfbdf2d67"
     },
     {
       "version": "v5_0_0",
@@ -4181,9 +4181,9 @@
       "version": "v6_0_0",
       "endpoint": "updateAbacRule",
       "field": "errorResponseBodies",
-      "reason": "Adds InvalidAbacRuleLanguage for an unknown rule_language, and DynamicCodeExecutionDisabled, which a Scala rule gets when allow_user_generated_scala_code is false.",
+      "reason": "Adds InvalidAbacRuleLanguage for an unknown rule_language, and DynamicCodeExecutionDisabled, which a Scala rule gets when allow_user_generated_scala_code is false. Also lists AbacRuleNotFound, which it returns for a rule that does not exist.",
       "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
-      "http4s_digest": "a18be24451bc4acf527afeaae3f11348472d23eb10b306a302cef5c863d66825"
+      "http4s_digest": "bcb813d333f9b0bac7d673197006a538f6600bdc178287239ef2b4fcfad0c169"
     },
     {
       "version": "v6_0_0",
@@ -4264,6 +4264,126 @@
       "reason": "The endpoint now names its three ways a reset link can fail (not valid, expired, used or replaced) instead of returning UnknownError for all of them.",
       "lift_digest": "484292784c903239ae90d5a84a8feaecdfbc7e3ac3dda09922e59a068171a5c4",
       "http4s_digest": "c07657be9258c6b4addc50a374a1e7c9d7cbae84d29a28cc53d0506ac99b97e3"
+    },
+    {
+      "version": "v5_1_0",
+      "endpoint": "getRegulatedEntityById",
+      "field": "errorResponseBodies",
+      "reason": "http4s lists RegulatedEntityNotFound: an unknown id now answers 404 with this code instead of an unspecified or connector error",
+      "lift_digest": "03874bf0b9ffdc9efb2d3127db59563174dfa562b545f42ef57360d3e625d060",
+      "http4s_digest": "bfaaf0c5954b8ac2899ae0576175b247f8701ee1d35bfe0f772e8d9881727eca"
+    },
+    {
+      "version": "v5_1_0",
+      "endpoint": "getAllRegulatedEntityAttributes",
+      "field": "errorResponseBodies",
+      "reason": "http4s lists RegulatedEntityNotFound: an unknown id now answers 404 with this code instead of an unspecified or connector error",
+      "lift_digest": "12ad62cb53de1ed64537da486e94cc24fab901e301123e5f601fcd17fade09b3",
+      "http4s_digest": "784953e6cfe566d9e7bf7b2abb88eab9c1feb6e8c3d8b29f114c1d91550cc709"
+    },
+    {
+      "version": "v5_1_0",
+      "endpoint": "getRegulatedEntityAttributeById",
+      "field": "errorResponseBodies",
+      "reason": "http4s lists RegulatedEntityNotFound: an unknown id now answers 404 with this code instead of an unspecified or connector error",
+      "lift_digest": "12ad62cb53de1ed64537da486e94cc24fab901e301123e5f601fcd17fade09b3",
+      "http4s_digest": "784953e6cfe566d9e7bf7b2abb88eab9c1feb6e8c3d8b29f114c1d91550cc709"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getAbacRule",
+      "field": "errorResponseBodies",
+      "reason": "http4s lists AbacRuleNotFound: an unknown id now answers 404 with this code instead of an unspecified or connector error",
+      "lift_digest": "f06cd9a2114625e9b6a37b8e57fa91e7bdb6586b9899fcd9265713aed3e873a4",
+      "http4s_digest": "4a35ed5cfbc4a3f87cdc5058a3b9f2f7a923cdd7104d6e1becf8d9e686c7b455"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "addUserToGroup",
+      "field": "errorResponseBodies",
+      "reason": "Lists GroupNotFound and GroupNotEnabled, which the endpoint returns for a Group that does not exist or is not enabled",
+      "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
+      "http4s_digest": "b8f81d380ade0ece84096633b4e0d38e5720b46474dc39f473adfba0f5d01707"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "deleteGroup",
+      "field": "errorResponseBodies",
+      "reason": "Lists GroupNotFound, which the endpoint returns for a Group that does not exist",
+      "lift_digest": "f06cd9a2114625e9b6a37b8e57fa91e7bdb6586b9899fcd9265713aed3e873a4",
+      "http4s_digest": "64dec0c65f35d974d4b97748181c106f1e0b76df7a761db45ac8225e8cfdc2cb"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getGroup",
+      "field": "errorResponseBodies",
+      "reason": "Lists GroupNotFound, which the endpoint returns for a Group that does not exist",
+      "lift_digest": "f06cd9a2114625e9b6a37b8e57fa91e7bdb6586b9899fcd9265713aed3e873a4",
+      "http4s_digest": "64dec0c65f35d974d4b97748181c106f1e0b76df7a761db45ac8225e8cfdc2cb"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getGroupEntitlements",
+      "field": "errorResponseBodies",
+      "reason": "Lists GroupNotFound, which the endpoint returns for a Group that does not exist",
+      "lift_digest": "f06cd9a2114625e9b6a37b8e57fa91e7bdb6586b9899fcd9265713aed3e873a4",
+      "http4s_digest": "64dec0c65f35d974d4b97748181c106f1e0b76df7a761db45ac8225e8cfdc2cb"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "removeUserFromGroup",
+      "field": "errorResponseBodies",
+      "reason": "Lists GroupNotFound, which the endpoint returns for a Group that does not exist",
+      "lift_digest": "f06cd9a2114625e9b6a37b8e57fa91e7bdb6586b9899fcd9265713aed3e873a4",
+      "http4s_digest": "64dec0c65f35d974d4b97748181c106f1e0b76df7a761db45ac8225e8cfdc2cb"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "updateGroup",
+      "field": "errorResponseBodies",
+      "reason": "Lists GroupNotFound, which the endpoint returns for a Group that does not exist",
+      "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
+      "http4s_digest": "9cdecf1394b7f955aa9ee446e0252f22ccd89bce1894fe22e0d4cd734d8ce4af"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "executeAbacRule",
+      "field": "errorResponseBodies",
+      "reason": "Lists AbacRuleNotFound, which the endpoint returns for a rule that does not exist",
+      "lift_digest": "647479a642a49ee3a80a4bfc28ab2ae3413796d26a3eecbc48411d6e05620ad5",
+      "http4s_digest": "756a6760c2f842fa0b31e7fea1b92fc7f9ced943c7d26cc9ec6449a80d6ee548"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "deleteAbacRule",
+      "field": "errorResponseBodies",
+      "reason": "Lists AbacRuleNotFound, which the endpoint returns for a rule that does not exist",
+      "lift_digest": "f06cd9a2114625e9b6a37b8e57fa91e7bdb6586b9899fcd9265713aed3e873a4",
+      "http4s_digest": "4a35ed5cfbc4a3f87cdc5058a3b9f2f7a923cdd7104d6e1becf8d9e686c7b455"
+    },
+    {
+      "version": "v5_1_0",
+      "endpoint": "createRegulatedEntityAttribute",
+      "field": "errorResponseBodies",
+      "reason": "Lists RegulatedEntityNotFound, which the endpoint returns for a regulated entity that does not exist",
+      "lift_digest": "8b9e9294a47baff632975336cec3da4c29f3ca3b8398ec5875e9b5d1712f0140",
+      "http4s_digest": "c62c29acb8c4573ca5cc69a8c8e04fd8f0cefbca5e618be8489ccc4b9ba7db4e"
+    },
+    {
+      "version": "v5_1_0",
+      "endpoint": "updateRegulatedEntityAttribute",
+      "field": "errorResponseBodies",
+      "reason": "Lists RegulatedEntityNotFound, which the endpoint returns for a regulated entity that does not exist",
+      "lift_digest": "8b9e9294a47baff632975336cec3da4c29f3ca3b8398ec5875e9b5d1712f0140",
+      "http4s_digest": "c62c29acb8c4573ca5cc69a8c8e04fd8f0cefbca5e618be8489ccc4b9ba7db4e"
+    },
+    {
+      "version": "v5_1_0",
+      "endpoint": "deleteRegulatedEntityAttribute",
+      "field": "errorResponseBodies",
+      "reason": "Lists RegulatedEntityNotFound, which the endpoint returns for a regulated entity that does not exist",
+      "lift_digest": "12ad62cb53de1ed64537da486e94cc24fab901e301123e5f601fcd17fade09b3",
+      "http4s_digest": "784953e6cfe566d9e7bf7b2abb88eab9c1feb6e8c3d8b29f114c1d91550cc709"
     }
   ]
 }

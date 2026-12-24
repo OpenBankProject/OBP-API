@@ -32,7 +32,7 @@ import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON._
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.{CanCreateBankAttribute, CanDeleteBankAttribute, CanGetBankAttribute, CanUpdateBankAttribute}
 import code.api.util.ErrorMessages
-import code.api.util.ErrorMessages.UserHasMissingRoles
+import code.api.util.ErrorMessages.{BankAttributeNotFound, UserHasMissingRoles}
 import code.api.v4_0_0.Http4s400.Implementations4_0_0
 import code.entitlement.Entitlement
 import code.setup.DefaultUsers
@@ -274,7 +274,9 @@ class BankAttributeTests extends V400ServerSetup with DefaultUsers {
 
       // Get
       val requestGet2 = (v4_0_0_Request / "banks" / bankId / "attributes" / jsonPost.bank_attribute_id).GET <@ (user1)
-      makeGetRequest(requestGet2).code should equal(400)
+      val responseGet2 = makeGetRequest(requestGet2)
+      responseGet2.code should equal(404)
+      responseGet2.body.extract[ErrorMessage].message should startWith(BankAttributeNotFound)
     }
   }
 
