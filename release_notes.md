@@ -3,6 +3,17 @@
 ### Most recent changes at top of file
 ```
 Date          Commit        Action
+23/12/2026    TBD           CHANGED: status and error code when a record does not exist, for CLIENTS. An unknown id now
+                            answers HTTP 404 with the record's own code. It was HTTP 400 for bank attributes, product
+                            attributes and regulated entities, and for Delete ABAC Rule. Mandates, mandate provisions, ABAC
+                            rules and groups already answered 404, but without a code of their own.
+                            CHANGED: a Berlin Group request that gives up waiting for a payment, consent or signing basket
+                            another request has locked answers HTTP 409 with OBP-35073. It was HTTP 500.
+                            CHANGED: a Berlin Group request that is refused because of its headers no longer uses up one of
+                            the consent's daily accesses (frequencyPerDay).
+                            CHANGED: Get Popular Endpoints widens the period to whole hours: from_date is moved back and
+                            to_date forward to the hour.
+                            OPERATORS: a consumer listed in sca_front_end_consumer_ids can now also read a Consent Request.
 18/12/2026    TBD           FIXED: checking TPP signature certificates for revocation. With use_tpp_signature_revocation_list
                             on, which is the default, every signed Berlin Group request was refused with "Could not
                             determine revocation status", whether its certificate was good or revoked. OBP-API now

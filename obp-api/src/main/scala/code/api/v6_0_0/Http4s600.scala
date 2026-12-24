@@ -2306,10 +2306,10 @@ object Http4s600 {
               s"$InvalidUserId USER_ID names a consent user (an agent identity minted by a Consent). Group membership targets humans - use the granting user's USER_ID.",
               400, Some(cc))(!targetUser.isConsentUser)
             group <- Future(code.group.GroupTrait.group.vend.getGroup(postJson.group_id))
-              .map(unboxFullOrFail(_, Some(cc), s"$UnknownError Group not found", 404))
+              .map(unboxFullOrFail(_, Some(cc), GroupNotFound, 404))
             _ <- Helper.booleanToFuture(code.group.GroupMemberships.missingAddRole(group.bankId), 403, Some(cc))(
               code.group.GroupMemberships.mayAddUsers(group.bankId, user.userId))
-            _ <- Helper.booleanToFuture(s"$UnknownError Group is not enabled", 400, Some(cc))(group.isEnabled)
+            _ <- Helper.booleanToFuture(GroupNotEnabled, 400, Some(cc))(group.isEnabled)
             // The membership is recorded even when every Role is skipped: the Entitlements alone would not show it.
             added <- Future(code.group.GroupMemberships.addUser(group, userIdStr, user.userId))
               .map(unboxFullOrFail(_, Some(cc), s"$UnknownError Cannot record the group membership", 400))
@@ -2330,7 +2330,7 @@ object Http4s600 {
           for {
             _ <- NewStyle.function.findByUserId(userIdStr, Some(cc))
             group <- Future(code.group.GroupTrait.group.vend.getGroup(groupId))
-              .map(unboxFullOrFail(_, Some(cc), s"$UnknownError Group not found", 404))
+              .map(unboxFullOrFail(_, Some(cc), GroupNotFound, 404))
             _ <- groupRoleCheck(group.bankId, user.userId, canRemoveUserFromGroupAtOneBank, cc)
             _ <- Future(code.group.GroupMemberships.removeMembership(groupId, userIdStr))
               .map(unboxFullOrFail(_, Some(cc), s"$UnknownError Cannot remove the group membership", 400))
@@ -5261,7 +5261,7 @@ object Http4s600 {
               com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[ExecuteAbacRuleJsonV600]
             }
             ruleBox <- Future(code.abacrule.MappedAbacRuleProvider.getAbacRuleById(ruleId))
-            _ <- Future(unboxFullOrFail(ruleBox, Some(cc), s"ABAC Rule not found with ID: $ruleId", 404))
+            _ <- Future(unboxFullOrFail(ruleBox, Some(cc), s"$AbacRuleNotFound Current ABAC_RULE_ID is $ruleId", 404))
             effectiveUserId = execJson.authenticated_user_id.getOrElse(u.userId)
             result <- code.abacrule.AbacRuleEngine.executeRule(
               ruleId = ruleId, authenticatedUserId = effectiveUserId,
@@ -6007,6 +6007,13 @@ object Http4s600 {
     }
 
 
+    private val MillisPerHour = 3600000L
+    private def floorToHour(millis: Long): Long = Math.floorDiv(millis, MillisPerHour) * MillisPerHour
+    private def ceilToHour(millis: Long): Long = {
+      val floor = floorToHour(millis)
+      if (floor == millis || floor > Long.MaxValue - MillisPerHour) floor else floor + MillisPerHour
+    }
+
     // Route: GET /obp/v6.0.0/api/popular-endpoints
     lazy val getPopularApis: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "api" / "popular-endpoints" =>
@@ -6017,9 +6024,12 @@ object Http4s600 {
             // This endpoint is public, so keep only the date range. Filters such as user_id,
             // consumer_id, app_name, correlation_id and url would show what one user or app calls,
             // and a caller's limit would replace the cap of 50.
+            // The period is widened to whole hours, from_date down and to_date up. The ranking is cached by its
+            // period, so an anonymous caller can no longer make the metrics be counted afresh on every request
+            // by moving the dates a little.
             dateRange = qp.collect {
-              case fromDate: code.api.util.OBPFromDate => fromDate
-              case toDate: code.api.util.OBPToDate => toDate
+              case code.api.util.OBPFromDate(from) => code.api.util.OBPFromDate(new java.util.Date(floorToHour(from.getTime)))
+              case code.api.util.OBPToDate(to) => code.api.util.OBPToDate(new java.util.Date(ceilToHour(to.getTime)))
             }
             withLimit = code.api.util.OBPLimit(50) :: dateRange
             topApis <- APIMetrics.apiMetrics.vend.getTopApisFuture(withLimit)
@@ -6102,7 +6112,7 @@ object Http4s600 {
         EndpointHelpers.withUser(req) { (user, cc) =>
           for {
             group <- Future(code.group.GroupTrait.group.vend.getGroup(groupId))
-              .map(x => unboxFullOrFail(x, Some(cc), s"$UnknownError Group not found", 404))
+              .map(x => unboxFullOrFail(x, Some(cc), GroupNotFound, 404))
             _ <- groupRoleCheck(group.bankId, user.userId, canGetGroupsAtOneBank, cc)
           } yield groupToJsonV600(group)
         }
@@ -6150,7 +6160,7 @@ object Http4s600 {
               com.openbankproject.commons.util.JsonAliases.parse(rawBody).extract[PutGroupJsonV600]
             }
             existing <- Future(code.group.GroupTrait.group.vend.getGroup(groupId))
-              .map(x => unboxFullOrFail(x, Some(cc), s"$UnknownError Group not found", 404))
+              .map(x => unboxFullOrFail(x, Some(cc), GroupNotFound, 404))
             _ <- groupRoleCheck(existing.bankId, user.userId, canUpdateGroupAtOneBank, cc)
             updated <- Future(code.group.GroupTrait.group.vend.updateGroup(
               groupId, putJson.group_name, putJson.group_description,
@@ -6178,7 +6188,7 @@ object Http4s600 {
           val user = cc.user.openOrThrowException(AuthenticatedUserIsRequired)
           for {
             existing <- Future(code.group.GroupTrait.group.vend.getGroup(groupId))
-              .map(x => unboxFullOrFail(x, Some(cc), s"$UnknownError Group not found", 404))
+              .map(x => unboxFullOrFail(x, Some(cc), GroupNotFound, 404))
             _ <- groupRoleCheck(existing.bankId, user.userId, canDeleteGroupAtOneBank, cc)
             // The Entitlements this Group granted, loaded while the Group still exists, so its members do not keep its Roles after the delete.
             groupEntitlements <- Entitlement.entitlement.vend.getEntitlementsByGroupId(groupId)
@@ -6207,7 +6217,7 @@ object Http4s600 {
         EndpointHelpers.withUser(req) { (_, cc) =>
           for {
             _ <- Future(code.group.GroupTrait.group.vend.getGroup(groupId))
-              .map(x => unboxFullOrFail(x, Some(cc), s"$UnknownError Group not found", 404))
+              .map(x => unboxFullOrFail(x, Some(cc), GroupNotFound, 404))
             groupEntitlements <- Entitlement.entitlement.vend.getEntitlementsByGroupId(groupId)
               .map(x => unboxFullOrFail(x, Some(cc), s"$UnknownError Cannot get entitlements", 400))
             withUsernames <- Future.sequence(groupEntitlements.map { ent =>
@@ -6268,7 +6278,7 @@ object Http4s600 {
         EndpointHelpers.withUser(req) { (_, cc) =>
           for {
             rule <- Future(MappedAbacRuleProvider.getAbacRuleById(ruleId))
-              .map(unboxFullOrFail(_, Some(cc), s"ABAC Rule not found with ID: $ruleId", 404))
+              .map(unboxFullOrFail(_, Some(cc), s"$AbacRuleNotFound Current ABAC_RULE_ID is $ruleId", 404))
           } yield createAbacRuleJsonV600(rule)
         }
     }
@@ -6309,7 +6319,7 @@ object Http4s600 {
             validation <- AbacRuleEngine.validateRuleCodeAsync(updateJson.rule_code, ruleLanguage)
             _ <- failOnInvalidAbacRuleCode(validation, cc)
             _ <- Future(MappedAbacRuleProvider.getAbacRuleById(ruleId))
-              .map(unboxFullOrFail(_, Some(cc), s"ABAC Rule not found with ID: $ruleId", 404))
+              .map(unboxFullOrFail(_, Some(cc), s"$AbacRuleNotFound Current ABAC_RULE_ID is $ruleId", 404))
             intercepted <- Future(MakerChecker.intercept(
               com.openbankproject.commons.model.enums.DynamicChangeRequestTargetType.ABAC_RULE,
               com.openbankproject.commons.model.enums.DynamicChangeRequestOperation.UPDATE, Some(ruleId), cc))
@@ -6338,7 +6348,7 @@ object Http4s600 {
           implicit val cc: CallContext = req.callContext
           for {
             _ <- Future(MappedAbacRuleProvider.getAbacRuleById(ruleId))
-              .map(unboxFullOrFail(_, Some(cc), s"Could not delete ABAC rule with ID: $ruleId", 400))
+              .map(unboxFullOrFail(_, Some(cc), s"$AbacRuleNotFound Current ABAC_RULE_ID is $ruleId", 404))
             intercepted <- Future(MakerChecker.intercept(
               com.openbankproject.commons.model.enums.DynamicChangeRequestTargetType.ABAC_RULE,
               com.openbankproject.commons.model.enums.DynamicChangeRequestOperation.DELETE, Some(ruleId), cc))
@@ -6855,7 +6865,7 @@ object Http4s600 {
         EndpointHelpers.withBankAccount(req) { (_, _, cc) =>
           for {
             (mandate, _) <- BankConnector.connector.vend.getMandateById(mandateId, Some(cc))
-              .map(i => (unboxFullOrFail(i._1, Some(cc), s"Mandate not found. Mandate ID: $mandateId", 404), i._2))
+              .map(i => (unboxFullOrFail(i._1, Some(cc), s"$MandateNotFound Current MANDATE_ID($mandateId)", 404), i._2))
             // show only a mandate of the bank and account in the path
             _ <- Helper.booleanToFuture(s"$MandateNotFound Current MANDATE_ID($mandateId)", 404, cc = Some(cc)) {
               mandate.bankId == bankId && mandate.accountId == accountId
@@ -6963,7 +6973,7 @@ object Http4s600 {
           for {
             _ <- checkMandateProvisionInPath(bank.bankId.value, mandateId, provisionId, cc)
             (provision, _) <- BankConnector.connector.vend.getMandateProvisionById(provisionId, Some(cc))
-              .map(i => (unboxFullOrFail(i._1, Some(cc), s"Mandate provision not found. Provision ID: $provisionId", 404), i._2))
+              .map(i => (unboxFullOrFail(i._1, Some(cc), s"$MandateProvisionNotFound Current PROVISION_ID($provisionId)", 404), i._2))
           } yield JSONFactory600.createMandateProvisionJsonV600(provision)
         }
     }
@@ -10276,7 +10286,7 @@ object Http4s600 {
           AuthenticatedUserIsRequired,
           UserHasMissingRoles,
           InvalidJsonFormat,
-          UnknownError
+          GroupNotFound, GroupNotEnabled, UnknownError
         ),
         List(apiTagGroup, apiTagUser, apiTagEntitlement),
         None,
@@ -10305,7 +10315,7 @@ object Http4s600 {
         List(
           AuthenticatedUserIsRequired,
           UserHasMissingRoles,
-          UnknownError
+          GroupNotFound, UnknownError
         ),
         List(apiTagGroup, apiTagUser, apiTagEntitlement),
         None,
@@ -13832,6 +13842,7 @@ object Http4s600 {
             AuthenticatedUserIsRequired,
             UserHasMissingRoles,
             InvalidJsonFormat,
+            AbacRuleNotFound,
             UnknownError
           ),
           apiTagABAC :: Nil,
@@ -14576,7 +14587,7 @@ object Http4s600 {
         |
         |This endpoint is public and does not require authentication.
         |
-        |You can narrow the period with the from_date and to_date query parameters. All other metrics filters, such as user_id, consumer_id, app_name, correlation_id, url and limit, are ignored. Use Get Metrics or Get Top APIs, which need a Role, to filter by user or app.
+        |You can narrow the period with the from_date and to_date query parameters. The period is widened to whole hours: from_date is moved back and to_date forward to the hour. All other metrics filters, such as user_id, consumer_id, app_name, correlation_id, url and limit, are ignored. Use Get Metrics or Get Top APIs, which need a Role, to filter by user or app.
         |
         |The response contains a simple list of operation_id strings, ordered by popularity (most called first).
         |
@@ -14709,7 +14720,7 @@ object Http4s600 {
         List(
           AuthenticatedUserIsRequired,
           UserHasMissingRoles,
-          UnknownError
+          GroupNotFound, UnknownError
         ),
         apiTagGroup :: Nil,
         None,
@@ -14788,7 +14799,7 @@ object Http4s600 {
           AuthenticatedUserIsRequired,
           UserHasMissingRoles,
           InvalidJsonFormat,
-          UnknownError
+          GroupNotFound, UnknownError
         ),
         apiTagGroup :: Nil,
         None,
@@ -14812,7 +14823,7 @@ object Http4s600 {
         List(
           AuthenticatedUserIsRequired,
           UserHasMissingRoles,
-          UnknownError
+          GroupNotFound, UnknownError
         ),
         apiTagGroup :: Nil,
         None,
@@ -14851,7 +14862,7 @@ object Http4s600 {
         List(
           AuthenticatedUserIsRequired,
           UserHasMissingRoles,
-          UnknownError
+          GroupNotFound, UnknownError
         ),
         List(apiTagGroup, apiTagEntitlement),
         Some(canGetEntitlementsForAnyBank :: Nil),
@@ -14957,6 +14968,7 @@ object Http4s600 {
         List(
           AuthenticatedUserIsRequired,
           UserHasMissingRoles,
+          AbacRuleNotFound,
           UnknownError
         ),
         apiTagABAC :: Nil,
@@ -15099,6 +15111,7 @@ object Http4s600 {
           InvalidJsonFormat,
           InvalidAbacRuleLanguage,
           DynamicCodeExecutionDisabled,
+          AbacRuleNotFound,
           UnknownError
         ),
         apiTagABAC :: Nil,
@@ -15125,6 +15138,7 @@ object Http4s600 {
         List(
           AuthenticatedUserIsRequired,
           UserHasMissingRoles,
+          AbacRuleNotFound,
           UnknownError
         ),
         apiTagABAC :: Nil,
