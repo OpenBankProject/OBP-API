@@ -35,7 +35,6 @@ import code.api.util.{Consent, CustomJsonFormats}
 import code.api.v3_1_0.{ConsentJsonV310, PostConsentChallengeJsonV310, PostConsentViewJsonV310}
 import code.model.dataAccess.MappedBankAccount
 import code.setup.{DefaultUsers, ServerSetupWithTestData}
-import net.liftweb.mapper.By
 import org.json4s.{Extraction, jvalue2extractable}
 import org.json4s.native.JsonMethods.{compact, render}
 import org.scalatest.Tag
@@ -192,12 +191,12 @@ class ViewAccessSweepTest extends ServerSetupWithTestData with DefaultUsers with
 
   /** The consumer of token1: a consent is bound to it, and every consent call names it. */
   private def consumerKeyHeader: Map[String, String] =
-    Map(RequestHeader.`Consumer-Key` -> testConsumer.key.get)
+    Map(RequestHeader.`Consumer-Key` -> testConsumer.key)
 
   /** The bank and two of its accounts, A and B, both owned by resourceUser1. */
   private def twoOwnedAccounts: (String, String, String) = {
     val bankId = realBankId.getOrElse(fail("the fixtures created no bank, so no account can be swept"))
-    MappedBankAccount.findAll(By(MappedBankAccount.bank, bankId)).map(_.accountId.value).distinct match {
+    MappedBankAccount.findAllByBankId(bankId).map(_.accountId.value).distinct match {
       case a :: b :: _ => (bankId, a, b)
       case _           => fail(s"the fixtures created fewer than two accounts at bank $bankId")
     }
@@ -210,7 +209,7 @@ class ViewAccessSweepTest extends ServerSetupWithTestData with DefaultUsers with
     val body = SwaggerDefinitionsJSON.postConsentImplicitJsonV310.copy(
       views = List(PostConsentViewJsonV310(bankId, accountA, Constant.SYSTEM_OWNER_VIEW_ID)),
       entitlements = Nil,
-      consumer_id = Some(testConsumer.consumerId.get))
+      consumer_id = Some(testConsumer.consumerId))
     val (created, json) = callApi("POST", "/obp/v5.1.0/my/consents/IMPLICIT",
       ownerHeaders ++ consumerKeyHeader, compact(render(Extraction.decompose(body))))
     withClue(s"the account's owner could not create the consent: ${compact(render(json))} ") {

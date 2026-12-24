@@ -33,7 +33,6 @@ import code.bankconnectors.DoobieTransactionRequestQueries
 import code.transactionrequests.MappedTransactionRequest
 import code.util.Helper.MdcLoggable
 import net.liftweb.common.Full
-import net.liftweb.mapper.{By, By_<}
 
 import scala.util.{Failure, Success, Try}
 
@@ -59,27 +58,25 @@ object TransactionScheduler extends MdcLoggable {
     Try {
       logger.debug("|---> Checking for OUTDATED Berlin Group TRANSACTIONS...")
 
-      val outdatedTransactions = MappedTransactionRequest.findAll(
-        By(MappedTransactionRequest.mStatus, TransactionStatus.RCVD.toString),
-        By_<(MappedTransactionRequest.updatedAt, SchedulerUtil.someSecondsAgo(seconds))
-      )
+      val outdatedTransactions = MappedTransactionRequest.findAllByStatusUpdatedBefore(
+        TransactionStatus.RCVD.toString, SchedulerUtil.someSecondsAgo(seconds))
 
       logger.debug(s"|---> Found ${outdatedTransactions.size} outdated transactions")
 
       outdatedTransactions.foreach { transaction =>
         Try {
           // One conditional update: a payment booked or cancelled since it was read keeps its new status.
-          DoobieTransactionRequestQueries.compareAndSetStatus(transaction.mTransactionRequestId.get,
+          DoobieTransactionRequestQueries.compareAndSetStatus(transaction.transactionRequestId,
             TransactionStatus.RCVD.toString, TransactionStatus.RJCT.toString) match {
             case Full(true) =>
-              logger.warn(s"|---> Changed status to ${TransactionStatus.RJCT.toString} for transaction ID: ${transaction.id}")
+              logger.warn(s"|---> Changed status to ${TransactionStatus.RJCT.toString} for transaction ID: ${transaction.transactionRequestId}")
             case Full(false) =>
-              logger.debug(s"|---> Transaction ID: ${transaction.id} is no longer ${TransactionStatus.RCVD.toString}, left as it is")
+              logger.debug(s"|---> Transaction ID: ${transaction.transactionRequestId} is no longer ${TransactionStatus.RCVD.toString}, left as it is")
             case other =>
-              logger.error(s"Failed to update transaction ID: ${transaction.id}: $other")
+              logger.error(s"Failed to update transaction ID: ${transaction.transactionRequestId}: $other")
           }
         } match {
-          case Failure(ex) => logger.error(s"Failed to update transaction ID: ${transaction.id}", ex)
+          case Failure(ex) => logger.error(s"Failed to update transaction ID: ${transaction.transactionRequestId}", ex)
           case Success(_) => // Already logged
         }
       }

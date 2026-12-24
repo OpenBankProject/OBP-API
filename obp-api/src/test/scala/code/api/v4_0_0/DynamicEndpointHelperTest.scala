@@ -37,10 +37,10 @@ import org.json4s.JsonAST.JValue
 import org.json4s.{Formats, JArray}
 import com.openbankproject.commons.util.JsonAliases.prettyRender
 import org.scalatest.Tag
-import org.scalatest.flatspec.AnyFlatSpec
-import org.scalatest.matchers.should.Matchers
 
 import scala.collection.immutable.List
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 
 class DynamicEndpointHelperTest extends AnyFlatSpec with Matchers {

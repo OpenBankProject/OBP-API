@@ -31,10 +31,10 @@ import java.util.Date
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 
 import net.liftweb.common.Full
-import org.scalatest.flatspec.AnyFlatSpec
-import org.scalatest.matchers.should.Matchers
 
 import scala.jdk.CollectionConverters._
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 /**
  * SimpleDateFormat is not thread-safe: parse and format both mutate the internal Calendar,

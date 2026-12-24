@@ -329,11 +329,16 @@ class DynamicEntityRowLevelAccessTest extends V600ServerSetup {
       val id = createRecordOf("damaged")
 
       Given("a record written by an earlier version, whose stored JSON has no id")
-      val row = code.DynamicData.DynamicData.find(
-        net.liftweb.mapper.By(code.DynamicData.DynamicData.DynamicEntityName, entityName),
-        net.liftweb.mapper.By(code.DynamicData.DynamicData.DynamicDataId, id)
-      ).openOrThrowException("the record should exist")
-      row.DataJson("""{"name":"damaged"}""").save
+      // Rewrites the stored JSON directly, as the record's row in the database; the store has no
+      // setter for it, since every write path through it keeps the id.
+      locally {
+        import doobie.implicits._
+        val damaged = """{"name":"damaged"}"""
+        val updated = code.api.util.DoobieUtil.runUpdate(
+          sql"UPDATE dynamicdata SET datajson = $damaged WHERE dynamicentityname = $entityName AND dynamicdataid = $id"
+            .update.run)
+        require(updated == 1, "the record should exist")
+      }
 
       When("the entity is deleted with its records")
       Then("it succeeds instead of failing on the missing id")

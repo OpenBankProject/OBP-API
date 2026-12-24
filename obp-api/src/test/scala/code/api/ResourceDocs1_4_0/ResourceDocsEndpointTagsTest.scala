@@ -31,11 +31,9 @@ import code.api.util.APIUtil.ResourceDoc
 import code.api.util.http4s.Http4sResourceDocAggregation
 import code.api.v1_4_0.JSONFactory1_4_0
 import code.endpointTag.EndpointTag
-import net.liftweb.db.{DB, DBLogEntry}
 import org.scalatest.Tag
 
 import java.util.UUID
-import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger}
 
 /**
  * This suite checks the endpoint tags that operators add to ResourceDocs: a listing shows them
@@ -45,13 +43,11 @@ class ResourceDocsEndpointTagsTest extends ResourceDocsV140ServerSetup {
 
   object EndpointTags extends Tag("ResourceDocsEndpointTags")
 
-  /** Counts the queries on the endpoint tag table that `body` makes on this thread. */
+  /** Counts the queries on the endpoint tag table that `body` makes. */
   private def endpointTagQueriesIn(body: => Any): Int = {
-    EndpointTagQueryCounter.install()
-    EndpointTagQueryCounter.count.set(0)
-    EndpointTagQueryCounter.enabled.set(true)
-    try body finally EndpointTagQueryCounter.enabled.set(false)
-    EndpointTagQueryCounter.count.get()
+    val before = EndpointTag.queriesRun.count()
+    body
+    (EndpointTag.queriesRun.count() - before).toInt
   }
 
   /** Docs with operation ids no other suite uses, because each doc's JSON is cached by operation id. */
@@ -61,7 +57,7 @@ class ResourceDocsEndpointTagsTest extends ResourceDocsV140ServerSetup {
   }
 
   private def addTag(doc: ResourceDoc, tagName: String, bankId: String = null): Unit =
-    EndpointTag.create.OperationId(doc.operationId).TagName(tagName).BankId(bankId).saveMe()
+    EndpointTag.insert(Option(bankId), doc.operationId, tagName)
 
   feature("Endpoint tags in a resource docs listing") {
 
@@ -89,19 +85,6 @@ class ResourceDocsEndpointTagsTest extends ResourceDocsV140ServerSetup {
       val docs = freshDocs(25)
       endpointTagQueriesIn(JSONFactory1_4_0.createResourceDocsJson(docs, isVersion4OrHigher = true, None)) should equal(1)
       endpointTagQueriesIn(JSONFactory1_4_0.createResourceDocsJson(docs, isVersion4OrHigher = false, None)) should equal(1)
-    }
-  }
-}
-
-/** DB log functions cannot be removed again, so this one is added once and only counts while enabled. */
-private object EndpointTagQueryCounter {
-  val enabled = new AtomicBoolean(false)
-  val count = new AtomicInteger(0)
-  private val installed = new AtomicBoolean(false)
-
-  def install(): Unit = if (installed.compareAndSet(false, true)) DB.addLogFunc { case (log, _) =>
-    if (enabled.get()) log.statementEntries.foreach { case DBLogEntry(statement, _) =>
-      if (statement.toLowerCase.contains("from endpointtag")) count.incrementAndGet()
     }
   }
 }

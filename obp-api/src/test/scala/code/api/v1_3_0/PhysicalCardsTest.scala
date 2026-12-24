@@ -28,6 +28,7 @@ TESOBE (http://www.tesobe.com/)
 package code.api.v1_3_0
 
 import java.util.Date
+import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
 import code.api.util.{APIUtil, ApiRole, CallContext, OBPQueryParam}
 import code.bankconnectors.Connector

@@ -280,7 +280,7 @@ class LogCacheEndpointTest extends V510ServerSetup {
       makeGetRequest(request).code should equal(403)
 
       When("testConsumer2 is granted CanGetSystemLogCacheError as a Scope")
-      val granted = Scope.scope.vend.addScope("", testConsumer2.id.get.toString, CanGetSystemLogCacheError.toString)
+      val granted = Scope.scope.vend.addScope("", testConsumer2.id.toString, CanGetSystemLogCacheError.toString)
       try {
         val response = makeGetRequest(request)
         Then("the error level log cache is returned to the Consumer acting as itself")

@@ -31,10 +31,12 @@ import java.security.MessageDigest
 import java.security.cert.X509Certificate
 import java.util.Date
 
-import code.util.MappedUUID
-import net.liftweb.common.Box
+import code.api.util.{APIUtil, DoobieUtil}
+import doobie._
+import doobie.implicits._
+import doobie.implicits.javasql._
+import net.liftweb.common.{Box, Empty, Full}
 import net.liftweb.common.Box.tryo
-import net.liftweb.mapper._
 
 /**
  * The certificates of a Regulated Entity.
@@ -65,43 +67,37 @@ object RegulatedEntityCertificates {
     MessageDigest.getInstance("SHA-256").digest(certificate.getEncoded).map("%02x".format(_)).mkString
 
   def getCertificates(regulatedEntityId: String): List[RegulatedEntityCertificateTrait] =
-    RegulatedEntityCertificate.findAll(
-      By(RegulatedEntityCertificate.RegulatedEntityId_, regulatedEntityId),
-      OrderBy(RegulatedEntityCertificate.ValidFrom, Ascending)
-    )
+    RegulatedEntityCertificate.findAllByEntityId(regulatedEntityId)
 
   def getCertificate(regulatedEntityId: String, certificateId: String): Box[RegulatedEntityCertificateTrait] =
-    RegulatedEntityCertificate.find(
-      By(RegulatedEntityCertificate.RegulatedEntityId_, regulatedEntityId),
-      By(RegulatedEntityCertificate.RegulatedEntityCertificateId_, certificateId)
-    )
+    RegulatedEntityCertificate.find(regulatedEntityId, certificateId)
 
   def getByFingerprint(certificate: X509Certificate): List[RegulatedEntityCertificateTrait] =
-    RegulatedEntityCertificate.findAll(By(RegulatedEntityCertificate.Fingerprint, fingerprintOf(certificate)))
+    RegulatedEntityCertificate.findAllByFingerprint(fingerprintOf(certificate))
 
   def createCertificate(regulatedEntityId: String, certificatePem: String, certificate: X509Certificate,
                         validFrom: Date, validTo: Date): Box[RegulatedEntityCertificateTrait] = tryo {
-    RegulatedEntityCertificate.create
-      .RegulatedEntityId_(regulatedEntityId)
-      .CertificatePem(certificatePem)
-      .Fingerprint(fingerprintOf(certificate))
-      .SerialNumber(certificate.getSerialNumber.toString)
-      .Issuer(certificate.getIssuerX500Principal.getName)
-      .Subject(certificate.getSubjectX500Principal.getName)
-      .ValidFrom(validFrom)
-      .ValidTo(validTo)
-      .saveMe()
+    RegulatedEntityCertificate.insert(RegulatedEntityCertificate(
+      regulatedEntityCertificateId = APIUtil.generateUUID(),
+      regulatedEntityId = regulatedEntityId,
+      certificatePem = certificatePem,
+      fingerprint = fingerprintOf(certificate),
+      serialNumber = certificate.getSerialNumber.toString,
+      issuer = certificate.getIssuerX500Principal.getName,
+      subject = certificate.getSubjectX500Principal.getName,
+      validFrom = validFrom,
+      validTo = validTo
+    ))
   }
 
   def deleteCertificate(regulatedEntityId: String, certificateId: String): Box[Boolean] = tryo {
-    RegulatedEntityCertificate.bulkDelete_!!(
-      By(RegulatedEntityCertificate.RegulatedEntityId_, regulatedEntityId),
-      By(RegulatedEntityCertificate.RegulatedEntityCertificateId_, certificateId)
-    )
+    RegulatedEntityCertificate.delete(regulatedEntityId, certificateId)
+    true
   }
 
   def deleteCertificates(regulatedEntityId: String): Box[Boolean] = tryo {
-    RegulatedEntityCertificate.bulkDelete_!!(By(RegulatedEntityCertificate.RegulatedEntityId_, regulatedEntityId))
+    RegulatedEntityCertificate.deleteByEntityId(regulatedEntityId)
+    true
   }
 
   /** The IDs of the entities that hold this certificate and for which it is current now. */
@@ -115,36 +111,82 @@ object RegulatedEntityCertificates {
   }
 }
 
-class RegulatedEntityCertificate extends RegulatedEntityCertificateTrait
-  with LongKeyedMapper[RegulatedEntityCertificate] with IdPK with CreatedUpdated {
-  override def getSingleton: RegulatedEntityCertificate.type = RegulatedEntityCertificate
-  object RegulatedEntityCertificateId_ extends MappedUUID(this) {
-    override def dbColumnName = "RegulatedEntityCertificateId"
-  }
-  object RegulatedEntityId_ extends MappedString(this, 100) {
-    override def dbColumnName = "RegulatedEntityId"
-  }
-  object CertificatePem extends MappedText(this)
-  object Fingerprint extends MappedString(this, 64)
-  object SerialNumber extends MappedString(this, 128)
-  object Issuer extends MappedString(this, 512)
-  object Subject extends MappedString(this, 512)
-  object ValidFrom extends MappedDateTime(this)
-  object ValidTo extends MappedDateTime(this)
+case class RegulatedEntityCertificate(
+  regulatedEntityCertificateId: String,
+  regulatedEntityId: String,
+  certificatePem: String,
+  fingerprint: String,
+  serialNumber: String,
+  issuer: String,
+  subject: String,
+  validFrom: Date,
+  validTo: Date
+) extends RegulatedEntityCertificateTrait
 
-  override def regulatedEntityCertificateId: String = RegulatedEntityCertificateId_.get
-  override def regulatedEntityId: String = RegulatedEntityId_.get
-  override def certificatePem: String = CertificatePem.get
-  override def fingerprint: String = Fingerprint.get
-  override def serialNumber: String = SerialNumber.get
-  override def issuer: String = Issuer.get
-  override def subject: String = Subject.get
-  override def validFrom: Date = ValidFrom.get
-  override def validTo: Date = ValidTo.get
-}
+object RegulatedEntityCertificate {
 
-object RegulatedEntityCertificate extends RegulatedEntityCertificate with LongKeyedMetaMapper[RegulatedEntityCertificate] {
-  override def dbTableName = "RegulatedEntityCertificate"
-  override def dbIndexes: List[BaseIndex[RegulatedEntityCertificate]] =
-    Index(RegulatedEntityId_) :: Index(Fingerprint) :: UniqueIndex(RegulatedEntityCertificateId_) :: super.dbIndexes
+  private val selectColumns =
+    fr"""SELECT regulatedentitycertificateid, regulatedentityid, certificatepem, fingerprint,
+                serialnumber, issuer, subject, validfrom, validto
+         FROM regulatedentitycertificate"""
+
+  private type Row = (Option[String], Option[String], Option[String], Option[String],
+    Option[String], Option[String], Option[String], Option[java.sql.Timestamp],
+    Option[java.sql.Timestamp])
+
+  private def readDate(value: Option[java.sql.Timestamp]): Date = value.map(t => new Date(t.getTime)).orNull
+
+  private def fromRow(row: Row): RegulatedEntityCertificate = row match {
+    case (certificateId, entityId, certificatePem, fingerprint, serialNumber, issuer, subject,
+          validFrom, validTo) =>
+      RegulatedEntityCertificate(certificateId.orNull, entityId.orNull, certificatePem.orNull,
+        fingerprint.orNull, serialNumber.orNull, issuer.orNull, subject.orNull, readDate(validFrom),
+        readDate(validTo))
+  }
+
+  private def query(condition: Fragment): List[RegulatedEntityCertificate] =
+    DoobieUtil.runQuery((selectColumns ++ condition).query[Row].to[List]).map(fromRow)
+
+  private def timestamp(value: Date): Option[java.sql.Timestamp] =
+    Option(value).map(d => new java.sql.Timestamp(d.getTime))
+
+  private def thisCertificate(regulatedEntityId: String, certificateId: String): Fragment =
+    fr"WHERE regulatedentityid = ${Option(regulatedEntityId)}" ++
+      fr"AND regulatedentitycertificateid = ${Option(certificateId)}"
+
+  def findAllByEntityId(regulatedEntityId: String): List[RegulatedEntityCertificate] =
+    query(fr"WHERE regulatedentityid = ${Option(regulatedEntityId)} ORDER BY validfrom ASC, id ASC")
+
+  def find(regulatedEntityId: String, certificateId: String): Box[RegulatedEntityCertificate] =
+    query(thisCertificate(regulatedEntityId, certificateId)).headOption match {
+      case Some(row) => Full(row)
+      case None => Empty
+    }
+
+  def findAllByFingerprint(fingerprint: String): List[RegulatedEntityCertificate] =
+    query(fr"WHERE fingerprint = ${Option(fingerprint)} ORDER BY id ASC")
+
+  def insert(row: RegulatedEntityCertificate): RegulatedEntityCertificate = {
+    val now = new java.sql.Timestamp(System.currentTimeMillis())
+    DoobieUtil.runUpdate(
+      sql"""INSERT INTO regulatedentitycertificate
+            (regulatedentitycertificateid, regulatedentityid, certificatepem, fingerprint,
+             serialnumber, issuer, subject, validfrom, validto, createdat, updatedat)
+            VALUES (${Option(row.regulatedEntityCertificateId)}, ${Option(row.regulatedEntityId)},
+             ${Option(row.certificatePem)}, ${Option(row.fingerprint)}, ${Option(row.serialNumber)},
+             ${Option(row.issuer)}, ${Option(row.subject)}, ${timestamp(row.validFrom)},
+             ${timestamp(row.validTo)}, $now, $now)"""
+        .update.run)
+    row
+  }
+
+  def delete(regulatedEntityId: String, certificateId: String): Int =
+    DoobieUtil.runUpdate(
+      (fr"DELETE FROM regulatedentitycertificate" ++ thisCertificate(regulatedEntityId, certificateId))
+        .update.run)
+
+  def deleteByEntityId(regulatedEntityId: String): Int =
+    DoobieUtil.runUpdate(
+      sql"DELETE FROM regulatedentitycertificate WHERE regulatedentityid = ${Option(regulatedEntityId)}"
+        .update.run)
 }

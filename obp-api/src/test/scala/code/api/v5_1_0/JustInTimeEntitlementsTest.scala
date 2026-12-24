@@ -31,6 +31,7 @@ import code.api.Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
 import code.api.util.APIUtil
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole
+import org.json4s.jvalue2extractable
 import code.api.util.ApiRole.{CanCreateEntitlementAtAnyBank, CanCreateEntitlementAtOneBank, CanGetAnyUser, CanGetMetricsAtOneBank}
 import code.api.util.ErrorMessages.UserHasMissingRoles
 import code.api.v2_1_0.MetricsJson

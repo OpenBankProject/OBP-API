@@ -27,8 +27,6 @@ TESOBE (http://www.tesobe.com/)
 
 package com.openbankproject.commons.util
 
-import scala.reflect.runtime.universe._
-import scala.reflect.runtime.{universe => ru}
 import Functions.Implicits._
 
 /**
@@ -68,11 +66,6 @@ abstract class OBPEnumeration[T <: EnumValue] { // trait not support context bou
 }
 
 object OBPEnumeration {
-  @deprecated("use the Class variants; this one needs scala-reflect", "1.10.1")
-  private def getEnumContainer(tp: Type): OBPEnumeration[_] = {
-    require(tp <:< typeOf[EnumValue], s"parameter must be sub-type of ${typeOf[EnumValue]}")
-    getEnumContainer(ru.runtimeMirror(this.getClass.getClassLoader).runtimeClass(tp).asInstanceOf[Class[EnumValue]])
-  }
 
   // the enumeration is the companion object of the value type
   private def getEnumContainer[T <: EnumValue](clazz: Class[T]): OBPEnumeration[T] = {
@@ -80,39 +73,25 @@ object OBPEnumeration {
     Class.forName(clazz.getName + "$", true, clazz.getClassLoader).getField("MODULE$").get(null).asInstanceOf[OBPEnumeration[T]]
   }
 
-  @deprecated("needs scala-reflect, which Scala 3 does not have; use the Class variant", "1.10.1")
-  def getValuesByType(tp: Type): List[EnumValue] = getEnumContainer(tp).values.map(_.asInstanceOf[EnumValue])
-
   def getValuesByClass[T <: EnumValue](clazz: Class[T]): List[T] = getEnumContainer(clazz).values
 
   def getValuesByInstance[T <: EnumValue](instance: T): List[T] = {
     val clazz = instance.getClass
-    val enumType = clazz.getInterfaces.headOption.getOrElse(clazz.getSuperclass)
+    // the value type: the trait or class of the value that extends EnumValue. Scala 3 may list other
+    // interfaces of an object, such as java.io.Serializable, before it.
+    val enumType = (clazz.getInterfaces.toList ++ Option(clazz.getSuperclass))
+      .find(it => it != classOf[EnumValue] && classOf[EnumValue].isAssignableFrom(it))
+      .getOrElse(clazz.getSuperclass)
     getValuesByClass(enumType.asInstanceOf[Class[T]])
   }
 
-  @deprecated("needs scala-reflect, which Scala 3 does not have; use the Class variant", "1.10.1")
-  def withNameOption(tp: Type, name: String): Option[EnumValue] = getEnumContainer(tp).withNameOption(name).map(_.asInstanceOf[EnumValue])
-
   def withNameOption[T <: EnumValue](clazz: Class[T], name: String): Option[T] = getEnumContainer(clazz).withNameOption(name)
-
-  @deprecated("needs scala-reflect, which Scala 3 does not have; use the Class variant", "1.10.1")
-  def withName(tp: Type, name: String): EnumValue = withNameOption(tp, name).get
 
   def withName[T <: EnumValue](clazz: Class[T], name: String): T = withNameOption[T](clazz, name).get
 
-  @deprecated("needs scala-reflect, which Scala 3 does not have; use the Class variant", "1.10.1")
-  def withIndexOption(tp: Type, index: Int): Option[EnumValue] = getEnumContainer(tp).withIndexOption(index).map(_.asInstanceOf[EnumValue])
-
   def withIndexOption[T <: EnumValue](clazz: Class[T], index: Int): Option[T] = getEnumContainer(clazz).withIndexOption(index)
 
-  @deprecated("needs scala-reflect, which Scala 3 does not have; use the Class variant", "1.10.1")
-  def withIndex(tp: Type, index: Int): EnumValue = withIndexOption(tp, index).get
-
   def withIndex[T <: EnumValue](clazz: Class[T], index: Int): T = withIndexOption[T](clazz, index).get
-
-  @deprecated("needs scala-reflect, which Scala 3 does not have; use the Class variant", "1.10.1")
-  def getExampleByType(tp: Type): EnumValue = getEnumContainer(tp).example.asInstanceOf[EnumValue]
 
   def getExampleByClass[T <: EnumValue](clazz: Class[T]): T = getEnumContainer(clazz).example
 }

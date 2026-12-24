@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
 package code.api.v5_0_0
 
 import code.api.util.ApiRole.canGetAdapterInfo
+import org.json4s.jvalue2extractable
 import code.api.util.ErrorMessages.{UserHasMissingRoles, AuthenticatedUserIsRequired}
 import code.api.v3_0_0.AdapterInfoJsonV300
 import code.api.v5_0_0.Http4s500.Implementations5_0_0
@@ -50,8 +51,7 @@ class GetAdapterInfoTest extends V500ServerSetup with DefaultUsers {
   object VersionOfApi extends Tag(ApiVersion.v5_0_0.toString)
   object ApiEndpoint extends Tag(nameOf(Implementations5_0_0.getAdapterInfo))
 
-  Feature("Get Adapter Info v5.0.0")
-  {
+  Feature("Get Adapter Info v5.0.0") {
     Scenario(s"$AuthenticatedUserIsRequired error case", ApiEndpoint, VersionOfApi) {
       When("We make a request v5.0.0")
       val request310 = (v5_0_0_Request / "adapter").GET

@@ -28,12 +28,16 @@ TESOBE (http://www.tesobe.com/)
 package code.api.ResourceDocs1_4_0
 
 import org.json4s._
+import org.json4s.native.JsonMethods.parse
 import code.api.util.APIUtil.ResourceDoc
+import code.api.v1_4_0.JSONFactory1_4_0
 import code.api.v1_4_0.V140ServerSetup
+
 import code.util.Helper.MdcLoggable
 
 import scala.collection.mutable.ArrayBuffer
 import code.api.util.http4s.Http4sResourceDocAggregation
+import code.api.v7_0_0.Http4s700
 
 // Test case classes for JSON escaping tests
 case class TestWithQuotes(name: String, description: String)
@@ -128,6 +132,18 @@ class SwaggerFactoryUnitTest extends V140ServerSetup with MdcLoggable {
             SwaggerJSONFactory.translateEntity(e.successResponseBody)
           }
 
+      // Guard before use, not decoration: allFields is collected reflectively, and when
+      // ReflectUtils could not see a Scala-3-compiled object's members it returned an empty list.
+      // Every scenario that maps over it then passed by doing nothing, so the definitions it is
+      // meant to contribute went missing without a single red test. The number is deliberately a
+      // floor well under the ~777 members declared, not an exact count: this must fail when the
+      // collector breaks, not every time someone adds a field.
+      withClue("SwaggerDefinitionsJSON.allFields is empty or nearly so - the reflective collector " +
+        "is not seeing the object's members, and every check that maps over it is passing " +
+        "vacuously: ") {
+        SwaggerDefinitionsJSON.allFields.size should be >= 100
+      }
+
       val listNestedMissingDefinition: List[String] =
         SwaggerDefinitionsJSON.allFields
           .map(SwaggerJSONFactory.translateEntity)
@@ -147,6 +163,74 @@ class SwaggerFactoryUnitTest extends V140ServerSetup with MdcLoggable {
       allStrings.toString() should not include ("definitions/scala.Some")
 
       logger.debug(allStrings)
+    }
+
+    Scenario("No published property is a $ref to a boxed primitive or to Object") {
+      // Those names are never definitions - nothing here publishes a definition called `Long` or
+      // `Object` - so such a property is a dangling reference: a generated client resolves it to
+      // nothing, and the field's real type is gone from the document.
+      //
+      // It is the shape a field takes when buildSwaggerSchema cannot tell what type it is. The
+      // class file's Java generic signature cannot hold a value type as a type argument -
+      // `Option[Long]` is emitted as `scala.Option<java.lang.Object>` - so a field type read from
+      // it alone lands on {"$ref":"#/definitions/Object"}. TypeShape takes the argument from TASTy;
+      // this fails if any field is still read without it.
+      val resourceDocList: ArrayBuffer[ResourceDoc] =
+        // allResourceDocs, not resourceDocs: the latter is an ArrayBuffer filled by
+        // Implementations7_0_0's body, and touching Http4s700 alone does not initialise that
+        // nested object - so `resourceDocs` reads empty unless some other suite happened to
+        // serve a v7 request first. allResourceDocs forces it (see its own comment).
+        // v600 is the cumulative catalog - each version's docs plus every older version's - so
+        // it already carries v2.1.0 through v6.0.0; only v7 sits outside it.
+        Http4s700.allResourceDocs ++ Http4sResourceDocAggregation.v600
+
+      resourceDocList.size should be > 500
+
+      val notDefinitions =
+        Set("Object", "Boolean", "Integer", "Long", "Float", "Double", "Short", "Byte", "Character")
+
+      def refsIn(schema: JValue): List[String] = schema match {
+        case JObject(fields) =>
+          fields.flatMap {
+            case ("$ref", JString(target)) => List(target.substring(target.lastIndexOf('/') + 1))
+            case (_, v) => refsIn(v)
+          }
+        case _ => Nil
+      }
+
+      // Built the way the server builds it (Http4sResourceDocs' swagger branch), not by calling
+      // translateEntity per example body. Most definitions are reached only as the target of a
+      // $ref from another one - AllConsentJsonV510 is published because ConsentsJsonV510 holds a
+      // list of it, never as a body in its own right - and a per-body walk translates only the
+      // bodies, so it cannot see them. loadDefinitions does the nested walk, so this is the whole
+      // published surface rather than its top layer.
+      val resourceDocJsonList =
+        JSONFactory1_4_0.createResourceDocsJson(resourceDocList.toList, isVersion4OrHigher = true, None).resource_docs
+      val definitions =
+        SwaggerJSONFactory.loadDefinitions(resourceDocJsonList, SwaggerDefinitionsJSON.allFields) \\ "definitions" match {
+          case JObject(defs) => defs
+          case other => fail(s"expected a definitions object, got: ${other.getClass.getSimpleName}")
+        }
+
+      definitions.size should be > 100
+
+      val offenders = definitions.flatMap {
+        case (definitionName, JObject(body)) =>
+          val properties =
+            body.collectFirst { case ("properties", JObject(props)) => props }.getOrElse(Nil)
+          properties.flatMap { case (fieldName, schema) =>
+            refsIn(schema).filter(notDefinitions).map(bad => s"$definitionName.$fieldName -> $$ref:$bad")
+          }
+        case _ => Nil
+      }.distinct.sorted
+
+      withClue(
+        s"${offenders.size} field(s) publish a dangling $$ref. A field of an erased type (an Option " +
+        "of a value type, or a collection of one) takes its published type from its example value, " +
+        "so an offender here almost always means that field's example is None or absent - give it a " +
+        s"real value:\n${offenders.mkString("\n")}\n") {
+        offenders shouldBe empty
+      }
     }
   }
 

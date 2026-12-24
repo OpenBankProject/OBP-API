@@ -41,7 +41,6 @@ import net.liftweb.common.{Box, Empty}
 import scala.concurrent.Future
 import scala.util.Try
 import com.openbankproject.commons.ExecutionContext.Implicits.global
-import net.liftweb.mapper.By
 
 object BerlinGroupCheck extends MdcLoggable {
 
@@ -234,8 +233,8 @@ object BerlinGroupCheck extends MdcLoggable {
       // lookup goes through the index on the metric table's correlationid column.
       val alreadyUsed = maybeRequestId match {
         case Some(id) =>
-          MappedMetric.findAll(By(MappedMetric.correlationId, id), By(MappedMetric.verb, "POST"), By(MappedMetric.httpCode, 201)).nonEmpty
-        case _ =>
+          MappedMetric.existsCreatedWithCorrelationId(id)
+        case None =>
           false
       }
       if (alreadyUsed) {
@@ -411,7 +410,7 @@ object BerlinGroupCheck extends MdcLoggable {
     forwardResult._1.toOption.exists(user => !Consent.isConsumersOwnUser(user, consumer)) &&
       !presentsAConsent(reqHeaders) &&
       isScaFrontEndRequest(verb, url) &&
-      Consent.isScaFrontEnd(consumer.map(_.consumerId.get))
+      Consent.isScaFrontEnd(consumer.map(_.consumerId))
   }
 
   /**

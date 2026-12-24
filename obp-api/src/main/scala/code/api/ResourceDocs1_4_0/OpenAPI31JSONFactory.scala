@@ -755,7 +755,7 @@ object OpenAPI31JSONFactory extends MdcLoggable {
         val schemaType = fieldMap.get("type").collect { case JString(t) => t }
         val format = fieldMap.get("format").collect { case JString(f) => f }
 
-        val enumValues = fieldMap.get("enum").collect {
+        val `enum` = fieldMap.get("enum").collect {
           case JArray(values) => values
         }
 
@@ -784,7 +784,7 @@ object OpenAPI31JSONFactory extends MdcLoggable {
           properties = properties,
           items = items,
           required = required,
-          `enum` = enumValues,
+          `enum` = `enum`,
           minItems = minItems,
           maxItems = maxItems
         )

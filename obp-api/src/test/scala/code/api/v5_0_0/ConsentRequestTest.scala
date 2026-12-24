@@ -38,7 +38,7 @@ import code.api.v4_0_0.UsersJsonV400
 import code.api.v5_0_0.Http4s500.Implementations5_0_0
 import code.consent.ConsentStatus
 import code.entitlement.Entitlement
-import code.setup.PropsReset
+import code.setup.{EnvVarOverride, PropsReset}
 import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.model.{AccountRoutingJsonV121, ErrorMessage}
 import com.openbankproject.commons.util.ApiVersion
@@ -47,7 +47,7 @@ import org.scalatest.Tag
 
 import scala.language.postfixOps
 
-class ConsentRequestTest extends V500ServerSetup with PropsReset{
+class ConsentRequestTest extends V500ServerSetup with PropsReset with EnvVarOverride {
 
   /**
     * Test tags
@@ -74,7 +74,7 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset{
       address = testAccountId1.value), Constant.SYSTEM_OWNER_VIEW_ID))
   lazy val postConsentRequestJson = SwaggerDefinitionsJSON.postConsentRequestJsonV500
     .copy(entitlements=Some(entitlements))
-    .copy(consumer_id=Some(testConsumer.consumerId.get))
+    .copy(consumer_id=Some(testConsumer.consumerId))
     .copy(bank_id=Some(bankId))
     .copy(account_access=accountAccess)
 
@@ -286,7 +286,7 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset{
     scenario("Only the creating consumer or the consumer it names can get a Consent Request", ApiEndpoint1, ApiEndpoint6, VersionOfApi) {
       When("The consumer of user1 creates a Consent Request for the consumer of user3")
       val createConsentResponse = makePostRequest(createConsentRequestUrl,
-        write(postConsentRequestJson.copy(consumer_id = Some(testConsumer3.consumerId.get))))
+        write(postConsentRequestJson.copy(consumer_id = Some(testConsumer3.consumerId))))
       createConsentResponse.code should equal(201)
       val consentRequestId = createConsentResponse.body.extract[ConsentRequestResponseJson].consent_request_id
       val getUrl = v5_0_0_Request / "consumer" / "consent-requests" / consentRequestId
@@ -304,7 +304,7 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset{
     scenario("The ASPSP's own SCA front end can get a Consent Request", ApiEndpoint1, ApiEndpoint6, VersionOfApi) {
       When("The consumer of user1 creates a Consent Request for the consumer of user3")
       val createConsentResponse = makePostRequest(createConsentRequestUrl,
-        write(postConsentRequestJson.copy(consumer_id = Some(testConsumer3.consumerId.get))))
+        write(postConsentRequestJson.copy(consumer_id = Some(testConsumer3.consumerId))))
       createConsentResponse.code should equal(201)
       val consentRequestId = createConsentResponse.body.extract[ConsentRequestResponseJson].consent_request_id
       val getUrl = v5_0_0_Request / "consumer" / "consent-requests" / consentRequestId
@@ -314,7 +314,7 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset{
       makeGetRequest(getUrl.GET <@ (user2)).code should equal(400)
 
       And("It can read it once the ASPSP declares it as its SCA front end")
-      setPropsValues("sca_front_end_consumer_ids" -> testConsumer2.consumerId.get)
+      setPropsValues("sca_front_end_consumer_ids" -> testConsumer2.consumerId)
       val frontEndResponse = makeGetRequest(getUrl.GET <@ (user2))
       frontEndResponse.code should equal(200)
       frontEndResponse.body.extract[ConsentRequestResponseJson].consent_request_id should equal(consentRequestId)
@@ -378,6 +378,8 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset{
       When("We create a consent with an EMAIL challenge while the SMTP settings cannot be read")
       // Outside mail test mode the mapped connector reads the SMTP settings before it builds its Future, so a bad
       // port throws at once rather than failing a Future. No SMTP connection is attempted.
+      // OBP_MAIL_TEST_MODE, which run_tests_parallel.sh sets, outranks the prop, so it is switched off as well.
+      withEnvOverride("OBP_MAIL_TEST_MODE" -> "false") {
       setPropsValues("mail.test.mode" -> "false", "mail.smtp.port" -> "not-a-port")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanGetAnyUser.toString)
       val createConsentRequestResponse = makePostRequest(createConsentRequestUrl, write(postConsentRequestJson))
@@ -389,6 +391,7 @@ class ConsentRequestTest extends V500ServerSetup with PropsReset{
       val getConsent = makeGetRequest(getConsentByRequestIdUrl(consentRequestId))
       getConsent.code should equal(200)
       getConsent.body.extract[ConsentJsonV500].status should equal(ConsentStatus.REJECTED.toString)
+      }
     }
 
     Scenario("SMS that cannot be sent: the consent is rejected rather than left waiting for an answer", ApiEndpoint1, ApiEndpoint2, ApiEndpoint3, VersionOfApi) {

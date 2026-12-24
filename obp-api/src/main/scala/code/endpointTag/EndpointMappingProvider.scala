@@ -27,6 +27,8 @@ TESOBE (http://www.tesobe.com/)
 
 package code.endpointTag
 
+import com.openbankproject.commons.util.ReflectUtils
+
 /* For Connector endpoint routing, star connector use this provider to find proxy connector name */
 
 import org.json4s._

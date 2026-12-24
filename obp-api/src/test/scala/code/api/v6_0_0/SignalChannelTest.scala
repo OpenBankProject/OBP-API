@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v6_0_0
 
+import org.json4s.jvalue2monadic
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.CanDeleteSignalChannel
 import code.api.util.ErrorMessages
@@ -34,6 +35,7 @@ import code.api.util.ErrorMessages.{SignalMessageContainsDangerousCharacters, Si
 import code.signal.SignalContentPolicy
 import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
+import org.json4s.jvalue2extractable
 import org.json4s.JsonAST.JValue
 import org.scalatest.Tag
 import org.json4s.jvalue2extractable

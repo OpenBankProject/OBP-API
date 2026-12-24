@@ -54,7 +54,7 @@ class PaymentLockWaitTest extends V400ServerSetup {
     Await.result(send(APIUtil.generateUUID()), 30.seconds)
 
     val paymentId = APIUtil.generateUUID()
-    MappedTransactionRequest.create.mTransactionRequestId(paymentId).mStatus("INITIATED").mType("SANDBOX_TAN").saveMe()
+    MappedTransactionRequest.insert(MappedTransactionRequest.empty.copy(transactionRequestId = paymentId, status = "INITIATED", transactionType = "SANDBOX_TAN"))
     val holder = APIUtil.vendor.HikariDatasource.ds.getConnection()
     try {
       holder.setAutoCommit(false)

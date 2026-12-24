@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v7_0_0
 
+import org.json4s.jvalue2extractable
 import code.api.v7_0_0.Http4s700.Implementations7_0_0
 import code.api.v7_0_0.JSONFactory700.ApiTagsJsonV700
 import code.setup.ServerSetupWithTestData

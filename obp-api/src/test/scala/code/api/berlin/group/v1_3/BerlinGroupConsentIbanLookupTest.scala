@@ -32,11 +32,9 @@ import code.api.berlin.group.v1_3.JSONFactory_BERLIN_GROUP_1_3.{ConsentAccessAcc
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ErrorMessages._
 import code.api.v5_1_0.PutConsentPayloadJsonV510
-import code.bankconnectors.Connector
-import code.model.dataAccess.BankAccountRouting
+import code.bankconnectors.{BankAccountRoutingRow, Connector, DoobieBankAccountRoutingQueries}
 import code.setup.APIResponse
 import com.openbankproject.commons.model.enums.AccountRoutingScheme
-import net.liftweb.mapper.By
 import org.json4s.jvalue2extractable
 import org.json4s.native.Serialization.write
 import org.scalatest.Tag
@@ -57,8 +55,8 @@ class BerlinGroupConsentIbanLookupTest extends BerlinGroupConsentFixtures {
 
   private def ref(iban: String) = ConsentAccessAccountsJson(Some(iban), None, None, None, None, None)
 
-  private def routings: List[BankAccountRouting] = BankAccountRouting
-    .findAll(By(BankAccountRouting.AccountRoutingScheme, AccountRoutingScheme.IBAN.toString))
+  private def routings: List[BankAccountRoutingRow] = DoobieBankAccountRoutingQueries
+    .findAllByScheme(AccountRoutingScheme.IBAN.toString)
     .sortBy(_.accountRouting.address)
 
   /** The IBANs the connector was asked for while `body` ran, with the result of `body`. */

@@ -105,6 +105,13 @@ class CustomJsonFormatsTest extends AnyFeatureSpec with Matchers with GivenWhenT
       obj2 should  equal (SecondTypeForTest(null, 12))
     }
   }
+
+  Feature("an obp-commons object that is not JsonAble") {
+    Scenario("it is written as an empty object") {
+      implicit val formats: Formats = CustomJsonFormats.formats
+      json.Extraction.decompose(com.openbankproject.commons.model.CardAction) should equal (JObject(Nil))
+    }
+  }
 }
 
 

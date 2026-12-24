@@ -52,7 +52,7 @@ import com.openbankproject.commons.model.{AccountId, BankId, BankIdAccountId, Tr
 import com.openbankproject.commons.util.{ApiVersion, ScannedApiVersion}
 import com.openbankproject.commons.util.JsonAliases
 import net.liftweb.common.{Box, Full}
-import org.json4s.{Formats, JObject}
+import org.json4s.{Formats, JObject, jvalue2extractable}
 import org.http4s._
 import org.http4s.dsl.io._
 import com.openbankproject.commons.ExecutionContext.Implicits.global
@@ -165,7 +165,7 @@ object Http4sUKOBv401AccountInfo extends MdcLoggable {
               Helper.booleanToFuture(s"$InvalidUKConsentPermissions$reason", 400, Some(cc))(false)
             case None => Future.successful(true)
           }
-          consumerId = cc.consumer.map(_.consumerId.get)
+          consumerId = cc.consumer.map(_.consumerId)
           _ <- passesPsd2Aisp(Some(cc))
           createdConsent <- Future(Consents.consentProvider.vend.saveUKConsent(
             createdByUser,

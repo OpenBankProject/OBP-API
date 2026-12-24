@@ -89,7 +89,8 @@ class FrozenClassTest extends ServerSetup {
           val changedTypes =  for {
             (pTypeName, pFields)  <- persistedTypeNameToTypeValFields.toList
             (typeName, fields) <- typeNameToTypeValFields.toList
-            if(pTypeName == typeName && pFields != fields)
+            // Compared without type aliases: see FrozenTypeNames.
+            if(pTypeName == typeName && FrozenTypeNames.normalize(pFields) != FrozenTypeNames.normalize(fields))
           } yield {
             val expectedStructure = pFields.map(pair => s"${pair._1}:${pair._2}").mkString("(", ", ", ")")
             val actualStructure = fields.map(pair => s"${pair._1}:${pair._2}").mkString("(", ", ", ")")

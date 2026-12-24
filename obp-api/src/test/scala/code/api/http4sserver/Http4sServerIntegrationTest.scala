@@ -63,8 +63,8 @@ class Http4sServerIntegrationTest extends ServerSetup with DefaultUsers with Ser
 
   override def afterAll(): Unit = {
     super.afterAll()
-    code.views.system.ViewDefinition.bulkDelete_!!()
-    AccountAccess.bulkDelete_!!()
+    code.views.system.ViewDefinition.deleteAll()
+    AccountAccess.deleteAll()
   }
 
   private def execOkHttp(req: OBPReq): (Int, String, Map[String, String]) = {
@@ -305,19 +305,16 @@ class Http4sServerIntegrationTest extends ServerSetup with DefaultUsers with Ser
       Given("A product of the bank carries tags")
       val productCode = "tagged-product-v600"
       val bankId = com.openbankproject.commons.model.BankId("testBank0")
-      val product = code.products.MappedProduct.create
-        .mBankId("testBank0")
-        .mCode(productCode)
-        .mName("Tagged Product")
-        .mLicenseId("some-license")
-        .mLicenseName("Some License")
-        .saveMe()
+      code.products.MappedProduct.createOrUpdate(bankId = "testBank0", code = productCode, parentProductCode = None,
+        name = "Tagged Product", category = "", family = "", superFamily = "", moreInfoUrl = "",
+        termsAndConditionsUrl = "", details = "", description = "",
+        licenseId = "some-license", licenseName = "Some License")
       code.products.ProductTagsProvider.setTags(bankId, com.openbankproject.commons.model.ProductCode(productCode), List("savings", "green"))
 
       When("We request the products of the bank")
       val (status, body) = makeHttp4sGetRequest(s"/obp/v6.0.0/banks/testBank0/products")
       code.products.ProductTagsProvider.setTags(bankId, com.openbankproject.commons.model.ProductCode(productCode), Nil)
-      product.delete_!
+      code.products.MappedProduct.delete("testBank0", productCode)
 
       Then("We should get a 200 response")
       status should equal(200)
@@ -332,19 +329,16 @@ class Http4sServerIntegrationTest extends ServerSetup with DefaultUsers with Ser
       Given("A product of the bank carries tags and products are public by default")
       val productCode = "tagged-product-anon-v600"
       val bankId = com.openbankproject.commons.model.BankId("testBank0")
-      val product = code.products.MappedProduct.create
-        .mBankId("testBank0")
-        .mCode(productCode)
-        .mName("Tagged Product")
-        .mLicenseId("some-license")
-        .mLicenseName("Some License")
-        .saveMe()
+      code.products.MappedProduct.createOrUpdate(bankId = "testBank0", code = productCode, parentProductCode = None,
+        name = "Tagged Product", category = "", family = "", superFamily = "", moreInfoUrl = "",
+        termsAndConditionsUrl = "", details = "", description = "",
+        licenseId = "some-license", licenseName = "Some License")
       code.products.ProductTagsProvider.setTags(bankId, com.openbankproject.commons.model.ProductCode(productCode), List("savings"))
 
       When("An anonymous caller asks for the product's tags")
       val (status, body) = makeHttp4sGetRequest(s"/obp/v6.0.0/banks/testBank0/products/$productCode/tags")
       code.products.ProductTagsProvider.setTags(bankId, com.openbankproject.commons.model.ProductCode(productCode), Nil)
-      product.delete_!
+      code.products.MappedProduct.delete("testBank0", productCode)
 
       Then("We should get a 200 response with the tags")
       status should equal(200)

@@ -32,9 +32,9 @@ import code.util.Helper.MdcLoggable
 import org.json4s._
 import com.openbankproject.commons.util.JsonAliases._
 import org.scalatest.{BeforeAndAfterAll, BeforeAndAfterEach, GivenWhenThen}
+import java.util.Date
 import org.scalatest.featurespec.AnyFeatureSpec
 import org.scalatest.matchers.should.Matchers
-import java.util.Date
 
 /**
  * Preservation Property Tests for Non-Nested Array Behavior

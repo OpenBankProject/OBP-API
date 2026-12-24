@@ -27,6 +27,7 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v7_0_0
 
+import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ErrorMessages.ApplicationNotIdentified
 import code.api.v6_0_0.V600ServerSetup
@@ -55,8 +56,8 @@ class CurrentConsumerIdentityTest extends V600ServerSetup {
       Then("We should get a 200")
       response.code should equal(200)
       val identity = response.body.extract[CurrentConsumerIdentityJsonV700]
-      identity.consumer_id should equal(testConsumer.consumerId.get)
-      identity.consumer_name should equal(testConsumer.name.get)
+      identity.consumer_id should equal(testConsumer.consumerId)
+      identity.consumer_name should equal(testConsumer.name)
       And("the body carries only the two identity fields")
       response.body.asInstanceOf[org.json4s.JObject].obj.map(_._1).toSet should equal(Set("consumer_id", "consumer_name"))
     }
@@ -64,7 +65,7 @@ class CurrentConsumerIdentityTest extends V600ServerSetup {
     Scenario("A different user sees their own Consumer", ApiEndpoint1, VersionOfApi) {
       val response = makeGetRequest((v7_0_0_Request / "consumers" / "current" / "identity").GET <@ (user2))
       response.code should equal(200)
-      response.body.extract[CurrentConsumerIdentityJsonV700].consumer_id should equal(testConsumer2.consumerId.get)
+      response.body.extract[CurrentConsumerIdentityJsonV700].consumer_id should equal(testConsumer2.consumerId)
     }
   }
 }

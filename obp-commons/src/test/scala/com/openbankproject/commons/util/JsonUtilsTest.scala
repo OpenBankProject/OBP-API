@@ -36,11 +36,11 @@ import org.json4s._
 import com.openbankproject.commons.util.JsonAliases._
 import org.json4s.JsonAST.JValue
 import org.scalatest.Tag
-import org.scalatest.flatspec.AnyFlatSpec
-import org.scalatest.matchers.should.Matchers
 
 import java.text.SimpleDateFormat
 import scala.collection.immutable.{List, Nil}
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 class JsonUtilsTest extends AnyFlatSpec with Matchers {
   object FunctionsTag extends Tag("JsonUtils")

@@ -1,0 +1,34 @@
+# Corrections that only a SQL Server database needs.
+#
+# Two legacy migrations widen columns of authuser and mappeduserauthcontext. On SQL Server they have to drop
+# the index on those columns first. Earlier builds then created it again without UNIQUE. The baseline finds an
+# index of the right name and leaves it alone, so such a database would stay without the constraint.
+#
+# DROP_EXISTING replaces the index in one statement. If the table holds two rows with the same key, the
+# statement fails, the old index stays, and the log names the key. The rows then have to be sorted out by
+# hand: for authuser they are two users with the same username at one provider.
+databaseChangeLog:
+  - changeSet:
+      id: sqlserver-make-unique-authuser_username_provider
+      author: obp
+      dbms: mssql
+      preConditions:
+        - onFail: MARK_RAN
+        - sqlCheck:
+            expectedResult: 1
+            sql: SELECT COUNT(*) FROM sys.indexes WHERE object_id = OBJECT_ID('authuser') AND name = 'authuser_username_provider' AND is_unique = 0
+      changes:
+        - sql:
+            sql: CREATE UNIQUE INDEX authuser_username_provider ON authuser (username, provider) WITH (DROP_EXISTING = ON)
+  - changeSet:
+      id: sqlserver-make-unique-mappeduserauthcontext_muserid_mkey_createdat
+      author: obp
+      dbms: mssql
+      preConditions:
+        - onFail: MARK_RAN
+        - sqlCheck:
+            expectedResult: 1
+            sql: SELECT COUNT(*) FROM sys.indexes WHERE object_id = OBJECT_ID('mappeduserauthcontext') AND name = 'mappeduserauthcontext_muserid_mkey_createdat' AND is_unique = 0
+      changes:
+        - sql:
+            sql: CREATE UNIQUE INDEX mappeduserauthcontext_muserid_mkey_createdat ON mappeduserauthcontext (muserid, mkey, createdat) WITH (DROP_EXISTING = ON)

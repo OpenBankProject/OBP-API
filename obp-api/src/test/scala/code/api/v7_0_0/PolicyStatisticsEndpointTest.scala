@@ -1,6 +1,8 @@
 package code.api.v7_0_0
 
-import code.api.util.APIUtil
+import code.api.util.{APIUtil, DoobieUtil}
+import doobie.implicits._
+import doobie.implicits.javasql._
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.CanGetPolicyStatistics
 import code.api.util.ErrorMessages.{AuthenticatedUserIsRequired, InvalidPolicyStatisticsMonths, UserHasMissingRoles}
@@ -83,20 +85,30 @@ class PolicyStatisticsEndpointTest extends V600ServerSetup {
       val entity = MappedRegulatedEntityProvider.createRegulatedEntity(None, Some(certificate), Some("Policy Test TPP"),
         Some("POLICY-" + randomString(6)), Some("PSD_AISP_POLICY_TEST"), None, None, None, None, None, None)
         .openOrThrowException("test regulated entity could not be created")
-      val consumer = Consumer.create.key(randomString(40).toLowerCase).secret(randomString(40).toLowerCase)
-        .name("policy-statistics-" + randomString(8)).description("policy statistics test").isActive(true)
-        .clientCertificate(certificate).saveMe()
-      val consumerId = consumer.consumerId.get
+      val consumer = Consumer.insert(Consumer(consumerId = APIUtil.generateUUID(),
+        key = randomString(40).toLowerCase, secret = randomString(40).toLowerCase,
+        name = "policy-statistics-" + randomString(8), description = "policy statistics test",
+        isActive = true, clientCertificate = certificate))
+      val consumerId = consumer.consumerId
 
-      def call(function: String) = MappedMetric.create.consumerId(consumerId).userId(resourceUser1.userId)
-        .implementedByPartialFunction(function).implementedInVersion("v5.1.0").url("/policy-statistics-test")
-        .date(inTestMonth).verb("GET").httpCode(200).saveMe()
-      def consent(jwt: String) = MappedConsent.create.mConsumerId(consumerId).mUserId(resourceUser1.userId)
-        .mJsonWebToken(jwt).mStatus("VALID").createdAt(inTestMonth).saveMe()
+      def call(function: String) = MappedMetric.insert(userId = resourceUser1.userId,
+        url = "/policy-statistics-test", date = inTestMonth, duration = 0L, userName = "", appName = "",
+        developerEmail = "", consumerId = consumerId, implementedByPartialFunction = function,
+        implementedInVersion = "v5.1.0", verb = "GET", httpCode = 200, correlationId = "",
+        responseBody = "", sourceIp = "", targetIp = "", apiInstanceId = "", consentReferenceId = "",
+        certificateTrust = "", certificateTrustDetail = "")
+      // The insert stamps the row with the current time, so the test month is written afterwards
+      def consent(jwt: String) = {
+        val row = MappedConsent.insert(userId = resourceUser1.userId, consumerId = consumerId, status = "VALID")
+        DoobieUtil.runUpdate(sql"""UPDATE mappedconsent SET mjsonwebtoken = $jwt,
+              createdat = ${new java.sql.Timestamp(inTestMonth.getTime)}
+              WHERE mconsentid = ${row.consentId}""".update.run)
+      }
 
-      val calls = List.fill(10)(call("getBanks")) ++ List.fill(3)(call("noSuchEndpointPolicyStatisticsTest"))
-      val consents = List.fill(10)(consent(consentJwt(List("ReadAccountsBerlinGroup"), Nil))) ++
-        List.fill(2)(consent(consentJwt(Nil, List("CanGetAnyUser"))))
+      List.fill(10)(call("getBanks"))
+      List.fill(3)(call("noSuchEndpointPolicyStatisticsTest"))
+      List.fill(10)(consent(consentJwt(List("ReadAccountsBerlinGroup"), Nil)))
+      List.fill(2)(consent(consentJwt(Nil, List("CanGetAnyUser"))))
       try {
         val response = withRole(makeGetRequest(policyStatistics.GET <@ (user1) <<?
           List("from_month" -> testMonth, "to_month" -> testMonth)))
@@ -119,9 +131,9 @@ class PolicyStatisticsEndpointTest extends V600ServerSetup {
         body should not include consumerId
         body should not include resourceUser1.userId
       } finally {
-        calls.foreach(_.delete_!)
-        consents.foreach(_.delete_!)
-        consumer.delete_!
+        DoobieUtil.runUpdate(sql"DELETE FROM metric WHERE consumerid = $consumerId".update.run)
+        DoobieUtil.runUpdate(sql"DELETE FROM mappedconsent WHERE mconsumerid = $consumerId".update.run)
+        DoobieUtil.runUpdate(sql"DELETE FROM consumer WHERE id = ${consumer.id}".update.run)
         MappedRegulatedEntityProvider.deleteRegulatedEntity(entity.entityId)
       }
     }

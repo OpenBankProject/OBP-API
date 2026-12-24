@@ -26,12 +26,14 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.group
 
-import java.util.Date
-
-import code.util.{MappedUUID, UUIDString}
-import net.liftweb.common.{Box, Failure}
-import net.liftweb.mapper._
+import code.api.util.DoobieUtil
+import doobie._
+import doobie.implicits._
+import doobie.implicits.javasql._
+import net.liftweb.common.{Box, Empty, Failure, Full}
 import net.liftweb.util.Helpers.tryo
+
+import java.util.Date
 
 /** Where a Group Membership Request is: waiting for an answer, or answered. */
 object GroupMembershipRequestStatus extends Enumeration {
@@ -48,33 +50,29 @@ object GroupMembershipRequests {
 
   def create(groupId: String, userId: String, businessJustification: String): Box[GroupMembershipRequest] =
     tryo {
-      GroupMembershipRequest.create
-        .GroupId(groupId)
-        .UserId(userId)
-        .BusinessJustification(businessJustification)
-        .Status(GroupMembershipRequestStatus.INITIATED.toString)
-        .saveMe()
+      GroupMembershipRequest.insert(groupId, userId, businessJustification,
+        GroupMembershipRequestStatus.INITIATED.toString)
     }
 
   def get(groupMembershipRequestId: String): Box[GroupMembershipRequest] =
-    GroupMembershipRequest.find(By(GroupMembershipRequest.GroupMembershipRequestId, groupMembershipRequestId))
+    GroupMembershipRequest.find(fr"WHERE groupmembershiprequestid = ${Option(groupMembershipRequestId)}")
 
   /** The user's request for the Group that is still waiting for an answer, if there is one. */
   def initiated(groupId: String, userId: String): Box[GroupMembershipRequest] =
     GroupMembershipRequest.find(
-      By(GroupMembershipRequest.GroupId, groupId),
-      By(GroupMembershipRequest.UserId, userId),
-      By(GroupMembershipRequest.Status, GroupMembershipRequestStatus.INITIATED.toString))
+      fr"""WHERE groupid = ${Option(groupId)} AND userid = ${Option(userId)}
+           AND status = ${Option(GroupMembershipRequestStatus.INITIATED.toString)}""")
 
   /** The user's requests, newest first. */
   def ofUser(userId: String): List[GroupMembershipRequest] =
-    GroupMembershipRequest.findAll(By(GroupMembershipRequest.UserId, userId), OrderBy(GroupMembershipRequest.createdAt, Descending))
+    GroupMembershipRequest.findAll(fr"WHERE userid = ${Option(userId)}")
 
   /** All requests, newest first, optionally only those with one status or for one Group. */
   def all(status: Option[String], groupId: Option[String]): List[GroupMembershipRequest] = {
-    val filters: List[QueryParam[GroupMembershipRequest]] =
-      status.toList.map(s => By(GroupMembershipRequest.Status, s)) ++ groupId.toList.map(g => By(GroupMembershipRequest.GroupId, g))
-    GroupMembershipRequest.findAll(filters :+ OrderBy(GroupMembershipRequest.createdAt, Descending): _*)
+    val filters: List[Fragment] =
+      status.toList.map(s => fr"status = ${Option(s)}") ++ groupId.toList.map(g => fr"groupid = ${Option(g)}")
+    val where = if (filters.isEmpty) Fragment.empty else fr"WHERE" ++ filters.reduce((a, b) => a ++ fr"AND" ++ b)
+    GroupMembershipRequest.findAll(where)
   }
 
   /**
@@ -85,7 +83,7 @@ object GroupMembershipRequests {
              checkerComment: String): Box[GroupMembershipRequest] =
     get(groupMembershipRequestId).flatMap { request =>
       val rows = code.bankconnectors.DoobieBusinessStatusQueries.conditionalGroupMembershipRequestStatus(
-        request.id.get, GroupMembershipRequestStatus.INITIATED.toString, status.toString, checkerUserId, checkerComment)
+        request.id, GroupMembershipRequestStatus.INITIATED.toString, status.toString, checkerUserId, checkerComment)
       if (rows == 1) get(groupMembershipRequestId)
       else Failure(code.api.util.ErrorMessages.GroupMembershipRequestNotInitiated)
     }
@@ -95,43 +93,92 @@ object GroupMembershipRequests {
     initiated(groupId, userId).foreach(request =>
       answer(request.groupMembershipRequestId, GroupMembershipRequestStatus.APPROVED, checkerUserId, "Added to the Group."))
 
-  /** Withdraw a waiting request. Only a request that is still INITIATED is deleted. */
+  /**
+   * Withdraw a waiting request. Only a request that is still INITIATED is deleted: the status is checked by the
+   * DELETE itself, so a request answered at the same moment stays on record and the withdrawal gets a Failure.
+   */
   def withdraw(groupMembershipRequestId: String): Box[Boolean] =
     get(groupMembershipRequestId).flatMap { request =>
-      if (request.status == GroupMembershipRequestStatus.INITIATED.toString) tryo(request.delete_!)
-      else Failure(code.api.util.ErrorMessages.GroupMembershipRequestNotInitiated)
+      tryo(GroupMembershipRequest.deleteIfStatus(request.id, GroupMembershipRequestStatus.INITIATED.toString)).flatMap {
+        case true => Full(true)
+        case false => Failure(code.api.util.ErrorMessages.GroupMembershipRequestNotInitiated)
+      }
     }
 
   /** Delete every request for a Group, when the Group itself is deleted. */
   def deleteOfGroup(groupId: String): Box[Boolean] =
-    tryo(GroupMembershipRequest.findAll(By(GroupMembershipRequest.GroupId, groupId)).forall(_.delete_!))
+    tryo {
+      DoobieUtil.runUpdate(sql"DELETE FROM groupmembershiprequest WHERE groupid = ${Option(groupId)}".update.run)
+      true
+    }
 }
 
-class GroupMembershipRequest extends LongKeyedMapper[GroupMembershipRequest] with IdPK with CreatedUpdated {
+/**
+ * One row of groupmembershiprequest. Upstream declares this as a Lift Mapper entity; here it is a Doobie store
+ * over the table the changelog creates (db.changelog-develop-merge-5.yaml), unique on groupmembershiprequestid.
+ * The text columns read as "" when they hold nothing, as the entity's accessors did.
+ */
+case class GroupMembershipRequest(
+  id: Long,
+  groupMembershipRequestId: String,
+  groupId: String,
+  userId: String,
+  businessJustification: String,
+  status: String,
+  checkerUserId: String,
+  checkerComment: String,
+  created: Date,
+  updated: Date
+)
 
-  def getSingleton: GroupMembershipRequest.type = GroupMembershipRequest
+object GroupMembershipRequest {
 
-  object GroupMembershipRequestId extends MappedUUID(this)
-  object GroupId extends UUIDString(this)
-  object UserId extends UUIDString(this)
-  object BusinessJustification extends MappedText(this)
-  object Status extends MappedString(this, 64)
-  object CheckerUserId extends MappedString(this, 255)
-  object CheckerComment extends MappedText(this)
+  private val selectColumns =
+    fr"""SELECT id, groupmembershiprequestid, groupid, userid, businessjustification, status,
+                checkeruserid, checkercomment, createdat, updatedat
+         FROM groupmembershiprequest"""
 
-  def groupMembershipRequestId: String = GroupMembershipRequestId.get
-  def groupId: String = GroupId.get
-  def userId: String = UserId.get
-  def businessJustification: String = Option(BusinessJustification.get).getOrElse("")
-  def status: String = Status.get
-  def checkerUserId: String = Option(CheckerUserId.get).getOrElse("")
-  def checkerComment: String = Option(CheckerComment.get).getOrElse("")
-  def created: Date = createdAt.get
-  def updated: Date = updatedAt.get
-}
+  private type Row = (Long, Option[String], Option[String], Option[String], Option[String], Option[String],
+    Option[String], Option[String], Option[java.sql.Timestamp], Option[java.sql.Timestamp])
 
-object GroupMembershipRequest extends GroupMembershipRequest with LongKeyedMetaMapper[GroupMembershipRequest] {
-  override def dbTableName = "GroupMembershipRequest"
-  override def dbIndexes =
-    UniqueIndex(GroupMembershipRequestId) :: Index(GroupId, UserId) :: Index(UserId) :: Index(Status) :: super.dbIndexes
+  private def readDate(t: Option[java.sql.Timestamp]): Date = t.map(ts => new Date(ts.getTime)).orNull
+
+  private def fromRow(r: Row): GroupMembershipRequest =
+    GroupMembershipRequest(r._1, r._2.orNull, r._3.orNull, r._4.orNull, r._5.getOrElse(""), r._6.orNull,
+      r._7.getOrElse(""), r._8.getOrElse(""), readDate(r._9), readDate(r._10))
+
+  /** The rows that match, newest first (the id breaks a tie between two created in the same millisecond). */
+  private[group] def findAll(condition: Fragment): List[GroupMembershipRequest] =
+    DoobieUtil.runQuery((selectColumns ++ condition ++ fr"ORDER BY createdat DESC, id DESC").query[Row].to[List])
+      .map(fromRow)
+
+  private[group] def find(condition: Fragment): Box[GroupMembershipRequest] =
+    findAll(condition).headOption match {
+      case Some(row) => Full(row)
+      case None => Empty
+    }
+
+  /** Writes a request; both dates are set to now, as Mapper's CreatedUpdated did. */
+  def insert(groupId: String, userId: String, businessJustification: String, status: String): GroupMembershipRequest = {
+    val requestId = java.util.UUID.randomUUID().toString
+    val now = new java.sql.Timestamp(System.currentTimeMillis())
+    DoobieUtil.runUpdate(
+      sql"""INSERT INTO groupmembershiprequest
+            (groupmembershiprequestid, groupid, userid, businessjustification, status, createdat, updatedat)
+            VALUES ($requestId, ${Option(groupId)}, ${Option(userId)}, ${Option(businessJustification)},
+                    ${Option(status)}, $now, $now)""".update.run)
+    find(fr"WHERE groupmembershiprequestid = $requestId").openOrThrowException("the request was just inserted")
+  }
+
+  def delete(id: Long): Boolean =
+    DoobieUtil.runUpdate(sql"DELETE FROM groupmembershiprequest WHERE id = $id".update.run) > 0
+
+  /** Deletes the request only while it has this status. */
+  def deleteIfStatus(id: Long, status: String): Boolean =
+    DoobieUtil.runUpdate(sql"DELETE FROM groupmembershiprequest WHERE id = $id AND status = $status".update.run) > 0
+
+  def deleteAll(): Unit = {
+    DoobieUtil.runUpdate(sql"DELETE FROM groupmembershiprequest".update.run)
+    ()
+  }
 }

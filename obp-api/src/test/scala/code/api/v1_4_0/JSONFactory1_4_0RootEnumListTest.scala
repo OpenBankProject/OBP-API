@@ -30,9 +30,9 @@ package code.api.v1_4_0
 import code.api.util.AuthenticationType
 import org.json4s.JsonAST.{JNothing, JString, JValue}
 import org.json4s.native.JsonMethods.parse
+import org.json4s.jvalue2monadic
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
-import org.json4s.jvalue2monadic
 
 /**
  * A bare list of enumeration values must publish the enumeration, not an anonymous object.

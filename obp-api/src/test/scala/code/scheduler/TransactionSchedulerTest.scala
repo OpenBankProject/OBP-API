@@ -27,12 +27,14 @@ TESOBE (http://www.tesobe.com/)
 
 package code.scheduler
 
-import java.util.{Date, UUID}
+import java.sql.Timestamp
+import java.util.UUID
 
-import code.api.util.APIUtil
+import code.api.util.{APIUtil, DoobieUtil}
 import code.setup.ServerSetup
 import code.transactionrequests.MappedTransactionRequest
-import net.liftweb.mapper.{By, DB}
+import doobie.implicits._
+import doobie.implicits.javasql._
 
 /**
  * The outdatedBerlinGroupTransactions task: a Berlin Group payment still RCVD after the time limit is rejected.
@@ -44,17 +46,19 @@ class TransactionSchedulerTest extends ServerSetup {
 
   private def payment(status: String, minutesAgo: Long): String = {
     val paymentId = UUID.randomUUID.toString
-    MappedTransactionRequest.create.mTransactionRequestId(paymentId).mStatus(status).saveMe()
-    DB.runUpdate(
-      s"UPDATE ${MappedTransactionRequest.dbTableName} SET ${MappedTransactionRequest.updatedAt.dbColumnName} = ? " +
-        s"WHERE ${MappedTransactionRequest.mTransactionRequestId.dbColumnName} = ?",
-      List(new Date(new Date().getTime - minutesAgo * 60000L), paymentId)
-    )
+    MappedTransactionRequest.insert(MappedTransactionRequest.empty.copy(transactionRequestId = paymentId, status = status))
+    val updatedAt = new Timestamp(System.currentTimeMillis() - minutesAgo * 60000L)
+    DoobieUtil.runUpdate(
+      sql"UPDATE mappedtransactionrequest SET updatedat = $updatedAt WHERE mtransactionrequestid = $paymentId".update.run)
     paymentId
   }
 
   private def statusOf(paymentId: String): String =
-    MappedTransactionRequest.find(By(MappedTransactionRequest.mTransactionRequestId, paymentId)).map(_.mStatus.get).openOr("missing")
+    MappedTransactionRequest.findByTransactionRequestId(paymentId).map(_.status).openOr("missing")
+
+  private def updatedAtOf(paymentId: String): Timestamp =
+    DoobieUtil.runQuery(
+      sql"SELECT updatedat FROM mappedtransactionrequest WHERE mtransactionrequestid = $paymentId".query[Timestamp].unique)
 
   Feature("Rejecting Berlin Group payments that stay RCVD") {
 
@@ -65,8 +69,7 @@ class TransactionSchedulerTest extends ServerSetup {
       TransactionScheduler.outdatedBerlinGroupTransactions(limitInSeconds)
       statusOf(outdated) shouldBe "RJCT"
       withClue("the payment says when it was rejected: ") {
-        val changed = MappedTransactionRequest.find(By(MappedTransactionRequest.mTransactionRequestId, outdated)).map(_.updatedAt.get.getTime)
-        changed.openOr(0L) should be > (new Date().getTime - 5 * 60000L)
+        updatedAtOf(outdated).getTime should be > (System.currentTimeMillis() - 5 * 60000L)
       }
       statusOf(recent) shouldBe "RCVD"
       statusOf(booked) shouldBe "COMPLETED"

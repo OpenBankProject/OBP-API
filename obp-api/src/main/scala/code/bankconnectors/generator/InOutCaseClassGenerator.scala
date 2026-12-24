@@ -36,29 +36,30 @@ object InOutCaseClassGenerator extends App {
   val allExistingClasses = getClassesFromPackage("com.openbankproject.commons.dto")
   
   val code = connectorDeclsMethodsReturnOBPRequiredType
-    .filterNot(it => allExistingClasses.toString.contains(s"${it.name.toString.capitalize}")) //find what we have not implemented 
+    .filterNot(it => allExistingClasses.toString.contains(s"${it.name.capitalize}")) //find what we have not implemented 
     .map(it => {
-      val returnType = it.returnType
+      val returnType = it.resultType
       val tp = extractReturnModel(returnType)
-      val isCaseClass = tp.typeSymbol.asClass.isCaseClass
-      var payload = returnType.toString
-        .replaceAll("([\\w\\.]+\\.)", "")
+      val isCaseClass = scala.util.Try(Class.forName(tp.className, false, getClass.getClassLoader)).toOption
+        .exists(com.openbankproject.commons.util.JavaReflectUtils.isCaseClass)
+      var payload = typeText(returnType)
         .replaceFirst("OBPReturnType\\[Box\\[(.*)\\]\\]$", "$1")
         .replaceFirst("Future\\[Box\\[\\((.*), Option\\[CallContext\\]\\)\\]\\]$", "$1")
-      if (!isCaseClass) {
-        val name = tp.typeSymbol.name.toString
+      if (!isCaseClass && tp.className.matches("""(code|com\.openbankproject)\..+""")) {
+        val name = typeText(tp)
         println(name)
         payload = payload.replace(name, name + "Commons")
       }
-      var parameters = it.asMethod.typeSignature.toString.replaceAll("([\\w\\.]+\\.)", "")
+      var parameters = it.parameterLists.headOption.getOrElse(Nil)
+        .map { case (name, paramType) => s"$name: ${typeText(paramType)}" }.mkString("(", ", ", ")") + typeText(returnType)
       if (parameters.startsWith("(callContext: Option[CallContext])")) {
         parameters = ""
       } else {
         parameters = parameters.replaceFirst("^\\(", ", ").replaceFirst(", callContext: Option.*$", "").replace(",", ",\n")
       }
       s"""
-         |case class OutBound${it.name.toString.capitalize} (outboundAdapterCallContext: OutboundAdapterCallContext$parameters) extends TopicTrait
-         |case class InBound${it.name.toString.capitalize} (inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: $payload) extends InBoundTrait[$payload]
+         |case class OutBound${it.name.capitalize} (outboundAdapterCallContext: OutboundAdapterCallContext$parameters) extends TopicTrait
+         |case class InBound${it.name.capitalize} (inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: $payload) extends InBoundTrait[$payload]
      """.stripMargin
     })
   println("#################################Started########################################################################")

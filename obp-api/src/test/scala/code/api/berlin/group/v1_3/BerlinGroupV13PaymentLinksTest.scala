@@ -30,12 +30,11 @@ package code.api.berlin.group.v1_3
 import code.api.Constant.SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_VIEW_ID
 import code.api.berlin.group.v1_3.JSONFactory_BERLIN_GROUP_1_3.{AuthorisationJsonV13, InitiatePaymentResponseJson}
 import code.api.util.APIUtil.OAuth._
-import code.model.dataAccess.BankAccountRouting
+import code.bankconnectors.DoobieBankAccountRoutingQueries
 import code.setup.{APIResponse, DefaultUsers}
 import code.views.Views
-import com.openbankproject.commons.model.ViewId
+import com.openbankproject.commons.model.{BankAccountRoutingTrait, ViewId}
 import com.openbankproject.commons.model.enums.{AccountRoutingScheme, PaymentServiceTypes, TransactionRequestTypes}
-import net.liftweb.mapper.By
 import org.json4s.{jvalue2extractable, jvalue2monadic, JValue}
 import org.scalatest.Tag
 
@@ -51,11 +50,11 @@ class BerlinGroupV13PaymentLinksTest extends BerlinGroupServerSetupV1_3 with Def
   private val payments = PaymentServiceTypes.payments.toString
   private val Prefix = "/v1.3/payments/sepa-credit-transfers"
 
-  private def ibanAccounts = BankAccountRouting
-    .findAll(By(BankAccountRouting.AccountRoutingScheme, AccountRoutingScheme.IBAN.toString))
+  private def ibanAccounts = DoobieBankAccountRoutingQueries
+    .findAllByScheme(AccountRoutingScheme.IBAN.toString)
     .filterNot(_.bankId.value == "DEFAULT_BANK_ID_NOT_SET")
 
-  private def mayPayFrom(account: BankAccountRouting): Unit =
+  private def mayPayFrom(account: BankAccountRoutingTrait): Unit =
     Views.views.vend.systemView(ViewId(SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_VIEW_ID))
       .flatMap(view => Views.views.vend.grantAccessToSystemView(account.bankId, account.accountId, view, resourceUser1))
       .openOrThrowException("could not grant the payment initiation view")

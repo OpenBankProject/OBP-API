@@ -30,7 +30,6 @@ import code.api.util.APIUtil
 import code.api.util.migration.Migration.DbFunction
 import code.setup.ServerSetup
 import net.liftweb.db.{DB, SuperConnection}
-import net.liftweb.mapper.Schemifier
 import net.liftweb.util.DefaultConnectionIdentifier
 import org.scalatest.Tag
 
@@ -41,10 +40,10 @@ import scala.util.Try
  * The migrations that widen metric.correlationid and metricarchive.correlationid to 256 characters
  * (MigrationOfMetricTable and MigrationOfMetricArchiveTable, alterColumnCorrelationidLength).
  *
- * Schemifier puts an index on the column (Metric_correlationid) before the migrations run. SQL
+ * Liquibase puts an index on the column (metric_correlationid) before the migrations run. SQL
  * Server does not let ALTER COLUMN change the type of a column that an index depends on, so the
  * migration must keep the column's type and look after the index itself. These scenarios run the
- * migration on the schema the current model creates, and, on SQL Server, on a narrower column
+ * migration on the schema the changelog creates, and, on SQL Server, on a narrower column
  * left by an older build. metricarchive has no such index, but its column must keep its type and
  * its NOT NULL in the same way.
  */
@@ -59,7 +58,7 @@ class MetricCorrelationIdLengthMigrationTest extends ServerSetup {
   private val metricTable = "metric"
   private val archiveTable = "metricarchive"
   private val column = "correlationid"
-  private val index = "Metric_correlationid"
+  private val index = "metric_correlationid"
   private val targetLength = 256
 
   /** Facts about one column, read from JDBC metadata. */
@@ -78,7 +77,7 @@ class MetricCorrelationIdLengthMigrationTest extends ServerSetup {
   }
 
   private def columnShape(table: String = metricTable): Option[ColumnShape] = withConnection { connection =>
-    val schema = Schemifier.getDefaultSchemaName(connection)
+    val schema = DbFunction.getDefaultSchemaName(connection)
     val rs = connection.getMetaData.getColumns(null, schema, null, null)
     try {
       val found = ListBuffer.empty[ColumnShape]
@@ -95,24 +94,25 @@ class MetricCorrelationIdLengthMigrationTest extends ServerSetup {
 
   // H2 keeps unquoted table names in upper case, and the metadata lookup takes the name as given.
   private def indexExists(): Boolean =
-    List(metricTable, "Metric", metricTable.toUpperCase).distinct.exists(DbFunction.indexExistsByName(_, index))
+    List(metricTable, metricTable.toUpperCase).exists(DbFunction.indexExistsByName(_, index))
 
-  /** Put the column back to the shape the current model creates, whatever a failed run left. */
-  private def restoreCurrentShape(): Unit = if (isSqlServer) {
+  /** Put the column back to the shape the changelog creates, whatever a failed run left. */
+  private def restore(shape: ColumnShape): Unit = if (isSqlServer) {
     execute(
       s"""IF EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('$metricTable') AND name = '$index')
          |  DROP INDEX $index ON $metricTable""".stripMargin)
-    execute(s"ALTER TABLE $metricTable ALTER COLUMN $column NVARCHAR($targetLength) NOT NULL")
+    execute(s"ALTER TABLE $metricTable ALTER COLUMN $column ${shape.typeName}(${shape.length}) NOT NULL")
     execute(s"CREATE INDEX $index ON $metricTable ($column)")
   }
 
   Feature("Widening metric.correlationid works on a schema that indexes the column") {
 
-    Scenario("on the schema the current model creates, the migration succeeds and changes nothing", MetricCorrelationIdLength) {
+    Scenario("on the schema the changelog creates, the migration succeeds and changes nothing", MetricCorrelationIdLength) {
       assume(!isH2, "the migration's ALTER statement targets Postgres and SQL Server")
+      assume(Migration.legacyScriptsApplyTo(driver), "the legacy migrations do not run on MySQL, MariaDB and Oracle")
       val run = APIUtil.generateUUID().take(8)
 
-      Given("the column as Schemifier creates it, with its index")
+      Given("the column as the changelog creates it, with its index")
       val before = columnShape()
       before.map(_.length) shouldBe Some(targetLength)
       indexExists() shouldBe true
@@ -127,7 +127,7 @@ class MetricCorrelationIdLengthMigrationTest extends ServerSetup {
         And("the index is still there")
         indexExists() shouldBe true
       } finally {
-        if (columnShape() != before || !indexExists()) Try(restoreCurrentShape())
+        if (columnShape() != before || !indexExists()) before.foreach(shape => Try(restore(shape)))
       }
     }
 
@@ -135,7 +135,8 @@ class MetricCorrelationIdLengthMigrationTest extends ServerSetup {
       assume(isSqlServer, "the older shape is rebuilt with SQL Server statements")
       val run = APIUtil.generateUUID().take(8)
 
-      Given("a correlationid column that an older build left at 128 characters, indexed by the current Schemifier")
+      Given("a correlationid column that an older build left at 128 characters, with its index")
+      val before = columnShape()
       execute(s"DROP INDEX $index ON $metricTable")
       execute(s"ALTER TABLE $metricTable ALTER COLUMN $column NVARCHAR(128) NOT NULL")
       execute(s"CREATE INDEX $index ON $metricTable ($column)")
@@ -151,7 +152,7 @@ class MetricCorrelationIdLengthMigrationTest extends ServerSetup {
         And("the index is back")
         indexExists() shouldBe true
       } finally {
-        Try(restoreCurrentShape())
+        before.foreach(shape => Try(restore(shape)))
       }
     }
   }
@@ -175,7 +176,7 @@ class MetricCorrelationIdLengthMigrationTest extends ServerSetup {
       val before = columnShape()
       // An XML column cannot have this index, so the batch fails after it has dropped the index.
       withConnection { _ =>
-        a[java.sql.SQLException] should be thrownBy DbFunction.maybeWrite(true, Schemifier.infoF _) { () =>
+        a[java.sql.SQLException] should be thrownBy DbFunction.maybeWrite(true) { () =>
           DbFunction.sqlServerAlterIndexedColumn(metricTable, column, "XML")
         }
         DB.runQuery("SELECT @@OPTIONS & 16384")._2.flatten shouldBe List("0")
@@ -185,13 +186,14 @@ class MetricCorrelationIdLengthMigrationTest extends ServerSetup {
     }
   }
 
-  feature("Widening metricarchive.correlationid keeps the column's type and its NOT NULL") {
+  Feature("Widening metricarchive.correlationid keeps the column's type and its NOT NULL") {
 
-    scenario("on the schema the current model creates, the migration succeeds and changes nothing", MetricCorrelationIdLength) {
+    Scenario("on the schema the changelog creates, the migration succeeds and changes nothing", MetricCorrelationIdLength) {
       assume(!isH2, "the migration's ALTER statement targets Postgres and SQL Server")
+      assume(Migration.legacyScriptsApplyTo(driver), "the legacy migrations do not run on MySQL, MariaDB and Oracle")
       val run = APIUtil.generateUUID().take(8)
 
-      Given("the column as Schemifier creates it")
+      Given("the column as the changelog creates it")
       val before = columnShape(archiveTable)
       before.map(_.length) shouldBe Some(targetLength)
 
@@ -203,7 +205,7 @@ class MetricCorrelationIdLengthMigrationTest extends ServerSetup {
     }
 
     List("NOT NULL" -> false, "NULL" -> true).foreach { case (nullClause, nullable) =>
-      scenario(s"on SQL Server, a 36 character $nullClause column from an older build is widened", MetricCorrelationIdLength) {
+      Scenario(s"on SQL Server, a 36 character $nullClause column from an older build is widened", MetricCorrelationIdLength) {
         assume(isSqlServer, "the older shape is rebuilt with SQL Server statements")
         val run = APIUtil.generateUUID().take(8)
         val before = columnShape(archiveTable)

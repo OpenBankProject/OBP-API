@@ -76,13 +76,13 @@ class ConsentTest extends V310ServerSetup {
   lazy val forbiddenEntitlementAnyBank = List(PostConsentEntitlementJsonV310("", CanCreateEntitlementAtAnyBank.toString()))
   lazy val views = List(PostConsentViewJsonV310(bankId, bankAccount.id, Constant.SYSTEM_OWNER_VIEW_ID))
   def postConsentEmailJsonV310 = SwaggerDefinitionsJSON.postConsentEmailJsonV310
-    .copy(consumer_id=Some(testConsumer.consumerId.get))
+    .copy(consumer_id=Some(testConsumer.consumerId))
     .copy(valid_from = Some(new Date()))
     .copy(views=views)
     .copy(entitlements=entitlements)
 
   def postConsentImplicitJsonV310 = SwaggerDefinitionsJSON.postConsentImplicitJsonV310
-    .copy(consumer_id=Some(testConsumer.consumerId.get))
+    .copy(consumer_id=Some(testConsumer.consumerId))
     .copy(entitlements=entitlements)
     .copy(valid_from = Some(new Date()))
     .copy(views=views)
@@ -90,8 +90,7 @@ class ConsentTest extends V310ServerSetup {
   val maxTimeToLive = APIUtil.getPropsAsIntValue(nameOfProperty="consents.max_time_to_live", defaultValue=Constant.DEFAULT_CONSENT_TTL)
   val timeToLive: Option[Long] = Some(maxTimeToLive + 10)
   
-  Feature(s"test $ApiEndpoint1 version $VersionOfApi - Unauthorized access")
-  {
+  Feature(s"test $ApiEndpoint1 version $VersionOfApi - Unauthorized access") {
     Scenario("We will call the endpoint without user credentials", ApiEndpoint1, VersionOfApi) {
       When("We make a request")
       val request400 = (v3_1_0_Request / "banks" / bankId / "my" / "consents" / "EMAIL" ).POST

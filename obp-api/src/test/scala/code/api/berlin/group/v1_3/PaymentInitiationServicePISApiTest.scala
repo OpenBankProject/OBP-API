@@ -37,7 +37,8 @@ import code.api.util.APIUtil.OAuth._
 import code.api.util.APIUtil.extractErrorMessageCode
 import code.api.util.CommonsEmailWrapper
 import code.api.util.ErrorMessages._
-import code.model.dataAccess.{AuthUser, BankAccountRouting, MappedBankAccount}
+import code.model.dataAccess.{AuthUser, MappedBankAccount}
+import code.bankconnectors.{BankAccountRoutingRow, DoobieBankAccountRoutingQueries}
 import code.model.TokenType
 import code.setup.{APIResponse, DefaultUsers}
 import code.token.Tokens
@@ -52,7 +53,6 @@ import code.accountholders.AccountHolders
 import code.api.util.APIUtil
 import com.openbankproject.commons.model.{AccountId, BankIdAccountId, BankIdAccountIdViewId, SepaCreditTransfers, SepaCreditTransfersBerlinGroupV13, User, ViewId}
 import org.json4s.native.Serialization.write
-import net.liftweb.mapper.By
 import org.scalatest.Tag
 
 class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with DefaultUsers {
@@ -138,17 +138,13 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       response.body.extract[ErrorMessagesBG].tppMessages.head.text contains extractErrorMessageCode(NotPositiveAmount) should be (true)
     }
     Scenario("Successful case - small amount -- change the balance", BerlinGroupV1_3, PIS, initiatePayment) {
-      val accountsRoutingIban = BankAccountRouting.findAll(By(BankAccountRouting.AccountRoutingScheme, AccountRoutingScheme.IBAN.toString))
+      val accountsRoutingIban = DoobieBankAccountRoutingQueries.findAllByScheme(AccountRoutingScheme.IBAN.toString)
       val acountRoutingIbanFrom = accountsRoutingIban.head
       val acountRoutingIbanTo = accountsRoutingIban.last
 
-      val beforePaymentFromAccountBalance = MappedBankAccount.find(
-        By(MappedBankAccount.bank, acountRoutingIbanFrom.bankId.value),
-        By(MappedBankAccount.theAccountId, acountRoutingIbanFrom.accountId.value))
+      val beforePaymentFromAccountBalance = MappedBankAccount.find(acountRoutingIbanFrom.bankId.value, acountRoutingIbanFrom.accountId.value)
         .map(_.balance).openOrThrowException("Can not be empty here")
-      val beforePaymentToAccountBalance = MappedBankAccount.find(
-        By(MappedBankAccount.bank, acountRoutingIbanTo.bankId.value),
-        By(MappedBankAccount.theAccountId, acountRoutingIbanTo.accountId.value))
+      val beforePaymentToAccountBalance = MappedBankAccount.find(acountRoutingIbanTo.bankId.value, acountRoutingIbanTo.accountId.value)
         .map(_.balance).openOrThrowException("Can not be empty here")
 
       val initiatePaymentJson =
@@ -179,30 +175,22 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       response.headers.map(_.get("Location")) should equal(Some(s"/berlin-group/v1.3/payments/${TransactionRequestTypes.SEPA_CREDIT_TRANSFERS}/${payment.paymentId}"))
 
 
-      val afterPaymentFromAccountBalance = MappedBankAccount.find(
-        By(MappedBankAccount.bank, acountRoutingIbanFrom.bankId.value),
-        By(MappedBankAccount.theAccountId, acountRoutingIbanFrom.accountId.value))
+      val afterPaymentFromAccountBalance = MappedBankAccount.find(acountRoutingIbanFrom.bankId.value, acountRoutingIbanFrom.accountId.value)
         .map(_.balance).openOrThrowException("Can not be empty here")
-      val afterPaymentToAccountBalacne = MappedBankAccount.find(
-        By(MappedBankAccount.bank, acountRoutingIbanTo.bankId.value),
-        By(MappedBankAccount.theAccountId, acountRoutingIbanTo.accountId.value))
+      val afterPaymentToAccountBalacne = MappedBankAccount.find(acountRoutingIbanTo.bankId.value, acountRoutingIbanTo.accountId.value)
         .map(_.balance).openOrThrowException("Can not be empty here")
 
       afterPaymentFromAccountBalance-beforePaymentFromAccountBalance should be (BigDecimal(-12))
       afterPaymentToAccountBalacne-beforePaymentToAccountBalance should be (BigDecimal(12))
     }
     Scenario("Successful case - big amount -- do not change the balance", BerlinGroupV1_3, PIS, initiatePayment) {
-      val accountsRoutingIban = BankAccountRouting.findAll(By(BankAccountRouting.AccountRoutingScheme, AccountRoutingScheme.IBAN.toString))
+      val accountsRoutingIban = DoobieBankAccountRoutingQueries.findAllByScheme(AccountRoutingScheme.IBAN.toString)
       val acountRoutingIbanFrom = accountsRoutingIban.head
       val acountRoutingIbanTo = accountsRoutingIban.last
 
-      val beforePaymentFromAccountBalance = MappedBankAccount.find(
-        By(MappedBankAccount.bank, acountRoutingIbanFrom.bankId.value),
-        By(MappedBankAccount.theAccountId, acountRoutingIbanFrom.accountId.value))
+      val beforePaymentFromAccountBalance = MappedBankAccount.find(acountRoutingIbanFrom.bankId.value, acountRoutingIbanFrom.accountId.value)
         .map(_.balance).openOrThrowException("Can not be empty here")
-      val beforePaymentToAccountBalance = MappedBankAccount.find(
-        By(MappedBankAccount.bank, acountRoutingIbanTo.bankId.value),
-        By(MappedBankAccount.theAccountId, acountRoutingIbanTo.accountId.value))
+      val beforePaymentToAccountBalance = MappedBankAccount.find(acountRoutingIbanTo.bankId.value, acountRoutingIbanTo.accountId.value)
         .map(_.balance).openOrThrowException("Can not be empty here")
 
       val initiatePaymentJson =
@@ -230,13 +218,9 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       payment.transactionStatus should be (TransactionStatus.RCVD.code)
       payment.paymentId should not be null
 
-      val afterPaymentFromAccountBalance = MappedBankAccount.find(
-        By(MappedBankAccount.bank, acountRoutingIbanFrom.bankId.value),
-        By(MappedBankAccount.theAccountId, acountRoutingIbanFrom.accountId.value))
+      val afterPaymentFromAccountBalance = MappedBankAccount.find(acountRoutingIbanFrom.bankId.value, acountRoutingIbanFrom.accountId.value)
         .map(_.balance).openOrThrowException("Can not be empty here")
-      val afterPaymentToAccountBalacne = MappedBankAccount.find(
-        By(MappedBankAccount.bank, acountRoutingIbanTo.bankId.value),
-        By(MappedBankAccount.theAccountId, acountRoutingIbanTo.accountId.value))
+      val afterPaymentToAccountBalacne = MappedBankAccount.find(acountRoutingIbanTo.bankId.value, acountRoutingIbanTo.accountId.value)
         .map(_.balance).openOrThrowException("Can not be empty here")
 
       afterPaymentFromAccountBalance-beforePaymentFromAccountBalance should be (BigDecimal(0))
@@ -244,8 +228,8 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
     }
   }
 
-  private def grantAccountAccess(acountRoutingIbanFrom: BankAccountRouting) = {
-    org.scalameta.logger.elem(Views.views.vend.systemView(ViewId(SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_VIEW_ID)))
+  private def grantAccountAccess(acountRoutingIbanFrom: BankAccountRoutingRow) = {
+    println(s"systemView = ${Views.views.vend.systemView(ViewId(SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_VIEW_ID))}")
     Views.views.vend.systemView(ViewId(SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_VIEW_ID)).flatMap(view =>
       // Grant account access
       Views.views.vend.grantAccessToSystemView(acountRoutingIbanFrom.bankId,
@@ -258,7 +242,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
 
   Feature(s"test the BG v1.3 -${getPaymentInformation.name}") {
     Scenario("Successful case ", BerlinGroupV1_3, PIS, initiatePayment) {
-      val accountsRoutingIban = BankAccountRouting.findAll(By(BankAccountRouting.AccountRoutingScheme, AccountRoutingScheme.IBAN.toString))
+      val accountsRoutingIban = DoobieBankAccountRoutingQueries.findAllByScheme(AccountRoutingScheme.IBAN.toString)
       val ibanFrom = accountsRoutingIban.head.accountRouting.address
       val ibanTo = accountsRoutingIban.last.accountRouting.address
 
@@ -302,7 +286,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
   }
   Feature(s"test the BG v1.3 -${getPaymentInitiationStatus.name}") {
     Scenario("Successful case ", BerlinGroupV1_3, PIS, initiatePayment) {
-      val accountsRoutingIban = BankAccountRouting.findAll(By(BankAccountRouting.AccountRoutingScheme, AccountRoutingScheme.IBAN.toString))
+      val accountsRoutingIban = DoobieBankAccountRoutingQueries.findAllByScheme(AccountRoutingScheme.IBAN.toString)
       val ibanFrom = accountsRoutingIban.head.accountRouting.address
       val ibanTo = accountsRoutingIban.last.accountRouting.address
 
@@ -349,17 +333,13 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       expectUnknownPayment(response, "PAYMENT_ID")
     }
     Scenario(s"Successful Case ", BerlinGroupV1_3, PIS, startPaymentAuthorisationTransactionAuthorisation) {
-      val accountsRoutingIban = BankAccountRouting.findAll(By(BankAccountRouting.AccountRoutingScheme, AccountRoutingScheme.IBAN.toString)).filterNot(_.bankId.value == "DEFAULT_BANK_ID_NOT_SET")
+      val accountsRoutingIban = DoobieBankAccountRoutingQueries.findAllByScheme(AccountRoutingScheme.IBAN.toString).filterNot(_.bankId.value == "DEFAULT_BANK_ID_NOT_SET")
       val acountRoutingIbanFrom = accountsRoutingIban.head
       val acountRoutingIbanTo = accountsRoutingIban.last
 
-      val beforePaymentFromAccountBalance = MappedBankAccount.find(
-        By(MappedBankAccount.bank, acountRoutingIbanFrom.bankId.value),
-        By(MappedBankAccount.theAccountId, acountRoutingIbanFrom.accountId.value))
+      val beforePaymentFromAccountBalance = MappedBankAccount.find(acountRoutingIbanFrom.bankId.value, acountRoutingIbanFrom.accountId.value)
         .map(_.balance).openOrThrowException("Can not be empty here")
-      val beforePaymentToAccountBalance = MappedBankAccount.find(
-        By(MappedBankAccount.bank, acountRoutingIbanTo.bankId.value),
-        By(MappedBankAccount.theAccountId, acountRoutingIbanTo.accountId.value))
+      val beforePaymentToAccountBalance = MappedBankAccount.find(acountRoutingIbanTo.bankId.value, acountRoutingIbanTo.accountId.value)
         .map(_.balance).openOrThrowException("Can not be empty here")
 
       
@@ -431,13 +411,9 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
 
       Thread.sleep(100) // wait for 100 milliseconds
       
-      val afterPaymentFromAccountBalance = MappedBankAccount.find(
-        By(MappedBankAccount.bank, acountRoutingIbanFrom.bankId.value),
-        By(MappedBankAccount.theAccountId, acountRoutingIbanFrom.accountId.value))
+      val afterPaymentFromAccountBalance = MappedBankAccount.find(acountRoutingIbanFrom.bankId.value, acountRoutingIbanFrom.accountId.value)
         .map(_.balance).openOrThrowException("Can not be empty here")
-      val afterPaymentToAccountBalacne = MappedBankAccount.find(
-        By(MappedBankAccount.bank, acountRoutingIbanTo.bankId.value),
-        By(MappedBankAccount.theAccountId, acountRoutingIbanTo.accountId.value))
+      val afterPaymentToAccountBalacne = MappedBankAccount.find(acountRoutingIbanTo.bankId.value, acountRoutingIbanTo.accountId.value)
         .map(_.balance).openOrThrowException("Can not be empty here")
 
       afterPaymentFromAccountBalance-beforePaymentFromAccountBalance should be (BigDecimal(-2001.00))
@@ -519,7 +495,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
     }
 
     Scenario(s"${cancelPayment.name} Failed Case - Payment product not implemented", BerlinGroupV1_3, PIS, cancelPayment) {
-      val accountsRoutingIban = BankAccountRouting.findAll(By(BankAccountRouting.AccountRoutingScheme, AccountRoutingScheme.IBAN.toString))
+      val accountsRoutingIban = DoobieBankAccountRoutingQueries.findAllByScheme(AccountRoutingScheme.IBAN.toString)
       val initiatePaymentJson =
         s"""{
            | "debtorAccount": { "iban": "${accountsRoutingIban.head.accountRouting.address}" },
@@ -547,7 +523,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
 
     Scenario(s"${cancelPayment.name} Failed Case - Cannot Cancel Completed Payment", BerlinGroupV1_3, PIS, cancelPayment) {
       
-      val accountsRoutingIban = BankAccountRouting.findAll(By(BankAccountRouting.AccountRoutingScheme, AccountRoutingScheme.IBAN.toString))
+      val accountsRoutingIban = DoobieBankAccountRoutingQueries.findAllByScheme(AccountRoutingScheme.IBAN.toString)
       val ibanFrom = accountsRoutingIban.head.accountRouting.address
       val ibanTo = accountsRoutingIban.last.accountRouting.address
 
@@ -606,7 +582,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
     
     Scenario(s"Successful Case - Cancel payment with SCA (HTTP 202)", BerlinGroupV1_3, PIS, cancelPayment) {
 
-      val accountsRoutingIban = BankAccountRouting.findAll(By(BankAccountRouting.AccountRoutingScheme, AccountRoutingScheme.IBAN.toString))
+      val accountsRoutingIban = DoobieBankAccountRoutingQueries.findAllByScheme(AccountRoutingScheme.IBAN.toString)
       val ibanFrom = accountsRoutingIban.head.accountRouting.address
       val ibanTo = accountsRoutingIban.last.accountRouting.address
 
@@ -682,7 +658,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
     
     Scenario(s"Successful Case - Direct cancel payment without SCA (HTTP 204)", BerlinGroupV1_3, PIS, cancelPayment) {
       
-      val accountsRoutingIban = BankAccountRouting.findAll(By(BankAccountRouting.AccountRoutingScheme, AccountRoutingScheme.IBAN.toString))
+      val accountsRoutingIban = DoobieBankAccountRoutingQueries.findAllByScheme(AccountRoutingScheme.IBAN.toString)
       val ibanFrom = accountsRoutingIban.head.accountRouting.address
       val ibanTo = accountsRoutingIban.last.accountRouting.address
 
@@ -825,13 +801,11 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
   // over the challenge threshold, so it sits awaiting SCA — the state in which a hijacked
   // authorisation would actually move money. Shared rather than repeated because what each scenario
   // is about is what happens *after* this, and three copies of initiating it made that hard to see.
-  private def ibanAccounts = BankAccountRouting
-    .findAll(By(BankAccountRouting.AccountRoutingScheme, AccountRoutingScheme.IBAN.toString))
+  private def ibanAccounts = DoobieBankAccountRoutingQueries
+    .findAllByScheme(AccountRoutingScheme.IBAN.toString)
     .filterNot(_.bankId.value == "DEFAULT_BANK_ID_NOT_SET")
 
-  private def balanceOf(routing: BankAccountRouting) = MappedBankAccount.find(
-    By(MappedBankAccount.bank, routing.bankId.value),
-    By(MappedBankAccount.theAccountId, routing.accountId.value))
+  private def balanceOf(routing: BankAccountRoutingRow) = MappedBankAccount.find(routing.bankId.value, routing.accountId.value)
     .map(_.balance).openOrThrowException("Can not be empty here")
 
   Feature("test the BG v1.3 - the passcode of a payment authorisation sent by EMAIL") {
@@ -846,20 +820,20 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       setPropsValues("SEPA_CREDIT_TRANSFERS_OTP_INSTRUCTION_TRANSPORT" -> "EMAIL", "mail.test.mode" -> "true")
       CommonsEmailWrapper.clearTestModeSentMail()
       // The user's own address is used once the user has signed up here and confirmed it.
-      val authUser = AuthUser.create.user(resourceUser1.id.get).username(resourceUser1.name)
-        .email(resourceUser1.emailAddress).validated(true).saveMe()
+      val authUser = AuthUser(user = resourceUser1.id, username = resourceUser1.name,
+        email = resourceUser1.emailAddress, validated = true).saveMe()
       try {
         startAuthorisationAsUser1().code should equal(201)
 
         CommonsEmailWrapper.testModeSentMail.filter(_.subject == "Challenge").map(_.to) should equal(List(List(resourceUser1.emailAddress)))
-      } finally AuthUser.bulkDelete_!!(By(AuthUser.id, authUser.id.get))
+      } finally AuthUser.delete(authUser.id)
     }
 
     Scenario("is refused when the user has no confirmed address either", BerlinGroupV1_3, PIS, initiatePayment) {
       // resourceUser1 has no linked customer and did not sign up here, so there is no address to send it to.
       setPropsValues("SEPA_CREDIT_TRANSFERS_OTP_INSTRUCTION_TRANSPORT" -> "EMAIL", "mail.test.mode" -> "true")
       CommonsEmailWrapper.clearTestModeSentMail()
-      AuthUser.findAll(By(AuthUser.user, resourceUser1.id.get)) shouldBe empty
+      AuthUser.findByResourceUserPrimaryKey(resourceUser1.id).toList shouldBe empty
 
       val response = startAuthorisationAsUser1()
 
@@ -869,12 +843,9 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
     }
   }
 
-  private def initiatePaymentsAccessOf(account: BankAccountRouting, user: User = resourceUser1) =
-    AccountAccess.findAll(
-      By(AccountAccess.user_fk, user.userPrimaryKey.value),
-      By(AccountAccess.bank_id, account.bankId.value),
-      By(AccountAccess.account_id, account.accountId.value),
-      By(AccountAccess.view_id, SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_VIEW_ID))
+  private def initiatePaymentsAccessOf(account: BankAccountRoutingRow, user: User = resourceUser1) =
+    AccountAccess.findAllByBankIdAccountIdUser(account.bankId, account.accountId, user.userPrimaryKey)
+      .filter(_.viewId == SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_VIEW_ID)
 
   Feature("test the BG v1.3 - the mapped connector grants the payment initiation view to the account holder") {
     Scenario("refreshing the user gives the holder InitiatePaymentsBerlinGroup on the accounts it holds",
@@ -929,11 +900,8 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       // A view the connector does not list, given to the holder some other way (as a VRP mandate's view is).
       val auditor = Views.views.vend.getOrCreateSystemView(SYSTEM_AUDITOR_VIEW_ID).openOrThrowException("expected the auditor view")
       Views.views.vend.grantAccessToSystemView(account.bankId, account.accountId, auditor, resourceUser1)
-      def auditorAccess = AccountAccess.findAll(
-        By(AccountAccess.user_fk, resourceUser1.userPrimaryKey.value),
-        By(AccountAccess.bank_id, account.bankId.value),
-        By(AccountAccess.account_id, account.accountId.value),
-        By(AccountAccess.view_id, SYSTEM_AUDITOR_VIEW_ID))
+      def auditorAccess = AccountAccess.findAllByBankIdAccountIdUser(account.bankId, account.accountId, resourceUser1.userPrimaryKey)
+        .filter(_.viewId == SYSTEM_AUDITOR_VIEW_ID)
       auditorAccess should not be empty
 
       When("the holder opens another account and is refreshed")
@@ -982,7 +950,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
     V1_3_BG / PaymentServiceTypes.payments.toString / TransactionRequestTypes.SEPA_CREDIT_TRANSFERS.toString / paymentId
 
   /** Initiates a payment as user1 and returns its id alongside the two accounts it moves between. */
-  private def initiatePaymentAsUser1(): (String, BankAccountRouting, BankAccountRouting) = {
+  private def initiatePaymentAsUser1(): (String, BankAccountRoutingRow, BankAccountRoutingRow) = {
     val ibanFrom = ibanAccounts.head
     val ibanTo = ibanAccounts.last
     grantAccountAccess(ibanFrom)
@@ -1077,8 +1045,8 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       // the column is SQL NULL and MappedString reads a null back out. The overwhelming majority of
       // rows on any long-lived instance are in this state, so whatever the guard does with them it
       // must not be to throw.
-      MappedTransactionRequest.find(By(MappedTransactionRequest.mTransactionRequestId, paymentId))
-        .map(_.mConsumerId(null).saveMe())
+      MappedTransactionRequest.findByTransactionRequestId(paymentId)
+        .map(_ => MappedTransactionRequest.setConsumerId(paymentId, null))
         .openOrThrowException("the payment just initiated must be findable")
 
       Then("the party that created it can still read it, its status and its authorisations")
@@ -1095,8 +1063,8 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
   private lazy val samePsuUnderSecondConsumer = {
     val token = Tokens.tokens.vend.createToken(
       TokenType.Access,
-      Some(testConsumer2.id.get),
-      Some(resourceUser1.id.get),
+      Some(testConsumer2.id),
+      Some(resourceUser1.id),
       Some(randomString(40).toLowerCase),
       Some(randomString(40).toLowerCase),
       Some(tokenDuration),
@@ -1104,7 +1072,7 @@ class PaymentInitiationServicePISApiTest extends BerlinGroupServerSetupV1_3 with
       Some(new java.util.Date(System.currentTimeMillis())),
       None
     ).openOrThrowException("test token creation failed")
-    Some(consumer2, Token(token.key.get, token.secret.get))
+    Some(consumer2, Token(token.key, token.secret))
   }
 
 

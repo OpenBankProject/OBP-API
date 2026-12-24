@@ -30,14 +30,13 @@ package code.api.berlin.group.v1_3
 import code.api.Constant.SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_VIEW_ID
 import code.api.berlin.group.v1_3.JSONFactory_BERLIN_GROUP_1_3.InitiatePaymentResponseJson
 import code.api.util.APIUtil.OAuth._
-import code.model.dataAccess.BankAccountRouting
+import code.bankconnectors.DoobieBankAccountRoutingQueries
 import code.setup.{APIResponse, DefaultUsers}
 import code.transactionChallenge.Challenges
 import code.views.Views
-import com.openbankproject.commons.model.{ChallengeCommons, TransactionId, TransactionRequestId, ViewId}
+import com.openbankproject.commons.model.{BankAccountRoutingTrait, ChallengeCommons, TransactionId, TransactionRequestId, ViewId}
 import com.openbankproject.commons.model.enums.{AccountRoutingScheme, PaymentServiceTypes, StrongCustomerAuthenticationStatus, TransactionRequestTypes}
 import net.liftweb.common.Full
-import net.liftweb.mapper.By
 import org.json4s.jvalue2extractable
 import org.json4s.jvalue2monadic
 import org.scalatest.Tag
@@ -58,16 +57,16 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
   private val StartAuthorisationBody = """{"scaAuthenticationData":""}"""
   private val CorrectAnswerBody = """{"scaAuthenticationData":"123"}"""
 
-  private def ibanAccounts = BankAccountRouting
-    .findAll(By(BankAccountRouting.AccountRoutingScheme, AccountRoutingScheme.IBAN.toString))
+  private def ibanAccounts = DoobieBankAccountRoutingQueries
+    .findAllByScheme(AccountRoutingScheme.IBAN.toString)
     .filterNot(_.bankId.value == "DEFAULT_BANK_ID_NOT_SET")
 
-  private def mayPayFrom(account: BankAccountRouting): Unit =
+  private def mayPayFrom(account: BankAccountRoutingTrait): Unit =
     Views.views.vend.systemView(ViewId(SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_VIEW_ID))
       .flatMap(view => Views.views.vend.grantAccessToSystemView(account.bankId, account.accountId, view, resourceUser1))
       .openOrThrowException("could not grant the payment initiation view")
 
-  private def paymentBody(from: BankAccountRouting, to: BankAccountRouting, amount: String) =
+  private def paymentBody(from: BankAccountRoutingTrait, to: BankAccountRoutingTrait, amount: String) =
     s"""{
        | "debtorAccount": { "iban": "${from.accountRouting.address}" },
        | "instructedAmount": { "currency": "EUR", "amount": "$amount" },
@@ -150,8 +149,8 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
   }
 
   private def storedStatusOf(paymentId: String): String = code.transactionrequests.MappedTransactionRequest
-    .find(By(code.transactionrequests.MappedTransactionRequest.mTransactionRequestId, paymentId))
-    .map(_.mStatus.get).openOrThrowException("the payment must be stored")
+    .findByTransactionRequestId(paymentId)
+    .map(_.status).openOrThrowException("the payment must be stored")
 
   private def transactionIdsOf(paymentId: String): String =
     code.bankconnectors.Connector.connector.vend
@@ -179,9 +178,7 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
 
     Scenario("the payment was rejected", BerlinGroupV13PaymentCancellation) {
       val paymentId = receivedPayment()
-      code.transactionrequests.MappedTransactionRequest
-        .find(By(code.transactionrequests.MappedTransactionRequest.mTransactionRequestId, paymentId))
-        .foreach(_.mStatus("REJECTED").save)
+      code.transactionrequests.MappedTransactionRequest.setStatus(paymentId, "REJECTED")
       saysNotCancellable(makeDeleteRequest(payment(paymentId).DELETE <@ (user1)))
     }
   }
@@ -508,9 +505,9 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
       val answered = withConnectorAnswering {
         case ("validateChallengeAnswerC4", args) =>
           // Another authorisation is answered correctly, and the payment booked, while this one is being checked.
-          code.transactionrequests.MappedTransactionRequest
-            .find(By(code.transactionrequests.MappedTransactionRequest.mTransactionRequestId, paymentId))
-            .openOrThrowException("the payment must be stored").mStatus("COMPLETED").saveMe()
+          withClue("the payment must be stored: ") {
+            code.transactionrequests.MappedTransactionRequest.setStatus(paymentId, "COMPLETED") should equal(true)
+          }
           failedValidation(args)
       }(makePutRequest((payment(paymentId) / "authorisations" / authorisationId).PUT <@ (user1), CorrectAnswerBody))
 
@@ -557,9 +554,9 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
     Scenario("a rejected or failed payment is reported as RJCT", BerlinGroupV13PaymentCancellation) {
       List("REJECTED", "FAILED").foreach { stored =>
         val paymentId = bookedPayment()
-        code.transactionrequests.MappedTransactionRequest
-          .find(By(code.transactionrequests.MappedTransactionRequest.mTransactionRequestId, paymentId))
-          .openOrThrowException("the payment must be stored").mStatus(stored).saveMe()
+        withClue("the payment must be stored: ") {
+          code.transactionrequests.MappedTransactionRequest.setStatus(paymentId, stored) should equal(true)
+        }
         withClue(s"a payment stored as $stored: ") {
           statusOf(paymentId) should equal("RJCT")
         }

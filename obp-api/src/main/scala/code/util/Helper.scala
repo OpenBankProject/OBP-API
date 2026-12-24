@@ -30,6 +30,7 @@ package code.util
 import org.json4s._
 import code.api.cache.{Redis, RedisLogger}
 
+import java.net.{Socket, SocketException, URL}
 import java.net.{Socket, SocketException}
 import java.util.Date
 import code.api.util.{APIUtil, CallContext, CallContextLight, CustomJsonFormats}
@@ -37,7 +38,7 @@ import code.api.{APIFailureNewStyle, Constant}
 import code.api.util.APIUtil.fullBoxOrException
 import code.customer.internalMapping.MappedCustomerIdMappingProvider
 import code.model.dataAccess.internalMapping.MappedAccountIdMappingProvider
-import code.transaction.internalMapping.MappedTransactionIdMappingProvider
+import code.transaction.internalMapping.DoobieTransactionIdMappingProvider
 import net.liftweb.common._
 import org.json4s.Extraction._
 import com.openbankproject.commons.ExecutionContext.Implicits.global
@@ -256,10 +257,11 @@ object Helper extends Loggable {
     }
 
     var candidatePort = -1
-    do {
+    var found = false
+    while (!found) {
       candidatePort = findRandomPort()
+      found = isPortAvailable(candidatePort)
     }
-    while (!isPortAvailable(candidatePort))
     candidatePort
   }
 
@@ -337,11 +339,12 @@ object Helper extends Loggable {
     // still queued at exit would be lost. Give the queue a short, bounded chance to drain.
     // Registration is refused once the JVM is already shutting down. That must not make the
     // first log call of a dying process throw, so the pool simply runs without a hook then.
-    try Runtime.getRuntime.addShutdownHook(new Thread(() => {
+    val drainOnExit: Runnable = () => {
       executor.shutdown()
-      try executor.awaitTermination(2, java.util.concurrent.TimeUnit.SECONDS)
+      try { executor.awaitTermination(2, java.util.concurrent.TimeUnit.SECONDS); () }
       catch { case _: InterruptedException => () }
-    }, "mdc-log-dispatch-shutdown"))
+    }
+    try Runtime.getRuntime.addShutdownHook(new Thread(drainOnExit, "mdc-log-dispatch-shutdown"))
     catch { case _: IllegalStateException => () }
     executor
   }
@@ -661,7 +664,7 @@ object Helper extends Loggable {
     def accountIdConverter(accountId: String): String = MappedAccountIdMappingProvider
       .getAccountPlainTextReference(AccountId(accountId))
       .openOrThrowException(s"$InvalidAccountIdFormat the invalid accountId is $accountId")
-    def transactionIdConverter(transactionId: String): String = MappedTransactionIdMappingProvider
+    def transactionIdConverter(transactionId: String): String = DoobieTransactionIdMappingProvider
       .getTransactionPlainTextReference(TransactionId(transactionId))
       .openOrThrowException(s"$InvalidAccountIdFormat the invalid transactionId is $transactionId")
     convertId[T](obj, customerIdConverter, accountIdConverter, transactionIdConverter)
@@ -682,7 +685,7 @@ object Helper extends Loggable {
     def accountIdConverter(accountReference: String): String = MappedAccountIdMappingProvider
       .getOrCreateAccountId(accountReference)
       .map(_.value).openOrThrowException(s"$InvalidAccountIdFormat the invalid accountReference is $accountReference")
-    def transactionIdConverter(transactionReference: String): String = MappedTransactionIdMappingProvider
+    def transactionIdConverter(transactionReference: String): String = DoobieTransactionIdMappingProvider
       .getOrCreateTransactionId(transactionReference)
       .map(_.value).openOrThrowException(s"$InvalidAccountIdFormat the invalid transactionReference is $transactionReference")
     if(obj.isInstanceOf[EmptyBox]) {

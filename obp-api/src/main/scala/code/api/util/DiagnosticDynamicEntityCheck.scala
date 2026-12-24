@@ -34,8 +34,6 @@ import org.json4s._
 import com.openbankproject.commons.util.JsonAliases._
 import org.apache.commons.lang3.StringUtils
 import code.util.Helper.MdcLoggable
-import doobie._
-import doobie.implicits._
 
 /**
  * Diagnostic utility to identify dynamic entities with malformed boolean field examples
@@ -200,14 +198,7 @@ object DiagnosticDynamicEntityCheck extends MdcLoggable {
       // as None, while its records store SYS in the bank id column, so the column is read through the
       // same conversion; reading it raw would report every system level record as orphaned.
       // the database counts the rows per entity and bank, so no record is loaded
-      val nameColumn = DynamicData.DynamicEntityName.dbColumnName
-      val bankIdColumn = DynamicData.BankId.dbColumnName
-      val countQuery: ConnectionIO[List[(String, Option[String], Long)]] =
-        (fr"SELECT" ++ Fragment.const(s"$nameColumn, $bankIdColumn, COUNT(*) FROM ${DynamicData.dbTableName}") ++
-          Fragment.const(s"GROUP BY $nameColumn, $bankIdColumn"))
-          .query[(String, Option[String], Long)]
-          .to[List]
-      val grouped = DoobieUtil.runQuery(countQuery).groupMapReduce { case (entityName, bankId, _) =>
+      val grouped = DynamicData.countByEntityAndBank().groupMapReduce { case (entityName, bankId, _) =>
         (entityName, code.api.dynamic.entity.helper.DynamicEntitySpace.bankIdOrNoneForSystem(bankId.orNull))
       }(_._3)(_ + _)
 

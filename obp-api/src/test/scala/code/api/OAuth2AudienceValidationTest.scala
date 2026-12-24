@@ -34,11 +34,11 @@ import com.nimbusds.jose.{JWSAlgorithm, JWSHeader}
 import com.nimbusds.jwt.{JWTClaimsSet, SignedJWT}
 import net.liftweb.common.{Failure, Full}
 import org.scalatest.GivenWhenThen
-import org.scalatest.featurespec.AnyFeatureSpec
-import org.scalatest.matchers.should.Matchers
 
 import java.net.URI
 import scala.jdk.CollectionConverters._
+import org.scalatest.featurespec.AnyFeatureSpec
+import org.scalatest.matchers.should.Matchers
 
 class OAuth2AudienceValidationTest extends AnyFeatureSpec with Matchers with GivenWhenThen with PropsReset {
 

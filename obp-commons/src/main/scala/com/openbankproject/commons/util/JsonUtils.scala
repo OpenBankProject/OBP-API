@@ -37,8 +37,6 @@ import org.json4s.{Diff, JDouble, JInt, JNothing, JNull, JString}
 import org.apache.commons.lang3.{StringUtils, Validate}
 
 import java.util.Objects
-import scala.reflect.runtime.universe
-import scala.reflect.runtime.universe.typeOf
 
 object JsonUtils {
   /* match string that end with '[number]', e.g: hobby[3] */
@@ -628,21 +626,6 @@ object JsonUtils {
     case v => json.compactRender(v)
   }
 
-  @deprecated("needs scala-reflect, which Scala 3 does not have; match on the JValue or use its class", "1.10.1")
-  def getType(jValue: JValue): universe.Type = {
-    Objects.requireNonNull(jValue)
-    jValue match {
-      case JNothing => typeOf[JNothing.type]
-      case JNull => typeOf[JNull.type]
-      case _: JInt => typeOf[JInt]
-      case _: JDouble => typeOf[JDouble]
-      case _: JBool => typeOf[JBool]
-      case _: JString => typeOf[JString]
-      case _: JObject => typeOf[JObject]
-      case _: JArray => typeOf[JArray]
-    }
-  }
-
   /**
    * delete a group of field, field can be nested.
    * @param jValue
@@ -796,7 +779,8 @@ object JsonUtils {
               case JInt(_) :: tail => Validate.isTrue(tail.forall(_.isInstanceOf[JInt]), s"All the items of Json $fullFieldName should be integer type.")
               case (head: JObject) :: tail =>
                 Validate.isTrue(tail.forall(_.isInstanceOf[JObject]), s"All the items of Json $fullFieldName should be object type.")
-                def fieldNameToType(jObject: JObject) = jObject.obj.map(it => it.name -> getType(it.value)).toMap
+                // the kind of each field: JString, JInt, JObject and so on
+                def fieldNameToType(jObject: JObject) = jObject.obj.map(it => it.name -> it.value.getClass).toMap
                 val headFieldNameToType = fieldNameToType(head)
                 val allItemsHaveSameStructure = tail.map(it => fieldNameToType(it.asInstanceOf[JObject])).forall(headFieldNameToType == _)
                 Validate.isTrue(allItemsHaveSameStructure, s"All the items of Json $fullFieldName should the same structure.")

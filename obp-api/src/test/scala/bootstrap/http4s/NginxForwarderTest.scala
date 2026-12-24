@@ -42,12 +42,12 @@ import fs2.io.net.tls.{TLSContext, TLSParameters}
 import org.http4s.{Header, HttpApp, Response, Status}
 import org.http4s.ember.server.EmberServerBuilder
 import org.scalatest.BeforeAndAfterAll
-import org.scalatest.flatspec.AnyFlatSpec
-import org.scalatest.matchers.should.Matchers
 import org.typelevel.ci.CIString
 
 import scala.sys.process._
 import scala.util.Try
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 /**
  * dev-behind-nginx (docs/MTLS_TOPOLOGIES.md §11.4 / §6.1): a REAL nginx in front of the REAL

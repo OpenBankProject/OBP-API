@@ -136,8 +136,8 @@ class MetricsTest extends ServerSetup with WipeMetrics {
 
       val byUrl = metrics.getAllMetrics(List(OBPLimit(limit4))).groupBy(_.getUrl())
       byUrl.keys.size should equal(2)
-      byUrl(testUrl1).head.getForwardedFor() should equal(longChain.take(MappedMetric.forwardedFor.maxLen))
-      byUrl(testUrl1).head.getTargetIp() should equal(longHost.take(MappedMetric.targetIp.maxLen))
+      byUrl(testUrl1).head.getForwardedFor() should equal(longChain.take(code.metrics.MetricColumnWidths.forwardedFor))
+      byUrl(testUrl1).head.getTargetIp() should equal(longHost.take(code.metrics.MetricColumnWidths.targetIp))
       byUrl(testUrl2).head.getForwardedFor() should equal(testForwardedFor)
     }
 

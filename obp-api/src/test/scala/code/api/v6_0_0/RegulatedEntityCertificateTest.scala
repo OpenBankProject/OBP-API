@@ -41,7 +41,7 @@ import code.api.util.APIUtil.HTTPParam
 import code.api.v6_0_0.Http4s600.Implementations6_0_0
 import code.entitlement.Entitlement
 import code.regulatedentities.MappedRegulatedEntityProvider
-import code.regulatedentities.attribute.RegulatedEntityAttributeProvider
+import code.regulatedentities.attribute.DoobieRegulatedEntityAttributeProvider
 import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.model.enums.RegulatedEntityAttributeType
 import com.openbankproject.commons.model.{ErrorMessage, RegulatedEntityId}
@@ -75,7 +75,7 @@ class RegulatedEntityCertificateTest extends V600ServerSetup {
       .openOrThrowException("test regulated entity could not be created").entityId
 
   private def setStatus(entityId: String, status: String): Unit =
-    Await.result(RegulatedEntityAttributeProvider.createOrUpdateRegulatedEntityAttribute(
+    Await.result(DoobieRegulatedEntityAttributeProvider.createOrUpdateRegulatedEntityAttribute(
       RegulatedEntityId(entityId), None, "ENTITY_STATUS", RegulatedEntityAttributeType.STRING, status, Some(true)), 10.seconds)
 
   private def newCertificatePem(): String =

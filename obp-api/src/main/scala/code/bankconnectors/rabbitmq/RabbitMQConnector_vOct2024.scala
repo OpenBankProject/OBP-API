@@ -39,6 +39,7 @@ import com.openbankproject.commons.model.enums._
 import com.openbankproject.commons.model.{Meta, _}
 import net.liftweb.common._
 import org.json4s._
+import org.json4s.JsonDSL._
 import com.openbankproject.commons.util.JavaReflectUtils
 import com.openbankproject.commons.util.JsonAliases._
 import net.liftweb.util.StringHelpers
@@ -1508,13 +1509,13 @@ trait RabbitMQConnector_vOct2024 extends Connector with CommonConnectorMessageDo
       InBoundOpenCorridorReply(
         inboundAdapterCallContext = OpenCorridorInboundCallContext(correlationId = "1flssoftxq0cr1nssr68u0mioj"),
         status = OpenCorridorReplyStatus(errorCode = "", backendMessages = Nil),
-        data = Extraction.decompose(
-          InBoundOpenCorridorCreditNotificationData(
-            transaction_request_id = "tr-abc-123",
-            verified = true,
-            cbs_reference = Some("CBS-1")
-          )
-        )(DefaultFormats)
+        // Built by hand rather than with Extraction.decompose(InBoundOpenCorridorCreditNotificationData(...)).
+        // It was written while obp-commons was compiled by Scala 2.13, when json4s could not read
+        // this DTO's Option field. It is kept by hand so the published example keeps its exact
+        // field order.
+        data = ("transaction_request_id" -> "tr-abc-123") ~
+          ("verified" -> true) ~
+          ("cbs_reference" -> "CBS-1")
       )
     ),
     adapterImplementation = Some(AdapterImplementation("Open Corridor", 1))
@@ -1547,18 +1548,16 @@ trait RabbitMQConnector_vOct2024 extends Connector with CommonConnectorMessageDo
       InBoundOpenCorridorReply(
         inboundAdapterCallContext = OpenCorridorInboundCallContext(correlationId = "1flssoftxq0cr1nssr68u0mioj"),
         status = OpenCorridorReplyStatus(errorCode = "", backendMessages = Nil),
-        data = Extraction.decompose(
-          InBoundOpenCorridorSettlementData(
-            settlement_id = "settle-1",
-            status = "SUBMITTED",
-            tx_id = Some("787e857c1d49735603d283965b010c0c721aa4cdea627ec1ce8be266a5112845"),
-            blockchain = Some("cardano"),
-            asset = Some("ADA"),
-            asset_amount = Some("10.000000"),
-            depth = Some(0L),
-            finality_depth = Some(15L)
-          )
-        )(DefaultFormats)
+        // Built by hand rather than with Extraction.decompose(InBoundOpenCorridorSettlementData(...)),
+        // for the reason given at openCorridorCreditNotificationDoc's example above.
+        data = ("settlement_id" -> "settle-1") ~
+          ("status" -> "SUBMITTED") ~
+          ("tx_id" -> "787e857c1d49735603d283965b010c0c721aa4cdea627ec1ce8be266a5112845") ~
+          ("blockchain" -> "cardano") ~
+          ("asset" -> "ADA") ~
+          ("asset_amount" -> "10.000000") ~
+          ("depth" -> 0L) ~
+          ("finality_depth" -> 15L)
       )
     ),
     adapterImplementation = Some(AdapterImplementation("Open Corridor", 1))

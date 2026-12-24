@@ -28,6 +28,7 @@ TESOBE (http://www.tesobe.com/)
 package code.api.berlin.group.signing
 
 import code.api.berlin.group.v1_3.BerlinGroupServerSetupV1_3
+import org.json4s.jvalue2extractable
 import code.api.berlin.group.v1_3.JSONFactory_BERLIN_GROUP_1_3.ErrorMessagesBG
 import org.json4s.jvalue2extractable
 
@@ -126,7 +127,7 @@ class RegulatedEntityTest extends BerlinGroupServerSetupV1_3 with PSD2SigningTes
       validityDays = 30
     )
 
-    customCertData should be a 'success
+    customCertData should be a Symbol("success")
 
     When("I inspect the generated certificate")
     val certData = customCertData.get

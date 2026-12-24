@@ -28,55 +28,79 @@ TESOBE (http://www.tesobe.com/)
 package code.socialmedia
 
 import java.util.Date
-import code.model.dataAccess.ResourceUser
-import code.util.{UUIDString}
-import net.liftweb.mapper._
+
+import code.api.util.DoobieUtil
+import doobie._
+import doobie.implicits._
+import doobie.implicits.javasql._
+
+/**
+ * A social-media handle claimed by a customer.
+ *
+ * mcustomernumber carries a unique index, so a customer has at most one handle row — addSocialMedias
+ * returning false for a repeat customer number is the constraint firing, not a validation check.
+ */
+case class MappedSocialMedia(
+  customerNumber: String,
+  `type`: String,
+  handle: String,
+  dateAdded: Date,
+  dateActivated: Date
+) extends SocialMedia
+
+object MappedSocialMedia {
+
+  private val selectColumns =
+    fr"SELECT mcustomernumber, mtype, mhandle, mdateadded, mdateactivated FROM mappedsocialmedia"
+
+  private type Row = (Option[String], Option[String], Option[String], Option[java.sql.Timestamp],
+    Option[java.sql.Timestamp])
+
+  private def fromRow(row: Row): MappedSocialMedia = row match {
+    case (customerNumber, mediaType, handle, dateAdded, dateActivated) =>
+      MappedSocialMedia(customerNumber.orNull, mediaType.orNull, handle.orNull, dateAdded.orNull,
+        dateActivated.orNull)
+  }
+
+  private def query(condition: Fragment): List[MappedSocialMedia] =
+    DoobieUtil.runQuery((selectColumns ++ condition).query[Row].to[List]).map(fromRow)
+
+  /**
+   * A customer number is unique only within its bank, so both are needed. Newest first — updatedat is
+   * what orders the caller's list, so writes must stamp it.
+   */
+  def findAllByBankAndCustomerNumber(bankId: String, customerNumber: String): List[MappedSocialMedia] =
+    query(fr"WHERE bank = ${Option(bankId)} AND mcustomernumber = ${Option(customerNumber)}" ++
+      fr"ORDER BY updatedat DESC, id DESC")
+
+  /** Mapper's `.save` swallowed a failing write and returned false, so the INSERT is caught here too. */
+  def insert(bankId: String, customerNumber: String, mediaType: String, handle: String, dateAdded: Date,
+             dateActivated: Date): Boolean = {
+    val now = new java.sql.Timestamp(System.currentTimeMillis())
+    val added = new java.sql.Timestamp(dateAdded.getTime)
+    val activated = new java.sql.Timestamp(dateActivated.getTime)
+    net.liftweb.util.Helpers.tryo {
+      DoobieUtil.runUpdate(
+        sql"""INSERT INTO mappedsocialmedia
+              (bank, mcustomernumber, mtype, mhandle, mdateadded, mdateactivated, createdat, updatedat)
+              VALUES (${Option(bankId)}, ${Option(customerNumber)}, ${Option(mediaType)}, ${Option(handle)},
+                      $added, $activated, $now, $now)"""
+          .update.run)
+    }.isDefined
+  }
+
+  def deleteAll(): Unit = {
+    DoobieUtil.runUpdate(sql"DELETE FROM mappedsocialmedia".update.run)
+    ()
+  }
+}
 
 object MappedSocialMediasProvider extends SocialMediaHandleProvider {
 
-  override def getSocialMedias(bankId: String, customerNumber: String): List[MappedSocialMedia] = {
-    MappedSocialMedia.findAll(
-      By(MappedSocialMedia.bank, bankId),
-      By(MappedSocialMedia.mCustomerNumber, customerNumber),
-      OrderBy(MappedSocialMedia.updatedAt, Descending))
-  }
+  override def getSocialMedias(bankId: String, customerNumber: String): List[MappedSocialMedia] =
+    MappedSocialMedia.findAllByBankAndCustomerNumber(bankId, customerNumber)
 
-
-  override def addSocialMedias(bankId: String, customerNumber: String, `type`: String, handle: String, dateAdded: Date, dateActivated: Date): Boolean = {
-    MappedSocialMedia.create
-      .bank(bankId)
-      .mCustomerNumber(customerNumber)
-      .mType(`type`)
-      .mHandle(handle)
-      .mDateAdded(dateAdded)
-      .mDateActivated(dateActivated)
-      .save
-  }
-}
-
-class MappedSocialMedia extends SocialMedia
-with LongKeyedMapper[MappedSocialMedia] with IdPK with CreatedUpdated {
-
-  def getSingleton: MappedSocialMedia.type = MappedSocialMedia
-
-  object user extends MappedLongForeignKey(this, ResourceUser)
-  object bank extends UUIDString(this)
-
-  object mCustomerNumber extends MappedString(this, 64)
-  object mType extends MappedString(this, 16)
-  object mHandle extends MappedString(this, 64)
-  object mDateAdded extends MappedDateTime(this)
-  object mDateActivated extends MappedDateTime(this)
-
-
-  override def customerNumber: String = mCustomerNumber.get
-  override def `type`: String = mType.get
-  override def handle: String = mHandle.get
-  override def dateAdded: Date = mDateAdded.get
-  override def dateActivated: Date = mDateActivated.get
-}
-
-object MappedSocialMedia extends MappedSocialMedia with LongKeyedMetaMapper[MappedSocialMedia] {
-  // a customer may have several handles, looked up by bank and number
-  override def dbIndexes = Index(bank, mCustomerNumber) :: super.dbIndexes
+  override def addSocialMedias(bankId: String, customerNumber: String, `type`: String, handle: String,
+                               dateAdded: Date, dateActivated: Date): Boolean =
+    MappedSocialMedia.insert(bankId, customerNumber, `type`, handle, dateAdded, dateActivated)
 }

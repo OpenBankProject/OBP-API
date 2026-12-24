@@ -27,10 +27,9 @@ TESOBE (http://www.tesobe.com/)
 package code.api.util.migration
 
 import code.api.util.APIUtil
-import code.migration.MigrationScriptLog
+import code.migration.DoobieMigrationScriptLogProvider
 import code.setup.ServerSetup
 import net.liftweb.db.{DB, SuperConnection}
-import net.liftweb.mapper.By
 import net.liftweb.util.DefaultConnectionIdentifier
 import org.scalatest.Tag
 
@@ -97,7 +96,7 @@ class SqlServerUniqueIndexTest extends ServerSetup {
         assume(isSqlServer, "only SQL Server has to drop the index to widen the columns")
         val run = APIUtil.generateUUID().take(8)
         try {
-          Given("the index as Schemifier creates it")
+          Given("the index as an older build created it")
           isUnique(one) shouldBe Some(true)
 
           When("the migration runs")
@@ -121,7 +120,7 @@ class SqlServerUniqueIndexTest extends ServerSetup {
 
   /** The migration log entry of this name: whether it was successful, and its remark. */
   private def logEntry(name: String): Option[(Boolean, String)] =
-    MigrationScriptLog.find(By(MigrationScriptLog.Name, name)).map(log => (log.IsSuccessful.get, log.Remark.get))
+    DoobieMigrationScriptLogProvider.getMigrationScriptLogs().find(_.name == name).map(log => (log.isSuccessful, log.remark))
 
   private def rowsOf(provider: String): Int = withConnection { connection =>
     val statement = connection.createStatement()

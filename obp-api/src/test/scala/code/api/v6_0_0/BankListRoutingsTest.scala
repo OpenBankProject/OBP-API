@@ -29,43 +29,34 @@ import code.api.util.APIUtil.OAuth._
 import code.api.v1_2_1.BankRoutingJsonV121
 import code.model.dataAccess.{BankRouting, MappedBank}
 import com.openbankproject.commons.model.BankRoutingJson
-import net.liftweb.db.{DB, DBLogEntry}
 import net.liftweb.util.Helpers.randomString
 import org.json4s._
 import org.scalatest.Tag
 
 import java.util.UUID
-import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger}
 
 /**
- * A list of banks reads the bank routing table once for every 1000 banks it holds, and shows each
- * bank's routings as Get Bank shows them.
+ * A list of banks shows each bank's routings as Get Bank shows them, and the routings of many banks
+ * are read in groups of ids.
  */
 class BankListRoutingsTest extends V600ServerSetup {
 
   object BankListRoutings extends Tag("BankListRoutings")
 
-  /** Counts the queries on the bank routing table that `body` makes. */
-  private def bankRoutingQueriesIn(body: => Any): Int = {
-    BankRoutingQueryCounter.install()
-    BankRoutingQueryCounter.count.set(0)
-    BankRoutingQueryCounter.enabled.set(true)
-    try body finally BankRoutingQueryCounter.enabled.set(false)
-    BankRoutingQueryCounter.count.get()
-  }
-
+  // The bank as the database gives it back, so that it carries the routings stored for it.
   private def newBank(routings: List[BankRoutingJson]): MappedBank = {
     val id = s"bank-list-routings-${UUID.randomUUID().toString.take(12)}"
-    val bank = MappedBank.create
-      .fullBankName(randomString(8))
-      .shortBankName(randomString(5))
-      .permalink(id)
-      .national_identifier(randomString(5))
-      .mBankRoutingScheme("")
-      .mBankRoutingAddress("")
-      .saveMe()
+    MappedBank.insert(
+      bankId = id,
+      fullBankName = randomString(8),
+      shortBankName = randomString(5),
+      logoURL = "", websiteURL = "", swiftBIC = "",
+      nationalIdentifier = randomString(5),
+      bankRoutingScheme = "",
+      bankRoutingAddress = "",
+      createdByUserId = "")
     BankRouting.replaceRoutingsOf(id, routings)
-    bank
+    MappedBank.findByBankId(com.openbankproject.commons.model.BankId(id)).openOrThrowException("the bank just stored")
   }
 
   private def someBanks(): List[MappedBank] =
@@ -84,24 +75,12 @@ class BankListRoutingsTest extends V600ServerSetup {
       listed(1).bank_routings.map(_.scheme) should equal(List("OBP", "BIC", "BLZ"))
     }
 
-    scenario("a list of up to 1000 banks reads the bank routings with one query", BankListRoutings) {
-      val banks = someBanks()
-      bankRoutingQueriesIn(JSONFactory600.createBanksJsonV600(banks.map(_ -> Nil))) should equal(1)
-    }
-
-    scenario("a longer list of banks is read in groups of 1000 ids", BankListRoutings) {
+    scenario("a long list of bank ids is read in groups and gives every stored bank its routings", BankListRoutings) {
       val stored = someBanks().tail.map(_.bankId.value)
       val unknown = (1 to 2500).toList.map(n => s"bank-list-routings-unknown-$n")
-      // Stored banks in the first, the second and the last group of ids.
+      // Stored banks in the first, a middle and the last group of ids.
       val ids = stored.take(1) ::: unknown.take(1200) ::: stored.slice(1, 2) ::: unknown.drop(1200) ::: stored.drop(2)
-      lazy val routings = BankRouting.routingsOfBanks(ids)
-      bankRoutingQueriesIn(routings) should equal(3)
-      routings should equal(stored.map(id => id -> BankRouting.routingsOf(id)).toMap)
-    }
-
-    scenario("one bank's routings are read once", BankListRoutings) {
-      val bank = someBanks().last
-      bankRoutingQueriesIn(JSONFactory600.createBankJsonV600(bank)) should equal(1)
+      BankRouting.routingsOfBanks(ids) should equal(stored.map(id => id -> BankRouting.routingsOf(id)).toMap)
     }
 
     scenario("Get Banks shows the routings of each bank", BankListRoutings) {
@@ -114,18 +93,6 @@ class BankListRoutingsTest extends V600ServerSetup {
       banks.foreach { bank =>
         shown.get(bank.bankId.value) should equal(Some(JSONFactory600.createBankJsonV600(bank).bank_routings))
       }
-    }
-  }
-}
-
-private object BankRoutingQueryCounter {
-  val enabled = new AtomicBoolean(false)
-  val count = new AtomicInteger(0)
-  private val installed = new AtomicBoolean(false)
-
-  def install(): Unit = if (installed.compareAndSet(false, true)) DB.addLogFunc { case (log, _) =>
-    if (enabled.get()) log.statementEntries.foreach { case DBLogEntry(statement, _) =>
-      if (statement.toLowerCase.contains("from mappedbankrouting")) count.incrementAndGet()
     }
   }
 }

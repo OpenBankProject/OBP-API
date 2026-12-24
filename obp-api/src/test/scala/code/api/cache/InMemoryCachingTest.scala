@@ -27,11 +27,11 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.cache
 
-import org.scalatest.flatspec.AnyFlatSpec
-import org.scalatest.matchers.should.Matchers
 
 import scala.concurrent.Await
 import scala.concurrent.duration._
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
 
 /**
  * Covers the Guava-backed half of the cache.

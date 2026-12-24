@@ -34,9 +34,9 @@ import code.api.CertificateConstants
 import code.api.util.CertificateUtil
 import code.api.util.SelfSignedCertificateUtil.generateSelfSignedCert
 import org.http4s.{Header, Method, Request, Uri}
+import org.typelevel.ci.CIString
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
-import org.typelevel.ci.CIString
 
 /**
  * The point of ingress normalisation: the same certificate arrives in whichever encoding the

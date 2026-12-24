@@ -41,7 +41,7 @@ import code.api.util.YAMLUtils
 import code.api.v1_4_0.JSONFactory1_4_0.ResourceDocsJson
 import code.api.v1_4_0.JSONFactory1_4_0
 import code.api.v4_0_0.Http4s400
-import code.apicollectionendpoint.MappedApiCollectionEndpointsProvider
+import code.apicollectionendpoint.DoobieApiCollectionEndpointsProvider
 import code.util.Helper
 import code.util.Helper.{MdcLoggable, ObpS, SILENCE_IS_GOLDEN}
 import com.github.dwickern.macros.NameOf.nameOf
@@ -81,6 +81,10 @@ trait ResourceDocsAPIMethods extends MdcLoggable {
 
   def includeTechnologyInResponse: Boolean = false
 
+  // A named inner class rather than `new Object() { ... }`: the anonymous form gave the
+  // val an inferred structural type, so every external member access went through
+  // reflection (and Scala 3 refuses to infer structural types at all). Same members,
+  // same behaviour, ordinary virtual dispatch.
   class ImplementationsResourceDocsImpl {
 
     val localResourceDocs = ArrayBuffer[ResourceDoc]()
@@ -738,7 +742,7 @@ trait ResourceDocsAPIMethods extends MdcLoggable {
 //          json <- locale match {
 //            case _ if (apiCollectionIdParam.isDefined) =>
 //              NewStyle.function.tryons(s"$UnknownError Can not prepare OBP resource docs.", 500, callContext) {
-//                val operationIds = MappedApiCollectionEndpointsProvider.getApiCollectionEndpoints(apiCollectionIdParam.getOrElse("")).map(_.operationId).map(getObpFormatOperationId)
+//                val operationIds = DoobieApiCollectionEndpointsProvider.getApiCollectionEndpoints(apiCollectionIdParam.getOrElse("")).map(_.operationId).map(getObpFormatOperationId)
 //                val resourceDocs = ResourceDoc.getResourceDocs(operationIds)
 //                val resourceDocsJson = JSONFactory1_4_0.createResourceDocsJson(resourceDocs, isVersion4OrHigher, locale, includeTechnology = includeTechnologyInResponse)
 //                val resourceDocsJsonJValue = Full(resourceDocsJsonToJsonResponse(resourceDocsJson))
@@ -957,7 +961,7 @@ trait ResourceDocsAPIMethods extends MdcLoggable {
 //              NewStyle.function.tryons(s"$UnknownError Can not convert internal swagger file.", 400, cc.callContext) {
 //                val resourceDocsJsonFiltered = locale match {
 //                  case _ if (apiCollectionIdParam.isDefined) =>
-//                    val operationIds = MappedApiCollectionEndpointsProvider.getApiCollectionEndpoints(apiCollectionIdParam.getOrElse("")).map(_.operationId).map(getObpFormatOperationId)
+//                    val operationIds = DoobieApiCollectionEndpointsProvider.getApiCollectionEndpoints(apiCollectionIdParam.getOrElse("")).map(_.operationId).map(getObpFormatOperationId)
 //                    val resourceDocs = ResourceDoc.getResourceDocs(operationIds)
 //                    val resourceDocsJson = JSONFactory1_4_0.createResourceDocsJson(resourceDocs, isVersion4OrHigher, locale, includeTechnology = includeTechnologyInResponse)
 //                    resourceDocsJson.resource_docs
@@ -1161,7 +1165,7 @@ trait ResourceDocsAPIMethods extends MdcLoggable {
 //              NewStyle.function.tryons(s"$UnknownError Can not convert internal openapi file.", 400, cc.callContext) {
 //                val resourceDocsJsonFiltered = locale match {
 //                  case _ if (apiCollectionIdParam.isDefined) =>
-//                    val operationIds = MappedApiCollectionEndpointsProvider.getApiCollectionEndpoints(apiCollectionIdParam.getOrElse("")).map(_.operationId).map(getObpFormatOperationId)
+//                    val operationIds = DoobieApiCollectionEndpointsProvider.getApiCollectionEndpoints(apiCollectionIdParam.getOrElse("")).map(_.operationId).map(getObpFormatOperationId)
 //                    val resourceDocs = ResourceDoc.getResourceDocs(operationIds)
 //                    val resourceDocsJson = JSONFactory1_4_0.createResourceDocsJson(resourceDocs, isVersion4OrHigher, locale, includeTechnology = includeTechnologyInResponse)
 //                    resourceDocsJson.resource_docs
@@ -1312,9 +1316,11 @@ trait ResourceDocsAPIMethods extends MdcLoggable {
             }
           // Format the data as json
           val json = SwaggerJSONFactory.createSwaggerResourceDoc(rdFiltered, requestedApiVersion)
-          //Get definitions of objects of success responses
-          val allSwaggerDefinitionCaseClasses = SwaggerDefinitionsJSON.allFields
-          val jsonAST = SwaggerJSONFactory.loadDefinitions(rdFiltered, allSwaggerDefinitionCaseClasses)
+          // Definitions come from the Resource Docs' own examples. SwaggerDefinitionsJSON.allFields
+          // is not passed: on Scala 2.13 the reflective collector finds none of its lazy vals, so
+          // the published definitions have always been built from the examples alone, and passing
+          // the collected values would make one arbitrary example per class replace them.
+          val jsonAST = SwaggerJSONFactory.loadDefinitions(rdFiltered, Nil)
           // Merge both results and return
           buildSwagger(json, jsonAST)
         }
@@ -1325,7 +1331,7 @@ trait ResourceDocsAPIMethods extends MdcLoggable {
 
   }
 
-  val ImplementationsResourceDocs: ImplementationsResourceDocsImpl = new ImplementationsResourceDocsImpl
+  val ImplementationsResourceDocs = new ImplementationsResourceDocsImpl
 
   private def resourceDocsJsonToJsonResponse(resourceDocsJson: ResourceDocsJson): JValue = {
     /**

@@ -93,7 +93,7 @@ class DynamicEntityConsentUserTest extends V600ServerSetup {
       // consent has to carry SYS as the bank id; an entitlement offered at the empty bank id would be
       // written where no check reads it. ConsentUtil honours the Role's own requiresBankId.
       ("entitlements" -> roleNames.map(role => ("bank_id" -> DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID) ~ ("role_name" -> role))) ~
-      ("consumer_id" -> testConsumer.consumerId.get) ~
+      ("consumer_id" -> testConsumer.consumerId) ~
       ("time_to_live" -> 3600)
     myResources.map(mr => base ~ ("my_resources" -> mr)).getOrElse(base)
   }

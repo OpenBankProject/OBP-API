@@ -120,6 +120,14 @@ public final class ScalaPickle {
         return INFO.get(clazz).nonPublicMethods.contains(methodKey(name, parameterCount));
     }
 
+    /**
+     * The private, protected or package-private members of the class, each as its name, a slash and the number of
+     * its parameters, as isNonPublicMethod looks them up.
+     */
+    public static Set<String> nonPublicMethods(Class<?> clazz) {
+        return INFO.get(clazz).nonPublicMethods;
+    }
+
     private static String methodKey(String name, int parameterCount) {
         return name + "/" + parameterCount;
     }

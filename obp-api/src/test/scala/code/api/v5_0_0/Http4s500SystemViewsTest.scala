@@ -39,7 +39,6 @@ import org.json4s.JValue
 import org.json4s.JsonAST.{JField, JObject, JString}
 import com.openbankproject.commons.util.JsonAliases.parse
 import org.json4s.native.Serialization.write
-import net.liftweb.mapper.By
 import org.scalatest.Tag
 
 import com.openbankproject.commons.util.JsonAliases.RichJField
@@ -465,10 +464,9 @@ class Http4s500SystemViewsTest extends ServerSetupWithTestData {
       makeHttpRequest("POST", "/obp/v5.0.0/system-views", headers, Some(write(createViewJson)))
       
       // Clean up any account access records
-      AccountAccess.findAll(
-        By(AccountAccess.view_id, viewId),
-        By(AccountAccess.user_fk, resourceUser1.id.get)
-      ).forall(_.delete_!)
+      AccountAccess.findAllBySystemViewId(com.openbankproject.commons.model.ViewId(viewId))
+        .filter(_.userPrimaryKey == resourceUser1.id)
+        .forall(a => AccountAccess.deleteRow(a))
       
       // Now delete the view
       addEntitlement("", resourceUser1.userId, CanDeleteSystemView.toString)

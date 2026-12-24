@@ -32,7 +32,6 @@ import com.openbankproject.commons.model.RegulatedEntityTrait
 import doobie._
 import doobie.implicits._
 import doobie.implicits.javasql._
-import net.liftweb.mapper.{By_<, By_>=}
 import org.json4s._
 
 import java.time.{YearMonth, ZoneOffset}
@@ -99,7 +98,7 @@ object PolicyStatistics {
       .toMap
     consumerIds.map { consumerId =>
       val certificate = code.consumer.Consumers.consumers.vend.getConsumerByConsumerId(consumerId)
-        .map(c => normaliseCertificate(c.clientCertificate.get)).getOrElse("")
+        .map(c => normaliseCertificate(c.clientCertificate)).getOrElse("")
       consumerId -> typeByCertificate.getOrElse(certificate, NotARegulatedEntity)
     }.toMap
   }
@@ -170,7 +169,7 @@ object PolicyStatistics {
 
   /** The consents created in [from, to). */
   def consentsCreated(from: Date, to: Date): List[MappedConsent] =
-    MappedConsent.findAll(By_>=(MappedConsent.createdAt, from), By_<(MappedConsent.createdAt, to))
+    MappedConsent.findAllCreatedBetween(from, to)
 
   /**
    * The consent groups. A consent that grants several permissions is counted once under each of
@@ -178,7 +177,7 @@ object PolicyStatistics {
    */
   def consentGroups(consents: List[MappedConsent], participantTypeOf: String => String): List[Group] =
     consents.flatMap { consent =>
-      val month = YearMonth.from(consent.createdAt.get.toInstant.atZone(ZoneOffset.UTC)).toString
+      val month = YearMonth.from(consent.createdAt.toInstant.atZone(ZoneOffset.UTC)).toString
       val participant = participantTypeOf(Option(consent.consumerId).getOrElse(""))
       val permissions = consentPermissions(consent.jsonWebToken)
       (if (permissions.isEmpty) List(OtherUseCase) else permissions).map(useCase => (month, participant, useCase))

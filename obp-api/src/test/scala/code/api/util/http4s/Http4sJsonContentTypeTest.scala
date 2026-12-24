@@ -35,11 +35,11 @@ import code.api.util.http4s.Http4sRequestAttributes.{EndpointHelpers, callContex
 import org.json4s.{DefaultFormats, Formats}
 import org.http4s.{Request, Response}
 import org.scalatest.GivenWhenThen
-import org.scalatest.featurespec.AnyFeatureSpec
-import org.scalatest.matchers.should.Matchers
 import org.typelevel.ci.CIString
 
 import scala.concurrent.Future
+import org.scalatest.featurespec.AnyFeatureSpec
+import org.scalatest.matchers.should.Matchers
 
 /**
  * Regression tests for the native http4s endpoint response helpers in

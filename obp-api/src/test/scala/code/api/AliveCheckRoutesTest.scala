@@ -31,9 +31,9 @@ import cats.effect.IO
 import cats.effect.unsafe.implicits.global
 import org.http4s.{Header, Method, Request, Uri}
 import org.scalatest.GivenWhenThen
+import org.typelevel.ci.CIString
 import org.scalatest.featurespec.AnyFeatureSpec
 import org.scalatest.matchers.should.Matchers
-import org.typelevel.ci.CIString
 
 /**
  * Pins the exact contract that Kubernetes liveness probes depend on for

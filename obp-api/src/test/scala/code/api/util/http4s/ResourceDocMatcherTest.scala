@@ -35,10 +35,10 @@ import com.openbankproject.commons.util.ApiVersion
 import org.json4s.JsonAST.JObject
 import org.http4s._
 import org.scalatest.{GivenWhenThen, Tag}
-import org.scalatest.featurespec.AnyFeatureSpec
-import org.scalatest.matchers.should.Matchers
 
 import scala.collection.mutable.ArrayBuffer
+import org.scalatest.featurespec.AnyFeatureSpec
+import org.scalatest.matchers.should.Matchers
 
 /**
  * Unit tests for ResourceDocMatcher's path parameter extraction and CallContext wiring.

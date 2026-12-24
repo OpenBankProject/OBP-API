@@ -43,9 +43,9 @@ import fs2.io.net.tls.{TLSContext, TLSParameters}
 import org.http4s.{HttpApp, Response, Status}
 import org.http4s.ember.server.EmberServerBuilder
 import org.scalatest.BeforeAndAfterAll
+import org.typelevel.ci.CIString
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
-import org.typelevel.ci.CIString
 
 /**
  * End-to-end proof of mTLS termination: a real Ember server built the same way as Http4sServer's

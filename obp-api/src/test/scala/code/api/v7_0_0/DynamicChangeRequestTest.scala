@@ -27,9 +27,11 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.v7_0_0
 
+import org.json4s.jvalue2extractable
+import org.json4s.jvalue2monadic
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.util.APIUtil.OAuth._
-import code.api.util.{APIUtil, ApiRole}
+import code.api.util.{APIUtil, ApiRole, DoobieUtil}
 import code.api.util.ErrorMessages._
 import code.api.v7_0_0.Http4s700.Implementations7_0_0
 import code.dynamicResourceDoc.DynamicResourceDoc
@@ -40,14 +42,13 @@ import code.setup.ServerSetupWithTestData
 import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.model.enums.{DynamicChangeRequestOperation, DynamicChangeRequestTargetType}
 import com.openbankproject.commons.util.{ApiShortVersions, ApiVersion}
-import net.liftweb.mapper.By
+import doobie.Fragment
+import doobie.implicits._
 import org.json4s.JsonAST.{JArray, JObject}
 import org.json4s.native.Serialization.write
 import org.scalatest.Tag
 
 import java.net.{URLDecoder, URLEncoder}
-import org.json4s.jvalue2extractable
-import org.json4s.jvalue2monadic
 
 /**
  * Maker/checker for dynamic code (docs/MAKER_CHECKER_DYNAMIC_CODE_DESIGN.md), phase 1, exercised
@@ -105,7 +106,17 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
   )
 
   private def storedDoc(url: String): Option[DynamicResourceDoc] =
-    DynamicResourceDoc.find(By(DynamicResourceDoc.RequestUrl, url), By(DynamicResourceDoc.RequestVerb, "POST")).toOption
+    DynamicResourceDoc.findByVerbAndUrl(None, "POST", url).toOption
+
+  /**
+   * Writes one column of a stored doc directly, as an edit made in the database behind the API's
+   * back. The store has no setter for these on purpose: no production path writes them apart.
+   */
+  private def setStoredColumn(dynamicResourceDocId: String, column: String, value: String): Unit = {
+    DoobieUtil.runUpdate((Fragment.const(s"UPDATE dynamicresourcedoc SET $column =") ++ fr"$value" ++
+      fr"WHERE dynamicresourcedocid = $dynamicResourceDocId").update.run)
+    ()
+  }
 
   private def callDynamicEndpoint(suffix: String) = {
     val req = (dynamicEndpoint / "dynamic-resource-doc" / s"mc_native_user_$suffix" / "user-xyz").POST <@ (user1)
@@ -121,8 +132,8 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
       val resp = makePostRequest((v4 / "management" / "dynamic-resource-docs").POST <@ (user1), write(doc))
       resp.codeIs(201)
       val row = storedDoc(doc.requestUrl).getOrElse(fail("doc not stored"))
-      row.IsActive.get should be(true)
-      Option(row.ApprovedHash.get).getOrElse("") should be("")
+      row.isActive should be(true)
+      row.approvedHash.getOrElse("") should be("")
       callDynamicEndpoint("off").codeIs(200)
     }
 
@@ -248,7 +259,8 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
       enableMakerChecker()
       grant(resourceUser1.userId, ApiRole.canApproveDynamicChangeRequest, ApiRole.canGetDynamicChangeRequests)
       // a user minted by a Consent that user1 gave, so it acts for user1
-      val consent = code.consent.MappedConsent.create.mUserId(resourceUser1.userId).saveMe()
+      val consent = code.consent.Consents.consentProvider.vend.createObpConsent(resourceUser1, "", None, None)
+        .openOrThrowException("expected the consent to be created")
       val consentUserId = code.users.Users.users.vend.createResourceUser(
         provider = "maker-checker-test-provider", providerId = Some(APIUtil.generateUUID()),
         createdByConsentId = Some(consent.consentId), name = Some("maker-checker-test-agent"), email = None,
@@ -314,11 +326,11 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
       str(ok.body, "checker_comment") should equal("reviewed")
       (ok.body \ "target_id").values.toString.nonEmpty should be(true)
       val row = storedDoc(doc.requestUrl).getOrElse(fail("doc not applied"))
-      row.CreatedByUserId.get should be(resourceUser1.userId)
-      row.MethodBodyHash.get should be(APIUtil.dynamicCodeHash(doc.programmingLang, URLDecoder.decode(doc.methodBody, "UTF-8")))
-      row.ApprovedHash.get should be(row.MethodBodyHash.get)
-      row.IsActive.get should be(true)
-      MakerChecker.isExecutableDynamicResourceDoc(row.DynamicResourceDocId.get) should be(true)
+      row.createdByUserId.getOrElse("") should be(resourceUser1.userId)
+      row.methodBodyHash.getOrElse("") should be(APIUtil.dynamicCodeHash(doc.programmingLang, URLDecoder.decode(doc.methodBody, "UTF-8")))
+      row.approvedHash.getOrElse("") should be(row.methodBodyHash.getOrElse(""))
+      row.isActive should be(true)
+      MakerChecker.isExecutableDynamicResourceDoc(row.dynamicResourceDocId) should be(true)
 
       Then("the compiled endpoint is served")
       val call = callDynamicEndpoint("ok")
@@ -333,9 +345,9 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
 
       Then("the v7 provenance view shows the approval")
       grant(resourceUser2.userId, ApiRole.canGetDynamicResourceDoc)
-      val prov = makeGetRequest((v7 / "management" / "dynamic-resource-docs" / row.DynamicResourceDocId.get).GET <@ (user2))
+      val prov = makeGetRequest((v7 / "management" / "dynamic-resource-docs" / row.dynamicResourceDocId).GET <@ (user2))
       prov.codeIs(200)
-      str(prov.body \ "provenance", "approved_hash") should equal(row.ApprovedHash.get)
+      str(prov.body \ "provenance", "approved_hash") should equal(row.approvedHash.getOrElse(""))
       (prov.body \ "provenance" \ "is_active").values should equal(true)
     }
 
@@ -350,49 +362,49 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
       val row = storedDoc(doc.requestUrl).getOrElse(fail("doc not applied"))
 
       When("the stored hash column is changed behind the API's back")
-      row.MethodBodyHash("tampered").save
+      DynamicResourceDoc.setMethodBodyHash(row.dynamicResourceDocId, "tampered")
       Then("nothing changes: the guard recomputes the hash from the row, it does not trust the column")
-      MakerChecker.isExecutableDynamicResourceDoc(row.DynamicResourceDocId.get) should be(true)
-      val approvedBody = row.MethodBody.get
-      val approvedLang = row.Lang.get
+      MakerChecker.isExecutableDynamicResourceDoc(row.dynamicResourceDocId) should be(true)
+      val approvedBody = row.methodBody
+      val approvedLang = row.programmingLang
 
       When("the body is changed behind the API's back")
-      row.MethodBody(approvedBody + URLEncoder.encode("\n// edited in the database\n", "UTF-8")).save
+      setStoredColumn(row.dynamicResourceDocId, "methodbody", approvedBody + URLEncoder.encode("\n// edited in the database\n", "UTF-8"))
       Then("the endpoint is no longer served")
-      MakerChecker.isExecutableDynamicResourceDoc(row.DynamicResourceDocId.get) should be(false)
+      MakerChecker.isExecutableDynamicResourceDoc(row.dynamicResourceDocId) should be(false)
       callDynamicEndpoint("guard").codeIs(404)
-      row.MethodBody(approvedBody).save
+      setStoredColumn(row.dynamicResourceDocId, "methodbody", approvedBody)
       callDynamicEndpoint("guard").codeIs(200)
 
       When("only the language is changed behind the API's back")
-      row.Lang("Java").save
+      setStoredColumn(row.dynamicResourceDocId, "lang", "Java")
       Then("the approval does not carry over: it was for this body as Scala")
-      MakerChecker.isExecutableDynamicResourceDoc(row.DynamicResourceDocId.get) should be(false)
+      MakerChecker.isExecutableDynamicResourceDoc(row.dynamicResourceDocId) should be(false)
       callDynamicEndpoint("guard").codeIs(404)
-      row.Lang(approvedLang).save
+      setStoredColumn(row.dynamicResourceDocId, "lang", approvedLang)
       callDynamicEndpoint("guard").codeIs(200)
 
       When("a maker without the approver role tries to deactivate")
-      val forbidden = makePostRequest((v7 / "management" / "dynamic-resource-docs" / row.DynamicResourceDocId.get / "deactivation").POST <@ (user1), """{"comment":"x"}""")
+      val forbidden = makePostRequest((v7 / "management" / "dynamic-resource-docs" / row.dynamicResourceDocId / "deactivation").POST <@ (user1), """{"comment":"x"}""")
       forbidden.codeIs(403)
 
       When("the approver deactivates directly")
-      val off = makePostRequest((v7 / "management" / "dynamic-resource-docs" / row.DynamicResourceDocId.get / "deactivation").POST <@ (user2), """{"comment":"suspected leak"}""")
+      val off = makePostRequest((v7 / "management" / "dynamic-resource-docs" / row.dynamicResourceDocId / "deactivation").POST <@ (user2), """{"comment":"suspected leak"}""")
       Then("it is audited as an APPROVED DEACTIVATE row and the endpoint stops")
       off.codeIs(200)
       str(off.body, "operation") should equal("DEACTIVATE")
       str(off.body, "status") should equal("APPROVED")
       str(off.body, "requestor_user_id") should equal(resourceUser2.userId)
-      storedDoc(doc.requestUrl).get.IsActive.get should be(false)
+      storedDoc(doc.requestUrl).get.isActive should be(false)
       callDynamicEndpoint("guard").codeIs(404)
 
       When("the maker asks to re-activate via an explicit change request and the approver approves it")
       val activate = makePostRequest((v7 / "management" / "dynamic-change-requests").POST <@ (user1),
-        s"""{"target_type":"DYNAMIC_RESOURCE_DOC","operation":"ACTIVATE","target_id":"${row.DynamicResourceDocId.get}","proposed_payload":{},"business_justification":"reviewed, false alarm"}""")
+        s"""{"target_type":"DYNAMIC_RESOURCE_DOC","operation":"ACTIVATE","target_id":"${row.dynamicResourceDocId}","proposed_payload":{},"business_justification":"reviewed, false alarm"}""")
       activate.codeIs(201)
       makePostRequest((v7 / "management" / "dynamic-change-requests" / str(activate.body, "dynamic_change_request_id") / "approval").POST <@ (user2),
         s"""{"payload_hash":"${str(activate.body, "payload_hash")}"}""").codeIs(200)
-      storedDoc(doc.requestUrl).get.IsActive.get should be(true)
+      storedDoc(doc.requestUrl).get.isActive should be(true)
       callDynamicEndpoint("guard").codeIs(200)
     }
 
@@ -403,7 +415,7 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
           s"""{"payload_hash":"${request.payloadHash}"}""")
       def body(userId: String) = write(code.api.v6_0_0.CreateAbacRuleJsonV600(rule_name = "mc-inactive-rule",
         rule_code = s"""authenticatedUser.userId == "$userId"""", description = "kept off", policy = "account-access", is_active = false))
-      def storedRule(id: String) = AbacRule.find(By(AbacRule.AbacRuleId, id)).getOrElse(fail("rule not stored"))
+      def storedRule(id: String) = AbacRule.findById(id).getOrElse(fail("rule not stored"))
 
       When("a create with is_active false is approved")
       val created = MakerChecker.submit(DynamicChangeRequestTargetType.ABAC_RULE, DynamicChangeRequestOperation.CREATE, None,
@@ -412,16 +424,16 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
       ok.codeIs(200)
       val ruleId = str(ok.body, "target_id")
       Then("the rule exists, approved, but stays inactive")
-      storedRule(ruleId).IsActive.get should be(false)
-      storedRule(ruleId).ApprovedHash.get should be(storedRule(ruleId).currentCodeHash)
+      storedRule(ruleId).isActive should be(false)
+      storedRule(ruleId).approvedHash.orNull should be(storedRule(ruleId).currentCodeHash)
 
       When("an update with is_active false is approved on the inactive rule")
       val updated = MakerChecker.submit(DynamicChangeRequestTargetType.ABAC_RULE, DynamicChangeRequestOperation.UPDATE, Some(ruleId),
         "PUT", s"/obp/v6.0.0/management/abac-rules/$ruleId", body("mc-user-b"), resourceUser1.userId, "").getOrElse(fail("not queued"))
       approve(updated).codeIs(200)
       Then("the new code is approved and the rule is still inactive")
-      storedRule(ruleId).RuleCode.get should include("mc-user-b")
-      storedRule(ruleId).IsActive.get should be(false)
+      storedRule(ruleId).ruleCode should include("mc-user-b")
+      storedRule(ruleId).isActive should be(false)
     }
 
     Scenario("a queued ABAC rule create does not run the maker's rule code before a checker approves it", VersionOfApi) {
@@ -443,8 +455,9 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
     Scenario("seeding the approved hash of pre-existing rows runs once per database, not at every boot", VersionOfApi) {
       makerRoles(); checkerRoles()
       val logProvider = code.migration.MigrationScriptLogProvider.migrationScriptLogProvider.vend
-      code.migration.MigrationScriptLog.findAll(By(code.migration.MigrationScriptLog.Name, MakerChecker.seedMigrationName)).foreach(_.delete_!)
-      def approvedHashOf(url: String): String = Option(storedDoc(url).getOrElse(fail("doc not created")).ApprovedHash.get).getOrElse("")
+      code.migration.DoobieMigrationScriptLogProvider.deleteByName(MakerChecker.seedMigrationName)
+      def approvedHashOf(url: String): String =
+        storedDoc(url).getOrElse(fail("doc not created")).approvedHash.getOrElse("")
 
       Given("a row created before approval was required, so it has no approved hash")
       dynamicCodeOn(); setPropsValues("dynamic_code_requires_approval" -> "false")
@@ -469,7 +482,7 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
       MakerChecker.seedApprovedHashesIfEnabled()
       Then("a later boot does not bless it: it stays unexecutable until a checker approves it")
       approvedHashOf(late.requestUrl) should equal("")
-      MakerChecker.isExecutableDynamicResourceDoc(storedDoc(late.requestUrl).get.DynamicResourceDocId.get) should be(false)
+      MakerChecker.isExecutableDynamicResourceDoc(storedDoc(late.requestUrl).get.dynamicResourceDocId) should be(false)
       callDynamicEndpoint("late").codeIs(404)
     }
 
@@ -508,8 +521,8 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
 
       Then("the stored row is Java, its approval covers the language, and the endpoint runs the Java code")
       val row = storedDoc(doc.requestUrl).getOrElse(fail("doc not applied"))
-      row.Lang.get should equal("Java")
-      row.ApprovedHash.get should equal(APIUtil.dynamicCodeHash("Java", javaBody))
+      row.programmingLang should equal("Java")
+      row.approvedHash.getOrElse("") should equal(APIUtil.dynamicCodeHash("Java", javaBody))
       val call = callDynamicEndpoint("java")
       call.codeIs(200)
       str(call.body, "user_id_from_path") should equal("user-xyz_from_java")
@@ -526,37 +539,41 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
       approve(makePostRequest((v4 / "management" / "dynamic-resource-docs").POST <@ (user1), write(edited)))
 
       Given("rows hashed in the old form (body only), as an instance had them before the upgrade")
-      def oldFormHash(row: DynamicResourceDoc) = APIUtil.sha256Hex(URLDecoder.decode(row.MethodBody.get, "UTF-8"))
+      def oldFormHash(row: DynamicResourceDoc) = APIUtil.sha256Hex(URLDecoder.decode(row.methodBody, "UTF-8"))
+      def storeOldFormHashes(row: DynamicResourceDoc): Unit = {
+        setStoredColumn(row.dynamicResourceDocId, "methodbodyhash", oldFormHash(row))
+        setStoredColumn(row.dynamicResourceDocId, "approvedhash", oldFormHash(row))
+      }
       val validRow = storedDoc(valid.requestUrl).get
-      validRow.MethodBodyHash(oldFormHash(validRow)).ApprovedHash(oldFormHash(validRow)).save
+      storeOldFormHashes(validRow)
       val editedRow = storedDoc(edited.requestUrl).get
-      editedRow.MethodBodyHash(oldFormHash(editedRow)).ApprovedHash(oldFormHash(editedRow)).save
+      storeOldFormHashes(editedRow)
       And("one of them was edited in the database after its approval")
-      editedRow.MethodBody(editedRow.MethodBody.get + URLEncoder.encode("\n// edited in the database\n", "UTF-8")).save
+      setStoredColumn(editedRow.dynamicResourceDocId, "methodbody", editedRow.methodBody + URLEncoder.encode("\n// edited in the database\n", "UTF-8"))
       And("an update to the valid row is pending, queued against its old-form hash")
-      val put = makePutRequest((v4 / "management" / "dynamic-resource-docs" / validRow.DynamicResourceDocId.get).PUT <@ (user1),
-        write(valid.copy(dynamicResourceDocId = Some(validRow.DynamicResourceDocId.get), summary = "pending change")))
+      val put = makePutRequest((v4 / "management" / "dynamic-resource-docs" / validRow.dynamicResourceDocId).PUT <@ (user1),
+        write(valid.copy(dynamicResourceDocId = Some(validRow.dynamicResourceDocId), summary = "pending change")))
       put.codeIs(202)
       val pendingId = str(put.body, "dynamic_change_request_id")
-      code.dynamicchangerequest.DynamicChangeRequest.find(By(code.dynamicchangerequest.DynamicChangeRequest.DynamicChangeRequestId, pendingId))
-        .foreach(_.CurrentPayloadHash(oldFormHash(storedDoc(valid.requestUrl).get)).save)
+      code.dynamicchangerequest.DynamicChangeRequest.findById(pendingId)
+        .foreach(_ => code.dynamicchangerequest.DynamicChangeRequest.setCurrentPayloadHash(pendingId, oldFormHash(storedDoc(valid.requestUrl).get)))
       callDynamicEndpoint("rehashok").codeIs(404)
 
       When("the instance boots with the language-aware hash for the first time")
-      code.migration.MigrationScriptLog.findAll(By(code.migration.MigrationScriptLog.Name, MakerChecker.rehashMigrationName)).foreach(_.delete_!)
+      code.migration.DoobieMigrationScriptLogProvider.deleteByName(MakerChecker.rehashMigrationName)
       MakerChecker.rehashDynamicCodeWithLanguage()
 
       Then("the still-valid approval is moved to the new form and the endpoint is served again")
       val validAfter = storedDoc(valid.requestUrl).get
-      val newForm = APIUtil.dynamicCodeHash(validAfter.Lang.get, URLDecoder.decode(validAfter.MethodBody.get, "UTF-8"))
-      validAfter.MethodBodyHash.get should equal(newForm)
-      validAfter.ApprovedHash.get should equal(newForm)
+      val newForm = APIUtil.dynamicCodeHash(validAfter.programmingLang, URLDecoder.decode(validAfter.methodBody, "UTF-8"))
+      validAfter.methodBodyHash.getOrElse("") should equal(newForm)
+      validAfter.approvedHash.getOrElse("") should equal(newForm)
       callDynamicEndpoint("rehashok").codeIs(200)
       And("the row edited after approval stays unexecutable")
-      MakerChecker.isExecutableDynamicResourceDoc(storedDoc(edited.requestUrl).get.DynamicResourceDocId.get) should be(false)
+      MakerChecker.isExecutableDynamicResourceDoc(storedDoc(edited.requestUrl).get.dynamicResourceDocId) should be(false)
       And("the pending request is not stale, so it can still be approved")
       approve(put)
-      storedDoc(valid.requestUrl).get.Summary.get should equal("pending change")
+      storedDoc(valid.requestUrl).get.summary should equal("pending change")
       And("the rehash is logged so it never runs again")
       code.migration.MigrationScriptLogProvider.migrationScriptLogProvider.vend.isExecuted(MakerChecker.rehashMigrationName) should be(true)
     }
@@ -568,7 +585,7 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
       makePostRequest((v7 / "management" / "dynamic-change-requests" / str(created.body, "dynamic_change_request_id") / "approval").POST <@ (user2),
         s"""{"payload_hash":"${str(created.body, "payload_hash")}"}""").codeIs(200)
       val row = storedDoc(doc.requestUrl).getOrElse(fail("doc not applied"))
-      val docId = row.DynamicResourceDocId.get
+      val docId = row.dynamicResourceDocId
 
       When("the maker PUTs a changed body")
       val changed = doc.copy(dynamicResourceDocId = Some(docId), summary = "changed summary")
@@ -576,10 +593,10 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
       put.codeIs(202)
       str(put.body, "operation") should equal("UPDATE")
       str(put.body, "target_id") should equal(docId)
-      str(put.body, "current_payload_hash") should equal(row.MethodBodyHash.get)
+      str(put.body, "current_payload_hash") should equal(row.methodBodyHash.getOrElse(""))
       (put.body \ "current_payload" \ "summary").values.toString should equal(doc.summary)
       (put.body \ "proposed_payload" \ "summary").values.toString should equal("changed summary")
-      storedDoc(doc.requestUrl).get.Summary.get should equal(doc.summary)
+      storedDoc(doc.requestUrl).get.summary should equal(doc.summary)
       val id = str(put.body, "dynamic_change_request_id")
 
       When("the checker rejects without a comment")
@@ -589,7 +606,7 @@ class DynamicChangeRequestTest extends ServerSetupWithTestData {
       rej.codeIs(200)
       str(rej.body, "status") should equal("REJECTED")
       str(rej.body, "checker_comment") should equal("not now")
-      storedDoc(doc.requestUrl).get.Summary.get should equal(doc.summary)
+      storedDoc(doc.requestUrl).get.summary should equal(doc.summary)
 
       When("a delete is requested and approved")
       val del = makeDeleteRequest((v4 / "management" / "dynamic-resource-docs" / docId).DELETE <@ (user1))

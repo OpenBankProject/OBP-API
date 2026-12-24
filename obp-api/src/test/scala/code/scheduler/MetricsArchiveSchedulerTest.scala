@@ -29,9 +29,10 @@ package code.scheduler
 
 import java.util.Date
 
+import code.api.util.DoobieUtil
 import code.metrics.{MappedMetric, MetricArchive, MetricBatchWriter, MetricsArchiveRun}
 import code.setup.ServerSetup
-import net.liftweb.mapper.By
+import doobie.implicits._
 
 /**
  * Exercises the actual metrics-archiving logic (not just the HTTP wiring) by seeding
@@ -58,57 +59,69 @@ class MetricsArchiveSchedulerTest extends ServerSetup {
     // Clean slate: flush any async metric writes, then wipe the three tables and any
     // leftover scheduler lock so runOnce isn't skipped.
     MetricBatchWriter.flush()
-    MappedMetric.bulkDelete_!!()
-    MetricArchive.bulkDelete_!!()
+    MappedMetric.deleteAll()
+    MetricArchive.deleteAll()
     MetricsArchiveRun.bulkDelete_!!()
-    JobScheduler.findAll(By(JobScheduler.Name, jobName)).foreach(JobScheduler.delete_!)
+    JobScheduler.findAllByName(jobName).foreach(JobScheduler.delete)
   }
 
-  private def seedMetric(date: Date, correlationId: String, url: String = "http://example.com/foo"): MappedMetric =
-    MappedMetric.create
-      .userId("user-1")
-      .url(url)
-      .date(date)
-      .duration(1L)
-      .userName("uname")
-      .appName("app")
-      .developerEmail("dev@example.com")
-      .consumerId("consumer-1")
-      .implementedByPartialFunction("fn")
-      .implementedInVersion("v7.0.0")
-      .verb("GET")
-      .httpCode(200)
-      .correlationId(correlationId)
-      .responseBody("body")
-      .sourceIp("127.0.0.1")
-      .targetIp("127.0.0.1")
-      .forwardedFor("203.0.113.9, 127.0.0.1")
-      .apiInstanceId("test")
-      .consentReferenceId("")
-      .saveMe()
+  private def seedMetric(date: Date, correlationId: String, url: String = "http://example.com/foo"): MappedMetric = {
+    val id = MappedMetric.insert(
+      userId = "user-1",
+      url = url,
+      date = date,
+      duration = 1L,
+      userName = "uname",
+      appName = "app",
+      developerEmail = "dev@example.com",
+      consumerId = "consumer-1",
+      implementedByPartialFunction = "fn",
+      implementedInVersion = "v7.0.0",
+      verb = "GET",
+      httpCode = 200,
+      correlationId = correlationId,
+      responseBody = "body",
+      sourceIp = "127.0.0.1",
+      targetIp = "127.0.0.1",
+      apiInstanceId = "test",
+      consentReferenceId = "",
+      certificateTrust = null,
+      certificateTrustDetail = null)
+    // The store's insert does not take forwarded_for, so the seed writes that column on its own.
+    DoobieUtil.runUpdate(
+      sql"UPDATE metric SET forwarded_for = ${"203.0.113.9, 127.0.0.1"} WHERE id = $id".update.run)
+    MappedMetric.findByPrimaryKey(id).openOrThrowException("the metric just seeded must be readable")
+  }
 
-  private def seedArchive(metricId: Long, date: Date): MetricArchive =
-    MetricArchive.create
-      .metricId(metricId)
-      .userId("user-1")
-      .url("http://example.com/foo")
-      .date(date)
-      .duration(1L)
-      .userName("uname")
-      .appName("app")
-      .developerEmail("dev@example.com")
-      .consumerId("consumer-1")
-      .implementedByPartialFunction("fn")
-      .implementedInVersion("v7.0.0")
-      .verb("GET")
-      .httpCode(200)
-      .correlationId(validUuid())
-      .responseBody("body")
-      .sourceIp("127.0.0.1")
-      .targetIp("127.0.0.1")
-      .apiInstanceId("test")
-      .consentReferenceId("")
-      .saveMe()
+  private def seedArchive(metricId: Long, date: Date): MetricArchive = {
+    MetricArchive.upsertByMetricId(
+      metricId = metricId,
+      userId = "user-1",
+      url = "http://example.com/foo",
+      date = date,
+      duration = 1L,
+      userName = "uname",
+      appName = "app",
+      developerEmail = "dev@example.com",
+      consumerId = "consumer-1",
+      implementedByPartialFunction = "fn",
+      implementedInVersion = "v7.0.0",
+      verb = "GET",
+      httpCode = Some(200),
+      correlationId = validUuid(),
+      responseBody = "body",
+      sourceIp = "127.0.0.1",
+      targetIp = "127.0.0.1",
+      forwardedFor = null,
+      apiInstanceId = "test",
+      consentReferenceId = "",
+      certificateTrust = null,
+      certificateTrustDetail = null,
+      authType = null,
+      domainApiUrl = null)
+    MetricArchive.findByMetricId(metricId)
+      .openOrThrowException("the archive row just seeded must be readable")
+  }
 
   Feature("MetricsArchiveScheduler.runOnce") {
 
@@ -120,18 +133,18 @@ class MetricsArchiveSchedulerTest extends ServerSetup {
       outcome shouldBe a[RunCompleted]
 
       Then("the old row is gone from metric and present in the archive")
-      MappedMetric.find(By(MappedMetric.id, oldRow.id.get)).isDefined should equal(false)
-      MetricArchive.find(By(MetricArchive.metricId, oldRow.id.get)).map(_.getForwardedFor()) should equal(
+      MappedMetric.findByPrimaryKey(oldRow.metricPrimaryKey).isDefined should equal(false)
+      MetricArchive.findByMetricId(oldRow.metricPrimaryKey).map(_.getForwardedFor()) should equal(
         net.liftweb.common.Full("203.0.113.9, 127.0.0.1"))
 
       And("the recent row is untouched")
-      MappedMetric.find(By(MappedMetric.id, recentRow.id.get)).isDefined should equal(true)
-      MetricArchive.find(By(MetricArchive.metricId, recentRow.id.get)).isDefined should equal(false)
+      MappedMetric.findByPrimaryKey(recentRow.metricPrimaryKey).isDefined should equal(true)
+      MetricArchive.findByMetricId(recentRow.metricPrimaryKey).isDefined should equal(false)
 
       And("the run records exactly one moved row and is successful")
       val run = outcome.asInstanceOf[RunCompleted].run
-      run.Success.get should equal(true)
-      run.RowsMovedToArchive.get should equal(1)
+      run.success should equal(true)
+      run.rowsMovedToArchive should equal(1)
     }
 
     Scenario("An old row whose url is longer than SQL Server can index is archived with its whole url") {
@@ -146,13 +159,13 @@ class MetricsArchiveSchedulerTest extends ServerSetup {
       outcome shouldBe a[RunCompleted]
 
       Then("the row is in the archive with its url unchanged, and gone from metric")
-      MetricArchive.find(By(MetricArchive.metricId, oldRow.id.get)).map(_.getUrl()) should equal(net.liftweb.common.Full(longUrl))
-      MappedMetric.find(By(MappedMetric.id, oldRow.id.get)).isDefined should equal(false)
+      MetricArchive.findByMetricId(oldRow.metricPrimaryKey).map(_.getUrl()) should equal(net.liftweb.common.Full(longUrl))
+      MappedMetric.findByPrimaryKey(oldRow.metricPrimaryKey).isDefined should equal(false)
 
       And("the run is successful")
       val run = outcome.asInstanceOf[RunCompleted].run
-      run.Success.get should equal(true)
-      run.RowsMovedToArchive.get should equal(1)
+      run.success should equal(true)
+      run.rowsMovedToArchive should equal(1)
     }
 
     Scenario("Old rows with an empty correlation id are archived with a synthetic ORIGINALLY_NOT_SET correlation id") {
@@ -162,15 +175,15 @@ class MetricsArchiveSchedulerTest extends ServerSetup {
       outcome shouldBe a[RunCompleted]
 
       Then("the row is moved out of metric and into the archive")
-      MappedMetric.find(By(MappedMetric.id, noCorr.id.get)).isDefined should equal(false)
-      val archived = MetricArchive.find(By(MetricArchive.metricId, noCorr.id.get))
+      MappedMetric.findByPrimaryKey(noCorr.metricPrimaryKey).isDefined should equal(false)
+      val archived = MetricArchive.findByMetricId(noCorr.metricPrimaryKey)
       archived.isDefined should equal(true)
 
       And("the archived copy was given a generated ORIGINALLY_NOT_SET correlation id")
-      archived.openOrThrowException("expected archived row").correlationId.get should startWith("ORIGINALLY_NOT_SET-")
+      archived.openOrThrowException("expected archived row").correlationId should startWith("ORIGINALLY_NOT_SET-")
 
       And("exactly one row was moved")
-      outcome.asInstanceOf[RunCompleted].run.RowsMovedToArchive.get should equal(1)
+      outcome.asInstanceOf[RunCompleted].run.rowsMovedToArchive should equal(1)
     }
 
     Scenario("Outdated archive rows are deleted; recent archive rows are kept") {
@@ -181,30 +194,30 @@ class MetricsArchiveSchedulerTest extends ServerSetup {
       outcome shouldBe a[RunCompleted]
 
       Then("the outdated archive row is deleted and the recent one is kept")
-      MetricArchive.find(By(MetricArchive.id, oldArchive.id.get)).isDefined should equal(false)
-      MetricArchive.find(By(MetricArchive.id, recentArchive.id.get)).isDefined should equal(true)
+      MetricArchive.findByPrimaryKey(oldArchive.archivePrimaryKey).isDefined should equal(false)
+      MetricArchive.findByPrimaryKey(recentArchive.archivePrimaryKey).isDefined should equal(true)
 
       And("the run records exactly one deleted archive row")
-      outcome.asInstanceOf[RunCompleted].run.RowsDeletedFromArchive.get should equal(1)
+      outcome.asInstanceOf[RunCompleted].run.rowsDeletedFromArchive should equal(1)
     }
 
     Scenario("Each run is recorded in the metricsarchiverun log") {
       seedMetric(daysAgo(800), validUuid())
-      MetricsArchiveRun.count should equal(0L)
+      MetricsArchiveRun.count() should equal(0L)
 
       MetricsArchiveScheduler.runOnce()
 
-      MetricsArchiveRun.count should equal(1L)
+      MetricsArchiveRun.count() should equal(1L)
       val last = MetricsArchiveRun.lastRun
       last.isDefined should equal(true)
-      last.get.RowsMovedToArchive.get should equal(1)
+      last.get.rowsMovedToArchive should equal(1)
     }
 
     Scenario("runOnce is skipped (no work, no log row) when a job lock is already present") {
       seedMetric(daysAgo(800), validUuid())
       // Simulate an in-progress run on this or another node.
       val lockJobId = validUuid()
-      JobScheduler.create.JobId(lockJobId).Name(jobName).ApiInstanceId("other-node").saveMe()
+      JobScheduler.createJob(lockJobId, jobName, "other-node")
 
       val outcome = MetricsArchiveScheduler.runOnce()
 
@@ -213,8 +226,8 @@ class MetricsArchiveSchedulerTest extends ServerSetup {
       val skipped = outcome.asInstanceOf[RunSkippedAlreadyInProgress]
       skipped.jobId should equal(lockJobId)
       skipped.apiInstanceId should equal("other-node")
-      MetricsArchiveRun.count should equal(0L)
-      MappedMetric.count should equal(1L)
+      MetricsArchiveRun.count() should equal(0L)
+      MappedMetric.count() should equal(1L)
     }
 
     Scenario("A run started inside a request transaction commits its own work, even if the request rolls back") {
@@ -235,10 +248,10 @@ class MetricsArchiveSchedulerTest extends ServerSetup {
       outcome shouldBe a[RunCompleted]
 
       Then("the request's rollback undid none of the run's work")
-      MappedMetric.find(By(MappedMetric.id, oldRow.id.get)).isDefined should equal(false)
-      MetricArchive.find(By(MetricArchive.metricId, oldRow.id.get)).isDefined should equal(true)
-      MetricsArchiveRun.count should equal(1L)
-      JobScheduler.findAll(By(JobScheduler.Name, jobName)) should equal(Nil)
+      MappedMetric.findByPrimaryKey(oldRow.metricPrimaryKey).isDefined should equal(false)
+      MetricArchive.findByMetricId(oldRow.metricPrimaryKey).isDefined should equal(true)
+      MetricsArchiveRun.count() should equal(1L)
+      JobScheduler.findAllByName(jobName) should equal(Nil)
     }
 
     Scenario("The run log is capped to the most recent rows (pruneToMostRecent)") {
@@ -246,10 +259,10 @@ class MetricsArchiveSchedulerTest extends ServerSetup {
         MetricsArchiveRun.recordRun(validUuid(), "test", daysAgo(10 - i), daysAgo(10 - i),
           rowsMovedToArchive = i, rowsDeletedFromArchive = 0, success = true, remark = None)
       }
-      MetricsArchiveRun.count should equal(10L)
+      MetricsArchiveRun.count() should equal(10L)
 
       MetricsArchiveRun.pruneToMostRecent(5)
-      MetricsArchiveRun.count should equal(5L)
+      MetricsArchiveRun.count() should equal(5L)
 
       And("the production cap is 1000")
       MetricsArchiveRun.maxRowsToKeep should equal(1000)
@@ -259,7 +272,7 @@ class MetricsArchiveSchedulerTest extends ServerSetup {
   Feature("What runOnce reports when it does not get the lock") {
 
     Scenario("Another holder of the lock: the run is skipped, naming that holder") {
-      val holder = JobScheduler.create.JobId("held-job").Name(jobName).ApiInstanceId("other-node")
+      val holder = JobScheduler(1L, "held-job", jobName, "other-node", new Date())
       val outcome = MetricsArchiveScheduler.outcomeWhenLockNotTaken(
         net.liftweb.common.Failure("duplicate key"), net.liftweb.common.Full(holder))
       outcome shouldBe a[RunSkippedAlreadyInProgress]

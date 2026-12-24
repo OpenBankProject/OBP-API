@@ -44,10 +44,9 @@ import scala.concurrent.{Await, Future}
  */
 class MemoizeKeyAndTtlTest extends AnyFlatSpec with Matchers {
 
-  private val namespace = {
-    val scalaBinary = scala.util.Properties.versionNumberString.split('.').take(2).mkString(".")
-    s"obpser1-scala$scalaBinary"
-  }
+  // Named by the code under test, because it differs between a Scala 2.13 and a Scala 3 build.
+  // CacheSerializationNamespaceTest checks how it is derived.
+  private val namespace = Redis.serializationNamespace
 
   "CacheKey" should "render the shape the CacheKeyFromArguments macro produced" in {
     // Keys already in Redis and the invalidation patterns depend on this exact string.

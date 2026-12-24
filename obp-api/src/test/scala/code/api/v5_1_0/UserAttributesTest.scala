@@ -230,8 +230,8 @@ class UserAttributesTest extends V510ServerSetup {
       responseDeletePersonal.body.extract[ErrorMessage].message contains (UserAttributeNotFound) shouldBe (true)
 
       Then("Both attributes are still there")
-      code.users.UserAttribute.find(net.liftweb.mapper.By(code.users.UserAttribute.UserAttributeId, otherUsersAttributeId)).isDefined shouldBe (true)
-      code.users.UserAttribute.find(net.liftweb.mapper.By(code.users.UserAttribute.UserAttributeId, personalAttributeId)).isDefined shouldBe (true)
+      code.users.UserAttribute.findById(otherUsersAttributeId).isDefined shouldBe (true)
+      code.users.UserAttribute.findById(personalAttributeId).isDefined shouldBe (true)
     }
   }
   

@@ -31,13 +31,14 @@ import code.api.Constant.SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_VIEW_ID
 import code.api.berlin.group.v1_3.JSONFactory_BERLIN_GROUP_1_3.{InitiatePaymentResponseJson, StartConsentAuthorisationJson, StartPaymentAuthorisationJson}
 import code.api.util.APIUtil
 import code.api.util.APIUtil.OAuth._
-import code.model.dataAccess.{BankAccountRouting, MappedBankAccount}
+import code.api.util.DoobieUtil
+import code.bankconnectors.{BankAccountRoutingRow, DoobieBankAccountRoutingQueries}
+import code.model.dataAccess.MappedBankAccount
 import code.setup.APIResponse
 import code.transactionChallenge.{Challenges, MappedExpectedChallengeAnswer}
 import code.views.Views
 import com.openbankproject.commons.model.ViewId
 import com.openbankproject.commons.model.enums.{AccountRoutingScheme, PaymentServiceTypes, TransactionRequestTypes}
-import net.liftweb.mapper.By
 import org.json4s.{jvalue2extractable, jvalue2monadic}
 import org.scalatest.Tag
 
@@ -69,13 +70,12 @@ class BerlinGroupV13ChallengeBindingTest extends BerlinGroupConsentFixtures {
   private val DummyAnswerBody = """{"scaAuthenticationData":"123"}"""
   private val ChallengeLookup = "challenge lookup"
 
-  private def ibanAccounts = BankAccountRouting
-    .findAll(By(BankAccountRouting.AccountRoutingScheme, AccountRoutingScheme.IBAN.toString))
+  private def ibanAccounts = DoobieBankAccountRoutingQueries
+    .findAllByScheme(AccountRoutingScheme.IBAN.toString)
     .filterNot(_.bankId.value == "DEFAULT_BANK_ID_NOT_SET")
 
-  private def balanceOf(routing: BankAccountRouting) = MappedBankAccount.find(
-    By(MappedBankAccount.bank, routing.bankId.value),
-    By(MappedBankAccount.theAccountId, routing.accountId.value))
+  private def balanceOf(routing: BankAccountRoutingRow) = MappedBankAccount.find(
+    routing.bankId.value, routing.accountId.value)
     .map(_.balance).openOrThrowException("account must exist")
 
   /** One payment over the challenge threshold, lodged by user1, left waiting for SCA. */
@@ -263,10 +263,13 @@ class BerlinGroupV13ChallengeBindingTest extends BerlinGroupConsentFixtures {
 
   Feature("authorisations nobody can answer any more do not hold the cap") {
 
-    /** Moves every challenge the predicate picks to before the challenge TTL, as if it had been abandoned. */
-    def abandon(picked: MappedExpectedChallengeAnswer => Boolean): Unit = {
-      val longAgo = new Date(System.currentTimeMillis() - (APIUtil.transactionRequestChallengeTtl + 60) * 1000L)
-      MappedExpectedChallengeAnswer.findAll().filter(picked).foreach(_.createdAt(longAgo).save)
+    /** Moves every challenge given to before the challenge TTL, as if it had been abandoned. */
+    def abandon(challenges: List[MappedExpectedChallengeAnswer]): Unit = {
+      import doobie.implicits._
+      import doobie.implicits.javasql._
+      val longAgo = new java.sql.Timestamp(System.currentTimeMillis() - (APIUtil.transactionRequestChallengeTtl + 60) * 1000L)
+      challenges.foreach(challenge => DoobieUtil.runUpdate(
+        sql"UPDATE expectedchallengeanswer SET createdat = $longAgo WHERE challengeid = ${Option(challenge.challengeId)}".update.run))
     }
 
     Scenario("a consent whose earlier authorisations expired can be authorised again", BerlinGroupV13ChallengeBinding) {
@@ -275,7 +278,7 @@ class BerlinGroupV13ChallengeBindingTest extends BerlinGroupConsentFixtures {
       val consentId = createUnclaimedBerlinGroupConsent().consentId
       (1 to 10).foreach(_ => startConsentAuthorisation(consentId).code should equal(201))
       startConsentAuthorisation(consentId).code should equal(409)
-      abandon(_.ConsentId.get == consentId)
+      abandon(MappedExpectedChallengeAnswer.findAllByConsentId(consentId))
 
       When("an authorisation is started once their codes have expired")
       val response = startConsentAuthorisation(consentId)
@@ -291,7 +294,7 @@ class BerlinGroupV13ChallengeBindingTest extends BerlinGroupConsentFixtures {
       (1 to 10).foreach(_ => startPaymentAuthorisation(payment))
       makePostRequest((V1_3_BG / payments / sepa / payment / "authorisations").POST <@ (user1),
         StartAuthorisationBody).code should equal(409)
-      abandon(_.TransactionRequestId.get == payment)
+      abandon(MappedExpectedChallengeAnswer.findAllByTransactionRequestId(payment))
 
       When("an authorisation is started once their codes have expired")
       val response = makePostRequest((V1_3_BG / payments / sepa / payment / "authorisations").POST <@ (user1),

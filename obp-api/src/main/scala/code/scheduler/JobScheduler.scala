@@ -27,85 +27,148 @@ TESOBE (http://www.tesobe.com/)
 
 package code.scheduler
 
+import code.api.util.{APIUtil, DoobieUtil}
 import code.api.util.http4s.RequestScopeConnection
 import code.util.Helper.MdcLoggable
-import code.util.MappedUUID
-import net.liftweb.common.{Box, Failure, Full}
-import net.liftweb.mapper._
-import net.liftweb.util.DefaultConnectionIdentifier
+import doobie._
+import doobie.implicits._
+import doobie.implicits.javasql._
+import cats.syntax.applicativeError._
+import net.liftweb.common.{Box, Empty, Failure, Full}
 
 import java.util.Date
 import java.util.concurrent.{Executors, ScheduledExecutorService, TimeUnit}
 import scala.util.control.NonFatal
 
-class JobScheduler extends JobSchedulerTrait with LongKeyedMapper[JobScheduler] with IdPK with CreatedUpdated {
+/**
+ * A held scheduler lock.
+ *
+ * The name is kept from the Lift entity rather than becoming DoobieJobScheduler: the concrete
+ * type appears in JSONFactory7.0.0's createSchedulerJobsJsonV700 signature, so renaming it would
+ * ripple into the v7 API layer for no gain.
+ *
+ * `createdAt` is carried on the row (the Mapper got it from the CreatedUpdated mixin) because
+ * both schedulers and the v7 diagnostics endpoint use it to tell a genuinely-running job from a
+ * stale lock: seconds old is a real run, hours old is almost certainly abandoned.
+ */
+case class JobScheduler(
+  primaryKey: Long,
+  jobId: String,
+  name: String,
+  apiInstanceId: String,
+  createdAt: Date
+) extends JobSchedulerTrait
 
-  def getSingleton: JobScheduler.type = JobScheduler
+object JobScheduler extends MdcLoggable {
 
-  object JobId extends MappedUUID(this)
-  object Name extends MappedString(this, 100)
-  object ApiInstanceId extends MappedString(this, 100)
+  private val selectColumns =
+    fr"SELECT id, jobid, name, apiinstanceid, createdat FROM jobscheduler"
 
-  override def primaryKey: Long = id.get
-  override def jobId: String = JobId.get
-  override def name: String = Name.get
-  override def apiInstanceId: String = ApiInstanceId.get
-  
-}
+  private type Row = (Long, Option[String], Option[String], Option[String],
+    Option[java.sql.Timestamp])
 
-object JobScheduler extends JobScheduler with LongKeyedMetaMapper[JobScheduler] with MdcLoggable {
+  private def fromRow(row: Row): JobScheduler = row match {
+    case (id, jobId, name, apiInstanceId, createdAt) =>
+      JobScheduler(id, jobId.orNull, name.orNull, apiInstanceId.orNull, createdAt.orNull)
+  }
+
+  private def query(condition: Fragment): List[JobScheduler] =
+    DoobieUtil.runQuery((selectColumns ++ condition).query[Row].to[List]).map(fromRow)
+
   /**
-   * A job takes its lock by inserting a row named after itself, so UniqueIndex(Name) is what makes
-   * the table a lock: of several inserts for the same job name the database accepts exactly one.
-   * Every insert carries a new JobId, so UniqueIndex(JobId) alone never stops a second row.
+   * The most recent scheduler-lock rows, newest first, capped at `limit`.
+   *
+   * Note: `jobscheduler` is a lock table, not a job-history log — a row exists
+   * only while a job holds the lock and is deleted when the job finishes. In
+   * healthy operation this returns an empty list; any rows present are either
+   * currently running or stale locks left by a dead JVM, which `currentHolder` removes.
    */
-  override def dbIndexes: List[BaseIndex[JobScheduler]] = UniqueIndex(JobId) :: UniqueIndex(Name) :: super.dbIndexes
+  def mostRecent(limit: Int): List[JobScheduler] =
+    query(DoobieUtil.limitOf(fr"ORDER BY createdat DESC", limit))
+
+  def findAll(): List[JobScheduler] = query(Fragment.empty)
+
+  def findAllByName(name: String): List[JobScheduler] =
+    query(fr"WHERE name = $name")
+
+  def findAllByApiInstanceId(apiInstanceId: String): List[JobScheduler] =
+    query(fr"WHERE apiinstanceid = $apiInstanceId")
+
+  def findAllCreatedOnOrBefore(cutoff: Date): List[JobScheduler] =
+    query(fr"WHERE createdat <= ${new java.sql.Timestamp(cutoff.getTime)}")
+
+  def findByName(name: String): Box[JobScheduler] =
+    query(DoobieUtil.firstRowOf(fr"WHERE name = $name")).headOption match {
+      case Some(job) => Full(job)
+      case None => Empty
+    }
+
+  def findByJobId(jobId: String): Box[JobScheduler] =
+    query(DoobieUtil.firstRowOf(fr"WHERE jobid = $jobId")).headOption match {
+      case Some(job) => Full(job)
+      case None => Empty
+    }
+
+  private def insertRow(jobId: String, name: String, apiInstanceId: String,
+                        now: java.sql.Timestamp): ConnectionIO[Long] =
+    for {
+      _ <- sql"""INSERT INTO jobscheduler (jobid, name, apiinstanceid, createdat, updatedat)
+            VALUES ($jobId, $name, $apiInstanceId, $now, $now)""".update.run
+      id <- sql"SELECT id FROM jobscheduler WHERE jobid = $jobId".query[Long].unique
+    } yield id
+
+  /** Insert a lock row and return it. A scheduler takes its lock with `tryAcquire`, which never throws. */
+  def createJob(jobId: String, name: String, apiInstanceId: String): JobScheduler = {
+    val now = new java.sql.Timestamp(System.currentTimeMillis())
+    JobScheduler(DoobieUtil.runUpdate(insertRow(jobId, name, apiInstanceId, now)), jobId, name, apiInstanceId, now)
+  }
+
+  def createJob(name: String, apiInstanceId: String): JobScheduler =
+    createJob(APIUtil.generateUUID(), name, apiInstanceId)
 
   /**
    * Take the lock of `jobName` for this instance.
    *
-   * Full(row) means the caller holds the lock and does its work in `whileHeld`, which keeps the lock and
-   * gives it back when the work ends. A Failure means the lock was not taken, almost always because another instance, or
-   * another thread of this one, holds it; its message carries the database's reason. The caller must
-   * not run the job. It never throws. The row is inserted without looking first: the unique index on Name
-   * decides who gets the lock, so a read followed by an insert cannot let two callers through.
+   * Full(row) means the caller holds the lock and does its work in `whileHeld`, which keeps the lock
+   * and gives it back when the work ends. A Failure means the lock was not taken, almost always because another instance, or
+   * another thread of this one, holds it. Its message carries the database's reason. The caller must
+   * not run the job. It never throws. The row is inserted without looking first: the unique index on
+   * name decides who gets the lock, so a read followed by an insert cannot let two callers through.
    *
-   * When the connection is in a transaction, which Lift's connections always are, the insert runs
-   * under a savepoint, and a refused insert rolls back to it. On PostgreSQL a failed statement would
-   * otherwise abort the whole transaction, and every later statement on that connection would fail.
+   * The insert runs under a savepoint, and a refused insert rolls back to it. On PostgreSQL a failed
+   * statement would otherwise abort the whole transaction, and every later statement on that
+   * connection would fail.
    *
    * Call it outside a request's transaction (see RequestScopeConnection.outsideRequestTransaction):
    * there the lock row stays invisible until the request commits, and another instance inserting the
    * same row waits for that commit instead of being refused.
    */
-  def tryAcquire(jobName: String, apiInstanceId: String, jobId: String): Box[JobScheduler] =
-    try DB.use(DefaultConnectionIdentifier) { conn =>
-      val jdbc = conn.connection
-      val savepoint = if (jdbc.getAutoCommit) None else Some(jdbc.setSavepoint())
-      val inserted =
-        try Right(JobScheduler.create.JobId(jobId).Name(jobName).ApiInstanceId(apiInstanceId).saveMe())
-        catch { case NonFatal(e) => Left(e) }
-      inserted match {
-        case Right(row) =>
-          // Oracle's driver does not release savepoints; the transaction's end releases it anyway.
-          savepoint.foreach(sp => try jdbc.releaseSavepoint(sp) catch { case NonFatal(_) => () })
-          Full(row)
-        case Left(e) =>
-          // A deadlock victim (MySQL, SQL Server) has its whole transaction rolled back, savepoint
-          // included, so rolling back to the savepoint can throw; the insert was refused either way.
-          savepoint.foreach(sp => try jdbc.rollback(sp) catch { case NonFatal(_) => () })
-          // Usually the unique index refusing a second row; the cause says when it was something else.
-          Failure(s"Could not take the $jobName lock, most likely because another instance or thread holds it: " +
-            Option(e.getMessage).getOrElse(e.toString), Full(e), net.liftweb.common.Empty)
+  def tryAcquire(jobName: String, apiInstanceId: String, jobId: String): Box[JobScheduler] = {
+    val now = new java.sql.Timestamp(System.currentTimeMillis())
+    val insert = insertRow(jobId, jobName, apiInstanceId, now)
+    val insertUnderSavepoint: ConnectionIO[Either[Throwable, Long]] = FC.setSavepoint.flatMap { savepoint =>
+      insert.attempt.flatMap {
+        // Oracle's and SQL Server's drivers do not release savepoints; it then ends with the transaction.
+        case Right(id) => FC.releaseSavepoint(savepoint).attempt.map(_ => Right(id))
+        // A deadlock victim (MySQL, SQL Server) has its whole transaction rolled back, savepoint
+        // included, so rolling back to the savepoint can fail. The insert was refused either way.
+        case Left(e) => FC.rollback(savepoint).attempt.map(_ => Left(e))
       }
     }
-    catch {
+    def reason(e: Throwable): String = Option(e.getMessage).getOrElse(e.toString)
+    // A savepoint needs a transaction, and a connection in auto-commit mode is not in one.
+    try DoobieUtil.runUpdate(FC.getAutoCommit.flatMap(auto => if (auto) insert.attempt else insertUnderSavepoint)) match {
+      case Right(id) => Full(JobScheduler(id, jobId, jobName, apiInstanceId, now))
+      // Usually the unique index refusing a second row; the cause says when it was something else.
+      case Left(e) => Failure(
+        s"Could not take the $jobName lock, most likely because another instance or thread holds it: ${reason(e)}",
+        Full(e), Empty)
+    } catch {
       // No connection, for example. A scheduler's timer stops repeating when its task throws, so
       // every failure is a result here.
-      case NonFatal(e) =>
-        Failure(s"Could not take the $jobName lock: " + Option(e.getMessage).getOrElse(e.toString),
-          Full(e), net.liftweb.common.Empty)
+      case NonFatal(e) => Failure(s"Could not take the $jobName lock: ${reason(e)}", Full(e), Empty)
     }
+  }
 
   /**
    * A running job writes to its lock row this often. A row nobody has written to for `AbandonedAfterMillis` belongs to
@@ -119,14 +182,26 @@ object JobScheduler extends JobScheduler with LongKeyedMetaMapper[JobScheduler] 
 
   /** The row of the job that holds the lock of `jobName` now. Removes a row left behind by a killed process first. */
   def currentHolder(jobName: String): Box[JobScheduler] = {
-    val abandonedBefore = new Date(System.currentTimeMillis() - AbandonedAfterMillis)
-    findAll(By(JobScheduler.Name, jobName), By_<(JobScheduler.updatedAt, abandonedBefore)).foreach { row =>
-      logger.warn(s"Removing the lock of $jobName: job ${row.JobId.get} of instance ${row.ApiInstanceId.get} last wrote to it at ${row.updatedAt.get}")
-      // The time is checked again by the DELETE, so a job that has just written to its row keeps it.
-      bulkDelete_!!(By(JobScheduler.JobId, row.JobId.get), By_<(JobScheduler.updatedAt, abandonedBefore))
+    val abandonedBefore = new java.sql.Timestamp(System.currentTimeMillis() - AbandonedAfterMillis)
+    val abandoned = DoobieUtil.runQuery(
+      sql"""SELECT id, jobid, apiinstanceid, updatedat FROM jobscheduler
+            WHERE name = $jobName AND updatedat < $abandonedBefore"""
+        .query[(Long, Option[String], Option[String], Option[java.sql.Timestamp])].to[List])
+    abandoned.foreach { case (id, jobId, apiInstanceId, updatedAt) =>
+      logger.warn(s"Removing the lock of $jobName: job ${jobId.orNull} of instance ${apiInstanceId.orNull} last wrote to it at ${updatedAt.orNull}")
+      // The row is named by its id, which is never null. The time is checked again by the DELETE, so a job
+      // that has just written to its row keeps it.
+      DoobieUtil.runUpdate(
+        sql"DELETE FROM jobscheduler WHERE id = $id AND updatedat < $abandonedBefore".update.run)
     }
-    find(By(JobScheduler.Name, jobName))
+    findByName(jobName)
   }
+
+  /** When the job `jobId` last wrote to its lock row. */
+  private[code] def lastWrittenAt(jobId: String): Option[Date] =
+    DoobieUtil.runQuery(
+      sql"SELECT updatedat FROM jobscheduler WHERE jobid = $jobId".query[Option[java.sql.Timestamp]].to[List]
+    ).headOption.flatten.map(t => new Date(t.getTime))
 
   private lazy val heartbeats: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { (task: Runnable) =>
     val thread = new Thread(task, "job-lock-heartbeat")
@@ -138,18 +213,21 @@ object JobScheduler extends JobScheduler with LongKeyedMetaMapper[JobScheduler] 
   def whileHeld[A](job: JobScheduler)(work: => A): A = whileHeld(job, HeartbeatMillis)(work)
 
   private[code] def whileHeld[A](job: JobScheduler, heartbeatMillis: Long)(work: => A): A = {
-    val heartbeat = heartbeats.scheduleWithFixedDelay(() => writeHeartbeat(job.JobId.get), heartbeatMillis, heartbeatMillis, TimeUnit.MILLISECONDS)
+    val heartbeat = heartbeats.scheduleWithFixedDelay(() => writeHeartbeat(job.jobId), heartbeatMillis, heartbeatMillis, TimeUnit.MILLISECONDS)
     try work
     finally {
       heartbeat.cancel(false)
-      delete_!(job)
+      delete(job)
     }
   }
 
   private def writeHeartbeat(jobId: String): Unit =
     // An error must not end the heartbeat: the next one may get through.
     try RequestScopeConnection.outsideRequestTransaction {
-      find(By(JobScheduler.JobId, jobId)).foreach(_.updatedAt(new Date()).save)
+      val now = new java.sql.Timestamp(System.currentTimeMillis())
+      val written = DoobieUtil.runUpdate(sql"UPDATE jobscheduler SET updatedat = $now WHERE jobid = $jobId".update.run)
+      // Another instance removed the row as abandoned, and may run the job now as well.
+      if (written == 0) logger.warn(s"The lock row of job $jobId is gone: another instance may now run the same job")
     }
     catch { case NonFatal(e) => logger.warn(s"The lock row of job $jobId could not be refreshed", e) }
 
@@ -159,26 +237,15 @@ object JobScheduler extends JobScheduler with LongKeyedMetaMapper[JobScheduler] 
     case _ => "the lock was not taken"
   }
 
-  /**
-   * The most recent scheduler-lock rows, newest first, capped at `limit`.
-   *
-   * Note: `jobscheduler` is a lock table, not a job-history log — a row exists
-   * only while a job holds the lock and is deleted when the job finishes. In
-   * healthy operation this returns an empty list; any rows present are either
-   * currently running or stale locks left by a dead JVM, which `currentHolder` removes.
-   */
-  def mostRecent(limit: Int): List[JobScheduler] =
-    findAll(OrderBy(JobScheduler.createdAt, Descending), MaxRows(limit))
+  /** Release the lock held by this row. */
+  def delete(job: JobScheduler): Boolean = deleteByJobId(job.jobId)
 
   /** Delete the lock row with the given JobId; returns true if a row was removed. */
   def deleteByJobId(jobId: String): Boolean =
-    find(By(JobScheduler.JobId, jobId)) match {
-      case net.liftweb.common.Full(job) => delete_!(job)
-      case _                            => false
-    }
+    DoobieUtil.runUpdate(sql"DELETE FROM jobscheduler WHERE jobid = $jobId".update.run) > 0
+
+  def deleteAll(): Unit = {
+    DoobieUtil.runUpdate(sql"DELETE FROM jobscheduler".update.run)
+    ()
+  }
 }
-
-
-
-
-

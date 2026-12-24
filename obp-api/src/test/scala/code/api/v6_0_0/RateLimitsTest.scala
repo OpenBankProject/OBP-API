@@ -82,7 +82,7 @@ class RateLimitsTest extends V600ServerSetup {
     Scenario("We will call the endpoint without user credentials", ApiEndpoint1, VersionOfApi) {
       When("We make a request v6.0.0 without user credentials")
       val Some((c, _)) = user1
-      val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(c.key).map(_.consumerId.get).getOrElse("")
+      val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(c.key).map(_.consumerId).getOrElse("")
       val request600 = (v6_0_0_Request / "management" / "consumers" / consumerId / "consumer" / "rate-limits").POST
       val response600 = makePostRequest(request600, write(postCallLimitJsonV600))
       Then("We should get a 401")
@@ -96,7 +96,7 @@ class RateLimitsTest extends V600ServerSetup {
     Scenario("We will call the endpoint without proper Role", ApiEndpoint1, VersionOfApi) {
       When("We make a request v6.0.0 without a proper role")
       val Some((c, _)) = user1
-      val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(c.key).map(_.consumerId.get).getOrElse("")
+      val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(c.key).map(_.consumerId).getOrElse("")
       val request600 = (v6_0_0_Request / "management" / "consumers" / consumerId / "consumer" / "rate-limits").POST <@ (user1)
       val response600 = makePostRequest(request600, write(postCallLimitJsonV600))
       Then("We should get a 403")
@@ -108,7 +108,7 @@ class RateLimitsTest extends V600ServerSetup {
     Scenario("We will call the endpoint with proper Role", ApiEndpoint1, VersionOfApi) {
       When("We make a request v6.0.0 with a proper role")
       val Some((c, _)) = user1
-      val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(c.key).map(_.consumerId.get).getOrElse("")
+      val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(c.key).map(_.consumerId).getOrElse("")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanCreateRateLimits.toString)
       val request600 = (v6_0_0_Request / "management" / "consumers" / consumerId / "consumer" / "rate-limits").POST <@ (user1)
       val response600 = makePostRequest(request600, write(postCallLimitJsonV600))
@@ -126,7 +126,7 @@ class RateLimitsTest extends V600ServerSetup {
     Scenario("We will delete a call limit by rate limiting ID", ApiEndpoint2, VersionOfApi) {
       Given("We create a call limit first")
       val Some((c, _)) = user1
-      val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(c.key).map(_.consumerId.get).getOrElse("")
+      val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(c.key).map(_.consumerId).getOrElse("")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanCreateRateLimits.toString)
       val request600 = (v6_0_0_Request / "management" / "consumers" / consumerId / "consumer" / "rate-limits").POST <@ (user1)
       val createResponse = makePostRequest(request600, write(postCallLimitJsonV600))
@@ -145,7 +145,7 @@ class RateLimitsTest extends V600ServerSetup {
     Scenario("We will try to delete without proper role", ApiEndpoint2, VersionOfApi) {
       Given("We create a call limit first")
       val Some((c, _)) = user1
-      val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(c.key).map(_.consumerId.get).getOrElse("")
+      val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(c.key).map(_.consumerId).getOrElse("")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanCreateRateLimits.toString)
       val request600 = (v6_0_0_Request / "management" / "consumers" / consumerId / "consumer" / "rate-limits").POST <@ (user1)
       val createResponse = makePostRequest(request600, write(postCallLimitJsonV600))
@@ -167,7 +167,7 @@ class RateLimitsTest extends V600ServerSetup {
     Scenario("We will get active call limits at a specific date", ApiEndpoint3, VersionOfApi) {
       Given("We create a call limit first")
       val Some((c, _)) = user1
-      val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(c.key).map(_.consumerId.get).getOrElse("")
+      val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(c.key).map(_.consumerId).getOrElse("")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanCreateRateLimits.toString)
       val request600 = (v6_0_0_Request / "management" / "consumers" / consumerId / "consumer" / "rate-limits").POST <@ (user1)
       val createResponse = makePostRequest(request600, write(postCallLimitJsonV600))
@@ -193,7 +193,7 @@ class RateLimitsTest extends V600ServerSetup {
     Scenario("We will try to get active call limits without proper role", ApiEndpoint3, VersionOfApi) {
       When("We try to get active call limits without proper role")
       val Some((c, _)) = user1
-      val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(c.key).map(_.consumerId.get).getOrElse("")
+      val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(c.key).map(_.consumerId).getOrElse("")
       val currentDateString = ZonedDateTime
         .now(ZoneOffset.UTC)
         .format(DateTimeFormatter.ofPattern("yyyy-MM-dd-HH"))
@@ -210,7 +210,7 @@ class RateLimitsTest extends V600ServerSetup {
     // NOTE: This test requires use_consumer_limits=true in props file
       Given("We create two call limit records with overlapping date ranges")
       val Some((c, _)) = user1
-      val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(c.key).map(_.consumerId.get).getOrElse("")
+      val consumerId = Consumers.consumers.vend.getConsumerByConsumerKey(c.key).map(_.consumerId).getOrElse("")
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanCreateRateLimits.toString)
 
       // Create first rate limit record
@@ -280,7 +280,7 @@ class RateLimitsTest extends V600ServerSetup {
   // delete every record they create so that later test classes are not affected.
   // ---------------------------------------------------------------------------------------------
 
-  lazy val consumerId3: String = Consumers.consumers.vend.getConsumerByConsumerKey(consumer3.key).map(_.consumerId.get).getOrElse("")
+  lazy val consumerId3: String = Consumers.consumers.vend.getConsumerByConsumerKey(consumer3.key).map(_.consumerId).getOrElse("")
 
   def callLimitJson(perSecond: String, perMinute: String, perHour: String): CallLimitPostJsonV600 = CallLimitPostJsonV600(
     from_date = new Date(System.currentTimeMillis() - 3600000L), // one hour ago, so the current hour is covered
@@ -680,7 +680,7 @@ class RateLimitsTest extends V600ServerSetup {
   }
 
   Feature("A rate limit is changed or deleted only through the consumer it belongs to") {
-    lazy val consumerId1: String = Consumers.consumers.vend.getConsumerByConsumerKey(user1.get._1.key).map(_.consumerId.get).getOrElse("")
+    lazy val consumerId1: String = Consumers.consumers.vend.getConsumerByConsumerKey(user1.get._1.key).map(_.consumerId).getOrElse("")
 
     Scenario("Updating an unknown rate limit is refused with 404", UpdateRateLimits, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanUpdateRateLimits.toString)

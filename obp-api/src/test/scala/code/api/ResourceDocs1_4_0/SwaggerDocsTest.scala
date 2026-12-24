@@ -307,7 +307,7 @@ class SwaggerDocsTest extends ResourceDocsV140ServerSetup with PropsReset with D
   //
   // The runtime side is pinned by ResourceDocMiddlewareEnableDisablePropsTest's
   // "cascade reachability survives api_disabled_versions on the middle version"
-  // feature (commit 9c9b5fee3 — the NMB fix where `Add Entitlement for User`
+  // Feature(commit 9c9b5fee3 — the NMB fix where `Add Entitlement for User`
   // disappeared because the operator skipped v2.0.0 in api_enabled_versions).
   // This feature pins the *documentation* side: a newer version's
   // /resource-docs/.../obp response must include the v2.0.0-origin endpoints

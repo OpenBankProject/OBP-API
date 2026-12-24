@@ -112,7 +112,7 @@ object Http4sUKOBv310AccountAccess extends MdcLoggable {
               Helper.booleanToFuture(s"$InvalidUKConsentPermissions$reason", 400, Some(cc))(false)
             case None => Future.successful(true)
           }
-          consumerId = cc.consumer.map(_.consumerId.get)
+          consumerId = cc.consumer.map(_.consumerId)
           _ <- passesPsd2Aisp(Some(cc))
           createdConsent <- Future(Consents.consentProvider.vend.saveUKConsent(
             createdByUser,

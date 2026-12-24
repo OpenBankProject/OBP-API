@@ -31,8 +31,8 @@ import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole._
 import code.api.util.ErrorMessages._
 import code.api.v6_0_0.{ActiveRateLimitsJsonV600, ApiProductAttributeJsonV600, PostPutApiProductJsonV600}
-import code.apicollection.MappedApiCollectionsProvider
-import code.apicollectionendpoint.MappedApiCollectionEndpointsProvider
+import code.apicollection.DoobieApiCollectionsProvider
+import code.apicollectionendpoint.DoobieApiCollectionEndpointsProvider
 import code.scope.Scope
 import code.api.v7_0_0.JSONFactory700.{ApiProductSubscriptionAttributeJsonV700, ApiProductSubscriptionAttributeResponseJsonV700, ApiProductSubscriptionJsonV700, ApiProductSubscriptionsJsonV700, PostApiProductSubscriptionJsonV700, PutApiProductSubscriptionStatusJsonV700}
 import code.api.v7_0_0.Http4s700.Implementations7_0_0
@@ -94,7 +94,7 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
     redirectURL = None,
     createdByUserId = Some(ownerUserId),
     None, None, None
-  ).map(_.consumerId.get).openOrThrowException("could not create test consumer")
+  ).map(_.consumerId).openOrThrowException("could not create test consumer")
   lazy val consumerId1: String = createOwnedConsumer(resourceUser1.userId, "user1")
   lazy val consumerId2: String = createOwnedConsumer(resourceUser2.userId, "user2")
 
@@ -412,9 +412,9 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
 
   /** An API Collection holding one endpoint that requires CanCreateApiProduct (a bank-scoped role). */
   def createCollectionRequiring(operationId: String): String = {
-    val collection = MappedApiCollectionsProvider.createApiCollection(resourceUser1.userId, "sub-test-" + UUID.randomUUID().toString.take(8), true, "ApiProductSubscriptionTest")
+    val collection = DoobieApiCollectionsProvider.createApiCollection(resourceUser1.userId, "sub-test-" + UUID.randomUUID().toString.take(8), true, "ApiProductSubscriptionTest")
       .openOrThrowException("could not create test collection")
-    MappedApiCollectionEndpointsProvider.createApiCollectionEndpoint(collection.apiCollectionId, operationId).openOrThrowException("could not add endpoint")
+    DoobieApiCollectionEndpointsProvider.createApiCollectionEndpoint(collection.apiCollectionId, operationId).openOrThrowException("could not add endpoint")
     collection.apiCollectionId
   }
 
@@ -437,7 +437,7 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
       val code = newProductCode()
       createProduct(code, Some(createCollectionRequiring("OBPv6.0.0-createApiProduct")))
       setProductAttribute(code, "BILLING_SYSTEM", "manual")
-      val consumerId3 = Consumers.consumers.vend.getConsumerByConsumerKey(consumer3.key).map(_.consumerId.get).getOrElse("")
+      val consumerId3 = Consumers.consumers.vend.getConsumerByConsumerKey(consumer3.key).map(_.consumerId).getOrElse("")
       And("a scope granted by hand to that consumer beforehand")
       Scope.scope.vend.addScope("", consumerId3, CanGetAnyUser.toString)
       And("user2 is the bank admin")
@@ -561,7 +561,7 @@ class ApiProductSubscriptionTest extends ServerSetupWithTestData {
       Given("A product with limits 10/100 whose collection needs a bank role and a system role, and no bank listed in the prop")
       val code = newProductCode()
       val collectionId = createCollectionRequiring("OBPv6.0.0-createApiProduct")
-      MappedApiCollectionEndpointsProvider.createApiCollectionEndpoint(collectionId, "OBPv6.0.0-getActiveRateLimitsNow").openOrThrowException("could not add endpoint")
+      DoobieApiCollectionEndpointsProvider.createApiCollectionEndpoint(collectionId, "OBPv6.0.0-getActiveRateLimitsNow").openOrThrowException("could not add endpoint")
       createProduct(code, Some(collectionId))
       val consumerId = createOwnedConsumer(resourceUser1.userId, "unlisted")
       grant(resourceUser2.userId, bankId, CanUpdateApiProductSubscriptionStatusAtOneBank.toString)

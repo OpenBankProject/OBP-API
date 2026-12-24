@@ -26,9 +26,9 @@ TESOBE (http://www.tesobe.com/)
   */
 
 package code.api.dynamic.entity.projection
-
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
+
 
 class ProjectionNamingSpec extends AnyFlatSpec with Matchers {
 

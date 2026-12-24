@@ -219,7 +219,7 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
 
         Given("testConsumer2 holds the Get and Update Roles as Scopes at SYS")
         val scopes = List(canGetDynamicEntityDefinitions, canUpdateDynamicEntityDefinition).map(role =>
-          Scope.scope.vend.addScope(SYS, testConsumer2.id.get.toString, role.toString))
+          Scope.scope.vend.addScope(SYS, testConsumer2.id.toString, role.toString))
         try {
           When("user2, a person, lists them again through testConsumer2")
           Then("the Consumer's Scope is not theirs to use")
@@ -579,15 +579,21 @@ class DynamicEntityDefinitionTest extends ServerSetupWithTestData {
       // rows saved straight to the table, as if their definition had been deleted
       val entityName = newEntityName()
       val bankId = testBankId1.value
-      val rows = List(bankId, bankId, SYS).map(space =>
-        code.DynamicData.DynamicData.create.DynamicEntityName(entityName).BankId(space).DataJson("{}").saveMe())
+      val rows = List(bankId, bankId, SYS).map { space =>
+        val recordId = UUID.randomUUID().toString
+        code.DynamicData.DynamicData.insert(recordId, entityName, "{}", Some(space), None, false,
+          resourceUser1.userId, resourceUser1.userId)
+        (space, recordId)
+      }
       try {
         val definitions = DynamicEntityProvider.connectorMethodProvider.vend.getDynamicEntities(None, true)
         val orphaned = DiagnosticDynamicEntityCheck.checkOrphanedRecords(definitions)
         orphaned.map(_.entityName) should not contain "ERROR"
         orphaned.filter(_.entityName == entityName).map(o => (o.bankId, o.recordCount)).toSet should equal(
           Set((bankId, 2L), (SYS, 1L)))
-      } finally rows.foreach(_.delete_!)
+      } finally rows.foreach { case (space, recordId) =>
+        code.DynamicData.DynamicData.delete(Some(space), entityName, recordId)
+      }
     }
   }
 

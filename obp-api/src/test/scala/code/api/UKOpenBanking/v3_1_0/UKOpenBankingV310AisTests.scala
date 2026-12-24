@@ -31,13 +31,13 @@ import code.api.{Constant, RequestHeader}
 import code.api.UKOpenBanking.v3_1_0.JSONFactory_UKOpenBanking_310.{TransactionInnerJson, TransactionsJsonUKV310}
 import code.api.util.APIUtil.{DateWithDayFormat, ResourceDoc, buildOperationId}
 import code.api.util.Consent
+import org.json4s.jvalue2extractable
 import code.api.util.ErrorMessages.ConsentNotFound
 import code.consent.{ConsentStatus, Consents}
 import code.transaction.MappedTransaction
 import code.views.Views
 import com.openbankproject.commons.model.{AccountId, BankId, ErrorMessage}
 import com.openbankproject.commons.util.ApiVersion
-import net.liftweb.mapper.By
 import org.scalatest.Tag
 
 import scala.concurrent.Await
@@ -71,7 +71,7 @@ class UKOpenBankingV310AisTests extends UKOpenBankingV310ServerSetup {
       user = None,
       bankId = None,
       accountIds = None,
-      consumerId = Some(testConsumer.consumerId.get),
+      consumerId = Some(testConsumer.consumerId),
       permissions = List("ReadAccountsBasic"),
       expirationDateTime = Some(DateWithDayFormat.parse("2030-01-01")),
       transactionFromDateTime = Some(DateWithDayFormat.parse("2020-01-01")),
@@ -85,12 +85,15 @@ class UKOpenBankingV310AisTests extends UKOpenBankingV310ServerSetup {
 
   // turns every second row of the account into a debit: (credit ids, debit ids)
   private def makeHalfDebits(bankId: BankId): (Set[String], Set[String]) = {
-    val rows = MappedTransaction.findAll(
-      By(MappedTransaction.bank, bankId.value),
-      By(MappedTransaction.account, acc))
-    val (debits, credits) = rows.zipWithIndex.partition { case (_, i) => i % 2 == 0 }
-    debits.foreach { case (row, _) => row.amount(-100L).save }
-    (credits.map(_._1.transactionId.get).toSet, debits.map(_._1.transactionId.get).toSet)
+    import doobie.implicits._
+    val ids = code.api.util.DoobieUtil.runQuery(
+      sql"SELECT transactionid FROM mappedtransaction WHERE bank = ${bankId.value} AND account = $acc ORDER BY id"
+        .query[String].to[List])
+    val (debits, credits) = ids.zipWithIndex.partition { case (_, i) => i % 2 == 0 }
+    debits.foreach { case (id, _) =>
+      code.api.util.DoobieUtil.runUpdate(sql"UPDATE mappedtransaction SET amount = ${-100L} WHERE transactionid = $id".update.run)
+    }
+    (credits.map(_._1).toSet, debits.map(_._1).toSet)
   }
 
   // reads GET /transactions with an authorised consent, sent in the Consent-Id header
@@ -106,7 +109,7 @@ class UKOpenBankingV310AisTests extends UKOpenBankingV310ServerSetup {
       user = Some(resourceUser1),
       bankId = None,
       accountIds = None,
-      consumerId = Some(testConsumer.consumerId.get),
+      consumerId = Some(testConsumer.consumerId),
       permissions = permissions,
       expirationDateTime = Some(DateWithDayFormat.parse("2030-01-01")),
       transactionFromDateTime = Some(DateWithDayFormat.parse(transactionFrom)),
@@ -124,7 +127,7 @@ class UKOpenBankingV310AisTests extends UKOpenBankingV310ServerSetup {
     setPropsValues("consents.allowed" -> "true", "consumer_validation_method_for_consent" -> "CONSUMER_KEY_VALUE")
     val response = makeGetRequest(v31("transactions").GET, List(
       RequestHeader.`Consent-Id` -> consentId,
-      RequestHeader.`Consumer-Key` -> testConsumer.key.get))
+      RequestHeader.`Consumer-Key` -> testConsumer.key))
     response.code should equal(200)
     response.body.extract[TransactionsJsonUKV310].Data.Transaction
   }
@@ -464,19 +467,26 @@ class UKOpenBankingV310AisTests extends UKOpenBankingV310ServerSetup {
       rows.map(_.AccountId).toSet should equal(Set(testAccountId0.value, testAccountId1.value))
     }
     Scenario("only transactions inside the consent's dates are returned", UKOpenBankingV310) {
-      val rows = MappedTransaction.findAll(
-        By(MappedTransaction.bank, testBankId1.value),
-        By(MappedTransaction.account, acc))
-      val originalDates = rows.map(r => r -> r.tFinishDate.get)
+      val rows = MappedTransaction.findAll(testBankId1, AccountId(acc),
+        code.transaction.TransactionQuery(None, None, None, None, None, None))
+      def setFinishDate(transactionId: String, date: java.util.Date): Unit = {
+        import doobie.implicits._
+        import doobie.implicits.javasql._
+        val at = Option(date).map(d => new java.sql.Timestamp(d.getTime))
+        code.api.util.DoobieUtil.runUpdate(
+          sql"UPDATE mappedtransaction SET tfinishdate = $at WHERE transactionid = $transactionId".update.run)
+        ()
+      }
+      val originalDates = rows.map(r => r.transactionId -> r.tFinishDate)
       try {
         // every second row before the consent's start, the others after it
         val (early, late) = rows.zipWithIndex.partition { case (_, i) => i % 2 == 0 }
-        early.foreach { case (r, _) => r.tFinishDate(DateWithDayFormat.parse("2021-06-01")).save }
-        late.foreach { case (r, _) => r.tFinishDate(DateWithDayFormat.parse("2023-06-01")).save }
+        early.foreach { case (r, _) => setFinishDate(r.transactionId, DateWithDayFormat.parse("2021-06-01")) }
+        late.foreach { case (r, _) => setFinishDate(r.transactionId, DateWithDayFormat.parse("2023-06-01")) }
         val returned = bulkTransactions(Nil, testBankId1, transactionFrom = "2022-01-01")
-        returned.map(_.TransactionId).toSet should equal(late.map(_._1.transactionId.get).toSet)
+        returned.map(_.TransactionId).toSet should equal(late.map(_._1.transactionId).toSet)
       } finally {
-        originalDates.foreach { case (r, d) => r.tFinishDate(d).save }
+        originalDates.foreach { case (id, d) => setFinishDate(id, d) }
       }
     }
   }

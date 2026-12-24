@@ -185,7 +185,7 @@ object JwsUtil extends MdcLoggable {
     val certificate = X509CertUtils.parse(pem)
     val bypassValidation = APIUtil.getPropsAsBoolValue("bypass_tpp_signature_validation", defaultValue = false)
     val registeredCertificate = callContext.flatMap(_.consumer.toOption)
-      .map(_.clientCertificate.get).filter(c => c != null && c.trim.nonEmpty)
+      .map(_.clientCertificate).filter(c => c != null && c.trim.nonEmpty)
     if (!bypassValidation && !CertificateVerifier.validateCertificate(certificate))
       Some(s"${ErrorMessages.X509PublicKeyCannotBeValidated} The certificate in the x5c header was not issued by a trusted CA, or it has been revoked.")
     else if (!registeredCertificate.exists(sameCertificate(pem, _)))

@@ -26,6 +26,8 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.api.v7_0_0
 
+import org.json4s.jvalue2monadic
+import org.json4s.jvalue2extractable
 import code.api.Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole
@@ -138,8 +140,8 @@ class GroupMembershipSyncTest extends V600ServerSetup {
       message(oneWithoutScopes) should startWith(UserHasMissingRoles)
 
       Then("with both Roles as Scopes of the Consumer too, the sync goes ahead")
-      Scope.scope.vend.addScope(bankId, testConsumer.id.get.toString, canAddUserToGroupAtOneBank.toString)
-      Scope.scope.vend.addScope(bankId, testConsumer.id.get.toString, canRemoveUserFromGroupAtOneBank.toString)
+      Scope.scope.vend.addScope(bankId, testConsumer.id.toString, canAddUserToGroupAtOneBank.toString)
+      Scope.scope.vend.addScope(bankId, testConsumer.id.toString, canRemoveUserFromGroupAtOneBank.toString)
       makePostRequest(sync(group.groupId).POST <@ (user1), "").code should equal(200)
     }
 

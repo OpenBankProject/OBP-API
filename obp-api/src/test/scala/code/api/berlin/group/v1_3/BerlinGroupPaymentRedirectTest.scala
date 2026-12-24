@@ -34,14 +34,14 @@ import code.api.berlin.group.v1_3.model.TransactionStatus
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ErrorMessages._
 import code.model.TokenType
-import code.model.dataAccess.{BankAccountRouting, MappedBankAccount}
+import code.bankconnectors.{BankAccountRoutingRow, DoobieBankAccountRoutingQueries}
+import code.model.dataAccess.MappedBankAccount
 import code.setup.{APIResponse, DefaultUsers}
 import code.token.Tokens
 import code.views.Views
 import com.openbankproject.commons.model.enums.{AccountRoutingScheme, PaymentServiceTypes, TransactionRequestTypes}
-import code.transactionrequests.{TransactionRequestProvider, TransactionRequests}
+import code.transactionrequests.{MappedTransactionRequest, TransactionRequestProvider, TransactionRequests}
 import com.openbankproject.commons.model.{AmountOfMoney, SepaCreditTransfers, TransactionRequestCharge, TransactionRequestId, User, ViewId}
-import net.liftweb.mapper.By
 import net.liftweb.util.Helpers.randomString
 import net.liftweb.util.TimeHelpers.TimeSpan
 import org.json4s._
@@ -65,19 +65,19 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
 
   private def declareFrontEnd(): Unit = {
     setPropsValues(
-      "sca_front_end_consumer_ids" -> testConsumer2.consumerId.get,
+      "sca_front_end_consumer_ids" -> testConsumer2.consumerId,
       "psu_make_payment_sca_redirect_url" -> "https://portal.example.com/confirm-bg-payment?paymentId=PLACEHOLDER")
   }
 
   // The PSU signed in at the SCA front end: resourceUser1's own token, issued to the front end's consumer.
-  private lazy val psuAtFrontEnd = tokenOf(testConsumer2, resourceUser1.id.get, consumer2)
+  private lazy val psuAtFrontEnd = tokenOf(testConsumer2, resourceUser1.id, consumer2)
   // Another PSU at the same front end. user2 is exactly that: resourceUser2 under testConsumer2.
   private def otherPsuAtFrontEnd = user2
 
   private def tokenOf(application: code.model.Consumer, userPrimaryKey: Long, oauthConsumer: Consumer) = {
     val token = Tokens.tokens.vend.createToken(
       TokenType.Access,
-      Some(application.id.get),
+      Some(application.id),
       Some(userPrimaryKey),
       Some(randomString(40).toLowerCase),
       Some(randomString(40).toLowerCase),
@@ -86,19 +86,18 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
       Some(new java.util.Date(System.currentTimeMillis())),
       None
     ).openOrThrowException("test token creation failed")
-    Some(oauthConsumer, Token(token.key.get, token.secret.get))
+    Some(oauthConsumer, Token(token.key, token.secret))
   }
 
-  private def ibanAccounts = BankAccountRouting
-    .findAll(By(BankAccountRouting.AccountRoutingScheme, AccountRoutingScheme.IBAN.toString))
+  private def ibanAccounts = DoobieBankAccountRoutingQueries
+    .findAllByScheme(AccountRoutingScheme.IBAN.toString)
     .filterNot(_.bankId.value == "DEFAULT_BANK_ID_NOT_SET")
 
-  private def balanceOf(routing: BankAccountRouting) = MappedBankAccount.find(
-    By(MappedBankAccount.bank, routing.bankId.value),
-    By(MappedBankAccount.theAccountId, routing.accountId.value))
+  private def balanceOf(routing: BankAccountRoutingRow) = MappedBankAccount.find(
+    routing.bankId.value, routing.accountId.value)
     .map(_.balance).openOrThrowException("Can not be empty here")
 
-  private def mayPayFrom(account: BankAccountRouting, psu: User): Unit =
+  private def mayPayFrom(account: BankAccountRoutingRow, psu: User): Unit =
     Views.views.vend.systemView(ViewId(SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_VIEW_ID)).flatMap(view =>
       Views.views.vend.grantAccessToSystemView(account.bankId, account.accountId, view, psu))
       .openOrThrowException("could not grant the payment initiation view")
@@ -107,7 +106,7 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
   private def payment(paymentId: String) = payments / paymentId
 
   /** The TPP initiates a 2001 EUR payment from the first IBAN account to the last, as itself. */
-  private def initiateAsTpp(withRedirects: Boolean = true): (String, BankAccountRouting, BankAccountRouting, APIResponse) = {
+  private def initiateAsTpp(withRedirects: Boolean = true): (String, BankAccountRoutingRow, BankAccountRoutingRow, APIResponse) = {
     val from = ibanAccounts.head
     val to = ibanAccounts.last
     val body =
@@ -187,8 +186,7 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
       val from = ibanAccounts.head
       val to = ibanAccounts.last
       val accountCurrency = MappedBankAccount.find(
-        By(MappedBankAccount.bank, from.bankId.value),
-        By(MappedBankAccount.theAccountId, from.accountId.value))
+        from.bankId.value, from.accountId.value)
         .map(_.currency).openOrThrowException("Can not be empty here")
       val other = if (accountCurrency == "GBP") "EUR" else "GBP"
       val body =
@@ -539,11 +537,10 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
 
   Feature("Http4sBGv13PIS.initiationOf") {
     Scenario("says whether the payment's stored record could be read", PaymentRedirect) {
-      val stored = code.transactionrequests.MappedTransactionRequest.create
-        .mTransactionRequestId(code.api.util.APIUtil.generateUUID())
-        .mType("SEPA_CREDIT_TRANSFERS")
-        .mStatus("INITIATED")
-        .saveMe()
+      val stored = MappedTransactionRequest.insert(MappedTransactionRequest.empty.copy(
+        transactionRequestId = code.api.util.APIUtil.generateUUID(),
+        transactionType = "SEPA_CREDIT_TRANSFERS",
+        status = "INITIATED"))
         .toTransactionRequest.get
       Http4sBGv13PIS.initiationOf(stored).paymentRecordFound should be(true)
       // A payment with no row of its own, as under a connector that keeps payments elsewhere, records no
@@ -554,24 +551,23 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
     }
 
     Scenario("says the record could not be read when the lookup of its consumer or its user fails", PaymentRedirect) {
-      val stored = code.transactionrequests.MappedTransactionRequest.create
-        .mTransactionRequestId(code.api.util.APIUtil.generateUUID())
-        .mType("SEPA_CREDIT_TRANSFERS")
-        .mStatus("RCVD")
-        .mConsumerId(testConsumer.consumerId.get)
-        .saveMe()
+      val stored = MappedTransactionRequest.insert(MappedTransactionRequest.empty.copy(
+        transactionRequestId = code.api.util.APIUtil.generateUUID(),
+        transactionType = "SEPA_CREDIT_TRANSFERS",
+        status = "RCVD",
+        consumerId = testConsumer.consumerId))
         .toTransactionRequest.get.copy(user_id = Some(resourceUser1.userId))
       Http4sBGv13PIS.initiationOf(stored).paymentRecordFound should be(true)
 
       val consumers = code.consumer.Consumers.consumers
       val realConsumers = consumers.vend
-      consumers.default.set(failingOn(classOf[code.consumer.ConsumersProvider], realConsumers, "getConsumerByConsumerId"))
+      consumers.default.set(failingOn[code.consumer.ConsumersProvider](classOf[code.consumer.ConsumersProvider], realConsumers, "getConsumerByConsumerId"))
       try Http4sBGv13PIS.initiationOf(stored).paymentRecordFound should be(false)
       finally consumers.default.set(realConsumers)
 
       val users = code.users.Users.users
       val realUsers = users.vend
-      users.default.set(failingOn(classOf[code.users.Users], realUsers, "getUserByUserId"))
+      users.default.set(failingOn[code.users.Users](classOf[code.users.Users], realUsers, "getUserByUserId"))
       try Http4sBGv13PIS.initiationOf(stored).paymentRecordFound should be(false)
       finally users.default.set(realUsers)
     }

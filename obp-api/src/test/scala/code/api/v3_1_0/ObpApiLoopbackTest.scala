@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
 package code.api.v3_1_0
 
 import code.api.util.ErrorMessages.{MandatoryPropertyIsNotSet, NotImplemented}
+import org.json4s.jvalue2extractable
 import code.api.v3_1_0.Http4s310.Implementations3_1_0
 import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.model.ErrorMessage
@@ -44,8 +45,7 @@ class ObpApiLoopbackTest extends V310ServerSetup {
     */
   object VersionOfApi extends Tag(ApiVersion.v3_1_0.toString)
   object ApiEndpoint1 extends Tag(nameOf(Implementations3_1_0.getObpConnectorLoopback))
-  Feature(nameOf(Implementations3_1_0.getObpConnectorLoopback))
-  {
+  Feature(nameOf(Implementations3_1_0.getObpConnectorLoopback)) {
     Scenario("Success Test", ApiEndpoint1, VersionOfApi) {
       When("We make a request v3.1.0")
       val request310 = (v3_1_0_Request / "connector" / "loopback").GET

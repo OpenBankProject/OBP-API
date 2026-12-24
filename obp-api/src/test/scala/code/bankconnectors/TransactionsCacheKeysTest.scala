@@ -26,6 +26,7 @@ TESOBE (http://www.tesobe.com/)
   */
 package code.bankconnectors
 
+import code.transaction.TransactionQuery
 import com.openbankproject.commons.model.{AccountId, BankId}
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
@@ -39,15 +40,15 @@ class TransactionsCacheKeysTest extends AnyFlatSpec with Matchers {
 
   private val bankId = BankId("bank-1")
   private val accountId = AccountId("account-1")
-  private val params = Seq.empty
+  private val params = TransactionQuery.fromQueryParams(Nil)
 
   "the Transaction and TransactionCore cache keys" should "differ for the same account and params" in {
     TransactionsCacheKeys.transactions(bankId, accountId, params) should not be
       TransactionsCacheKeys.transactionsCore(bankId, accountId, params)
   }
 
-  "the Transaction cache key" should "keep the shape it had, so stored entries stay addressable" in {
+  "the Transaction cache key" should "carry the account and the whole query" in {
     TransactionsCacheKeys.transactions(bankId, accountId, params) shouldBe
-      "(code.bankconnectors.LocalMappedConnector,getTransactionsCached,bank-1_account-1_List())"
+      "(code.bankconnectors.LocalMappedConnector,getTransactionsCached,bank-1_account-1_TransactionQuery(None,None,None,None,None,None))"
   }
 }

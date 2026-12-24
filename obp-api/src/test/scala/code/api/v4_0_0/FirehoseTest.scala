@@ -28,8 +28,9 @@ TESOBE (http://www.tesobe.com/)
 package code.api.v4_0_0
 
 import code.api.Constant.{PARAM_LOCALE, PARAM_TIMESTAMP}
+import scala.concurrent.Await
+import org.json4s.jvalue2extractable
 import code.api.util.APIUtil.OAuth._
-import code.accountattribute.MappedAccountAttribute
 import code.api.util.{APIUtil, ApiRole}
 import code.api.util.ApiRole.CanUseAccountFirehoseAtAnyBank
 import code.api.util.ErrorMessages.AccountFirehoseNotAllowedOnThisInstance
@@ -186,10 +187,12 @@ class FirehoseTest extends V400ServerSetup  with PropsReset{
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.CanUseAccountFirehoseAtAnyBank.toString)
       val ownValue = s"own-${APIUtil.generateUUID().take(12)}"
       val otherValue = s"other-${APIUtil.generateUUID().take(12)}"
-      MappedAccountAttribute.create.mBankIdId(testBankId1.value)
-        .mAccountId(testAccountId0.value).mCode("P1").mName("SAME_ID").mType("STRING").mValue(ownValue).saveMe()
-      MappedAccountAttribute.create.mBankIdId(testBankId2.value)
-        .mAccountId(testAccountId0.value).mCode("P1").mName("SAME_ID").mType("STRING").mValue(otherValue).saveMe()
+      Await.result(code.accountattribute.AccountAttributeX.accountAttributeProvider.vend.createOrUpdateAccountAttribute(
+        testBankId1, testAccountId0, com.openbankproject.commons.model.ProductCode("P1"), None, "SAME_ID",
+        com.openbankproject.commons.model.enums.AccountAttributeType.STRING, ownValue, None), scala.concurrent.duration.Duration(10, "seconds"))
+      Await.result(code.accountattribute.AccountAttributeX.accountAttributeProvider.vend.createOrUpdateAccountAttribute(
+        testBankId2, testAccountId0, com.openbankproject.commons.model.ProductCode("P1"), None, "SAME_ID",
+        com.openbankproject.commons.model.enums.AccountAttributeType.STRING, otherValue, None), scala.concurrent.duration.Duration(10, "seconds"))
       When("We send the request")
       val params = ("limit", "1000") :: Nil
       val request = (v4_0_0_Request /"management" / "banks" / testBankId1.value /"fast-firehose" / "accounts" ).GET <@ (user1) <<? params

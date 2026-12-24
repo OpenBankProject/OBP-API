@@ -28,6 +28,7 @@ package code.api.v4_0_0
 import code.api.Constant.DYNAMIC_ENTITY_SYSTEM_LEVEL_BANK_ID
 import code.api.util.ApiVersionUtils
 import code.api.util.APIUtil
+import org.json4s.jvalue2extractable
 import code.api.util.ApiRole._
 import code.api.v4_0_0.Http4s400.Implementations4_0_0
 import code.entitlement.Entitlement

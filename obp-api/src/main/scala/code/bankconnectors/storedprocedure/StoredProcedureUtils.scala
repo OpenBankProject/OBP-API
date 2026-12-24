@@ -45,7 +45,6 @@ import doobie.free.{connection => FC}
 import doobie.util.transactor.Strategy
 import net.liftweb.common.{Box, Empty, Full}
 import org.json4s.native.Serialization.write
-import net.liftweb.mapper.Schemifier
 
 /**
  * Stored procedure utils.
@@ -272,7 +271,7 @@ class StoredProcedureMissingException(message: String, cause: Throwable) extends
 object StoredProceduresMockedData {
   def createOrDropMockedPostgresStoredProcedures() = {
     def create(): String = {
-      DbFunction.maybeWrite(true, Schemifier.infoF _) {
+      DbFunction.maybeWrite(true) {
         () => """CREATE OR REPLACE FUNCTION public.get_banks(p_out_bound_json text, INOUT in_bound_json text)
                 | RETURNS text
                 | LANGUAGE plpgsql
@@ -312,7 +311,7 @@ object StoredProceduresMockedData {
       }
     }
     def drop(): String = {
-      DbFunction.maybeWrite(true, Schemifier.infoF _) {
+      DbFunction.maybeWrite(true) {
         () => "DROP FUNCTION public.get_banks(text, text);"
       }
     }

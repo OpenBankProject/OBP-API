@@ -35,6 +35,7 @@ import java.security.{KeyPair, KeyPairGenerator, KeyStore}
 import java.time.{ZoneOffset, ZonedDateTime}
 import java.util.Date
 
+import code.model.Consumer
 import code.api.util.APIUtil.OAuth._
 import code.api.util.JwsUtil.{getPem, signRequest, verifyJws}
 import code.api.util.X509.validate
@@ -227,6 +228,9 @@ class JavaWebSignatureTest extends V400ServerSetup {
 
   private val echoPath = "/obp/v4.0.0/development/echo/jws-verified-request-jws-signed-response"
 
+  private def registerCertificate(consumer: Consumer, pem: String): Unit =
+    Consumer.update(consumer.copy(clientCertificate = pem))
+
   /** Trust the test CA, check revocation, register the certificates, then call the echo endpoint. */
   private def callEchoSignedWith(signedWith: (KeyPair, X509Certificate),
                                  signingTime: Option[ZonedDateTime] = None) = {
@@ -236,8 +240,8 @@ class JavaWebSignatureTest extends V400ServerSetup {
       "use_tpp_signature_revocation_list" -> "true"
     )
     TppCrlCache.clear()
-    testConsumer.clientCertificate(CertificateUtil.toPem(good._2)).saveMe()
-    testConsumer2.clientCertificate(CertificateUtil.toPem(otherConsumers._2)).saveMe()
+    registerCertificate(testConsumer, CertificateUtil.toPem(good._2))
+    registerCertificate(testConsumer2, CertificateUtil.toPem(otherConsumers._2))
     try {
       val (keys, certificate) = signedWith
       val requestGet = (v4_0_0_Request / "development" / "echo" / "jws-verified-request-jws-signed-response").GET <@ (user1)
@@ -252,8 +256,8 @@ class JavaWebSignatureTest extends V400ServerSetup {
       ).map(i => (i.name, i.values.mkString(",")))
       makeGetRequest(requestGet, signHeaders)
     } finally {
-      testConsumer.clientCertificate("").saveMe()
-      testConsumer2.clientCertificate("").saveMe()
+      registerCertificate(testConsumer, "")
+      registerCertificate(testConsumer2, "")
     }
   }
 

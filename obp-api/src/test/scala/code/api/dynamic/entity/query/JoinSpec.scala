@@ -27,11 +27,11 @@ TESOBE (http://www.tesobe.com/)
 
 package code.api.dynamic.entity.query
 
+import org.json4s.jvalue2monadic
 import com.openbankproject.commons.model.enums.DynamicEntityFieldType
 import org.json4s.JsonAST._
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
-import org.json4s.jvalue2monadic
 
 /**
  * Pure unit tests for joins: the planner's checks, the direction it infers, and the merge of records

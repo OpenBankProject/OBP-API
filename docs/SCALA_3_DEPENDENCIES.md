@@ -1,6 +1,6 @@
 # Scala 3 readiness of OBP-API's dependencies
 
-This is step 6 of "Next small steps" in [SCALA_3.md](SCALA_3.md). It lists every library that OBP-API builds per Scala version, and says what each one needs before a Scala 3 build can use it.
+This is step 6 of "Steps that were planned" in [SCALA_3.md](SCALA_3.md). It was written before the move to Scala 3, and the move is now done. SCALA_3.md says what became of each library. It lists every library that OBP-API builds per Scala version, and says what each one needs before a Scala 3 build can use it.
 
 The facts were checked on 7 December 2026 against `develop` at commit `b06ccb225`.
 

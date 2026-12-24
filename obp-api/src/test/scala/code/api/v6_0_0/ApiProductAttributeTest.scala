@@ -31,7 +31,7 @@ import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole._
 import code.api.util.ErrorMessages._
 import code.api.v6_0_0.Http4s600.Implementations6_0_0
-import code.apiproductattribute.MappedApiProductAttributesProvider
+import code.apiproductattribute.DoobieApiProductAttributesProvider
 import code.entitlement.Entitlement
 import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.model.ErrorMessage
@@ -86,7 +86,7 @@ class ApiProductAttributeTest extends V600ServerSetup {
   }
 
   def stillThere(attributeId: String): Boolean =
-    MappedApiProductAttributesProvider.getApiProductAttributeById(attributeId).isDefined
+    DoobieApiProductAttributesProvider.getApiProductAttributeById(attributeId).isDefined
 
   Feature(s"Delete Api Product Attribute - $VersionOfApi") {
 
@@ -143,7 +143,7 @@ class ApiProductAttributeTest extends V600ServerSetup {
       val response = updateAttribute(testBankId1.value, ownCode, attributeId)
       response.code should equal(404)
       response.body.extract[ErrorMessage].message should startWith(ApiProductAttributeNotFound)
-      val kept = MappedApiProductAttributesProvider.getApiProductAttributeById(attributeId).openOrThrowException("attribute")
+      val kept = DoobieApiProductAttributesProvider.getApiProductAttributeById(attributeId).openOrThrowException("attribute")
       kept.bankId should equal(testBankId2.value)
       kept.apiProductCode should equal(otherBankCode)
       kept.value should equal("gold")
@@ -157,7 +157,7 @@ class ApiProductAttributeTest extends V600ServerSetup {
       val response = updateAttribute(testBankId1.value, code, "no-such-" + UUID.randomUUID().toString)
       response.code should equal(404)
       response.body.extract[ErrorMessage].message should startWith(ApiProductAttributeNotFound)
-      MappedApiProductAttributesProvider.getApiProductAttributesByBankIdAndCode(testBankId1.value, code)
+      DoobieApiProductAttributesProvider.getApiProductAttributesByBankIdAndCode(testBankId1.value, code)
         .openOrThrowException("attributes") should equal(Nil)
     }
 
@@ -169,7 +169,7 @@ class ApiProductAttributeTest extends V600ServerSetup {
 
       val response = updateAttribute(testBankId1.value, code, attributeId)
       response.code should equal(200)
-      MappedApiProductAttributesProvider.getApiProductAttributeById(attributeId)
+      DoobieApiProductAttributesProvider.getApiProductAttributeById(attributeId)
         .openOrThrowException("attribute").value should equal("platinum")
     }
   }

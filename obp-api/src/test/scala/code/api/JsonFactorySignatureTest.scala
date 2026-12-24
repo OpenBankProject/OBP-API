@@ -45,7 +45,7 @@ class JsonFactorySignatureTest extends AnyFlatSpec with Matchers {
       Class.forName(name + "$").getDeclaredClasses.toList
         .filter(c => classOf[Product].isAssignableFrom(c) && !c.getName.endsWith("$"))
         .flatMap { caseClass =>
-          try { org.json4s.reflect.Reflector.describe(org.json4s.reflect.Reflector.scalaTypeOf(caseClass)); None }
+          try { org.json4s.reflect.Reflector.describe(org.json4s.reflect.scalaTypeDescribable(org.json4s.reflect.Reflector.scalaTypeOf(caseClass))(org.json4s.DefaultFormats)); None }
           catch { case e: Throwable => Some(s"${caseClass.getName}: ${e.getMessage}") }
         }
     }

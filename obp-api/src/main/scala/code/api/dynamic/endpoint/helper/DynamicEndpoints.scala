@@ -251,7 +251,9 @@ object CompiledObjects {
     val (requestBodyCaseClasses, responseBodyCaseClasses) = DynamicEndpointCodeGenerator.buildCaseClasses(requestExample, responseExample)
     val (code, bodyStartLine) = wrapMethodBody(requestBodyCaseClasses, responseBodyCaseClasses, decodedMethodBody)
     DynamicUtil.checkScalaCode(code).map { p =>
-      if (p.line > 0) p.copy(line = p.line - bodyStartLine + 1) else p
+      // A line before or after the method body (the template) is not a line of what the author wrote.
+      if (p.line >= bodyStartLine && p.line < bodyStartLine + decodedMethodBody.split("\n", -1).length) p.copy(line = p.line - bodyStartLine + 1)
+      else p.copy(line = 0)
     }
   }
 

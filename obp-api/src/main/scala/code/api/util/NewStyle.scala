@@ -39,16 +39,15 @@ import code.api.dynamic.entity.helper.{DynamicEntityHelper, DynamicEntityInfo}
 import code.api.util.APIUtil._
 import code.api.util.ErrorMessages.{InsufficientAuthorisationToCreateTransactionRequest, _}
 import code.api.{APIFailure, APIFailureNewStyle, Constant, JsonResponseException}
-import code.apicollection.{ApiCollectionTrait, MappedApiCollectionsProvider}
+import code.apicollection.{ApiCollectionTrait, DoobieApiCollectionsProvider}
 import code.apiproduct.{ApiProductTrait, MappedApiProductsProvider}
-import code.apiproductattribute.{ApiProductAttributeTrait, MappedApiProductAttributesProvider}
-import code.apiproductsubscription.{ApiProductSubscriptionEnforcer, ApiProductSubscriptionStatus, ApiProductSubscriptionTrait, MappedApiProductSubscriptionsProvider}
-import code.apiproductsubscriptionattribute.{ApiProductSubscriptionAttributeTrait, MappedApiProductSubscriptionAttributesProvider}
-import code.apicollectionendpoint.{ApiCollectionEndpointTrait, MappedApiCollectionEndpointsProvider}
-import code.featuredapicollection.{FeaturedApiCollectionTrait, MappedFeaturedApiCollectionsProvider}
-import code.atmattribute.AtmAttribute
+import code.apiproductattribute.{ApiProductAttributeTrait, DoobieApiProductAttributesProvider}
+import code.apiproductsubscription.{ApiProductSubscriptionEnforcer, ApiProductSubscriptionStatus, ApiProductSubscriptionTrait, DoobieApiProductSubscriptionsProvider}
+import code.apiproductsubscriptionattribute.{ApiProductSubscriptionAttributeTrait, DoobieApiProductSubscriptionAttributesProvider}
+import code.apicollectionendpoint.{ApiCollectionEndpointTrait, DoobieApiCollectionEndpointsProvider}
+import code.featuredapicollection.{FeaturedApiCollectionTrait, DoobieFeaturedApiCollectionsProvider}
+import code.atmattribute.AtmAttributeX
 import code.authtypevalidation.{AuthenticationTypeValidationProvider, JsonAuthTypeValidation}
-import code.bankattribute.BankAttribute
 import code.bankconnectors.Connector
 import code.branches.Branches.{Branch, DriveUpString, LobbyString}
 import code.connectormethod.{ConnectorMethodProvider, JsonConnectorMethod}
@@ -61,11 +60,11 @@ import code.dynamicResourceDoc.{DynamicResourceDocProvider, JsonDynamicResourceD
 import code.endpointMapping.{EndpointMappingProvider, EndpointMappingT}
 import code.entitlement.Entitlement
 import code.entitlementrequest.EntitlementRequest
-import code.fx.{MappedFXRate, fx}
+import code.fx.{DoobieFXRateQueries, fx}
 import code.metadata.counterparties.Counterparties
 import code.methodrouting.{MethodRoutingCommons, MethodRoutingProvider, MethodRoutingT}
 import code.model._
-import code.model.dataAccess.{AuthUser, BankAccountRouting}
+import code.model.dataAccess.AuthUser
 import code.usercustomerlinks.UserCustomerLink
 import code.users._
 import code.util.Helper
@@ -467,7 +466,7 @@ object NewStyle extends MdcLoggable{
       }
     }
 
-    def getAccountRouting(bankId: Option[BankId], scheme: String, address: String, callContext: Option[CallContext]) : OBPReturnType[BankAccountRouting] = {
+    def getAccountRouting(bankId: Option[BankId], scheme: String, address: String, callContext: Option[CallContext]) : OBPReturnType[BankAccountRoutingTrait] = {
       Future(Connector.connector.vend.getAccountRouting(bankId: Option[BankId], scheme: String, address : String, callContext: Option[CallContext])) map { i =>
         unboxFullOrFail(i, callContext,s"$AccountRoutingNotFound Current scheme is $scheme, current address is $address, current bankId is $bankId", 404 )
       }
@@ -497,7 +496,7 @@ object NewStyle extends MdcLoggable{
       }
     }
 
-    def getAccountRoutingsByScheme(bankId: Option[BankId], scheme: String, callContext: Option[CallContext]) : OBPReturnType[List[BankAccountRouting]] = {
+    def getAccountRoutingsByScheme(bankId: Option[BankId], scheme: String, callContext: Option[CallContext]) : OBPReturnType[List[BankAccountRoutingTrait]] = {
       Connector.connector.vend.getAccountRoutingsByScheme(bankId: Option[BankId], scheme: String, callContext: Option[CallContext]) map { i =>
         (unboxFullOrFail(i._1, callContext,s"$AccountRoutingNotFound Current scheme is $scheme, current bankId is $bankId", 404 ), i._2)
       }
@@ -515,11 +514,13 @@ object NewStyle extends MdcLoggable{
     }
 
     // all matching for one request gets 100 milliseconds, so it cannot hold a thread
-    def filterAccountRoutingsByAddressRegex[R <: BankAccountRoutingTrait : Manifest](
+    def filterAccountRoutingsByAddressRegex[R <: BankAccountRoutingTrait](
       accountRoutings: List[R],
       pattern: java.util.regex.Pattern,
       callContext: Option[CallContext]
     ): Future[List[R]] = {
+      // Scala 3 makes no Manifest for List[R]; the type argument is erased at run time anyway
+      implicit val listManifest: Manifest[List[R]] = manifest[List[BankAccountRoutingTrait]].asInstanceOf[Manifest[List[R]]]
       tryons(InvalidAccountRoutingAddressRegex, 400, callContext) {
         val deadline = System.nanoTime() + 100L * 1000 * 1000
         accountRoutings.filter(routing =>
@@ -652,7 +653,7 @@ object NewStyle extends MdcLoggable{
         unboxFullOrFail(_, callContext, s"$InsufficientAuthorisationToCreateTransactionRequest " +
           s"Current ViewId(${viewId.value})," +
           s"current UserId(${user.userId})"+
-          s"current ConsumerId(${callContext.map(_.consumer.map(_.consumerId.get).getOrElse("")).getOrElse("")})"
+          s"current ConsumerId(${callContext.map(_.consumer.map(_.consumerId).getOrElse("")).getOrElse("")})"
         )
       }
     }
@@ -733,7 +734,7 @@ object NewStyle extends MdcLoggable{
       Consumers.consumers.vend.getConsumerByConsumerIdFuture(consumerId) map {
         unboxFullOrFail(_, callContext, s"$ConsumerNotFoundByConsumerId Current ConsumerId is $consumerId", 404)
       } map {
-        c => c.isActive.get match {
+        c => c.isActive match {
           case true => c
           case false => unboxFullOrFail(Empty, callContext, s"$ConsumerIsDisabled ConsumerId: $consumerId")
         }
@@ -778,7 +779,7 @@ object NewStyle extends MdcLoggable{
      * intent is visible in the row and in the API rather than inferred from an absence.
      */
     def resolveConsentConsumer(consumerIdFromBody: Option[String], callContext: Option[CallContext]): Future[Consumer] = {
-      val callerConsumerId = callContext.flatMap(_.consumer.toOption).map(_.consumerId.get)
+      val callerConsumerId = callContext.flatMap(_.consumer.toOption).map(_.consumerId)
       consumerIdFromBody.filter(_.nonEmpty).orElse(callerConsumerId.filter(_.nonEmpty)) match {
         case Some(consumerId) => checkConsumerByConsumerId(consumerId, callContext)
         case None => Future(unboxFullOrFail(Empty, callContext, ConsentConsumerIsRequired, 400))
@@ -1985,7 +1986,7 @@ object NewStyle extends MdcLoggable{
       value: String,
       isActive: Option[Boolean],
       callContext: Option[CallContext]
-    ): OBPReturnType[BankAttribute] = {
+    ): OBPReturnType[BankAttributeTrait] = {
       Connector.connector.vend.createOrUpdateBankAttribute(
         bankId: BankId,
         bankAttributeId: Option[String],
@@ -2008,7 +2009,7 @@ object NewStyle extends MdcLoggable{
       value: String,
       isActive: Option[Boolean],
       callContext: Option[CallContext]
-    ): OBPReturnType[AtmAttribute] = {
+    ): OBPReturnType[AtmAttributeTrait] = {
       Connector.connector.vend.createOrUpdateAtmAttribute(
         bankId: BankId,
         atmId: AtmId,
@@ -2031,7 +2032,7 @@ object NewStyle extends MdcLoggable{
         i => (connectorEmptyResponse(i._1, callContext), i._2)
       }
     }
-    def getAtmAttributesByAtm(bank: BankId, atm: AtmId, callContext: Option[CallContext]): OBPReturnType[List[AtmAttribute]] = {
+    def getAtmAttributesByAtm(bank: BankId, atm: AtmId, callContext: Option[CallContext]): OBPReturnType[List[AtmAttributeTrait]] = {
       Connector.connector.vend.getAtmAttributesByAtm(
         bank: BankId,
         atm: AtmId,
@@ -2069,7 +2070,7 @@ object NewStyle extends MdcLoggable{
     def getBankAttributeById(
       bankAttributeId: String,
       callContext: Option[CallContext]
-    ): OBPReturnType[BankAttribute] = {
+    ): OBPReturnType[BankAttributeTrait] = {
       Connector.connector.vend.getBankAttributeById(
         bankAttributeId: String,
         callContext: Option[CallContext]
@@ -2081,7 +2082,7 @@ object NewStyle extends MdcLoggable{
     def getAtmAttributeById(
       atmAttributeId: String,
       callContext: Option[CallContext]
-    ): OBPReturnType[AtmAttribute] = {
+    ): OBPReturnType[AtmAttributeTrait] = {
       Connector.connector.vend.getAtmAttributeById(
         atmAttributeId: String,
         callContext: Option[CallContext]
@@ -2706,14 +2707,10 @@ object NewStyle extends MdcLoggable{
               val inverseRate = fx.exchangeRate(toCurrencyCode, fromCurrencyCode, None, callContext)
               (rate, inverseRate) match {
                 case (Some(r), Some(ir)) =>
+                  // Not persisted - matches the Mapper version, which built this as an unsaved
+                  // instance purely to satisfy the FXRate return type.
                   Full(
-                    MappedFXRate.create
-                      .mBankId(bankId.value)
-                      .mFromCurrencyCode(fromCurrencyCode)
-                      .mToCurrencyCode(toCurrencyCode)
-                      .mConversionValue(r)
-                      .mInverseConversionValue(ir)
-                      .mEffectiveDate(new Date())
+                    code.fx.FXRateRow(bankId, fromCurrencyCode, toCurrencyCode, r, ir, new Date())
                   )
                 case _ => fallbackFxRate
               }
@@ -3042,8 +3039,7 @@ object NewStyle extends MdcLoggable{
         legalName: String,
         mobileNumber: String,
         email: String,
-        faceImage:
-          CustomerFaceImageTrait,
+        faceImage: CustomerFaceImageTrait,
         dateOfBirth: Date,
         relationshipStatus: String,
         dependents: Int,
@@ -3091,8 +3087,7 @@ object NewStyle extends MdcLoggable{
         customerNumber: String,
         mobileNumber: String,
         email: String,
-        faceImage:
-          CustomerFaceImageTrait,
+        faceImage: CustomerFaceImageTrait,
         dateOfBirth: Date,
         relationshipStatus: String,
         dependents: Int,
@@ -3367,14 +3362,14 @@ object NewStyle extends MdcLoggable{
     }
     def checkMethodRoutingAlreadyExists(methodRouting: MethodRoutingT, callContext:Option[CallContext]): OBPReturnType[Boolean] = Future {
       val methodRoutingCommons: MethodRoutingCommons = {
-        val commons: MethodRoutingCommons = methodRouting
+        val commons: MethodRoutingCommons = MethodRoutingCommons.toCommons(methodRouting)
         commons.copy(methodRoutingId = None, parameters = commons.parameters.sortBy(_.key))
       }
 
       val exists: Boolean =
         this.getMethodRoutings(Some(methodRouting.methodName), Option(methodRouting.isBankIdExactMatch), methodRouting.bankIdPattern)
           .exists {v =>
-              val commons: MethodRoutingCommons = v
+              val commons: MethodRoutingCommons = MethodRoutingCommons.toCommons(v)
               methodRoutingCommons == commons.copy(methodRoutingId = None, parameters = commons.parameters.sortBy(_.key))
           }
 
@@ -3693,7 +3688,7 @@ object NewStyle extends MdcLoggable{
      * Neither the key nor the cached value may mention the callContext. The key, because
      * CallContext carries per-request state (startTime, correlationId, url, verb, ipAddress, user) - keying on it
      * made the key unique per request, so the cache could never hit. The value, because a hit
-     * would hand the caller the originating request's CallContext, and because chill/Kryo
+     * would hand the caller the originating request's CallContext, and because Kryo
      * cannot encode the lambda reachable through CallContext.resourceDocument: every write of
      * the old (mappings, callContext) tuple failed and cachePut swallowed it as "result served
      * uncached", so endpointMapping.cache.ttl.seconds bought nothing but a WARN per call.
@@ -3711,7 +3706,7 @@ object NewStyle extends MdcLoggable{
       validateBankId(bankId, callContext)
       (getEndpointMappingsCached(bankId), callContext)
     }
-    
+
     /**
      * Invalidate the Redis-backed resource-doc caches whose contents include
      * dynamic documentation (the `dynamic` and `all` views). Bumping the
@@ -4039,7 +4034,7 @@ object NewStyle extends MdcLoggable{
       // so the value can be any length at all. Check it here and answer with a message that says what is
       // wrong: without this check an over-long id only fails once it reaches the database driver, and the
       // caller is told nothing more useful than "value too long for type character varying".
-      val maximumRecordIdLength = code.DynamicData.DynamicData.DynamicDataId.maxLen
+      val maximumRecordIdLength = code.DynamicData.DynamicData.idColumnWidth
       val overLongRecordId: Option[String] = requestBodyDynamicInstance.flatMap { body =>
         body \ DynamicEntityHelper.createEntityId(entityName) match {
           case JString(recordId) if recordId.length > maximumRecordIdLength => Some(recordId)
@@ -4230,7 +4225,7 @@ object NewStyle extends MdcLoggable{
             roles.filterNot(stillUsed.contains).foreach(ApiRole.removeDynamicApiRole(_))
             val rolesDeleteResult: Box[Boolean] =
               Entitlement.entitlement.vend.deleteEntitlements(roles, entity.bankId.getOrElse(""))
-              Box !! (rolesDeleteResult == Full(true))
+            Box !! (rolesDeleteResult == Full(true))
             } 
           deleteSuccess = if(deleteEndpointResult.isDefined && deleteEndpointResult.head) {
             tryo {DynamicEndpointProvider.connectorMethodProvider.vend.delete(bankId, dynamicEndpointId)}
@@ -4329,33 +4324,33 @@ object NewStyle extends MdcLoggable{
 
 
     def getApiCollectionById(apiCollectionId : String, callContext: Option[CallContext]) : OBPReturnType[ApiCollectionTrait] = {
-      Future(MappedApiCollectionsProvider.getApiCollectionById(apiCollectionId)) map {
+      Future(DoobieApiCollectionsProvider.getApiCollectionById(apiCollectionId)) map {
         i => (unboxFullOrFail(i, callContext, s"$ApiCollectionNotFound Please specify a valid value for API_COLLECTION_ID. Current API_COLLECTION_ID($apiCollectionId) "), callContext)
       }
     }
 
     def getApiCollectionByUserIdAndCollectionName(userId : String, apiCollectionName : String, callContext: Option[CallContext]) : OBPReturnType[ApiCollectionTrait] = {
-      Future(MappedApiCollectionsProvider.getApiCollectionByUserIdAndCollectionName(userId, apiCollectionName)) map {
+      Future(DoobieApiCollectionsProvider.getApiCollectionByUserIdAndCollectionName(userId, apiCollectionName)) map {
         i => (unboxFullOrFail(i, callContext, s"$ApiCollectionNotFound Please specify a valid value for API_COLLECTION_NAME. Current API_COLLECTION_NAME($apiCollectionName) "), callContext)
       }
     }
 
     def getApiCollectionsByUserId(userId : String, callContext: Option[CallContext]) : OBPReturnType[List[ApiCollectionTrait]] = {
-      Future(MappedApiCollectionsProvider.getApiCollectionsByUserId(userId), callContext) 
+      Future(DoobieApiCollectionsProvider.getApiCollectionsByUserId(userId), callContext) 
     }
 
     def getAllApiCollections(callContext: Option[CallContext]) : OBPReturnType[List[ApiCollectionTrait]] = {
-      Future(MappedApiCollectionsProvider.getAllApiCollections(), callContext) 
+      Future(DoobieApiCollectionsProvider.getAllApiCollections(), callContext) 
     }
 
     def getFeaturedApiCollections(callContext: Option[CallContext]) : OBPReturnType[List[ApiCollectionTrait]] = {
       // First get featured collections from database, sorted by sortOrder
-      val dbFeaturedApiCollections = MappedFeaturedApiCollectionsProvider.getAllFeaturedApiCollections()
+      val dbFeaturedApiCollections = DoobieFeaturedApiCollectionsProvider.getAllFeaturedApiCollections()
       val dbApiCollectionIds = dbFeaturedApiCollections.map(_.apiCollectionId).toSet
 
       // Get actual ApiCollections for database featured entries
       val dbApiCollections = dbFeaturedApiCollections
-        .map(f => MappedApiCollectionsProvider.getApiCollectionById(f.apiCollectionId))
+        .map(f => DoobieApiCollectionsProvider.getApiCollectionById(f.apiCollectionId))
         .filter(_.isDefined)
         .filter(_.head.isSharable)
         .map(_.head)
@@ -4370,7 +4365,7 @@ object NewStyle extends MdcLoggable{
 
       // Get actual ApiCollections for props entries and sort them by name
       val propsApiCollections = propsApiCollectionIds
-        .map(MappedApiCollectionsProvider.getApiCollectionById)
+        .map(DoobieApiCollectionsProvider.getApiCollectionById)
         .filter(_.isDefined)
         .filter(_.head.isSharable)
         .map(_.head)
@@ -4387,7 +4382,7 @@ object NewStyle extends MdcLoggable{
       description: String,
       callContext: Option[CallContext]
     ) : OBPReturnType[ApiCollectionTrait] = {
-      Future(MappedApiCollectionsProvider.createApiCollection(
+      Future(DoobieApiCollectionsProvider.createApiCollection(
         userId: String,
         apiCollectionName: String,
         isSharable: Boolean,
@@ -4403,7 +4398,7 @@ object NewStyle extends MdcLoggable{
                             description: String, 
                             callContext: Option[CallContext]
     ) : OBPReturnType[ApiCollectionTrait] = {
-      Future(MappedApiCollectionsProvider.updateApiCollectionById(
+      Future(DoobieApiCollectionsProvider.updateApiCollectionById(
         apiCollectionId: String,
         apiCollectionName: String,
         description: String,
@@ -4430,7 +4425,7 @@ object NewStyle extends MdcLoggable{
     }
 
     def deleteApiCollectionById(apiCollectionId : String, callContext: Option[CallContext]) : OBPReturnType[Boolean] = {
-      Future(MappedApiCollectionsProvider.deleteApiCollectionById(apiCollectionId)) map {
+      Future(DoobieApiCollectionsProvider.deleteApiCollectionById(apiCollectionId)) map {
         i => (unboxFullOrFail(i, callContext, s"$DeleteApiCollectionError Current API_COLLECTION_ID($apiCollectionId) "), callContext)
       }
     }
@@ -4489,13 +4484,13 @@ object NewStyle extends MdcLoggable{
     }
 
     def getApiProductAttributeById(apiProductAttributeId: String, callContext: Option[CallContext]): OBPReturnType[ApiProductAttributeTrait] = {
-      Future(MappedApiProductAttributesProvider.getApiProductAttributeById(apiProductAttributeId)) map {
+      Future(DoobieApiProductAttributesProvider.getApiProductAttributeById(apiProductAttributeId)) map {
         i => (unboxFullOrFail(i, callContext, s"$ApiProductAttributeNotFound Current API_PRODUCT_ATTRIBUTE_ID($apiProductAttributeId)"), callContext)
       }
     }
 
     def getApiProductAttributesByBankIdAndCode(bankId: String, apiProductCode: String, callContext: Option[CallContext]): OBPReturnType[List[ApiProductAttributeTrait]] = {
-      Future(MappedApiProductAttributesProvider.getApiProductAttributesByBankIdAndCode(bankId, apiProductCode)) map {
+      Future(DoobieApiProductAttributesProvider.getApiProductAttributesByBankIdAndCode(bankId, apiProductCode)) map {
         i => (unboxFullOrFail(i, callContext, s"$ApiProductAttributeNotFound Current BANK_ID($bankId) API_PRODUCT_CODE($apiProductCode)"), callContext)
       }
     }
@@ -4510,7 +4505,7 @@ object NewStyle extends MdcLoggable{
       isActive: Option[Boolean],
       callContext: Option[CallContext]
     ): OBPReturnType[ApiProductAttributeTrait] = {
-      Future(MappedApiProductAttributesProvider.createOrUpdateApiProductAttribute(
+      Future(DoobieApiProductAttributesProvider.createOrUpdateApiProductAttribute(
         bankId, apiProductCode, apiProductAttributeId, name, attributeType, value, isActive
       )) map {
         i => (unboxFullOrFail(i, callContext, CreateApiProductAttributeError), callContext)
@@ -4518,7 +4513,7 @@ object NewStyle extends MdcLoggable{
     }
 
     def deleteApiProductAttribute(apiProductAttributeId: String, callContext: Option[CallContext]): OBPReturnType[Boolean] = {
-      Future(MappedApiProductAttributesProvider.deleteApiProductAttribute(apiProductAttributeId)) map {
+      Future(DoobieApiProductAttributesProvider.deleteApiProductAttribute(apiProductAttributeId)) map {
         i => (unboxFullOrFail(i, callContext, s"$DeleteApiProductAttributeError Current API_PRODUCT_ATTRIBUTE_ID($apiProductAttributeId)"), callContext)
       }
     }
@@ -4535,7 +4530,7 @@ object NewStyle extends MdcLoggable{
       createdByUserId: String,
       callContext: Option[CallContext]
     ): OBPReturnType[ApiProductSubscriptionTrait] = {
-      Future(MappedApiProductSubscriptionsProvider.createApiProductSubscription(
+      Future(DoobieApiProductSubscriptionsProvider.createApiProductSubscription(
         bankId, apiProductCode, consumerId, status, startDate, endDate, createdByUserId
       )) map {
         i => (unboxFullOrFail(i, callContext, CreateApiProductSubscriptionError), callContext)
@@ -4543,25 +4538,25 @@ object NewStyle extends MdcLoggable{
     }
 
     def getApiProductSubscriptionById(apiProductSubscriptionId: String, callContext: Option[CallContext]): OBPReturnType[ApiProductSubscriptionTrait] = {
-      Future(MappedApiProductSubscriptionsProvider.getApiProductSubscriptionById(apiProductSubscriptionId)) map {
+      Future(DoobieApiProductSubscriptionsProvider.getApiProductSubscriptionById(apiProductSubscriptionId)) map {
         i => (unboxFullOrFail(i, callContext, s"$ApiProductSubscriptionNotFound Current API_PRODUCT_SUBSCRIPTION_ID($apiProductSubscriptionId)", 404), callContext)
       }
     }
 
     def getApiProductSubscriptionsByConsumerId(consumerId: String, callContext: Option[CallContext]): OBPReturnType[List[ApiProductSubscriptionTrait]] = {
-      Future(MappedApiProductSubscriptionsProvider.getApiProductSubscriptionsByConsumerId(consumerId), callContext)
+      Future(DoobieApiProductSubscriptionsProvider.getApiProductSubscriptionsByConsumerId(consumerId), callContext)
     }
 
     def getApiProductSubscriptionsByConsumerIds(consumerIds: List[String], callContext: Option[CallContext]): OBPReturnType[List[ApiProductSubscriptionTrait]] = {
-      Future(MappedApiProductSubscriptionsProvider.getApiProductSubscriptionsByConsumerIds(consumerIds), callContext)
+      Future(DoobieApiProductSubscriptionsProvider.getApiProductSubscriptionsByConsumerIds(consumerIds), callContext)
     }
 
     def getApiProductSubscriptionsByBankIdAndProductCode(bankId: String, apiProductCode: String, callContext: Option[CallContext]): OBPReturnType[List[ApiProductSubscriptionTrait]] = {
-      Future(MappedApiProductSubscriptionsProvider.getApiProductSubscriptionsByBankIdAndProductCode(bankId, apiProductCode), callContext)
+      Future(DoobieApiProductSubscriptionsProvider.getApiProductSubscriptionsByBankIdAndProductCode(bankId, apiProductCode), callContext)
     }
 
     def getNonCancelledApiProductSubscription(consumerId: String, bankId: String, apiProductCode: String, callContext: Option[CallContext]): Future[Box[ApiProductSubscriptionTrait]] = {
-      Future(MappedApiProductSubscriptionsProvider.getNonCancelledApiProductSubscription(consumerId, bankId, apiProductCode))
+      Future(DoobieApiProductSubscriptionsProvider.getNonCancelledApiProductSubscription(consumerId, bankId, apiProductCode))
     }
 
     /**
@@ -4579,7 +4574,7 @@ object NewStyle extends MdcLoggable{
           cc = callContext) {
           ApiProductSubscriptionStatus.canTransition(current.status, newStatus)
         }
-        updated <- Future(MappedApiProductSubscriptionsProvider.updateApiProductSubscriptionStatus(apiProductSubscriptionId, newStatus, endDate)) map {
+        updated <- Future(DoobieApiProductSubscriptionsProvider.updateApiProductSubscriptionStatus(apiProductSubscriptionId, newStatus, endDate)) map {
           unboxFullOrFail(_, callContext, UpdateApiProductSubscriptionError)
         }
         // Phase 3: apply rate limits and scopes for the new status; returns the refreshed subscription.
@@ -4588,19 +4583,19 @@ object NewStyle extends MdcLoggable{
     }
 
     def deleteApiProductSubscription(apiProductSubscriptionId: String, callContext: Option[CallContext]): OBPReturnType[Boolean] = {
-      Future(MappedApiProductSubscriptionsProvider.deleteApiProductSubscription(apiProductSubscriptionId)) map {
+      Future(DoobieApiProductSubscriptionsProvider.deleteApiProductSubscription(apiProductSubscriptionId)) map {
         i => (unboxFullOrFail(i, callContext, s"$DeleteApiProductSubscriptionError Current API_PRODUCT_SUBSCRIPTION_ID($apiProductSubscriptionId)"), callContext)
       }
     }
 
     def getApiProductSubscriptionAttributes(apiProductSubscriptionId: String, callContext: Option[CallContext]): OBPReturnType[List[ApiProductSubscriptionAttributeTrait]] = {
-      Future(MappedApiProductSubscriptionAttributesProvider.getApiProductSubscriptionAttributes(apiProductSubscriptionId)) map {
+      Future(DoobieApiProductSubscriptionAttributesProvider.getApiProductSubscriptionAttributes(apiProductSubscriptionId)) map {
         i => (unboxFullOrFail(i, callContext, s"$ApiProductSubscriptionAttributeNotFound Current API_PRODUCT_SUBSCRIPTION_ID($apiProductSubscriptionId)"), callContext)
       }
     }
 
     def getApiProductSubscriptionAttributeById(apiProductSubscriptionAttributeId: String, callContext: Option[CallContext]): OBPReturnType[ApiProductSubscriptionAttributeTrait] = {
-      Future(MappedApiProductSubscriptionAttributesProvider.getApiProductSubscriptionAttributeById(apiProductSubscriptionAttributeId)) map {
+      Future(DoobieApiProductSubscriptionAttributesProvider.getApiProductSubscriptionAttributeById(apiProductSubscriptionAttributeId)) map {
         i => (unboxFullOrFail(i, callContext, s"$ApiProductSubscriptionAttributeNotFound Current API_PRODUCT_SUBSCRIPTION_ATTRIBUTE_ID($apiProductSubscriptionAttributeId)", 404), callContext)
       }
     }
@@ -4614,7 +4609,7 @@ object NewStyle extends MdcLoggable{
       isActive: Option[Boolean],
       callContext: Option[CallContext]
     ): OBPReturnType[ApiProductSubscriptionAttributeTrait] = {
-      Future(MappedApiProductSubscriptionAttributesProvider.createOrUpdateApiProductSubscriptionAttribute(
+      Future(DoobieApiProductSubscriptionAttributesProvider.createOrUpdateApiProductSubscriptionAttribute(
         apiProductSubscriptionId, apiProductSubscriptionAttributeId, name, attributeType, value, isActive
       )) map {
         i => (unboxFullOrFail(i, callContext, CreateApiProductSubscriptionAttributeError), callContext)
@@ -4622,19 +4617,19 @@ object NewStyle extends MdcLoggable{
     }
 
     def deleteApiProductSubscriptionAttribute(apiProductSubscriptionAttributeId: String, callContext: Option[CallContext]): OBPReturnType[Boolean] = {
-      Future(MappedApiProductSubscriptionAttributesProvider.deleteApiProductSubscriptionAttribute(apiProductSubscriptionAttributeId)) map {
+      Future(DoobieApiProductSubscriptionAttributesProvider.deleteApiProductSubscriptionAttribute(apiProductSubscriptionAttributeId)) map {
         i => (unboxFullOrFail(i, callContext, s"$DeleteApiProductSubscriptionAttributeError Current API_PRODUCT_SUBSCRIPTION_ATTRIBUTE_ID($apiProductSubscriptionAttributeId)"), callContext)
       }
     }
 
     def deleteApiProductSubscriptionAttributes(apiProductSubscriptionId: String, callContext: Option[CallContext]): OBPReturnType[Boolean] = {
-      Future(MappedApiProductSubscriptionAttributesProvider.deleteApiProductSubscriptionAttributes(apiProductSubscriptionId)) map {
+      Future(DoobieApiProductSubscriptionAttributesProvider.deleteApiProductSubscriptionAttributes(apiProductSubscriptionId)) map {
         i => (unboxFullOrFail(i, callContext, s"$DeleteApiProductSubscriptionAttributeError Current API_PRODUCT_SUBSCRIPTION_ID($apiProductSubscriptionId)"), callContext)
       }
     }
 
     def deleteApiProductAttributesByBankIdAndCode(bankId: String, apiProductCode: String, callContext: Option[CallContext]): OBPReturnType[Boolean] = {
-      Future(MappedApiProductAttributesProvider.deleteApiProductAttributesByBankIdAndCode(bankId, apiProductCode)) map {
+      Future(DoobieApiProductAttributesProvider.deleteApiProductAttributesByBankIdAndCode(bankId, apiProductCode)) map {
         i => (unboxFullOrFail(i, callContext, s"$DeleteApiProductAttributeError Current BANK_ID($bankId) API_PRODUCT_CODE($apiProductCode)"), callContext)
       }
     }
@@ -4644,7 +4639,7 @@ object NewStyle extends MdcLoggable{
       operationId: String,
       callContext: Option[CallContext]
     ) : OBPReturnType[ApiCollectionEndpointTrait] = {
-      Future(MappedApiCollectionEndpointsProvider.createApiCollectionEndpoint(
+      Future(DoobieApiCollectionEndpointsProvider.createApiCollectionEndpoint(
         apiCollectionId: String,
         operationId: String
       )) map {
@@ -4653,24 +4648,24 @@ object NewStyle extends MdcLoggable{
     }
 
     def getApiCollectionEndpointById(apiCollectionEndpointId : String, callContext: Option[CallContext]) : OBPReturnType[ApiCollectionEndpointTrait] = {
-      Future(MappedApiCollectionEndpointsProvider.getApiCollectionEndpointById(apiCollectionEndpointId)) map {
+      Future(DoobieApiCollectionEndpointsProvider.getApiCollectionEndpointById(apiCollectionEndpointId)) map {
         i => (unboxFullOrFail(i, callContext, s"$ApiCollectionEndpointNotFound Please specify a valid value for API_COLLECTION_ENDPOINT_ID. " +
           s"Current API_COLLECTION_ENDPOINT_ID($apiCollectionEndpointId) "), callContext)
       }
     }
 
     def getApiCollectionEndpointByApiCollectionIdAndOperationId(apiCollectionId:String, operationId : String, callContext: Option[CallContext]) : OBPReturnType[ApiCollectionEndpointTrait] = {
-      Future(MappedApiCollectionEndpointsProvider.getApiCollectionEndpointByApiCollectionIdAndOperationId(apiCollectionId, operationId)) map {
+      Future(DoobieApiCollectionEndpointsProvider.getApiCollectionEndpointByApiCollectionIdAndOperationId(apiCollectionId, operationId)) map {
         i => (unboxFullOrFail(i, callContext, s"$ApiCollectionEndpointNotFound Current API_COLLECTION_ID($apiCollectionId) and OPERATION_ID($operationId) "), callContext)
       }
     }
 
     def getApiCollectionEndpoints(apiCollectionId : String, callContext: Option[CallContext]) : OBPReturnType[List[ApiCollectionEndpointTrait]] = {
-      Future(MappedApiCollectionEndpointsProvider.getApiCollectionEndpoints(apiCollectionId), callContext)
+      Future(DoobieApiCollectionEndpointsProvider.getApiCollectionEndpoints(apiCollectionId), callContext)
     }
 
     def deleteApiCollectionEndpointById(apiCollectionEndpointById : String, callContext: Option[CallContext]) : OBPReturnType[Boolean] = {
-      Future(MappedApiCollectionEndpointsProvider.deleteApiCollectionEndpointById(apiCollectionEndpointById)) map {
+      Future(DoobieApiCollectionEndpointsProvider.deleteApiCollectionEndpointById(apiCollectionEndpointById)) map {
         i => (unboxFullOrFail(i, callContext, s"$DeleteApiCollectionEndpointError Current API_COLLECTION_ENDPOINT_ID($apiCollectionEndpointById) "), callContext)
       }
     }
@@ -4681,7 +4676,7 @@ object NewStyle extends MdcLoggable{
       sortOrder: Int,
       callContext: Option[CallContext]
     ): OBPReturnType[FeaturedApiCollectionTrait] = {
-      Future(MappedFeaturedApiCollectionsProvider.createFeaturedApiCollection(apiCollectionId, sortOrder)) map {
+      Future(DoobieFeaturedApiCollectionsProvider.createFeaturedApiCollection(apiCollectionId, sortOrder)) map {
         i => (unboxFullOrFail(i, callContext, CreateFeaturedApiCollectionError), callContext)
       }
     }
@@ -4690,13 +4685,13 @@ object NewStyle extends MdcLoggable{
       apiCollectionId: String,
       callContext: Option[CallContext]
     ): OBPReturnType[FeaturedApiCollectionTrait] = {
-      Future(MappedFeaturedApiCollectionsProvider.getFeaturedApiCollectionByApiCollectionId(apiCollectionId)) map {
+      Future(DoobieFeaturedApiCollectionsProvider.getFeaturedApiCollectionByApiCollectionId(apiCollectionId)) map {
         i => (unboxFullOrFail(i, callContext, s"$FeaturedApiCollectionNotFound Current API_COLLECTION_ID($apiCollectionId)"), callContext)
       }
     }
 
     def getAllFeaturedApiCollectionsAdmin(callContext: Option[CallContext]): OBPReturnType[List[FeaturedApiCollectionTrait]] = {
-      Future(MappedFeaturedApiCollectionsProvider.getAllFeaturedApiCollections(), callContext)
+      Future(DoobieFeaturedApiCollectionsProvider.getAllFeaturedApiCollections(), callContext)
     }
 
     def updateFeaturedApiCollection(
@@ -4705,9 +4700,9 @@ object NewStyle extends MdcLoggable{
       callContext: Option[CallContext]
     ): OBPReturnType[FeaturedApiCollectionTrait] = {
       Future {
-        val featured = MappedFeaturedApiCollectionsProvider.getFeaturedApiCollectionByApiCollectionId(apiCollectionId)
+        val featured = DoobieFeaturedApiCollectionsProvider.getFeaturedApiCollectionByApiCollectionId(apiCollectionId)
         featured.flatMap { f =>
-          MappedFeaturedApiCollectionsProvider.updateFeaturedApiCollection(f.featuredApiCollectionId, sortOrder)
+          DoobieFeaturedApiCollectionsProvider.updateFeaturedApiCollection(f.featuredApiCollectionId, sortOrder)
         }
       } map {
         i => (unboxFullOrFail(i, callContext, s"$UpdateFeaturedApiCollectionError Current API_COLLECTION_ID($apiCollectionId)"), callContext)
@@ -4718,7 +4713,7 @@ object NewStyle extends MdcLoggable{
       apiCollectionId: String,
       callContext: Option[CallContext]
     ): OBPReturnType[Boolean] = {
-      Future(MappedFeaturedApiCollectionsProvider.deleteFeaturedApiCollectionByApiCollectionId(apiCollectionId)) map {
+      Future(DoobieFeaturedApiCollectionsProvider.deleteFeaturedApiCollectionByApiCollectionId(apiCollectionId)) map {
         i => (unboxFullOrFail(i, callContext, s"$DeleteFeaturedApiCollectionError Current API_COLLECTION_ID($apiCollectionId)"), callContext)
       }
     }
@@ -4728,7 +4723,7 @@ object NewStyle extends MdcLoggable{
       callContext: Option[CallContext]
     ): OBPReturnType[Boolean] = {
       Future {
-        val existing = MappedFeaturedApiCollectionsProvider.getFeaturedApiCollectionByApiCollectionId(apiCollectionId)
+        val existing = DoobieFeaturedApiCollectionsProvider.getFeaturedApiCollectionByApiCollectionId(apiCollectionId)
         existing match {
           case net.liftweb.common.Full(_) =>
             throw new RuntimeException(FeaturedApiCollectionAlreadyExists)

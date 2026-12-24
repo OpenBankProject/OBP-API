@@ -74,18 +74,18 @@ object Http4s700OpenIdConnect {
           consumerBox <- Future(Consumers.consumers.vend.getConsumerByConsumerId(consent.consumerId))
           // A Consumer has an iss only if OBP-API created it from a token, and only then is its azp a client id:
           // otherwise azp holds a generated value that keeps its unique index happy.
-          oidcClientConsumer = consumerBox.toOption.filter(c => Option(c.iss.get).exists(_.nonEmpty))
+          oidcClientConsumer = consumerBox.toOption.filter(c => Option(c.iss).exists(_.nonEmpty))
         } yield OpenIdConnectConsentJsonV700(
           consent_id = consent.consentId,
           status = consent.status,
           consent_request_id = Option(consent.consentRequestId).filter(_.nonEmpty),
           consumer_id = consent.consumerId,
-          client_id = consumerBox.toOption.map(_.key.get),
+          client_id = consumerBox.toOption.map(_.key),
           user_id = user.userId,
           username = user.name,
           provider = user.provider,
-          consumer_azp = oidcClientConsumer.flatMap(c => Option(c.azp.get)).filter(_.nonEmpty),
-          consumer_iss = oidcClientConsumer.map(_.iss.get)
+          consumer_azp = oidcClientConsumer.flatMap(c => Option(c.azp)).filter(_.nonEmpty),
+          consumer_iss = oidcClientConsumer.map(_.iss)
         )
       }
   }

@@ -30,13 +30,14 @@ package code.api.berlin.group.v1_3
 import code.api.Constant.SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_VIEW_ID
 import code.api.berlin.group.v1_3.JSONFactory_BERLIN_GROUP_1_3.{InitiatePaymentResponseJson, StartPaymentAuthorisationJson}
 import code.api.util.APIUtil.OAuth._
-import code.model.dataAccess.{BankAccountRouting, MappedBankAccount}
+import code.bankconnectors.{BankAccountRoutingRow, DoobieBankAccountRoutingQueries}
+import code.model.dataAccess.MappedBankAccount
 import code.setup.{APIResponse, DefaultUsers}
 import code.views.Views
 import com.openbankproject.commons.model.{TransactionRequest, TransactionRequestId, ViewId}
 import com.openbankproject.commons.model.enums.{AccountRoutingScheme, PaymentServiceTypes, TransactionRequestTypes}
+import doobie.implicits._
 import net.liftweb.common.Full
-import net.liftweb.mapper.By
 import org.json4s.{jvalue2extractable, jvalue2monadic}
 import org.scalatest.Tag
 
@@ -63,22 +64,21 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
   private val StartAuthorisationBody = """{"scaAuthenticationData":""}"""
   private val CorrectAnswerBody = """{"scaAuthenticationData":"123"}"""
 
-  private def ibanAccounts = BankAccountRouting
-    .findAll(By(BankAccountRouting.AccountRoutingScheme, AccountRoutingScheme.IBAN.toString))
+  private def ibanAccounts = DoobieBankAccountRoutingQueries
+    .findAllByScheme(AccountRoutingScheme.IBAN.toString)
     .filterNot(_.bankId.value == "DEFAULT_BANK_ID_NOT_SET")
 
-  private def accountOf(routing: BankAccountRouting) = MappedBankAccount.find(
-    By(MappedBankAccount.bank, routing.bankId.value),
-    By(MappedBankAccount.theAccountId, routing.accountId.value)).openOrThrowException("account must exist")
+  private def accountOf(routing: BankAccountRoutingRow) = MappedBankAccount.find(
+    routing.bankId.value, routing.accountId.value).openOrThrowException("account must exist")
 
-  private def balanceOf(routing: BankAccountRouting) = accountOf(routing).balance
+  private def balanceOf(routing: BankAccountRoutingRow) = accountOf(routing).balance
 
-  private def mayPayFrom(account: BankAccountRouting): Unit =
+  private def mayPayFrom(account: BankAccountRoutingRow): Unit =
     Views.views.vend.systemView(ViewId(SYSTEM_INITIATE_PAYMENTS_BERLIN_GROUP_VIEW_ID))
       .flatMap(view => Views.views.vend.grantAccessToSystemView(account.bankId, account.accountId, view, resourceUser1))
       .openOrThrowException("could not grant the payment initiation view")
 
-  private def paymentBody(from: BankAccountRouting, to: BankAccountRouting, amount: String) =
+  private def paymentBody(from: BankAccountRoutingRow, to: BankAccountRoutingRow, amount: String) =
     s"""{
        | "debtorAccount": { "iban": "${from.accountRouting.address}" },
        | "instructedAmount": { "currency": "EUR", "amount": "$amount" },
@@ -148,9 +148,7 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
       val paymentId = lodged.body.extract[InitiatePaymentResponseJson].paymentId
       val executedStatus = (statusAs(paymentId, user1).body \ "transactionStatus").extract[String]
       val from = ibanAccounts.head
-      val drained = accountOf(from)
-      drained.accountBalance.set(0L)
-      drained.save
+      MappedBankAccount.setBalance(from.bankId.value, from.accountId.value, 0L).openOrThrowException("account must exist")
 
       val after = (statusAs(paymentId, user1).body \ "transactionStatus").extract[String]
 
@@ -384,8 +382,8 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
 
   /** The outcome recorded on the booking claim of a payment held elsewhere, if it was claimed. */
   private def bookingOutcome(paymentId: String): Option[String] =
-    code.transactionrequests.PaymentBookingClaim
-      .find(By(code.transactionrequests.PaymentBookingClaim.transactionRequestId, paymentId)).map(_.outcome.get).toOption
+    code.api.util.DoobieUtil.runQuery(
+      sql"SELECT outcome FROM payment_booking_claim WHERE transaction_request_id = $paymentId".query[String].option)
 
   Feature("a claim on a payment held elsewhere while every request holds a connection") {
 
@@ -474,8 +472,8 @@ class BerlinGroupV13PaymentIntegrityTest extends BerlinGroupServerSetupV1_3 with
         withClue(s"${answered.body}: ")(answered.code should equal(200))
         val stored = code.transactionrequests.TransactionRequests.transactionRequestProvider.vend
           .getMappedTransactionRequest(TransactionRequestId(paymentId)).openOrThrowException("the payment must be stored")
-        stored.mStatus.get should equal("COMPLETED")
-        stored.mTransactionIDs.get should equal(transactionId)
+        stored.status should equal("COMPLETED")
+        stored.transactionIds should equal(transactionId)
       }
     }
   }

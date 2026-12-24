@@ -61,7 +61,7 @@ object BgOpenAuthorisations {
    * stops counting only once it is settled or its attempts are used up.
    */
   private def raisedAtMillis(challenge: ChallengeTrait): Option[Long] = challenge match {
-    case mapped: MappedExpectedChallengeAnswer => Option(mapped.createdAt.get).map(_.getTime)
+    case mapped: MappedExpectedChallengeAnswer => Option(mapped.createdAt).map(_.getTime)
     case _ => None
   }
 

@@ -35,8 +35,6 @@ import code.api.util.APIUtil.{OBPReturnType, _}
 import code.api.util.ErrorMessages._
 import code.api.util._
 import code.api.{APIFailure, APIFailureNewStyle}
-import code.atmattribute.AtmAttribute
-import code.bankattribute.BankAttribute
 import code.mandate.{MandateTrait, MandateProvisionTrait, SignatoryPanelTrait}
 import code.bankconnectors.akka.AkkaConnector_vDec2018
 import code.bankconnectors.cardano.CardanoConnector_vJun2025
@@ -45,7 +43,6 @@ import code.bankconnectors.grpc.GrpcConnector_vFeb2026
 import code.bankconnectors.rabbitmq.RabbitMQConnector_vOct2024
 import code.bankconnectors.rest.RestConnector_vMar2019
 import code.bankconnectors.storedprocedure.StoredProcedureConnector_vDec2019
-import code.model.dataAccess.BankAccountRouting
 import code.users.UserAttribute
 import code.util.Helper._
 import com.github.dwickern.macros.NameOf.nameOf
@@ -190,14 +187,19 @@ trait Connector extends MdcLoggable {
    * The methods trait Connector declares, by name: public, with parameters, not overriding a member
    * of a supertype and not the accessor of a default argument.
    */
-  protected lazy val connectorMethods: Map[String, java.lang.reflect.Method] = ConnectorMethods.declaredByConnector
+  protected def connectorMethods: Map[String, java.lang.reflect.Method] = ConnectorMethods.declaredByConnector
 
   /**
    * The Connector methods this connector can be called with, by name. They are those of Connector.
    * Where this connector's classes and traits override one, their method takes its place.
    */
-  protected lazy val implementedMethods: Map[String, java.lang.reflect.Method] =
-    connectorMethods ++ ConnectorMethods.overriddenIn(getClass) // the connector's own methods win when a name is in both
+  protected def implementedMethods: Map[String, java.lang.reflect.Method] = implemented.get
+
+  // Kept only once every class it is worked out from has a settled ScalaSource answer: a lazy val would keep
+  // what a failed read gave for the life of the process.
+  private val implemented = new com.openbankproject.commons.util.ScalaSource.KeptWhenSettled(
+    ConnectorMethods.isSettledFor(getClass))(
+    connectorMethods ++ ConnectorMethods.overriddenIn(getClass)) // the connector's own methods win when a name is in both
 
   def callableMethods: Map[String, java.lang.reflect.Method] = implementedMethods
 
@@ -512,8 +514,8 @@ trait Connector extends MdcLoggable {
   def getBankAccountByIban(iban : String, callContext: Option[CallContext]) : OBPReturnType[Box[BankAccount]]= Future{(Failure(setUnimplementedError(nameOf(getBankAccountByIban _))),callContext)}
   def getBankAccountByRoutingLegacy(bankId: Option[BankId], scheme : String, address : String, callContext: Option[CallContext]) : Box[(BankAccount, Option[CallContext])]= Failure(setUnimplementedError(nameOf(getBankAccountByRoutingLegacy _)))
   def getBankAccountByRouting(bankId: Option[BankId], scheme : String, address : String, callContext: Option[CallContext]) : OBPReturnType[Box[BankAccount]]= Future{(Failure(setUnimplementedError(nameOf(getBankAccountByRouting _))), callContext)}
-  def getAccountRoutingsByScheme(bankId: Option[BankId], scheme : String, callContext: Option[CallContext]): OBPReturnType[Box[List[BankAccountRouting]]] = Future{(Failure(setUnimplementedError(nameOf(getAccountRoutingsByScheme _))),callContext)}
-  def getAccountRouting(bankId: Option[BankId], scheme : String, address : String, callContext: Option[CallContext]) : Box[(BankAccountRouting, Option[CallContext])]= Failure(setUnimplementedError(nameOf(getAccountRouting _)))
+  def getAccountRoutingsByScheme(bankId: Option[BankId], scheme : String, callContext: Option[CallContext]): OBPReturnType[Box[List[BankAccountRoutingTrait]]] = Future{(Failure(setUnimplementedError(nameOf(getAccountRoutingsByScheme _))),callContext)}
+  def getAccountRouting(bankId: Option[BankId], scheme : String, address : String, callContext: Option[CallContext]) : Box[(BankAccountRoutingTrait, Option[CallContext])]= Failure(setUnimplementedError(nameOf(getAccountRouting _)))
 
   def getBankAccounts(bankIdAccountIds: List[BankIdAccountId], callContext: Option[CallContext]) : OBPReturnType[Box[List[BankAccount]]]= Future{(Failure(setUnimplementedError(nameOf(getBankAccounts _))), callContext)}
 
@@ -1355,7 +1357,7 @@ trait Connector extends MdcLoggable {
                                   value: String,
                                   isActive: Option[Boolean],
                                   callContext: Option[CallContext]
-                                 ): OBPReturnType[Box[BankAttribute]] = Future{(Failure(setUnimplementedError(nameOf(createOrUpdateBankAttribute _))), callContext)}
+                                 ): OBPReturnType[Box[BankAttributeTrait]] = Future{(Failure(setUnimplementedError(nameOf(createOrUpdateBankAttribute _))), callContext)}
 
   def createOrUpdateAtmAttribute(bankId: BankId,
                                  atmId: AtmId,
@@ -1365,20 +1367,20 @@ trait Connector extends MdcLoggable {
                                  value: String,
                                  isActive: Option[Boolean],
                                  callContext: Option[CallContext]
-                                ): OBPReturnType[Box[AtmAttribute]] = Future{(Failure(setUnimplementedError(nameOf(createOrUpdateAtmAttribute _))), callContext)}
+                                ): OBPReturnType[Box[AtmAttributeTrait]] = Future{(Failure(setUnimplementedError(nameOf(createOrUpdateAtmAttribute _))), callContext)}
   
   def getBankAttributesByBank(bankId: BankId, callContext: Option[CallContext]): OBPReturnType[Box[List[BankAttributeTrait]]] =
     Future{(Failure(setUnimplementedError(nameOf(getBankAttributesByBank _))), callContext)}
 
-  def getAtmAttributesByAtm(bank: BankId, atm: AtmId, callContext: Option[CallContext]): OBPReturnType[Box[List[AtmAttribute]]] =
+  def getAtmAttributesByAtm(bank: BankId, atm: AtmId, callContext: Option[CallContext]): OBPReturnType[Box[List[AtmAttributeTrait]]] =
     Future{(Failure(setUnimplementedError(nameOf(getAtmAttributesByAtm _))), callContext)}
 
   def getBankAttributeById(bankAttributeId: String,
                            callContext: Option[CallContext]
-                          ): OBPReturnType[Box[BankAttribute]] = Future{(Failure(setUnimplementedError(nameOf(getBankAttributeById _))), callContext)}
+                          ): OBPReturnType[Box[BankAttributeTrait]] = Future{(Failure(setUnimplementedError(nameOf(getBankAttributeById _))), callContext)}
 
   def getAtmAttributeById(atmAttributeId: String, 
-                          callContext: Option[CallContext]): OBPReturnType[Box[AtmAttribute]] = 
+                          callContext: Option[CallContext]): OBPReturnType[Box[AtmAttributeTrait]] =
     Future{(Failure(setUnimplementedError(nameOf(getAtmAttributeById _))), callContext)}
   
   def getProductAttributeById(

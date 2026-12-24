@@ -336,7 +336,7 @@ class ConsumerTest extends V510ServerSetup {
       response.code should equal(400)
       (response.body \ "message").extract[String] should include(ConsumerCertificateAlreadyExists)
       Consumers.consumers.vend.getConsumerByConsumerId(secondConsumerId)
-        .openOrThrowException("the test consumer is gone").clientCertificate.get should not equal(first.client_certificate.head)
+        .openOrThrowException("the test consumer is gone").clientCertificate should not equal(first.client_certificate.head)
     }
 
     scenario("A Berlin Group TPP's new Consumer does not get a certificate another Consumer holds", VersionOfApi) {
@@ -353,7 +353,7 @@ class ConsumerTest extends V510ServerSetup {
         isActive = Some(true), name = None, appType = None, description = None, developerEmail = None,
         redirectURL = None, createdByUserId = None, certificate = None, logoUrl = None
       ).openOrThrowException("the TPP consumer was not made")
-      val updated = Consumers.consumers.vend.updateConsumer(tppConsumer.id.get, certificate = Some(pem))
+      val updated = Consumers.consumers.vend.updateConsumer(tppConsumer.id, certificate = Some(pem))
 
       Then("the certificate is refused, and a new Consumer cannot be made with it either")
       updated.asInstanceOf[net.liftweb.common.Failure].msg should equal(ConsumerCertificateAlreadyExists)
@@ -384,7 +384,7 @@ class ConsumerTest extends V510ServerSetup {
     Scenario("a user with the role cannot change the redirect URL of a Consumer another user created", UpdateConsumerRedirectURL, VersionOfApi) {
       val consumerId = consumerCreatedByUser1()
       val redirectUrlBefore = Consumers.consumers.vend.getConsumerByConsumerId(consumerId)
-        .openOrThrowException("the test consumer is gone").redirectURL.get
+        .openOrThrowException("the test consumer is gone").redirectURL
       Entitlement.entitlement.vend.addEntitlement("", resourceUser2.userId, canUpdateConsumerRedirectUrl.toString)
 
       When("user2 changes the redirect URL of user1's Consumer")
@@ -394,7 +394,7 @@ class ConsumerTest extends V510ServerSetup {
       response.code should equal(400)
       (response.body \ "message").extract[String] should include(UserNoPermissionUpdateConsumer)
       Consumers.consumers.vend.getConsumerByConsumerId(consumerId)
-        .openOrThrowException("the test consumer is gone").redirectURL.get should equal(redirectUrlBefore)
+        .openOrThrowException("the test consumer is gone").redirectURL should equal(redirectUrlBefore)
     }
 
     Scenario("the role is needed even when consumers are enabled by default", UpdateConsumerRedirectURL, VersionOfApi) {
@@ -413,7 +413,7 @@ class ConsumerTest extends V510ServerSetup {
     Scenario("a disabled Consumer stays disabled after its redirect URL changes", UpdateConsumerRedirectURL, VersionOfApi) {
       val consumerId = consumerCreatedByUser1()
       val consumer = Consumers.consumers.vend.getConsumerByConsumerId(consumerId).openOrThrowException("the test consumer is gone")
-      Consumers.consumers.vend.updateConsumer(consumer.id.get, isActive = Some(false))
+      Consumers.consumers.vend.updateConsumer(consumer.id, isActive = Some(false))
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, canUpdateConsumerRedirectUrl.toString)
       setPropsValues("consumers_enabled_by_default" -> "true")
 
@@ -423,8 +423,8 @@ class ConsumerTest extends V510ServerSetup {
       Then("the redirect URL changes and the Consumer is still disabled")
       response.code should equal(200)
       val after = Consumers.consumers.vend.getConsumerByConsumerId(consumerId).openOrThrowException("the test consumer is gone")
-      after.redirectURL.get should equal(newRedirectUrl)
-      after.isActive.get should equal(false)
+      after.redirectURL should equal(newRedirectUrl)
+      after.isActive should equal(false)
     }
   }
 

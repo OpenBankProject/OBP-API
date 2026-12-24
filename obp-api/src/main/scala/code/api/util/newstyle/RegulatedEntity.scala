@@ -83,7 +83,7 @@ object RegulatedEntityNewStyle {
     callContext: Option[CallContext]
   ): OBPReturnType[List[RegulatedEntityTrait]] = {
     Connector.connector.vend.getRegulatedEntities(callContext: Option[CallContext]) map { i =>
-      (unboxFullOrFail(i._1, callContext,s"$InvalidConnectorResponse ${nameOf(Connector.connector.vend.getRegulatedEntities _)} ", 400 ), i._2)
+      (unboxFullOrFail(i._1, callContext,s"$InvalidConnectorResponse getRegulatedEntities ", 400 ), i._2)
     }
   }
   def getRegulatedEntityByEntityIdNewStyle(

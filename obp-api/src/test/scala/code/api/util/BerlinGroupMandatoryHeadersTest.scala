@@ -376,7 +376,7 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
   private def frontEndProps: Seq[(String, String)] = Seq(
     "berlin_group_mandatory_headers" -> allDefaultHeaders,
     "berlin_group_mandatory_header_consent" -> "TPP-Redirect-URI",
-    "sca_front_end_consumer_ids" -> testConsumer.consumerId.get
+    "sca_front_end_consumer_ids" -> testConsumer.consumerId
   )
 
   Feature("BG TPP checks are not applied to the SCA front end's calls") {
@@ -437,9 +437,9 @@ class BerlinGroupMandatoryHeadersTest extends BerlinGroupServerSetupV1_3 {
       // What a client-credentials token leaves on the call: a user named after the Consumer's key.
       val ownIdentity = code.model.UserX.createResourceUser(
         provider = defaultProvider,
-        providerId = Some(testConsumer.key.get),
+        providerId = Some(testConsumer.key),
         createdByConsentId = None,
-        name = Some(testConsumer.key.get),
+        name = Some(testConsumer.key),
         email = Some("front.end.own.identity@example.com"),
         userId = None,
         company = Some("Tesobe GmbH")

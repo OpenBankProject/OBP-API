@@ -1,5 +1,6 @@
 package code.api.util
 
+import org.json4s.jvalue2monadic
 import cats.effect.IO
 import cats.effect.unsafe.implicits.global
 import org.http4s.{Method, Request, Uri}
@@ -7,7 +8,6 @@ import org.json4s.native.JsonMethods.parse
 import org.scalatest.GivenWhenThen
 import org.scalatest.featurespec.AnyFeatureSpec
 import org.scalatest.matchers.should.Matchers
-import org.json4s.jvalue2monadic
 
 /**
  * Focused unit test for DynamicUtil.createJavaHttp4sEndpoint, isolated from the full

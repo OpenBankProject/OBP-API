@@ -35,14 +35,15 @@ import code.api.util.ApiRole._
 import code.api.util.ErrorMessages._
 import code.api.v4_0_0.Http4s400.Implementations4_0_0
 import code.entitlement.Entitlement
-import code.transactionattribute.MappedTransactionAttribute
+import code.transactionattribute.DoobieTransactionAttributeProvider
 import com.github.dwickern.macros.NameOf.nameOf
-import com.openbankproject.commons.model.{BankId, ErrorMessage}
+import com.openbankproject.commons.model.{BankId, ErrorMessage, TransactionId}
 import com.openbankproject.commons.model.enums.TransactionAttributeType
-import net.liftweb.mapper.By
 import com.openbankproject.commons.util.ApiVersion
 import org.json4s.native.Serialization.write
 import org.scalatest.Tag
+import scala.concurrent.Await
+import scala.concurrent.duration.Duration
 
 
 class TransactionAttributesTest extends V400ServerSetup {
@@ -228,13 +229,11 @@ class TransactionAttributesTest extends V400ServerSetup {
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, canUpdateTransactionAttributeAtOneBank.toString)
 
       Given("An attribute stored for a transaction at another bank")
-      val otherAttribute = MappedTransactionAttribute.create
-        .mBankId("other-bank-id")
-        .mTransactionId("other-transaction-id")
-        .mName("original")
-        .mType(TransactionAttributeType.STRING.toString)
-        .mValue("original value")
-        .saveMe()
+      val otherAttribute = Await.result(
+        DoobieTransactionAttributeProvider.createOrUpdateTransactionAttribute(
+          BankId("other-bank-id"), TransactionId("other-transaction-id"), None, "original",
+          TransactionAttributeType.STRING, "original value"),
+        Duration(30, "seconds")).openOrThrowException("the test attribute could not be created")
 
       When("We update it through the path of our own transaction")
       val request400 = (v4_0_0_Request / "banks" / bankId / "accounts"/ accountId /"transactions" / transactionId / "attributes" / otherAttribute.transactionAttributeId).PUT <@ (user1)
@@ -242,7 +241,9 @@ class TransactionAttributesTest extends V400ServerSetup {
       Then("We should get a 404 and the attribute should be unchanged")
       response400.code should equal(404)
       response400.body.extract[ErrorMessage].message should equal(TransactionAttributeNotFound)
-      val stored = MappedTransactionAttribute.find(By(MappedTransactionAttribute.mTransactionAttributeId, otherAttribute.transactionAttributeId)).openOrThrowException("attribute should still exist")
+      val stored = Await.result(
+        DoobieTransactionAttributeProvider.getTransactionAttributeById(otherAttribute.transactionAttributeId),
+        Duration(30, "seconds")).openOrThrowException("attribute should still exist")
       stored.bankId.value should equal("other-bank-id")
       stored.transactionId.value should equal("other-transaction-id")
       stored.name should equal("original")

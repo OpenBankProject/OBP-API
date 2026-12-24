@@ -28,6 +28,7 @@ TESOBE (http://www.tesobe.com/)
 package code.api.v4_0_0
 
 import java.util.UUID
+import org.json4s.jvalue2extractable
 
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.CanGetAnyUser
@@ -174,7 +175,7 @@ class UserTest extends V400ServerSetup {
       Then("We get successful response")
       response400.code should equal(200)
       response400.body.extract[UserJsonV400]
-      Users.users.vend.deleteResourceUser(user.id.get)
+      Users.users.vend.deleteResourceUser(user.id)
     }
   }
   
@@ -208,7 +209,7 @@ class UserTest extends V400ServerSetup {
       Then("We get successful response")
       response400.code should equal(200)
       response400.body.extract[UsersJsonV400]
-      Users.users.vend.deleteResourceUser(user.id.get)
+      Users.users.vend.deleteResourceUser(user.id)
     }
   }
   

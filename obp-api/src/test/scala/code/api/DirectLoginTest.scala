@@ -43,7 +43,6 @@ import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
 import org.json4s.JsonAST.{JArray, JField, JObject, JString}
-import net.liftweb.mapper.By
 import net.liftweb.util.Helpers._
 import org.scalatest.{BeforeAndAfter, Tag}
 
@@ -80,18 +79,16 @@ class DirectLoginTest extends ServerSetup with BeforeAndAfter {
     // TestPasswordConfig.VALID_PASSWORD is generated per JVM unless pinned in props, and
     // ServerSetup preserves AuthUser rows across suites and runs. So an existing row created by
     // an earlier JVM carries a password this run does not know: reset it instead of skipping.
-    AuthUser.find(By(AuthUser.username, USERNAME)) match {
+    AuthUser.findByUsername(USERNAME) match {
       case net.liftweb.common.Full(existing) =>
-        existing.password(VALID_PW).validated(true).save
+        AuthUser.update(existing.withPassword(VALID_PW).copy(validated = true))
       case _ =>
-        AuthUser.create.
-          email(EMAIL).
-          username(USERNAME).
-          password(VALID_PW).
-          validated(true).
-          firstName(randomString(10)).
-          lastName(randomString(10)).
-          saveMe()
+        AuthUser(
+          email = EMAIL,
+          username = USERNAME,
+          validated = true,
+          firstName = randomString(10),
+          lastName = randomString(10)).withPassword(VALID_PW).saveMe()
     }
 
     if (Consumers.consumers.vend.getConsumerByConsumerKey(KEY).isEmpty)
@@ -99,15 +96,13 @@ class DirectLoginTest extends ServerSetup with BeforeAndAfter {
         Some(KEY), Some(SECRET), Some(true), Some("test application"), None, Some("description"), Some("eveline@example.com"), None,None,None,None,None).openOrThrowException(attemptedToOpenAnEmptyBox)
 
 
-    if (AuthUser.find(By(AuthUser.username, USERNAME_DISABLED)).isEmpty)
-      AuthUser.create.
-        email(EMAIL_DISABLED).
-        username(USERNAME_DISABLED).
-        password(PASSWORD_DISABLED).
-        validated(true).
-        firstName(randomString(10)).
-        lastName(randomString(10)).
-        saveMe()
+    if (AuthUser.findByUsername(USERNAME_DISABLED).isEmpty)
+      AuthUser(
+        email = EMAIL_DISABLED,
+        username = USERNAME_DISABLED,
+        validated = true,
+        firstName = randomString(10),
+        lastName = randomString(10)).withPassword(PASSWORD_DISABLED).saveMe()
 
     if (Consumers.consumers.vend.getConsumerByConsumerKey(KEY_DISABLED).isEmpty)
       Consumers.consumers.vend.createConsumer(Some(KEY_DISABLED), Some(SECRET_DISABLED), Some(false), Some("test application disabled"), None, Some("description"), Some("eveline@example.com"), None, 
@@ -357,6 +352,15 @@ class DirectLoginTest extends ServerSetup with BeforeAndAfter {
       responseCurrentUserNewStyle.code should equal(200)
       val currentUserNewStyle = responseCurrentUserNewStyle.body.extract[UserJsonV300]
       currentUserNewStyle.username shouldBe USERNAME
+
+      // /obp/v3.0.0/my/entitlements had no test coverage at all under DirectLogin token auth -
+      // added while investigating a peer-reported 401 from a real-process OIDC end-to-end
+      // script, which this suite could not reproduce.
+      When("when we use the token to get my entitlements - v3.0.0")
+      val requestMyEntitlements = baseRequest / "obp" / "v3.0.0" / "my" / "entitlements"
+      val responseMyEntitlements = makeGetRequest(requestMyEntitlements, validHeadersWithToken)
+      And("We should get a 200")
+      responseMyEntitlements.code should equal(200)
       
       // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
       // v2.0.0 getCurrentUser is commented out (see docs/OLD_VERSION_ONLY_CODE.md), so the Old Style check is too.
@@ -489,16 +493,14 @@ class DirectLoginTest extends ServerSetup with BeforeAndAfter {
         format(username, VALID_PW, KEY))
       
       // Delete the user
-      AuthUser.findAll(By(AuthUser.username, username)).map(_.delete_!)
+      AuthUser.findAllByUsername(username).map(_.delete_!)
       // Create the user
-      AuthUser.create.
-        email(EMAIL).
-        username(username).
-        password(VALID_PW).
-        validated(true).
-        firstName(randomString(10)).
-        lastName(randomString(10)).
-        saveMe()
+      AuthUser(
+        email = EMAIL,
+        username = username,
+        validated = true,
+        firstName = randomString(10),
+        lastName = randomString(10)).withPassword(VALID_PW).saveMe()
 
       When("the header and credentials are good")
       lazy val response = makePostRequestAdditionalHeader(directLoginRequest, "", List(accessControlOriginHeader, header))
@@ -543,16 +545,14 @@ class DirectLoginTest extends ServerSetup with BeforeAndAfter {
       
       Given("A user exists but email is not validated")
       // Delete the user if exists
-      AuthUser.findAll(By(AuthUser.username, username)).map(_.delete_!)
+      AuthUser.findAllByUsername(username).map(_.delete_!)
       // Create the user with validated = false
-      AuthUser.create.
-        email(email).
-        username(username).
-        password(VALID_PW).
-        validated(false).
-        firstName(randomString(10)).
-        lastName(randomString(10)).
-        saveMe()
+      AuthUser(
+        email = email,
+        username = username,
+        validated = false,
+        firstName = randomString(10),
+        lastName = randomString(10)).withPassword(VALID_PW).saveMe()
 
       When("we try to login with correct credentials but unvalidated email")
       lazy val request = directLoginRequest
@@ -563,7 +563,7 @@ class DirectLoginTest extends ServerSetup with BeforeAndAfter {
       assertResponse(response, ErrorMessages.UserEmailNotValidated)
       
       // Clean up: delete the test user
-      AuthUser.findAll(By(AuthUser.username, username)).map(_.delete_!)
+      AuthUser.findAllByUsername(username).map(_.delete_!)
     }
 
 

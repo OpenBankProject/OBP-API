@@ -28,7 +28,6 @@ TESOBE (http://www.tesobe.com/)
 package code.setup
 
 import net.liftweb.util.Props
-import org.apache.commons.lang3.reflect.FieldUtils
 import org.scalatest.{BeforeAndAfterAll, BeforeAndAfterEach, Suite}
 
 
@@ -117,11 +116,6 @@ object PropsReset {
   private[setup] def registerOwned(m: Map[String, String]): Unit = ownedMaps.add(m)
 
   private[setup] def isOwned(m: Map[String, String]): Boolean = ownedMaps.contains(m)
-
-  // Scala 2.13 names the lazy val's backing field and its accessor alike. Held here rather than in the trait: a trait's
-  // vals are not yet set while an earlier trait in a suite's linearisation runs its body, and that body may call
-  // setPropsValues.
-  private[setup] val LockedProvidersName = "net$liftweb$util$Props$$lockedProviders"
 }
 
 trait PropsReset extends BeforeAndAfterAll with BeforeAndAfterEach {
@@ -167,23 +161,9 @@ trait PropsReset extends BeforeAndAfterAll with BeforeAndAfterEach {
     writeLockedProviders(current.filterNot(PropsReset.isOwned))
   }
 
-  // lockedProviders is a lazy val: its field stays null until the accessor first runs, and the accessor then
-  // computes the value, overwriting whatever had been written to the field. So the accessor runs before the field
-  // is read or written. Otherwise, in a JVM where nothing has looked up a prop yet, reading the field gives null
-  // and a value written to it is lost on the first lookup.
-  private def initialiseLockedProviders(): Unit =
-    Props.getClass.getMethod(PropsReset.LockedProvidersName).invoke(Props)
+  private def getLockedProviders: List[Map[String, String]] = LiftPropsProviders.read()
 
-  private def getLockedProviders: List[Map[String, String]] = {
-    initialiseLockedProviders()
-    FieldUtils.readDeclaredField(Props, PropsReset.LockedProvidersName, true)
-      .asInstanceOf[List[Map[String, String]]]
-  }
-
-  private def writeLockedProviders(value: List[Map[String, String]]): Unit = {
-    initialiseLockedProviders()
-    FieldUtils.writeDeclaredField(Props, PropsReset.LockedProvidersName, value, true)
-  }
+  private def writeLockedProviders(value: List[Map[String, String]]): Unit = LiftPropsProviders.write(value)
 
   def setPropsValues(keyValues: (String, String)*): Unit = {
     // Always create a fresh Map instance — identity-based tracking requires

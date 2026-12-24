@@ -44,8 +44,6 @@ import net.liftweb.common.Full
 import scala.concurrent.Future
 import scala.concurrent.duration.Duration
 import scala.language.postfixOps
-import scala.util.control.NonFatal
-import scala.util.{Failure, Success, Try}
 
 object Redis extends MdcLoggable {
 
@@ -511,40 +509,79 @@ object Redis extends MdcLoggable {
     }
   }
 
+  // ---------------------------------------------------------------------------------------
+  // Memoize layer. scalacache used to provide this; it is dead upstream (no Scala 3 release
+  // since a 2021 milestone), so the same contract is implemented directly on the pool above.
+  // Three things are deliberately compatible with what scalacache 0.28 did, because
+  // live Redis entries and external tooling depend on them - CacheKeyFormatTest pins all three:
+  //
+  //   1. The stored KEY. scalacache's memoization macro derived it from the enclosing wrapper
+  //      method: "code.api.cache.Redis.<method>(Some(<cacheKey>))" followed by one "()" per
+  //      @cacheKeyExclude'd parameter list (sampled from a live instance). Rate-limit counters
+  //      (S-2: rate limiting is a security control) and NewStyle's "*getMethodRoutings*"
+  //      pattern invalidation both address keys inside this envelope, so a format change would
+  //      silently detach them.
+  //   2. The VALUE encoding: Kryo. Its version is part of serializationNamespace below.
+  //   3. The failure semantics: any cache-layer error - unreachable Redis, corrupt bytes, a
+  //      class-shape change across a redeploy - is a MISS: recompute from the source block,
+  //      try to rewrite the key, self-heal on the next call. Never a sentinel value (the
+  //      pre-0.28 codec's "NONE".asInstanceOf[T] bug), never an exception on the request
+  //      path. RedisDeserializeMissTest pins the decode half.
+  //
+  //   TTL: psetex(max(1, ttl.toMillis)) keeps scalacache's millisecond precision, so a
+  //   sub-second TTL expires when it says it does - see cachePut below for why setex was
+  //   wrong here. A non-finite ttl stores without expiry, as scalacache's ttl=None did.
+
+  /** True on a Scala 3 build. Deliberately a class probe rather than a version string: see
+   *  serializationNamespace. Any failure to load is read as "not Scala 3", which is the safe
+   *  direction - the 2.13 spelling is what develop already uses. */
+  private[cache] val isScala3Runtime: Boolean =
+    try {
+      Class.forName("scala.runtime.Scala3RunTime", false, getClass.getClassLoader)
+      true
+    } catch {
+      case _: Throwable => false
+    }
+
   /**
    * The serialization identity these cached bytes were produced under.
    *
-   * Cache entries are Kryo-encoded, and what Kryo produces depends on the Scala library and the
-   * chill build that encoded it. Two OBP-API versions compiled against different ones therefore
-   * write mutually unreadable bytes into the same keys -- and "unreadable" is the optimistic
-   * case. Measured across the 2.12 -> 2.13 migration: an EMPTY `List`, written by chill 0.9.3,
-   * decodes under 0.9.5 into a `scala.collection.immutable.Queue`. That decode SUCCEEDS. It is
-   * only at the call site, whose signature says `List`, that it fails --
+   * Ported from develop, which added it on scalacache's CacheConfig; this branch replaced
+   * scalacache (no Scala 3 release since a 2021 milestone) with the memoize layer above, so the
+   * prefix is applied here in the key builder instead. The reason is unchanged and measured:
+   * cache entries are Kryo-encoded, and what Kryo produces depends on the Scala library and chill
+   * build that encoded it. Across 2.12 -> 2.13 an EMPTY `List` written by chill 0.9.3 decodes
+   * under 0.9.5 into a `scala.collection.immutable.Queue`. That decode SUCCEEDS; it fails only at
+   * the call site, whose signature says `List` -
    *
    *     class scala.collection.immutable.Queue cannot be cast to
    *     class scala.collection.immutable.List
    *
-   * -- so the caller gets a 500 rather than a cache miss, and gets it for the whole TTL, because
-   * a failed read does not evict the entry. Reproduced on `GET /management/dynamic-message-docs`
-   * and `GET /management/connector-methods`: 200 on 2.12, 500 on 2.13 reading 2.12's entry, and
-   * fine in either version on its own. That is a rolling upgrade, or any upgrade against a warm
-   * Redis.
+   * - so the caller gets a 500 rather than a miss, for the whole TTL, because a failed read does
+   * not evict. Reproduced on `GET /management/dynamic-message-docs` and
+   * `GET /management/connector-methods`. Namespacing the key is the fix rather than casting at
+   * each call site: entries written by another version simply stop being addressable and age out.
    *
-   * The migration note anticipated the risk and described the consequence as a cold cache. For
-   * values that fail to decode that is exactly right. This handles the ones that do not fail.
+   * This matters more on this branch than on develop, not less: the compiler moves to Scala 3
+   * here. `versionNumberString` alone does NOT see that move - Scala 3 compiles against the 2.13
+   * standard library, so it reports "2.13" for a Scala 3 build too, and this branch would have
+   * shared develop's namespace on exactly the upgrade the namespace exists to protect. Hence the
+   * probe: `scala.runtime.Scala3RunTime` ships in scala3-library and does not exist in
+   * scala-library 2.13, so its presence is the compiler generation, which
+   * `versionNumberString` cannot report. Both halves are kept, because the encoding depends on
+   * both the compiler that produced the classes and the library they were compiled against.
    *
-   * Namespacing the key is the fix rather than casting defensively at each call site: there are
-   * eight `List`-returning memoized methods today, the same drift can hit any other type, and no
-   * amount of care at the call sites can make bytes already in Redis readable. Entries written by
-   * another version simply stop being addressable and age out on their own TTL.
+   * `obp.cache.serialization.version` covers the case the Scala version does not - a dependency
+   * upgrade that changes the encoding on its own, which is what chill 0.9.3 to 0.9.5 would have
+   * been. Bump it then; the cost is one cold cache.
    *
-   * The Scala binary version is the axis that moved here and is the one derived automatically.
-   * `obp.cache.serialization.version` is for the case it does not cover -- a dependency upgrade
-   * that changes the encoding without changing the Scala version, which is what chill 0.9.3 to
-   * 0.9.5 would have been on its own. Bump it in that situation; the cost is one cold cache.
+   * The Scala 3 build also names its encoder, `kryo5` (scala-kryo-serialization on Kryo 5), so
+   * entries an earlier Scala 3 build wrote with chill are not addressable either.
    */
-  private val serializationNamespace: String = {
-    val scalaBinary = scala.util.Properties.versionNumberString.split('.').take(2).mkString(".")
+  private[cache] val serializationNamespace: String = {
+    val libraryBinary = scala.util.Properties.versionNumberString.split('.').take(2).mkString(".")
+    // A 2.13 build keeps the spelling develop produces, so only the Scala 3 side moves.
+    val scalaBinary = if (isScala3Runtime) s"3-lib$libraryBinary-kryo5" else libraryBinary
     val manual = APIUtil.getPropsValue("obp.cache.serialization.version", "1")
     s"obpser$manual-scala$scalaBinary"
   }
@@ -562,84 +599,72 @@ object Redis extends MdcLoggable {
   private[cache] def asyncKey(cacheKey: Option[String]): String =
     namespacedKey(serializationNamespace, s"code.api.cache.Redis.memoizeWithRedis($cacheKey)()()()")
 
-  /** Encodes and decodes cached values with Kryo. */
-  trait Codec[T] {
-    def encode(value: T): Array[Byte]
-    /** Left when the bytes cannot be decoded. */
-    def decode(data: Array[Byte]): Either[Throwable, T]
+  // Kryo with Scala serializers (collections, case objects, Option, Enumeration), from
+  // scala-kryo-serialization. Like chill before it, it writes the class name with each value, so
+  // nothing has to be registered. It keeps a pool of Kryo instances, so it is safe to share.
+  private lazy val kryo = {
+    val loader = getClass.getClassLoader
+    new io.altoo.serialization.kryo.scala.ScalaKryoSerializer(
+      com.typesafe.config.ConfigFactory.defaultReference(loader), loader)
   }
 
-  implicit def anyToByte[T](implicit m: Manifest[T]): Codec[T] = new Codec[T] {
+  private[cache] def encode(value: Any): Array[Byte] = kryo.serialize(value).get
 
-    import com.twitter.chill.KryoInjection
-
-    def encode(value: T): Array[Byte] = {
-      logger.debug("KryoInjection started")
-      val bytes: Array[Byte] = KryoInjection(value)
-      logger.debug("KryoInjection finished")
-      bytes
-    }
-
-    def decode(data: Array[Byte]): Either[Throwable, T] =
-      KryoInjection.invert(data) match {
-        case Success(v) => Right(v.asInstanceOf[T])
-        // Corrupt bytes, a class-shape change across a redeploy, Kryo registration drift. Never
-        // answer with a sentinel value cast to T: that would be a HIT handing e.g. a String to a
-        // caller expecting List[MethodRoutingT], a ClassCastException for the whole TTL. Left is
-        // read as a miss, so the value is computed again and the key is rewritten with valid bytes.
-        // RedisDeserializeMissTest pins this.
-        case Failure(e) => Left(e)
-      }
-  }
-
-  private val utf8 = java.nio.charset.StandardCharsets.UTF_8
-
-  /** The cached value, or None on a miss, on an unreadable entry, or when Redis cannot be reached. */
-  private def readCached[A](key: String)(implicit codec: Codec[A]): Option[A] =
-    Try(withJedis(jedis => Option(jedis.get(key.getBytes(utf8))))) match {
-      case Success(None) => None
-      case Success(Some(bytes)) =>
-        codec.decode(bytes) match {
-          case Right(value) => Some(value)
-          case Left(e) =>
-            logger.error("Redis cache decoding failed; treating as a cache miss and recomputing.", e)
-            None
-        }
-      case Failure(e) =>
-        logger.warn(s"Failed to read from cache. Key = $key", e)
+  private[cache] def decode[A](bytes: Array[Byte]): Option[A] =
+    kryo.deserialize[A](bytes) match {
+      case scala.util.Success(v) => Some(v.asInstanceOf[A])
+      case scala.util.Failure(e) =>
+        logger.error("Redis cache decoding failed; treating as a cache miss and recomputing.", e)
         None
     }
 
-  /** Stores the value. A failure is logged and the value is served uncached. */
-  private def writeCached[A](key: String, value: A, ttl: Duration)(implicit codec: Codec[A]): Unit =
+  private val utf8 = java.nio.charset.StandardCharsets.UTF_8
+
+  private def cacheGet[A](key: String): Option[A] =
     try {
-      val bytes = codec.encode(value)
-      withJedis { jedis =>
-        val keyBytes = key.getBytes(utf8)
-        if (!ttl.isFinite || ttl == Duration.Zero) jedis.set(keyBytes, bytes)
-        // Redis expiry is in whole seconds: a shorter TTL is rounded up to one second.
-        else jedis.setex(keyBytes, math.max(1L, ttl.toSeconds).toInt, bytes)
-      }
+      Option(withJedis(_.get(key.getBytes(utf8)))).flatMap(decode[A])
     } catch {
-      case NonFatal(e) => logger.warn(s"Failed to write to cache. Key = $key", e)
+      case scala.util.control.NonFatal(e) =>
+        logger.warn(s"Redis cache read failed; treating as a miss: ${e.getMessage}")
+        None
+    }
+
+  private def cachePut(key: String, value: Any, ttl: Duration): Unit =
+    try {
+      val keyBytes = key.getBytes(utf8)
+      // psetex, not setex: its unit is milliseconds, so a sub-second TTL expires when it says
+      // it does. setex takes whole seconds, and rounding up to a one-second floor would make
+      // every TTL below a second longer than asked for - a behaviour change from scalacache,
+      // which stored with millisecond precision. No current caller passes a sub-second TTL
+      // (the connector.cache.ttl.seconds.* props are whole seconds, and a zero TTL never
+      // reaches here - Caching forwards it uncached), so this is about not leaving a trap for
+      // the caller who does. RedisTtlPrecisionTest pins it.
+      if (ttl.isFinite) withJedis(_.psetex(keyBytes, math.max(1L, ttl.toMillis), encode(value)))
+      else withJedis(_.set(keyBytes, encode(value)))
+      ()
+    } catch {
+      case scala.util.control.NonFatal(e) =>
+        logger.warn(s"Redis cache write failed; result served uncached: ${e.getMessage}")
     }
 
   def memoizeSyncWithRedis[A](cacheKey: Option[String])(ttl: Duration)(f: => A)(implicit m: Manifest[A]): A = {
     val key = syncKey(cacheKey)
-    readCached[A](key) match {
-      case Some(cached) => cached
+    cacheGet[A](key) match {
+      case Some(v) => v
       case None =>
-        val value = f
-        writeCached(key, value, ttl)
-        value
+        val v = f
+        cachePut(key, v, ttl)
+        v
     }
   }
 
   def memoizeWithRedis[A](cacheKey: Option[String])(ttl: Duration)(f: => Future[A])(implicit m: Manifest[A]): Future[A] = {
     val key = asyncKey(cacheKey)
-    Future(readCached[A](key)).flatMap {
-      case Some(cached) => Future.successful(cached)
-      case None => f.flatMap(value => Future { writeCached(key, value, ttl); value })
+    // The read runs on the pool's thread, not the caller's, matching scalacache's Future mode;
+    // a failed read is a miss (cacheGet already swallows), and only a miss evaluates f.
+    Future(cacheGet[A](key)).flatMap {
+      case Some(v) => Future.successful(v)
+      case None    => f.map { v => cachePut(key, v, ttl); v }
     }
   }
 
@@ -650,11 +675,13 @@ object Redis extends MdcLoggable {
       // SCAN in small steps so Redis is never blocked walking the whole keyspace
       val params = new redis.clients.jedis.ScanParams().`match`(pattern).count(1000)
       var cursor = redis.clients.jedis.ScanParams.SCAN_POINTER_START
-      do {
+      // Scala 3 has no do-while: the body is the condition, so it still runs at least once
+      while ({
         val page = jedis.scan(cursor, params)
         onPage(page.getResult)
         cursor = page.getStringCursor
-      } while (cursor != redis.clients.jedis.ScanParams.SCAN_POINTER_START)
+        cursor != redis.clients.jedis.ScanParams.SCAN_POINTER_START
+      }) ()
     }
 
   /**

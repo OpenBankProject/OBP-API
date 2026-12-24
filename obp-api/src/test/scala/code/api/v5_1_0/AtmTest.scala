@@ -35,12 +35,15 @@ import code.api.util.ErrorMessages.{AtmNotFoundByAtmId, UserHasMissingRoles}
 import code.api.util.ExampleValue.atmTypeExample
 import code.api.util.{ApiRole, ErrorMessages}
 import code.api.v5_1_0.Http4s510.Implementations5_1_0
-import code.atmattribute.AtmAttribute
+import code.api.util.DoobieUtil
+import code.atmattribute.AtmAttributeX
 import code.entitlement.Entitlement
 import code.setup.DefaultUsers
 import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
+import doobie._
+import doobie.implicits._
 import org.json4s.native.Serialization.write
 import org.scalatest.Tag
 
@@ -278,7 +281,8 @@ class AtmTest extends V510ServerSetup with DefaultUsers {
 
       {
         Then("We check the atmAttributes")
-        AtmAttribute.findAll().length shouldBe(0)
+        val count = DoobieUtil.runQuery(sql"SELECT COUNT(*) FROM atmattribute".query[Int].unique)
+        count shouldBe(0)
       }
 
     }
@@ -317,7 +321,10 @@ class AtmTest extends V510ServerSetup with DefaultUsers {
       responseGet.body.extract[AtmJsonV510].attributes.get.map(_.name) shouldBe List(s"attribute-of-$bank1")
 
       makeDeleteRequest((v5_1_0_Request / "banks" / bank1 / "atms" / sharedAtmId).DELETE <@ (user1)).code should equal(204)
-      AtmAttribute.findAll().length shouldBe(0)
+      locally {
+        import doobie.implicits._
+        code.api.util.DoobieUtil.runQuery(sql"SELECT COUNT(*) FROM atmattribute".query[Long].unique) shouldBe 0L
+      }
     }
   }
 }

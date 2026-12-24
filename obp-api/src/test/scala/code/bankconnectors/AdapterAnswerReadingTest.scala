@@ -35,7 +35,7 @@ import code.api.v5_1_0.V510ServerSetup
 import code.bankconnectors.storedprocedure.StoredProcedureConnector_vDec2019
 import code.setup.PropsReset
 import com.openbankproject.commons.dto.{InBoundGetBank, InBoundUpdateAccountLabel}
-import com.openbankproject.commons.util.{JsonAliases, ReflectUtils}
+import com.openbankproject.commons.util.JsonAliases
 import net.liftweb.common.{Empty, Failure, Full}
 import org.json4s.native.Serialization
 import org.slf4j.LoggerFactory
@@ -114,7 +114,7 @@ class AdapterAnswerReadingTest extends V510ServerSetup with PropsReset {
       docs.size should be > 100
       val deviating = docs.flatMap { doc =>
         val example = JsonAliases.parse(Serialization.write(doc.exampleInboundMessage)(CustomJsonFormats.nullTolerateFormats))
-        val deviations = AdapterAnswerShape.deviations(example, ReflectUtils.classToType(doc.exampleInboundMessage.getClass))
+        val deviations = AdapterAnswerShape.deviations(example, doc.exampleInboundMessage.getClass)
         if (deviations.isEmpty) None else Some(s"${doc.process} ${AdapterAnswerShape.describe(deviations)}")
       }
       deviating should equal(Nil)

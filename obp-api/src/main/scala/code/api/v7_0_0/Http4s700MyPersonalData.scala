@@ -49,7 +49,6 @@ import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.ExecutionContext.Implicits.global
 import com.openbankproject.commons.model.User
 import com.openbankproject.commons.util.ApiVersion
-import net.liftweb.mapper.{By, Descending, MaxRows, OrderBy}
 import org.http4s._
 import org.http4s.dsl.io._
 import org.json4s.Formats
@@ -136,21 +135,13 @@ object Http4s700MyPersonalData extends MdcLoggable {
 
   // Entries the User made, and entries about records that belong to them, newest first.
   private def auditEntries(userId: String, limit: Int, offset: Int): List[PersonalDataAuditEntryJsonV700] = {
-    val rows = offset + limit
-    val madeByUser = DynamicEntityAuditEntry.findAll(
-      By(DynamicEntityAuditEntry.UserId, userId), OrderBy(DynamicEntityAuditEntry.RecordedAtMillis, Descending), MaxRows(rows))
-    val ownedByUser = DynamicEntityAuditEntry.findAll(
-      By(DynamicEntityAuditEntry.OwnerUserId, userId), OrderBy(DynamicEntityAuditEntry.RecordedAtMillis, Descending), MaxRows(rows))
-    (madeByUser ++ ownedByUser)
-      .distinctBy(_.id.get)
-      .sortBy(e => -e.RecordedAtMillis.get)
-      .slice(offset, offset + limit)
-      // A record's content is given only when it is the User's own, never another person's.
-      .map(e => PersonalDataAuditEntryJsonV700(e.ChainId.get,
-        JSONFactory700DynamicEntityAuditChains.createEntryJson(e, withData = e.OwnerUserId.get == userId)))
+    DynamicEntityAuditEntry.findNewestByUserOrOwner(userId, offset + limit)
+      .drop(offset)
+      .map(e => PersonalDataAuditEntryJsonV700(e.chainId,
+        JSONFactory700DynamicEntityAuditChains.createEntryJson(e, withData = e.ownerUserId == userId)))
   }
 
-  private def export(user: User, limit: Int, offset: Int, cc: CallContext): Future[PersonalDataJsonV700] =
+  private def exportData(user: User, limit: Int, offset: Int, cc: CallContext): Future[PersonalDataJsonV700] =
     for {
       entitlements <- NewStyle.function.getEntitlementsByUserId(user.userId, Some(cc))
       (attributes, _) <- NewStyle.function.getUserAttributes(user.userId, Some(cc))
@@ -159,8 +150,7 @@ object Http4s700MyPersonalData extends MdcLoggable {
       (withAttributes, _) <-
         if (customers.isEmpty) Future.successful((Nil, Some(cc)))
         else NewStyle.function.getCustomerAttributesForCustomers(customers, Some(cc))
-      metrics <- Future(MappedMetric.findAll(
-        By(MappedMetric.userId, user.userId), OrderBy(MappedMetric.date, Descending), MaxRows(offset + limit)).drop(offset))
+      metrics <- Future(MappedMetric.findNewestByUserId(user.userId, offset + limit).drop(offset))
       audit <- Future(auditEntries(user.userId, limit, offset))
     } yield {
       val (personal, other) = attributes.partition(_.isPersonal)
@@ -194,7 +184,7 @@ object Http4s700MyPersonalData extends MdcLoggable {
             400, Some(cc)) { pageOption.isDefined }
           (limit, offset) = pageOption.get
           cacheKey = s"code.api.v7_0_0.Http4s700MyPersonalData.export:${user.userId}:$limit:$offset"
-          result <- Caching.memoizeWithImMemory(Some(cacheKey))(cacheTtlSeconds.seconds) { export(user, limit, offset, cc) }
+          result <- Caching.memoizeWithImMemory(Some(cacheKey))(cacheTtlSeconds.seconds) { exportData(user, limit, offset, cc) }
         } yield {
           // The request itself is also kept as a metric row, OBP-API's record of every call.
           logger.info(s"Personal data export: user_id ${user.userId}, correlation_id ${cc.correlationId}, " +

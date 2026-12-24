@@ -28,6 +28,7 @@ TESOBE (http://www.tesobe.com/)
 package code.api.v3_0_0
 
 import code.api.util.APIUtil.OAuth._
+import org.json4s.jvalue2extractable
 import code.api.util.ApiRole.{CanGetEntitlementRequestsAtAnyBank}
 import code.api.util.ErrorMessages._
 import code.api.util.{ApiRole}
@@ -60,6 +61,16 @@ class EntitlementRequestsTest extends V300ServerSetup with DefaultUsers {
   object ApiEndpoint5 extends Tag(nameOf(Implementations3_0_0.getEntitlementRequestsForCurrentUser))
 
   Feature(s"The CURD endpoints") {
+
+    // No test previously covered GET /my/entitlements at all under this version - added while
+    // investigating a peer-reported 401 (attributed to a ResourceDocMatcher no-match) from a
+    // real-process OIDC end-to-end script; this suite gets 200 for both this OAuth1 path and
+    // the DirectLogin-token path (see DirectLoginTest), so the 401 was not reproduced here.
+    Scenario("get my entitlements - authenticated user", VersionOfApi) {
+      val request = (v3_0Request / "my" / "entitlements").GET <@ (user1)
+      val response = makeGetRequest(request)
+      response.code should equal(200)
+    }
 
     Scenario("create entitlement request - anonymous user.", VersionOfApi, ApiEndpoint1) {
 
