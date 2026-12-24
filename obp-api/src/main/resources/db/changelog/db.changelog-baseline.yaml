@@ -10453,6 +10453,10 @@ databaseChangeLog:
           - indexExists:
               indexName: dynamicresourcedoc_requesturl_requestverb
               tableName: dynamicresourcedoc
+      - not:
+          - indexExists:
+              indexName: dynamicresourcedoc_bankid_requesturl_requestverb
+              tableName: dynamicresourcedoc
     changes:
     - createIndex:
         columns:
@@ -10471,6 +10475,10 @@ databaseChangeLog:
       - not:
           - indexExists:
               indexName: dynamicdataaccess_dynamicdataid_userid
+              tableName: dynamicdataaccess
+      - not:
+          - indexExists:
+              indexName: dynamicdataaccess_bankid_entityname_dynamicdataid_userid
               tableName: dynamicdataaccess
     changes:
     - createIndex:
@@ -10545,6 +10553,10 @@ databaseChangeLog:
       - not:
           - indexExists:
               indexName: dynamicdata_dynamicdataid
+              tableName: dynamicdata
+      - not:
+          - indexExists:
+              indexName: dynamicdata_bankid_dynamicentityname_dynamicdataid
               tableName: dynamicdata
     changes:
     - createIndex:

@@ -100,6 +100,37 @@ class DroppedIndexUpgradeTest extends ServerSetup {
     }
   }
 
+  Feature("Dynamic Entity indexes that the space model replaced") {
+
+    // Each old index, with its table and the index that replaced it.
+    val replacedIndexes = List(
+      ("dynamicdata", "dynamicdata_dynamicdataid", "dynamicdata_bankid_dynamicentityname_dynamicdataid"),
+      ("dynamicdataaccess", "dynamicdataaccess_dynamicdataid_userid", "dynamicdataaccess_bankid_entityname_dynamicdataid_userid"),
+      ("dynamicresourcedoc", "dynamicresourcedoc_requesturl_requestverb", "dynamicresourcedoc_bankid_requesturl_requestverb")
+    )
+
+    Scenario("an upgrade does not bring an old index back where its replacement is already there") {
+      // A record id is unique within one entity, so the same id in two entities is allowed. The old index on the id
+      // alone cannot be created over these rows: before the fix, OBP-API stopped at start on such a database.
+      val sharedRecordId = APIUtil.generateUUID()
+      val entityNames = List("first_entity", "second_entity")
+      try {
+        entityNames.foreach { entityName =>
+          execute("INSERT INTO dynamicdata (bankid, dynamicentityname, dynamicdataid, datajson) VALUES (?, ?, ?, ?)",
+            "SYS", entityName, sharedRecordId, "{}")
+        }
+        replacedIndexes.foreach { case (table, oldIndex, replacement) =>
+          indexExists(table, replacement) shouldBe true
+          indexExists(table, oldIndex) shouldBe false
+
+          upgrade(s"create-index-$oldIndex")
+
+          indexExists(table, oldIndex) shouldBe false
+        }
+      } finally execute("DELETE FROM dynamicdata WHERE dynamicdataid = ?", sharedRecordId)
+    }
+  }
+
   Feature("Handles stored without a bank") {
 
     Scenario("a handle gets the bank of its customer only when one bank has that customer number") {
