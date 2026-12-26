@@ -4407,6 +4407,14 @@ object Http4s510 {
             _ <- Helper.booleanToFuture(s"$ConsentNotFound ($consentId)", 404, Some(cc)) {
               Consent.filterStrictlyByBank(List(consent), bankIdStr).nonEmpty
             }
+            // only a Berlin Group consent has account access of this shape
+            _ <- Helper.booleanToFuture(s"$ConsentDoesNotMatchStandard Required: ${Consent.ConsentStandardBG}.", 403, Some(cc)) {
+              Consent.assertConsentStandard(consent, Consent.ConsentStandardBG).isEmpty
+            }
+            // only before the customer authorises it, so they approve these accounts
+            _ <- Helper.booleanToFuture(s"$ConsentStatusIssue${ConsentStatus.received} (current: ${consent.status}).", 401, Some(cc)) {
+              consent.status == ConsentStatus.received.toString
+            }
             consentJson <- NewStyle.function.tryons(s"$InvalidJsonFormat The Json body should be the $PutConsentPayloadJsonV510 ", 400, Some(cc)) {
               com.openbankproject.commons.util.JsonAliases.parse(cc.httpBody.getOrElse("")).extract[PutConsentPayloadJsonV510]
             }
@@ -4436,6 +4444,9 @@ object Http4s510 {
       |
       |This endpoint is used to update the Account Access of Consent.
       |
+      |The consent must be a Berlin Group consent that the customer has not yet authorised: its status is `received`.
+      |The customer then authorises the consent with the accounts you set here.
+      |
       |${userAuthenticationMessage(true)}
       |
       |""",
@@ -4456,7 +4467,7 @@ object Http4s510 {
         jwt = "eyJhbGciOiJIUzI1NiJ9.eyJlbnRpdGxlbWVudHMiOltdLCJjcmVhdGVkQnlVc2VySWQiOiJhYjY1MzlhOS1iMTA1LTQ0ODktYTg4My0wYWQ4ZDZjNjE2NTciLCJzdWIiOiIyMWUxYzhjYy1mOTE4LTRlYWMtYjhlMy01ZTVlZWM2YjNiNGIiLCJhdWQiOiJlanpuazUwNWQxMzJyeW9tbmhieDFxbXRvaHVyYnNiYjBraWphanNrIiwibmJmIjoxNTUzNTU0ODk5LCJpc3MiOiJodHRwczpcL1wvd3d3Lm9wZW5iYW5rcHJvamVjdC5jb20iLCJleHAiOjE1NTM1NTg0OTksImlhdCI6MTU1MzU1NDg5OSwianRpIjoiMDlmODhkNWYtZWNlNi00Mzk4LThlOTktNjYxMWZhMWNkYmQ1Iiwidmlld3MiOlt7ImFjY291bnRfaWQiOiJtYXJrb19wcml2aXRlXzAxIiwiYmFua19pZCI6ImdoLjI5LnVrLngiLCJ2aWV3X2lkIjoib3duZXIifSx7ImFjY291bnRfaWQiOiJtYXJrb19wcml2aXRlXzAyIiwiYmFua19pZCI6ImdoLjI5LnVrLngiLCJ2aWV3X2lkIjoib3duZXIifV19.8cc7cBEf2NyQvJoukBCmDLT7LXYcuzTcSYLqSpbxLp4", // NOSONAR — an example consent token for the API documentation, expired in 2019
         status = "AUTHORISED"
       ),
-      List($AuthenticatedUserIsRequired, $BankNotFound, InvalidJsonFormat, ConsentNotFound, InvalidConnectorResponse, BankAccountNotFoundByIban, UnknownError),
+      List($AuthenticatedUserIsRequired, $BankNotFound, InvalidJsonFormat, ConsentNotFound, ConsentDoesNotMatchStandard, ConsentStatusIssue, InvalidConnectorResponse, BankAccountNotFoundByIban, UnknownError),
       apiTagConsent :: apiTagPSD2AIS :: Nil,
       Some(List(canUpdateConsentAccountAccessAtOneBank, canUpdateConsentAccountAccessAtAnyBank)),
       http4sPartialFunction = Some(updateConsentAccountAccessByConsentId)

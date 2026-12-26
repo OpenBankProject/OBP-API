@@ -123,6 +123,18 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
     Consents.consentProvider.vend.setJsonWebToken(consent.consentId, jwt).openOrThrowException("consent with JWT")
   }
 
+  // stores a Berlin Group consent of user2 with these views, not yet authorised
+  private def storeBerlinGroupConsentOfUser2(views: List[ConsentView]) = {
+    val consumerId = testConsumer.consumerId
+    val validUntil = new java.util.Date(System.currentTimeMillis() + 3600 * 1000L)
+    val consent = Consents.consentProvider.vend.createBerlinGroupConsent(Some(resourceUser2), Some(testConsumer),
+      recurringIndicator = true, validUntil, frequencyPerDay = 4, combinedServiceIndicator = false,
+      apiStandard = Some(Consent.ConsentStandardBG), apiVersion = None).openOrThrowException("consent")
+    val body = PostConsentBodyCommonJson(false, None, Nil, Nil, Some(consumerId), None, None, None)
+    val jwt = Consent.createConsentJWT(resourceUser2, body, consent.secret, consent.consentId, Some(consumerId), None, 3600, None, Some(views))
+    Consents.consentProvider.vend.setJsonWebToken(consent.consentId, jwt).openOrThrowException("consent with JWT")
+  }
+
   // the consent with no user, as one that no user has claimed yet
   private def withoutUser(consentId: String): String = {
     code.consent.MappedConsent.setUserIdAndLastActionDate(consentId, null, new java.util.Date())
@@ -384,8 +396,8 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
   Feature(s"test $UpdateConsentAccountAccessByConsentId version $VersionOfApi - only consents and accounts at the bank in the path") {
     Scenario("A Role holder at one bank cannot widen a consent to another bank", UpdateConsentAccountAccessByConsentId, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanUpdateConsentAccountAccessAtOneBank.toString)
-      val otherBankConsent = storeConsentOfUser2(List(viewAtOtherBank), Nil)
-      val thisBankConsent = storeConsentOfUser2(List(viewAtThisBank), Nil)
+      val otherBankConsent = storeBerlinGroupConsentOfUser2(List(viewAtOtherBank))
+      val thisBankConsent = storeBerlinGroupConsentOfUser2(List(viewAtThisBank))
 
       When("user1 updates a consent with views only at another bank")
       val refused = makePutRequest(updateConsentPayloadByConsent(otherBankConsent.consentId) <@ user1, accountAccessBody(ibanAt(atBank = true)))
@@ -405,6 +417,32 @@ class ConsentsTest extends V510ServerSetup with PropsReset{
       val accepted = makePutRequest(updateConsentPayloadByConsent(thisBankConsent.consentId) <@ user1, accountAccessBody(ibanAt(atBank = true)))
       Then("We should get a 200")
       accepted.code should equal(200)
+    }
+  }
+  Feature(s"test $UpdateConsentAccountAccessByConsentId version $VersionOfApi - only Berlin Group consents not yet authorised") {
+    Scenario("A Role holder cannot change the accounts of a consent the customer has authorised", UpdateConsentAccountAccessByConsentId, VersionOfApi) {
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanUpdateConsentAccountAccessAtOneBank.toString)
+      val body = accountAccessBody(ibanAt(atBank = true))
+      val validConsent = storeBerlinGroupConsentOfUser2(List(viewAtThisBank))
+      Consents.consentProvider.vend.updateConsentStatus(validConsent.consentId, ConsentStatus.valid).openOrThrowException("valid consent")
+      val obpConsent = storeConsentOfUser2(List(viewAtThisBank), Nil)
+
+      When("user1 updates a Berlin Group consent that is valid")
+      val authorised = makePutRequest(updateConsentPayloadByConsent(validConsent.consentId) <@ user1, body)
+      Then("We should get a 401 and the consent is unchanged")
+      authorised.code should equal(401)
+      authorised.body.extract[ErrorMessage].message should startWith(ConsentStatusIssue + ConsentStatus.received)
+      val stored = Consents.consentProvider.vend.getConsentByConsentId(validConsent.consentId).openOrThrowException("consent")
+      stored.jsonWebToken should equal(validConsent.jsonWebToken)
+      stored.status should equal(ConsentStatus.valid.toString)
+
+      When("user1 updates a consent that is not a Berlin Group one")
+      val otherStandard = makePutRequest(updateConsentPayloadByConsent(obpConsent.consentId) <@ user1, body)
+      Then("We should get a 403 and the consent is unchanged")
+      otherStandard.code should equal(403)
+      otherStandard.body.extract[ErrorMessage].message should startWith(ConsentDoesNotMatchStandard)
+      Consents.consentProvider.vend.getConsentByConsentId(obpConsent.consentId).openOrThrowException("consent")
+        .jsonWebToken should equal(obpConsent.jsonWebToken)
     }
   }
   Feature(s"test $UpdateConsentUserIdByConsentId version $VersionOfApi - only consents at the bank in the path") {
