@@ -36,7 +36,7 @@ import code.metrics.MappedMetric
 import code.util.Helper.MdcLoggable
 import com.openbankproject.commons.model.User
 import com.openbankproject.commons.util.ApiVersion
-import net.liftweb.common.{Box, Empty}
+import net.liftweb.common.{Box, Empty, Failure}
 
 import scala.concurrent.Future
 import scala.util.Try
@@ -425,6 +425,16 @@ object BerlinGroupCheck extends MdcLoggable {
     url.contains(ConstantsBG.berlinGroupVersion1.urlPrefix) &&
       // validateHeaders reports a refusal by throwing it (fullBoxOrException).
       Try(validateHeaders(verb, url, reqHeaders, (Empty, None))).isFailure
+
+  /**
+   * Whether the signature check of [[validate]] refuses this Berlin Group request. Like the header
+   * checks it runs after authentication, so a request it refuses must not spend a consent access.
+   */
+  def refusedBySignatureCheck(callContext: CallContext): Boolean =
+    callContext.url.contains(ConstantsBG.berlinGroupVersion1.urlPrefix) &&
+      // a refusal is returned as a failure or thrown
+      Try(BerlinGroupSigning.verifySignedRequest(callContext.httpBody, callContext.verb, callContext.url,
+        callContext.requestHeaders, (Empty, Some(callContext)))._1).toOption.forall(_.isInstanceOf[Failure])
 
   /** Whether any Consent-ID, Consent-Id or Consent-JWT header is present, whatever its value. */
   private def presentsAConsent(reqHeaders: List[HTTPParam]): Boolean =

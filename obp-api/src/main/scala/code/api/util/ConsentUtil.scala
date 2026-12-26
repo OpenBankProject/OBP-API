@@ -843,10 +843,12 @@ object Consent extends MdcLoggable {
     def isTheServingPass: Boolean = callContext.resourceDocument.isDefined
 
     // Whether this request spends one of the consent's daily accesses: it is the serving pass of a
-    // request made without the PSU, and the header checks that follow authentication will not refuse it.
+    // request made without the PSU, and the header and signature checks that follow authentication
+    // will not refuse it.
     lazy val spendsAnAccess: Boolean = isTheServingPass &&
       BerlinGroupCheck.isTppRequestsWithoutPsuInvolvement(callContext.requestHeaders) &&
-      !BerlinGroupCheck.refusedByHeaderChecks(callContext.verb, callContext.url, callContext.requestHeaders)
+      !BerlinGroupCheck.refusedByHeaderChecks(callContext.verb, callContext.url, callContext.requestHeaders) &&
+      !BerlinGroupCheck.refusedBySignatureCheck(callContext)
 
     def checkFrequencyPerDay(storedConsent: consent.ConsentTrait) = {
       if(spendsAnAccess) {
