@@ -99,6 +99,10 @@ object ElasticsearchMetrics extends APIMetrics {
 
   override def getTopConsumersByConsumerIdFuture(queryParams: List[OBPQueryParam]): Future[Box[List[TopConsumer]]] = ???
 
+  override def getAggregateMetricsErrorsFuture(queryParams: List[OBPQueryParam], isNewVersion: Boolean): Future[Box[List[AggregateMetricsErrors]]] = ???
+
+  override def getAggregateMetricsByConsumerFuture(queryParams: List[OBPQueryParam]): Future[Box[List[ConsumerAggregateMetrics]]] = ???
+
   override def bulkDeleteMetrics(): Boolean = {
     MappedMetric.deleteAll()
     true

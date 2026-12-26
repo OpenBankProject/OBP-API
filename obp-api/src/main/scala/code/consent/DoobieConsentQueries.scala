@@ -202,6 +202,35 @@ object DoobieConsentQueries {
     dataQuery.query[ConsentRow].to[List]
   }
 
+  case class ConsentCountsRow(consumerId: String, created: Long, revoked: Long, expired: Long)
+
+  /** Per Consumer, the consents created, revoked and expired in a period, for reports. */
+  def getConsentCountsByConsumer(from: java.util.Date, to: java.util.Date,
+                                 consumerId: Option[String]): List[ConsentCountsRow] = {
+    val fromTs = new Timestamp(from.getTime)
+    val toTs = new Timestamp(to.getTime)
+    // A revoke stamps updatedat; the expiry sweeps stamp mstatusupdatedatetime only.
+    val expiredAt = fr"COALESCE(mstatusupdatedatetime, updatedat)"
+    val consumerCond = consumerId.map(v => fr"AND mconsumerid = $v").getOrElse(Fragment.empty)
+    val query =
+      fr"""SELECT mconsumerid,
+             count(CASE WHEN createdat >= $fromTs AND createdat <= $toTs THEN 1 END),
+             count(CASE WHEN UPPER(mstatus) IN ('REVOKED', 'REVOKEDBYPSU', 'TERMINATEDBYTPP')
+                         AND updatedat >= $fromTs AND updatedat <= $toTs THEN 1 END),
+             count(CASE WHEN UPPER(mstatus) = 'EXPIRED'
+                         AND """ ++ expiredAt ++ fr""">= $fromTs AND """ ++ expiredAt ++ fr"""<= $toTs THEN 1 END)
+           FROM mappedconsent
+           WHERE mconsumerid IS NOT NULL AND mconsumerid <> ''
+             AND ((createdat >= $fromTs AND createdat <= $toTs)
+               OR (updatedat >= $fromTs AND updatedat <= $toTs)
+               OR (mstatusupdatedatetime >= $fromTs AND mstatusupdatedatetime <= $toTs)) """ ++
+        consumerCond ++ fr"""
+           GROUP BY mconsumerid
+           ORDER BY mconsumerid"""
+    DoobieUtil.runQuery(query.query[ConsentCountsRow].to[List])
+      .filter(row => row.created + row.revoked + row.expired > 0)
+  }
+
   /** UK Open Banking keeps a consent's permissions as views without a bank (null); a System Role has an empty bank id. */
   private def namesABank(bankId: String): Boolean = bankId != null && bankId.nonEmpty
 

@@ -929,6 +929,18 @@
     },
     {
       "version": "v6_0_0",
+      "endpoint": "getAggregateMetricsByConsumer",
+      "reason": "New in v6.0.0 for supervisory reporting: aggregate metrics with one row for each Consumer, including error count and 95th percentile response time. No Lift predecessor.",
+      "identity_digest": "3405dbe53d98e6dad147772a8dd0ba5d1bf27a7d257abf8621c30783ba87f36b"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getConsentCounts",
+      "reason": "New in v6.0.0 for supervisory reporting: the Consents created, revoked and expired in a period, with one row for each Consumer. No Lift predecessor.",
+      "identity_digest": "cceb97a4834cf713b7bb5c70251a0319c31cd1a96aabe64296205f0d14440ffa"
+    },
+    {
+      "version": "v6_0_0",
       "endpoint": "createConsent",
       "reason": "v6.0.0 now registers its own explicit ResourceDoc for POST /my/consents/IMPLICIT (previously served only via the v5.1.0 doc through version aggregation); real, deliberate addition, not drift.",
       "identity_digest": "c02bfcf72b542dc309204ecebda8155e0bdbafdc6d9515cd609c1e3ec87f1969"
@@ -2403,9 +2415,9 @@
       "version": "v6_0_0",
       "endpoint": "getAggregateMetrics",
       "field": "description",
-      "reason": "Documents real new response fields (distinct_user_count etc.) verified present in MappedMetrics.scala, who may call it (a User with CanReadAggregateMetrics or an application whose Consumer holds it), and the per-call date range limit enforced by APIMetrics.limitAggregateMetricsWindow.",
+      "reason": "Documents real new response fields (distinct_user_count etc. verified present in MappedMetrics.scala, and error_count and percentile_95_response_time added for supervisory reporting), who may call it (a User with CanReadAggregateMetrics or an application whose Consumer holds it), and the per-call date range limit enforced by APIMetrics.limitAggregateMetricsWindow.",
       "lift_digest": "21e12b117560d354f2ee58bb845e9a5d39d9f47721da8195868cf7a6ed9a216d",
-      "http4s_digest": "b340b1bf1f8fddc121972bb407c327a196d85429f72f6cf80864595f7a76fcce"
+      "http4s_digest": "e42bc299453bf0cd957c683607a13b06e48e3c3490d3f04e425b57f78fb8a9d7"
     },
     {
       "version": "v6_0_0",

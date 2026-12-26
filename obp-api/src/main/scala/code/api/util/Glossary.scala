@@ -1828,7 +1828,7 @@ object Glossary extends MdcLoggable  {
 |
 |2) Consent finalisation often involves SCA.
 |
-|Since a consent gives its holder privileges on the API, we need to make sure it is not created lightly, therefore some second factor of authentication is employed.
+|A consent gives its holder privileges on the API, so we need to make sure it is not created lightly. Therefore some second factor of authentication is employed.
 |
 |${getApiExplorerLink("This endpoint finalises an OBP consent", "OBPv5.0.0-createConsentByConsentRequestIdSms")}
 |
@@ -1840,7 +1840,7 @@ object Glossary extends MdcLoggable  {
 |
 |${getApiExplorerLink("This endpoint revokes a consent for the current user.", "OBPv3.1.0-revokeConsent")}
 |
-|This gives the user visibility over the consents they have granted to various apps for various purposes and confidence they can stop the TPP acting for a certain purpose.
+|This lets the user see the consents they have granted to various apps for various purposes. It also gives them confidence that they can stop the TPP acting for a certain purpose.
 |
 |4) The consent manager should be able to list and revoke consents.
 |
@@ -1848,7 +1848,7 @@ object Glossary extends MdcLoggable  {
 |
 |${getApiExplorerLink("This is a management endpoint to revoke a consent", "OBPv5.1.0-revokeConsentAtBank")}
 |
-|The consent manager may want to list the consents by each Client or User and the ability to revoke individual consents (rather than disabling a client completely).
+|The consent manager may want to list the consents by each Client or User. They may also want to revoke individual consents, rather than disabling a client completely.
 |
 |This requires that the resource server stores the CONSENT_ID and other information so that it can be disabled or queried.
 |
@@ -1865,6 +1865,12 @@ object Glossary extends MdcLoggable  {
 |7) The consent will be signed using JWT.
 |
 |This increases the security of the claims contained in the consent.
+|
+|8) A supervisor may need figures for each Client, without reading the consents themselves.
+|
+|${getApiExplorerLink("This endpoint counts the consents created, revoked and expired in a period, for each Consumer.", "OBPv6.0.0-getConsentCounts")}
+|
+|It requires the Role CanGetConsentCounts.
 |
 |**What an OBP Consent carries**
 |
@@ -7503,7 +7509,7 @@ object Glossary extends MdcLoggable  {
             s"""
                  |# API Metrics
                  |
-                 |**API Metrics** are OBP-API's record of the calls made to it: one record for every API call, saying who made the call, which endpoint it reached, when, how long it took and what status it returned. They are used to see how the API is being used (which endpoints, which Consumers, which Users), to follow up a particular call, and to review the calls made by a Consumer or by an agent acting under a Consent.
+                 |**API Metrics** are OBP-API's record of the calls made to it. There is one record for every API call. It says who made the call, which endpoint it reached, when, how long it took and what status it returned. They show how the API is being used: which endpoints, which Consumers, which Users. They are also used to follow up a particular call. They let you review the calls made by a Consumer or by an agent acting under a Consent.
                  |
                  |On this instance, API Metrics are ${if (code.metrics.MetricsProps.writeMetrics) "being recorded" else "not being recorded"}.
                  |
@@ -7514,22 +7520,23 @@ object Glossary extends MdcLoggable  {
                  |- the endpoint that handled the call and the API version it is implemented in
                  |- the User (user id and username) and the Consumer (consumer id, application name and developer email)
                  |- how the caller authenticated (for example DirectLogin, OAuth2, Consent or Anonymous) and, for a call made under a Consent, the Consent reference id
-                 |- the correlation id, which is also returned to the caller in the `Correlation-Id` response header and is shared by every Connector call made while serving the call (see [Connector Metrics](/glossary#Connector-Metrics))
+                 |- the correlation id. It is also returned to the caller in the `Correlation-Id` response header. Every Connector call made while serving the call shares it (see [Connector Metrics](/glossary#Connector-Metrics))
                  |- `source_ip`: the address of the client, as OBP-API decided it (see [Client IP Address](/glossary#Client-IP-Address)). Records written before this was introduced hold the raw `X-Forwarded-For` header instead
-                 |- `forwarded_for`: the hops the call passed through: the `X-Forwarded-For` list it arrived with, followed by the address of the machine that connected to OBP-API. Entries to the left of the first address OBP-API does not trust may have been written by the caller, so read them as a claim, not a fact
+                 |- `forwarded_for`: the hops the call passed through: the `X-Forwarded-For` list it arrived with, followed by the address of the machine that connected to OBP-API. Entries to the left of the first address OBP-API does not trust may have been written by the caller. Read them as a claim, not a fact
                  |- `target_ip`: the `X-Forwarded-Host` request header, as sent
-                 |- `domain_api_url`: for a call made under a [Domain API](/glossary#Domain-APIs), the path and query string the caller used, such as `/carbon-registry/v1/activity?limit=10`; the URL above is then the OBP URL the call was served at. Absent for every other call. A Domain API's base paths never overlap, so the calls through one Domain API are those whose `domain_api_url` starts with its base path.
+                 |- `domain_api_url`: for a call made under a [Domain API](/glossary#Domain-APIs), the path and query string the caller used, such as `/carbon-registry/v1/activity?limit=10`. The URL above is then the OBP URL the call was served at. Absent for every other call. A Domain API's base paths never overlap, so the calls through one Domain API are those whose `domain_api_url` starts with its base path.
                  |- the `api_instance_id` of the OBP-API instance that served the call
                  |- the response body, for selected endpoints only
                  |
                  |## How long records are kept
                  |
-                 |Records are written to the database in batches. ${if (code.metrics.MetricsProps.enableMetricsScheduler) s"On this instance, records stay in the live metrics table for ${code.metrics.MetricsProps.retainMetricsDays} days, are then moved to the metrics archive, and are deleted from the archive after ${code.metrics.MetricsProps.retainArchiveMetricsDays} days." else "On this instance, records are not moved to the archive or deleted automatically."}
+                 |Records are written to the database in batches. ${if (code.metrics.MetricsProps.enableMetricsScheduler) s"On this instance, records stay in the live metrics table for ${code.metrics.MetricsProps.retainMetricsDays} days. They are then moved to the archive, and deleted from it after ${code.metrics.MetricsProps.retainArchiveMetricsDays} days." else "On this instance, records are not archived or deleted automatically."}
                  |
                  |## Reading API Metrics
                  |
                  |- `GET /management/metrics`: search the records, filtered by date, User, Consumer, endpoint, verb, status and more. Requires the Role CanReadMetrics.
-                 |- `GET /management/aggregate-metrics`: counts and durations over a filtered set of records. Requires the Role CanReadAggregateMetrics.
+                 |- `GET /management/aggregate-metrics`: counts and durations over a filtered set of records. From v6.0.0 it also gives the number of calls answered with HTTP status 400 or above, and the 95th percentile response time. Requires the Role CanReadAggregateMetrics.
+                 |- `GET /management/aggregate-metrics/consumers` (v6.0.0): the same kind of figures with one row for each Consumer, for reports on each participant. Requires the Role CanReadAggregateMetrics.
                  |- `GET /management/metrics/top-apis`, `/top-consumers` and `/top-users`: the most used endpoints, the most active Consumers and the most active Users. Require the Role CanReadMetrics.
                  |- `GET /management/metrics/banks/BANK_ID`: the records for calls about one bank. Requires the Role CanGetMetricsAtOneBank at that bank.
                  |- `GET /my/metrics`: the calling User's own calls, together with the calls made by agents under Consents that User granted. No Role is required.

@@ -3,6 +3,19 @@
 ### Most recent changes at top of file
 ```
 Date          Commit        Action
+26/12/2026    TBD           ADDED: v6.0.0 figures for supervisory reporting, for CLIENTS that report on each participant.
+                            1. GET /management/aggregate-metrics (v6.0.0 only) now also returns error_count, the calls
+                               answered with HTTP status 400 or above, and percentile_95_response_time. The v3.0.0 and
+                               v5.1.0 answers are unchanged.
+                            2. New GET /management/aggregate-metrics/consumers gives one row for each Consumer that
+                               made calls in a date range: consumer_id, count, error_count, average_response_time and
+                               percentile_95_response_time. It takes the filters of aggregate metrics and requires the
+                               Role CanReadAggregateMetrics.
+                            3. New GET /management/consents/counts gives one row for each Consumer: consents_created,
+                               consents_revoked and consents_expired in a date range. It requires the new Role
+                               CanGetConsentCounts.
+                            All three keep one call to aggregate_metrics_max_days days (default 31); a longer range
+                            gives HTTP 400 with OBP-10069. No new props.
 26/12/2026    TBD           ADDED: v6.0.0 GET /regulated-entities/REGULATED_ENTITY_ID/jwks, for CLIENTS. It returns the
                             current public keys of a Regulated Entity as a JSON Web Key Set (JWKS), built from the
                             certificates the entity holds. Anyone can call it, without logging in. Each key carries

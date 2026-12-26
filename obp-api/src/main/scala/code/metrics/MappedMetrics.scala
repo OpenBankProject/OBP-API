@@ -309,6 +309,34 @@ object MappedMetrics extends APIMetrics with MdcLoggable{
     getAllAggregateMetricsBox(queryParams: List[OBPQueryParam], isNewVersion)
   }
   
+  // Cached like the aggregate it belongs to, so a report read twice runs the query once.
+  override def getAggregateMetricsErrorsFuture(queryParams: List[OBPQueryParam], isNewVersion: Boolean): Future[Box[List[AggregateMetricsErrors]]] = Future {
+    val cacheKey = CacheKey("code.metrics.MappedMetrics", "getAggregateMetricsErrorsFuture", queryParams, isNewVersion)
+    val cacheTTL = determineMetricsCacheTTL(queryParams)
+    Caching.memoizeSyncWithProvider(Some(cacheKey))(cacheTTL.seconds){
+      val fromDate = queryParams.collect { case OBPFromDate(value) => value }.headOption
+      val toDate = queryParams.collect { case OBPToDate(value) => value }.headOption
+      val filters = filtersFrom(queryParams, withCorrelationId = true)
+      tryo {
+        DoobieMetricsQueries.getAggregateMetricsErrors(fromDate.get, toDate.get, filters, isNewVersion)
+      }
+    }
+  }
+
+  // Cached by date range and filters, with the long TTL once the range is stable.
+  override def getAggregateMetricsByConsumerFuture(queryParams: List[OBPQueryParam]): Future[Box[List[ConsumerAggregateMetrics]]] = Future {
+    val cacheKey = CacheKey("code.metrics.MappedMetrics", "getAggregateMetricsByConsumerFuture", queryParams)
+    val cacheTTL = determineMetricsCacheTTL(queryParams)
+    Caching.memoizeSyncWithProvider(Some(cacheKey))(cacheTTL.seconds){
+      val fromDate = queryParams.collect { case OBPFromDate(value) => value }.headOption
+      val toDate = queryParams.collect { case OBPToDate(value) => value }.headOption
+      val filters = filtersFrom(queryParams, withCorrelationId = true)
+      tryo {
+        DoobieMetricsQueries.getAggregateMetricsByConsumer(fromDate.get, toDate.get, filters)
+      }
+    }
+  }
+
   override def bulkDeleteMetrics(): Boolean = {
     MappedMetric.deleteAll()
     true

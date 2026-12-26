@@ -1608,6 +1608,9 @@ object ApiRole extends MdcLoggable{
   lazy val canGetConsentsAtOneBank = CanGetConsentsAtOneBank()
   case class CanGetConsentsAtAnyBank(requiresBankId: Boolean = false) extends ApiRole
   lazy val canGetConsentsAtAnyBank = CanGetConsentsAtAnyBank()
+  // Counts only, so a reporting service need not hold the right to read every Consent.
+  case class CanGetConsentCounts(requiresBankId: Boolean = false) extends ApiRole
+  lazy val canGetConsentCounts = CanGetConsentCounts()
 
   case class CanSeeAccountAccessForAnyUser(requiresBankId: Boolean = false) extends ApiRole
   lazy val canSeeAccountAccessForAnyUser = CanSeeAccountAccessForAnyUser()
