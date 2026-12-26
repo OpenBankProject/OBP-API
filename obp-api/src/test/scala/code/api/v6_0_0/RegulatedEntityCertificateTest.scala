@@ -48,7 +48,7 @@ import com.openbankproject.commons.model.{ErrorMessage, RegulatedEntityId}
 import com.openbankproject.commons.util.ApiVersion
 import net.liftweb.util.Helpers.randomString
 import org.json4s.native.Serialization.write
-import org.json4s.jvalue2extractable
+import org.json4s.{jvalue2extractable, jvalue2monadic}
 import org.scalatest.Tag
 
 import scala.concurrent.Await
@@ -65,8 +65,10 @@ class RegulatedEntityCertificateTest extends V600ServerSetup {
   object CreateEndpoint extends Tag(nameOf(Implementations6_0_0.createRegulatedEntityCertificate))
   object GetEndpoint extends Tag(nameOf(Implementations6_0_0.getRegulatedEntityCertificates))
   object DeleteEndpoint extends Tag(nameOf(Implementations6_0_0.deleteRegulatedEntityCertificate))
+  object JwksEndpoint extends Tag(nameOf(Implementations6_0_0.getRegulatedEntityJwks))
 
   private def certificates(entityId: String) = v6_0_0_Request / "regulated-entities" / entityId / "certificates"
+  private def jwks(entityId: String) = v6_0_0_Request / "regulated-entities" / entityId / "jwks"
 
   // Creates a Regulated Entity that may call the account information endpoints
   private def createEntity(): String =
@@ -180,6 +182,54 @@ class RegulatedEntityCertificateTest extends V600ServerSetup {
         .certificates.map(_.regulated_entity_certificate_id) should equal(List(newOne.regulated_entity_certificate_id))
       MappedRegulatedEntityProvider.deleteRegulatedEntity(entityId)
       MappedRegulatedEntityProvider.deleteRegulatedEntity(otherEntityId)
+    }
+  }
+
+  Feature(s"Get Regulated Entity JWKS - GET /regulated-entities/REGULATED_ENTITY_ID/jwks - $VersionOfApi") {
+
+    Scenario("anyone can read the keys of the current certificates, and an expired certificate is left out",
+      JwksEndpoint, VersionOfApi) {
+      grant(canCreateRegulatedEntityCertificate.toString)
+      val entityId = createEntity()
+      val current = List(newCertificatePem(), newCertificatePem()).map(pem =>
+        postCertificate(entityId, PostRegulatedEntityCertificateJsonV600(pem, None, None))
+          .body.extract[RegulatedEntityCertificateJsonV600])
+      postCertificate(entityId, PostRegulatedEntityCertificateJsonV600(expiredCertificatePem, None, None)).code should equal(201)
+
+      val response = makeGetRequest(jwks(entityId).GET)
+      response.code should equal(200)
+      val keys = (response.body \ "keys").children
+      keys should have size 2
+      keys.foreach { key =>
+        (key \ "kty").extract[String] should equal("RSA")
+        (key \ "n").extract[String] should not be empty
+        (key \ "e").extract[String] should not be empty
+        (key \ "kid").extract[String] should equal((key \ "x5t#S256").extract[String])
+        (key \ "d") should equal(org.json4s.JNothing)
+      }
+      // Each key carries its own certificate, so it can be matched to the certificate that was added
+      keys.map(key => (key \ "x5c").extract[List[String]].head) should contain theSameElementsAs
+        current.map(_.certificate_pem.replaceAll("-----(BEGIN|END) CERTIFICATE-----", "").replaceAll("\\s", ""))
+      MappedRegulatedEntityProvider.deleteRegulatedEntity(entityId)
+    }
+
+    Scenario("an entity with no current certificate gives an empty key set", JwksEndpoint, VersionOfApi) {
+      grant(canCreateRegulatedEntityCertificate.toString)
+      val withNoCertificate = createEntity()
+      val withAnExpiredOne = createEntity()
+      postCertificate(withAnExpiredOne, PostRegulatedEntityCertificateJsonV600(expiredCertificatePem, None, None)).code should equal(201)
+      List(withNoCertificate, withAnExpiredOne).foreach { entityId =>
+        val response = makeGetRequest(jwks(entityId).GET)
+        response.code should equal(200)
+        (response.body \ "keys") should equal(org.json4s.JArray(Nil))
+        MappedRegulatedEntityProvider.deleteRegulatedEntity(entityId)
+      }
+    }
+
+    Scenario("an unknown entity is 404", JwksEndpoint, VersionOfApi) {
+      val response = makeGetRequest(jwks("no-such-entity-" + randomString(6)).GET)
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should equal(RegulatedEntityNotFound)
     }
   }
 

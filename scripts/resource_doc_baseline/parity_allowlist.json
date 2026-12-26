@@ -923,6 +923,12 @@
     },
     {
       "version": "v6_0_0",
+      "endpoint": "getRegulatedEntityJwks",
+      "reason": "New in v6.0.0 for key publishing: returns a Regulated Entity's current public keys as a JWKS, built from its certificates. No Lift predecessor.",
+      "identity_digest": "cd654cba9fabfad921ba7e6384e8b86166550aa0392f8e139cfce3ca6eb1c094"
+    },
+    {
+      "version": "v6_0_0",
       "endpoint": "createConsent",
       "reason": "v6.0.0 now registers its own explicit ResourceDoc for POST /my/consents/IMPLICIT (previously served only via the v5.1.0 doc through version aggregation); real, deliberate addition, not drift.",
       "identity_digest": "c02bfcf72b542dc309204ecebda8155e0bdbafdc6d9515cd609c1e3ec87f1969"

@@ -3,6 +3,13 @@
 ### Most recent changes at top of file
 ```
 Date          Commit        Action
+26/12/2026    TBD           ADDED: v6.0.0 GET /regulated-entities/REGULATED_ENTITY_ID/jwks, for CLIENTS. It returns the
+                            current public keys of a Regulated Entity as a JSON Web Key Set (JWKS), built from the
+                            certificates the entity holds. Anyone can call it, without logging in. Each key carries
+                            its certificate in x5c, and its kid and x5t#S256 are the SHA-256 thumbprint of the
+                            certificate. During a renewal the key set holds the old and the new key. An entity with
+                            no current certificate gives an empty key set, and an unknown entity gives HTTP 404 with
+                            OBP-34100. No new Role and no new props.
 24/12/2026    TBD           CHANGED: OBP-API is built with Scala 3, and Liquibase now creates and changes the database
                             tables, for OPERATORS and DEVELOPERS. Lift Mapper and its Schemifier are gone: Doobie reads
                             and writes the rows, and the tables are described once in db/changelog/, from which
@@ -577,6 +584,13 @@ Date          Commit        Action
 
 ```
 Date          Commit        Action
+26/12/2026    TBD           ADDED: v6.0.0 GET /regulated-entities/REGULATED_ENTITY_ID/jwks, for CLIENTS. It returns the
+                            current public keys of a Regulated Entity as a JSON Web Key Set (JWKS), built from the
+                            certificates the entity holds. Anyone can call it, without logging in. Each key carries
+                            its certificate in x5c, and its kid and x5t#S256 are the SHA-256 thumbprint of the
+                            certificate. During a renewal the key set holds the old and the new key. An entity with
+                            no current certificate gives an empty key set, and an unknown entity gives HTTP 404 with
+                            OBP-34100. No new Role and no new props.
 23/09/2026    TBD           CHANGED, action required: seven Roles are now granted per bank
                             rather than instance wide. They are the five Counterparty Attribute
                             Roles (CanCreateCounterpartyAttribute, CanGetCounterpartyAttribute,
@@ -620,6 +634,13 @@ Date          Commit        Action
 
 ```
 Date          Commit        Action
+26/12/2026    TBD           ADDED: v6.0.0 GET /regulated-entities/REGULATED_ENTITY_ID/jwks, for CLIENTS. It returns the
+                            current public keys of a Regulated Entity as a JSON Web Key Set (JWKS), built from the
+                            certificates the entity holds. Anyone can call it, without logging in. Each key carries
+                            its certificate in x5c, and its kid and x5t#S256 are the SHA-256 thumbprint of the
+                            certificate. During a renewal the key set holds the old and the new key. An entity with
+                            no current certificate gives an empty key set, and an unknown entity gives HTTP 404 with
+                            OBP-34100. No new Role and no new props.
 23/09/2026    TBD           RENAMED props: dynamic_code_compile_validate_enable is now
                             dynamic_code_obp_calls_are_restricted, and
                             dynamic_code_compile_validate_dependencies is now
@@ -644,6 +665,13 @@ Date          Commit        Action
                             No behaviour change, names only.
 
 Date          Commit        Action
+26/12/2026    TBD           ADDED: v6.0.0 GET /regulated-entities/REGULATED_ENTITY_ID/jwks, for CLIENTS. It returns the
+                            current public keys of a Regulated Entity as a JSON Web Key Set (JWKS), built from the
+                            certificates the entity holds. Anyone can call it, without logging in. Each key carries
+                            its certificate in x5c, and its kid and x5t#S256 are the SHA-256 thumbprint of the
+                            certificate. During a renewal the key set holds the old and the new key. An entity with
+                            no current certificate gives an empty key set, and an unknown entity gives HTTP 404 with
+                            OBP-34100. No new Role and no new props.
 23/09/2026    TBD           REMOVED: the dynamic-code sandbox, and with it the props
                             dynamic_code_sandbox_enable and dynamic_code_sandbox_permissions.
                             An instance that still sets either will simply ignore them.
@@ -678,6 +706,13 @@ Date          Commit        Action
                             cancelling on every run since the build moved to JDK 21+.
 
 Date          Commit        Action
+26/12/2026    TBD           ADDED: v6.0.0 GET /regulated-entities/REGULATED_ENTITY_ID/jwks, for CLIENTS. It returns the
+                            current public keys of a Regulated Entity as a JSON Web Key Set (JWKS), built from the
+                            certificates the entity holds. Anyone can call it, without logging in. Each key carries
+                            its certificate in x5c, and its kid and x5t#S256 are the SHA-256 thumbprint of the
+                            certificate. During a renewal the key set holds the old and the new key. An entity with
+                            no current certificate gives an empty key set, and an unknown entity gives HTTP 404 with
+                            OBP-34100. No new Role and no new props.
 22/09/2026    TBD           CONFIG CHANGE: public_obp_mcp_url now denotes the MCP instance that
                             external clients can authenticate against (AUTH_PROVIDER=obp-oidc,
                             OBP_AUTHORIZATION_VIA=oauth, full OAuth 2.1 + Dynamic Client

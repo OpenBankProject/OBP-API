@@ -1792,7 +1792,8 @@ object Http4s600 {
       deleteSystemDynamicEntityCascade,
       createRegulatedEntityCertificate,
       getRegulatedEntityCertificates,
-      deleteRegulatedEntityCertificate
+      deleteRegulatedEntityCertificate,
+      getRegulatedEntityJwks
       // createCorporateCustomer + createRetailCustomer deferred — share
       // the 60-line date-parsing/customer-number generation logic of
       // createCustomer (already migrated); will batch as a focused pass.
@@ -7093,6 +7094,17 @@ object Http4s600 {
         }
     }
 
+    // Route: GET /obp/v6.0.0/regulated-entities/REGULATED_ENTITY_ID/jwks (public, no login)
+    lazy val getRegulatedEntityJwks: Http4sRoute = Http4sRoute {
+      case req @ GET -> `prefixPath` / "regulated-entities" / entityId / "jwks" =>
+        EndpointHelpers.executeAndRespond(req) { implicit cc =>
+          for {
+            entity <- regulatedEntityOr404(entityId, cc)
+            keySet <- Future(code.regulatedentities.RegulatedEntityCertificates.currentJwks(entity.entityId))
+          } yield com.openbankproject.commons.util.JsonAliases.parse(keySet.toString(true))
+        }
+    }
+
     // `lazy val`: `resourceDocs +=` registrations are interleaved with endpoint
     // definitions throughout the rest of this object body (244 calls, all AFTER
     // this line). `ResourceDocMiddleware.apply` builds the lookup index from the
@@ -7229,6 +7241,42 @@ object Http4s600 {
         List(apiTagDirectory, apiTagApi),
         Some(List(canDeleteRegulatedEntityCertificate)),
         http4sPartialFunction = Some(deleteRegulatedEntityCertificate)
+      )
+      // An example key set, as JSON, because a JWK has a member named x5t#S256
+      val exampleJwks = com.openbankproject.commons.util.JsonAliases.parse(
+        """{"keys": [{
+          |  "kty": "RSA",
+          |  "use": "sig",
+          |  "kid": "Xyu4DpafQTaxyOLwSp18O24fCi1MuL6fOh1cK-T2qsg",
+          |  "n": "hrB0OWqg6AeNU3WCnhheG18R5EbQtdNYGOaSeylTjkj2lZr0_vkhNVYvase-CroxO4HOT06InxTYwLnmJiyv2cZxReuoVjTlk",
+          |  "e": "AQAB",
+          |  "x5c": ["MIIDdzCCAl+gAwIBAgIE..."],
+          |  "x5t#S256": "Xyu4DpafQTaxyOLwSp18O24fCi1MuL6fOh1cK-T2qsg"
+          |}]}""".stripMargin)
+      resourceDocs += ResourceDoc(
+        implementedInApiVersion,
+        nameOf(getRegulatedEntityJwks),
+        "GET",
+        "/regulated-entities/REGULATED_ENTITY_ID/jwks",
+        "Get Regulated Entity JWKS",
+        s"""Get the current public keys of a Regulated Entity as a JSON Web Key Set (JWKS).
+        |
+        |Anyone can call this endpoint, without logging in. Other parties use it to check the entity's signatures.
+        |
+        |The key set holds one key for each certificate of the entity that is current now.
+        |A certificate is current while the time is between its valid-from and valid-to dates.
+        |An entity with no current certificate gives an empty key set.
+        |
+        |Each key carries its certificate in `x5c`. Its `kid` and `x5t#S256` are the certificate's SHA-256 thumbprint.
+        |During a renewal the old and the new certificate are both current, so the key set holds both keys.
+        |See [Regulated Entities](/glossary#Regulated-Entities).
+        |""".stripMargin,
+        EmptyBody,
+        exampleJwks,
+        List(RegulatedEntityNotFound, UnknownError),
+        List(apiTagDirectory, apiTagApi),
+        None,
+        http4sPartialFunction = Some(getRegulatedEntityJwks)
       )
     }
 

@@ -5587,6 +5587,18 @@ object Glossary extends MdcLoggable  {
                  |
                  |An entity can still be matched in the older ways: by its `CERTIFICATE_SERIAL_NUMBER` and `CERTIFICATE_CA_NAME` attributes, or, when a Consumer is registered, by its single `entity_certificate_public_key`. Those ways have no dates.
                  |
+                 |## Publishing the public keys (JWKS):
+                 |
+                 |OBP publishes the current public keys of a regulated entity as a JSON Web Key Set (JWKS). Other parties fetch the key set to check a signature the entity has made, as they do with a directory in UK Open Banking.
+                 |
+                 |`GET /regulated-entities/REGULATED_ENTITY_ID/jwks` (v6.0.0) returns the key set. Anyone can call it, without logging in, because the keys are public.
+                 |
+                 |The key set holds one key for each current certificate of the entity. Each key carries its certificate in `x5c`. Its `kid` and `x5t#S256` are the SHA-256 thumbprint of the certificate.
+                 |
+                 |During a renewal the old and the new certificate are both current, so the key set holds both keys. When a certificate expires or is deleted, its key leaves the key set. An entity with no current certificate gives an empty key set. An unknown entity gives the error `OBP-34100` and HTTP status 404.
+                 |
+                 |The key set is built only from the certificates added with the endpoints above. It does not include the single `entity_certificate_public_key`.
+                 |
                  |## Real-Time Entity / Certificate Retrieval:
                  |
                  |Regulated Entities can be retrieved in real time from the National Authority / National Bank through the following data flow patterns:

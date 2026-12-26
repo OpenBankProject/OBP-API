@@ -31,12 +31,17 @@ import java.security.MessageDigest
 import java.security.cert.X509Certificate
 import java.util.Date
 
-import code.api.util.{APIUtil, DoobieUtil}
+import code.api.util.{APIUtil, BerlinGroupSigning, DoobieUtil}
+import com.nimbusds.jose.jwk.{ECKey, JWK, JWKSet, RSAKey}
+import com.nimbusds.jose.util.Base64URL
 import doobie._
 import doobie.implicits._
 import doobie.implicits.javasql._
 import net.liftweb.common.{Box, Empty, Full}
 import net.liftweb.common.Box.tryo
+
+import scala.jdk.CollectionConverters._
+import scala.util.Try
 
 /**
  * The certificates of a Regulated Entity.
@@ -108,6 +113,25 @@ object RegulatedEntityCertificates {
   def isHeldButNotCurrent(certificate: X509Certificate, at: Date = new Date()): Boolean = {
     val held = getByFingerprint(certificate)
     held.nonEmpty && !held.exists(_.isCurrentAt(at))
+  }
+
+  /** The certificate's public key as a JSON Web Key. Its `kid` is the certificate's SHA-256 thumbprint. */
+  def jwkOf(certificate: X509Certificate): JWK = {
+    val thumbprint = Base64URL.encode(MessageDigest.getInstance("SHA-256").digest(certificate.getEncoded))
+    JWK.parse(certificate) match {
+      case rsa: RSAKey => new RSAKey.Builder(rsa).keyID(thumbprint.toString).x509CertSHA256Thumbprint(thumbprint).build()
+      case ec: ECKey => new ECKey.Builder(ec).keyID(thumbprint.toString).x509CertSHA256Thumbprint(thumbprint).build()
+      case other => other
+    }
+  }
+
+  /** The public keys of the entity's current certificates, as a JSON Web Key Set. */
+  def currentJwks(regulatedEntityId: String, at: Date = new Date()): JWKSet = {
+    // A certificate whose key cannot be written as a JWK is left out, so the others are still published
+    val keys: List[JWK] = getCertificates(regulatedEntityId).filter(_.isCurrentAt(at)).flatMap { held =>
+      Try(jwkOf(BerlinGroupSigning.parseCertificate(held.certificatePem))).toOption
+    }
+    new JWKSet(keys.asJava)
   }
 }
 
