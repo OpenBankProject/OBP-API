@@ -109,7 +109,8 @@ object Http4sBGv13PIS extends MdcLoggable {
     s"${InvalidTransactionRequestType.replaceAll("TRANSACTION_REQUEST_TYPE", "PAYMENT_SERVICE in the URL.")}: '${paymentService}'.It should be `payments` or `periodic-payments` for now, will support `bulk-payments` soon"
   }
 
-  private val PlainDecimalAmount = """^-?\d{1,14}(\.\d{1,3})?$""".r
+  // one rule for an amount, shared with the confirmation of funds endpoint
+  private[v1_3] val PlainDecimalAmount = """^-?\d{1,14}(\.\d{1,3})?$""".r
 
   private def checkPaymentProductError(paymentProduct: String) =
     s"${InvalidTransactionRequestType.replaceAll("TRANSACTION_REQUEST_TYPE", "PAYMENT_PRODUCT in the URL.")}: '${paymentProduct}'.It should be `sepa-credit-transfers`for now, will support (instant-sepa-credit-transfers, target-2-payments, cross-border-credit-transfers) soon."
