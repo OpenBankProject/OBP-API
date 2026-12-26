@@ -482,7 +482,9 @@ object Http4sBGv13PIS extends MdcLoggable {
   private def tppRedirectLinks(payment: TransactionRequest, callContext: Option[CallContext]): Future[List[(String, String)]] =
     NewStyle.function.getTransactionRequestAttributes(BankId(payment.from.bank_id), payment.id, callContext).map { case (attributes, _) =>
       List(RequestHeader.`TPP-Redirect-URI` -> "tppRedirect", RequestHeader.`TPP-Nok-Redirect-URI` -> "tppNokRedirect").flatMap {
-        case (name, link) => attributes.find(_.name == name).map(attribute => link -> attribute.value)
+        // an address that breaks the redirect URL rules is left out
+        case (name, link) => attributes.find(_.name == name).map(_.value)
+          .filter(code.api.util.RedirectUrlValidation.problemWith(_).isEmpty).map(link -> _)
       }
     }
 
