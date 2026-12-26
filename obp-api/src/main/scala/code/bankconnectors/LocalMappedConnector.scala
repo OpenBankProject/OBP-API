@@ -2363,7 +2363,8 @@ object LocalMappedConnector extends Connector with MdcLoggable {
         Connector.connector.vend.getBankAccountByRoutingLegacy(None, toAccountRoutingScheme, toAccountRoutingAddress, callContext) match {
           case Full(bankAccount) => Future.successful(bankAccount)
           case _: EmptyBox =>
-            NewStyle.function.getCounterpartyByIban(toAccountRoutingAddress, callContext).flatMap(counterparty =>
+            // only a counterparty of the paying account can be the payee
+            NewStyle.function.getCounterpartyByIbanAndBankAccountId(toAccountRoutingAddress, fromBankId, fromAccountId, callContext).flatMap(counterparty =>
               NewStyle.function.getBankAccountFromCounterparty(counterparty._1, isOutgoingAccount = true, callContext)
             )
         }
@@ -5490,7 +5491,8 @@ object LocalMappedConnector extends Connector with MdcLoggable {
               body.to_sepa.get
             }
             toCounterpartyIBan = bodyToCounterpartyIBan.iban
-            (toCounterparty, callContext) <- NewStyle.function.getCounterpartyByIban(toCounterpartyIBan, callContext)
+            // look the payee up again among the paying account's own counterparties
+            (toCounterparty, callContext) <- NewStyle.function.getCounterpartyByIbanAndBankAccountId(toCounterpartyIBan, fromAccount.bankId, fromAccount.accountId, callContext)
             (toAccount, callContext) <- NewStyle.function.getBankAccountFromCounterparty(toCounterparty, true, callContext)
             sepaBody = TransactionRequestBodySEPAJSON(
               to = IbanJson(toCounterpartyIBan),
