@@ -29,6 +29,7 @@ package code.api.v4_0_0
 
 import org.json4s.jvalue2monadic
 import code.api.util.APIUtil.OAuth._
+import code.api.util.APIUtil.OAuth.{Consumer, Token}
 import org.json4s.jvalue2extractable
 import code.api.util.ErrorMessages
 import code.api.v4_0_0.Http4s400.Implementations4_0_0
@@ -65,6 +66,7 @@ class ConsentTests extends V400ServerSetup with DefaultUsers {
   object VersionOfApi extends Tag(ApiVersion.v4_0_0.toString)
   object ApiEndpoint1 extends Tag("getConsents")
   object ApiEndpoint2 extends Tag(nameOf(Implementations4_0_0.updateConsentStatus))
+  object ApiEndpoint3 extends Tag(nameOf(Implementations4_0_0.addConsentUser))
 
   // THIS-CODE-IS-COMMENTED-OUT-BECAUSE-IT-IS-UNREACHABLE-IN-OBP-BEFORE-OBPv5.1.0
   // Commented out: every scenario here only exercised endpoints that only OBP versions below v5.1.0 could reach. See docs/OLD_VERSION_ONLY_CODE.md.
@@ -193,6 +195,56 @@ class ConsentTests extends V400ServerSetup with DefaultUsers {
       setPropsValues("sca_front_end_consumer_ids" -> "")
       reject(consent.consentId).code should equal(404)
       storedStatus(consent.consentId) should equal(ConsentStatus.received.toString)
+    }
+  }
+
+  Feature(s"Assuring that endpoint $ApiEndpoint3 lets a person add only themselves, at the consent's own app - v4.0.0") {
+
+    // A consent that testConsumer created with its client token, bound to nobody yet.
+    def unboundConsent() = Consents.consentProvider.vend.createBerlinGroupConsent(
+      user = None, consumer = Some(testConsumer), recurringIndicator = false,
+      validUntil = new java.util.Date(System.currentTimeMillis() + 86400000L), frequencyPerDay = 1,
+      combinedServiceIndicator = false, apiStandard = Some(ConstantsBG.berlinGroupVersion1.apiStandard),
+      apiVersion = Some(ConstantsBG.berlinGroupVersion1.apiShortVersion)
+    ).openOrThrowException("consent")
+
+    def addUser(consentId: String, caller: Option[(Consumer, Token)], userId: String) = makePutRequest(
+      (v4_0_0_Request / "banks" / testBankId1.value / "consents" / consentId / "user-update-request").PUT <@ (caller),
+      write(PutConsentUserJsonV400(user_id = userId)))
+
+    def storedUserId(consentId: String) =
+      Consents.consentProvider.vend.getConsentByConsentId(consentId).openOrThrowException("consent").userId
+
+    Scenario(s"We try to add a user to a consent that is not ours to claim - $ApiEndpoint3", ApiEndpoint3, VersionOfApi) {
+      setPropsValues("sca_front_end_consumer_ids" -> "")
+      Given("A consent created by user1's app, bound to nobody")
+      val consent = unboundConsent()
+
+      When("user2, signed in at another app, adds themselves")
+      val fromAnotherApp = addUser(consent.consentId, user2, resourceUser2.userId)
+      Then("We should get a 404, as if the consent did not exist, and no JWT")
+      fromAnotherApp.code should equal(404)
+      fromAnotherApp.body.extract[ErrorMessage].message should startWith(ErrorMessages.ConsentNotFound)
+      (fromAnotherApp.body \ "jwt") should equal(JNothing)
+
+      When("user1, signed in at the consent's own app, adds user2")
+      val someoneElse = addUser(consent.consentId, user1, resourceUser2.userId)
+      Then("We should get a 404 as well")
+      someoneElse.code should equal(404)
+      someoneElse.body.extract[ErrorMessage].message should startWith(ErrorMessages.ConsentNotFound)
+
+      And("The consent still belongs to nobody")
+      Option(storedUserId(consent.consentId)).forall(_.trim.isEmpty) should equal(true)
+    }
+
+    Scenario(s"We add ourselves to a consent at the app that created it - $ApiEndpoint3", ApiEndpoint3, VersionOfApi) {
+      setPropsValues("sca_front_end_consumer_ids" -> "")
+      val consent = unboundConsent()
+      When("user1, signed in at the consent's own app, adds themselves")
+      val response = addUser(consent.consentId, user1, resourceUser1.userId)
+      Then("The consent is theirs")
+      response.code should equal(200)
+      storedUserId(consent.consentId) should equal(resourceUser1.userId)
     }
   }
  }

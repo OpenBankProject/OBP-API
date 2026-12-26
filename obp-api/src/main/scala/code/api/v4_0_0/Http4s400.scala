@@ -5596,7 +5596,7 @@ object Http4s400 {
 
     lazy val addConsentUser: Http4sRoute = Http4sRoute {
       case req @ PUT -> `prefixPath` / "banks" / _ / "consents" / consentId / "user-update-request" =>
-        EndpointHelpers.withUserAndBankAndBody[PutConsentUserJsonV400, Any](req) { (_, _, putJson, cc) =>
+        EndpointHelpers.withUserAndBankAndBody[PutConsentUserJsonV400, Any](req) { (caller, _, putJson, cc) =>
           for {
             user <- code.users.Users.users.vend.getUserByUserIdFuture(putJson.user_id) map { box =>
               unboxFullOrFail(box, Some(cc),
@@ -5605,6 +5605,16 @@ object Http4s400 {
             consent <- Future(
               code.consent.Consents.consentProvider.vend.getConsentByConsentId(consentId)
             ) map { box => connectorEmptyResponse(box, Some(cc)) }
+            // a person adds only themselves, at the consent's app or the SCA front end
+            _ <- code.util.Helper.booleanToFuture(
+              s"$ConsentNotFound Current CONSENT_ID($consentId) ",
+              404, cc = Some(cc)) {
+              val callerConsumerId = cc.consumer.toOption.map(_.consumerId)
+              user.userId == caller.userId &&
+                code.api.util.Consent.genuinePsu(cc).exists(_.userId == caller.userId) &&
+                (code.api.util.Consent.isScaFrontEnd(callerConsumerId) ||
+                  Option(consent.consumerId).filter(_.trim.nonEmpty).exists(callerConsumerId.contains))
+            }
             _ <- code.util.Helper.booleanToFuture(ConsentUserAlreadyAdded, cc = Some(cc)) {
               Option(consent.userId).forall(_.isBlank)
             }
@@ -5809,6 +5819,9 @@ object Http4s400 {
         |
         |
         |This endpoint is used to add the User of Consent.
+        |
+        |The user_id must be the logged-in user's own. The call must come from the Consumer that created the consent or from the bank's SCA front end.
+        |Any other call returns 404 $ConsentNotFound
         |
         |Each Consent has one of the following states: ${ConsentStatus.values.toList.sorted
          .mkString(", ")}.

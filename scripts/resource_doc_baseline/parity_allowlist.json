@@ -1581,6 +1581,14 @@
     },
     {
       "version": "v4_0_0",
+      "endpoint": "addConsentUser",
+      "field": "description",
+      "reason": "Says that the user_id must be the caller's own and that the call must come from the consent's Consumer or the SCA front end, because the endpoint now checks both.",
+      "lift_digest": "2670049542feab60d32a5252f810bbcf4fc14be3fce4f7f0030e4edfcce4feed",
+      "http4s_digest": "1e8ee116d396d194789cb724bba475a29ac8ce2d07af170e4e35dad1e8aa1de5"
+    },
+    {
+      "version": "v4_0_0",
       "endpoint": "updateMyPersonalUserAttribute",
       "field": "errorResponseBodies",
       "reason": "Added UserAttributeNotFound (404): the attribute id must be one of the caller's personal attributes, else a user could take over another user's attribute",
