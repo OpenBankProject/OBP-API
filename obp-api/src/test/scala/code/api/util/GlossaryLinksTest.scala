@@ -70,5 +70,14 @@ class GlossaryLinksTest extends ServerSetup {
         .findFirstIn(glossaryItem.description()).isDefined).map(_.title)
       relative shouldBe empty
     }
+
+    // a token in the docs is a placeholder, never one a service once issued
+    Scenario("show no JSON Web Token in the Google OpenID Connect and DAuth examples") {
+      val jwt = """eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+""".r
+      val examples = Glossary.glossaryItems.toList.filter(glossaryItem =>
+        List("OpenID Connect with Google", APIUtil.DAuthHeaderKey).contains(glossaryItem.title))
+      examples.map(_.title).toSet shouldBe Set("OpenID Connect with Google", APIUtil.DAuthHeaderKey)
+      examples.filter(glossaryItem => jwt.findFirstIn(glossaryItem.description()).isDefined).map(_.title) shouldBe empty
+    }
   }
 }
