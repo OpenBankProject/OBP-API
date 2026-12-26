@@ -1300,6 +1300,9 @@ object LocalMappedConnectorInternal extends MdcLoggable {
                 AttributeTypeDocs.typesWithExamples
 
               for{
+                // the payer cannot give an attribute a name only OBP itself writes
+                _ <- code.transactionRequestAttribute.ReservedTransactionRequestAttributeNames.refuse(
+                  attributes.map(_.name), callContext)
                 _ <- NewStyle.function.tryons(failMsg, 400, callContext) {
                   attributes.map(attribute => TransactionRequestAttributeType.withName(attribute.attribute_type))
                 }

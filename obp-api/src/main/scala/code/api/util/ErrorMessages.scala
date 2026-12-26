@@ -582,6 +582,8 @@ object ErrorMessages {
   val BankAccountNotFoundByAccountId = "OBP-30076: Bank Account not found. Please specify a valid value for ACCOUNT_ID."
 
   val TransactionRequestAttributeNotFound = "OBP-30078: Transaction Request Attribute not found. Please specify a valid value for TRANSACTION_REQUEST_ATTRIBUTE_ID."
+  // the names are listed in ReservedTransactionRequestAttributeNames
+  val TransactionRequestAttributeNameReserved = "OBP-30357: This Transaction Request Attribute name is kept for OBP itself. Names starting with open_corridor_, and the names TPP-Redirect-URI and TPP-Nok-Redirect-URI, cannot be set or changed here. Please use another name."
 
   val ApiCollectionNotFound = "OBP-30079: ApiCollection not found."
   val CreateApiCollectionError = "OBP-30080: Could not create ApiCollection."

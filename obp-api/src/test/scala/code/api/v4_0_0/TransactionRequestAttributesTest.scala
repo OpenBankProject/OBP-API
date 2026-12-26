@@ -155,7 +155,7 @@ class TransactionRequestAttributesTest extends V400ServerSetup {
         val createResponse = makePostRequest(createRequest, write(evidence))
         Then("We should get a 400")
         createResponse.code should equal(400)
-        createResponse.body.extract[ErrorMessage].message should include(InvalidJsonValue)
+        createResponse.body.extract[ErrorMessage].message should equal(TransactionRequestAttributeNameReserved)
 
         When("We rename an ordinary attribute to open_corridor_commitment")
         val attributeId = createTransactionRequestAttributeEndpoint(bankId, accountId, transactionRequestId, user1)
@@ -163,7 +163,52 @@ class TransactionRequestAttributesTest extends V400ServerSetup {
         val updateResponse = makePutRequest(updateRequest, write(evidence))
         Then("We should get a 400")
         updateResponse.code should equal(400)
-        updateResponse.body.extract[ErrorMessage].message should include(InvalidJsonValue)
+        updateResponse.body.extract[ErrorMessage].message should equal(TransactionRequestAttributeNameReserved)
+      }
+    }
+  }
+
+  Feature(s"test $ApiEndpoint1 and $ApiEndpoint2 version $VersionOfApi - the Berlin Group return address names are refused") {
+    if (!APIUtil.getPropsAsBoolValue("transactionRequests_enabled", defaultValue = false)) {
+      ignore("Attributes named TPP-Redirect-URI or TPP-Nok-Redirect-URI cannot be created, renamed to or edited", ApiEndpoint1, VersionOfApi) {}
+    } else {
+      Scenario("Attributes named TPP-Redirect-URI or TPP-Nok-Redirect-URI cannot be created, renamed to or edited", ApiEndpoint1, ApiEndpoint2, VersionOfApi) {
+        val transactionRequestId = randomTransactionRequestViaEndpoint(bankId, accountId, view, user1).transaction_request_id
+        Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, canCreateTransactionRequestAttributeAtOneBank.toString())
+        Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, canUpdateTransactionRequestAttributeAtOneBank.toString())
+        val createRequest = (v4_0_0_Request / "banks" / bankId / "accounts" / accountId / "transaction-requests" / transactionRequestId / "attribute").POST <@ (user1)
+        val attributeId = createTransactionRequestAttributeEndpoint(bankId, accountId, transactionRequestId, user1)
+        val updateRequest = (v4_0_0_Request / "banks" / bankId / "accounts" / accountId / "transaction-requests" / transactionRequestId / "attributes" / attributeId).PUT <@ (user1)
+
+        // capitals and surrounding spaces make no difference
+        List("TPP-Redirect-URI", "TPP-Nok-Redirect-URI", " tpp-redirect-uri ").foreach { name =>
+          val returnAddress = postTransactionRequestAttributeJsonV400.copy(name = name, value = "https://elsewhere.example.com/back")
+
+          When(s"We create an attribute named '$name'")
+          val createResponse = makePostRequest(createRequest, write(returnAddress))
+          Then("We should get a 400")
+          createResponse.code should equal(400)
+          createResponse.body.extract[ErrorMessage].message should equal(TransactionRequestAttributeNameReserved)
+
+          When(s"We rename an ordinary attribute to '$name'")
+          val updateResponse = makePutRequest(updateRequest, write(returnAddress))
+          Then("We should get a 400")
+          updateResponse.code should equal(400)
+          updateResponse.body.extract[ErrorMessage].message should equal(TransactionRequestAttributeNameReserved)
+        }
+
+        When("We change the value of a return address OBP itself kept")
+        val kept = scala.concurrent.Await.result(
+          code.transactionRequestAttribute.TransactionRequestAttributeX.transactionRequestAttributeProvider.vend
+            .createOrUpdateTransactionRequestAttribute(com.openbankproject.commons.model.BankId(bankId),
+              com.openbankproject.commons.model.TransactionRequestId(transactionRequestId), None, "TPP-Redirect-URI",
+              com.openbankproject.commons.model.enums.TransactionRequestAttributeType.STRING, "https://tpp.example.com/back"),
+          scala.concurrent.duration.Duration(10, "seconds")).openOrThrowException("the attribute was not kept")
+        val editRequest = (v4_0_0_Request / "banks" / bankId / "accounts" / accountId / "transaction-requests" / transactionRequestId / "attributes" / kept.transactionRequestAttributeId).PUT <@ (user1)
+        val editResponse = makePutRequest(editRequest, write(putTransactionRequestAttributeJsonV400))
+        Then("We should get a 400")
+        editResponse.code should equal(400)
+        editResponse.body.extract[ErrorMessage].message should equal(TransactionRequestAttributeNameReserved)
       }
     }
   }

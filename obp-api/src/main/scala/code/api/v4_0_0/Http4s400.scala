@@ -3440,6 +3440,7 @@ object Http4s400 {
           NotPositiveAmount,
           InvalidTransactionRequestCurrency,
           PaymentChallengeHasNoOnBehalfOfUser,
+          TransactionRequestAttributeNameReserved,
           TransactionDisabled,
           UnknownError
         ),
@@ -4947,19 +4948,15 @@ object Http4s400 {
 
     // ─── Transaction Request Attribute ───────────────────────────────────────
 
-    private val openCorridorAttributeNameRefused =
-      s"$InvalidJsonValue Attribute names starting with open_corridor_ are kept for Open Corridor."
-
     lazy val createTransactionRequestAttribute: Http4sRoute = Http4sRoute {
       case req @ POST -> `prefixPath` / "banks" / bankIdStr / "accounts" / _ / "transaction-requests" / transactionRequestIdStr / "attribute" =>
         EndpointHelpers.withUserAndBankAndBodyCreated[TransactionRequestAttributeJsonV400, Any](req) { (_, bank, postedData, cc) =>
           for {
             (_, _) <- NewStyle.function.getTransactionRequestImpl(
               TransactionRequestId(transactionRequestIdStr), Some(cc))
-            // only Open Corridor itself writes its open_corridor_ attributes
-            _ <- code.util.Helper.booleanToFuture(openCorridorAttributeNameRefused, 400, Some(cc)) {
-              !postedData.name.trim.toLowerCase.startsWith("open_corridor_")
-            }
+            // only OBP itself writes the attributes whose names are reserved
+            _ <- code.transactionRequestAttribute.ReservedTransactionRequestAttributeNames.refuse(
+              postedData.name :: Nil, Some(cc))
             attrType <- NewStyle.function.tryons(
               s"$InvalidJsonFormat The `Type` field can only accept the following field: " +
                 AttributeTypeDocs.typesWithExamples,
@@ -4998,11 +4995,9 @@ object Http4s400 {
               existing.bankId == bank.bankId &&
                 existing.transactionRequestId.value == transactionRequestIdStr
             }
-            // Open Corridor's own attributes can be neither renamed to nor edited
-            _ <- code.util.Helper.booleanToFuture(openCorridorAttributeNameRefused, 400, Some(cc)) {
-              !(postedData.name :: existing.name :: Nil)
-                .exists(_.trim.toLowerCase.startsWith("open_corridor_"))
-            }
+            // a reserved name can be neither the new name nor the stored one
+            _ <- code.transactionRequestAttribute.ReservedTransactionRequestAttributeNames.refuse(
+              postedData.name :: existing.name :: Nil, Some(cc))
             (attr, _) <- NewStyle.function.createOrUpdateTransactionRequestAttribute(
               bank.bankId, TransactionRequestId(transactionRequestIdStr),
               Some(transactionRequestAttributeId), postedData.name, attrType,
@@ -5249,7 +5244,7 @@ object Http4s400 {
         transactionRequestAttributeJsonV400,
         transactionRequestAttributeResponseJson,
         List($AuthenticatedUserIsRequired, $BankNotFound, $BankAccountNotFound,
-        InvalidJsonFormat, InvalidJsonValue, UnknownError),
+        InvalidJsonFormat, TransactionRequestAttributeNameReserved, UnknownError),
         List(apiTagTransactionRequest, apiTagTransactionRequestAttribute, apiTagAttribute),
         Some(List(canCreateTransactionRequestAttributeAtOneBank)),
         http4sPartialFunction = Some(createTransactionRequestAttribute)
@@ -5269,7 +5264,7 @@ object Http4s400 {
         transactionRequestAttributeJsonV400,
         transactionRequestAttributeResponseJson,
         List($AuthenticatedUserIsRequired, $BankNotFound, $BankAccountNotFound,
-        InvalidJsonFormat, InvalidJsonValue, InvalidTransactionRequestId,
+        InvalidJsonFormat, TransactionRequestAttributeNameReserved, InvalidTransactionRequestId,
         TransactionRequestAttributeNotFound, UnknownError),
         List(apiTagTransactionRequest, apiTagTransactionRequestAttribute, apiTagAttribute),
         Some(List(canUpdateTransactionRequestAttributeAtOneBank)),

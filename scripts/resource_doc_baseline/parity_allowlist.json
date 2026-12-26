@@ -1235,17 +1235,17 @@
       "version": "v4_0_0",
       "endpoint": "createTransactionRequestAttribute",
       "field": "errorResponseBodies",
-      "reason": "Added InvalidJsonValue: attribute names starting with open_corridor_ are refused, as only Open Corridor writes its promise evidence",
+      "reason": "Added TransactionRequestAttributeNameReserved: a name kept for OBP itself (open_corridor_ names, TPP-Redirect-URI, TPP-Nok-Redirect-URI) is refused with 400, as OBP later trusts the values kept under those names",
       "lift_digest": "22b42cf46ffc484c35e2d723be48a60b1e6871529fe4babb89ea85783d51845b",
-      "http4s_digest": "0910a8510d3fb7ecc2a65867f0c21834c7998f5c3d8c2cf3e7241ef70fd7dfec"
+      "http4s_digest": "df206e9f075fb959d8883d13374153cdea4e7c29dcd756f0c59e3097d4ae7592"
     },
     {
       "version": "v4_0_0",
       "endpoint": "updateTransactionRequestAttribute",
       "field": "errorResponseBodies",
-      "reason": "Added InvalidJsonValue: attributes named open_corridor_ cannot be edited or renamed to, as only Open Corridor writes its promise evidence. Added InvalidTransactionRequestId and TransactionRequestAttributeNotFound: a 404 when the request or the attribute is not of the bank and account in the path",
+      "reason": "Added TransactionRequestAttributeNameReserved: an attribute with a name kept for OBP itself (open_corridor_ names, TPP-Redirect-URI, TPP-Nok-Redirect-URI) cannot be edited or renamed to. Added InvalidTransactionRequestId and TransactionRequestAttributeNotFound: a 404 when the request or the attribute is not of the bank and account in the path",
       "lift_digest": "22b42cf46ffc484c35e2d723be48a60b1e6871529fe4babb89ea85783d51845b",
-      "http4s_digest": "608a2322b7ceb6d489a7423cf520c7742776cfdc2f047ab582ecd7685207a385"
+      "http4s_digest": "0dc6190effb4a55218448a50f4642552b8ded8b36eacd2b185cc0dfdaa57129e"
     },
     {
       "version": "v4_0_0",
@@ -3043,9 +3043,9 @@
       "version": "v4_0_0",
       "endpoint": "createTransactionRequestCounterparty",
       "field": "errorResponseBodies",
-      "reason": "Adds PaymentChallengeHasNoOnBehalfOfUser (OBP-40064): a payment needing Strong Customer Authentication is refused when no person can be determined to address the challenge to, instead of being parked behind a challenge nobody can answer. See ON_BEHALF_OF_USER_ID_PLAN.md Decision 9.",
+      "reason": "Adds PaymentChallengeHasNoOnBehalfOfUser (OBP-40064): a payment needing Strong Customer Authentication is refused when no person can be determined to address the challenge to, instead of being parked behind a challenge nobody can answer. See ON_BEHALF_OF_USER_ID_PLAN.md Decision 9. Adds TransactionRequestAttributeNameReserved: an attribute in the body with a name kept for OBP itself is refused with 400.",
       "lift_digest": "4eac30b6b708ad9f30e688ef1327a01ff7f4280f982f77063851c9483e3179c2",
-      "http4s_digest": "36b31730de78f93aa41f09da7fe44eff78fe76dac497497e7562b84454a2e3b0"
+      "http4s_digest": "5aba90465d2002958b4d90fd260beda377d0f57af6e85fc545281aa4f93cde1e"
     },
     {
       "version": "v4_0_0",
