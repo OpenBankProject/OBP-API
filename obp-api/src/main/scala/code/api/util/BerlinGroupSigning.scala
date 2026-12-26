@@ -468,6 +468,27 @@ object BerlinGroupSigning extends MdcLoggable {
     }
   }
 
+  // With regulated_entities.check_status on, a call of an entity that is not active is refused
+  def refuseEntityThatIsNotActive(requestHeaders: List[HTTPParam], forwardResult: (Box[User], Option[CallContext])): OBPReturnType[Box[User]] = {
+    if (!code.regulatedentities.RegulatedEntityStatus.checkStatusEnabled) {
+      Future(forwardResult)
+    } else getCertificateFromTppSignatureCertificate(requestHeaders) match {
+      case Full(certificate) =>
+        for {
+          entities <- getRegulatedEntityByCertificate(certificate, forwardResult._2)
+        } yield {
+          entities.flatMap(code.regulatedentities.RegulatedEntityStatus.refusal(_)).headOption match {
+            case Some(message) =>
+              (ObpApiFailure(message, 403, forwardResult._2), forwardResult._2)
+            case None =>
+              forwardResult
+          }
+        }
+      case _ =>
+        Future(forwardResult)
+    }
+  }
+
   // Creates or updates the Consumer of the one regulated entity the certificate matched.
   private def createConsumerForEntity(
     single: RegulatedEntityTrait,

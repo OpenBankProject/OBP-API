@@ -5565,7 +5565,7 @@ object Glossary extends MdcLoggable  {
                  |
                  |OBP checks the status only when the property `regulated_entities.check_status` is true. It is false by default, and then the status changes nothing.
                  |
-                 |When it is true, a call matched to a regulated entity by its certificate is accepted only if the entity is active. Registering a Consumer against an entity that is not active is also refused. Both are refused with the error `OBP-34104` and HTTP status 403, and the message names the status.
+                 |When it is true, a call matched to a regulated entity by its certificate is accepted only if the entity is active. This holds for every Berlin Group call that sends a `TPP-Signature-Certificate`, whatever the value of `requirePsd2Certificates`, and for the other calls when `requirePsd2Certificates=ONLINE`. Registering a Consumer against an entity that is not active is also refused. Both are refused with the error `OBP-34104` and HTTP status 403, and the message names the status.
                  |
                  |An entity with no `ENTITY_STATUS` attribute counts as active, so existing entities keep working. Any other value is treated as not active and is logged as an error.
                  |

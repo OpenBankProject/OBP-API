@@ -454,6 +454,9 @@ object BerlinGroupCheck extends MdcLoggable {
               // Create Consumer on the fly on a first usage of RequestHeader.`TPP-Signature-Certificate`
               logger.info(s"Start BerlinGroupSigning.getOrCreateConsumer")
               BerlinGroupSigning.getOrCreateConsumer(reqHeaders, forwardResult)
+            // A TPP that already has a Consumer has its entity's status checked on every call
+            case verified @ (user, _) if user.isDefined || user == Empty =>
+              BerlinGroupSigning.refuseEntityThatIsNotActive(reqHeaders, verified)
             case forwardError => // Forward error case
               Future(forwardError)
           }

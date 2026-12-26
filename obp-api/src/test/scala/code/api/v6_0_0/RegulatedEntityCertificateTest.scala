@@ -36,8 +36,12 @@ import code.api.berlin.group.signing.TestCertificateGenerator
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.{canCreateRegulatedEntityCertificate, canDeleteRegulatedEntityCertificate, canGetRegulatedEntityCertificates}
 import code.api.util.ErrorMessages._
-import code.api.util.{APIUtil, CallContext}
+import code.api.util.{APIUtil, BerlinGroupCheck, CallContext}
 import code.api.util.APIUtil.HTTPParam
+import code.model.Consumer
+import com.openbankproject.commons.model.User
+import java.util.{Base64, UUID}
+import net.liftweb.common.{Box, Empty, Full}
 import code.api.v6_0_0.Http4s600.Implementations6_0_0
 import code.entitlement.Entitlement
 import code.regulatedentities.MappedRegulatedEntityProvider
@@ -96,6 +100,16 @@ class RegulatedEntityCertificateTest extends V600ServerSetup {
   private def certificateCheck(pem: String): Try[Boolean] = {
     val cc = CallContext(url = "/obp/v6.0.0/banks", requestHeaders = List(HTTPParam(RequestHeader.`PSD2-CERT`, List(pem))))
     Try(Await.result(APIUtil.passesPsd2Aisp(Some(cc)), 30.seconds)._1.openOrThrowException("no result"))
+  }
+
+  // Runs the Berlin Group checks of a call that presents this certificate in TPP-Signature-Certificate
+  private def berlinGroupCall(pem: String, consumer: Box[Consumer]): Try[(Box[User], Option[CallContext])] = {
+    val headers = List(
+      HTTPParam(RequestHeader.`X-Request-ID`, List(UUID.randomUUID().toString)),
+      HTTPParam(RequestHeader.`TPP-Signature-Certificate`, List(Base64.getEncoder.encodeToString(pem.getBytes(StandardCharsets.UTF_8)))))
+    val url = "/berlin-group/v1.3/consents/some-consent-id"
+    val cc = CallContext(url = url, requestHeaders = headers, consumer = consumer)
+    Try(Await.result(BerlinGroupCheck.validate(Full(""), "GET", url, headers, (Empty, Some(cc))), 30.seconds))
   }
 
   Feature(s"Create Regulated Entity Certificate - POST /regulated-entities/REGULATED_ENTITY_ID/certificates - $VersionOfApi") {
@@ -278,6 +292,30 @@ class RegulatedEntityCertificateTest extends V600ServerSetup {
           MappedRegulatedEntityProvider.deleteRegulatedEntity(entityId)
         }
       }
+    }
+
+    Scenario("a TPP that called before is refused with OBP-34104 once suspended, with requirePsd2Certificates left at NONE") {
+      setPropsValues("regulated_entities.check_status" -> "true", "berlin_group_mandatory_headers" -> RequestHeader.`X-Request-ID`)
+      grant(canCreateRegulatedEntityCertificate.toString)
+      // The entity starts with no status, which counts as active
+      val entityId = createEntity()
+      val pem = newCertificatePem()
+      postCertificate(entityId, PostRegulatedEntityCertificateJsonV600(pem, None, None)).code should equal(201)
+
+      val firstCall = berlinGroupCall(pem, Empty)
+      firstCall.isSuccess should equal(true)
+      val consumer = firstCall.get._2.map(_.consumer).getOrElse(Empty)
+      consumer.isDefined should equal(true)
+      // The second call comes from the Consumer the first call created
+      berlinGroupCall(pem, consumer).isSuccess should equal(true)
+
+      setStatus(entityId, "suspended")
+      val refused = berlinGroupCall(pem, consumer)
+      refused.isFailure should equal(true)
+      refused.failed.get.getMessage should include(RegulatedEntityIsNotActive)
+      refused.failed.get.getMessage should include("403")
+      refused.failed.get.getMessage should include("'suspended'")
+      MappedRegulatedEntityProvider.deleteRegulatedEntity(entityId)
     }
 
     Scenario("a deleted certificate is no longer accepted") {
