@@ -32,7 +32,7 @@ import code.api.Constant.INCOMING_SETTLEMENT_ACCOUNT_ID
 import code.api.util.APIUtil
 import code.api.util.APIUtil.OAuth._
 import code.api.util.ApiRole.{canAttachOpenCorridorPromise, canGetOpenCorridorRoutingPolicy, canUpdateOnwardRoutes, canUpdateOpenCorridorRoutingPolicy}
-import code.api.util.ErrorMessages.{AuthenticatedUserIsRequired, OpenCorridorDirectPaymentCannotConvert, OpenCorridorNoOnwardRoute, OpenCorridorRouteNotAllowedByPolicy, OpenCorridorRoutingPolicyHubNotMember, UserHasMissingRoles}
+import code.api.util.ErrorMessages.{AuthenticatedUserIsRequired, InvalidJsonValue, OpenCorridorDirectPaymentCannotConvert, OpenCorridorNoOnwardRoute, OpenCorridorRouteNotAllowedByPolicy, OpenCorridorRoutingPolicyHubNotMember, UserHasMissingRoles}
 import code.api.v6_0_0.V600ServerSetup
 import code.bankconnectors.DoobieBankAccountRoutingQueries
 import code.entitlement.Entitlement
@@ -218,6 +218,22 @@ class RoutingPolicyTest extends V600ServerSetup {
       val onward = parse(creditRows.head.payloadJson) \ "onward"
       (onward \ "beneficiary_bank_routings")(0) \ "address" should equal(JString(bankCBic))
       (onward \ "beneficiary_value" \ "amount") should equal(JString("112.00"))
+    }
+
+    Scenario("An amount with a huge exponent is refused with 400 before a hub is chosen", CreatePromiseEndpoint, VersionOfApi) {
+      setPropsValues("open_corridor_enabled" -> "true")
+      val currency = accountCurrency
+      val bankCBic = uniqueBic()
+      stateRouteToBankC(bankCBic, currency)
+      grant(bankA, canUpdateOpenCorridorRoutingPolicy.toString)
+      makePutRequest(policyUrl(bankA).PUT <@ user1, policyBody(List(bankB))).code should equal(200)
+
+      // Written out in full, this amount would be about a billion characters long.
+      val hugeAmount = promiseBody(bankCBic, currency).replace(""""amount": "10.00"""", """"amount": "1E999999999"""")
+      val response = makePostRequest(promiseUrl(bankA, testAccountId0.value).POST <@ user1, hugeAmount)
+      response.code should equal(400)
+      message(response) should startWith(InvalidJsonValue)
+      message(response) should include("at most 30 digits")
     }
 
     Scenario("A bank whose policy approves no hub cannot pay through one", CreatePromiseEndpoint, VersionOfApi) {
