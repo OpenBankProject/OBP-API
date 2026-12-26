@@ -281,6 +281,30 @@ class DeleteBankCascadeTest extends V400ServerSetup {
       accessRowsAt(otherBankId) should have size 1
     }
 
+    Scenario("We delete a bank that shares an account id with another bank", ApiEndpoint1, VersionOfApi) {
+      val bankId = createBank(APIUtil.generateUUID()).bankId.value
+      val otherBankId = createBank(APIUtil.generateUUID()).bankId.value
+      val accountId = createAccountViaEndpoint(bankId, addAccountJson, user1).account_id
+      val customerId = createAndGetCustomerIdViaEndpoint(bankId)
+      val otherCustomerId = createAndGetCustomerIdViaEndpoint(otherBankId)
+      // Each bank links its own customer to its own account, and the two accounts have the same id.
+      val links = code.customeraccountlinks.CustomerAccountLinkX.customerAccountLink.vend
+      links.createCustomerAccountLink(customerId, bankId, accountId, "Owner").isDefined should equal(true)
+      links.createCustomerAccountLink(otherCustomerId, otherBankId, accountId, "Owner").isDefined should equal(true)
+      def customerExists(id: String) = code.customer.MappedCustomer.findByCustomerId(id).isDefined
+      def linksAt(bank: String) = links.getCustomerAccountLinksByBankIdAccountId(bank, accountId).openOrThrowException("links")
+
+      When("We delete the first bank with the cascading endpoint")
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, ApiRole.canDeleteBankCascade.toString)
+      makeDeleteRequest((v4_0_0_Request / "management" / "cascading" / "banks" / bankId).DELETE <@(user1)).code should equal(200)
+
+      Then("Its customer and link are gone, and the other bank keeps its customer and link")
+      customerExists(customerId) should equal(false)
+      linksAt(bankId) shouldBe empty
+      customerExists(otherCustomerId) should equal(true)
+      linksAt(otherBankId) should have size 1
+    }
+
     Scenario("We delete a bank whose accounts have holders", ApiEndpoint1, VersionOfApi) {
       val bankId = createBank(APIUtil.generateUUID()).bankId.value
       val accountId = createAccountViaEndpoint(bankId, addAccountJson, user1).account_id

@@ -135,12 +135,18 @@ object DoobieCustomerAccountLinkProvider extends CustomerAccountLinkProvider {
     true
   }
 
-  /** Direct query used by deletion.DeleteBankCascade.delete (filters by accountId only). */
-  def findByAccountIdSync(accountId: String): List[CustomerAccountLinkRow] =
+  /** Direct query used by deletion.DeleteBankCascade.delete: the links of one account at one bank. */
+  def findByBankIdAccountIdSync(bankId: String, accountId: String): List[CustomerAccountLinkRow] =
     DoobieUtil.runQuery(
-      (selectCols ++ fr"WHERE accountid = $accountId")
+      (selectCols ++ fr"WHERE bankid = $bankId AND accountid = $accountId")
         .query[Row].to[List]
     ).map(rowOf)
+
+  /** Direct query used by deletion.DeleteBankCascade.delete: removes the links of one account at one bank. */
+  def deleteByBankIdAccountIdSync(bankId: String, accountId: String): Boolean = {
+    DoobieUtil.runUpdate(sql"DELETE FROM customeraccountlink WHERE bankid = $bankId AND accountid = $accountId".update.run)
+    true
+  }
 
   /** Direct query used by deletion.DeleteCustomerCascade.delete. */
   def deleteByCustomerIdSync(customerId: String): Boolean = {
