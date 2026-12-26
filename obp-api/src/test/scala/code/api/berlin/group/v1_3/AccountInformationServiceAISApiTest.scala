@@ -256,6 +256,34 @@ class AccountInformationServiceAISApiTest extends BerlinGroupConsentFixtures {
       }
     }
 
+    Scenario("withBalance=true shows only the balances of the account's own bank when another bank has the same account id", BerlinGroupV1_3, getAccountList) {
+      val accountId = AccountId("bg-same-id-" + randomString(8))
+      createAccountRelevantResource(None, testBankId1, accountId, "EUR")
+      createAccountRelevantResource(None, testBankId2, accountId, "EUR")
+      val balanceProvider = code.bankaccountbalance.BankAccountBalanceX.bankAccountBalanceProvider.vend
+      def storeBalance(bankId: com.openbankproject.commons.model.BankId, balanceType: String, amount: String) =
+        Await.result(balanceProvider.createOrUpdateBankAccountBalance(bankId, accountId, None, balanceType, BigDecimal(amount)), 10.seconds)
+          .openOrThrowException("the stored balance")
+      val ownBalance = storeBalance(testBankId1, "closingBooked", "11.00")
+      val otherBanksBalance = storeBalance(testBankId2, "expected", "99.00")
+      val grantedViews = List(SYSTEM_READ_ACCOUNTS_BERLIN_GROUP_VIEW_ID, SYSTEM_READ_BALANCES_BERLIN_GROUP_VIEW_ID).map(viewId =>
+        Views.views.vend.getOrCreateSystemView(viewId).openOrThrowException(s"the $viewId system view"))
+      grantedViews.foreach(Views.views.vend.grantAccessToSystemView(testBankId1, accountId, _, resourceUser1))
+      try {
+        val response = makeGetRequest((V1_3_BG / "accounts").GET <@ (user1) <<? List(("withBalance", "true")))
+
+        Then("We should get a 200 listing the account with the balance stored for it at its own bank only")
+        response.code should equal(200)
+        val listed = (response.body \ "accounts").children.filter(account => (account \ "resourceId") == JString(accountId.value))
+        listed.size should equal(1)
+        (listed.head \ "balances").children.map(balance => (balance \ "balanceType").extract[String]) should equal(List("closingBooked"))
+      } finally {
+        grantedViews.foreach(Views.views.vend.revokeAccessToSystemView(testBankId1, accountId, _, resourceUser1))
+        List(ownBalance, otherBanksBalance).foreach(balance =>
+          Await.result(balanceProvider.deleteBankAccountBalance(balance.balanceId), 10.seconds))
+      }
+    }
+
     Scenario("An account without an IBAN is listed and shown without an iban field", BerlinGroupV1_3, getAccountList, getAccountDetails) {
       val accountId = AccountId("bg-no-iban-" + randomString(8))
       createAccountRelevantResource(None, testBankId1, accountId, "EUR")

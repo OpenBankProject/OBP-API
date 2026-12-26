@@ -51,14 +51,16 @@ object BankAccountBalanceNewStyle {
   }
   
   def getBankAccountsBalances(
-    accountIds: List[AccountId],
+    bankIdAccountIds: List[BankIdAccountId],
     callContext: Option[CallContext]
   ): OBPReturnType[List[BankAccountBalanceTrait]] = {
     Connector.connector.vend.getBankAccountsBalancesByAccountIds(
-      accountIds: List[AccountId],
+      bankIdAccountIds.map(_.accountId).distinct,
       callContext: Option[CallContext]
     ) map {
-      i => (APIUtil.connectorEmptyResponse(i._1, callContext), i._2)
+      // keep only the balances of the accounts asked for, at their own banks
+      i => (APIUtil.connectorEmptyResponse(i._1, callContext).filter(balance =>
+        bankIdAccountIds.contains(BankIdAccountId(balance.bankId, balance.accountId))), i._2)
     }
   }
 
