@@ -4390,6 +4390,14 @@
       "reason": "Lists RegulatedEntityNotFound, which the endpoint returns for a regulated entity that does not exist",
       "lift_digest": "12ad62cb53de1ed64537da486e94cc24fab901e301123e5f601fcd17fade09b3",
       "http4s_digest": "784953e6cfe566d9e7bf7b2abb88eab9c1feb6e8c3d8b29f114c1d91550cc709"
+    },
+    {
+      "version": "v5_1_0",
+      "endpoint": "selfRevokeConsent",
+      "field": "description",
+      "reason": "Says that the consent revoked is the one the call is logged in with, sent in Consent-JWT or Consent-Id, and splits a long sentence for the plain English check.",
+      "lift_digest": "4bfb2245ec7006dd5519f40903b43479b1bdb44979b6c5e5545bda9af2bbd79d",
+      "http4s_digest": "42e5ee462530eb19f2784918e2e1129676dfdbac15ab322e0d30a8ae4f25574e"
     }
   ]
 }

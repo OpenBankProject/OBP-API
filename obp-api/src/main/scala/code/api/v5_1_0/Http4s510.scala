@@ -5050,9 +5050,10 @@ object Http4s510 {
           implicit val cc: code.api.util.CallContext = req.callContext
           for {
             _ <- Future.successful(cc.user.openOrThrowException(AuthenticatedUserIsRequired))
-            consentId = APIUtil.getConsentIdRequestHeaderValue(cc.requestHeaders).getOrElse("")
-            _ <- Future(Consents.consentProvider.vend.getConsentByConsentId(consentId))
-              .map(unboxFullOrFail(_, Some(cc), ConsentNotFound, 404))
+            // the consent to revoke is the one the caller logged in with
+            consentOfLogin <- Future(Consent.getConsentByHeaderValue(APIUtil.getConsentJWT(cc.requestHeaders).getOrElse("")))
+              .map(found => unboxFullOrFail(Box(found), Some(cc), ConsentNotFound, 404))
+            consentId = consentOfLogin.consentId
             consent <- Future(Consents.consentProvider.vend.revoke(consentId))
               .map(i => connectorEmptyResponse(i, Some(cc)))
           } yield ConsentJsonV310(consent.consentId, consent.jsonWebToken, consent.status)
@@ -5065,14 +5066,14 @@ object Http4s510 {
       "/my/consent/current",
       "Revoke Consent used in the Current Call",
       s"""
-         |Revoke Consent specified by Consent-Id at Request Header
+         |Revoke the Consent this call is logged in with. Send it in the Consent-JWT or the Consent-Id request header.
          |
          |There are a few reasons you might need to revoke an application’s access to a user’s account:
          |  - The user explicitly wishes to revoke the application’s access
          |  - You as the service provider have determined an application is compromised or malicious, and want to disable it
          |  - etc.
          ||
-         |OBP as a resource server stores access tokens in a database, then it is relatively easy to revoke some token that belongs to a particular user.
+         |OBP as a resource server stores access tokens in a database. This makes it relatively easy to revoke a token that belongs to a particular user.
          |The status of the token is changed to "REVOKED" so the next time the revoked client makes a request, their token will fail to validate.
          |
          |${userAuthenticationMessage(true)}

@@ -55,6 +55,7 @@ class ConsentObpTest extends V510ServerSetup {
   object VersionOfApi extends Tag(ApiVersion.v5_1_0.toString)
   object CreateConsent extends Tag(nameOf(Implementations5_1_0.createConsent))
   object AnswerConsentChallenge extends Tag(nameOf(Implementations3_1_0.answerConsentChallenge))
+  object SelfRevokeConsent extends Tag(nameOf(Implementations5_1_0.selfRevokeConsent))
 
   object VersionOfApi2 extends Tag(ApiVersion.v3_0_0.toString)
   object GetUserByUserId extends Tag("getUserByUserId")
@@ -249,6 +250,48 @@ class ConsentObpTest extends V510ServerSetup {
       val getUser = makeGetRequest((v5_1_0_Request / "users" / "user_id" / resourceUser3.userId).GET, header)
       getUser.code should equal(403)
       getUser.body.extract[ErrorMessage].message should be (UserHasMissingRoles + CanGetAnyUser)
+    }
+  }
+
+  // creates a consent as user1 and answers its challenge, so it can be used to log in
+  private def createAcceptedConsent(): ConsentJsonV310 = {
+    val request = (v5_1_0_Request / "my" / "consents" / "IMPLICIT").POST <@ (user1)
+    val created = makePostRequest(request, write(postConsentImplicitJsonV310.copy(entitlements = entitlementOneBank)), validHeaderConsumerKey)
+    created.code should equal(201)
+    val consent = created.body.extract[ConsentJsonV310]
+    val answerConsentChallengeRequest = (v5_1_0_Request / "banks" / bankId / "consents" / consent.consent_id / "challenge").POST <@ (user1)
+    makePostRequest(answerConsentChallengeRequest, write(PostConsentChallengeJsonV310(answer = Consent.challengeAnswerAtTestEnvironment))).code should equal(201)
+    consent
+  }
+
+  Feature(s"$SelfRevokeConsent version $VersionOfApi - only the consent the caller logged in with is revoked") {
+    Scenario("Consent-JWT alone revokes its own consent, and a second consent header naming another consent is refused", SelfRevokeConsent, VersionOfApi) {
+      setPropsValues("consents.allowed" -> "true", "consumer_validation_method_for_consent" -> "CONSUMER_KEY_VALUE")
+      Entitlement.entitlement.vend.addEntitlement(bankId, resourceUser1.userId, CanCreateEntitlementAtOneBank.toString)
+      val loggedInWith = createAcceptedConsent()
+      val other = createAcceptedConsent()
+      val revokeRequest = (v5_1_0_Request / "my" / "consent" / "current").DELETE
+
+      When("We send one consent in Consent-JWT and name the other in Consent-Id")
+      val bothHeaders = Map(RequestHeader.`Consent-JWT` -> loggedInWith.jwt, RequestHeader.`Consent-Id` -> other.consent_id) ++ validHeaderConsumerKey
+      val refused = makeDeleteRequest(revokeRequest <:< bothHeaders)
+      Then("We should get a 401")
+      refused.code should equal(401)
+      refused.body.extract[ErrorMessage].message should include(AuthorizationHeaderAmbiguity)
+
+      And("The other consent still works")
+      val otherHeader = List((RequestHeader.`Consent-JWT`, other.jwt)) ::: validHeaderConsumerKey
+      makeGetRequest((v5_1_0_Request / "users" / "current").GET, otherHeader).code should equal(200)
+
+      When("We send Consent-JWT alone")
+      val revoked = makeDeleteRequest(revokeRequest <:< (Map(RequestHeader.`Consent-JWT` -> loggedInWith.jwt) ++ validHeaderConsumerKey))
+      Then("The consent we logged in with is revoked")
+      revoked.code should equal(200)
+      revoked.body.extract[ConsentJsonV310].consent_id should equal(loggedInWith.consent_id)
+      revoked.body.extract[ConsentJsonV310].status should equal("REVOKED")
+
+      And("The other consent still works")
+      makeGetRequest((v5_1_0_Request / "users" / "current").GET, otherHeader).code should equal(200)
     }
   }
 }
