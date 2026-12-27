@@ -1443,6 +1443,13 @@ object Http4s600 {
               case Props.RunModes.Test => Consent.challengeAnswerAtTestEnvironment
               case _                   => SecureRandomUtil.numeric()
             }
+            grantorConsumerId = callContextOpt.flatMap(_.consumer.toOption.map(_.consumerId)).getOrElse("Unknown")
+            granteeConsumerId = consentConsumer.consumerId
+            shouldSkip = APIUtil.skipConsentScaForConsumerIdPairs.contains(
+              APIUtil.ConsumerIdPair(grantorConsumerId, granteeConsumerId))
+            // a body naming someone else's address is refused; nothing is stored
+            _ <- if (shouldSkip) Future.successful(Full(()))
+                 else Consent.checkChallengeRecipient(scaMethod, cc.httpBody, user, callContextOpt)
             createdConsent <- Future(Consents.consentProvider.vend.createObpConsent(user, challengeAnswer, None, consumerFromRequestBody))
               .map(i => APIUtil.connectorEmptyResponse(i, callContextOpt))
             consentJWT = Consent.createConsentJWT(
@@ -1458,10 +1465,6 @@ object Http4s600 {
             validUntil = Helper.calculateValidTo(consentJson.valid_from, consentJson.time_to_live.getOrElse(3600))
             _ <- Future(Consents.consentProvider.vend.setValidUntil(createdConsent.consentId, validUntil))
               .map(i => APIUtil.connectorEmptyResponse(i, callContextOpt))
-            grantorConsumerId = callContextOpt.flatMap(_.consumer.toOption.map(_.consumerId)).getOrElse("Unknown")
-            granteeConsumerId = consentConsumer.consumerId
-            shouldSkip = APIUtil.skipConsentScaForConsumerIdPairs.contains(
-              APIUtil.ConsumerIdPair(grantorConsumerId, granteeConsumerId))
             mappedConsent <- if (shouldSkip) {
               Future {
                 // Atomic guarded auto-accept: only move INITIATED -> ACCEPTED. If the consent was
@@ -1575,7 +1578,7 @@ object Http4s600 {
       postConsentBodyJsonV600, consentJsonV310,
       List(AuthenticatedUserIsRequired, BankNotFound, InvalidJsonFormat, ConsentAllowedScaMethods,
         RolesAllowedInConsent, RolesForbiddenInConsent, ViewsAllowedInConsent, ConsumerNotFoundByConsumerId, ConsumerIsDisabled,
-        ConsentConsumerIsRequired,
+        ConsentConsumerIsRequired, ChallengeRecipientNotHeldForUser,
         MissingPropsValueAtThisInstance, SmsServerNotResponding, InvalidConnectorResponse, UnknownError),
       apiTagConsent :: apiTagPSD2AIS :: apiTagPsd2 :: Nil,
       None,

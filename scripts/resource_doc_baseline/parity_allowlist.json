@@ -2639,9 +2639,9 @@
       "version": "v3_1_0",
       "endpoint": "createConsentEmail",
       "field": "errorResponseBodies",
-      "reason": "RolesForbiddenInConsent added: the handler now rejects a requested canCreateEntitlementAtAnyBank entitlement in the consent body (real check, verified in source) instead of silently dropping it. ConsentConsumerIsRequired added: a Consent must name the Consumer it is for (body consumer_id, else the caller), so the endpoint now returns 400 instead of storing a null consumer_id and creating a Consent no identified caller could use.",
+      "reason": "RolesForbiddenInConsent added: the handler now rejects a requested canCreateEntitlementAtAnyBank entitlement in the consent body (real check, verified in source) instead of silently dropping it. ConsentConsumerIsRequired added: a Consent must name the Consumer it is for (body consumer_id, else the caller), so the endpoint now returns 400 instead of storing a null consumer_id and creating a Consent no identified caller could use. ChallengeRecipientNotHeldForUser added: the challenge is sent only to an e-mail address held for the user or a linked Customer, so a body that names another address gets a 400.",
       "lift_digest": "73f681411b6caa8d703781d5e2ffa8d4adc252fe915861d9620d52ba70157489",
-      "http4s_digest": "2a59145ecca58aa91e2429d47183bc6080d0d6ff23148364e6b5d00738998bbd"
+      "http4s_digest": "a700b3129728eb647693155b194a9792c990685c2bd4c6b800f6f7955da8c805"
     },
     {
       "version": "v3_1_0",
@@ -2655,17 +2655,17 @@
       "version": "v3_1_0",
       "endpoint": "createConsentSms",
       "field": "errorResponseBodies",
-      "reason": "RolesForbiddenInConsent added: the handler now rejects a requested canCreateEntitlementAtAnyBank entitlement in the consent body (real check, verified in source) instead of silently dropping it. ConsentConsumerIsRequired added: a Consent must name the Consumer it is for (body consumer_id, else the caller), so the endpoint now returns 400 instead of storing a null consumer_id and creating a Consent no identified caller could use.",
+      "reason": "RolesForbiddenInConsent added: the handler now rejects a requested canCreateEntitlementAtAnyBank entitlement in the consent body (real check, verified in source) instead of silently dropping it. ConsentConsumerIsRequired added: a Consent must name the Consumer it is for (body consumer_id, else the caller), so the endpoint now returns 400 instead of storing a null consumer_id and creating a Consent no identified caller could use. ChallengeRecipientNotHeldForUser added: the challenge is sent only to a phone number held for the user or a linked Customer, so a body that names another number gets a 400.",
       "lift_digest": "12f4455621efe01d60de9117bf41688146dd5d1e432d86d2c732f3bbe02dfbdd",
-      "http4s_digest": "063b469668f1746d996408f19caa0a1b5c05f3ff9c6e01a4057327584918d88e"
+      "http4s_digest": "750b1bc81a8cf68a23c63fb3264e56d906d95521b72891e04dd9b4fd424df127"
     },
     {
       "version": "v5_1_0",
       "endpoint": "createConsent",
       "field": "errorResponseBodies",
-      "reason": "Same RolesForbiddenInConsent addition as the v3.1.0 consent-creation endpoints (real check, verified in source). Digest computed against the rename-paired Lift name createConsentImplicit. ConsentConsumerIsRequired added: a Consent must name the Consumer it is for (body consumer_id, else the caller), so the endpoint now returns 400 instead of storing a null consumer_id and creating a Consent no identified caller could use. Digest computed against the rename-paired Lift name createConsentImplicit.",
+      "reason": "Same RolesForbiddenInConsent addition as the v3.1.0 consent-creation endpoints (real check, verified in source). Digest computed against the rename-paired Lift name createConsentImplicit. ConsentConsumerIsRequired added: a Consent must name the Consumer it is for (body consumer_id, else the caller), so the endpoint now returns 400 instead of storing a null consumer_id and creating a Consent no identified caller could use. Digest computed against the rename-paired Lift name createConsentImplicit. ChallengeRecipientNotHeldForUser added: this route also serves EMAIL and SMS, where the challenge is sent only to an address or number held for the user or a linked Customer, so a body that names another gets a 400.",
       "lift_digest": "12f4455621efe01d60de9117bf41688146dd5d1e432d86d2c732f3bbe02dfbdd",
-      "http4s_digest": "063b469668f1746d996408f19caa0a1b5c05f3ff9c6e01a4057327584918d88e"
+      "http4s_digest": "750b1bc81a8cf68a23c63fb3264e56d906d95521b72891e04dd9b4fd424df127"
     },
     {
       "version": "v6_0_0",

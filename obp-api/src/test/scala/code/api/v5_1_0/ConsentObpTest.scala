@@ -253,6 +253,24 @@ class ConsentObpTest extends V510ServerSetup {
     }
   }
 
+  Feature(s"$CreateConsent version $VersionOfApi - where the challenge goes") {
+    Scenario("An EMAIL consent naming an address that is not the user's is refused", CreateConsent, VersionOfApi) {
+      setPropsValues("consents.allowed" -> "true")
+      When("user1 asks for the challenge to go to someone else's address")
+      val request = (v5_1_0_Request / "my" / "consents" / "EMAIL").POST <@ (user1)
+      val body = postConsentEmailJsonV310.copy(entitlements = Nil, email = "someone.else@example.com")
+      val response = makePostRequest(request, write(body), validHeaderConsumerKey)
+      Then("We should get a 400")
+      response.code should equal(400)
+      response.body.extract[ErrorMessage].message should equal(ChallengeRecipientNotHeldForUser)
+
+      When("user1 names their own address")
+      val created = makePostRequest(request, write(body.copy(email = resourceUser1.emailAddress)), validHeaderConsumerKey)
+      Then("We should get a 201")
+      created.code should equal(201)
+    }
+  }
+
   // creates a consent as user1 and answers its challenge, so it can be used to log in
   private def createAcceptedConsent(): ConsentJsonV310 = {
     val request = (v5_1_0_Request / "my" / "consents" / "IMPLICIT").POST <@ (user1)

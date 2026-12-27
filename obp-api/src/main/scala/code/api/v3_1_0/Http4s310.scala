@@ -4689,6 +4689,13 @@ object Http4s310 {
               case Props.RunModes.Test => Consent.challengeAnswerAtTestEnvironment
               case _ => SecureRandomUtil.numeric()
             }
+            grantorConsumerId = cc.consumer.toOption.map(_.consumerId).getOrElse("Unknown")
+            granteeConsumerId = consentConsumer.consumerId
+            shouldSkipConsentSca = APIUtil.skipConsentScaForConsumerIdPairs.contains(
+              APIUtil.ConsumerIdPair(grantorConsumerId, granteeConsumerId))
+            // the e-mail or phone number in the body must be one held for the user
+            _ <- if (shouldSkipConsentSca) Future.successful(Full(()))
+                 else Consent.checkChallengeRecipient(scaMethod, cc.httpBody, user, Some(cc))
             createdConsent <- Future(Consents.consentProvider.vend.createObpConsent(user, challengeAnswer, None, consumer)) map {
               i => connectorEmptyResponse(i, Some(cc))
             }
@@ -4702,10 +4709,6 @@ object Http4s310 {
             _ <- Future(Consents.consentProvider.vend.setValidUntil(createdConsent.consentId, validUntil)) map {
               i => connectorEmptyResponse(i, Some(cc))
             }
-            grantorConsumerId = cc.consumer.toOption.map(_.consumerId).getOrElse("Unknown")
-            granteeConsumerId = consentConsumer.consumerId
-            shouldSkipConsentSca = APIUtil.skipConsentScaForConsumerIdPairs.contains(
-              APIUtil.ConsumerIdPair(grantorConsumerId, granteeConsumerId))
             _ <- if (shouldSkipConsentSca) {
               Future {
                 // Atomic guarded auto-accept: only move INITIATED -> ACCEPTED. If the consent was
@@ -4842,6 +4845,7 @@ object Http4s310 {
         ConsumerNotFoundByConsumerId,
         ConsumerIsDisabled,
         ConsentConsumerIsRequired,
+        ChallengeRecipientNotHeldForUser,
         InvalidConnectorResponse,
         UnknownError
       ),
@@ -4924,6 +4928,7 @@ object Http4s310 {
         ConsumerNotFoundByConsumerId,
         ConsumerIsDisabled,
         ConsentConsumerIsRequired,
+        ChallengeRecipientNotHeldForUser,
         MissingPropsValueAtThisInstance,
         SmsServerNotResponding,
         InvalidConnectorResponse,
