@@ -4434,6 +4434,70 @@
       "reason": "Says that the consent revoked is the one the call is logged in with, sent in Consent-JWT or Consent-Id, and splits a long sentence for the plain English check.",
       "lift_digest": "4bfb2245ec7006dd5519f40903b43479b1bdb44979b6c5e5545bda9af2bbd79d",
       "http4s_digest": "42e5ee462530eb19f2784918e2e1129676dfdbac15ab322e0d30a8ae4f25574e"
+    },
+    {
+      "version": "v3_1_0",
+      "endpoint": "answerConsentChallenge",
+      "field": "successResponseBody",
+      "reason": "The example consent token is now the shared ExampleValue.jwtExample, the same token, so the token is written once and not flagged by SonarCloud's secrets rule.",
+      "lift_digest": "cdfef27f1fdae4c75f4f80b96856468483c01c89c2b3a8d9ec810036dfc63774",
+      "http4s_digest": "275735b1bc73cc63a16e3a8b6128cf2712202e16eb7b3f47293c4248b93e78c3"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "addConsentUser",
+      "field": "successResponseBody",
+      "reason": "The example consent token is now the shared ExampleValue.jwtExample, the same token, so the token is written once and not flagged by SonarCloud's secrets rule.",
+      "lift_digest": "55098b595a8559858dbb189005025d81ae6a56aabdbc2886297ee469a6c6c010",
+      "http4s_digest": "86d9111460dad25315c79ac2136029a67f546e5163254645e241d80680a6a5cf"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "updateConsentStatus",
+      "field": "successResponseBody",
+      "reason": "The example consent token is now the shared ExampleValue.jwtExample, the same token, so the token is written once and not flagged by SonarCloud's secrets rule.",
+      "lift_digest": "55098b595a8559858dbb189005025d81ae6a56aabdbc2886297ee469a6c6c010",
+      "http4s_digest": "86d9111460dad25315c79ac2136029a67f546e5163254645e241d80680a6a5cf"
+    },
+    {
+      "version": "v5_1_0",
+      "endpoint": "updateConsentAccountAccessByConsentId",
+      "field": "successResponseBody",
+      "reason": "The example consent token is now the shared ExampleValue.jwtExample, the same token, so the token is written once and not flagged by SonarCloud's secrets rule.",
+      "lift_digest": "55098b595a8559858dbb189005025d81ae6a56aabdbc2886297ee469a6c6c010",
+      "http4s_digest": "38bcc5b61a0e63243df465cb44a8a8fcb90150274e674a3f279cb322c435e4aa"
+    },
+    {
+      "version": "v5_1_0",
+      "endpoint": "updateConsentStatusByConsent",
+      "field": "successResponseBody",
+      "reason": "The example consent token is now the shared ExampleValue.jwtExample, the same token, so the token is written once and not flagged by SonarCloud's secrets rule.",
+      "lift_digest": "55098b595a8559858dbb189005025d81ae6a56aabdbc2886297ee469a6c6c010",
+      "http4s_digest": "38bcc5b61a0e63243df465cb44a8a8fcb90150274e674a3f279cb322c435e4aa"
+    },
+    {
+      "version": "v5_1_0",
+      "endpoint": "updateConsentUserIdByConsentId",
+      "field": "successResponseBody",
+      "reason": "The example consent token is now the shared ExampleValue.jwtExample, the same token, so the token is written once and not flagged by SonarCloud's secrets rule.",
+      "lift_digest": "55098b595a8559858dbb189005025d81ae6a56aabdbc2886297ee469a6c6c010",
+      "http4s_digest": "38bcc5b61a0e63243df465cb44a8a8fcb90150274e674a3f279cb322c435e4aa"
+    },
+    {
+      "version": "v5_1_0",
+      "endpoint": "createConsumerDynamicRegistration",
+      "field": "exampleRequestBody",
+      "reason": "The example signed JSON Web Token is now a placeholder that says what to send, as SonarCloud reports any JSON Web Token written in the code.",
+      "lift_digest": "9c24165228d2b747fa48c9baea6a6ca1c47bb2bd4f5b0e9c9c85b861ad13ee38",
+      "http4s_digest": "4611fc12fb23cfcf9f314bac523e5a9dca2b39a48370c180f0b2394b8cd9aaa1"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "directLoginEndpoint",
+      "field": "successResponseBody",
+      "reason": "The example DirectLogin token is now a placeholder, as SonarCloud reports any JSON Web Token written in the code.",
+      "lift_digest": "0b3807e4edc81d2e66d1dd30ed91acabcf4b1a70f47c03ee6cad04d47f3eb511",
+      "http4s_digest": "20fc48cdd9799d4dcae994eea9e43883f0cbe34b5cff8bdf86ab74f911e87a5b"
     }
   ]
 }
