@@ -13629,6 +13629,7 @@ object Http4s600 {
             NotPositiveAmount,
             InvalidTransactionRequestCurrency,
             TransactionDisabled,
+            NoExistingAccountHolders,
             UnknownError
           ),
           List(apiTagTransactionRequest, apiTagPSD2PIS, apiTagPsd2),

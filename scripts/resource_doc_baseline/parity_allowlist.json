@@ -2397,6 +2397,14 @@
     },
     {
       "version": "v6_0_0",
+      "endpoint": "createTransactionRequestHold",
+      "field": "errorResponseBodies",
+      "reason": "Added NoExistingAccountHolders: the request is refused when the account the money comes from has no holder, because the Holding Account belongs to that account's holders.",
+      "lift_digest": "0f5f7e887d7372d58f6b11ac339a4c6897415d5f80c5f86c915142ba0ca2e5ec",
+      "http4s_digest": "82a9131f461bfc295ebb6266b58968c5d2fdf18c1c9ad9b525253a6ca62f70f8"
+    },
+    {
+      "version": "v6_0_0",
       "endpoint": "deletePersonalDataField",
       "field": "description",
       "reason": "Additive clarification, same pattern as createPersonalDataField.",
