@@ -649,9 +649,10 @@ object Http4sBGv13PIS extends MdcLoggable {
                 case TransactionStatus.ACCP.code | "COMPLETED" | TransactionStatus.PDNG.code | "PENDING" =>
                   NewStyle.function.cancelPaymentV400(TransactionId(transactionRequest.transaction_ids), callContext) flatMap { x =>
                     x._1 match {
-                      case CancelPayment(true, Some(startSca)) if startSca =>
+                      // a bank that does not say whether to authorise is taken to want it
+                      case CancelPayment(true, startSca) if startSca.getOrElse(true) =>
                         NewStyle.function.saveTransactionRequestStatusImpl(transactionRequest.id, CANCELLATION_PENDING.toString, callContext) map { _ =>
-                          (true, x._2, Some(startSca))
+                          (true, x._2, Some(true))
                         }
                       case CancelPayment(true, Some(startSca)) if !startSca =>
                         NewStyle.function.saveTransactionRequestStatusImpl(transactionRequest.id, CANCELLED.toString, callContext) map { _ =>

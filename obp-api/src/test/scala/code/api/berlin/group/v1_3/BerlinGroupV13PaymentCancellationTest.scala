@@ -538,6 +538,19 @@ class BerlinGroupV13PaymentCancellationTest extends BerlinGroupServerSetupV1_3 w
 
   Feature("a payment whose cancellation is waiting for its authorisation") {
 
+    Scenario("a bank that says the payment can be cancelled, but not whether to authorise it, gets an authorisation", BerlinGroupV13PaymentCancellation) {
+      val paymentId = bookedPayment()
+      val answered = withConnectorAnswering {
+        case ("cancelPaymentV400", args) => scala.concurrent.Future.successful(
+          (Full(com.openbankproject.commons.model.CancelPayment(canBeCancelled = true, startSca = None)), args(1)))
+      }(makeDeleteRequest(payment(paymentId).DELETE <@ (user1)))
+
+      withClue(s"body ${answered.body}: ") {
+        answered.code should equal(202)
+        storedStatusOf(paymentId) should equal("CANCELLATION_PENDING")
+      }
+    }
+
     Scenario("is reported with the Berlin Group status it had before, not with an OBP status", BerlinGroupV13PaymentCancellation) {
       val paymentId = bookedPayment()
       cancellationAuthorisationOf(paymentId)
