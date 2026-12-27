@@ -127,6 +127,25 @@ class ResourceDocsCachedResponseTest extends ResourceDocsV140ServerSetup {
     }
   }
 
+  feature("A document for one API Collection is not kept in the cache") {
+
+    scenario("the swagger and openapi formats with an api-collection-id", CachedResponse) {
+      assume(redisIsReachable, "Redis is not reachable, so nothing is cached")
+      List("swagger" -> None, "openapi" -> Some("openapi31"), "openapi.yaml" -> Some("openapi31yaml")).foreach {
+        case (format, prefix) =>
+          val collectionId = UUID.randomUUID().toString
+          val request = ResourceDocsV5_1Request / "resource-docs" / "v5.1.0" / format
+          val response = rawGet(request.copy(baseUrl = request.url + s"?api-collection-id=$collectionId"))
+          val key = APIUtil.createResourceDocCacheKey(prefix, "v5.1.0",
+            ResourceDocFilters.forResourceDocs(None, None), None, None, Some(collectionId), Some(true))
+          withClue(s"$format: ") {
+            response.statusCode() should equal(200)
+            Caching.getStaticSwaggerDocCache(key) should be(None)
+          }
+      }
+    }
+  }
+
   feature("A resource document is the same whether it was just built or came from the cache") {
 
     scenario("the first and the second request get the same text", CachedResponse) {
