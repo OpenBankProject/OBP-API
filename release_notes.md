@@ -3,6 +3,15 @@
 ### Most recent changes at top of file
 ```
 Date          Commit        Action
+26/12/2026    TBD           CHANGED: the challenge threshold for payments in ETH, ADA or lovelace, for OPERATORS. OBP
+                            no longer uses a fixed threshold of 10000 ETH or 10000000000000 lovelace for them. The
+                            threshold in transactionRequests_challenge_threshold_UPPERCASETYPE is converted with the
+                            bank's exchange rate, as for any other currency. When there is no exchange rate, the
+                            threshold is 0, so every such payment gets a challenge.
+                            New optional props transactionRequests_challenge_threshold_UPPERCASETYPE_IN_CURRENCY set
+                            a threshold in the currency of the payment, which needs no exchange rate, for example
+                            transactionRequests_challenge_threshold_ETH_SEND_TRANSACTION_IN_ETH=1 or
+                            transactionRequests_challenge_threshold_CARDANO_IN_LOVELACE=1000000.
 26/12/2026    TBD           ADDED: v6.0.0 figures for supervisory reporting, for CLIENTS that report on each participant.
                             1. GET /management/aggregate-metrics (v6.0.0 only) now also returns error_count, the calls
                                answered with HTTP status 400 or above, and percentile_95_response_time. The v3.0.0 and

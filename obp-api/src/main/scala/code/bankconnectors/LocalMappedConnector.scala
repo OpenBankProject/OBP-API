@@ -221,19 +221,22 @@ object LocalMappedConnector extends Connector with MdcLoggable {
 
     val thresholdCurrency: String = APIUtil.getPropsValue("transactionRequests_challenge_currency", "EUR")
     logger.debug(s"thresholdCurrency is $thresholdCurrency")
+    val normalisedCurrency = code.asset.CurrencyCodes.normalise(currency)
+    // a threshold the operator set in the payment's own currency needs no exchange rate
+    val thresholdInPaymentCurrency = APIUtil.getPropsValue(s"${propertyName}_IN_$normalisedCurrency")
+      .flatMap(value => tryo(BigDecimal(value)))
     isValidCurrencyISOCode(thresholdCurrency) match {
-      case true if((currency.toLowerCase.equals("lovelace")||(currency.toLowerCase.equals("ada")))) =>
-        (Full(AmountOfMoney(currency, "10000000000000")), callContext)
-      case true if(currency.equalsIgnoreCase("ETH")) =>
-        // For ETH, skip FX conversion and return a large threshold in wei-equivalent semantic (string value).
-        // Here we use a high number to effectively avoid challenge for typical dev/testing amounts.
-        (Full(AmountOfMoney("ETH", "10000")), callContext)
+      case true if thresholdInPaymentCurrency.isDefined =>
+        (Full(AmountOfMoney(currency, thresholdInPaymentCurrency.map(_.toString()).openOr("0"))), callContext)
       case true =>
         fx.exchangeRate(thresholdCurrency, currency, Some(bankId), callContext) match {
           case rate@Some(_) =>
             val convertedThreshold = fx.convert(threshold, rate, currency)
             logger.debug(s"getChallengeThreshold for currency $currency is $convertedThreshold")
             (Full(AmountOfMoney(currency, convertedThreshold.toString())), callContext)
+          // with no exchange rate, a payment in ETH, ADA or lovelace always gets a challenge
+          case _ if List("ETH", "ADA", "LOVELACE").contains(normalisedCurrency) =>
+            (Full(AmountOfMoney(currency, "0")), callContext)
           case _ =>
             val msg = s"$InvalidCurrency The requested currency conversion (${thresholdCurrency} to ${currency}) is not supported."
             (Failure(msg), callContext)

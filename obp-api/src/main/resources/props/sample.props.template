@@ -649,6 +649,13 @@ transactionRequests_supported_types=SANDBOX_TAN,COUNTERPARTY,SEPA,ACCOUNT_OTP,AC
 transactionRequests_challenge_threshold_SANDBOX_TAN=1000
 transactionRequests_challenge_threshold_SEPA=1000
 
+## A threshold can also be set in the currency of the payment, which needs no exchange rate.
+## OBP has no exchange rate for ETH, ADA or lovelace unless the bank provides one.
+## Without a rate and without such a setting, every payment in them gets a challenge.
+## These settings are of the form transactionRequests_challenge_threshold_UPPERCASETYPE_IN_UPPERCASECURRENCY=NUMBER
+#transactionRequests_challenge_threshold_ETH_SEND_TRANSACTION_IN_ETH=1
+#transactionRequests_challenge_threshold_CARDANO_IN_LOVELACE=1000000
+
 # To set a currency for the above value:
 #transactionRequests_challenge_currency=KRW
 
