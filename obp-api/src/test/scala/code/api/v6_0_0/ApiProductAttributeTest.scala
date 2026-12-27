@@ -195,4 +195,31 @@ class ApiProductAttributeTest extends V600ServerSetup {
       attribute.body.extract[ApiProductAttributeResponseJsonV600].api_product_attribute_id should equal(attributeId)
     }
   }
+
+  feature(s"Get Api Product Attribute - $VersionOfApi") {
+
+    scenario("An attribute of another bank is not shown, and answers 404", VersionOfApi, ApiEndpoint5) {
+      val otherBankCode = newProductCode()
+      createProduct(testBankId2.value, otherBankCode)
+      val attributeId = createAttribute(testBankId2.value, otherBankCode)
+      val ownCode = newProductCode()
+      createProduct(testBankId1.value, ownCode)
+
+      val response = makeGetRequest((v6 / "banks" / testBankId1.value / "api-products" / ownCode / "attributes" / attributeId).GET)
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should startWith(ApiProductAttributeNotFound)
+    }
+
+    scenario("An attribute of another API product of the same bank is not shown, and answers 404", VersionOfApi, ApiEndpoint5) {
+      val code1 = newProductCode()
+      val code2 = newProductCode()
+      createProduct(testBankId1.value, code1)
+      createProduct(testBankId1.value, code2)
+      val attributeId = createAttribute(testBankId1.value, code1)
+
+      val response = makeGetRequest((v6 / "banks" / testBankId1.value / "api-products" / code2 / "attributes" / attributeId).GET)
+      response.code should equal(404)
+      response.body.extract[ErrorMessage].message should startWith(ApiProductAttributeNotFound)
+    }
+  }
 }

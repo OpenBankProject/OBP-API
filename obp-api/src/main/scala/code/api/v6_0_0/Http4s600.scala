@@ -6829,10 +6829,14 @@ object Http4s600 {
 
     // Route: GET /obp/v6.0.0/banks/BANK_ID/api-products/API_PRODUCT_CODE/attributes/API_PRODUCT_ATTRIBUTE_ID
     lazy val getApiProductAttribute: Http4sRoute = Http4sRoute {
-      case req @ GET -> `prefixPath` / "banks" / _ / "api-products" / _ / "attributes" / apiProductAttributeId =>
-        EndpointHelpers.withBank(req) { (_, cc) =>
+      case req @ GET -> `prefixPath` / "banks" / _ / "api-products" / apiProductCode / "attributes" / apiProductAttributeId =>
+        EndpointHelpers.withBank(req) { (bank, cc) =>
           for {
             (attribute, _) <- NewStyle.function.getApiProductAttributeById(apiProductAttributeId, Some(cc))
+            // show only an attribute that the path's bank and product own
+            _ <- Helper.booleanToFuture(s"$ApiProductAttributeNotFound Current API_PRODUCT_ATTRIBUTE_ID($apiProductAttributeId)", 404, cc = Some(cc)) {
+              attribute.bankId == bank.bankId.value && attribute.apiProductCode == apiProductCode
+            }
           } yield JSONFactory600.createApiProductAttributeResponseJsonV600(attribute)
         }
     }
