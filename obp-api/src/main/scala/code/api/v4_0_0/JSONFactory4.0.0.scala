@@ -812,8 +812,8 @@ case class JsonSchemaV400(
     properties: Properties,
     additionalProperties: Boolean
   )
-  case class Properties (xxx_id: XxxId)
-  case class XxxId (
+case class Properties (xxx_id: XxxId)
+case class XxxId (
     `type`: String,
     minLength: Int,
     maxLength: Int,

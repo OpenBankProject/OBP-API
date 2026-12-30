@@ -153,7 +153,7 @@ object ConnectorBuilderUtil {
     writeDynamicRegion(sharedMessageDocsPath, generatorsFor(methodNames).map(_.toDocCode()).map("\n" + _))
 
   private[generator] def generatorsFor(connectorMethodNames: List[String]): Iterable[ConnectorMethodGenerator] = {
-     val nameSignature: Iterable[ConnectorMethodGenerator] = connectorDecls
+    val nameSignature: Iterable[ConnectorMethodGenerator] = connectorDecls
       .filter(_.isDef)
       .filter(it => connectorMethodNames.contains(it.name))
       .map(ConnectorMethodGenerator(_))

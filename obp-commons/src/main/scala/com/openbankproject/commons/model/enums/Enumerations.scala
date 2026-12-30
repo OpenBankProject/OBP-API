@@ -318,41 +318,41 @@ object DynamicEntityFieldType extends OBPEnumeration[DynamicEntityFieldType]{
     }
   }
 
- object DATE_WITH_DAY extends Value {
-   val jValueType: Class[org.json4s.JsonAST.JString] = classOf[JString]
-   val dateFormat = "yyyy-MM-dd"
-   override def isJValueValid(jValue: JValue): Boolean = {
-     super.isJValueValid(jValue) && {
-       val value = jValue.asInstanceOf[JString].s
-       Box.tryo{
-         DateTimeFormatter.ofPattern(dateFormat).parse(value)
-       }.isDefined
-     }
-   }
+  object DATE_WITH_DAY extends Value {
+    val jValueType: Class[org.json4s.JsonAST.JString] = classOf[JString]
+    val dateFormat = "yyyy-MM-dd"
+    override def isJValueValid(jValue: JValue): Boolean = {
+      super.isJValueValid(jValue) && {
+        val value = jValue.asInstanceOf[JString].s
+        Box.tryo{
+          DateTimeFormatter.ofPattern(dateFormat).parse(value)
+        }.isDefined
+      }
+    }
 
-   override def wrongTypeMsg: String = s"the value's type should be $this, format is $dateFormat."
- }
- object json extends Value {
-   val jValueType: Class[org.json4s.JValue] = classOf[JValue]
-   override def isJValueValid(jValue: JValue): Boolean = {
-     jValue match {
-       case _: JObject => true
-       case _: JArray => true
-       case _ => false
-     }
-   }
-   override def wrongTypeMsg: String = "the value's type should be a JSON object or array."
- }
- // A field declared `reference:<Target>` (validated elsewhere via the "reference:" prefix). Its stored
- // value is an id String, so it behaves like `string` for indexing/projection/query. This enum value is
- // the internal type the query layer carries for such fields; the concrete target entity is tracked
- // separately (DynamicEntityInfo.referenceFields). It is deliberately excluded from the declarable
- // field-type allow-list (DynamicEntityProvider.allowedFieldType) — callers still declare `reference:X`.
- object reference extends Value {
-   val jValueType: Class[org.json4s.JsonAST.JString] = classOf[JString]
- }
- //object array extends Value{val jValueType = classOf[JArray]}
- //object `object` extends Value{val jValueType = classOf[JObject]} //TODO in the future, we consider support nested type
+    override def wrongTypeMsg: String = s"the value's type should be $this, format is $dateFormat."
+  }
+  object json extends Value {
+    val jValueType: Class[org.json4s.JValue] = classOf[JValue]
+    override def isJValueValid(jValue: JValue): Boolean = {
+      jValue match {
+        case _: JObject => true
+        case _: JArray => true
+        case _ => false
+      }
+    }
+    override def wrongTypeMsg: String = "the value's type should be a JSON object or array."
+  }
+  // A field declared `reference:<Target>` (validated elsewhere via the "reference:" prefix). Its stored
+  // value is an id String, so it behaves like `string` for indexing/projection/query. This enum value is
+  // the internal type the query layer carries for such fields; the concrete target entity is tracked
+  // separately (DynamicEntityInfo.referenceFields). It is deliberately excluded from the declarable
+  // field-type allow-list (DynamicEntityProvider.allowedFieldType) — callers still declare `reference:X`.
+  object reference extends Value {
+    val jValueType: Class[org.json4s.JsonAST.JString] = classOf[JString]
+  }
+  //object array extends Value{val jValueType = classOf[JArray]}
+  //object `object` extends Value{val jValueType = classOf[JObject]} //TODO in the future, we consider support nested type
   override val values: List[DynamicEntityFieldType] = List(number, integer, boolean, string, DATE_WITH_DAY, json, reference)
 }
 

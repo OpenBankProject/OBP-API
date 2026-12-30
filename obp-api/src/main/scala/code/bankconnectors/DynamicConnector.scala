@@ -71,7 +71,7 @@ object DynamicConnector {
     }
   }
 
- type DynamicFunction = (Array[AnyRef], Option[CallContext]) => Future[Box[(AnyRef, Option[CallContext])]]
+  type DynamicFunction = (Array[AnyRef], Option[CallContext]) => Future[Box[(AnyRef, Option[CallContext])]]
   /**
    * wrap DynamicFunction to avoid lost callContext value
    */

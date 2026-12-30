@@ -138,7 +138,7 @@ case class RequiredInfo(requiredArgs: Seq[RequiredArgs]) extends RequiredFields 
     }
   }
 
- def validate[T](entity: T, apiVersion: ApiVersion): Either[List[String], T] = {
+  def validate[T](entity: T, apiVersion: ApiVersion): Either[List[String], T] = {
 
     val noValuePath = scala.collection.mutable.ListBuffer[String]()
     val map = scala.collection.mutable.Map[String, Any]()

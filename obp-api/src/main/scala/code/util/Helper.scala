@@ -428,119 +428,119 @@ object Helper extends Loggable {
           s"[$ts] [$thread] [$clazzName] ${msg.toString}"
         }
 
-      // Every level below builds `maskedMsg` by running the message through ~19 regex
-      // passes in SecureLogging.maskSensitive. That cost must only be paid when the
-      // result is actually going to be consumed (by the local logger and/or Redis
-      // shipping) -- not unconditionally on every call site, which is what made this a
-      // hot path under high request volume with DEBUG enabled. And once it is going to be
-      // paid, it's dispatched onto mdcLoggingExecutor (see the failure-mode note above it)
-      // rather than run inline on whatever thread called into this logger.
-      private def dispatch(critical: Boolean)(body: => Unit): Unit = dispatchLog(clazzName, critical)(body)
+        // Every level below builds `maskedMsg` by running the message through ~19 regex
+        // passes in SecureLogging.maskSensitive. That cost must only be paid when the
+        // result is actually going to be consumed (by the local logger and/or Redis
+        // shipping) -- not unconditionally on every call site, which is what made this a
+        // hot path under high request volume with DEBUG enabled. And once it is going to be
+        // paid, it's dispatched onto mdcLoggingExecutor (see the failure-mode note above it)
+        // rather than run inline on whatever thread called into this logger.
+        private def dispatch(critical: Boolean)(body: => Unit): Unit = dispatchLog(clazzName, critical)(body)
 
-      // INFO
-      override def info(msg: => AnyRef): Unit = {
-        if (underlyingLogger.isInfoEnabled || RedisLogger.shouldShip(RedisLogger.LogLevel.INFO)) {
-          dispatch(critical = false) {
-            val maskedMsg = SecureLogging.maskSensitive(msg)
-            if (underlyingLogger.isInfoEnabled) underlyingLogger.info(maskedMsg)
-            RedisLogger.logAsync(RedisLogger.LogLevel.INFO, toRedisFormat(maskedMsg))
+        // INFO
+        override def info(msg: => AnyRef): Unit = {
+          if (underlyingLogger.isInfoEnabled || RedisLogger.shouldShip(RedisLogger.LogLevel.INFO)) {
+            dispatch(critical = false) {
+              val maskedMsg = SecureLogging.maskSensitive(msg)
+              if (underlyingLogger.isInfoEnabled) underlyingLogger.info(maskedMsg)
+              RedisLogger.logAsync(RedisLogger.LogLevel.INFO, toRedisFormat(maskedMsg))
+            }
           }
         }
-      }
 
-      override def info(msg: => AnyRef, t: => Throwable): Unit = {
-        if (underlyingLogger.isInfoEnabled || RedisLogger.shouldShip(RedisLogger.LogLevel.INFO)) {
-          dispatch(critical = false) {
-            val maskedMsg = SecureLogging.maskSensitive(msg)
-            val capturedT = t
-            if (underlyingLogger.isInfoEnabled) underlyingLogger.info(maskedMsg, capturedT)
-            RedisLogger.logAsync(RedisLogger.LogLevel.INFO, toRedisFormat(maskedMsg) + "\n" + capturedT.toString)
+        override def info(msg: => AnyRef, t: => Throwable): Unit = {
+          if (underlyingLogger.isInfoEnabled || RedisLogger.shouldShip(RedisLogger.LogLevel.INFO)) {
+            dispatch(critical = false) {
+              val maskedMsg = SecureLogging.maskSensitive(msg)
+              val capturedT = t
+              if (underlyingLogger.isInfoEnabled) underlyingLogger.info(maskedMsg, capturedT)
+              RedisLogger.logAsync(RedisLogger.LogLevel.INFO, toRedisFormat(maskedMsg) + "\n" + capturedT.toString)
+            }
           }
         }
-      }
 
-      // WARN
-      override def warn(msg: => AnyRef): Unit = {
-        if (underlyingLogger.isWarnEnabled || RedisLogger.shouldShip(RedisLogger.LogLevel.WARNING)) {
-          dispatch(critical = true) {
-            val maskedMsg = SecureLogging.maskSensitive(msg)
-            if (underlyingLogger.isWarnEnabled) underlyingLogger.warn(maskedMsg)
-            RedisLogger.logAsync(RedisLogger.LogLevel.WARNING, toRedisFormat(maskedMsg))
+        // WARN
+        override def warn(msg: => AnyRef): Unit = {
+          if (underlyingLogger.isWarnEnabled || RedisLogger.shouldShip(RedisLogger.LogLevel.WARNING)) {
+            dispatch(critical = true) {
+              val maskedMsg = SecureLogging.maskSensitive(msg)
+              if (underlyingLogger.isWarnEnabled) underlyingLogger.warn(maskedMsg)
+              RedisLogger.logAsync(RedisLogger.LogLevel.WARNING, toRedisFormat(maskedMsg))
+            }
           }
         }
-      }
 
-      override def warn(msg: => AnyRef, t: Throwable): Unit = {
-        if (underlyingLogger.isWarnEnabled || RedisLogger.shouldShip(RedisLogger.LogLevel.WARNING)) {
-          dispatch(critical = true) {
-            val maskedMsg = SecureLogging.maskSensitive(msg)
-            if (underlyingLogger.isWarnEnabled) underlyingLogger.warn(maskedMsg, t)
-            RedisLogger.logAsync(RedisLogger.LogLevel.WARNING, toRedisFormat(maskedMsg) + "\n" + t.toString)
+        override def warn(msg: => AnyRef, t: Throwable): Unit = {
+          if (underlyingLogger.isWarnEnabled || RedisLogger.shouldShip(RedisLogger.LogLevel.WARNING)) {
+            dispatch(critical = true) {
+              val maskedMsg = SecureLogging.maskSensitive(msg)
+              if (underlyingLogger.isWarnEnabled) underlyingLogger.warn(maskedMsg, t)
+              RedisLogger.logAsync(RedisLogger.LogLevel.WARNING, toRedisFormat(maskedMsg) + "\n" + t.toString)
+            }
           }
         }
-      }
 
-      // ERROR
-      override def error(msg: => AnyRef): Unit = {
-        if (underlyingLogger.isErrorEnabled || RedisLogger.shouldShip(RedisLogger.LogLevel.ERROR)) {
-          dispatch(critical = true) {
-            val maskedMsg = SecureLogging.maskSensitive(msg)
-            if (underlyingLogger.isErrorEnabled) underlyingLogger.error(maskedMsg)
-            RedisLogger.logAsync(RedisLogger.LogLevel.ERROR, toRedisFormat(maskedMsg))
+        // ERROR
+        override def error(msg: => AnyRef): Unit = {
+          if (underlyingLogger.isErrorEnabled || RedisLogger.shouldShip(RedisLogger.LogLevel.ERROR)) {
+            dispatch(critical = true) {
+              val maskedMsg = SecureLogging.maskSensitive(msg)
+              if (underlyingLogger.isErrorEnabled) underlyingLogger.error(maskedMsg)
+              RedisLogger.logAsync(RedisLogger.LogLevel.ERROR, toRedisFormat(maskedMsg))
+            }
           }
         }
-      }
 
-      override def error(msg: => AnyRef, t: Throwable): Unit = {
-        if (underlyingLogger.isErrorEnabled || RedisLogger.shouldShip(RedisLogger.LogLevel.ERROR)) {
-          dispatch(critical = true) {
-            val maskedMsg = SecureLogging.maskSensitive(msg)
-            if (underlyingLogger.isErrorEnabled) underlyingLogger.error(maskedMsg, t)
-            RedisLogger.logAsync(RedisLogger.LogLevel.ERROR, toRedisFormat(maskedMsg) + "\n" + t.toString)
+        override def error(msg: => AnyRef, t: Throwable): Unit = {
+          if (underlyingLogger.isErrorEnabled || RedisLogger.shouldShip(RedisLogger.LogLevel.ERROR)) {
+            dispatch(critical = true) {
+              val maskedMsg = SecureLogging.maskSensitive(msg)
+              if (underlyingLogger.isErrorEnabled) underlyingLogger.error(maskedMsg, t)
+              RedisLogger.logAsync(RedisLogger.LogLevel.ERROR, toRedisFormat(maskedMsg) + "\n" + t.toString)
+            }
           }
         }
-      }
 
-      // DEBUG
-      override def debug(msg: => AnyRef): Unit = {
-        if (underlyingLogger.isDebugEnabled || RedisLogger.shouldShip(RedisLogger.LogLevel.DEBUG)) {
-          dispatch(critical = false) {
-            val maskedMsg = SecureLogging.maskSensitive(msg)
-            if (underlyingLogger.isDebugEnabled) underlyingLogger.debug(maskedMsg)
-            RedisLogger.logAsync(RedisLogger.LogLevel.DEBUG, toRedisFormat(maskedMsg))
+        // DEBUG
+        override def debug(msg: => AnyRef): Unit = {
+          if (underlyingLogger.isDebugEnabled || RedisLogger.shouldShip(RedisLogger.LogLevel.DEBUG)) {
+            dispatch(critical = false) {
+              val maskedMsg = SecureLogging.maskSensitive(msg)
+              if (underlyingLogger.isDebugEnabled) underlyingLogger.debug(maskedMsg)
+              RedisLogger.logAsync(RedisLogger.LogLevel.DEBUG, toRedisFormat(maskedMsg))
+            }
           }
         }
-      }
 
-      override def debug(msg: => AnyRef, t: Throwable): Unit = {
-        if (underlyingLogger.isDebugEnabled || RedisLogger.shouldShip(RedisLogger.LogLevel.DEBUG)) {
-          dispatch(critical = false) {
-            val maskedMsg = SecureLogging.maskSensitive(msg)
-            if (underlyingLogger.isDebugEnabled) underlyingLogger.debug(maskedMsg, t)
-            RedisLogger.logAsync(RedisLogger.LogLevel.DEBUG, toRedisFormat(maskedMsg) + "\n" + t.toString)
+        override def debug(msg: => AnyRef, t: Throwable): Unit = {
+          if (underlyingLogger.isDebugEnabled || RedisLogger.shouldShip(RedisLogger.LogLevel.DEBUG)) {
+            dispatch(critical = false) {
+              val maskedMsg = SecureLogging.maskSensitive(msg)
+              if (underlyingLogger.isDebugEnabled) underlyingLogger.debug(maskedMsg, t)
+              RedisLogger.logAsync(RedisLogger.LogLevel.DEBUG, toRedisFormat(maskedMsg) + "\n" + t.toString)
+            }
           }
         }
-      }
 
-      // TRACE
-      override def trace(msg: => AnyRef): Unit = {
-        if (underlyingLogger.isTraceEnabled || RedisLogger.shouldShip(RedisLogger.LogLevel.TRACE)) {
-          dispatch(critical = false) {
-            val maskedMsg = SecureLogging.maskSensitive(msg)
-            if (underlyingLogger.isTraceEnabled) underlyingLogger.trace(maskedMsg)
-            RedisLogger.logAsync(RedisLogger.LogLevel.TRACE, toRedisFormat(maskedMsg))
+        // TRACE
+        override def trace(msg: => AnyRef): Unit = {
+          if (underlyingLogger.isTraceEnabled || RedisLogger.shouldShip(RedisLogger.LogLevel.TRACE)) {
+            dispatch(critical = false) {
+              val maskedMsg = SecureLogging.maskSensitive(msg)
+              if (underlyingLogger.isTraceEnabled) underlyingLogger.trace(maskedMsg)
+              RedisLogger.logAsync(RedisLogger.LogLevel.TRACE, toRedisFormat(maskedMsg))
+            }
           }
         }
-      }
 
-      // Delegate enabled checks
-      override def isDebugEnabled: Boolean = underlyingLogger.isDebugEnabled
-      override def isErrorEnabled: Boolean = underlyingLogger.isErrorEnabled
-      override def isInfoEnabled: Boolean = underlyingLogger.isInfoEnabled
-      override def isTraceEnabled: Boolean = underlyingLogger.isTraceEnabled
-      override def isWarnEnabled: Boolean = underlyingLogger.isWarnEnabled
+        // Delegate enabled checks
+        override def isDebugEnabled: Boolean = underlyingLogger.isDebugEnabled
+        override def isErrorEnabled: Boolean = underlyingLogger.isErrorEnabled
+        override def isInfoEnabled: Boolean = underlyingLogger.isInfoEnabled
+        override def isTraceEnabled: Boolean = underlyingLogger.isTraceEnabled
+        override def isWarnEnabled: Boolean = underlyingLogger.isWarnEnabled
+      }
     }
-  }
 
     protected def initiate(): Unit = ()
 
