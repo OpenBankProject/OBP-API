@@ -214,11 +214,10 @@ class Boot extends MdcLoggable {
     // approvals still valid for them) to that form once. Must run before the seed below.
     code.dynamicchangerequest.MakerChecker.rehashDynamicCodeWithLanguage()
 
-    // The OIDC views come last, after the legacy migrations have finished reshaping the columns
-    // they read. Creating them with the rest of the schema aborts the boot on Postgres, which
-    // refuses `ALTER TABLE consumer ALTER COLUMN aud TYPE text` while a view depends on that
-    // column. H2 does not enforce it, so only a real Postgres start shows this.
-    code.api.util.liquibase.LiquibaseSchemaSetup.createOidcViews(APIUtil.vendor.HikariDatasource.ds)
+    // The views the application reads (v_consent) come last, after the legacy migrations have finished reshaping the
+    // columns they select. Creating them with the rest of the schema aborts the boot on Postgres, which refuses to
+    // alter a column a view depends on. H2 does not enforce it, so only a real Postgres start shows this.
+    code.api.util.liquibase.LiquibaseSchemaSetup.createViewsAfterMigrations(APIUtil.vendor.HikariDatasource.ds)
     // Maker/checker for dynamic code: when first enabled, pre-existing code rows get their current
     // body hash recorded as approved so enabling the feature does not silently disable them.
     code.dynamicchangerequest.MakerChecker.seedApprovedHashesIfEnabled()

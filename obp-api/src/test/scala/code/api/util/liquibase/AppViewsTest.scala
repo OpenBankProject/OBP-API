@@ -15,14 +15,13 @@ import org.scalatest.matchers.should.Matchers
  * MigrationOfAccountAccessWithViewsView, which run only when BOTH `migration_scripts.enabled` and
  * `migration_scripts.execute_all` are true. Both default to false and ship commented out in
  * sample.props.template, so a deployment made from the shipped template came up with all 152
- * tables, the three OIDC views, nothing in the log complaining - and then 500ed on the first
+ * tables, nothing in the log complaining - and then 500ed on the first
  * `GET /obp/v5.1.0/my/consents` with `relation "v_consent" does not exist`, and on every
  * account-access check.
  *
  * The rest of the suite cannot see this: `ServerSetup` forces `migration_scripts.execute_all=true`,
- * so in tests the migration path always creates them, and OidcViewsTest's own comment records the
- * resulting belief that these views "always appeared". They appeared in tests. This test builds the
- * schema the way a default deployment does - `bringUpToDate` then `createOidcViews`, and nothing
+ * so in tests the migration path always creates them. This test builds the
+ * schema the way a default deployment does - `bringUpToDate` then `createViewsAfterMigrations`, and nothing
  * else - which is the only arrangement that can hold the changelog responsible for them.
  */
 class AppViewsTest extends AnyFlatSpec with Matchers {
@@ -69,7 +68,7 @@ class AppViewsTest extends AnyFlatSpec with Matchers {
       // Boot's order, minus Migration.database.executeScripts - which is exactly what a deployment
       // with the shipped props does, and what used to leave both of these views uncreated.
       LiquibaseSchemaSetup.bringUpToDate(dataSourceFor(db))
-      LiquibaseSchemaSetup.createOidcViews(dataSourceFor(db))
+      LiquibaseSchemaSetup.createViewsAfterMigrations(dataSourceFor(db))
 
       withConnection(db) { c =>
         val found = viewNames(c)
@@ -117,7 +116,7 @@ class AppViewsTest extends AnyFlatSpec with Matchers {
           "CREATE VIEW v_account_access_with_views AS SELECT aa.id AS account_access_id FROM accountaccess aa")
         finally st.close()
       }
-      LiquibaseSchemaSetup.createOidcViews(dataSourceFor(db))
+      LiquibaseSchemaSetup.createViewsAfterMigrations(dataSourceFor(db))
 
       withConnection(db) { c =>
         val found = viewNames(c)

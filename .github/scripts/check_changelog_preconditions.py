@@ -66,7 +66,6 @@ SCHEMA_CHANGELOGS = [
 EXEMPT_CHANGELOGS = {
     "db.changelog-dedup.yaml": "DELETEs, guarded by check_changelog_data_migrations.py",
     "db.changelog-dynamic-entity-space.yaml": "data changes and index drops, each guarded by hand",
-    "db.changelog-oidc-views.yaml": "createView with replaceIfExists, idempotent by construction",
     "db.changelog-app-views.yaml": "createView with replaceIfExists, idempotent by construction",
 }
 

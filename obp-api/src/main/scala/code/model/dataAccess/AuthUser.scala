@@ -84,8 +84,9 @@ import scala.xml.{Elem, NodeSeq, Text}
  * 3 Signing up creates an AuthUser, whose save creates the matching ResourceUser; they share a
  *   username and email, and `user` holds RESOURCEUSER.ID.
  *
- * The password lives in two columns because that is how MappedPassword stored it and how
- * v_oidc_users - the view OBP-OIDC and the Keycloak provider authenticate against - reads it back.
+ * The password lives in two columns because that is how MappedPassword stored it, and how
+ * v_oidc_users reads it back. That view is made by hand from src/main/scripts/sql/OIDC, for an OBP-OIDC that
+ * reads the database (USE_VERIFY_ENDPOINTS=false); OBP-API does not create it.
  * See AuthUser.hashPassword for the format.
  */
 case class AuthUser(
@@ -199,8 +200,8 @@ import net.liftweb.util.Helpers._
    * Rows written before bcrypt keep a salted digest instead, and are still accepted - that legacy
    * branch is why the salt is compared rather than ignored.
    *
-   * v_oidc_users reads both columns straight out of the table, so this format is a contract with
-   * OBP-OIDC and the Keycloak user storage provider, not an implementation detail.
+   * v_oidc_users reads both columns straight out of the table, so this format is a contract with any
+   * OBP-OIDC that still reads the database, not an implementation detail.
    */
   val unsetPassword = "*" // NOSONAR marker for "no password set", not a credential
 

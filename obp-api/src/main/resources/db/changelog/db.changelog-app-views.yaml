@@ -23,12 +23,11 @@
 # `migration_scripts` switched on has already run, and `replaceIfExists` makes creating the same
 # view twice a no-op, so a database that gets both paths ends up with exactly one definition.
 #
-# contextFilter: oidc-views - the same phase marker the OIDC views carry, because it means "created
-# after Migration.database.executeScripts", not "belongs to OIDC". These views select columns that
+# contextFilter: after-migrations - created after Migration.database.executeScripts. These views select columns that
 # the legacy MigrationOf* scripts still reshape (`ALTER TABLE consumer ALTER COLUMN aud TYPE text`
 # is refused by Postgres while a view depends on that column), so they must not be created in the
-# main pass. LiquibaseSchemaSetup runs the main pass with `!oidc-views` and this pass with
-# `oidc-views`; see its `createOidcViews`, called from Boot after the migrations.
+# main pass. LiquibaseSchemaSetup runs the main pass with `!after-migrations` and this pass with
+# `after-migrations`; see its `createViewsAfterMigrations`, called from Boot after the migrations.
 #
 # runOnChange so that editing a definition here re-applies it.
 #
@@ -54,7 +53,7 @@ databaseChangeLog:
       id: create-view-v_consent
       author: obp
       runOnChange: true
-      contextFilter: oidc-views
+      contextFilter: after-migrations
       comment: >-
         Read by DoobieConsentQueries. Renames mappedconsent's Mapper-era column names to the ones the consent queries select.
       changes:
@@ -91,7 +90,7 @@ databaseChangeLog:
       id: drop-view-v_account_access_with_views
       author: obp
       runAlways: true
-      contextFilter: oidc-views
+      contextFilter: after-migrations
       comment: >-
         Drops the retired account-access view, which the legacy migration script still creates when migration_scripts are on.
       # A precondition rather than dropView's ifExists, which Oracle does not accept.

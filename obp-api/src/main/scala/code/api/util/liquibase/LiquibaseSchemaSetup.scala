@@ -1,7 +1,6 @@
 package code.api.util.liquibase
 
 import code.api.util.APIUtil
-import code.loginattempts.LoginAttempt
 import code.util.Helper.MdcLoggable
 import liquibase.{Contexts, GlobalConfiguration, LabelExpression, Liquibase, Scope}
 import liquibase.database.DatabaseFactory
@@ -92,34 +91,6 @@ object LiquibaseSchemaSetup extends MdcLoggable {
    * The ClassLoader is a parameter only so DuplicateChangelogOnClasspathTest can hand in one that
    * really does hold the changelog twice; every caller uses the default.
    */
-  /**
-   * The value `v_oidc_users` compares the bad-login counter against.
-   *
-   * Read from the same place LoginAttempt reads it, so the view and the HTTP login path cannot
-   * disagree about when an account is locked out. Parsed to an Int rather than passed through as
-   * the raw prop string for two reasons: it is substituted into DDL, so a string would let a
-   * malformed prop become SQL; and a value that cannot be a number is a misconfiguration worth
-   * naming here rather than discovering as a NumberFormatException on the next login.
-   *
-   * A misconfigured value falls back to the prop's own declared default instead of failing the
-   * boot. It is not the drift the hardcoding argument was about - there is no configured value to
-   * honour in that case - and refusing to start would take down a deployment that today only
-   * breaks when somebody logs in.
-   */
-  private[liquibase] def maxBadLoginAttempts: Int = {
-    val configured = LoginAttempt.maxBadLoginAttempts
-    configured.trim.toIntOption match {
-      case Some(value) => value
-      case None =>
-        logger.error(s"max.bad.login.attempts is not a number ('$configured'); v_oidc_users will " +
-          s"use the default $defaultMaxBadLoginAttempts. LoginAttempt.userIsLocked will throw on " +
-          s"this value, so fix the prop.")
-        defaultMaxBadLoginAttempts
-    }
-  }
-
-  private val defaultMaxBadLoginAttempts = 5
-
   def configure(
     dataSource: javax.sql.DataSource,
     classLoader: ClassLoader = getClass.getClassLoader
@@ -128,10 +99,6 @@ object LiquibaseSchemaSetup extends MdcLoggable {
     val database = DatabaseFactory.getInstance
       .findCorrectDatabaseImplementation(new JdbcConnection(connection))
     val liquibase = new Liquibase(changeLogPath, new ClassLoaderResourceAccessor(classLoader), database)
-    // Set here rather than in createOidcViews because parameter substitution happens when the
-    // changelog is parsed, and every path parses the whole master changelog - including
-    // bringUpToDate, which only filters the oidc-views context out at execution time.
-    liquibase.setChangeLogParameter("maxBadLoginAttempts", maxBadLoginAttempts)
     liquibase
   }
 
@@ -158,32 +125,34 @@ object LiquibaseSchemaSetup extends MdcLoggable {
   }
 
   /**
-   * The context holding the views that must be created after the legacy data migrations.
+   * The context holding the views that must be created after the legacy data migrations: v_consent, and the drop of
+   * the retired v_account_access_with_views (db.changelog-app-views.yaml).
    *
-   * Everything else is created by `bringUpToDate`, which runs first in Boot. These three cannot be:
-   * `MigrationOfConsumerAudFieldType` issues `ALTER TABLE consumer ALTER COLUMN aud TYPE text`, and
-   * Postgres refuses to alter a column a view depends on -
+   * Everything else is created by `bringUpToDate`, which runs first in Boot. These cannot be: the legacy
+   * MigrationOf* scripts still alter columns these views select (`MigrationOfConsumerAudFieldType` issues
+   * `ALTER TABLE consumer ALTER COLUMN aud TYPE text`), and Postgres refuses to alter a column a view depends on -
    *
    *     ERROR: cannot alter type of a column used by a view or rule
-   *     Detail: rule _RETURN on view v_oidc_admin_clients depends on column "aud"
    *
-   * - which aborts the boot. H2 does not enforce that, so the suite cannot see it; it took starting
-   * the application against a fresh Postgres database to find. The four views the legacy scripts
-   * create for themselves never hit it, because the mechanism that alters the column is the one
-   * that creates them, afterwards.
+   * - which aborts the boot. H2 does not enforce that, so the suite cannot see it.
+   *
+   * OBP-API no longer creates the three OIDC views (v_oidc_users, v_oidc_clients, v_oidc_admin_clients). OBP-OIDC
+   * and the Keycloak provider check users and clients through OBP-API's endpoints. An OBP-OIDC that still reads the
+   * database (USE_VERIFY_ENDPOINTS=false) needs those views made by hand, with their GRANTs, from
+   * src/main/scripts/sql/OIDC. Views a database already has are left as they are.
    */
-  private val oidcViewsContext = "oidc-views"
+  private val afterMigrationsContext = "after-migrations"
 
   /**
-   * Create the OIDC views. Called from Boot AFTER Migration.database.executeScripts, for the
-   * ordering reason on `oidcViewsContext`.
+   * Create the views that have to wait for the legacy data migrations. Called from Boot AFTER
+   * Migration.database.executeScripts, for the reason on `afterMigrationsContext`.
    */
-  def createOidcViews(dataSource: javax.sql.DataSource): Unit = {
+  def createViewsAfterMigrations(dataSource: javax.sql.DataSource): Unit = {
     if (APIUtil.getPropsAsBoolValue("liquibase.enabled", enabledByDefault)) {
       val liquibase = configure(dataSource)
       try withDuplicatesAllowed {
-        liquibase.update(new Contexts(oidcViewsContext), new LabelExpression())
-        logger.info("Liquibase: OIDC views are up to date")
+        liquibase.update(new Contexts(afterMigrationsContext), new LabelExpression())
+        logger.info("Liquibase: the views created after the migrations are up to date")
       } finally liquibase.close()
     }
   }
@@ -231,8 +200,8 @@ object LiquibaseSchemaSetup extends MdcLoggable {
   ): Unit = {
     val liquibase = configure(dataSource, classLoader)
     try withDuplicatesAllowed {
-      // Everything except the OIDC views, which have to wait for the legacy data migrations.
-      val everythingElse = new Contexts(s"!$oidcViewsContext")
+      // Everything except the views that have to wait for the legacy data migrations.
+      val everythingElse = new Contexts(s"!$afterMigrationsContext")
       val noLabels = new LabelExpression()
       liquibase.update(everythingElse, noLabels)
       logger.info("Liquibase: schema is up to date")
