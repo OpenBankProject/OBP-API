@@ -2253,7 +2253,7 @@ object Http4s600 {
                   grant_types = Some(code.consumer.ConsumerGrantTypes.oauth2GrantTypes(consumer)))
               case _ =>
                 // record failed checks so that repeated guessing can be noticed
-                logger.warn(s"verifyOidcClient says: verification failed for client_id '${postedData.client_id}'")
+                logger.warn("verifyOidcClient says: verification failed") // never log the client_id
                 VerifyOidcClientResponseJsonV600(valid = false)
             }
           }
