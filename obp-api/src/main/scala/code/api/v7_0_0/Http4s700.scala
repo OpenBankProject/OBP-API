@@ -7936,6 +7936,9 @@ object Http4s700 {
     // Anonymised usage statistics for policy work: calls and consents by participant type, use case and month.
     resourceDocs ++= Http4s700PolicyStatistics.resourceDocs
 
+    // Sign-ins and Users counted by day, for a dashboard or a report.
+    resourceDocs ++= Http4s700UserCounts.resourceDocs
+
     // Deployment Checks: is this instance, and what sits in front of it, set up correctly.
     resourceDocs ++= Http4s700DeploymentChecks.resourceDocs
 

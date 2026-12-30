@@ -2730,6 +2730,8 @@ object Http4s600 {
             _ <- Helper.booleanToFuture(s"$InvalidLoginCredentials Authentication provider mismatch.", 401, Some(cc)) {
               decodedProvider.isEmpty || user.provider == decodedProvider
             }
+            // The check passed, so this is a sign-in: count it for GET /management/user-sign-in-counts
+            _ <- Future(code.users.UserCounts.recordSignIn(user.userId, cc.consumer.map(_.consumerId).getOrElse("")))
           } yield JSONFactory200.createUserJSON(user)
         }
     }

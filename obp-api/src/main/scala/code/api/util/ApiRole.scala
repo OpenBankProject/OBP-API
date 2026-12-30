@@ -740,6 +740,14 @@ object ApiRole extends MdcLoggable{
   case class CanGetPolicyStatistics(requiresBankId: Boolean = false) extends ApiRole
   lazy val canGetPolicyStatistics = CanGetPolicyStatistics()
 
+  // Reads how many sign-ins there were each day across the whole instance, so it has no bank id
+  case class CanGetUserSignInCounts(requiresBankId: Boolean = false) extends ApiRole
+  lazy val canGetUserSignInCounts = CanGetUserSignInCounts()
+
+  // Reads how many Users were created each day across the whole instance, so it has no bank id
+  case class CanGetUserCounts(requiresBankId: Boolean = false) extends ApiRole
+  lazy val canGetUserCounts = CanGetUserCounts()
+
   case class CanGetSignalStats(requiresBankId: Boolean = false) extends ApiRole
   lazy val canGetSignalStats = CanGetSignalStats()
 

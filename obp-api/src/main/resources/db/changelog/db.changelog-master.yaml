@@ -282,3 +282,5 @@ databaseChangeLog:
       file: db/changelog/db.changelog-oidc-views.yaml
   - include:
       file: db/changelog/db.changelog-app-views.yaml
+  - include:
+      file: db/changelog/db.changelog-user-sign-ins.yaml

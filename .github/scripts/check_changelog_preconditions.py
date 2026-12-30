@@ -58,6 +58,7 @@ SCHEMA_CHANGELOGS = [
     CHANGELOG_DIR / "db.changelog-mysql.yaml",
     CHANGELOG_DIR / "db.changelog-oracle.yaml",
     CHANGELOG_DIR / "db.changelog-sqlserver.yaml",
+    CHANGELOG_DIR / "db.changelog-user-sign-ins.yaml",
 ]
 
 # Changelogs the master includes that are deliberately not checked here, each with its reason.
