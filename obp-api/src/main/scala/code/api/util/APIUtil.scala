@@ -2831,7 +2831,8 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
         // Consumer key found BUT system is configured for certificate validation
         // Ignore the consumer key and return Empty (will rely on certificate validation instead)
         // This prevents MatchError when consumer key is present but method != "CONSUMER_KEY_VALUE"
-        logger.warn(s"Consumer key provided in request but consumer_validation_method_for_consent is $method, so the key does not identify the Consumer of a consent. Ignoring it.")
+        // Normal for an app that sends its Consumer-Key on every call, so not a warning
+        logger.debug(s"Consumer key provided in request but consumer_validation_method_for_consent is $method, so the key does not identify the Consumer of a consent. Ignoring it.")
         Empty
         
       case None =>

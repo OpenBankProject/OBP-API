@@ -177,7 +177,6 @@ import net.liftweb.util.Helpers._
   val rateLimitExceededStateCode = Long.MaxValue - 2
 
   val connector = code.api.Constant.CONNECTOR.openOrThrowException(s"$MandatoryPropertyIsNotSet. The missing prop is `connector` ")
-  val starConnectorSupportedTypes = APIUtil.getPropsValue("starConnector_supported_types","")
 
   def emailFrom = Constant.mailUsersUserinfoSenderAddress
 
@@ -767,11 +766,11 @@ import net.liftweb.util.Helpers._
     // PARAMETER VALIDATION
     // ========================================================================
     if (username == null || username.trim.isEmpty) {
-      logger.warn(s"getResourceUserId: invalid username (null or empty)")
+      logger.debug("getResourceUserId: no username") // the caller sent none: a bad request, not a warning
       return Empty
     }
     if (password == null || password.isEmpty) {
-      logger.warn(s"getResourceUserId: invalid password (null or empty)")
+      logger.debug("getResourceUserId: no password") // the caller sent none: a bad request, not a warning
       return Empty
     }
     

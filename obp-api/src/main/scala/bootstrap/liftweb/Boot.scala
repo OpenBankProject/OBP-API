@@ -39,7 +39,6 @@ import code.api.util.ApiRole._
 import code.api.util.ErrorMessages.MandatoryPropertyIsNotSet
 import code.api.util._
 import code.api.util.migration.Migration
-import code.api.util.migration.Migration.DbFunction
 import code.bankconnectors.{Connector, ConnectorEndpoints}
 import code.consumer.Consumers
 import code.model.Consumer
@@ -170,9 +169,8 @@ class Boot extends MdcLoggable {
       new code.api.util.http4s.RequestAwareConnectionManager(APIUtil.vendor))
 
     // Liquibase owns the schema outright - Schemifier creates nothing, ToSchemify.models is Nil -
-    // and has to run here, first, because everything below assumes the tables exist. The dedup
-    // immediately after reads them, and executeScripts decides "new database or existing one" from
-    // whether resourceuser exists. Moving this later does not fail here; it fails further down,
+    // and has to run here, first, because everything below assumes the tables exist, the code
+    // migrations included. Moving this later does not fail here; it fails further down,
     // with an error that points at the reader rather than at the schema.
     code.api.util.liquibase.LiquibaseSchemaSetup.runIfEnabled()
 
@@ -190,25 +188,8 @@ class Boot extends MdcLoggable {
 
     logger.info("Database info: " + Migration.DbFunction.mapperDatabaseInfo)
 
-    // NOTE: both executeScripts passes below run after createDefaultChatRoom() above (which was
-    // schemifyAll() before Schemifier - the schema-building half of it - was removed; only the
-    // chat-room side effect remains, hence the rename). The
-    // `startedBeforeSchemifier = true` argument does NOT mean this pass runs before Schemifier — it
-    // marks the existing-DB pass, in which migrations that require post-Schemifier schema skip
-    // themselves (see Migration.executeScripts). The "before Schemifier" wording is historical: the
-    // call once sat before schemifyAll() but was moved ahead of it in 2021 (commit ea4537029).
-    DbFunction.tableExistsByName("resourceuser") match {
-      case true => // DB already exists
-        Migration.database.executeScripts(startedBeforeSchemifier = true)
-        logger.info("The database already has its tables. Running the code migrations for an existing database (migrations that need a new database skip themselves).")
-      case false => // Fresh DB — its migrations run in the catch-all pass below
-        logger.info("The database has no tables yet. The code migrations run after Liquibase has created them.")
-    }
-
-    // Migration Scripts are used to update the model of OBP-API DB to a latest version.
-
     // The code migrations run after Liquibase has brought the tables up to date (LiquibaseSchemaSetup.runIfEnabled above).
-    Migration.database.executeScripts(startedBeforeSchemifier = false)
+    Migration.database.executeScripts()
 
     // Code hashes cover the programming language as well as the body; move existing rows (and the
     // approvals still valid for them) to that form once. Must run before the seed below.
@@ -426,7 +407,7 @@ class Boot extends MdcLoggable {
       case "akka_vDec2018" =>
         // Start Actor system of Akka connector
         ObpActorSystem.startNorthSideAkkaConnectorActorSystem()
-      case "star" if (APIUtil.getPropsValue("starConnector_supported_types","").split(",").contains("akka"))  =>
+      case "star" if (APIUtil.getPropsValue("starConnector_supported_types", "mapped").split(",").contains("akka"))  =>
         ObpActorSystem.startNorthSideAkkaConnectorActorSystem()
       case _ => // Do nothing
     }
