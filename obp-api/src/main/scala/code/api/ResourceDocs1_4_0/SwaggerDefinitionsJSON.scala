@@ -3251,9 +3251,7 @@ object SwaggerDefinitionsJSON {
     distinct_user_count = 41,
     distinct_consumer_count = 12,
     consent_call_count = 1024,
-    distinct_consent_count = 9,
-    error_count = 212,
-    percentile_95_response_time = 310
+    distinct_consent_count = 9
   )
 
   lazy val branchJsonPut = BranchJsonPutV210("gh.29.fi", "OBP",

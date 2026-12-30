@@ -43,6 +43,7 @@ import org.json4s.jvalue2extractable
 /**
  * Tests GET /obp/v6.0.0/management/aggregate-metrics, in particular the fields added in v6.0.0:
  * distinct_user_count, distinct_consumer_count, consent_call_count, distinct_consent_count.
+ * Also tests GET /obp/v6.0.0/management/aggregate-metrics/errors-and-response-times.
  *
  * distinct_user_count is on-behalf-of aware: consent-borne rows are attributed to the granting
  * human via the consent table (see MappedMetrics.getAllAggregateMetricsBox). The consent path is
@@ -54,6 +55,7 @@ class AggregateMetricsTest extends V600ServerSetup {
 
   object VersionOfApi extends Tag(ApiVersion.v6_0_0.toString)
   object ApiEndpoint1 extends Tag("getAggregateMetrics")
+  object ApiEndpoint2 extends Tag("getAggregateMetricsErrorsAndResponseTimes")
 
   Feature(s"test $ApiEndpoint1 version $VersionOfApi - Unauthorized access") {
     Scenario("We will call the endpoint without user credentials", ApiEndpoint1, VersionOfApi) {
@@ -179,8 +181,22 @@ class AggregateMetricsTest extends V600ServerSetup {
     }
   }
 
-  Feature(s"test $ApiEndpoint1 version $VersionOfApi - Error count and 95th percentile") {
-    Scenario("Calls answered with 400 or above are counted, and the 95th percentile is a real duration", ApiEndpoint1, VersionOfApi) {
+  Feature(s"test $ApiEndpoint2 version $VersionOfApi - Unauthorized access and missing role") {
+    Scenario("We call the endpoint without user credentials, then without the Role", ApiEndpoint2, VersionOfApi) {
+      val request = (v6_0_0_Request / "management" / "aggregate-metrics" / "errors-and-response-times").GET
+      val anonymous = makeGetRequest(request)
+      Then("We should get a 401")
+      anonymous.code should equal(401)
+      anonymous.body.extract[ErrorMessage].message should equal(AuthenticatedUserIsRequired)
+      val withoutRole = makeGetRequest(request <@ (user1))
+      Then("We should get a 403")
+      withoutRole.code should equal(403)
+      withoutRole.body.extract[ErrorMessage].message should be(UserHasMissingRoles + CanReadAggregateMetrics)
+    }
+  }
+
+  Feature(s"test $ApiEndpoint2 version $VersionOfApi - Error count and 95th percentile") {
+    Scenario("Calls answered with 400 or above are counted, and the 95th percentile is a real duration", ApiEndpoint2, VersionOfApi) {
       Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanReadAggregateMetrics.toString)
       // 20 calls of 10 ms to 200 ms under a Consumer id of their own; the last 3 are errors.
       val consumerId = APIUtil.generateUUID()
@@ -196,22 +212,21 @@ class AggregateMetricsTest extends V600ServerSetup {
       }
       MetricBatchWriter.flush()
 
-      When("We query aggregate-metrics for that Consumer")
-      val request = (v6_0_0_Request / "management" / "aggregate-metrics").GET <@ (user1) <<? List(
+      When("We query errors-and-response-times for that Consumer")
+      val request = (v6_0_0_Request / "management" / "aggregate-metrics" / "errors-and-response-times").GET <@ (user1) <<? List(
         ("consumer_id", consumerId))
       val response = makeGetRequest(request)
       Then("We get the error count and the duration that 95 in every 100 calls were within")
       response.code should equal(200)
-      val aggregateMetric = response.body.extract[List[AggregateMetricJsonV600]].head
-      aggregateMetric.count shouldBe 20
+      val aggregateMetric = response.body.extract[AggregateMetricsErrorsAndResponseTimesJsonV600]
       aggregateMetric.error_count shouldBe 3
       aggregateMetric.percentile_95_response_time shouldBe 190.0
 
-      When("We query aggregate-metrics for a Consumer that made no calls")
-      val noCalls = (v6_0_0_Request / "management" / "aggregate-metrics").GET <@ (user1) <<? List(
+      When("We query errors-and-response-times for a Consumer that made no calls")
+      val noCalls = (v6_0_0_Request / "management" / "aggregate-metrics" / "errors-and-response-times").GET <@ (user1) <<? List(
         ("consumer_id", APIUtil.generateUUID()))
-      val noCallsMetric = makeGetRequest(noCalls).body.extract[List[AggregateMetricJsonV600]].head
-      Then("Both new fields are 0")
+      val noCallsMetric = makeGetRequest(noCalls).body.extract[AggregateMetricsErrorsAndResponseTimesJsonV600]
+      Then("Both figures are 0")
       noCallsMetric.error_count shouldBe 0
       noCallsMetric.percentile_95_response_time shouldBe 0.0
     }

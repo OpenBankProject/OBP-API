@@ -3,6 +3,13 @@
 ### Most recent changes at top of file
 ```
 Date          Commit        Action
+30/12/2026    TBD           CHANGED: v6.0.0 aggregate metrics, for CLIENTS. GET /management/aggregate-metrics (v6.0.0)
+                            no longer returns error_count and percentile_95_response_time, which were added on
+                            26/12/2026. Its answer is the same as before that change again.
+                            ADDED: GET /management/aggregate-metrics/errors-and-response-times (v6.0.0) returns
+                            error_count and percentile_95_response_time for the same calls. It takes the same filters
+                            and requires the Role CanReadAggregateMetrics. It is a separate endpoint because it puts
+                            every call in order of duration, which made aggregate metrics take several times longer.
 30/12/2026    TBD           CHANGED: OBP-API no longer creates the OIDC views v_oidc_users, v_oidc_clients and
                             v_oidc_admin_clients, for OPERATORS. OBP-OIDC checks users and clients through OBP-API's
                             endpoints by default, and the OBP Keycloak provider always does, so neither needs them.

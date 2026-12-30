@@ -935,6 +935,12 @@
     },
     {
       "version": "v6_0_0",
+      "endpoint": "getAggregateMetricsErrorsAndResponseTimes",
+      "reason": "New in v6.0.0: the error count and 95th percentile response time of the calls GET /management/aggregate-metrics counts. Kept apart from that endpoint because ranking every call by duration costs far more than counting them. No Lift predecessor.",
+      "identity_digest": "e6eec8ddbf753d35f14518483cd14bf9399dfe29ad226cdf4027ba81f6259be5"
+    },
+    {
+      "version": "v6_0_0",
       "endpoint": "getConsentCounts",
       "reason": "New in v6.0.0 for supervisory reporting: the Consents created, revoked and expired in a period, with one row for each Consumer. No Lift predecessor.",
       "identity_digest": "cceb97a4834cf713b7bb5c70251a0319c31cd1a96aabe64296205f0d14440ffa"
@@ -2431,9 +2437,9 @@
       "version": "v6_0_0",
       "endpoint": "getAggregateMetrics",
       "field": "description",
-      "reason": "Documents real new response fields (distinct_user_count etc. verified present in MappedMetrics.scala, and error_count and percentile_95_response_time added for supervisory reporting), who may call it (a User with CanReadAggregateMetrics or an application whose Consumer holds it), and the per-call date range limit enforced by APIMetrics.limitAggregateMetricsWindow.",
+      "reason": "Documents real new response fields (distinct_user_count etc.) verified present in MappedMetrics.scala, who may call it (a User with CanReadAggregateMetrics or an application whose Consumer holds it), and the per-call date range limit enforced by APIMetrics.limitAggregateMetricsWindow.",
       "lift_digest": "21e12b117560d354f2ee58bb845e9a5d39d9f47721da8195868cf7a6ed9a216d",
-      "http4s_digest": "e42bc299453bf0cd957c683607a13b06e48e3c3490d3f04e425b57f78fb8a9d7"
+      "http4s_digest": "64a54a91825ade2ab4367b34b23eaf1c453964ca6112cd4d47ab808724996f28"
     },
     {
       "version": "v6_0_0",
