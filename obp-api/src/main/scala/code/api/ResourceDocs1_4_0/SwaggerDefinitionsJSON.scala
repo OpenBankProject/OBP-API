@@ -6409,6 +6409,7 @@ object SwaggerDefinitionsJSON {
       ConfigPropJsonV600("public_obp_cohort_url", "http://localhost:5183"),
       ConfigPropJsonV600("public_obp_sandbox_populator_url", "http://localhost:5178"),
       ConfigPropJsonV600("public_obp_conformator_url", "http://localhost:5185"),
+      ConfigPropJsonV600("public_obp_hub_url", "http://localhost:5186"),
       ConfigPropJsonV600("public_obp_oidc_url", "http://localhost:9000"),
       ConfigPropJsonV600("public_keycloak_url", "http://localhost:7787"),
       ConfigPropJsonV600("public_obp_hola_url", "http://localhost:48123"),
