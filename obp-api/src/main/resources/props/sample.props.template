@@ -1166,6 +1166,18 @@ display_internal_errors=false
 # URL of Public server JWK set used for validating bearer JWT access tokens
 # It can contain more than one URL i.e. list of uris. Values are comma separated.
 # oauth2.jwk_set.url=http://localhost:8080/jwk.json,https://www.googleapis.com/oauth2/v3/certs
+#
+# A token's signature is checked only against the JWKS URL(s) bound to the issuer (iss) it names, never
+# against every URL above: otherwise any trusted identity provider could sign a token naming another as its
+# issuer (e.g. OBP-OIDC, whose users are local users). A URL above is bound to an issuer when it is under the
+# issuer's URL, as OIDC providers publish their keys:
+#   OBP-OIDC  iss http://localhost:9000/obp-oidc       keys http://localhost:9000/obp-oidc/jwks
+#   Keycloak  iss http://localhost:7070/realms/obp     keys http://localhost:7070/realms/obp/protocol/openid-connect/certs
+# Google's (www.googleapis.com) and Microsoft's (login.microsoftonline.com) key URLs are bound to their issuers.
+# When the keys are fetched from somewhere else - e.g. an internal host name while tokens carry the public
+# one - bind them explicitly, as comma-separated issuer=>jwks url entries. An issuer listed here is checked
+# against its entries only, and a URL listed here is bound to that issuer only:
+# oauth2.jwk_set.issuer_map=https://auth.example.com/realms/obp=>http://keycloak:8080/realms/obp/protocol/openid-connect/certs
 # ------------------------------------------------------------------------------ OAuth 2 ------
 
 # -- Keycloak OAuth 2 ---------------------------------------------------------------------------
@@ -1238,6 +1250,10 @@ display_internal_errors=false
 
 # OBP-OIDC OAuth2 Provider Settings
 #oauth2.obp_oidc.host=http://localhost:9000
+# The exact issuer (iss) of the OBP-OIDC instance whose users are this API's local users; comma separated
+# for several. Default: <oauth2.obp_oidc.host>/obp-oidc. Tokens from any other issuer, even one containing
+# "obp-oidc", are treated as a third party's and never log in as local users.
+#oauth2.obp_oidc.issuer=http://localhost:9000/obp-oidc
 #oauth2.obp_oidc.well_known=http://localhost:9000/.well-known/openid-configuration
 
 # After setting the above and restarting the server curl -s http://localhost:8080/obp/v5.1.0/well-known

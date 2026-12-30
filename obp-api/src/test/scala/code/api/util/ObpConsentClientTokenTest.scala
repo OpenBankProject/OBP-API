@@ -91,6 +91,9 @@ class ObpConsentClientTokenTest extends ServerSetup with DefaultUsers {
   private def useTestIdentityProvider(): Unit = {
     setPropsValues(
       "oauth2.jwk_set.url" -> s"http://127.0.0.1:${jwks.getAddress.getPort}/certs",
+      // The keys are served from 127.0.0.1 while the tokens name the realms' public URLs: bind them explicitly.
+      "oauth2.jwk_set.issuer_map" ->
+        List(realm, otherRealm).map(r => s"$r=>http://127.0.0.1:${jwks.getAddress.getPort}/certs").mkString(","),
       "consents.allowed" -> "true",
       "consumer_validation_method_for_consent" -> "CONSUMER_KEY_VALUE"
     )
