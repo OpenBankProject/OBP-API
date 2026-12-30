@@ -722,31 +722,71 @@ object Http4s600 {
     }
 
 
+    // The filters and date range of an aggregate metrics call, shared by its two endpoints.
+    private def aggregateMetricsQueryParams(req: Request[IO], cc: CallContext): Future[(List[code.api.util.OBPQueryParam], Option[CallContext])] =
+      for {
+        httpParams <- NewStyle.function.extractHttpParamsFromUrl(req.uri.renderString)
+        _ <- NewStyle.function.tryons(ExcludeParametersNotSupported, 400, Some(cc)) {
+          val excludes = httpParams.filter(p =>
+            p.name == "exclude_app_names" ||
+            p.name == "exclude_url_patterns" ||
+            p.name == "exclude_implemented_by_partial_functions")
+          if (excludes.nonEmpty)
+            throw new Exception(s"$ExcludeParametersNotSupported Parameters found: [${excludes.map(_.name).mkString(", ")}]")
+          else true
+        }
+        limitedHttpParams <- APIMetrics.limitAggregateMetricsWindow(
+          APIMetrics.applyMetricsFromDateDefault(httpParams), cc.callContext)
+        queryParams <- createQueriesByHttpParamsFuture(limitedHttpParams, cc.callContext)
+      } yield queryParams
+
     // Route: GET /obp/v6.0.0/management/aggregate-metrics
     lazy val getAggregateMetrics: Http4sRoute = Http4sRoute {
       case req @ GET -> `prefixPath` / "management" / "aggregate-metrics" =>
         EndpointHelpers.executeAndRespond(req) { cc =>
           for {
-            httpParams <- NewStyle.function.extractHttpParamsFromUrl(req.uri.renderString)
-            _ <- NewStyle.function.tryons(ExcludeParametersNotSupported, 400, Some(cc)) {
-              val excludes = httpParams.filter(p =>
-                p.name == "exclude_app_names" ||
-                p.name == "exclude_url_patterns" ||
-                p.name == "exclude_implemented_by_partial_functions")
-              if (excludes.nonEmpty)
-                throw new Exception(s"$ExcludeParametersNotSupported Parameters found: [${excludes.map(_.name).mkString(", ")}]")
-              else true
-            }
-            limitedHttpParams <- APIMetrics.limitAggregateMetricsWindow(
-              APIMetrics.applyMetricsFromDateDefault(httpParams), cc.callContext)
-            (obpQueryParams, callContext) <- createQueriesByHttpParamsFuture(limitedHttpParams, cc.callContext)
+            (obpQueryParams, callContext) <- aggregateMetricsQueryParams(req, cc)
             // isNewVersion = true: v6 is include_* style (exclude_* is rejected above). With
             // false the include_app_names / include_url_patterns /
             // include_implemented_by_partial_functions filters were silently ignored.
             aggregateMetrics <- APIMetrics.apiMetrics.vend.getAllAggregateMetricsFuture(obpQueryParams, true) map {
               APIUtil.unboxFullOrFail(_, callContext, GetAggregateMetricsError)
             }
-          } yield JSONFactory600.createAggregateMetricJsonV600(aggregateMetrics)
+            errors <- APIMetrics.apiMetrics.vend.getAggregateMetricsErrorsFuture(obpQueryParams, true) map {
+              APIUtil.unboxFullOrFail(_, callContext, GetAggregateMetricsError)
+            }
+          } yield JSONFactory600.createAggregateMetricJsonV600(aggregateMetrics, errors)
+        }
+    }
+
+    // Route: GET /obp/v6.0.0/management/aggregate-metrics/consumers
+    lazy val getAggregateMetricsByConsumer: Http4sRoute = Http4sRoute {
+      case req @ GET -> `prefixPath` / "management" / "aggregate-metrics" / "consumers" =>
+        EndpointHelpers.executeAndRespond(req) { cc =>
+          for {
+            (obpQueryParams, callContext) <- aggregateMetricsQueryParams(req, cc)
+            rows <- APIMetrics.apiMetrics.vend.getAggregateMetricsByConsumerFuture(obpQueryParams) map {
+              APIUtil.unboxFullOrFail(_, callContext, GetAggregateMetricsError)
+            }
+          } yield JSONFactory600.createConsumerAggregateMetricsJsonV600(rows)
+        }
+    }
+
+    // Route: GET /obp/v6.0.0/management/consents/counts
+    lazy val getConsentCounts: Http4sRoute = Http4sRoute {
+      case req @ GET -> `prefixPath` / "management" / "consents" / "counts" =>
+        EndpointHelpers.executeAndRespond(req) { cc =>
+          for {
+            httpParams <- NewStyle.function.extractHttpParamsFromUrl(req.uri.renderString)
+            // The same limit as aggregate metrics, so one call cannot scan years of Consents.
+            limitedHttpParams <- APIMetrics.limitAggregateMetricsWindow(httpParams, cc.callContext)
+            (obpQueryParams, _) <- createQueriesByHttpParamsFuture(limitedHttpParams, cc.callContext)
+            fromDate = obpQueryParams.collectFirst { case code.api.util.OBPFromDate(value) => value }
+            toDate = obpQueryParams.collectFirst { case code.api.util.OBPToDate(value) => value }
+            consumerId = obpQueryParams.collectFirst { case code.api.util.OBPConsumerId(value) => value }
+            rows <- Future(code.consent.DoobieConsentQueries.getConsentCountsByConsumer(
+              fromDate.getOrElse(new java.util.Date(0)), toDate.getOrElse(new java.util.Date()), consumerId))
+          } yield JSONFactory600.createConsentCountsJsonV600(rows)
         }
     }
 
@@ -1403,6 +1443,13 @@ object Http4s600 {
               case Props.RunModes.Test => Consent.challengeAnswerAtTestEnvironment
               case _                   => SecureRandomUtil.numeric()
             }
+            grantorConsumerId = callContextOpt.flatMap(_.consumer.toOption.map(_.consumerId)).getOrElse("Unknown")
+            granteeConsumerId = consentConsumer.consumerId
+            shouldSkip = APIUtil.skipConsentScaForConsumerIdPairs.contains(
+              APIUtil.ConsumerIdPair(grantorConsumerId, granteeConsumerId))
+            // a body naming someone else's address is refused; nothing is stored
+            _ <- if (shouldSkip) Future.successful(Full(()))
+                 else Consent.checkChallengeRecipient(scaMethod, cc.httpBody, user, callContextOpt)
             createdConsent <- Future(Consents.consentProvider.vend.createObpConsent(user, challengeAnswer, None, consumerFromRequestBody))
               .map(i => APIUtil.connectorEmptyResponse(i, callContextOpt))
             consentJWT = Consent.createConsentJWT(
@@ -1418,10 +1465,6 @@ object Http4s600 {
             validUntil = Helper.calculateValidTo(consentJson.valid_from, consentJson.time_to_live.getOrElse(3600))
             _ <- Future(Consents.consentProvider.vend.setValidUntil(createdConsent.consentId, validUntil))
               .map(i => APIUtil.connectorEmptyResponse(i, callContextOpt))
-            grantorConsumerId = callContextOpt.flatMap(_.consumer.toOption.map(_.consumerId)).getOrElse("Unknown")
-            granteeConsumerId = consentConsumer.consumerId
-            shouldSkip = APIUtil.skipConsentScaForConsumerIdPairs.contains(
-              APIUtil.ConsumerIdPair(grantorConsumerId, granteeConsumerId))
             mappedConsent <- if (shouldSkip) {
               Future {
                 // Atomic guarded auto-accept: only move INITIATED -> ACCEPTED. If the consent was
@@ -1535,7 +1578,7 @@ object Http4s600 {
       postConsentBodyJsonV600, consentJsonV310,
       List(AuthenticatedUserIsRequired, BankNotFound, InvalidJsonFormat, ConsentAllowedScaMethods,
         RolesAllowedInConsent, RolesForbiddenInConsent, ViewsAllowedInConsent, ConsumerNotFoundByConsumerId, ConsumerIsDisabled,
-        ConsentConsumerIsRequired,
+        ConsentConsumerIsRequired, ChallengeRecipientNotHeldForUser,
         MissingPropsValueAtThisInstance, SmsServerNotResponding, InvalidConnectorResponse, UnknownError),
       apiTagConsent :: apiTagPSD2AIS :: apiTagPsd2 :: Nil,
       None,
@@ -1571,6 +1614,8 @@ object Http4s600 {
       updateSystemView,
       getMetrics,
       getAggregateMetrics,
+      getAggregateMetricsByConsumer,
+      getConsentCounts,
       getTopAPIs,
       getWebUiProps,
       getAccountsAtBank,
@@ -1792,7 +1837,8 @@ object Http4s600 {
       deleteSystemDynamicEntityCascade,
       createRegulatedEntityCertificate,
       getRegulatedEntityCertificates,
-      deleteRegulatedEntityCertificate
+      deleteRegulatedEntityCertificate,
+      getRegulatedEntityJwks
       // createCorporateCustomer + createRetailCustomer deferred — share
       // the 60-line date-parsing/customer-number generation logic of
       // createCustomer (already migrated); will batch as a focused pass.
@@ -6783,10 +6829,14 @@ object Http4s600 {
 
     // Route: GET /obp/v6.0.0/banks/BANK_ID/api-products/API_PRODUCT_CODE/attributes/API_PRODUCT_ATTRIBUTE_ID
     lazy val getApiProductAttribute: Http4sRoute = Http4sRoute {
-      case req @ GET -> `prefixPath` / "banks" / _ / "api-products" / _ / "attributes" / apiProductAttributeId =>
-        EndpointHelpers.withBank(req) { (_, cc) =>
+      case req @ GET -> `prefixPath` / "banks" / _ / "api-products" / apiProductCode / "attributes" / apiProductAttributeId =>
+        EndpointHelpers.withBank(req) { (bank, cc) =>
           for {
             (attribute, _) <- NewStyle.function.getApiProductAttributeById(apiProductAttributeId, Some(cc))
+            // show only an attribute that the path's bank and product own
+            _ <- Helper.booleanToFuture(s"$ApiProductAttributeNotFound Current API_PRODUCT_ATTRIBUTE_ID($apiProductAttributeId)", 404, cc = Some(cc)) {
+              attribute.bankId == bank.bankId.value && attribute.apiProductCode == apiProductCode
+            }
           } yield JSONFactory600.createApiProductAttributeResponseJsonV600(attribute)
         }
     }
@@ -7093,6 +7143,17 @@ object Http4s600 {
         }
     }
 
+    // Route: GET /obp/v6.0.0/regulated-entities/REGULATED_ENTITY_ID/jwks (public, no login)
+    lazy val getRegulatedEntityJwks: Http4sRoute = Http4sRoute {
+      case req @ GET -> `prefixPath` / "regulated-entities" / entityId / "jwks" =>
+        EndpointHelpers.executeAndRespond(req) { implicit cc =>
+          for {
+            entity <- regulatedEntityOr404(entityId, cc)
+            keySet <- Future(code.regulatedentities.RegulatedEntityCertificates.currentJwks(entity.entityId))
+          } yield com.openbankproject.commons.util.JsonAliases.parse(keySet.toString(true))
+        }
+    }
+
     // `lazy val`: `resourceDocs +=` registrations are interleaved with endpoint
     // definitions throughout the rest of this object body (244 calls, all AFTER
     // this line). `ResourceDocMiddleware.apply` builds the lookup index from the
@@ -7137,6 +7198,126 @@ object Http4s600 {
     registerBatch8()
     registerBatch9()
     registerRegulatedEntityCertificateDocs()
+    registerSupervisoryReportingDocs()
+
+    // The docs of the per-Consumer figures a regulator asks for: calls and Consent changes
+    private def registerSupervisoryReportingDocs(): Unit = {
+      val maxDays = code.metrics.MetricsProps.aggregateMetricsMaxDays
+      val dateRangeNote =
+        s"""**Date range.** `from_date` and `to_date` use the format $DateWithMsExampleString.
+        |`to_date` defaults to now.
+        |One call covers at most $maxDays days on this instance.
+        |A longer range is refused with HTTP 400 (OBP-10069).
+        |To report on a longer period, make one call for each part of it.
+        |""".stripMargin
+      resourceDocs += ResourceDoc(
+        implementedInApiVersion,
+        nameOf(getAggregateMetricsByConsumer),
+        "GET",
+        "/management/aggregate-metrics/consumers",
+        "Get Aggregate Metrics by Consumer",
+        s"""Get the API calls made in a period, with one row for each Consumer that made calls.
+        |
+        |Use it to report on each participant, for example to a regulator.
+        |The busiest Consumer comes first. Calls made without a Consumer are left out.
+        |
+        |Each row has:
+        |
+        |- `consumer_id` - the Consumer that made the calls.
+        |- `count` - the number of calls.
+        |- `error_count` - the calls answered with HTTP status 400 or above.
+        |- `average_response_time` - the average response time in ms.
+        |- `percentile_95_response_time` - the response time, in ms, that 95 in every 100 calls were within.
+        |
+        |**Who may call it.** A User with the Role CanReadAggregateMetrics, or an application whose Consumer holds it as a Scope.
+        |
+        |$dateRangeNote
+        |Without `from_date`, the period starts ${(APIUtil.getPropsValue("MappedMetrics.stable.boundary.seconds", "600").toInt - 1) / 60} minutes before now.
+        |
+        |**Filters.** These are optional and work as they do for `GET /management/aggregate-metrics`:
+        |`consumer_id`, `user_id`, `anon`, `url`, `app_name`, `implemented_by_partial_function`, `implemented_in_version`,
+        |`verb`, `correlation_id`, `http_status_code`, `include_app_names`, `include_url_patterns` and
+        |`include_implemented_by_partial_functions`.
+        |The `exclude_*` parameters are refused, as they are there.
+        |
+        |eg: /management/aggregate-metrics/consumers?from_date=$DateWithMsExampleString&to_date=$DateWithMsExampleString&verb=GET
+        |
+        |The answer is cached in the same way as `GET /management/aggregate-metrics`.
+        |See [API Metrics](/glossary#API-Metrics).
+        |""".stripMargin,
+        EmptyBody,
+        ConsumerAggregateMetricsJsonV600(List(ConsumerAggregateMetricJsonV600(
+          consumer_id = "7uy8a7e4-6d02-40e3-a129-0b2bf89de8uh",
+          count = 7076,
+          error_count = 212,
+          average_response_time = 65.21,
+          percentile_95_response_time = 310
+        ))),
+        List(
+          AuthenticatedUserIsRequired,
+          UserHasMissingRoles,
+          ExcludeParametersNotSupported,
+          AggregateMetricsDateRangeTooLong,
+          InvalidFilterParameterFormat,
+          GetAggregateMetricsError,
+          UnknownError
+        ),
+        List(apiTagMetric, apiTagAggregateMetrics),
+        Some(canReadAggregateMetrics :: Nil),
+        http4sPartialFunction = Some(getAggregateMetricsByConsumer)
+      )
+      resourceDocs += ResourceDoc(
+        implementedInApiVersion,
+        nameOf(getConsentCounts),
+        "GET",
+        "/management/consents/counts",
+        "Get Consent Counts by Consumer",
+        s"""Get the number of Consents created, revoked and expired in a period, with one row for each Consumer.
+        |
+        |Use it to report on each participant, for example to a regulator.
+        |A Consumer with none of the three in the period has no row.
+        |
+        |Each row has:
+        |
+        |- `consumer_id` - the Consumer the Consents were given to.
+        |- `consents_created` - the Consents created in the period.
+        |- `consents_revoked` - the Consents revoked in the period, by the User or by the application.
+        |- `consents_expired` - the Consents that passed their end date and were marked expired in the period.
+        |
+        |OBP-API keeps the time of a Consent's latest change, not a history of its statuses.
+        |So a Consent counts as revoked or expired only under the status it has now.
+        |A Consent created and revoked in the same period counts in both columns.
+        |
+        |**Who may call it.** A User with the Role CanGetConsentCounts, or an application whose Consumer holds it as a Scope.
+        |
+        |$dateRangeNote
+        |Without `from_date`, the period starts $maxDays days before `to_date`.
+        |
+        |**Filter.** `consumer_id` is optional and gives the row of one Consumer.
+        |
+        |eg: /management/consents/counts?from_date=$DateWithMsExampleString&to_date=$DateWithMsExampleString
+        |
+        |See [Consent](/glossary#Consent).
+        |""".stripMargin,
+        EmptyBody,
+        ConsentCountsJsonV600(List(ConsentCountJsonV600(
+          consumer_id = "7uy8a7e4-6d02-40e3-a129-0b2bf89de8uh",
+          consents_created = 120,
+          consents_revoked = 14,
+          consents_expired = 31
+        ))),
+        List(
+          AuthenticatedUserIsRequired,
+          UserHasMissingRoles,
+          AggregateMetricsDateRangeTooLong,
+          InvalidFilterParameterFormat,
+          UnknownError
+        ),
+        List(apiTagConsent, apiTagMetric),
+        Some(canGetConsentCounts :: Nil),
+        http4sPartialFunction = Some(getConsentCounts)
+      )
+    }
 
     // The docs of the endpoints that manage a Regulated Entity's several certificates
     private def registerRegulatedEntityCertificateDocs(): Unit = {
@@ -7229,6 +7410,42 @@ object Http4s600 {
         List(apiTagDirectory, apiTagApi),
         Some(List(canDeleteRegulatedEntityCertificate)),
         http4sPartialFunction = Some(deleteRegulatedEntityCertificate)
+      )
+      // An example key set, as JSON, because a JWK has a member named x5t#S256
+      val exampleJwks = com.openbankproject.commons.util.JsonAliases.parse(
+        """{"keys": [{
+          |  "kty": "RSA",
+          |  "use": "sig",
+          |  "kid": "Xyu4DpafQTaxyOLwSp18O24fCi1MuL6fOh1cK-T2qsg",
+          |  "n": "hrB0OWqg6AeNU3WCnhheG18R5EbQtdNYGOaSeylTjkj2lZr0_vkhNVYvase-CroxO4HOT06InxTYwLnmJiyv2cZxReuoVjTlk",
+          |  "e": "AQAB",
+          |  "x5c": ["MIIDdzCCAl+gAwIBAgIE..."],
+          |  "x5t#S256": "Xyu4DpafQTaxyOLwSp18O24fCi1MuL6fOh1cK-T2qsg"
+          |}]}""".stripMargin)
+      resourceDocs += ResourceDoc(
+        implementedInApiVersion,
+        nameOf(getRegulatedEntityJwks),
+        "GET",
+        "/regulated-entities/REGULATED_ENTITY_ID/jwks",
+        "Get Regulated Entity JWKS",
+        s"""Get the current public keys of a Regulated Entity as a JSON Web Key Set (JWKS).
+        |
+        |Anyone can call this endpoint, without logging in. Other parties use it to check the entity's signatures.
+        |
+        |The key set holds one key for each certificate of the entity that is current now.
+        |A certificate is current while the time is between its valid-from and valid-to dates.
+        |An entity with no current certificate gives an empty key set.
+        |
+        |Each key carries its certificate in `x5c`. Its `kid` and `x5t#S256` are the certificate's SHA-256 thumbprint.
+        |During a renewal the old and the new certificate are both current, so the key set holds both keys.
+        |See [Regulated Entities](/glossary#Regulated-Entities).
+        |""".stripMargin,
+        EmptyBody,
+        exampleJwks,
+        List(RegulatedEntityNotFound, UnknownError),
+        List(apiTagDirectory, apiTagApi),
+        None,
+        http4sPartialFunction = Some(getRegulatedEntityJwks)
       )
     }
 
@@ -8369,8 +8586,8 @@ object Http4s600 {
         "Get Aggregate Metrics",
         s"""Returns aggregate metrics on api usage eg. total count, response time (in ms), etc.
            |
-           |**Who may call it.** A User with the Role CanReadAggregateMetrics, or an application whose Consumer holds it
-           |as a Scope, such as a monitoring service run as a Platform App (see ${Glossary.getGlossaryItemLink("Platform Apps")}).
+           |**Who may call it.** A User with the Role CanReadAggregateMetrics, or an application whose Consumer holds it as a Scope.
+           |One example is a monitoring service run as a Platform App (see ${Glossary.getGlossaryItemLink("Platform Apps")}).
            |
            |**NOTE: Automatic from_date Default**
            |
@@ -8419,9 +8636,9 @@ object Http4s600 {
            |- `include_url_patterns` - Optional - include only URLs matching these patterns
            |- `include_implemented_by_partial_functions` - Optional - include only these functions
            |
-           |1 from_date e.g.:from_date=$DateWithMsExampleString
-           |   **DEFAULT**: If not provided, automatically set to now - ${(APIUtil.getPropsValue("MappedMetrics.stable.boundary.seconds", "600").toInt - 1) / 60} minutes (keeps queries in recent data zone)
-           |   **IMPORTANT**: Including from_date enables long-term caching for historical data queries!
+           |1 from_date e.g.:from_date=$DateWithMsExampleString.
+           |   When it is not provided, it is set to now - ${(APIUtil.getPropsValue("MappedMetrics.stable.boundary.seconds", "600").toInt - 1) / 60} minutes, which keeps queries in the recent data zone.
+           |   Including from_date enables long-term caching for historical data queries.
            |
            |2 to_date (defaults to the current date) eg:to_date=$DateWithMsExampleString
            |
@@ -8454,11 +8671,15 @@ object Http4s600 {
            |**Response fields added in v6.0.0:**
            |
            |- `distinct_user_count` - distinct humans behind the calls. Calls made under a Consent
-           |(e.g. by an agent or TPP) are attributed to the granting (on-behalf-of) user resolved via
-           |the consent table, not to the consent's technical shadow user. Anonymous calls are excluded.
+           |(for example by an agent or TPP) are attributed to the User who granted it, found through the consent table.
+           |They are not attributed to the consent's technical shadow user. Anonymous calls are excluded.
            |- `distinct_consumer_count` - distinct Consumers (apps) that made calls.
            |- `consent_call_count` - calls that arrived under a Consent.
            |- `distinct_consent_count` - distinct Consents exercised in the window.
+           |- `error_count` - calls answered with HTTP status 400 or above.
+           |- `percentile_95_response_time` - the response time, in ms, that 95 in every 100 calls were within.
+           |
+           |For the same figures for each Consumer, use `GET /management/aggregate-metrics/consumers`.
            |
         """.stripMargin,
         EmptyBody,
@@ -13412,6 +13633,7 @@ object Http4s600 {
             NotPositiveAmount,
             InvalidTransactionRequestCurrency,
             TransactionDisabled,
+            NoExistingAccountHolders,
             UnknownError
           ),
           List(apiTagTransactionRequest, apiTagPSD2PIS, apiTagPsd2),
@@ -13743,7 +13965,7 @@ object Http4s600 {
           |
           |""".stripMargin,
           EmptyBody,
-          JSONFactory600.createTokenJSON("eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJodHRwczpcL1wvd3d3Lm9wZW5iYW5rcHJvamVjdC5jb20iLCJpYXQiOjE0NTU4OTQyNzYsImV4cCI6MTQ1NTg5Nzg3NiwiYXVkIjoib2JwLWFwaSIsInN1YiI6IjA2Zjc0YjUwLTA5OGYtNDYwNi1hOGNjLTBjNDc5MjAyNmI5ZCIsImNvbnN1bWVyX2tleSI6IjYwNGY3ZTAyNGQ5MWU2MzMwNGMzOGM0YzRmZjc0MjMwZGU5NDk4NTEwNjgxZWNjM2Q5MzViNWQ5MGEwOTI3ODciLCJyb2xlIjoiY2FuX2FjY2Vzc19hcGkifQ.f8xHvXP5fDxo5-LlfTj1OQS9oqHNZfFd7N-WkV2o4Cc"),
+          JSONFactory600.createTokenJSON("<your DirectLogin token>"),
           List(
             DirectLoginIsDisabled,
             InvalidDirectLoginParameters,

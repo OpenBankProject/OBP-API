@@ -283,7 +283,11 @@ object OpenCorridorProcessor {
       amount <- NewStyle.function.tryons(s"$InvalidJsonValue value.amount must be a decimal number", 400, callContext) {
         BigDecimal(body.value.amount.trim)
       }
-      policy = RoutingPolicies.forBank(sendingBankId.value)
+      // an amount such as 1E999 is refused here, before it is written out in full
+      _ <- Helper.booleanToFuture(s"$InvalidJsonValue value.amount must have at most 30 digits before the decimal point and 30 after it", cc = callContext) {
+        amount.scale <= 30 && amount.precision.toLong - amount.scale <= 30
+      }
+      policy =RoutingPolicies.forBank(sendingBankId.value)
       outcome = HubChoice.choose(
         sendingBankId = sendingBankId.value,
         scheme = scheme,

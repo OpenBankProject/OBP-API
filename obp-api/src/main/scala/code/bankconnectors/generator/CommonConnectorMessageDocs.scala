@@ -3821,7 +3821,12 @@ trait CommonConnectorMessageDocs {
   def cancelPaymentV400Doc = MessageDoc(
     process = "obp.cancelPaymentV400",
     messageFormat = messageFormat,
-    description = "Cancel Payment V400",
+    // says what each answer, and an answer without startSca, makes OBP do
+    description = "Ask whether a payment can be cancelled. " +
+      "canBeCancelled false means the payment is left as it was. " +
+      "With canBeCancelled true, startSca true means the PSU must authorise the cancellation first, " +
+      "and startSca false means the payment is cancelled straight away. " +
+      "A missing startSca is read as true, so the cancellation waits for the PSU's authorisation.",
     outboundTopic = None,
     inboundTopic = None,
     exampleOutboundMessage = (

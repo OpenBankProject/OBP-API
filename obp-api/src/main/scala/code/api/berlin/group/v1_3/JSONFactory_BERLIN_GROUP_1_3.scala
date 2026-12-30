@@ -378,11 +378,13 @@ object JSONFactory_BERLIN_GROUP_1_3 extends CustomJsonFormats with MdcLoggable{
         val (iBan: String, bBan: String) = getIbanAndBban(x)
         val commonPath = s"${OBP_BERLIN_GROUP_1_3.apiVersion.urlPrefix}/${OBP_BERLIN_GROUP_1_3.version}/accounts/${x.accountId.value}"
         val balanceRef = LinkHrefJson(s"/$commonPath/balances")
-        val canReadBalances = canReadBalancesAccounts.map(_.accountId.value).contains(x.accountId.value)
+        // an account is matched by its bank and its id, as banks may share an account id
+        val bankIdAccountId = BankIdAccountId(x.bankId, x.accountId)
+        val canReadBalances = canReadBalancesAccounts.contains(bankIdAccountId)
         val transactionRef = LinkHrefJson(s"/$commonPath/transactions")
-        val canReadTransactions = canReadTransactionsAccounts.map(_.accountId.value).contains(x.accountId.value)
+        val canReadTransactions = canReadTransactionsAccounts.contains(bankIdAccountId)
         val accountBalances = if(withBalanceParam == Some(true)){
-          Some(balances.filter(_.accountId.equals(x.accountId)).flatMap(balance => (List(CoreAccountBalanceJson(
+          Some(balances.filter(balance => balance.bankId == x.bankId && balance.accountId == x.accountId).flatMap(balance => (List(CoreAccountBalanceJson(
             balanceAmount = AmountOfMoneyV13(x.currency, balance.balanceAmount.toString()),
             balanceType = balance.balanceType,
             lastChangeDateTime = balance.lastChangeDateTime.map(APIUtil.DateWithMsFormat.format(_))

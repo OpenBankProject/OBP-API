@@ -109,7 +109,8 @@ object Http4sBGv13PIS extends MdcLoggable {
     s"${InvalidTransactionRequestType.replaceAll("TRANSACTION_REQUEST_TYPE", "PAYMENT_SERVICE in the URL.")}: '${paymentService}'.It should be `payments` or `periodic-payments` for now, will support `bulk-payments` soon"
   }
 
-  private val PlainDecimalAmount = """^-?\d{1,14}(\.\d{1,3})?$""".r
+  // one rule for an amount, shared with the confirmation of funds endpoint
+  private[v1_3] val PlainDecimalAmount = """^-?\d{1,14}(\.\d{1,3})?$""".r
 
   private def checkPaymentProductError(paymentProduct: String) =
     s"${InvalidTransactionRequestType.replaceAll("TRANSACTION_REQUEST_TYPE", "PAYMENT_PRODUCT in the URL.")}: '${paymentProduct}'.It should be `sepa-credit-transfers`for now, will support (instant-sepa-credit-transfers, target-2-payments, cross-border-credit-transfers) soon."
@@ -481,7 +482,9 @@ object Http4sBGv13PIS extends MdcLoggable {
   private def tppRedirectLinks(payment: TransactionRequest, callContext: Option[CallContext]): Future[List[(String, String)]] =
     NewStyle.function.getTransactionRequestAttributes(BankId(payment.from.bank_id), payment.id, callContext).map { case (attributes, _) =>
       List(RequestHeader.`TPP-Redirect-URI` -> "tppRedirect", RequestHeader.`TPP-Nok-Redirect-URI` -> "tppNokRedirect").flatMap {
-        case (name, link) => attributes.find(_.name == name).map(attribute => link -> attribute.value)
+        // an address that breaks the redirect URL rules is left out
+        case (name, link) => attributes.find(_.name == name).map(_.value)
+          .filter(code.api.util.RedirectUrlValidation.problemWith(_).isEmpty).map(link -> _)
       }
     }
 
@@ -646,9 +649,10 @@ object Http4sBGv13PIS extends MdcLoggable {
                 case TransactionStatus.ACCP.code | "COMPLETED" | TransactionStatus.PDNG.code | "PENDING" =>
                   NewStyle.function.cancelPaymentV400(TransactionId(transactionRequest.transaction_ids), callContext) flatMap { x =>
                     x._1 match {
-                      case CancelPayment(true, Some(startSca)) if startSca =>
+                      // a bank that does not say whether to authorise is taken to want it
+                      case CancelPayment(true, startSca) if startSca.getOrElse(true) =>
                         NewStyle.function.saveTransactionRequestStatusImpl(transactionRequest.id, CANCELLATION_PENDING.toString, callContext) map { _ =>
-                          (true, x._2, Some(startSca))
+                          (true, x._2, Some(true))
                         }
                       case CancelPayment(true, Some(startSca)) if !startSca =>
                         NewStyle.function.saveTransactionRequestStatusImpl(transactionRequest.id, CANCELLED.toString, callContext) map { _ =>

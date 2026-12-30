@@ -746,6 +746,30 @@ object Consent extends MdcLoggable {
   def checkConsentsAllowed(callContext: Option[CallContext]): Future[Box[Unit]] =
     Helper.booleanToFuture(ErrorMessages.ConsentDisabled, 401, callContext)(consentsAllowed)
 
+  // the challenge goes only to an address or number held for the user
+  def checkChallengeRecipient(scaMethod: String, httpBody: Option[String], user: User, callContext: Option[CallContext]): Future[Box[Unit]] =
+    Helper.booleanToFuture(ErrorMessages.ChallengeRecipientNotHeldForUser, 400, callContext) {
+      import com.openbankproject.commons.model.enums.StrongCustomerAuthentication
+      val body = scala.util.Try(com.openbankproject.commons.util.JsonAliases.parse(httpBody.getOrElse(""))).getOrElse(JNothing)
+      def named(field: String): Option[String] = body \ field match {
+        case JString(value) => Some(value)
+        case _ => None
+      }
+      def held(values: List[String], comparable: String => String)(recipient: String): Boolean =
+        values.flatMap(Option(_)).map(comparable).filter(_.nonEmpty).contains(comparable(recipient))
+      // the user's own number counts once validated: any login can set it
+      val ownPhoneNumbers = if (user.mobilePhoneNumberIsValidated.contains(true)) user.mobilePhoneNumber.toList else Nil
+      scaMethod match {
+        case v if v == StrongCustomerAuthentication.EMAIL.toString =>
+          named("email").forall(held(
+            user.emailAddress :: APIUtil.getEmailsByUserId(user.userId).map(_._2), _.trim.toLowerCase))
+        case v if v == StrongCustomerAuthentication.SMS.toString =>
+          named("phone_number").forall(held(
+            ownPhoneNumbers ::: APIUtil.getPhoneNumbersByUserId(user.userId).map(_._2), _.filter(c => c.isDigit || c == '+')))
+        case _ => true
+      }
+    }
+
   def applyRules(consentJwt: Option[String], callContext: CallContext): Future[(Box[User], Option[CallContext])] = {
     val allowed = APIUtil.getPropsAsBoolValue(nameOfProperty="consents.allowed", defaultValue=false)
     (consentJwt, allowed) match {
@@ -843,10 +867,12 @@ object Consent extends MdcLoggable {
     def isTheServingPass: Boolean = callContext.resourceDocument.isDefined
 
     // Whether this request spends one of the consent's daily accesses: it is the serving pass of a
-    // request made without the PSU, and the header checks that follow authentication will not refuse it.
+    // request made without the PSU, and the header and signature checks that follow authentication
+    // will not refuse it.
     lazy val spendsAnAccess: Boolean = isTheServingPass &&
       BerlinGroupCheck.isTppRequestsWithoutPsuInvolvement(callContext.requestHeaders) &&
-      !BerlinGroupCheck.refusedByHeaderChecks(callContext.verb, callContext.url, callContext.requestHeaders)
+      !BerlinGroupCheck.refusedByHeaderChecks(callContext.verb, callContext.url, callContext.requestHeaders) &&
+      !BerlinGroupCheck.refusedBySignatureCheck(callContext)
 
     def checkFrequencyPerDay(storedConsent: consent.ConsentTrait) = {
       if(spendsAnAccess) {

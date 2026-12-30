@@ -933,7 +933,7 @@ object Glossary extends MdcLoggable  {
                  |
                  |The default implementation of the connector is the "mapped" connector.
                  |
-                 |It's called "mapped" because the default datasource on OBP is a relational database, and access to that database is always done through an Object-Relational Mapper (ORM) called Mapper (from a framework we use called Liftweb).
+                 |The default datasource on OBP is a relational database. It's called "mapped" because OBP-API first reached that database through an Object-Relational Mapper (ORM) called Mapper, from the Liftweb framework. Today OBP-API reaches the database through Doobie, with plain SQL, and Liquibase creates the tables. The name "mapped" stayed.
                  |
                  |
                  |<pre>
@@ -977,7 +977,7 @@ object Glossary extends MdcLoggable  {
                  |
                  | The advantage of the Indirect Connector is that you can write the Adapter in any language and the Connector and Adapter are decoupled (you just have to respect the Outbound / Inbound message format).
                  |
-                 | The default Connector in OBP is a Direct Connector called "mapped". It is called the "mapped" connector because it talks directly to the OBP database (Postgres, MySQL, Oracle, MSSQL etc.) via the Liftweb ORM which is called Mapper.
+                 | The default Connector in OBP is a Direct Connector called "mapped". It talks directly to the OBP database (Postgres, MySQL, Oracle, MSSQL etc.). The name "mapped" comes from Mapper, the Liftweb ORM that OBP-API used for the database before Doobie.
                  |
                  |If you want to create your own (Direct) Connector you can fork any of the connectors within OBP.
                  |
@@ -1828,7 +1828,7 @@ object Glossary extends MdcLoggable  {
 |
 |2) Consent finalisation often involves SCA.
 |
-|Since a consent gives its holder privileges on the API, we need to make sure it is not created lightly, therefore some second factor of authentication is employed.
+|A consent gives its holder privileges on the API, so we need to make sure it is not created lightly. Therefore some second factor of authentication is employed.
 |
 |${getApiExplorerLink("This endpoint finalises an OBP consent", "OBPv5.0.0-createConsentByConsentRequestIdSms")}
 |
@@ -1840,7 +1840,7 @@ object Glossary extends MdcLoggable  {
 |
 |${getApiExplorerLink("This endpoint revokes a consent for the current user.", "OBPv3.1.0-revokeConsent")}
 |
-|This gives the user visibility over the consents they have granted to various apps for various purposes and confidence they can stop the TPP acting for a certain purpose.
+|This lets the user see the consents they have granted to various apps for various purposes. It also gives them confidence that they can stop the TPP acting for a certain purpose.
 |
 |4) The consent manager should be able to list and revoke consents.
 |
@@ -1848,7 +1848,7 @@ object Glossary extends MdcLoggable  {
 |
 |${getApiExplorerLink("This is a management endpoint to revoke a consent", "OBPv5.1.0-revokeConsentAtBank")}
 |
-|The consent manager may want to list the consents by each Client or User and the ability to revoke individual consents (rather than disabling a client completely).
+|The consent manager may want to list the consents by each Client or User. They may also want to revoke individual consents, rather than disabling a client completely.
 |
 |This requires that the resource server stores the CONSENT_ID and other information so that it can be disabled or queried.
 |
@@ -1865,6 +1865,12 @@ object Glossary extends MdcLoggable  {
 |7) The consent will be signed using JWT.
 |
 |This increases the security of the claims contained in the consent.
+|
+|8) A supervisor may need figures for each Client, without reading the consents themselves.
+|
+|${getApiExplorerLink("This endpoint counts the consents created, revoked and expired in a period, for each Consumer.", "OBPv6.0.0-getConsentCounts")}
+|
+|It requires the Role CanGetConsentCounts.
 |
 |**What an OBP Consent carries**
 |
@@ -2907,7 +2913,7 @@ object Glossary extends MdcLoggable  {
 |example of an response is shown below:
 |{
 |  "access_token": "<ACCESS_TOKEN>",
-|  "id_token": "eyJhbGciOiJSUzI1NiIsImtpZCI6ImE1NDFkNmVmMDIyZDc3YTIzMThmN2RkNjU3ZjI3NzkzMjAzYmVkNGEiLCJ0eXAiOiJKV1QifQ.eyJpc3MiOiJodHRwczovL2FjY291bnRzLmdvb2dsZS5jb20iLCJhenAiOiI0MDc0MDg3MTgxOTIuYXBwcy5nb29nbGV1c2VyY29udGVudC5jb20iLCJhdWQiOiI0MDc0MDg3MTgxOTIuYXBwcy5nb29nbGV1c2VyY29udGVudC5jb20iLCJzdWIiOiIxMTM5NjY4NTQyNDU3ODA4OTI5NTkiLCJlbWFpbCI6Im1hcmtvLm1pbGljLnNyYmlqYUBnbWFpbC5jb20iLCJlbWFpbF92ZXJpZmllZCI6dHJ1ZSwiYXRfaGFzaCI6ImtrcENIWUFaSTZVOFZiZEJsRHNfX1EiLCJuYW1lIjoiTWFya28gTWlsacSHIiwicGljdHVyZSI6Imh0dHBzOi8vbGg1Lmdvb2dsZXVzZXJjb250ZW50LmNvbS8tWGQ0NGhuSjZURG8vQUFBQUFBQUFBQUkvQUFBQUFBQUFBQUEvQUtGMDVuQ1pyaTdmWHdkUUhuZUNwN09pTVh1WGlOMkpVQS9zOTYtYy9waG90by5qcGciLCJnaXZlbl9uYW1lIjoiTWFya28iLCJmYW1pbHlfbmFtZSI6Ik1pbGnEhyIsImxvY2FsZSI6ImVuIiwiaWF0IjoxNTg0NTIxNDU3LCJleHAiOjE1ODQ1MjUwNTd9.LgwY-OhltYS2p91l2Lt4u5lUR5blR7L8097J0ZpK0GyxWxOlnhSouk9MRMmyfSGuYfWKBtdSUy3Esaphk2f7wpLS-wBx3KJpvrXhgbsyemt9s7eu5bAdHaCteO8MqHPjbU9tych8iH0tA1MSL_tVZ73hy56rS2irzIC33wYDoBf8C5nEOd2uzQ758ydK5QvvdFwRgkLhKDS8vq2qVJTWgtk9VVd5JwJ5OfiVimXfGUzNJmGreEJKj14iUj-78REybpUbI9mGevRhjLPhs51Uc9j-SsdRMymVbVhVxlbsWAPTpjLAJnOodeHzAvmKFkOUfahQHHctx4fl8V3PVYf1aA",
+|  "id_token": "<ID_TOKEN>",
 |  "expires_in": 3599,
 |  "token_type": "Bearer",
 |  "scope": "https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email openid",
@@ -2957,7 +2963,7 @@ object Glossary extends MdcLoggable  {
 |
  |	GET /obp/v3.0.0/users/current HTTP/1.1
 |		Host: $getServerUrl
-|		Authorization: Bearer eyJhbGciOiJSUzI1NiIsImtpZCI6IjA4ZDMyNDVjNjJmODZiNjM2MmFmY2JiZmZlMWQwNjk4MjZkZDFkYzEiLCJ0eXAiOiJKV1QifQ.eyJpc3MiOiJodHRwczovL2FjY291bnRzLmdvb2dsZS5jb20iLCJhenAiOiI0MDc0MDg3MTgxOTIuYXBwcy5nb29nbGV1c2VyY29udGVudC5jb20iLCJhdWQiOiI0MDc0MDg3MTgxOTIuYXBwcy5nb29nbGV1c2VyY29udGVudC5jb20iLCJzdWIiOiIxMTM5NjY4NTQyNDU3ODA4OTI5NTkiLCJlbWFpbCI6Im1hcmtvLm1pbGljLnNyYmlqYUBnbWFpbC5jb20iLCJlbWFpbF92ZXJpZmllZCI6dHJ1ZSwiYXRfaGFzaCI6IkFvYVNGQTlVTTdCSGg3YWZYNGp2TmciLCJuYW1lIjoiTWFya28gTWlsacSHIiwicGljdHVyZSI6Imh0dHBzOi8vbGg1Lmdvb2dsZXVzZXJjb250ZW50LmNvbS8tWGQ0NGhuSjZURG8vQUFBQUFBQUFBQUkvQUFBQUFBQUFBQUEvQUt4cndjYWR3emhtNE40dFdrNUU4QXZ4aS1aSzZrczRxZy9zOTYtYy9waG90by5qcGciLCJnaXZlbl9uYW1lIjoiTWFya28iLCJmYW1pbHlfbmFtZSI6Ik1pbGnEhyIsImxvY2FsZSI6ImVuIiwiaWF0IjoxNTQ3NzExMTE1LCJleHAiOjE1NDc3MTQ3MTV9.MKsyecCSKS4Y0C8R4JP0J0d2Oa-xahvMAbtfFrGHncTm8xBgeaNb50XSJn20ak1YyA8hZiRP2M3el0f4eIVQZsMMa22MrwaiL8pLb1zGfawDLPb1RvOmoCWTDJGc_s1qQMlyc21Wenr9rjuu1bQCerGTYM6M0Aq-Uu_GT0lCEjz5WVDI5xDUf4Mhdi8HYq7UQ1kGz1gQFiBm5nI3_xtYm75EfXFeDg3TejaMmy36NpgtwN_vwpHByoHE5BoTl2J55rJ2creZZ7CmtZttm-9HsT6v1vxT8zi0RXObFrZSk-LgfF0tJQcGZ5LXQZL0yMKXPQVFIMCg8J0Gg7l_QACkCA
+|		Authorization: Bearer ID_TOKEN
 |		Cache-Control: no-cache
 |
  |
@@ -2967,7 +2973,7 @@ object Glossary extends MdcLoggable  {
  |
 |		curl -X GET
 |		$getServerUrl/obp/v3.0.0/users/current
-|		-H 'Authorization: Bearer eyJhbGciOiJSUzI1NiIsImtpZCI6IjA4ZDMyNDVjNjJmODZiNjM2MmFmY2JiZmZlMWQwNjk4MjZkZDFkYzEiLCJ0eXAiOiJKV1QifQ.eyJpc3MiOiJodHRwczovL2FjY291bnRzLmdvb2dsZS5jb20iLCJhenAiOiI0MDc0MDg3MTgxOTIuYXBwcy5nb29nbGV1c2VyY29udGVudC5jb20iLCJhdWQiOiI0MDc0MDg3MTgxOTIuYXBwcy5nb29nbGV1c2VyY29udGVudC5jb20iLCJzdWIiOiIxMTM5NjY4NTQyNDU3ODA4OTI5NTkiLCJlbWFpbCI6Im1hcmtvLm1pbGljLnNyYmlqYUBnbWFpbC5jb20iLCJlbWFpbF92ZXJpZmllZCI6dHJ1ZSwiYXRfaGFzaCI6IkFvYVNGQTlVTTdCSGg3YWZYNGp2TmciLCJuYW1lIjoiTWFya28gTWlsacSHIiwicGljdHVyZSI6Imh0dHBzOi8vbGg1Lmdvb2dsZXVzZXJjb250ZW50LmNvbS8tWGQ0NGhuSjZURG8vQUFBQUFBQUFBQUkvQUFBQUFBQUFBQUEvQUt4cndjYWR3emhtNE40dFdrNUU4QXZ4aS1aSzZrczRxZy9zOTYtYy9waG90by5qcGciLCJnaXZlbl9uYW1lIjoiTWFya28iLCJmYW1pbHlfbmFtZSI6Ik1pbGnEhyIsImxvY2FsZSI6ImVuIiwiaWF0IjoxNTQ3NzExMTE1LCJleHAiOjE1NDc3MTQ3MTV9.MKsyecCSKS4Y0C8R4JP0J0d2Oa-xahvMAbtfFrGHncTm8xBgeaNb50XSJn20ak1YyA8hZiRP2M3el0f4eIVQZsMMa22MrwaiL8pLb1zGfawDLPb1RvOmoCWTDJGc_s1qQMlyc21Wenr9rjuu1bQCerGTYM6M0Aq-Uu_GT0lCEjz5WVDI5xDUf4Mhdi8HYq7UQ1kGz1gQFiBm5nI3_xtYm75EfXFeDg3TejaMmy36NpgtwN_vwpHByoHE5BoTl2J55rJ2creZZ7CmtZttm-9HsT6v1vxT8zi0RXObFrZSk-LgfF0tJQcGZ5LXQZL0yMKXPQVFIMCg8J0Gg7l_QACkCA'
+|		-H 'Authorization: Bearer ID_TOKEN'
 |		-H 'Cache-Control: no-cache'
 |		-H 'Postman-Token: aa812d04-eddd-4752-adb7-4d56b3a98f36'
 |
@@ -3108,6 +3114,7 @@ object Glossary extends MdcLoggable  {
     {"Note: DAuth is enabled."} else {"Note: *DAuth is NOT enabled on this instance!*"}
 
 
+    // the examples show where the caller's own token goes, not a token
     glossaryItems += GlossaryItem(
         title = APIUtil.DAuthHeaderKey,
         description =
@@ -3195,7 +3202,7 @@ object Glossary extends MdcLoggable  {
 |Here is an example token:
 |
 |```
-|eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzbWFydF9jb250cmFjdF9hZGRyZXNzIjoiMHhlMTIzNDI1RTc3MzRDRTI4OEY4MzY3ZTFCYjE0M0U5MGJiM0YwNTEyMjQiLCJuZXR3b3JrX25hbWUiOiJFVEhFUkVVTSIsIm1zZ19zZW5kZXIiOiIweGUxMjM0MDkyN2YxNzI1RTc3MzRDRTI4OEY4MzY3ZTFCYjE0M0U5MGZoa3U3NjciLCJjb25zdW1lcl9rZXkiOiIweDEyMzRhNGVjMzFlODljZWE1NGQxZjEyNWRiNzUzNmU4NzRhYjRhOTZiNGQ0ZjY0Mzg2NjhiNmJiMTBhNmFkYiIsInRpbWVzdGFtcCI6IjIwMjEtMTEtMDRUMTQ6MTM6NDBaIiwicmVxdWVzdF9pZCI6IjBYZTg3Njk4NzY5NDMyODc2MzQ5Mjg3NjM0ODkyODczNjQ5Nzg2OTI3MzY0OSJ9.XSiQxjEVyCouf7zT8MubEKsbOBZuReGVhnt9uck6z6k
+|base64UrlEncode(header).base64UrlEncode(payload).signature
 |```
 |
 |
@@ -3222,12 +3229,12 @@ object Glossary extends MdcLoggable  {
 |        Host: localhost:8080
 |        User-Agent: curl/7.47.0
 |        Accept: */*
-|        DAuth: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzbWFydF9jb250cmFjdF9hZGRyZXNzIjoiMHhlMTIzNDI1RTc3MzRDRTI4OEY4MzY3ZTFCYjE0M0U5MGJiM0YwNTEyMjQiLCJuZXR3b3JrX25hbWUiOiJFVEhFUkVVTSIsIm1zZ19zZW5kZXIiOiIweGUxMjM0MDkyN2YxNzI1RTc3MzRDRTI4OEY4MzY3ZTFCYjE0M0U5MGZoa3U3NjciLCJjb25zdW1lcl9rZXkiOiIweDEyMzRhNGVjMzFlODljZWE1NGQxZjEyNWRiNzUzNmU4NzRhYjRhOTZiNGQ0ZjY0Mzg2NjhiNmJiMTBhNmFkYiIsInRpbWVzdGFtcCI6IjIwMjEtMTEtMDRUMTQ6MTM6NDBaIiwicmVxdWVzdF9pZCI6IjBYZTg3Njk4NzY5NDMyODc2MzQ5Mjg3NjM0ODkyODczNjQ5Nzg2OTI3MzY0OSJ9.XSiQxjEVyCouf7zT8MubEKsbOBZuReGVhnt9uck6z6k
+|        DAuth: your-jwt-from-step-above
 |
 |CURL example
 |
 |```
-|curl -v -H 'DAuth: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzbWFydF9jb250cmFjdF9hZGRyZXNzIjoiMHhlMTIzNDI1RTc3MzRDRTI4OEY4MzY3ZTFCYjE0M0U5MGJiM0YwNTEyMjQiLCJuZXR3b3JrX25hbWUiOiJFVEhFUkVVTSIsIm1zZ19zZW5kZXIiOiIweGUxMjM0MDkyN2YxNzI1RTc3MzRDRTI4OEY4MzY3ZTFCYjE0M0U5MGZoa3U3NjciLCJjb25zdW1lcl9rZXkiOiIweDEyMzRhNGVjMzFlODljZWE1NGQxZjEyNWRiNzUzNmU4NzRhYjRhOTZiNGQ0ZjY0Mzg2NjhiNmJiMTBhNmFkYiIsInRpbWVzdGFtcCI6IjIwMjEtMTEtMDRUMTQ6MTM6NDBaIiwicmVxdWVzdF9pZCI6IjBYZTg3Njk4NzY5NDMyODc2MzQ5Mjg3NjM0ODkyODczNjQ5Nzg2OTI3MzY0OSJ9.XSiQxjEVyCouf7zT8MubEKsbOBZuReGVhnt9uck6z6k' $getServerUrl/obp/v3.0.0/users/current
+|curl -v -H 'DAuth: your-jwt-from-step-above' $getServerUrl/obp/v3.0.0/users/current
 |```
 |
 |
@@ -5564,7 +5571,7 @@ object Glossary extends MdcLoggable  {
                  |
                  |OBP checks the status only when the property `regulated_entities.check_status` is true. It is false by default, and then the status changes nothing.
                  |
-                 |When it is true, a call matched to a regulated entity by its certificate is accepted only if the entity is active. Registering a Consumer against an entity that is not active is also refused. Both are refused with the error `OBP-34104` and HTTP status 403, and the message names the status.
+                 |When it is true, a call matched to a regulated entity by its certificate is accepted only if the entity is active. This holds for every Berlin Group call that sends a `TPP-Signature-Certificate`, whatever the value of `requirePsd2Certificates`, and for the other calls when `requirePsd2Certificates=ONLINE`. Registering a Consumer against an entity that is not active is also refused. Both are refused with the error `OBP-34104` and HTTP status 403, and the message names the status.
                  |
                  |An entity with no `ENTITY_STATUS` attribute counts as active, so existing entities keep working. Any other value is treated as not active and is logged as an error.
                  |
@@ -5585,6 +5592,18 @@ object Glossary extends MdcLoggable  {
                  |A certificate that has expired, or whose valid-from date has not come yet, is refused with the error `OBP-34105` and HTTP status 401. Berlin Group calls report it as `CERTIFICATE_EXPIRED`. If the entity is suspended or revoked, the call is refused with `OBP-34104`, as described above, even when its certificate is current.
                  |
                  |An entity can still be matched in the older ways: by its `CERTIFICATE_SERIAL_NUMBER` and `CERTIFICATE_CA_NAME` attributes, or, when a Consumer is registered, by its single `entity_certificate_public_key`. Those ways have no dates.
+                 |
+                 |## Publishing the public keys (JWKS):
+                 |
+                 |OBP publishes the current public keys of a regulated entity as a JSON Web Key Set (JWKS). Other parties fetch the key set to check a signature the entity has made, as they do with a directory in UK Open Banking.
+                 |
+                 |`GET /regulated-entities/REGULATED_ENTITY_ID/jwks` (v6.0.0) returns the key set. Anyone can call it, without logging in, because the keys are public.
+                 |
+                 |The key set holds one key for each current certificate of the entity. Each key carries its certificate in `x5c`. Its `kid` and `x5t#S256` are the SHA-256 thumbprint of the certificate.
+                 |
+                 |During a renewal the old and the new certificate are both current, so the key set holds both keys. When a certificate expires or is deleted, its key leaves the key set. An entity with no current certificate gives an empty key set. An unknown entity gives the error `OBP-34100` and HTTP status 404.
+                 |
+                 |The key set is built only from the certificates added with the endpoints above. It does not include the single `entity_certificate_public_key`.
                  |
                  |## Real-Time Entity / Certificate Retrieval:
                  |
@@ -7490,7 +7509,7 @@ object Glossary extends MdcLoggable  {
             s"""
                  |# API Metrics
                  |
-                 |**API Metrics** are OBP-API's record of the calls made to it: one record for every API call, saying who made the call, which endpoint it reached, when, how long it took and what status it returned. They are used to see how the API is being used (which endpoints, which Consumers, which Users), to follow up a particular call, and to review the calls made by a Consumer or by an agent acting under a Consent.
+                 |**API Metrics** are OBP-API's record of the calls made to it. There is one record for every API call. It says who made the call, which endpoint it reached, when, how long it took and what status it returned. They show how the API is being used: which endpoints, which Consumers, which Users. They are also used to follow up a particular call. They let you review the calls made by a Consumer or by an agent acting under a Consent.
                  |
                  |On this instance, API Metrics are ${if (code.metrics.MetricsProps.writeMetrics) "being recorded" else "not being recorded"}.
                  |
@@ -7501,22 +7520,23 @@ object Glossary extends MdcLoggable  {
                  |- the endpoint that handled the call and the API version it is implemented in
                  |- the User (user id and username) and the Consumer (consumer id, application name and developer email)
                  |- how the caller authenticated (for example DirectLogin, OAuth2, Consent or Anonymous) and, for a call made under a Consent, the Consent reference id
-                 |- the correlation id, which is also returned to the caller in the `Correlation-Id` response header and is shared by every Connector call made while serving the call (see [Connector Metrics](/glossary#Connector-Metrics))
+                 |- the correlation id. It is also returned to the caller in the `Correlation-Id` response header. Every Connector call made while serving the call shares it (see [Connector Metrics](/glossary#Connector-Metrics))
                  |- `source_ip`: the address of the client, as OBP-API decided it (see [Client IP Address](/glossary#Client-IP-Address)). Records written before this was introduced hold the raw `X-Forwarded-For` header instead
-                 |- `forwarded_for`: the hops the call passed through: the `X-Forwarded-For` list it arrived with, followed by the address of the machine that connected to OBP-API. Entries to the left of the first address OBP-API does not trust may have been written by the caller, so read them as a claim, not a fact
+                 |- `forwarded_for`: the hops the call passed through: the `X-Forwarded-For` list it arrived with, followed by the address of the machine that connected to OBP-API. Entries to the left of the first address OBP-API does not trust may have been written by the caller. Read them as a claim, not a fact
                  |- `target_ip`: the `X-Forwarded-Host` request header, as sent
-                 |- `domain_api_url`: for a call made under a [Domain API](/glossary#Domain-APIs), the path and query string the caller used, such as `/carbon-registry/v1/activity?limit=10`; the URL above is then the OBP URL the call was served at. Absent for every other call. A Domain API's base paths never overlap, so the calls through one Domain API are those whose `domain_api_url` starts with its base path.
+                 |- `domain_api_url`: for a call made under a [Domain API](/glossary#Domain-APIs), the path and query string the caller used, such as `/carbon-registry/v1/activity?limit=10`. The URL above is then the OBP URL the call was served at. Absent for every other call. A Domain API's base paths never overlap, so the calls through one Domain API are those whose `domain_api_url` starts with its base path.
                  |- the `api_instance_id` of the OBP-API instance that served the call
                  |- the response body, for selected endpoints only
                  |
                  |## How long records are kept
                  |
-                 |Records are written to the database in batches. ${if (code.metrics.MetricsProps.enableMetricsScheduler) s"On this instance, records stay in the live metrics table for ${code.metrics.MetricsProps.retainMetricsDays} days, are then moved to the metrics archive, and are deleted from the archive after ${code.metrics.MetricsProps.retainArchiveMetricsDays} days." else "On this instance, records are not moved to the archive or deleted automatically."}
+                 |Records are written to the database in batches. ${if (code.metrics.MetricsProps.enableMetricsScheduler) s"On this instance, records stay in the live metrics table for ${code.metrics.MetricsProps.retainMetricsDays} days. They are then moved to the archive, and deleted from it after ${code.metrics.MetricsProps.retainArchiveMetricsDays} days." else "On this instance, records are not archived or deleted automatically."}
                  |
                  |## Reading API Metrics
                  |
                  |- `GET /management/metrics`: search the records, filtered by date, User, Consumer, endpoint, verb, status and more. Requires the Role CanReadMetrics.
-                 |- `GET /management/aggregate-metrics`: counts and durations over a filtered set of records. Requires the Role CanReadAggregateMetrics.
+                 |- `GET /management/aggregate-metrics`: counts and durations over a filtered set of records. From v6.0.0 it also gives the number of calls answered with HTTP status 400 or above, and the 95th percentile response time. Requires the Role CanReadAggregateMetrics.
+                 |- `GET /management/aggregate-metrics/consumers` (v6.0.0): the same kind of figures with one row for each Consumer, for reports on each participant. Requires the Role CanReadAggregateMetrics.
                  |- `GET /management/metrics/top-apis`, `/top-consumers` and `/top-users`: the most used endpoints, the most active Consumers and the most active Users. Require the Role CanReadMetrics.
                  |- `GET /management/metrics/banks/BANK_ID`: the records for calls about one bank. Requires the Role CanGetMetricsAtOneBank at that bank.
                  |- `GET /my/metrics`: the calling User's own calls, together with the calls made by agents under Consents that User granted. No Role is required.

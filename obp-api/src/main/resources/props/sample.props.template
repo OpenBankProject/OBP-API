@@ -649,6 +649,13 @@ transactionRequests_supported_types=SANDBOX_TAN,COUNTERPARTY,SEPA,ACCOUNT_OTP,AC
 transactionRequests_challenge_threshold_SANDBOX_TAN=1000
 transactionRequests_challenge_threshold_SEPA=1000
 
+## A threshold can also be set in the currency of the payment, which needs no exchange rate.
+## OBP has no exchange rate for ETH, ADA or lovelace unless the bank provides one.
+## Without a rate and without such a setting, every payment in them gets a challenge.
+## These settings are of the form transactionRequests_challenge_threshold_UPPERCASETYPE_IN_UPPERCASECURRENCY=NUMBER
+#transactionRequests_challenge_threshold_ETH_SEND_TRANSACTION_IN_ETH=1
+#transactionRequests_challenge_threshold_CARDANO_IN_LOVELACE=1000000
+
 # To set a currency for the above value:
 #transactionRequests_challenge_currency=KRW
 
@@ -1415,13 +1422,7 @@ featured_apis=elasticSearchWarehouseV300
 # NOTE: If you want to execute ALL available scripts you must set migration_scripts.execute_all AND migration_scripts.enabled to true.
 # -------------------------------------------------
 
-# -- Mapper rules -------------------------------
-# Retired: Schemifier (which read this) is no longer called anywhere in obp-api - see
-# release_notes.md, 03/09/2026. Setting this now has no effect.
-# -----------------------------------------------
-
 # -- Akka connector --------------------------------------------
-# Define mapper rules
 # In case isn't defined default value is "127.0.0.1"
 # akka_connector.hostname=127.0.0.1
 # In case isn't defined default value is "2662"
@@ -1557,6 +1558,8 @@ database_messages_scheduler_interval=3600
 # Set this to true to check the status of a regulated entity, held in its ENTITY_STATUS attribute.
 # The status is one of applicant, active, suspended or revoked.
 # When it is true, only an active entity can call the API with its certificate or register a Consumer.
+# A Berlin Group call that sends a TPP-Signature-Certificate is checked whatever requirePsd2Certificates is.
+# Other calls are checked when requirePsd2Certificates=ONLINE.
 # An entity with no ENTITY_STATUS attribute counts as active. Any other value is refused and logged as an error.
 # When it is false, which is the default, nothing is refused because of the status.
 # regulated_entities.check_status=false
@@ -2399,9 +2402,8 @@ securelogging_mask_email=true
 # Leave empty unless you use Redirect SCA: empty keeps the same-TPP rule applying to every caller.
 # berlin_group_sca_front_end_consumer_ids=
 
-# Liquibase owns the whole schema. Every Lift Mapper entity is gone, so Schemifier creates nothing
-# and Liquibase is the only thing that builds tables. Default true - setting this to false does not
-# hand the schema back to Schemifier, it leaves the database with whatever tables it already had.
+# Liquibase creates and changes the database tables at start, and nothing else builds them.
+# Default true. Setting this to false leaves the database with whatever tables it already has.
 # Turn it off only if you run the migrations yourself, outside the application - ALL of them: the
 # changelog also carries data repairs (db.changelog-dedup.yaml collapses natural-key duplicates so
 # the unique indexes can build), and with this off nothing else runs them. Boot used to de-duplicate
@@ -2409,9 +2411,9 @@ securelogging_mask_email=true
 # so a deployment that turns Liquibase off takes those over too.
 #
 # One changelog covers every vendor: the DDL is generated per database from
-# db/changelog/db.changelog-master.yaml, so there is no per-vendor script set to add. h2 and
-# postgres are verified by tests; mysql, sqlserver and oracle are generated the same way but have
-# not been run here.
+# db/changelog/db.changelog-master.yaml, so there is no per-vendor script set to add. h2, postgres
+# and sqlserver are verified by the tests on every pull request; mysql, mariadb and oracle are
+# generated the same way.
 #
 # On an H2 deployment the URL must carry NON_KEYWORDS=VALUE. The changelog declares an unquoted
 # `value` column on several tables and VALUE is a keyword in H2 2.x, so CREATE TABLE fails without

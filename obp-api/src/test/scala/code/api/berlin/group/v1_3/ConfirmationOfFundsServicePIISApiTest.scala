@@ -34,7 +34,7 @@ import code.api.berlin.group.v1_3.{Http4sBGv13PIIS => APIMethods_ConfirmationOfF
 import code.api.util.APIUtil.OAuth._
 import code.api.util.CustomJsonFormats
 import code.api.Constant.SYSTEM_READ_BALANCES_BERLIN_GROUP_VIEW_ID
-import code.api.util.ErrorMessages.{BankAccountNotFound, BankAccountNotFoundByIban, InvalidJsonContent, InvalidJsonFormat, NoViewReadAccountsBerlinGroup}
+import code.api.util.ErrorMessages.{BankAccountNotFound, BankAccountNotFoundByIban, InvalidJsonContent, InvalidJsonFormat, InvalidNumber, NoViewReadAccountsBerlinGroup, NotPositiveAmount}
 import code.api.v4_0_0.PostViewJsonV400
 import code.bankconnectors.DoobieBankAccountRoutingQueries
 import code.model.dataAccess.MappedBankAccount
@@ -114,6 +114,43 @@ class ConfirmationOfFundsServicePIISApiTest extends BerlinGroupServerSetupV1_3 w
       Then("We should get a 403 ")
       response.code should equal(403)
       response.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(NoViewReadAccountsBerlinGroup)
+    }
+
+    Scenario("Failed Case, amount is not a plain decimal above zero", BerlinGroupV1_3, PIIS, checkAvailabilityOfFunds) {
+      val accountsIban = DoobieBankAccountRoutingQueries.findAllByScheme(AccountRoutingScheme.IBAN.toString)
+      val iban = accountsIban.head.accountRouting.address
+      grantReadBalancesView(accountsIban.head.bankId.value, accountsIban.head.accountId.value)
+
+      // posts the amount as user1, who holds the view, so only the amount check can refuse it
+      def postAmount(amount: String): APIResponse = {
+        val body = json.parse(
+          s"""{
+            "instructedAmount" : {
+              "amount" : "$amount",
+              "currency" : "EUR"
+            },
+            "account" : {
+              "iban" : "$iban",
+            }
+           }""")
+        makePostRequest((V1_3_BG / "funds-confirmations").POST <@ (user1), write(body))
+      }
+
+      Then("An amount in exponent notation gets a 400 ")
+      // a small exponent, so the test stays cheap on code that takes it
+      val exponentResponse = postAmount("1E3")
+      exponentResponse.code should equal(400)
+      exponentResponse.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(InvalidNumber)
+
+      Then("An amount with more than 14 digits gets a 400 ")
+      val longResponse = postAmount("123456789012345")
+      longResponse.code should equal(400)
+      longResponse.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(InvalidNumber)
+
+      Then("A negative amount gets a 400 ")
+      val negativeResponse = postAmount("-1")
+      negativeResponse.code should equal(400)
+      negativeResponse.body.extract[ErrorMessagesBG].tppMessages.head.text should startWith(NotPositiveAmount)
     }
 
     Scenario("Success case - Enough Funds", BerlinGroupV1_3, PIIS, checkAvailabilityOfFunds) {

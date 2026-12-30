@@ -1,8 +1,8 @@
 # Database migrations — and a warning about SQL views
 
-This package holds the OBP schema migrations (`MigrationOf*.scala`), run on boot by
-`Migration.scala`. Each migration is `runOnce` (tracked by name in `MigrationScriptLog`, so it
-executes exactly once per database).
+This package holds the OBP code migrations (`MigrationOf*.scala`), run on boot by `Migration.scala` after Liquibase has brought the tables up to date. Each migration is `runOnce` (tracked by name in `MigrationScriptLog`, so it executes exactly once per database).
+
+Tables, columns and indexes are not created here. Liquibase creates and changes them, from the changelog in `obp-api/src/main/resources/db/changelog/`. A change to a table belongs in a new changelog step, not in a new migration.
 
 A handful of these migrations create **SQL views**. Views carry a specific, recurring hazard that
 everyone touching migrations needs to know about.
@@ -11,7 +11,7 @@ everyone touching migrations needs to know about.
 
 | View (SQL object) | Created by | Read by app code? |
 |---|---|---|
-| `v_consent` | `MigrationOfConsentView` | **Yes** — `DoobieConsentQueries` (consent lookups, v3.1/v4.0/v5.1) |
+| `v_consent` | Liquibase (`db.changelog-app-views.yaml`), and `MigrationOfConsentView` where migration scripts are switched on | **Yes** — `DoobieConsentQueries` (consent lookups, v3.1/v4.0/v5.1) |
 | `v_metric` | `MigrationOfMetricView` | No — inspection/reporting only |
 
 `v_consent` is load-bearing: dropping it breaks live request paths. `v_metric` is a convenience
@@ -39,8 +39,7 @@ ERROR: cannot alter type of a column used by a view or rule
 DETAIL: rule _RETURN on view <view> depends on column "<col>"
 ```
 
-This fires whenever an `ALTER COLUMN ... TYPE` — from a migration here, or from Lift **Schemifier**
-auto-matching a changed model field width on boot — targets a column that a view selects. It is the
+This fires whenever an `ALTER COLUMN ... TYPE` — from a migration here, or from a Liquibase changelog step that widens or changes a column — targets a column that a view selects. It is the
 recurring **"schema drift"** that aborts boot on long-lived databases. Note it triggers **even when
 the type is unchanged** (e.g. re-running `ALTER ... TYPE varchar(100)` on a column already
 `varchar(100)`), which is how it surfaces on log-wiping test resets.
@@ -80,5 +79,4 @@ If it returns a view, follow rule 2 (preferred) or rule 3.
 
 ## Recovering a database that has already drifted
 
-Drop all objects in the schema and let Schemifier + migrations rebuild from scratch (Schemifier
-`CREATE`s fresh, so no `ALTER` conflicts). Full procedure: `docs/testing/running_tests_on_postgres.md`.
+Drop all objects in the schema and let Liquibase and the migrations rebuild from scratch (Liquibase `CREATE`s fresh, so no `ALTER` conflicts). Full procedure: `docs/testing/running_tests_on_postgres.md`.

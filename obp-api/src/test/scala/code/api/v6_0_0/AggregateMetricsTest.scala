@@ -33,7 +33,7 @@ import code.api.util.ApiRole.CanReadAggregateMetrics
 import code.api.util.APIUtil
 import code.api.util.ErrorMessages.{AggregateMetricsDateRangeTooLong, AuthenticatedUserIsRequired, UserHasMissingRoles}
 import code.entitlement.Entitlement
-import code.metrics.{MetricBatchWriter, MetricsProps}
+import code.metrics.{APIMetrics, MetricBatchWriter, MetricsProps}
 import code.scope.Scope
 import com.openbankproject.commons.model.ErrorMessage
 import com.openbankproject.commons.util.ApiVersion
@@ -176,6 +176,44 @@ class AggregateMetricsTest extends V600ServerSetup {
         ("to_date", metricsDate(390 * oneDayInMillis)))
       Then("We get an answer, because only the length of the range is limited")
       makeGetRequest(oldButShort).code should equal(200)
+    }
+  }
+
+  Feature(s"test $ApiEndpoint1 version $VersionOfApi - Error count and 95th percentile") {
+    Scenario("Calls answered with 400 or above are counted, and the 95th percentile is a real duration", ApiEndpoint1, VersionOfApi) {
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, CanReadAggregateMetrics.toString)
+      // 20 calls of 10 ms to 200 ms under a Consumer id of their own; the last 3 are errors.
+      val consumerId = APIUtil.generateUUID()
+      val errorCodes = Map(18 -> 400, 19 -> 404, 20 -> 500)
+      (1 to 20).foreach { i =>
+        APIMetrics.apiMetrics.vend.saveMetric(
+          userId = resourceUser1.userId, url = "/obp/v6.0.0/sol22", date = new java.util.Date(), duration = i * 10L,
+          userName = "", appName = "sol22", developerEmail = "", consumerId = consumerId,
+          implementedByPartialFunction = "sol22", implementedInVersion = "v6.0.0", verb = "GET",
+          httpCode = Some(errorCodes.getOrElse(i, 200)), correlationId = APIUtil.generateUUID(), responseBody = "",
+          sourceIp = "", targetIp = "", forwardedFor = "", apiInstanceId = "", consentReferenceId = "",
+          certificateTrust = "", certificateTrustDetail = "", authType = "")
+      }
+      MetricBatchWriter.flush()
+
+      When("We query aggregate-metrics for that Consumer")
+      val request = (v6_0_0_Request / "management" / "aggregate-metrics").GET <@ (user1) <<? List(
+        ("consumer_id", consumerId))
+      val response = makeGetRequest(request)
+      Then("We get the error count and the duration that 95 in every 100 calls were within")
+      response.code should equal(200)
+      val aggregateMetric = response.body.extract[List[AggregateMetricJsonV600]].head
+      aggregateMetric.count shouldBe 20
+      aggregateMetric.error_count shouldBe 3
+      aggregateMetric.percentile_95_response_time shouldBe 190.0
+
+      When("We query aggregate-metrics for a Consumer that made no calls")
+      val noCalls = (v6_0_0_Request / "management" / "aggregate-metrics").GET <@ (user1) <<? List(
+        ("consumer_id", APIUtil.generateUUID()))
+      val noCallsMetric = makeGetRequest(noCalls).body.extract[List[AggregateMetricJsonV600]].head
+      Then("Both new fields are 0")
+      noCallsMetric.error_count shouldBe 0
+      noCallsMetric.percentile_95_response_time shouldBe 0.0
     }
   }
 

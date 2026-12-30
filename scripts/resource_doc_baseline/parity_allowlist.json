@@ -923,6 +923,24 @@
     },
     {
       "version": "v6_0_0",
+      "endpoint": "getRegulatedEntityJwks",
+      "reason": "New in v6.0.0 for key publishing: returns a Regulated Entity's current public keys as a JWKS, built from its certificates. No Lift predecessor.",
+      "identity_digest": "cd654cba9fabfad921ba7e6384e8b86166550aa0392f8e139cfce3ca6eb1c094"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getAggregateMetricsByConsumer",
+      "reason": "New in v6.0.0 for supervisory reporting: aggregate metrics with one row for each Consumer, including error count and 95th percentile response time. No Lift predecessor.",
+      "identity_digest": "3405dbe53d98e6dad147772a8dd0ba5d1bf27a7d257abf8621c30783ba87f36b"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "getConsentCounts",
+      "reason": "New in v6.0.0 for supervisory reporting: the Consents created, revoked and expired in a period, with one row for each Consumer. No Lift predecessor.",
+      "identity_digest": "cceb97a4834cf713b7bb5c70251a0319c31cd1a96aabe64296205f0d14440ffa"
+    },
+    {
+      "version": "v6_0_0",
       "endpoint": "createConsent",
       "reason": "v6.0.0 now registers its own explicit ResourceDoc for POST /my/consents/IMPLICIT (previously served only via the v5.1.0 doc through version aggregation); real, deliberate addition, not drift.",
       "identity_digest": "c02bfcf72b542dc309204ecebda8155e0bdbafdc6d9515cd609c1e3ec87f1969"
@@ -1229,17 +1247,17 @@
       "version": "v4_0_0",
       "endpoint": "createTransactionRequestAttribute",
       "field": "errorResponseBodies",
-      "reason": "Added InvalidJsonValue: attribute names starting with open_corridor_ are refused, as only Open Corridor writes its promise evidence",
+      "reason": "Added TransactionRequestAttributeNameReserved: a name kept for OBP itself (open_corridor_ names, TPP-Redirect-URI, TPP-Nok-Redirect-URI) is refused with 400, as OBP later trusts the values kept under those names",
       "lift_digest": "22b42cf46ffc484c35e2d723be48a60b1e6871529fe4babb89ea85783d51845b",
-      "http4s_digest": "0910a8510d3fb7ecc2a65867f0c21834c7998f5c3d8c2cf3e7241ef70fd7dfec"
+      "http4s_digest": "df206e9f075fb959d8883d13374153cdea4e7c29dcd756f0c59e3097d4ae7592"
     },
     {
       "version": "v4_0_0",
       "endpoint": "updateTransactionRequestAttribute",
       "field": "errorResponseBodies",
-      "reason": "Added InvalidJsonValue: attributes named open_corridor_ cannot be edited or renamed to, as only Open Corridor writes its promise evidence. Added InvalidTransactionRequestId and TransactionRequestAttributeNotFound: a 404 when the request or the attribute is not of the bank and account in the path",
+      "reason": "Added TransactionRequestAttributeNameReserved: an attribute with a name kept for OBP itself (open_corridor_ names, TPP-Redirect-URI, TPP-Nok-Redirect-URI) cannot be edited or renamed to. Added InvalidTransactionRequestId and TransactionRequestAttributeNotFound: a 404 when the request or the attribute is not of the bank and account in the path",
       "lift_digest": "22b42cf46ffc484c35e2d723be48a60b1e6871529fe4babb89ea85783d51845b",
-      "http4s_digest": "608a2322b7ceb6d489a7423cf520c7742776cfdc2f047ab582ecd7685207a385"
+      "http4s_digest": "0dc6190effb4a55218448a50f4642552b8ded8b36eacd2b185cc0dfdaa57129e"
     },
     {
       "version": "v4_0_0",
@@ -1560,6 +1578,14 @@
       "reason": "Added that the consent must belong to the logged-in user, otherwise 404 ConsentNotFound, and that a consent not yet authorised can be refused with REJECTED without SCA",
       "lift_digest": "72dc13245db8680613c4bfc56859b1b7ca4c10d35fb53f65b241c184ebf13827",
       "http4s_digest": "cfd8ec7dfc3ba41ba4ad5d3d710f8f04dff9a3690fc5216c504dee3741196ee1"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "addConsentUser",
+      "field": "description",
+      "reason": "Says that the user_id must be the caller's own and that the call must come from the consent's Consumer or the SCA front end, because the endpoint now checks both.",
+      "lift_digest": "2670049542feab60d32a5252f810bbcf4fc14be3fce4f7f0030e4edfcce4feed",
+      "http4s_digest": "1e8ee116d396d194789cb724bba475a29ac8ce2d07af170e4e35dad1e8aa1de5"
     },
     {
       "version": "v4_0_0",
@@ -2371,6 +2397,14 @@
     },
     {
       "version": "v6_0_0",
+      "endpoint": "createTransactionRequestHold",
+      "field": "errorResponseBodies",
+      "reason": "Added NoExistingAccountHolders: the request is refused when the account the money comes from has no holder, because the Holding Account belongs to that account's holders.",
+      "lift_digest": "0f5f7e887d7372d58f6b11ac339a4c6897415d5f80c5f86c915142ba0ca2e5ec",
+      "http4s_digest": "82a9131f461bfc295ebb6266b58968c5d2fdf18c1c9ad9b525253a6ca62f70f8"
+    },
+    {
+      "version": "v6_0_0",
       "endpoint": "deletePersonalDataField",
       "field": "description",
       "reason": "Additive clarification, same pattern as createPersonalDataField.",
@@ -2397,9 +2431,9 @@
       "version": "v6_0_0",
       "endpoint": "getAggregateMetrics",
       "field": "description",
-      "reason": "Documents real new response fields (distinct_user_count etc.) verified present in MappedMetrics.scala, who may call it (a User with CanReadAggregateMetrics or an application whose Consumer holds it), and the per-call date range limit enforced by APIMetrics.limitAggregateMetricsWindow.",
+      "reason": "Documents real new response fields (distinct_user_count etc. verified present in MappedMetrics.scala, and error_count and percentile_95_response_time added for supervisory reporting), who may call it (a User with CanReadAggregateMetrics or an application whose Consumer holds it), and the per-call date range limit enforced by APIMetrics.limitAggregateMetricsWindow.",
       "lift_digest": "21e12b117560d354f2ee58bb845e9a5d39d9f47721da8195868cf7a6ed9a216d",
-      "http4s_digest": "b340b1bf1f8fddc121972bb407c327a196d85429f72f6cf80864595f7a76fcce"
+      "http4s_digest": "e42bc299453bf0cd957c683607a13b06e48e3c3490d3f04e425b57f78fb8a9d7"
     },
     {
       "version": "v6_0_0",
@@ -2613,9 +2647,9 @@
       "version": "v3_1_0",
       "endpoint": "createConsentEmail",
       "field": "errorResponseBodies",
-      "reason": "RolesForbiddenInConsent added: the handler now rejects a requested canCreateEntitlementAtAnyBank entitlement in the consent body (real check, verified in source) instead of silently dropping it. ConsentConsumerIsRequired added: a Consent must name the Consumer it is for (body consumer_id, else the caller), so the endpoint now returns 400 instead of storing a null consumer_id and creating a Consent no identified caller could use.",
+      "reason": "RolesForbiddenInConsent added: the handler now rejects a requested canCreateEntitlementAtAnyBank entitlement in the consent body (real check, verified in source) instead of silently dropping it. ConsentConsumerIsRequired added: a Consent must name the Consumer it is for (body consumer_id, else the caller), so the endpoint now returns 400 instead of storing a null consumer_id and creating a Consent no identified caller could use. ChallengeRecipientNotHeldForUser added: the challenge is sent only to an e-mail address held for the user or a linked Customer, so a body that names another address gets a 400.",
       "lift_digest": "73f681411b6caa8d703781d5e2ffa8d4adc252fe915861d9620d52ba70157489",
-      "http4s_digest": "2a59145ecca58aa91e2429d47183bc6080d0d6ff23148364e6b5d00738998bbd"
+      "http4s_digest": "a700b3129728eb647693155b194a9792c990685c2bd4c6b800f6f7955da8c805"
     },
     {
       "version": "v3_1_0",
@@ -2629,17 +2663,17 @@
       "version": "v3_1_0",
       "endpoint": "createConsentSms",
       "field": "errorResponseBodies",
-      "reason": "RolesForbiddenInConsent added: the handler now rejects a requested canCreateEntitlementAtAnyBank entitlement in the consent body (real check, verified in source) instead of silently dropping it. ConsentConsumerIsRequired added: a Consent must name the Consumer it is for (body consumer_id, else the caller), so the endpoint now returns 400 instead of storing a null consumer_id and creating a Consent no identified caller could use.",
+      "reason": "RolesForbiddenInConsent added: the handler now rejects a requested canCreateEntitlementAtAnyBank entitlement in the consent body (real check, verified in source) instead of silently dropping it. ConsentConsumerIsRequired added: a Consent must name the Consumer it is for (body consumer_id, else the caller), so the endpoint now returns 400 instead of storing a null consumer_id and creating a Consent no identified caller could use. ChallengeRecipientNotHeldForUser added: the challenge is sent only to a phone number held for the user or a linked Customer, so a body that names another number gets a 400.",
       "lift_digest": "12f4455621efe01d60de9117bf41688146dd5d1e432d86d2c732f3bbe02dfbdd",
-      "http4s_digest": "063b469668f1746d996408f19caa0a1b5c05f3ff9c6e01a4057327584918d88e"
+      "http4s_digest": "750b1bc81a8cf68a23c63fb3264e56d906d95521b72891e04dd9b4fd424df127"
     },
     {
       "version": "v5_1_0",
       "endpoint": "createConsent",
       "field": "errorResponseBodies",
-      "reason": "Same RolesForbiddenInConsent addition as the v3.1.0 consent-creation endpoints (real check, verified in source). Digest computed against the rename-paired Lift name createConsentImplicit. ConsentConsumerIsRequired added: a Consent must name the Consumer it is for (body consumer_id, else the caller), so the endpoint now returns 400 instead of storing a null consumer_id and creating a Consent no identified caller could use. Digest computed against the rename-paired Lift name createConsentImplicit.",
+      "reason": "Same RolesForbiddenInConsent addition as the v3.1.0 consent-creation endpoints (real check, verified in source). Digest computed against the rename-paired Lift name createConsentImplicit. ConsentConsumerIsRequired added: a Consent must name the Consumer it is for (body consumer_id, else the caller), so the endpoint now returns 400 instead of storing a null consumer_id and creating a Consent no identified caller could use. Digest computed against the rename-paired Lift name createConsentImplicit. ChallengeRecipientNotHeldForUser added: this route also serves EMAIL and SMS, where the challenge is sent only to an address or number held for the user or a linked Customer, so a body that names another gets a 400.",
       "lift_digest": "12f4455621efe01d60de9117bf41688146dd5d1e432d86d2c732f3bbe02dfbdd",
-      "http4s_digest": "063b469668f1746d996408f19caa0a1b5c05f3ff9c6e01a4057327584918d88e"
+      "http4s_digest": "750b1bc81a8cf68a23c63fb3264e56d906d95521b72891e04dd9b4fd424df127"
     },
     {
       "version": "v6_0_0",
@@ -3037,9 +3071,9 @@
       "version": "v4_0_0",
       "endpoint": "createTransactionRequestCounterparty",
       "field": "errorResponseBodies",
-      "reason": "Adds PaymentChallengeHasNoOnBehalfOfUser (OBP-40064): a payment needing Strong Customer Authentication is refused when no person can be determined to address the challenge to, instead of being parked behind a challenge nobody can answer. See ON_BEHALF_OF_USER_ID_PLAN.md Decision 9.",
+      "reason": "Adds PaymentChallengeHasNoOnBehalfOfUser (OBP-40064): a payment needing Strong Customer Authentication is refused when no person can be determined to address the challenge to, instead of being parked behind a challenge nobody can answer. See ON_BEHALF_OF_USER_ID_PLAN.md Decision 9. Adds TransactionRequestAttributeNameReserved: an attribute in the body with a name kept for OBP itself is refused with 400.",
       "lift_digest": "4eac30b6b708ad9f30e688ef1327a01ff7f4280f982f77063851c9483e3179c2",
-      "http4s_digest": "36b31730de78f93aa41f09da7fe44eff78fe76dac497497e7562b84454a2e3b0"
+      "http4s_digest": "5aba90465d2002958b4d90fd260beda377d0f57af6e85fc545281aa4f93cde1e"
     },
     {
       "version": "v4_0_0",
@@ -3933,9 +3967,17 @@
       "version": "v5_1_0",
       "endpoint": "updateConsentAccountAccessByConsentId",
       "field": "errorResponseBodies",
-      "reason": "Added BankAccountNotFoundByIban: the endpoint now refuses an IBAN whose account is not at the bank in the path.",
+      "reason": "Added BankAccountNotFoundByIban: the endpoint refuses an IBAN whose account is not at the bank in the path. Added ConsentDoesNotMatchStandard and ConsentStatusIssue: it refuses a consent that is not a Berlin Group one, or one the customer has already authorised.",
       "lift_digest": "e5cc4bf83c606a41067fc32f573affcdbda7228fa59fb3fb4c35d9eec765332d",
-      "http4s_digest": "86ee61f08d3ede6d24a1669ff6c471433ddb26e776c829c2dd69517d326f0933"
+      "http4s_digest": "3cb4a9a1cc39c578e198d96afc327c915dd71fcfc2fabffead9e2f545bb0a3ba"
+    },
+    {
+      "version": "v5_1_0",
+      "endpoint": "updateConsentAccountAccessByConsentId",
+      "field": "description",
+      "reason": "Added that the consent must be a Berlin Group consent with the status received, because the endpoint now refuses any other.",
+      "lift_digest": "839ff916fe2814205d2018a7b3d773a4c00bc7ecc734509f002e8d2c39c8a4e1",
+      "http4s_digest": "25f97b6ee3065a19977ac69662b3e438e5c7b64dd964a3adbf5f31010a5adb6e"
     },
     {
       "version": "v5_1_0",
@@ -4384,6 +4426,78 @@
       "reason": "Lists RegulatedEntityNotFound, which the endpoint returns for a regulated entity that does not exist",
       "lift_digest": "12ad62cb53de1ed64537da486e94cc24fab901e301123e5f601fcd17fade09b3",
       "http4s_digest": "784953e6cfe566d9e7bf7b2abb88eab9c1feb6e8c3d8b29f114c1d91550cc709"
+    },
+    {
+      "version": "v5_1_0",
+      "endpoint": "selfRevokeConsent",
+      "field": "description",
+      "reason": "Says that the consent revoked is the one the call is logged in with, sent in Consent-JWT or Consent-Id, and splits a long sentence for the plain English check.",
+      "lift_digest": "4bfb2245ec7006dd5519f40903b43479b1bdb44979b6c5e5545bda9af2bbd79d",
+      "http4s_digest": "42e5ee462530eb19f2784918e2e1129676dfdbac15ab322e0d30a8ae4f25574e"
+    },
+    {
+      "version": "v3_1_0",
+      "endpoint": "answerConsentChallenge",
+      "field": "successResponseBody",
+      "reason": "The example consent token is now the shared ExampleValue.jwtExample, the same token, so the token is written once and not flagged by SonarCloud's secrets rule.",
+      "lift_digest": "cdfef27f1fdae4c75f4f80b96856468483c01c89c2b3a8d9ec810036dfc63774",
+      "http4s_digest": "275735b1bc73cc63a16e3a8b6128cf2712202e16eb7b3f47293c4248b93e78c3"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "addConsentUser",
+      "field": "successResponseBody",
+      "reason": "The example consent token is now the shared ExampleValue.jwtExample, the same token, so the token is written once and not flagged by SonarCloud's secrets rule.",
+      "lift_digest": "55098b595a8559858dbb189005025d81ae6a56aabdbc2886297ee469a6c6c010",
+      "http4s_digest": "86d9111460dad25315c79ac2136029a67f546e5163254645e241d80680a6a5cf"
+    },
+    {
+      "version": "v4_0_0",
+      "endpoint": "updateConsentStatus",
+      "field": "successResponseBody",
+      "reason": "The example consent token is now the shared ExampleValue.jwtExample, the same token, so the token is written once and not flagged by SonarCloud's secrets rule.",
+      "lift_digest": "55098b595a8559858dbb189005025d81ae6a56aabdbc2886297ee469a6c6c010",
+      "http4s_digest": "86d9111460dad25315c79ac2136029a67f546e5163254645e241d80680a6a5cf"
+    },
+    {
+      "version": "v5_1_0",
+      "endpoint": "updateConsentAccountAccessByConsentId",
+      "field": "successResponseBody",
+      "reason": "The example consent token is now the shared ExampleValue.jwtExample, the same token, so the token is written once and not flagged by SonarCloud's secrets rule.",
+      "lift_digest": "55098b595a8559858dbb189005025d81ae6a56aabdbc2886297ee469a6c6c010",
+      "http4s_digest": "38bcc5b61a0e63243df465cb44a8a8fcb90150274e674a3f279cb322c435e4aa"
+    },
+    {
+      "version": "v5_1_0",
+      "endpoint": "updateConsentStatusByConsent",
+      "field": "successResponseBody",
+      "reason": "The example consent token is now the shared ExampleValue.jwtExample, the same token, so the token is written once and not flagged by SonarCloud's secrets rule.",
+      "lift_digest": "55098b595a8559858dbb189005025d81ae6a56aabdbc2886297ee469a6c6c010",
+      "http4s_digest": "38bcc5b61a0e63243df465cb44a8a8fcb90150274e674a3f279cb322c435e4aa"
+    },
+    {
+      "version": "v5_1_0",
+      "endpoint": "updateConsentUserIdByConsentId",
+      "field": "successResponseBody",
+      "reason": "The example consent token is now the shared ExampleValue.jwtExample, the same token, so the token is written once and not flagged by SonarCloud's secrets rule.",
+      "lift_digest": "55098b595a8559858dbb189005025d81ae6a56aabdbc2886297ee469a6c6c010",
+      "http4s_digest": "38bcc5b61a0e63243df465cb44a8a8fcb90150274e674a3f279cb322c435e4aa"
+    },
+    {
+      "version": "v5_1_0",
+      "endpoint": "createConsumerDynamicRegistration",
+      "field": "exampleRequestBody",
+      "reason": "The example signed JSON Web Token is now a placeholder that says what to send, as SonarCloud reports any JSON Web Token written in the code.",
+      "lift_digest": "9c24165228d2b747fa48c9baea6a6ca1c47bb2bd4f5b0e9c9c85b861ad13ee38",
+      "http4s_digest": "4611fc12fb23cfcf9f314bac523e5a9dca2b39a48370c180f0b2394b8cd9aaa1"
+    },
+    {
+      "version": "v6_0_0",
+      "endpoint": "directLoginEndpoint",
+      "field": "successResponseBody",
+      "reason": "The example DirectLogin token is now a placeholder, as SonarCloud reports any JSON Web Token written in the code.",
+      "lift_digest": "0b3807e4edc81d2e66d1dd30ed91acabcf4b1a70f47c03ee6cad04d47f3eb511",
+      "http4s_digest": "20fc48cdd9799d4dcae994eea9e43883f0cbe34b5cff8bdf86ab74f911e87a5b"
     }
   ]
 }

@@ -147,6 +147,77 @@ object DoobieMetricsQueries {
     }
   }
 
+  // Ranks rows by duration: every database has this, not a shared percentile function.
+  private def rankedMetrics(
+    fromDate: Date,
+    toDate: Date,
+    filters: MetricsQueryFilters,
+    isNewVersion: Boolean,
+    perConsumer: Boolean
+  ): Fragment = {
+    val fromTs = new java.sql.Timestamp(fromDate.getTime)
+    val toTs = new java.sql.Timestamp(toDate.getTime)
+    // Rows with no duration are ranked apart, wherever the database sorts NULL.
+    val noDuration = fr"CASE WHEN m.duration IS NULL THEN 1 ELSE 0 END"
+    val (rankedAmong, countedAmong, hasConsumer) =
+      if (perConsumer) (
+        fr"PARTITION BY m.consumerid," ++ noDuration,
+        fr"PARTITION BY m.consumerid",
+        fr"AND m.consumerid IS NOT NULL AND m.consumerid <> '' AND m.consumerid <> 'null'"
+      )
+      else (fr"PARTITION BY" ++ noDuration, Fragment.empty, Fragment.empty)
+    fr"""
+      SELECT m.consumerid AS consumerid, m.httpcode AS httpcode, m.duration AS duration,
+        ROW_NUMBER() OVER (""" ++ rankedAmong ++ fr"""ORDER BY m.duration) AS rn,
+        COUNT(m.duration) OVER (""" ++ countedAmong ++ fr""") AS cnt
+      FROM metric m
+      LEFT JOIN mappedconsent c ON m.consent_reference_id = c.consent_reference_id AND m.consent_reference_id <> ''
+      WHERE m.date_c >= $fromTs
+        AND m.date_c <= $toTs
+    """ ++ hasConsumer ++ buildFilterConditions(
+      filters, isNewVersion,
+      resolvedUserIdExpr = fr"COALESCE(c.muserid, m.userid)",
+      consumerIdExpr = fr"m.consumerid")
+  }
+
+  private def roundedMs(value: Option[Double]): Double =
+    value.map(d => BigDecimal(d).setScale(2, BigDecimal.RoundingMode.HALF_UP).toDouble).getOrElse(0.0)
+
+  // Errors and 95th percentile (nearest rank) of the calls getAggregateMetrics counts.
+  def getAggregateMetricsErrors(
+    fromDate: Date,
+    toDate: Date,
+    filters: MetricsQueryFilters,
+    isNewVersion: Boolean
+  ): List[AggregateMetricsErrors] = {
+    val query = fr"""
+      SELECT count(CASE WHEN httpcode >= 400 THEN 1 END),
+        min(CASE WHEN rn >= cnt * 0.95 THEN duration END)
+      FROM (""" ++ rankedMetrics(fromDate, toDate, filters, isNewVersion, perConsumer = false) ++ fr""") ranked"""
+    DoobieUtil.runQuery(listWithTimeout[(Long, Option[Double])](query)).map {
+      case (errorCount, percentile95) => AggregateMetricsErrors(errorCount.toInt, percentile95.getOrElse(0.0))
+    }
+  }
+
+  // One row per Consumer that made calls, busiest first, for reports on participants.
+  def getAggregateMetricsByConsumer(
+    fromDate: Date,
+    toDate: Date,
+    filters: MetricsQueryFilters
+  ): List[ConsumerAggregateMetrics] = {
+    val query = fr"""
+      SELECT consumerid, count(*), count(CASE WHEN httpcode >= 400 THEN 1 END), avg(duration),
+        min(CASE WHEN rn >= cnt * 0.95 THEN duration END)
+      FROM (""" ++ rankedMetrics(fromDate, toDate, filters, isNewVersion = true, perConsumer = true) ++ fr""") ranked
+      GROUP BY consumerid
+      ORDER BY count(*) DESC, consumerid
+    """
+    DoobieUtil.runQuery(listWithTimeout[(String, Long, Long, Option[Double], Option[Double])](query)).map {
+      case (consumerId, count, errorCount, average, percentile95) =>
+        ConsumerAggregateMetrics(consumerId, count.toInt, errorCount.toInt, roundedMs(average), percentile95.getOrElse(0.0))
+    }
+  }
+
   /**
    * Get top APIs by call count for the given time range.
    *

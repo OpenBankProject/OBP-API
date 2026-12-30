@@ -127,6 +127,26 @@ class ConsentConsumerPinningTest extends V600ServerSetup with TestConnectorSetup
   private def callAsConsent(jwt: String, extraHeaders: List[(String, String)]) =
     makeGetRequest((v5_1_0_Request / "users" / "current").GET, consentJwtHeader(jwt) ::: extraHeaders)
 
+  Feature("The challenge of a Consent goes only to an address held for the user") {
+
+    Scenario("an EMAIL consent naming an address that is not the user's is refused", VersionOfApi, ConsentPinning) {
+      setPropsValues("consents.allowed" -> "true")
+      val request = (v6_0_0_Request / "my" / "consents" / "EMAIL").POST <@ (user1)
+      When("user1 asks for the challenge to go to someone else's address")
+      val refused = makePostRequest(request,
+        write(consentBody(Some(consumerAId)) merge (("email" -> "someone.else@example.com"): JObject)), consumerKeyHeader(consumerAKey))
+      Then("We should get a 400")
+      refused.code should equal(400)
+      refused.body.extract[ErrorMessage].message should equal(ChallengeRecipientNotHeldForUser)
+
+      When("user1 names their own address")
+      val created = makePostRequest(request,
+        write(consentBody(Some(consumerAId)) merge (("email" -> resourceUser1.emailAddress): JObject)), consumerKeyHeader(consumerAKey))
+      Then("We should get a 201")
+      created.code should equal(201)
+    }
+  }
+
   Feature("A Consent may only be presented by the Consumer it names") {
 
     Scenario("the Consumer the Consent names may present it", VersionOfApi, ConsentPinning) {

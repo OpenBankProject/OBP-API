@@ -276,7 +276,7 @@ object Http4sBGv13AIS extends MdcLoggable {
             ).isEmpty)
           (balances, callContext) <- if (bankAccountsFiltered.isEmpty) Future.successful((Nil, callContext))
             else code.api.util.newstyle.BankAccountBalanceNewStyle.getBankAccountsBalances(
-              bankAccountsFiltered.map(_.accountId),
+              bankAccountsFiltered.map(account => BankIdAccountId(account.bankId, account.accountId)),
               callContext
             )
         } yield {

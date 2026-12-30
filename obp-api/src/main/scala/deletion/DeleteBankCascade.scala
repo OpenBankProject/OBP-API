@@ -34,7 +34,7 @@ import code.api.util.APIUtil.fullBoxOrException
 import code.api.util.ErrorMessages.CouldNotDeleteCascade
 import code.DynamicData.{DynamicData, DynamicDataAccess, DynamicDataProvider}
 import code.api.util.NewStyle
-import code.customer.CustomerX
+import code.customer.{CustomerX, MappedCustomer}
 import code.customeraccountlinks.DoobieCustomerAccountLinkProvider
 import code.dynamicEntity.DynamicEntityProvider
 import code.model.dataAccess.{MappedBank, MappedBankAccount}
@@ -56,10 +56,11 @@ object DeleteBankCascade {
           DeleteCustomerCascade.delete(CustomerId(i.customerId))
         )
       }
-      // Delete customer related to the account
-      DoobieCustomerAccountLinkProvider.findByAccountIdSync(i.accountId.value).forall(i =>
-        DeleteCustomerCascade.delete(CustomerId(i.customerId))
-      )
+      // Delete this bank's customers linked to the account, then its links
+      DoobieCustomerAccountLinkProvider.findByBankIdAccountIdSync(bankId.value, i.accountId.value)
+        .filter(link => MappedCustomer.findByCustomerId(link.customerId).exists(_.bankId == bankId.value))
+        .forall(link => DeleteCustomerCascade.delete(CustomerId(link.customerId)))
+      DoobieCustomerAccountLinkProvider.deleteByBankIdAccountIdSync(bankId.value, i.accountId.value)
       // Delete account
       DeleteAccountCascade.delete(i.bankId, i.accountId)
     } && (isSystemSpaceMarker(bankId) || deleteDynamicEntities(bankId)) && deleteBank(bankId)

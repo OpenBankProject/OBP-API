@@ -507,8 +507,30 @@ case class AggregateMetricJsonV600(
     distinct_consumer_count: Int,
     // Calls made under a consent, and the number of distinct consents exercised.
     consent_call_count: Int,
-    distinct_consent_count: Int
+    distinct_consent_count: Int,
+    // Calls answered with HTTP status 400 or above, and the 95th percentile duration in ms.
+    error_count: Int,
+    percentile_95_response_time: Double
 )
+
+// One Consumer's calls in a period, for GET /management/aggregate-metrics/consumers.
+case class ConsumerAggregateMetricJsonV600(
+    consumer_id: String,
+    count: Int,
+    error_count: Int,
+    average_response_time: Double,
+    percentile_95_response_time: Double
+)
+case class ConsumerAggregateMetricsJsonV600(consumer_aggregate_metrics: List[ConsumerAggregateMetricJsonV600])
+
+// One Consumer's Consent status changes in a period, for GET /management/consents/counts.
+case class ConsentCountJsonV600(
+    consumer_id: String,
+    consents_created: Long,
+    consents_revoked: Long,
+    consents_expired: Long
+)
+case class ConsentCountsJsonV600(consent_counts: List[ConsentCountJsonV600])
 
 case class CacheNamespaceJsonV600(
     prefix: String,
@@ -1870,7 +1892,12 @@ object JSONFactory600 extends CustomJsonFormats with MdcLoggable {
 
   // Same list shape as JSONFactory300.createAggregateMetricJson (a single-element array),
   // extended with the distinct/consent counts introduced in v6.0.0.
-  def createAggregateMetricJsonV600(aggregateMetrics: List[code.metrics.AggregateMetrics]): List[AggregateMetricJsonV600] = {
+  def createAggregateMetricJsonV600(
+      aggregateMetrics: List[code.metrics.AggregateMetrics],
+      errors: List[code.metrics.AggregateMetricsErrors]
+  ): List[AggregateMetricJsonV600] = {
+    // Both lists hold one element: the totals, and their error count and percentile.
+    val errorsOfAll = errors.headOption.getOrElse(code.metrics.AggregateMetricsErrors(0, 0.0))
     aggregateMetrics.map(aggregateMetric =>
       AggregateMetricJsonV600(
         aggregateMetric.totalCount,
@@ -1880,10 +1907,21 @@ object JSONFactory600 extends CustomJsonFormats with MdcLoggable {
         aggregateMetric.distinctUserCount,
         aggregateMetric.distinctConsumerCount,
         aggregateMetric.consentCallCount,
-        aggregateMetric.distinctConsentCount
+        aggregateMetric.distinctConsentCount,
+        errorsOfAll.errorCount,
+        errorsOfAll.percentile95ResponseTime
       )
     )
   }
+
+  def createConsumerAggregateMetricsJsonV600(rows: List[code.metrics.ConsumerAggregateMetrics]): ConsumerAggregateMetricsJsonV600 =
+    ConsumerAggregateMetricsJsonV600(rows.map(row =>
+      ConsumerAggregateMetricJsonV600(
+        row.consumerId, row.totalCount, row.errorCount, row.avgResponseTime, row.percentile95ResponseTime)))
+
+  def createConsentCountsJsonV600(rows: List[code.consent.DoobieConsentQueries.ConsentCountsRow]): ConsentCountsJsonV600 =
+    ConsentCountsJsonV600(rows.map(row =>
+      ConsentCountJsonV600(row.consumerId, row.created, row.revoked, row.expired)))
 
   def createBankJSON600(
       bank: Bank,

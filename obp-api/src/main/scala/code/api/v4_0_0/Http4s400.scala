@@ -3440,6 +3440,7 @@ object Http4s400 {
           NotPositiveAmount,
           InvalidTransactionRequestCurrency,
           PaymentChallengeHasNoOnBehalfOfUser,
+          TransactionRequestAttributeNameReserved,
           TransactionDisabled,
           UnknownError
         ),
@@ -4947,19 +4948,15 @@ object Http4s400 {
 
     // ─── Transaction Request Attribute ───────────────────────────────────────
 
-    private val openCorridorAttributeNameRefused =
-      s"$InvalidJsonValue Attribute names starting with open_corridor_ are kept for Open Corridor."
-
     lazy val createTransactionRequestAttribute: Http4sRoute = Http4sRoute {
       case req @ POST -> `prefixPath` / "banks" / bankIdStr / "accounts" / _ / "transaction-requests" / transactionRequestIdStr / "attribute" =>
         EndpointHelpers.withUserAndBankAndBodyCreated[TransactionRequestAttributeJsonV400, Any](req) { (_, bank, postedData, cc) =>
           for {
             (_, _) <- NewStyle.function.getTransactionRequestImpl(
               TransactionRequestId(transactionRequestIdStr), Some(cc))
-            // only Open Corridor itself writes its open_corridor_ attributes
-            _ <- code.util.Helper.booleanToFuture(openCorridorAttributeNameRefused, 400, Some(cc)) {
-              !postedData.name.trim.toLowerCase.startsWith("open_corridor_")
-            }
+            // only OBP itself writes the attributes whose names are reserved
+            _ <- code.transactionRequestAttribute.ReservedTransactionRequestAttributeNames.refuse(
+              postedData.name :: Nil, Some(cc))
             attrType <- NewStyle.function.tryons(
               s"$InvalidJsonFormat The `Type` field can only accept the following field: " +
                 AttributeTypeDocs.typesWithExamples,
@@ -4998,11 +4995,9 @@ object Http4s400 {
               existing.bankId == bank.bankId &&
                 existing.transactionRequestId.value == transactionRequestIdStr
             }
-            // Open Corridor's own attributes can be neither renamed to nor edited
-            _ <- code.util.Helper.booleanToFuture(openCorridorAttributeNameRefused, 400, Some(cc)) {
-              !(postedData.name :: existing.name :: Nil)
-                .exists(_.trim.toLowerCase.startsWith("open_corridor_"))
-            }
+            // a reserved name can be neither the new name nor the stored one
+            _ <- code.transactionRequestAttribute.ReservedTransactionRequestAttributeNames.refuse(
+              postedData.name :: existing.name :: Nil, Some(cc))
             (attr, _) <- NewStyle.function.createOrUpdateTransactionRequestAttribute(
               bank.bankId, TransactionRequestId(transactionRequestIdStr),
               Some(transactionRequestAttributeId), postedData.name, attrType,
@@ -5249,7 +5244,7 @@ object Http4s400 {
         transactionRequestAttributeJsonV400,
         transactionRequestAttributeResponseJson,
         List($AuthenticatedUserIsRequired, $BankNotFound, $BankAccountNotFound,
-        InvalidJsonFormat, InvalidJsonValue, UnknownError),
+        InvalidJsonFormat, TransactionRequestAttributeNameReserved, UnknownError),
         List(apiTagTransactionRequest, apiTagTransactionRequestAttribute, apiTagAttribute),
         Some(List(canCreateTransactionRequestAttributeAtOneBank)),
         http4sPartialFunction = Some(createTransactionRequestAttribute)
@@ -5269,7 +5264,7 @@ object Http4s400 {
         transactionRequestAttributeJsonV400,
         transactionRequestAttributeResponseJson,
         List($AuthenticatedUserIsRequired, $BankNotFound, $BankAccountNotFound,
-        InvalidJsonFormat, InvalidJsonValue, InvalidTransactionRequestId,
+        InvalidJsonFormat, TransactionRequestAttributeNameReserved, InvalidTransactionRequestId,
         TransactionRequestAttributeNotFound, UnknownError),
         List(apiTagTransactionRequest, apiTagTransactionRequestAttribute, apiTagAttribute),
         Some(List(canUpdateTransactionRequestAttributeAtOneBank)),
@@ -5601,7 +5596,7 @@ object Http4s400 {
 
     lazy val addConsentUser: Http4sRoute = Http4sRoute {
       case req @ PUT -> `prefixPath` / "banks" / _ / "consents" / consentId / "user-update-request" =>
-        EndpointHelpers.withUserAndBankAndBody[PutConsentUserJsonV400, Any](req) { (_, _, putJson, cc) =>
+        EndpointHelpers.withUserAndBankAndBody[PutConsentUserJsonV400, Any](req) { (caller, _, putJson, cc) =>
           for {
             user <- code.users.Users.users.vend.getUserByUserIdFuture(putJson.user_id) map { box =>
               unboxFullOrFail(box, Some(cc),
@@ -5610,6 +5605,16 @@ object Http4s400 {
             consent <- Future(
               code.consent.Consents.consentProvider.vend.getConsentByConsentId(consentId)
             ) map { box => connectorEmptyResponse(box, Some(cc)) }
+            // a person adds only themselves, at the consent's app or the SCA front end
+            _ <- code.util.Helper.booleanToFuture(
+              s"$ConsentNotFound Current CONSENT_ID($consentId) ",
+              404, cc = Some(cc)) {
+              val callerConsumerId = cc.consumer.toOption.map(_.consumerId)
+              user.userId == caller.userId &&
+                code.api.util.Consent.genuinePsu(cc).exists(_.userId == caller.userId) &&
+                (code.api.util.Consent.isScaFrontEnd(callerConsumerId) ||
+                  Option(consent.consumerId).filter(_.trim.nonEmpty).exists(callerConsumerId.contains))
+            }
             _ <- code.util.Helper.booleanToFuture(ConsentUserAlreadyAdded, cc = Some(cc)) {
               Option(consent.userId).forall(_.isBlank)
             }
@@ -5793,7 +5798,7 @@ object Http4s400 {
         ConsentChallengeJsonV310(
           consent_id = "9d429899-24f5-42c8-8565-943ffa6a7945",
           jwt =
-            "eyJhbGciOiJIUzI1NiJ9.eyJlbnRpdGxlbWVudHMiOltdLCJjcmVhdGVkQnlVc2VySWQiOiJhYjY1MzlhOS1iMTA1LTQ0ODktYTg4My0wYWQ4ZDZjNjE2NTciLCJzdWIiOiIyMWUxYzhjYy1mOTE4LTRlYWMtYjhlMy01ZTVlZWM2YjNiNGIiLCJhdWQiOiJlanpuazUwNWQxMzJyeW9tbmhieDFxbXRvaHVyYnNiYjBraWphanNrIiwibmJmIjoxNTUzNTU0ODk5LCJpc3MiOiJodHRwczpcL1wvd3d3Lm9wZW5iYW5rcHJvamVjdC5jb20iLCJleHAiOjE1NTM1NTg0OTksImlhdCI6MTU1MzU1NDg5OSwianRpIjoiMDlmODhkNWYtZWNlNi00Mzk4LThlOTktNjYxMWZhMWNkYmQ1Iiwidmlld3MiOlt7ImFjY291bnRfaWQiOiJtYXJrb19wcml2aXRlXzAxIiwiYmFua19pZCI6ImdoLjI5LnVrLngiLCJ2aWV3X2lkIjoib3duZXIifSx7ImFjY291bnRfaWQiOiJtYXJrb19wcml2aXRlXzAyIiwiYmFua19pZCI6ImdoLjI5LnVrLngiLCJ2aWV3X2lkIjoib3duZXIifV19.8cc7cBEf2NyQvJoukBCmDLT7LXYcuzTcSYLqSpbxLp4",
+            jwtExample.value,
           status = "AUTHORISED"
         ),
         // ConsentNotFound: the consent is not the caller's
@@ -5815,6 +5820,9 @@ object Http4s400 {
         |
         |This endpoint is used to add the User of Consent.
         |
+        |The user_id must be the logged-in user's own. The call must come from the Consumer that created the consent or from the bank's SCA front end.
+        |Any other call returns 404 $ConsentNotFound
+        |
         |Each Consent has one of the following states: ${ConsentStatus.values.toList.sorted
          .mkString(", ")}.
         |
@@ -5825,7 +5833,7 @@ object Http4s400 {
         ConsentChallengeJsonV310(
           consent_id = "9d429899-24f5-42c8-8565-943ffa6a7945",
           jwt =
-            "eyJhbGciOiJIUzI1NiJ9.eyJlbnRpdGxlbWVudHMiOltdLCJjcmVhdGVkQnlVc2VySWQiOiJhYjY1MzlhOS1iMTA1LTQ0ODktYTg4My0wYWQ4ZDZjNjE2NTciLCJzdWIiOiIyMWUxYzhjYy1mOTE4LTRlYWMtYjhlMy01ZTVlZWM2YjNiNGIiLCJhdWQiOiJlanpuazUwNWQxMzJyeW9tbmhieDFxbXRvaHVyYnNiYjBraWphanNrIiwibmJmIjoxNTUzNTU0ODk5LCJpc3MiOiJodHRwczpcL1wvd3d3Lm9wZW5iYW5rcHJvamVjdC5jb20iLCJleHAiOjE1NTM1NTg0OTksImlhdCI6MTU1MzU1NDg5OSwianRpIjoiMDlmODhkNWYtZWNlNi00Mzk4LThlOTktNjYxMWZhMWNkYmQ1Iiwidmlld3MiOlt7ImFjY291bnRfaWQiOiJtYXJrb19wcml2aXRlXzAxIiwiYmFua19pZCI6ImdoLjI5LnVrLngiLCJ2aWV3X2lkIjoib3duZXIifSx7ImFjY291bnRfaWQiOiJtYXJrb19wcml2aXRlXzAyIiwiYmFua19pZCI6ImdoLjI5LnVrLngiLCJ2aWV3X2lkIjoib3duZXIifV19.8cc7cBEf2NyQvJoukBCmDLT7LXYcuzTcSYLqSpbxLp4",
+            jwtExample.value,
           status = "AUTHORISED"
         ),
         List(

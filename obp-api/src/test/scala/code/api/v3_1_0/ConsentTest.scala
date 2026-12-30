@@ -80,6 +80,7 @@ class ConsentTest extends V310ServerSetup {
     .copy(valid_from = Some(new Date()))
     .copy(views=views)
     .copy(entitlements=entitlements)
+    .copy(email = resourceUser1.emailAddress)
 
   def postConsentImplicitJsonV310 = SwaggerDefinitionsJSON.postConsentImplicitJsonV310
     .copy(consumer_id=Some(testConsumer.consumerId))
@@ -158,6 +159,48 @@ class ConsentTest extends V310ServerSetup {
       response.body.extract[ErrorMessage].message should include(ConsentNotFound)
       code.consent.Consents.consentProvider.vend.getConsentByConsentId(consent.consentId)
         .map(_.status) should equal(net.liftweb.common.Full(consent.status))
+    }
+  }
+
+  feature(s"test $ApiEndpoint1 version $VersionOfApi - where the challenge goes")
+  {
+    def consentsOfUser1 = code.consent.Consents.consentProvider.vend.getConsentsByUser(resourceUser1.userId).size
+
+    scenario("An EMAIL consent naming an address that is not the user's is refused", ApiEndpoint1, VersionOfApi) {
+      setPropsValues("consents.allowed" -> "true")
+      val before = consentsOfUser1
+      When("user1 asks for the challenge to go to someone else's address")
+      val request = (v3_1_0_Request / "banks" / bankId / "my" / "consents" / "EMAIL").POST <@ (user1)
+      val body = postConsentEmailJsonV310.copy(entitlements = Nil, email = "someone.else@example.com")
+      val response = makePostRequest(request, write(body), validHeaderConsumerKey)
+      Then("We should get a 400 and no consent is stored")
+      response.code should equal(400)
+      response.body.extract[ErrorMessage].message should equal(ChallengeRecipientNotHeldForUser)
+      consentsOfUser1 should equal(before)
+    }
+
+    scenario("An SMS consent naming a phone number that is not the user's is refused", ApiEndpoint1, VersionOfApi) {
+      setPropsValues("consents.allowed" -> "true")
+      val before = consentsOfUser1
+      When("user1 asks for the challenge to go to a number OBP does not hold for them")
+      val request = (v3_1_0_Request / "banks" / bankId / "my" / "consents" / "SMS").POST <@ (user1)
+      val body = SwaggerDefinitionsJSON.postConsentPhoneJsonV310
+        .copy(consumer_id = Some(testConsumer.consumerId), views = views, entitlements = Nil, phone_number = "+49 170 0000000")
+      val response = makePostRequest(request, write(body), validHeaderConsumerKey)
+      Then("We should get a 400 and no consent is stored")
+      response.code should equal(400)
+      response.body.extract[ErrorMessage].message should equal(ChallengeRecipientNotHeldForUser)
+      consentsOfUser1 should equal(before)
+    }
+
+    scenario("An EMAIL consent naming the user's own address is created", ApiEndpoint1, VersionOfApi) {
+      setPropsValues("consents.allowed" -> "true")
+      When("user1 names their own address, in capitals")
+      val request = (v3_1_0_Request / "banks" / bankId / "my" / "consents" / "EMAIL").POST <@ (user1)
+      val body = postConsentEmailJsonV310.copy(entitlements = Nil, email = resourceUser1.emailAddress.toUpperCase)
+      val response = makePostRequest(request, write(body), validHeaderConsumerKey)
+      Then("We should get a 201")
+      response.code should equal(201)
     }
   }
 

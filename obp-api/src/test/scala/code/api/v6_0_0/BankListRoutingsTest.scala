@@ -59,12 +59,21 @@ class BankListRoutingsTest extends V600ServerSetup {
     MappedBank.findByBankId(com.openbankproject.commons.model.BankId(id)).openOrThrowException("the bank just stored")
   }
 
+  // A BIC address no other bank has: a scheme and address pair is stored only once.
+  private def newBicAddress(): String =
+    s"TESTDE${UUID.randomUUID().toString.replace("-", "").take(16).toUpperCase}XXX"
+
   private def someBanks(): List[MappedBank] =
     newBank(Nil) :: (1 to 5).toList.map(_ => newBank(List(
-      BankRoutingJson("BIC", s"TESTDE${randomString(2).toUpperCase}XXX"),
+      BankRoutingJson("BIC", newBicAddress()),
       BankRoutingJson("BLZ", randomString(8)))))
 
   feature("Bank routings in a list of banks") {
+
+    scenario("the BIC addresses made for the banks of these tests are all different", BankListRoutings) {
+      val addresses = (1 to 2000).toList.map(_ => newBicAddress())
+      addresses.distinct.size should equal(addresses.size)
+    }
 
     scenario("each bank in the list shows the same routings as Get Bank shows for it", BankListRoutings) {
       val banks = someBanks()

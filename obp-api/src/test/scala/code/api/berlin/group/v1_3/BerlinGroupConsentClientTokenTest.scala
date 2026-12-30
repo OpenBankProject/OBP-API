@@ -34,6 +34,7 @@ import java.util.{Date, UUID}
 import code.api.OAuth2Login
 import code.api.RequestHeader
 import code.api.berlin.group.ConstantsBG
+import code.api.berlin.group.signing.TestCertificateGenerator
 import code.api.util.APIUtil.HTTPParam
 import code.api.util.{APIUtil, CallContext, Consent, ErrorMessages}
 import code.consent.{ConsentProvider, ConsentStatus, Consents, MappedConsentProvider}
@@ -160,11 +161,12 @@ class BerlinGroupConsentClientTokenTest extends BerlinGroupConsentFixtures {
 
   /** Authentication of a Berlin Group account read with these credentials: the user and call context, or the refusal. */
   private def read(consentId: String, bearer: Option[String], consumerKeyHeader: Option[String], served: Boolean = false,
-                   requestId: Option[String] = None)
+                   requestId: Option[String] = None, signingHeaders: List[(String, String)] = Nil)
   : Either[String, (Box[code.api.util.CallContext], Box[com.openbankproject.commons.model.User])] = {
     val headers = List(HTTPParam(RequestHeader.`Consent-ID`, List(consentId))) ++
       consumerKeyHeader.map(k => HTTPParam(RequestHeader.`Consumer-Key`, List(k))) ++
-      requestId.map(id => HTTPParam(RequestHeader.`X-Request-ID`, List(id)))
+      requestId.map(id => HTTPParam(RequestHeader.`X-Request-ID`, List(id))) ++
+      signingHeaders.map { case (name, value) => HTTPParam(name, List(value)) }
     // A served request carries the ResourceDoc of the endpoint that serves it; only then is a use counted.
     val cc = CallContext(url = "/berlin-group/v1.3/accounts",
       verb = "GET", requestHeaders = headers, authReqHeaderField = Box(bearer.map(t => s"Bearer $t")),
@@ -332,6 +334,48 @@ class BerlinGroupConsentClientTokenTest extends BerlinGroupConsentFixtures {
 
       read(consentId, Some(token(realm, clientId)), Some(clientId), served = true,
         requestId = Some(UUID.randomUUID().toString)).isRight shouldBe true
+      usesSoFarToday(consentId) shouldBe Full(1)
+    }
+
+    Scenario("a read whose signature does not verify is not counted", ConsentClientToken) {
+      useTestIdentityProvider()
+      onlyRequestIdIsMandatory()
+      val clientId = "tpp-" + randomString(10).toLowerCase
+      val consentId = validConsentOf(consumerFor(clientId, realm))
+      val (tpp, trustStore) = TestCertificateGenerator.generateTestCertificateWithTempFiles().get
+      val stranger = TestCertificateGenerator.generateTestCertificate().get
+      setPropsValues(
+        "truststore.path.tpp_signature" -> trustStore.toString,
+        "truststore.password.tpp_signature" -> "testpassword123",
+        "truststore.alias.tpp_signature" -> "test-tpp-alias",
+        "use_tpp_signature_revocation_list" -> "false"
+      )
+
+      // The headers of a signed read that shows the TPP's certificate, signed with the given private key.
+      def signedWith(key: java.security.PrivateKey, requestId: String): List[(String, String)] = {
+        val base64 = java.util.Base64.getEncoder
+        val digest = "SHA-256=" + base64.encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(Array.empty[Byte]))
+        val signer = java.security.Signature.getInstance("SHA256withRSA")
+        signer.initSign(key)
+        signer.update(s"digest: $digest\nx-request-id: $requestId".getBytes(StandardCharsets.UTF_8))
+        List(
+          RequestHeader.Digest -> digest,
+          RequestHeader.Signature -> (s"""keyId="SN=${tpp.serialNumber}, CA=CN=Test Berlin Group TPP, O=Test Bank", algorithm="rsa-sha256", """ +
+            s"""headers="digest x-request-id", signature="${base64.encodeToString(signer.sign())}""""),
+          RequestHeader.`TPP-Signature-Certificate` -> base64.encodeToString(tpp.certificatePem.getBytes(StandardCharsets.UTF_8))
+        )
+      }
+      def signedRead(key: java.security.PrivateKey) = {
+        val requestId = UUID.randomUUID().toString
+        read(consentId, Some(token(realm, clientId)), Some(clientId), served = true,
+          requestId = Some(requestId), signingHeaders = signedWith(key, requestId))
+      }
+
+      // Authentication accepts the read; the signature check that follows it answers 401.
+      (1 to 3).foreach(_ => signedRead(stranger.privateKey))
+      usesSoFarToday(consentId) shouldBe Full(0)
+
+      signedRead(tpp.privateKey).isRight shouldBe true
       usesSoFarToday(consentId) shouldBe Full(1)
     }
 

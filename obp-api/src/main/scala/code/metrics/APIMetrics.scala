@@ -230,6 +230,12 @@ trait APIMetrics {
   // window matches AggregateMetrics.distinctConsumerCount by construction.
   def getTopConsumersByConsumerIdFuture(queryParams: List[OBPQueryParam]): Future[Box[List[TopConsumer]]]
 
+  // The error count and 95th percentile of the calls getAllAggregateMetricsFuture counts.
+  def getAggregateMetricsErrorsFuture(queryParams: List[OBPQueryParam], isNewVersion: Boolean): Future[Box[List[AggregateMetricsErrors]]]
+
+  // One row per Consumer that made calls, for reports on each participant.
+  def getAggregateMetricsByConsumerFuture(queryParams: List[OBPQueryParam]): Future[Box[List[ConsumerAggregateMetrics]]]
+
   def bulkDeleteMetrics(): Boolean
 
 }
@@ -298,6 +304,21 @@ case class AggregateMetrics(
   // distinct consents were exercised in the window.
   consentCallCount: Int,
   distinctConsentCount: Int
+)
+
+// Calls answered with HTTP status 400 or above, and the 95th percentile duration in ms.
+case class AggregateMetricsErrors(
+  errorCount: Int,
+  percentile95ResponseTime: Double
+)
+
+// The calls one Consumer made in a period.
+case class ConsumerAggregateMetrics(
+  consumerId: String,
+  totalCount: Int,
+  errorCount: Int,
+  avgResponseTime: Double,
+  percentile95ResponseTime: Double
 )
 
 case class TopApi(

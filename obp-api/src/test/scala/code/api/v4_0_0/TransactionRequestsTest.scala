@@ -92,6 +92,9 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
     })
   }
 
+  private def balanceOf(bankId: BankId, accountId: AccountId): BigDecimal =
+    BankAccountX(bankId, accountId).map(_.balance).getOrElse(fail("couldn't get the account"))
+
   def defaultSetup(transactionRequestTypeInput : String) = new DefaultSetup(transactionRequestTypeInput)
   
   class DefaultSetup(transactionRequestTypeInput : String) {
@@ -1189,6 +1192,84 @@ class TransactionRequestsTest extends V400ServerSetup with DefaultUsers {
 
         Then("we need check the account amount info")
         helper.checkBankAccountBalance(true)
+      }
+    }
+
+    if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
+      ignore("With challenge, another account has a newer counterparty with the same IBAN", ApiEndpoint4, ApiEndpoint8) {}
+    } else {
+      Scenario("With challenge, another account has a newer counterparty with the same IBAN", ApiEndpoint4, ApiEndpoint8) {
+        val helper = defaultSetup(SEPA.toString)
+        helper.setCurrencyAndAmt("EUR", "EUR", "9000.00")
+        helper.bodyValue = AmountOfMoneyJsonV121("EUR", "9000.00")
+        helper.transactionRequestBodySEPA = helper.transactionRequestBodySEPA.copy(helper.bodyValue)
+
+        Given("a newer counterparty with the payee's IBAN, saved on another account and leading to a third account")
+        val thirdAccountId = AccountId("__acc3__")
+        createAccountRelevantResource(Some(resourceUser2), helper.bankId, thirdAccountId, "EUR")
+        val thirdAccountBalanceBefore = balanceOf(helper.bankId, thirdAccountId)
+        createCounterparty(helper.bankId.value, helper.accountId2.value, thirdAccountId.value, true, resourceUser2.userId)
+
+        When("the payer creates the SEPA payment and answers the challenge")
+        val createTransactionRequestResponse = helper.makeCreateTransReqRequestSEPA
+        helper.checkAllCreateTransReqResBodyField(createTransactionRequestResponse, true)
+        helper.setAnswerTransactionRequest()
+        val ansReqResponse = helper.makeAnswerRequest
+        helper.checkAllAnsTransReqBodyFields(ansReqResponse, true)
+
+        Then("the money goes to the payer's own counterparty, and the third account gets nothing")
+        helper.checkBankAccountBalance(true)
+        balanceOf(helper.bankId, thirdAccountId) should equal(thirdAccountBalanceBefore)
+      }
+    }
+
+    if (APIUtil.getPropsAsBoolValue("transactionRequests_enabled", false) == false) {
+      ignore("No challenge, another account has a newer counterparty with the same IBAN", ApiEndpoint4) {}
+    } else {
+      Scenario("No challenge, another account has a newer counterparty with the same IBAN", ApiEndpoint4) {
+        val helper = defaultSetup(SEPA.toString)
+        // Money to another bank is booked against the paying bank's settlement account.
+        if (code.model.dataAccess.MappedBankAccount.find(helper.bankId.value, OUTGOING_SETTLEMENT_ACCOUNT_ID).isEmpty)
+          code.model.dataAccess.MappedBankAccount.insert(helper.bankId.value, OUTGOING_SETTLEMENT_ACCOUNT_ID, accountCurrency = "EUR")
+
+        Given("a beneficiary counterparty of the paying account, for an IBAN at another bank")
+        val externalIban = org.iban4j.Iban.random().toString
+        def saveCounterparty(thisAccountId: AccountId, createdBy: User, accountScheme: String, accountAddress: String, bankScheme: String, bankAddress: String) =
+          code.metadata.counterparties.Counterparties.counterparties.vend.createCounterparty(
+            createdByUserId = createdBy.userId,
+            thisBankId = helper.bankId.value,
+            thisAccountId = thisAccountId.value,
+            thisViewId = "",
+            name = UUID.randomUUID.toString,
+            otherAccountRoutingScheme = accountScheme,
+            otherAccountRoutingAddress = accountAddress,
+            otherBankRoutingScheme = bankScheme,
+            otherBankRoutingAddress = bankAddress,
+            otherBranchRoutingScheme = "",
+            otherBranchRoutingAddress = "",
+            isBeneficiary = true,
+            otherAccountSecondaryRoutingScheme = "IBAN",
+            otherAccountSecondaryRoutingAddress = externalIban,
+            description = "",
+            currency = "EUR",
+            bespoke = Nil
+          ).openOrThrowException("The counterparty could not be created")
+        saveCounterparty(helper.accountId1, resourceUser1, "BBAN", "EXTERNAL-" + UUID.randomUUID.toString.take(8), "BIC", "EXTERNALXXX")
+
+        And("a newer counterparty with the same IBAN, saved on another account and leading to a third account")
+        val thirdAccountId = AccountId("__acc3__")
+        createAccountRelevantResource(Some(resourceUser2), helper.bankId, thirdAccountId, "EUR")
+        val thirdAccountBalanceBefore = balanceOf(helper.bankId, thirdAccountId)
+        saveCounterparty(helper.accountId2, resourceUser2, "OBP", thirdAccountId.value, "OBP", helper.bankId.value)
+
+        When("the payer creates a SEPA payment to that IBAN, below the challenge threshold")
+        helper.transactionRequestBodySEPA = helper.transactionRequestBodySEPA.copy(to = IbanJson(externalIban))
+        val createTransactionRequestResponse = helper.makeCreateTransReqRequestSEPA
+        helper.checkAllCreateTransReqResBodyField(createTransactionRequestResponse, false)
+
+        Then("the payer is debited, and the third account gets nothing")
+        helper.getFromAccount.balance should equal(helper.beforeFromBalance - helper.amt)
+        balanceOf(helper.bankId, thirdAccountId) should equal(thirdAccountBalanceBefore)
       }
     }
   }

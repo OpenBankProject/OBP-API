@@ -1300,6 +1300,9 @@ object LocalMappedConnectorInternal extends MdcLoggable {
                 AttributeTypeDocs.typesWithExamples
 
               for{
+                // the payer cannot give an attribute a name only OBP itself writes
+                _ <- code.transactionRequestAttribute.ReservedTransactionRequestAttributeNames.refuse(
+                  attributes.map(_.name), callContext)
                 _ <- NewStyle.function.tryons(failMsg, 400, callContext) {
                   attributes.map(attribute => TransactionRequestAttributeType.withName(attribute.attribute_type))
                 }
@@ -1758,7 +1761,13 @@ object LocalMappedConnectorInternal extends MdcLoggable {
         case Some((acc, cc)) => Future.successful((acc, cc))
         case None =>
           val newAccountId = AccountId(APIUtil.generateUUID())
+          // the holding account belongs to whoever holds the releaser account
+          val releaserHolders = code.accountholders.AccountHolders.accountHolders.vend
+            .getAccountHolders(bankId, releaserAccount.accountId).toList
           for {
+            _ <- Helper.booleanToFuture(NoExistingAccountHolders, 404, callContext) {
+              releaserHolders.nonEmpty
+            }
             // Create holding account with same currency and zero balance
             (holding, cc) <- NewStyle.function.createBankAccount(
               bankId = bankId,
@@ -1772,13 +1781,10 @@ object LocalMappedConnectorInternal extends MdcLoggable {
               accountRoutings = Nil,
               callContext = callContext
             )
-            // Holder is the HUMAN: under a Consent cc.user is the per-consent shadow, and a
-            // holding account held by it would strand when the consent dies. For non-consent
-            // callers onBehalfOfUserId is the caller, so this is a no-op for them.
-            holdingAccountHolder = cc.flatMap(c =>
-              code.users.Users.users.vend.getUserByUserId(c.onBehalfOfUserId).toOption
-            ).getOrElse(cc.get.user.head)
-            _ <- code.model.dataAccess.BankAccountCreation.setAccountHolderAndRefreshUserAccountAccess(bankId, newAccountId, holdingAccountHolder, callContext)
+            // one holder at a time, so each one's access is refreshed in turn
+            _ <- releaserHolders.foldLeft(Future.successful(())) { (done, holder) =>
+              done.flatMap(_ => code.model.dataAccess.BankAccountCreation.setAccountHolderAndRefreshUserAccountAccess(bankId, newAccountId, holder, callContext).map(_ => ()))
+            }
             // create attribute on holding account to link to releaser account
             _ <- NewStyle.function.createOrUpdateAccountAttribute(
               bankId = bankId,

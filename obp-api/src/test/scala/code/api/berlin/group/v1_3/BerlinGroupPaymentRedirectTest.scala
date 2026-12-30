@@ -252,6 +252,23 @@ class BerlinGroupPaymentRedirectTest extends BerlinGroupServerSetupV1_3 with Def
       (makeGetRequest(payment(paymentId).GET <@ (application1)).body \ "_links") should equal(JNothing)
     }
 
+    Scenario("the front end is not given a kept address that breaks the redirect URL rules", BerlinGroupV1_3, PaymentRedirect) {
+      declareFrontEnd()
+      val (paymentId, from, _, _) = initiateAsTpp(withRedirects = false)
+      mayPayFrom(from, resourceUser1)
+      Given("an address with a fragment, which the rules refuse, is kept for the payment")
+      scala.concurrent.Await.result(
+        code.transactionRequestAttribute.TransactionRequestAttributeX.transactionRequestAttributeProvider.vend
+          .createOrUpdateTransactionRequestAttribute(from.bankId, TransactionRequestId(paymentId), None, "TPP-Redirect-URI",
+            com.openbankproject.commons.model.enums.TransactionRequestAttributeType.STRING, "https://tpp.example.com/back#elsewhere"),
+        scala.concurrent.duration.Duration(10, "seconds"))
+
+      val response = makeGetRequest(payment(paymentId).GET <@ (psuAtFrontEnd))
+
+      response.code should equal(200)
+      (response.body \ "_links") should equal(JNothing)
+    }
+
     Scenario("the front end gets the payment's status even when the TPP gave no address to send the PSU back", BerlinGroupV1_3, PaymentRedirect) {
       declareFrontEnd()
       val (paymentId, from, _, _) = initiateAsTpp(withRedirects = false)

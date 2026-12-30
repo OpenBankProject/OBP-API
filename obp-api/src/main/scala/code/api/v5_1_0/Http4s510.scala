@@ -3349,7 +3349,7 @@ object Http4s510 {
       |**This is the SECURE way to register consumers for production PSD2/Berlin Group implementations.**
       |
       |""",
-      ConsumerJwtPostJsonV510("eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJkZXNjcmlwdGlvbiI6IlRQUCBkZXNjcmlwdGlvbiJ9.c5gPPsyUmnVW774y7h2xyLXg0wdtu25nbU2AvOmyzcWa7JTdCKuuy3CblxueGwqYkQDDQIya1Qny4blyAvh_a1Q28LgzEKBcH7Em9FZXerhkvR9v4FWbCC5AgNLdQ7sR8-rUQdShmJcGDKdVmsZjuO4XhY2Zx0nFnkcvYfsU9bccoAvkKpVJATXzwBqdoEOuFlplnbxsMH1wWbAd3hbcPPWTdvO43xavNZTB5ybgrXVDEYjw8D-98_ZkqxS0vfvhJ4cGefHViaFzp6zXm7msdBpcE__O9rFbdl9Gvup_bsMbrHJioIrmc2d15Yc-tTNTF9J4qjD_lNxMRlx5o2TZEw"),
+      ConsumerJwtPostJsonV510("<a JSON Web Token signed with the private key of your PSD2 certificate>"),
       consumerJsonV510,
       List(InvalidJsonFormat, InvalidRedirectUrl, ConsumerCertificateAlreadyExists, RegulatedEntityIsNotActive,
         RegulatedEntityCertificateIsNotCurrent, UnknownError),
@@ -4388,7 +4388,7 @@ object Http4s510 {
       PutConsentStatusJsonV400(status = "AUTHORISED"),
       ConsentChallengeJsonV310(
         consent_id = "9d429899-24f5-42c8-8565-943ffa6a7945",
-        jwt = "eyJhbGciOiJIUzI1NiJ9.eyJlbnRpdGxlbWVudHMiOltdLCJjcmVhdGVkQnlVc2VySWQiOiJhYjY1MzlhOS1iMTA1LTQ0ODktYTg4My0wYWQ4ZDZjNjE2NTciLCJzdWIiOiIyMWUxYzhjYy1mOTE4LTRlYWMtYjhlMy01ZTVlZWM2YjNiNGIiLCJhdWQiOiJlanpuazUwNWQxMzJyeW9tbmhieDFxbXRvaHVyYnNiYjBraWphanNrIiwibmJmIjoxNTUzNTU0ODk5LCJpc3MiOiJodHRwczpcL1wvd3d3Lm9wZW5iYW5rcHJvamVjdC5jb20iLCJleHAiOjE1NTM1NTg0OTksImlhdCI6MTU1MzU1NDg5OSwianRpIjoiMDlmODhkNWYtZWNlNi00Mzk4LThlOTktNjYxMWZhMWNkYmQ1Iiwidmlld3MiOlt7ImFjY291bnRfaWQiOiJtYXJrb19wcml2aXRlXzAxIiwiYmFua19pZCI6ImdoLjI5LnVrLngiLCJ2aWV3X2lkIjoib3duZXIifSx7ImFjY291bnRfaWQiOiJtYXJrb19wcml2aXRlXzAyIiwiYmFua19pZCI6ImdoLjI5LnVrLngiLCJ2aWV3X2lkIjoib3duZXIifV19.8cc7cBEf2NyQvJoukBCmDLT7LXYcuzTcSYLqSpbxLp4",
+        jwt = ExampleValue.jwtExample.value,
         status = "AUTHORISED"
       ),
       List($AuthenticatedUserIsRequired, $BankNotFound, InvalidJsonFormat, ConsentNotFound, InvalidConnectorResponse, UnknownError),
@@ -4406,6 +4406,14 @@ object Http4s510 {
               .map(unboxFullOrFail(_, Some(cc), s"$ConsentNotFound ($consentId)", 404))
             _ <- Helper.booleanToFuture(s"$ConsentNotFound ($consentId)", 404, Some(cc)) {
               Consent.filterStrictlyByBank(List(consent), bankIdStr).nonEmpty
+            }
+            // only a Berlin Group consent has account access of this shape
+            _ <- Helper.booleanToFuture(s"$ConsentDoesNotMatchStandard Required: ${Consent.ConsentStandardBG}.", 403, Some(cc)) {
+              Consent.assertConsentStandard(consent, Consent.ConsentStandardBG).isEmpty
+            }
+            // only before the customer authorises it, so they approve these accounts
+            _ <- Helper.booleanToFuture(s"$ConsentStatusIssue${ConsentStatus.received} (current: ${consent.status}).", 401, Some(cc)) {
+              consent.status == ConsentStatus.received.toString
             }
             consentJson <- NewStyle.function.tryons(s"$InvalidJsonFormat The Json body should be the $PutConsentPayloadJsonV510 ", 400, Some(cc)) {
               com.openbankproject.commons.util.JsonAliases.parse(cc.httpBody.getOrElse("")).extract[PutConsentPayloadJsonV510]
@@ -4436,6 +4444,9 @@ object Http4s510 {
       |
       |This endpoint is used to update the Account Access of Consent.
       |
+      |The consent must be a Berlin Group consent that the customer has not yet authorised: its status is `received`.
+      |The customer then authorises the consent with the accounts you set here.
+      |
       |${userAuthenticationMessage(true)}
       |
       |""",
@@ -4453,10 +4464,10 @@ object Http4s510 {
       ),
       ConsentChallengeJsonV310(
         consent_id = "9d429899-24f5-42c8-8565-943ffa6a7945",
-        jwt = "eyJhbGciOiJIUzI1NiJ9.eyJlbnRpdGxlbWVudHMiOltdLCJjcmVhdGVkQnlVc2VySWQiOiJhYjY1MzlhOS1iMTA1LTQ0ODktYTg4My0wYWQ4ZDZjNjE2NTciLCJzdWIiOiIyMWUxYzhjYy1mOTE4LTRlYWMtYjhlMy01ZTVlZWM2YjNiNGIiLCJhdWQiOiJlanpuazUwNWQxMzJyeW9tbmhieDFxbXRvaHVyYnNiYjBraWphanNrIiwibmJmIjoxNTUzNTU0ODk5LCJpc3MiOiJodHRwczpcL1wvd3d3Lm9wZW5iYW5rcHJvamVjdC5jb20iLCJleHAiOjE1NTM1NTg0OTksImlhdCI6MTU1MzU1NDg5OSwianRpIjoiMDlmODhkNWYtZWNlNi00Mzk4LThlOTktNjYxMWZhMWNkYmQ1Iiwidmlld3MiOlt7ImFjY291bnRfaWQiOiJtYXJrb19wcml2aXRlXzAxIiwiYmFua19pZCI6ImdoLjI5LnVrLngiLCJ2aWV3X2lkIjoib3duZXIifSx7ImFjY291bnRfaWQiOiJtYXJrb19wcml2aXRlXzAyIiwiYmFua19pZCI6ImdoLjI5LnVrLngiLCJ2aWV3X2lkIjoib3duZXIifV19.8cc7cBEf2NyQvJoukBCmDLT7LXYcuzTcSYLqSpbxLp4",
+        jwt = ExampleValue.jwtExample.value,
         status = "AUTHORISED"
       ),
-      List($AuthenticatedUserIsRequired, $BankNotFound, InvalidJsonFormat, ConsentNotFound, InvalidConnectorResponse, BankAccountNotFoundByIban, UnknownError),
+      List($AuthenticatedUserIsRequired, $BankNotFound, InvalidJsonFormat, ConsentNotFound, ConsentDoesNotMatchStandard, ConsentStatusIssue, InvalidConnectorResponse, BankAccountNotFoundByIban, UnknownError),
       apiTagConsent :: apiTagPSD2AIS :: Nil,
       Some(List(canUpdateConsentAccountAccessAtOneBank, canUpdateConsentAccountAccessAtAnyBank)),
       http4sPartialFunction = Some(updateConsentAccountAccessByConsentId)
@@ -4512,7 +4523,7 @@ object Http4s510 {
       PutConsentUserJsonV400(user_id = "ed7a7c01-db37-45cc-ba12-0ae8891c195c"),
       ConsentChallengeJsonV310(
         consent_id = "9d429899-24f5-42c8-8565-943ffa6a7945",
-        jwt = "eyJhbGciOiJIUzI1NiJ9.eyJlbnRpdGxlbWVudHMiOltdLCJjcmVhdGVkQnlVc2VySWQiOiJhYjY1MzlhOS1iMTA1LTQ0ODktYTg4My0wYWQ4ZDZjNjE2NTciLCJzdWIiOiIyMWUxYzhjYy1mOTE4LTRlYWMtYjhlMy01ZTVlZWM2YjNiNGIiLCJhdWQiOiJlanpuazUwNWQxMzJyeW9tbmhieDFxbXRvaHVyYnNiYjBraWphanNrIiwibmJmIjoxNTUzNTU0ODk5LCJpc3MiOiJodHRwczpcL1wvd3d3Lm9wZW5iYW5rcHJvamVjdC5jb20iLCJleHAiOjE1NTM1NTg0OTksImlhdCI6MTU1MzU1NDg5OSwianRpIjoiMDlmODhkNWYtZWNlNi00Mzk4LThlOTktNjYxMWZhMWNkYmQ1Iiwidmlld3MiOlt7ImFjY291bnRfaWQiOiJtYXJrb19wcml2aXRlXzAxIiwiYmFua19pZCI6ImdoLjI5LnVrLngiLCJ2aWV3X2lkIjoib3duZXIifSx7ImFjY291bnRfaWQiOiJtYXJrb19wcml2aXRlXzAyIiwiYmFua19pZCI6ImdoLjI5LnVrLngiLCJ2aWV3X2lkIjoib3duZXIifV19.8cc7cBEf2NyQvJoukBCmDLT7LXYcuzTcSYLqSpbxLp4",
+        jwt = ExampleValue.jwtExample.value,
         status = "AUTHORISED"
       ),
       List($AuthenticatedUserIsRequired, $BankNotFound, InvalidJsonFormat, ConsentNotFound, InvalidConnectorResponse, UnknownError),
@@ -5050,9 +5061,10 @@ object Http4s510 {
           implicit val cc: code.api.util.CallContext = req.callContext
           for {
             _ <- Future.successful(cc.user.openOrThrowException(AuthenticatedUserIsRequired))
-            consentId = APIUtil.getConsentIdRequestHeaderValue(cc.requestHeaders).getOrElse("")
-            _ <- Future(Consents.consentProvider.vend.getConsentByConsentId(consentId))
-              .map(unboxFullOrFail(_, Some(cc), ConsentNotFound, 404))
+            // the consent to revoke is the one the caller logged in with
+            consentOfLogin <- Future(Consent.getConsentByHeaderValue(APIUtil.getConsentJWT(cc.requestHeaders).getOrElse("")))
+              .map(found => unboxFullOrFail(Box(found), Some(cc), ConsentNotFound, 404))
+            consentId = consentOfLogin.consentId
             consent <- Future(Consents.consentProvider.vend.revoke(consentId))
               .map(i => connectorEmptyResponse(i, Some(cc)))
           } yield ConsentJsonV310(consent.consentId, consent.jsonWebToken, consent.status)
@@ -5065,14 +5077,14 @@ object Http4s510 {
       "/my/consent/current",
       "Revoke Consent used in the Current Call",
       s"""
-         |Revoke Consent specified by Consent-Id at Request Header
+         |Revoke the Consent this call is logged in with. Send it in the Consent-JWT or the Consent-Id request header.
          |
          |There are a few reasons you might need to revoke an application’s access to a user’s account:
          |  - The user explicitly wishes to revoke the application’s access
          |  - You as the service provider have determined an application is compromised or malicious, and want to disable it
          |  - etc.
          ||
-         |OBP as a resource server stores access tokens in a database, then it is relatively easy to revoke some token that belongs to a particular user.
+         |OBP as a resource server stores access tokens in a database. This makes it relatively easy to revoke a token that belongs to a particular user.
          |The status of the token is changed to "REVOKED" so the next time the revoked client makes a request, their token will fail to validate.
          |
          |${userAuthenticationMessage(true)}
@@ -5244,6 +5256,13 @@ object Http4s510 {
               case Props.RunModes.Test => Consent.challengeAnswerAtTestEnvironment
               case _                   => SecureRandomUtil.numeric()
             }
+            grantorConsumerId = callContextOpt.flatMap(_.consumer.toOption.map(_.consumerId)).getOrElse("Unknown")
+            granteeConsumerId = consentConsumer.consumerId
+            shouldSkip = APIUtil.skipConsentScaForConsumerIdPairs.contains(
+              APIUtil.ConsumerIdPair(grantorConsumerId, granteeConsumerId))
+            // checked before the consent is stored, when a challenge will be sent
+            _ <- if (shouldSkip) Future.successful(Full(()))
+                 else Consent.checkChallengeRecipient(scaMethod, cc.httpBody, user, callContextOpt)
             createdConsent <- Future(Consents.consentProvider.vend.createObpConsent(user, challengeAnswer, None, consumerFromRequestBody))
               .map(i => connectorEmptyResponse(i, callContextOpt))
             consentJWT = Consent.createConsentJWT(
@@ -5258,10 +5277,6 @@ object Http4s510 {
             validUntil = Helper.calculateValidTo(consentJson.valid_from, consentJson.time_to_live.getOrElse(3600))
             _ <- Future(Consents.consentProvider.vend.setValidUntil(createdConsent.consentId, validUntil))
               .map(i => connectorEmptyResponse(i, callContextOpt))
-            grantorConsumerId = callContextOpt.flatMap(_.consumer.toOption.map(_.consumerId)).getOrElse("Unknown")
-            granteeConsumerId = consentConsumer.consumerId
-            shouldSkip = APIUtil.skipConsentScaForConsumerIdPairs.contains(
-              APIUtil.ConsumerIdPair(grantorConsumerId, granteeConsumerId))
             mappedConsent <- if (shouldSkip) {
               Future {
                 // Atomic guarded auto-accept: only move INITIATED -> ACCEPTED. If the consent was
@@ -5375,7 +5390,7 @@ object Http4s510 {
       postConsentImplicitJsonV310, consentJsonV310,
       List(AuthenticatedUserIsRequired, BankNotFound, InvalidJsonFormat, ConsentAllowedScaMethods,
         RolesAllowedInConsent, RolesForbiddenInConsent, ViewsAllowedInConsent, ConsumerNotFoundByConsumerId, ConsumerIsDisabled,
-        ConsentConsumerIsRequired,
+        ConsentConsumerIsRequired, ChallengeRecipientNotHeldForUser,
         MissingPropsValueAtThisInstance, SmsServerNotResponding, InvalidConnectorResponse, UnknownError),
       apiTagConsent :: apiTagPSD2AIS :: apiTagPsd2 :: Nil,
       None,

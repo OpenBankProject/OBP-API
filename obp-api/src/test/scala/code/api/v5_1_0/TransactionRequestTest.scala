@@ -86,6 +86,28 @@ class TransactionRequestTest extends V510ServerSetup {
       response510.body.extract[ErrorMessage].message contains (UserNoPermissionAccessView) shouldBe (true)
     }
 
+    Scenario("A Transaction Request cannot be created with an attribute name kept for OBP itself", CreateTransactionRequestCounterparty, VersionOfApi) {
+      val bankId = testBankId1.value
+      val accountId = testAccountId1.value
+      val counterparty = createCounterparty(bankId, accountId, accountId, true, UUID.randomUUID.toString)
+      val createTransReqRequest = (v4_0_0_Request / "banks" / bankId / "accounts" / accountId /
+        Constant.SYSTEM_OWNER_VIEW_ID / "transaction-request-types" / "COUNTERPARTY" / "transaction-requests").POST <@ (user1)
+
+      List("open_corridor_commitment", "TPP-Redirect-URI", " tpp-nok-redirect-uri ").foreach { name =>
+        When(s"We create a Transaction Request with an attribute named '$name'")
+        val response = makePostRequest(createTransReqRequest, write(TransactionRequestBodyCounterpartyJSON(
+          to = CounterpartyIdJson(counterparty.counterpartyId),
+          value = AmountOfMoneyJsonV121("EUR", "11"),
+          description = "an attribute with a reserved name",
+          charge_policy = "SHARED",
+          future_date = None,
+          attributes = Some(List(TransactionRequestAttributeJsonV400(name = name, attribute_type = "STRING", value = "1"))))))
+        Then("We should get a 400")
+        response.code should equal(400)
+        response.body.extract[ErrorMessage].message should equal(TransactionRequestAttributeNameReserved)
+      }
+    }
+
     Scenario("We will try to Get Transaction Requests with Attributes", GetTransactionRequests, CreateTransactionRequestCounterparty, VersionOfApi) {
       val bankId = testBankId1.value
       val accountId = testAccountId1.value
