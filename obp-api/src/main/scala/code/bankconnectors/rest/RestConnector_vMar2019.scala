@@ -1457,7 +1457,7 @@ trait RestConnector_vMar2019 extends Connector with CommonConnectorMessageDocs w
 
     // when there is no methodRouting, but there is mock response, just return mock response content
     if(urlInMethodRouting.isEmpty && mockResponse.isDefined) {
-      val Full((code, body)) = mockResponse
+      val (code, body) = mockResponse.openOrThrowException("checked just above")
       val response: JObject = ("code" -> code) ~ ("value" -> body)
       return Future.successful((Full(response), callContext))
     }
@@ -1702,8 +1702,8 @@ trait RestConnector_vMar2019 extends Connector with CommonConnectorMessageDocs w
           ParamFailure(errorMsg, APIFailureNewStyle(errorMsg, status.intValue()))
         }
       case (status, entity) => {
-          val future: Future[Box[Box[T]]] = extractBody(entity) map { msg =>
-            tryo {
+        val future: Future[Box[Box[T]]] = extractBody(entity) map { msg =>
+          tryo {
             val errorMsg = parse(msg).extract[ErrorMessage]
             val failure: Box[T] = ParamFailure(errorMsg.message, APIFailureNewStyle(errorMsg.message, status.intValue()))
             failure

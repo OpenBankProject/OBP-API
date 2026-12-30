@@ -272,7 +272,7 @@ trait Connector extends MdcLoggable {
     val boxedResult = inbound match {
       // an adapter can answer `"data": null` without an error: nothing was found
       case Full(in) if (in.status.hasNoError) => Box !! in.data
-      case Full(inbound) if (inbound.status.hasError) => {
+      case Full(inbound) => { // the status has an error
         val errorMessage = s"CoreBank - Status.errorCode: ${inbound.status.errorCode}. Error.details:" + inbound.status.backendMessages
         val errorCode: Int = try {
           inbound.status.errorCode.toInt

@@ -45,7 +45,7 @@ import io.swagger.v3.oas.models.responses.{ApiResponse, ApiResponses}
 import io.swagger.v3.oas.models.{OpenAPI, Operation, PathItem}
 import io.swagger.v3.parser.OpenAPIV3Parser
 import io.swagger.v3.parser.core.models.ParseOptions
-import net.liftweb.common.{Box, Full}
+import net.liftweb.common.{Box, Failure, Full}
 import com.openbankproject.commons.util.json
 import org.json4s.JsonAST.{JArray, JField, JNothing, JObject, JValue}
 import org.json4s.JsonDSL._
@@ -272,8 +272,12 @@ object DynamicEndpointHelper extends code.util.Helper.MdcLoggable {
             case _ => None
           }
 
-          val Some(role::_) = doc.roles
-          Full(s"""$serverUrl$url""", requestBodyJValue, pekkoHttpMethod, urlQueryParameters, pathParams, role, doc.operationId, mockResponse, bankId)
+          doc.roles.flatMap(_.headOption) match {
+            case Some(role) =>
+              Full(s"""$serverUrl$url""", requestBodyJValue, pekkoHttpMethod, urlQueryParameters, pathParams, role, doc.operationId, mockResponse, bankId)
+            case None =>
+              Failure(s"The dynamic endpoint ${doc.operationId} has no Role")
+          }
         }
     }
   }
@@ -538,7 +542,7 @@ object DynamicEndpointHelper extends code.util.Helper.MdcLoggable {
           val example: AnyRef = mediaType.getExample()
           example.toString //TODO, here better set a default value? or can get name from the object(but it depends on the input)
         }
-        case None => null
+        case _ => null // no media type, or one with no schema, examples or example
       }
     }
   }
@@ -923,8 +927,8 @@ object DynamicEndpointHelper extends code.util.Helper.MdcLoggable {
     //      }
     //    }
     val entityList = for {
-      JObject(child) <- originalJson
-      JField("entity", JString(name)) <- child
+      case JObject(child) <- originalJson
+      case JField("entity", JString(name)) <- child
     } yield (name)
 
     //Remove the duplicated items
@@ -952,8 +956,8 @@ object DynamicEndpointHelper extends code.util.Helper.MdcLoggable {
     //      }
     //    }
     val entityList = for {
-      JObject(child) <- originalJson
-      JField("query", JString(name)) <- child
+      case JObject(child) <- originalJson
+      case JField("query", JString(name)) <- child
     } yield (name)
 
     //Remove the duplicated items

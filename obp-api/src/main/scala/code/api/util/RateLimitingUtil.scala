@@ -216,7 +216,7 @@ object RateLimitingUtil extends MdcLoggable {
     val status = ttlOpt match {
       case Some(ttl) if ttl > 0 => "ACTIVE"        // Counter running with time remaining
       case Some(-2) => "NO_COUNTER"                // Key does not exist, never been set
-      case Some(ttl) if ttl <= 0 => "EXPIRED"      // Key expired (TTL=0) or no expiry (TTL=-1)
+      case Some(_) => "EXPIRED"                    // Key expired (TTL=0) or no expiry (TTL=-1)
       case None => "REDIS_UNAVAILABLE"             // Redis connection failed
     }
     

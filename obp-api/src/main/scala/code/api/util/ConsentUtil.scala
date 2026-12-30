@@ -589,6 +589,7 @@ object Consent extends MdcLoggable {
     val errorMessages: List[String] = result.filterNot(_.isDefined).map {
       case ParamFailure(_, _, _, APIFailure(msg, httpCode)) => msg
       case Failure(message, _, _) => message
+      case _ => "no reason given"
     }
     if (errorMessages.isEmpty) Full(user) else Failure(CouldNotAssignAccountAccess + errorMessages.mkString(", "))
   }

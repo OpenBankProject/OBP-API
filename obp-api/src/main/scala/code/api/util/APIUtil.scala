@@ -4982,7 +4982,7 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
           Empty
         } else {
 
-          val Some(errorName) = forceError
+          val errorName = forceError.get // not empty: checked above
           val errorNamePrefix = if(errorName.endsWith(":")) errorName else errorName + ":"
           val correlationId = callContext.correlationId
           val resourceDoc = callContext.resourceDocument
@@ -4994,9 +4994,13 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
             } else if(resourceDoc.isDefined && !resourceDoc.exists(_.errorResponseBodies.exists(_.startsWith(errorNamePrefix)))) {
               createErrorJsonResponse(s"$ForceErrorInvalid Invalid Force Error Code: $errorName", 400, correlationId)
             } else {
-              val Some(errorValue) = ErrorMessages.getValueMatches(_.startsWith(errorNamePrefix))
-              val statusCode = responseCode.map(_.toInt).getOrElse(ErrorMessages.getCode(errorValue))
-              createErrorJsonResponse(errorValue, statusCode, correlationId)
+              ErrorMessages.getValueMatches(_.startsWith(errorNamePrefix)) match {
+                case Some(errorValue) =>
+                  val statusCode = responseCode.map(_.toInt).getOrElse(ErrorMessages.getCode(errorValue))
+                  createErrorJsonResponse(errorValue, statusCode, correlationId)
+                case None =>
+                  createErrorJsonResponse(s"$ForceErrorInvalid Invalid Force Error Code: $errorName", 400, correlationId)
+              }
             }
           }
         }

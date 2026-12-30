@@ -286,7 +286,7 @@ object FiledRenameSerializer extends Serializer[JsonFieldReName] {
     val isJsonFieldRename = clazz.isAssignableFrom(entityType)
 
     if(isJsonFieldRename && jValue.isInstanceOf[JObject] && (jValue \ resetCamelizeFieldNames) == JNothing) {
-      val JObject(obj) = jValue
+      val obj = jValue.asInstanceOf[JObject].obj // checked just above
       val fieldNames = obj.map(_.name)
       fieldNames.map(StringHelpers.camelifyMethod(_)).exists(fieldName => !fieldNames.contains(fieldName))
     } else {

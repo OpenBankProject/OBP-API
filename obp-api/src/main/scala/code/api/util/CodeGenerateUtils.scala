@@ -185,12 +185,12 @@ object CodeGenerateUtils {
         result = getExampleValue(removedOtherFieldName)
       }
       if(result.isEmpty && fieldName.isDefined && isA(tp, classOf[Date])) {
-        val Some(field) = fieldName
+        val field = fieldName.get // checked just above
         result = getExampleValue(s"${field}Date",s"date${field.capitalize}")
       }
-      if(result.isEmpty && is(tp, "scala.math.BigDecimal", "scala.math.BigInt")) {
-        val Some(field) = fieldName
-        result = getExampleValue(s"${field}Amount")
+      // without a field name there is no name to look an amount up by
+      if(result.isEmpty && fieldName.isDefined && is(tp, "scala.math.BigDecimal", "scala.math.BigInt")) {
+        result = getExampleValue(s"${fieldName.get}Amount")
       }
       if(result.isEmpty) {
         result = getExampleValue(uncapitalizedTypeName)

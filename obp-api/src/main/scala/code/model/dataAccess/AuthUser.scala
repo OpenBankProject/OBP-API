@@ -641,7 +641,7 @@ import net.liftweb.util.Helpers._
         sendHtmlEmail(emailContent) match {
           case Full(messageId) =>
             logger.debug(s"Validation email sent successfully with Message-ID: $messageId")
-          case Empty =>
+          case _ =>
             logger.error("Failed to send validation email")
         }
       case _ =>
@@ -1332,12 +1332,9 @@ def restoreSomeSessions(): Unit = {
     }
   }
 
-  def validateAuthUser(userPrimaryKey: UserPrimaryKey): Box[AuthUser] = tryo {
-    AuthUser.findByResourceUserPrimaryKey(userPrimaryKey.value) match {
-      case Full(user) =>
-        user.setValidated(true).saveMe()
-    }
-  }
+  // Empty when there is no such user: the caller answers 404
+  def validateAuthUser(userPrimaryKey: UserPrimaryKey): Box[AuthUser] =
+    AuthUser.findByResourceUserPrimaryKey(userPrimaryKey.value).flatMap(user => tryo(user.setValidated(true).saveMe()))
   
   /**
    * Find a user by their unique validation token.

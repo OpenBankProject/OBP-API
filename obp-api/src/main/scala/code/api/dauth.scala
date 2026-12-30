@@ -211,9 +211,9 @@ object DAuth extends MdcLoggable {
       case _          => false
     }
     val listOfValues = for {
-      JArray(objects) <- json
-      JObject(obj) <- objects
-      JField("errorCode", JString(fieldName)) <- obj
+      case JArray(objects) <- json
+      case JObject(obj) <- objects
+      case JField("errorCode", JString(fieldName)) <- obj
     } yield fieldName
     listOfValues
   }

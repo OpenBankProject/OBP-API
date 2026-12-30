@@ -1121,6 +1121,9 @@ object LocalMappedConnectorInternal extends MdcLoggable {
                   }
                   (transaction, callContext) <- NewStyle.function.getTransaction(toAccount.bankId, toAccount.accountId, transactionId, callContext)
                 } yield (fromAccount, toAccount, transaction, callContext)
+              case _ =>
+                Future(unboxFullOrFail[(BankAccount, BankAccount, Transaction, Option[CallContext])](Empty, callContext,
+                  s"$InvalidJsonFormat A refund needs `to` with bank_id and account_id, or with counterparty_id, or else `from`", 400))
             }
 
             transDetailsSerialized <- NewStyle.function.tryons(UnknownError, 400, callContext) {
@@ -1715,6 +1718,9 @@ object LocalMappedConnectorInternal extends MdcLoggable {
               callContext)
           } yield (createdTransactionRequest, callContext)
         }
+        case other =>
+          Future(unboxFullOrFail[(TransactionRequest, Option[CallContext])](
+            Empty, callContext, s"$InvalidTransactionRequestType $other can't be created here", 400))
       }
       (challenges, callContext) <-  NewStyle.function.getChallengesByTransactionRequestId(createdTransactionRequest.id.value, callContext)
       (transactionRequestAttributes, callContext) <- NewStyle.function.getTransactionRequestAttributes(

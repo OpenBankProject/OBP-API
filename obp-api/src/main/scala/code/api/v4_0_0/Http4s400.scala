@@ -1777,7 +1777,7 @@ object Http4s400 {
 
     private def createDynamicEntityImpl(cc: CallContext, dynamicEntity: DynamicEntityCommons): Future[JValue] =
       for {
-        Full(result) <- NewStyle.function.createOrUpdateDynamicEntity(dynamicEntity, Some(cc))
+        case Full(result) <- NewStyle.function.createOrUpdateDynamicEntity(dynamicEntity, Some(cc))
         crudRoles = List(
           DynamicEntityInfo.canCreateRole(result.entityName, dynamicEntity.bankId),
           DynamicEntityInfo.canUpdateRole(result.entityName, dynamicEntity.bankId),
@@ -1810,7 +1810,7 @@ object Http4s400 {
           hasNoRecords(resultList, entity.bankId, entity.entityName) || code.api.dynamic.entity.helper.DynamicEntityHelper.isSchemaCompatibleChange(
             entity.entityName, entity.metadataJson, dynamicEntity.entityName, dynamicEntity.metadataJson)
         }
-        Full(result) <- NewStyle.function.createOrUpdateDynamicEntity(dynamicEntity, Some(cc))
+        case Full(result) <- NewStyle.function.createOrUpdateDynamicEntity(dynamicEntity, Some(cc))
       } yield {
         val commonsData: DynamicEntityCommons = result
         commonsData.jValue
@@ -2074,7 +2074,7 @@ object Http4s400 {
               hasNoRecords(resultList, myEntity.bankId, myEntity.entityName) || code.api.dynamic.entity.helper.DynamicEntityHelper.isSchemaCompatibleChange(
                 myEntity.entityName, myEntity.metadataJson, dynamicEntity.entityName, dynamicEntity.metadataJson)
             }
-            Full(result) <- NewStyle.function.createOrUpdateDynamicEntity(dynamicEntity, Some(cc))
+            case Full(result) <- NewStyle.function.createOrUpdateDynamicEntity(dynamicEntity, Some(cc))
           } yield {
             val commonsData: DynamicEntityCommons = result
             commonsData.jValue

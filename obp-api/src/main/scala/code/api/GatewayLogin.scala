@@ -469,9 +469,9 @@ object GatewayLogin extends MdcLoggable {
       case _          => false
     }
     val listOfValues = for {
-      JArray(objects) <- json
-      JObject(obj) <- objects
-      JField("errorCode", JString(fieldName)) <- obj
+      case JArray(objects) <- json
+      case JObject(obj) <- objects
+      case JField("errorCode", JString(fieldName)) <- obj
     } yield fieldName
     listOfValues
   }
@@ -481,9 +481,9 @@ object GatewayLogin extends MdcLoggable {
   def getCbsTokens(message: String) : List[String] = {
     val json = parse(message)
     val listOfValues = for {
-      JArray(objects) <- json
-      JObject(obj) <- objects
-      JField("cbsToken", JString(fieldName)) <- obj
+      case JArray(objects) <- json
+      case JObject(obj) <- objects
+      case JField("cbsToken", JString(fieldName)) <- obj
     } yield fieldName
     listOfValues
   }

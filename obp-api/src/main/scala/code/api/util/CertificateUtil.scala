@@ -68,28 +68,23 @@ object CertificateUtil extends MdcLoggable {
       )
     case false =>
       val keyPair = buildKeyPair(CryptoSystem.RSA)
-      val pubKey = keyPair.getPublic
-      val privateKey = keyPair.getPrivate
-      (pubKey, privateKey)
+      // an RSA key pair, so its keys are RSA keys
+      (keyPair.getPublic.asInstanceOf[RSAPublicKey], keyPair.getPrivate.asInstanceOf[RSAPrivateKey])
   }
 
-  def getKeyPair(jkspath: String, jkspasswd: String, keypasswd: String, alias: String): (PublicKey, Key) = {
+  def getKeyPair(jkspath: String, jkspasswd: String, keypasswd: String, alias: String): (RSAPublicKey, RSAPrivateKey) = {
     val keyStore = KeyStore.getInstance(KeyStore.getDefaultType)
     val inputStream = new FileInputStream(jkspath)
     keyStore.load(inputStream, jkspasswd.toArray)
     inputStream.close()
-    val privateKey: Key = keyStore.getKey(alias, keypasswd.toCharArray())
-    if (privateKey.isInstanceOf[PrivateKey]) {
-      // Get certificate of public key
-      val cert: java.security.cert.Certificate = keyStore.getCertificate(alias)
-
-      // Get public key
-      val publicKey: PublicKey = cert.getPublicKey
-
-      // Return a key pair
-      (publicKey, privateKey)
+    keyStore.getKey(alias, keypasswd.toCharArray()) match {
+      case privateKey: RSAPrivateKey =>
+        keyStore.getCertificate(alias).getPublicKey match {
+          case publicKey: RSAPublicKey => (publicKey, privateKey)
+          case _ => throw new RuntimeException(s"The certificate of $alias in the keystore has no RSA public key")
+        }
+      case _ => throw new RuntimeException(s"The keystore has no RSA private key for $alias")
     }
-    else throw new RuntimeException("No private key")
   }
 
   @throws[IOException]
@@ -97,14 +92,10 @@ object CertificateUtil extends MdcLoggable {
   @throws[CertificateException]
   @throws[RuntimeException]
   def getKeyStoreCertificate() = {
-    // TODO SENSITIVE DATA LOGGING
-    logger.debug("getKeyStoreCertificate says hello.")
     val jkspath = APIUtil.getPropsValue("keystore.path").getOrElse("")
     logger.debug("getKeyStoreCertificate says jkspath is: " + jkspath)
     val jkspasswd = APIUtil.getPropsValue("keystore.password").getOrElse(APIUtil.initPasswd)
-    logger.debug("getKeyStoreCertificate says jkspasswd is: " + jkspasswd)
     val keypasswd = APIUtil.getPropsValue("keystore.passphrase").getOrElse(APIUtil.initPasswd)
-    logger.debug("getKeyStoreCertificate says keypasswd is: " + keypasswd)
     // This is used for QWAC certificate. Alias needs to be of that certificate.
     val alias = APIUtil.getPropsValue("keystore.alias").getOrElse("")
     logger.debug("getKeyStoreCertificate says alias is: " + alias)
@@ -113,15 +104,10 @@ object CertificateUtil extends MdcLoggable {
     logger.debug("getKeyStoreCertificate says before keyStore.load inputStream")
     keyStore.load(inputStream, jkspasswd.toArray)
     inputStream.close()
-    val privateKey: Key = keyStore.getKey(alias, keypasswd.toCharArray())
-    if (privateKey.isInstanceOf[PrivateKey]) {
-      // Get certificate of public key
-      val cert: java.security.cert.Certificate = keyStore.getCertificate(alias)
-
-      // Return a private key and certificate
-      (privateKey, cert)
+    keyStore.getKey(alias, keypasswd.toCharArray()) match {
+      case privateKey: PrivateKey => (privateKey, keyStore.getCertificate(alias))
+      case _ => throw new RuntimeException("No private key")
     }
-    else throw new RuntimeException("No private key")
     
   }
   

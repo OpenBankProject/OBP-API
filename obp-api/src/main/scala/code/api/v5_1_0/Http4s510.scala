@@ -469,7 +469,7 @@ object Http4s510 {
             case Some(value) if value == eTag =>
               Some(IO.pure(Response[IO](Status.NotModified)
                 .putHeaders(Header.Raw(CIString(code.api.ResponseHeader.ETag), eTag))))
-            case _ if ifNoneMatch.isDefined => None  // header present but mismatch → fall through
+            case Some(_) => None  // header present but mismatch → fall through
             case None => ifModifiedSince.map { since =>
               IO.blocking(checkIfModifiedSinceCached(cc, eTag, since)).map { isCachedFresh =>
                 if (isCachedFresh) Response[IO](Status.NotModified)
