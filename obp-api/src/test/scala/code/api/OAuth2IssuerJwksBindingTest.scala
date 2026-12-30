@@ -84,13 +84,15 @@ class OAuth2IssuerJwksBindingTest extends ServerSetup with DefaultUsers {
     super.afterAll()
   }
 
-  // PropsReset's afterEach puts the props back after each scenario.
-  private def trustBothIdentityProviders(): Unit =
+  // PropsReset's afterEach puts the props back after each scenario. The braces let
+  // check_test_isolation.py see that this call is inside a method, not at class level.
+  private def trustBothIdentityProviders(): Unit = {
     setPropsValues(
       "oauth2.jwk_set.url" -> s"$base/obp-oidc/jwks,$base/realms/obp-oidc/protocol/openid-connect/certs",
       "oauth2.obp_oidc.issuer" -> obpOidcIssuer,
       "allow_oauth2_login" -> "true"
     )
+  }
 
   private def idToken(issuer: String, sub: String, key: RSAKey, extra: (String, String)*): String = {
     val now = System.currentTimeMillis()
