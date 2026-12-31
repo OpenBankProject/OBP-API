@@ -179,8 +179,6 @@ object MappedCustomerAddressProvider extends CustomerAddressProvider {
         Empty ?~! ErrorMessages.CustomerAddressNotFound
       case Failure(msg, _, _) =>
         Failure(msg)
-      case _ =>
-        Failure(ErrorMessages.UnknownError)
     }
   }
 

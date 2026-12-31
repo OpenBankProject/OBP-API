@@ -591,10 +591,8 @@ package object bankconnectors extends MdcLoggable {
       val paramNames = method.getParameters.map(_.getName)
       val filtered = paramNames.zip(args).filterNot {
         case (_, v) => v.isInstanceOf[Option[_]] && v.asInstanceOf[Option[_]].exists(_.isInstanceOf[CallContext])
-        case _ => false
       }.filterNot {
         case (_, v) => v.isInstanceOf[CallContext]
-        case _ => false
       }
       filtered.map { case (name, value) =>
         s"$name=${Option(value).map(_.toString).getOrElse("null")}"

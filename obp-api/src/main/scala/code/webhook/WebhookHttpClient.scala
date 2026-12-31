@@ -131,8 +131,6 @@ object WebhookHttpClient extends MdcLoggable {
         implicit val formats = CustomJsonFormats.formats
         val json = com.openbankproject.commons.util.JsonAliases.compactRender(Extraction.decompose(request.toEventPayload))
         Some(json)
-      case _ =>
-        None
     }
   }
 

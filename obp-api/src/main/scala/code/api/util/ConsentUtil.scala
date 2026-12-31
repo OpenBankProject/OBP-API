@@ -424,9 +424,6 @@ object Consent extends MdcLoggable {
       case Failure(msg, _, _) =>
         logger.info(s"ConsentNotFound: Failed to retrieve consent from database. error=$msg")
         Failure(ErrorMessages.ConsentNotFound)
-      case _ =>
-        logger.info("ConsentNotFound: Unexpected error retrieving consent.")
-        Failure(ErrorMessages.ConsentNotFound)
     }
     logger.debug(s"code.api.util.Consent.checkConsent.result: result($result)")
     result

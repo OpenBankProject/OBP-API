@@ -237,7 +237,7 @@ object SwaggerJSONFactory extends MdcLoggable {
           val listResult = example.asInstanceOf[ListResult[List[_]]]
           Some(ResponseObjectSchemaJson(listResult))
           //TODO if value is List, need to be modified to Array later.
-        case s:scala.Product if(!value.isInstanceOf[List[scala.Product]])  => Some(ResponseObjectSchemaJson(s"#/definitions/${s.getClass.getSimpleName}"))
+        case s:scala.Product if(!value.isInstanceOf[List[?]])  => Some(ResponseObjectSchemaJson(s"#/definitions/${s.getClass.getSimpleName}"))
         case _ => Some(ResponseObjectSchemaJson(s"#/definitions/NotSupportedYet"))
       }
     }

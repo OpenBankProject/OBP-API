@@ -62,17 +62,18 @@ object ConnectorUtils {
     ConnectorProxy.create(intercept)
   }
 
+  // A connector method returns (result, Option[CallContext]); the Option is not checked to hold a CallContext.
   private def deleteIgnoreFieldValue(obj: Any, inBoundClass: Class[_]): Any = obj match {
     case x: Future[_] => x.map(deleteIgnoreFieldValue(_, inBoundClass))
-    case x @(Full(v), _: Option[CallContext]) => x.copy(_1 = Full(deleteIgnoreFields(v, inBoundClass)))
+    case x @(Full(v), _: Option[CallContext] @unchecked) => x.copy(_1 = Full(deleteIgnoreFields(v, inBoundClass)))
     // An Empty or a Failure carries no payload to strip fields from. Sending it through
     // deleteIgnoreFields serializes the box itself and then tries to read it back as the DTO's
     // data type, which throws MappingException("Expected collection but got JObject(box_failure...")
     // - so a connector method that simply did not find the account raised an exception instead of
     // returning the box the caller was ready to handle.
-    case x @(box: Box[_], _: Option[CallContext]) => x.copy(_1 = box)
-    case x @(v, _: Option[CallContext]) => x.copy(_1 = deleteIgnoreFields(v, inBoundClass))
-    case Full((v, cc: Option[CallContext])) => Full(deleteIgnoreFields(v, inBoundClass) -> cc)
+    case x @(box: Box[_], _: Option[CallContext] @unchecked) => x.copy(_1 = box)
+    case x @(v, _: Option[CallContext] @unchecked) => x.copy(_1 = deleteIgnoreFields(v, inBoundClass))
+    case Full((v, cc: Option[CallContext] @unchecked)) => Full(deleteIgnoreFields(v, inBoundClass) -> cc)
     case Full(v) => Full(deleteIgnoreFields(v, inBoundClass))
     case box: Box[_] => box
     case v => deleteIgnoreFields(v, inBoundClass)

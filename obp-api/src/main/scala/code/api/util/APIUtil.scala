@@ -1529,7 +1529,6 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
         case DoubleBody(v) => JDouble(v)
         case BigDecimalBody(v) => JDouble(v.doubleValue)
         case JArrayBody(v) => v
-        case _ => throw new RuntimeException(s"$value is not supported, please add a case for it.")
       }
     }
   }
@@ -3325,8 +3324,6 @@ object APIUtil extends MdcLoggable with CustomJsonFormats{
       case obj@Failure(_, _, _) =>
         val failuresMsg = filterMessage(obj)
         throw new Exception(failuresMsg)
-      case _ =>
-        throw new Exception(UnknownError)
     }
   }
 

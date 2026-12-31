@@ -260,8 +260,6 @@ object GatewayLogin extends MdcLoggable {
               Failure(ErrorMessages.GatewayLoginCannotFindUser)
             case Failure(msg, t, c) =>
               Failure(msg, t, c)
-            case _ =>
-              Failure(ErrorMessages.GatewayLoginUnknownError)
           }
         case Full((s, accounts, callContext)) if getErrors(s).forall(_.equalsIgnoreCase("")) => // CBS returned response without any error
           logger.debug("CBS returned proper response")
@@ -289,8 +287,6 @@ object GatewayLogin extends MdcLoggable {
               Failure(ErrorMessages.GatewayLoginCannotGetOrCreateUser)
             case Failure(msg, t, c) =>
               Failure(msg, t, c)
-            case _ =>
-              Failure(ErrorMessages.GatewayLoginUnknownError)
           }
 
         case Full((s, _,_)) if getErrors(s).exists(_.equalsIgnoreCase("") == false) => // CBS returned some errors"
@@ -331,8 +327,6 @@ object GatewayLogin extends MdcLoggable {
               Failure(ErrorMessages.GatewayLoginCannotFindUser)
             case Failure(msg, t, c) =>
               Failure(msg, t, c)
-            case _ =>
-              Failure(ErrorMessages.GatewayLoginUnknownError)
           }
         case Full((s, accounts, callContext)) if getErrors(s).forall(_.equalsIgnoreCase("")) => // CBS returned response without any error
           logger.debug("CBS returned proper response")

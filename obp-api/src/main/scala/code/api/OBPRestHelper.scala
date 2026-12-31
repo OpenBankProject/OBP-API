@@ -242,7 +242,6 @@ trait OBPRestHelper extends MdcLoggable {
           } else {
             false
           }
-        case _ => false
       }
     })
   }

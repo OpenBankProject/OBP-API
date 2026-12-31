@@ -155,8 +155,6 @@ object DAuth extends MdcLoggable {
               Failure(ErrorMessages.DAuthCannotGetOrCreateUser)
             case Failure(msg, t, c) =>
               Failure(msg, t, c)
-            case _ =>
-              Failure(ErrorMessages.DAuthUnknownError)
           }
     } yield {
       tuple
@@ -180,8 +178,6 @@ object DAuth extends MdcLoggable {
             Failure(ErrorMessages.DAuthCannotGetOrCreateUser)
           case (Failure(msg, t, c)) =>
             Failure(msg, t, c)
-          case _ =>
-            Failure(ErrorMessages.DAuthUnknownError)
         }
     } yield {
       tuple

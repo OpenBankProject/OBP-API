@@ -1014,8 +1014,6 @@ object JSONFactory1_4_0 extends MdcLoggable{
         case JArray(List(f,_*))            => "\""  + key + """":""" +translateEntity(f,true)
         case List(f)                       => "\""  + key + """":""" +translateEntity(f,true)
         case List(f,_*)                    => "\""  + key + """":""" +translateEntity(f,true)
-        case List(Some(f))                 => "\""  + key + """":""" +translateEntity(f,true)
-        case List(Some(f),_*)              => "\""  + key + """":""" +translateEntity(f,true)
         case Some(List(f))                 => "\""  + key + """":""" +translateEntity(f,true)
         case Some(List(f,_*))              => "\""  + key + """":""" +translateEntity(f,true)
         //Single object
