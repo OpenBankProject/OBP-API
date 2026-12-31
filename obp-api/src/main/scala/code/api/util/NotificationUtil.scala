@@ -29,11 +29,13 @@ package code.api.util
 
 import code.api.Constant
 import code.entitlement.Entitlement
+import code.entitlementrequest.EntitlementRequest
 import code.messageoutbox.MessageOutbox
+import code.model.dataAccess.AuthUser
 import code.users.Users
 import code.util.Helper.MdcLoggable
 import com.openbankproject.commons.model.User
-import net.liftweb.common.Box
+import net.liftweb.common.{Box, Full}
 import net.liftweb.util.Helpers.tryo
 
 object NotificationUtil extends MdcLoggable {
@@ -84,4 +86,60 @@ object NotificationUtil extends MdcLoggable {
     }
   }
 
+  /**
+   * Whether the User's email address counts as validated: for a local User, OBP's own validation; a
+   * User from another identity provider has an address that provider has already confirmed.
+   */
+  def emailValidated(user: User): Boolean =
+    Option(user.emailAddress).exists(_.trim.nonEmpty) && (
+      user.provider != Constant.localIdentityProvider ||
+        AuthUser.findByResourceUserPrimaryKey(user.userPrimaryKey.value).exists(_.validated_?)
+    )
+
+  /**
+   * Queue one email telling the User that their Entitlement Requests were not granted, and why.
+   *
+   * Only to a validated address. A request for a Role the User now holds is left out: accepting a
+   * request grants the Role and then deletes the request, and the User has had the "granted" email.
+   */
+  def sendEmailRegardingEntitlementRequestsNotGranted(userId: String, entitlementRequests: List[EntitlementRequest],
+                                                      reason: String): Unit = {
+    val notGranted = entitlementRequests.filter { entitlementRequest =>
+      Entitlement.entitlement.vend.getEntitlement(entitlementRequest.bankId, userId, entitlementRequest.roleName).isEmpty
+    }
+    Users.users.vend.getUserByUserId(userId) match {
+      case Full(user) if notGranted.nonEmpty && emailValidated(user) =>
+        APIUtil.getPropsValue("mail.api.consumer.registered.sender.address") match {
+          case Full(from) =>
+            val roleLines = notGranted.map { entitlementRequest =>
+              val where = if (entitlementRequest.bankId.isEmpty) "system role" else s"at bank ${entitlementRequest.bankId}"
+              s"  - ${entitlementRequest.roleName} ($where)"
+            }.mkString("\n")
+            val bodyOfMessage = s"""Dear ${user.name},
+                                   |
+                                   |Your request for these roles on ${Constant.HostName} was not granted:
+                                   |
+                                   |$roleLines
+                                   |
+                                   |$reason You can request a role again if you still need it.
+                                   |""".stripMargin
+            MessageOutbox.enqueueEmail(
+              subjectId = userId,
+              subjectIdType = MessageOutbox.SUBJECT_TYPE_USER_ID,
+              operationName = MessageOutbox.OPERATION_ENTITLEMENT_REQUEST_NOT_GRANTED_EMAIL,
+              CommonsEmailWrapper.EmailContent(
+                from = from,
+                to = List(user.emailAddress),
+                subject = s"Your role request on ${Constant.HostName} was not granted",
+                textContent = Some(bodyOfMessage)
+              )
+            )
+          case _ =>
+            logger.warn(s"Entitlement request email to user $userId not sent: mail.api.consumer.registered.sender.address is not set")
+        }
+      case Full(_) if notGranted.nonEmpty =>
+        logger.info(s"Entitlement request email to user $userId not sent: their email address is not validated")
+      case _ => ()
+    }
+  }
 }

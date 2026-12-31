@@ -36,7 +36,7 @@ import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON
 import code.api.ResourceDocs1_4_0.SwaggerDefinitionsJSON._
 import code.api.v2_0_0.AccountsHelper._
 import code.api.util.APIUtil.{Http4sHandler, Http4sRoute, EmptyBody, ResourceDoc, _}
-import code.api.util.{ApiRole, FutureUtil, Glossary}
+import code.api.util.{ApiRole, FutureUtil, Glossary, NotificationUtil}
 import code.api.util.ApiRole._
 import code.api.util.ApiTag._
 import code.api.util.ErrorMessages._
@@ -1733,7 +1733,7 @@ object Http4s300 {
        |
        |For a Bank level Role (e.g. CanCreateAccount), set bank_id to a valid value e.g. "bank_id":"my-bank-id"
        |
-       |
+       |A request that is not granted within the number of days set in entitlement_requests.expire_after_days (14 by default) is deleted. The User is then emailed, if their email address is validated.
        |
        |${userAuthenticationMessage(true)}
        |
@@ -1868,6 +1868,10 @@ object Http4s300 {
             result <- EntitlementRequest.entitlementRequest.vend.deleteEntitlementRequestFuture(entitlementRequestIdStr) map {
               connectorEmptyResponse(_, Some(cc))
             }
+            _ = if (result) entitlementRequest.user.foreach { requester =>
+              NotificationUtil.sendEmailRegardingEntitlementRequestsNotGranted(requester.userId, List(entitlementRequest),
+                "It was declined.")
+            }
           } yield org.json4s.JBool(result)
         }
     }
@@ -1879,6 +1883,8 @@ object Http4s300 {
       "/entitlement-requests/ENTITLEMENT_REQUEST_ID",
       "Delete Entitlement Request",
       s"""Delete the Entitlement Request specified by ENTITLEMENT_REQUEST_ID for a user specified by USER_ID
+         |
+         |If the user does not hold the requested Role, they are emailed that their request was declined. The email goes only to a validated email address.
          |
          |
          |${userAuthenticationMessage(true)}

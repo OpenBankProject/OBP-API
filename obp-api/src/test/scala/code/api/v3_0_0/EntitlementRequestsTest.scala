@@ -34,6 +34,9 @@ import code.api.util.ErrorMessages._
 import code.api.util.{ApiRole}
 import code.api.v3_0_0.Http4s300.Implementations3_0_0
 import code.entitlement.Entitlement
+import code.entitlementrequest.EntitlementRequest
+import code.messageoutbox.MessageOutbox
+import code.scheduler.EntitlementRequestExpiryScheduler
 import code.setup.DefaultUsers
 import com.github.dwickern.macros.NameOf.nameOf
 import com.openbankproject.commons.util.ApiVersion
@@ -303,6 +306,85 @@ class EntitlementRequestsTest extends V300ServerSetup with DefaultUsers {
       deleteResponse.code should equal(200)
     }
 
+  }
+
+  private def notGrantedEmailsTo(userId: String): List[MessageOutbox] =
+    MessageOutbox.bySubjectId(userId).filter(_.operationName == MessageOutbox.OPERATION_ENTITLEMENT_REQUEST_NOT_GRANTED_EMAIL)
+
+  private def requestStillExists(entitlementRequestId: String): Boolean =
+    code.entitlementrequest.MappedEntitlementRequest.findById(entitlementRequestId).isDefined
+
+  private def addRequest(bankId: String, userId: String, roleName: String): String =
+    EntitlementRequest.entitlementRequest.vend.addEntitlementRequest(bankId, userId, roleName)
+      .openOrThrowException("add entitlement request").entitlementRequestId
+
+  private val fifteenDaysInMillis = 15L * 24L * 60L * 60L * 1000L
+
+  Feature("Entitlement requests that nobody grants are closed and the user is emailed") {
+
+    Scenario("requests older than entitlement_requests.expire_after_days are deleted, and a validated user gets one email", VersionOfApi) {
+      setPropsValues("mail.api.consumer.registered.sender.address" -> "noreply@example.com")
+      Given("two requests by a user whose identity provider vouches for their email, and one by a local user who never validated theirs")
+      val validatedUserId = resourceUser4.userId
+      val firstRequestId = addRequest(testBankId1.value, validatedUserId, ApiRole.CanCreateCustomer.toString)
+      val secondRequestId = addRequest("", validatedUserId, ApiRole.CanGetAnyUser.toString)
+      val notValidatedRequestId = addRequest(testBankId1.value, resourceUser2.userId, ApiRole.CanCreateCustomer.toString)
+      val emailsBefore = notGrantedEmailsTo(validatedUserId).size
+
+      When("the expiry runs before the requests are 14 days old")
+      EntitlementRequestExpiryScheduler.runOnce(new java.util.Date())
+      Then("nothing is deleted")
+      List(firstRequestId, secondRequestId, notValidatedRequestId).forall(requestStillExists) should equal(true)
+
+      When("the expiry runs 15 days later")
+      EntitlementRequestExpiryScheduler.runOnce(new java.util.Date(System.currentTimeMillis() + fifteenDaysInMillis))
+      Then("all three requests are deleted")
+      List(firstRequestId, secondRequestId, notValidatedRequestId).exists(requestStillExists) should equal(false)
+      And("the validated user gets one email naming both Roles")
+      val emails = notGrantedEmailsTo(validatedUserId)
+      emails.size should equal(emailsBefore + 1)
+      val payload = MessageOutbox.emailPayload(emails.last)
+      payload.to should equal(List(resourceUser4.emailAddress))
+      payload.text_content.getOrElse("") should include(ApiRole.CanCreateCustomer.toString)
+      payload.text_content.getOrElse("") should include(ApiRole.CanGetAnyUser.toString)
+      And("the user who has not validated their email address gets none")
+      notGrantedEmailsTo(resourceUser2.userId) should equal(Nil)
+    }
+
+    Scenario("an expired request for a Role the user already holds is deleted without an email", VersionOfApi) {
+      setPropsValues("mail.api.consumer.registered.sender.address" -> "noreply@example.com")
+      val validatedUserId = resourceUser4.userId
+      val requestId = addRequest(testBankId1.value, validatedUserId, ApiRole.CanCreateAccount.toString)
+      Entitlement.entitlement.vend.addEntitlement(testBankId1.value, validatedUserId, ApiRole.CanCreateAccount.toString)
+      val emailsBefore = notGrantedEmailsTo(validatedUserId).size
+
+      EntitlementRequestExpiryScheduler.runOnce(new java.util.Date(System.currentTimeMillis() + fifteenDaysInMillis))
+
+      requestStillExists(requestId) should equal(false)
+      notGrantedEmailsTo(validatedUserId).size should equal(emailsBefore)
+    }
+
+    Scenario("deleting a request emails the user, unless the request was granted first", VersionOfApi, ApiEndpoint2) {
+      setPropsValues("mail.api.consumer.registered.sender.address" -> "noreply@example.com")
+      Entitlement.entitlement.vend.addEntitlement("", resourceUser1.userId, ApiRole.CanDeleteEntitlementRequestsAtAnyBank.toString)
+      val validatedUserId = resourceUser4.userId
+      val emailsBefore = notGrantedEmailsTo(validatedUserId).size
+
+      When("an admin declines a request")
+      val declinedRequestId = addRequest(testBankId1.value, validatedUserId, ApiRole.CanGetCustomersAtOneBank.toString)
+      makeDeleteRequest((v3_0Request / "entitlement-requests" / declinedRequestId).DELETE <@(user1)).code should equal(200)
+      Then("the user is emailed that it was declined")
+      val emails = notGrantedEmailsTo(validatedUserId)
+      emails.size should equal(emailsBefore + 1)
+      MessageOutbox.emailPayload(emails.last).text_content.getOrElse("") should include(ApiRole.CanGetCustomersAtOneBank.toString)
+
+      When("an admin accepts a request, which grants the Role and then deletes the request")
+      val acceptedRequestId = addRequest(testBankId1.value, validatedUserId, ApiRole.CanUpdateCustomerEmail.toString)
+      Entitlement.entitlement.vend.addEntitlement(testBankId1.value, validatedUserId, ApiRole.CanUpdateCustomerEmail.toString)
+      makeDeleteRequest((v3_0Request / "entitlement-requests" / acceptedRequestId).DELETE <@(user1)).code should equal(200)
+      Then("no \"not granted\" email is sent")
+      notGrantedEmailsTo(validatedUserId).size should equal(emailsBefore + 1)
+    }
   }
 
   Feature(s"Pagination and sorting for entitlement request endpoints") {

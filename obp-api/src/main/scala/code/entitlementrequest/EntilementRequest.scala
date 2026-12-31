@@ -54,6 +54,10 @@ trait EntitlementRequestProvider {
   def getEntitlementRequestsFuture(queryParams: List[OBPQueryParam]): Future[Box[List[EntitlementRequest]]]
   def getEntitlementRequestsFuture(userId: String, queryParams: List[OBPQueryParam]): Future[Box[List[EntitlementRequest]]]
   def deleteEntitlementRequestFuture(entitlementRequestId: String): Future[Box[Boolean]]
+  /** The requests made before cutoff, oldest first. */
+  def getEntitlementRequestsCreatedBefore(cutoff: Date): List[EntitlementRequest]
+  /** Whether this call deleted the request: false when it was already gone. */
+  def deleteEntitlementRequest(entitlementRequestId: String): Boolean
 }
 
 trait EntitlementRequest {

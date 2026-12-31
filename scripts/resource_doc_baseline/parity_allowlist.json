@@ -4504,6 +4504,22 @@
       "reason": "The example DirectLogin token is now a placeholder, as SonarCloud reports any JSON Web Token written in the code.",
       "lift_digest": "0b3807e4edc81d2e66d1dd30ed91acabcf4b1a70f47c03ee6cad04d47f3eb511",
       "http4s_digest": "20fc48cdd9799d4dcae994eea9e43883f0cbe34b5cff8bdf86ab74f911e87a5b"
+    },
+    {
+      "version": "v3_0_0",
+      "endpoint": "addEntitlementRequest",
+      "field": "description",
+      "reason": "The description now says that requests nobody grants expire after entitlement_requests.expire_after_days, and that the user is emailed.",
+      "lift_digest": "1d26a0a04da933f0252bcb368d5b7cb6be1a8ba795f601b926ddd0bf34f5babc",
+      "http4s_digest": "5324b596ac914719e3b5000f0f793d167133a2dd137a0b713f156e57a1c29ede"
+    },
+    {
+      "version": "v3_0_0",
+      "endpoint": "deleteEntitlementRequest",
+      "field": "description",
+      "reason": "The description now says that the user is emailed when their request is declined.",
+      "lift_digest": "08086cf049829e35a22c9716508477508652216c4cef8cc1c035c1ee1b0633f5",
+      "http4s_digest": "8c26d8faaf76f180371e5730bc3fd7d09ee8812c3f7cea56ec905359903d6a3e"
     }
   ]
 }

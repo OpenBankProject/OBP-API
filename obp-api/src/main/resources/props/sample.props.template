@@ -1534,6 +1534,12 @@ create_just_in_time_entitlements=false
 # Note: In the entitlements model we set createdbyprocess="create_just_in_time_entitlements". For manual operations we set createdbyprocess="manual"
 # -------------------------------------------------------------
 
+# -- Entitlement Requests ---------------------------------------
+# An Entitlement Request that nobody grants within this many days is deleted, and the User is emailed that it was not granted.
+# The email goes only to a validated email address. 0 keeps requests until someone grants or deletes them.
+# entitlement_requests.expire_after_days=14
+# -------------------------------------------------------------
+
 # -- Database scheduler -----------------------------
 # Database scheduler interval in seconds.
 # Scheduler would not be started if delay is not set.
