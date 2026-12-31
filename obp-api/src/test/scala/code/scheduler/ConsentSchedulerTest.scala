@@ -55,6 +55,13 @@ class ConsentSchedulerTest extends ServerSetup {
     consentId
   }
 
+  /** A consent in `status` whose validity ends `validUntil`. */
+  private def consentValidUntil(status: String, apiStandard: String, validUntil: Date): String = {
+    val consentId = UUID.randomUUID.toString
+    MappedConsent.insertWithConsentId(consentId, status = status, apiStandard = apiStandard, validUntil = validUntil)
+    consentId
+  }
+
   private def statusOf(consentId: String): String =
     MappedConsent.findByConsentId(consentId).map(_.status).openOr("missing")
 
@@ -75,6 +82,30 @@ class ConsentSchedulerTest extends ServerSetup {
       statusOf(recent) shouldBe ConsentStatus.INITIATED.toString
       statusOf(accepted) shouldBe ConsentStatus.ACCEPTED.toString
       statusOf(otherStandard) shouldBe ConsentStatus.INITIATED.toString
+    }
+  }
+
+  Feature("Expiring consents whose validity has ended") {
+
+    Scenario("An accepted OBP consent valid for another hour is still ACCEPTED after the expiry job") {
+      // valid until was kept as a date, so a consent valid until later today read back as midnight and expired at once
+      val id = consentValidUntil(ConsentStatus.ACCEPTED.toString, ApiStandards.obp.toString, new Date(new Date().getTime + hourMs))
+      ConsentScheduler.expiredObpConsents()
+      statusOf(id) shouldBe ConsentStatus.ACCEPTED.toString
+    }
+
+    Scenario("An accepted OBP consent whose validity ended a minute ago is EXPIRED") {
+      val id = consentValidUntil(ConsentStatus.ACCEPTED.toString, ApiStandards.obp.toString, new Date(new Date().getTime - 60000L))
+      ConsentScheduler.expiredObpConsents()
+      statusOf(id) shouldBe ConsentStatus.EXPIRED.toString
+    }
+
+    Scenario("A Berlin Group consent is still valid on its last day") {
+      // today is the consent's last day, so it is valid until the end of today
+      val endOfToday = code.api.berlin.group.v1_3.BgSpecValidation.getDate(java.time.LocalDate.now().toString)
+      val id = consentValidUntil(ConsentStatus.valid.toString, code.api.berlin.group.ConstantsBG.berlinGroupVersion1.apiStandard, endOfToday)
+      ConsentScheduler.expiredBerlinGroupConsents()
+      statusOf(id) shouldBe ConsentStatus.valid.toString
     }
   }
 }

@@ -137,7 +137,7 @@ object ConsentScheduler extends MdcLoggable {
       case Success(_) => logger.debug("|---> Task executed successfully")
     }
   }
-  private def expiredBerlinGroupConsents(): Unit = {
+  private[scheduler] def expiredBerlinGroupConsents(): Unit = {
     Try {
       logger.debug("|---> Checking for expired Berlin Group consents...")
 
@@ -178,7 +178,7 @@ object ConsentScheduler extends MdcLoggable {
       case Success(_) => logger.debug("|---> Task executed successfully")
     }
   }
-  private def expiredObpConsents(): Unit = {
+  private[scheduler] def expiredObpConsents(): Unit = {
     Try {
       logger.debug("|---> Checking for expired OBP consents...")
 
