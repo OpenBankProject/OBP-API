@@ -507,8 +507,12 @@ case class AggregateMetricJsonV600(
     distinct_consumer_count: Int,
     // Calls made under a consent, and the number of distinct consents exercised.
     consent_call_count: Int,
-    distinct_consent_count: Int,
-    // Calls answered with HTTP status 400 or above, and the 95th percentile duration in ms.
+    distinct_consent_count: Int
+)
+
+// The errors and 95th percentile of the calls GET /management/aggregate-metrics counts,
+// for GET /management/aggregate-metrics/errors-and-response-times.
+case class AggregateMetricsErrorsAndResponseTimesJsonV600(
     error_count: Int,
     percentile_95_response_time: Double
 )
@@ -1892,12 +1896,7 @@ object JSONFactory600 extends CustomJsonFormats with MdcLoggable {
 
   // Same list shape as JSONFactory300.createAggregateMetricJson (a single-element array),
   // extended with the distinct/consent counts introduced in v6.0.0.
-  def createAggregateMetricJsonV600(
-      aggregateMetrics: List[code.metrics.AggregateMetrics],
-      errors: List[code.metrics.AggregateMetricsErrors]
-  ): List[AggregateMetricJsonV600] = {
-    // Both lists hold one element: the totals, and their error count and percentile.
-    val errorsOfAll = errors.headOption.getOrElse(code.metrics.AggregateMetricsErrors(0, 0.0))
+  def createAggregateMetricJsonV600(aggregateMetrics: List[code.metrics.AggregateMetrics]): List[AggregateMetricJsonV600] = {
     aggregateMetrics.map(aggregateMetric =>
       AggregateMetricJsonV600(
         aggregateMetric.totalCount,
@@ -1907,11 +1906,15 @@ object JSONFactory600 extends CustomJsonFormats with MdcLoggable {
         aggregateMetric.distinctUserCount,
         aggregateMetric.distinctConsumerCount,
         aggregateMetric.consentCallCount,
-        aggregateMetric.distinctConsentCount,
-        errorsOfAll.errorCount,
-        errorsOfAll.percentile95ResponseTime
+        aggregateMetric.distinctConsentCount
       )
     )
+  }
+
+  // The query gives one row; with no calls both figures are 0.
+  def createAggregateMetricsErrorsAndResponseTimesJsonV600(rows: List[code.metrics.AggregateMetricsErrors]): AggregateMetricsErrorsAndResponseTimesJsonV600 = {
+    val errors = rows.headOption.getOrElse(code.metrics.AggregateMetricsErrors(0, 0.0))
+    AggregateMetricsErrorsAndResponseTimesJsonV600(errors.errorCount, errors.percentile95ResponseTime)
   }
 
   def createConsumerAggregateMetricsJsonV600(rows: List[code.metrics.ConsumerAggregateMetrics]): ConsumerAggregateMetricsJsonV600 =

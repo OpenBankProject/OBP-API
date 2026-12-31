@@ -235,7 +235,10 @@ object DiagnosticDynamicEntityCheck extends MdcLoggable {
       val json = parse(definitionJson)
 
       // Find the entity definition (it should be the first key in the JSON)
-      val JObject(topLevelFields) = json
+      val topLevelFields = json match {
+        case JObject(fields) => fields
+        case _ => Nil // not an object: there is no definition to check
+      }
 
       topLevelFields.headOption.foreach { case JField(entityKey, entityDef) =>
         // Get properties

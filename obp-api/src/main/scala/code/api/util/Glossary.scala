@@ -2870,7 +2870,7 @@ object Glossary extends MdcLoggable  {
 |
           """)
 
-  val oauth2EnabledMessage : String = if (APIUtil.getPropsAsBoolValue("allow_oauth2_login", true))
+    val oauth2EnabledMessage : String = if (APIUtil.getPropsAsBoolValue("allow_oauth2_login", true))
         {"OAuth2 is allowed on this instance."} else {"Note: *OAuth2 is NOT allowed on this instance!*"}
 
     // OAuth2 documentation is sourced from OpenAPI31JSONFactory (the source of truth for auth docs)
@@ -3325,7 +3325,7 @@ object Glossary extends MdcLoggable  {
 |
 """)
 
-  glossaryItems += GlossaryItem(
+    glossaryItems += GlossaryItem(
     title = "Sandbox Introduction",
     description =
       s"""
@@ -6455,56 +6455,56 @@ object Glossary extends MdcLoggable  {
                  |Centralised operations across multiple deployments are achieved through automated platform tooling (e.g. CI/CD, configuration management, monitoring, logging, and backups), providing a unified operational experience even when tenants are deployed separately.
                  |""".stripMargin)
 
-  private def applyGlossarySubstitutions(content: String): String =
-    content
-      .replaceAll("getServerUrl", getServerUrl)
-      .replaceAll("getObpApiRoot", getObpApiRoot)
+    private def applyGlossarySubstitutions(content: String): String =
+      content
+        .replaceAll("getServerUrl", getServerUrl)
+        .replaceAll("getObpApiRoot", getObpApiRoot)
 
-  // Returns (filename-without-extension, content) pairs from docs/glossary/*.md.
-  // Handles both file: (IDE / unpacked classes) and jar: (fat-jar deployment) protocols.
-  private def getGlossaryEntries(): List[(String, String)] = {
-    import java.net.URLDecoder
-    import java.nio.charset.StandardCharsets
-    val resourceUrl = getClass.getClassLoader.getResource("docs/glossary")
-    if (resourceUrl == null) {
-      logger.error("Could not locate docs/glossary resource on the classpath")
-      return List.empty
-    }
-    logger.info(s"|---> Glossary resource URL: $resourceUrl")
-    resourceUrl.getProtocol match {
-      case "file" =>
-        val glossaryPath = new File(URLDecoder.decode(resourceUrl.getPath, StandardCharsets.UTF_8.name()))
-        if (glossaryPath.exists && glossaryPath.isDirectory) {
-          Option(glossaryPath.listFiles()).getOrElse(Array.empty[File])
-            .filter(f => f.isFile && f.getName.endsWith(".md"))
-            .map { f =>
-              val src = scala.io.Source.fromFile(f)
+    // Returns (filename-without-extension, content) pairs from docs/glossary/*.md.
+    // Handles both file: (IDE / unpacked classes) and jar: (fat-jar deployment) protocols.
+    private def getGlossaryEntries(): List[(String, String)] = {
+      import java.net.URLDecoder
+      import java.nio.charset.StandardCharsets
+      val resourceUrl = getClass.getClassLoader.getResource("docs/glossary")
+      if (resourceUrl == null) {
+        logger.error("Could not locate docs/glossary resource on the classpath")
+        return List.empty
+      }
+      logger.info(s"|---> Glossary resource URL: $resourceUrl")
+      resourceUrl.getProtocol match {
+        case "file" =>
+          val glossaryPath = new File(URLDecoder.decode(resourceUrl.getPath, StandardCharsets.UTF_8.name()))
+          if (glossaryPath.exists && glossaryPath.isDirectory) {
+            Option(glossaryPath.listFiles()).getOrElse(Array.empty[File])
+              .filter(f => f.isFile && f.getName.endsWith(".md"))
+              .map { f =>
+                val src = scala.io.Source.fromFile(f)
+                val content = try src.mkString finally src.close()
+                (f.getName.stripSuffix(".md"), content)
+              }.toList
+          } else {
+            logger.error(s"Glossary directory not found at: $glossaryPath")
+            List.empty
+          }
+        case "jar" =>
+          // fat-jar: use JarURLConnection to enumerate entries inside the jar
+          val conn = resourceUrl.openConnection().asInstanceOf[java.net.JarURLConnection]
+          val jar  = conn.getJarFile
+          val prefix = conn.getEntryName + "/"
+          import scala.jdk.CollectionConverters._
+          jar.entries().asScala
+            .filter(e => !e.isDirectory && e.getName.startsWith(prefix) && e.getName.endsWith(".md"))
+            .map { entry =>
+              val name = entry.getName.stripPrefix(prefix).stripSuffix(".md")
+              val src  = scala.io.Source.fromInputStream(jar.getInputStream(entry))
               val content = try src.mkString finally src.close()
-              (f.getName.stripSuffix(".md"), content)
+              (name, content)
             }.toList
-        } else {
-          logger.error(s"Glossary directory not found at: $glossaryPath")
+        case proto =>
+          logger.error(s"Unsupported classpath protocol '$proto' for docs/glossary — cannot load file-backed glossary items")
           List.empty
-        }
-      case "jar" =>
-        // fat-jar: use JarURLConnection to enumerate entries inside the jar
-        val conn = resourceUrl.openConnection().asInstanceOf[java.net.JarURLConnection]
-        val jar  = conn.getJarFile
-        val prefix = conn.getEntryName + "/"
-        import scala.jdk.CollectionConverters._
-        jar.entries().asScala
-          .filter(e => !e.isDirectory && e.getName.startsWith(prefix) && e.getName.endsWith(".md"))
-          .map { entry =>
-            val name = entry.getName.stripPrefix(prefix).stripSuffix(".md")
-            val src  = scala.io.Source.fromInputStream(jar.getInputStream(entry))
-            val content = try src.mkString finally src.close()
-            (name, content)
-          }.toList
-      case proto =>
-        logger.error(s"Unsupported classpath protocol '$proto' for docs/glossary — cannot load file-backed glossary items")
-        List.empty
+      }
     }
-  }
 
     // Append all files from /OBP-API/docs/glossary as items.
     // File name (without .md) becomes the title; file content becomes the description.
@@ -7535,7 +7535,8 @@ object Glossary extends MdcLoggable  {
                  |## Reading API Metrics
                  |
                  |- `GET /management/metrics`: search the records, filtered by date, User, Consumer, endpoint, verb, status and more. Requires the Role CanReadMetrics.
-                 |- `GET /management/aggregate-metrics`: counts and durations over a filtered set of records. From v6.0.0 it also gives the number of calls answered with HTTP status 400 or above, and the 95th percentile response time. Requires the Role CanReadAggregateMetrics.
+                 |- `GET /management/aggregate-metrics`: counts and durations over a filtered set of records. Requires the Role CanReadAggregateMetrics.
+                 |- `GET /management/aggregate-metrics/errors-and-response-times` (v6.0.0): the number of those calls answered with HTTP status 400 or above, and their 95th percentile response time. It is slower than the counts, because it puts every call in order of duration. Requires the Role CanReadAggregateMetrics.
                  |- `GET /management/aggregate-metrics/consumers` (v6.0.0): the same kind of figures with one row for each Consumer, for reports on each participant. Requires the Role CanReadAggregateMetrics.
                  |- `GET /management/metrics/top-apis`, `/top-consumers` and `/top-users`: the most used endpoints, the most active Consumers and the most active Users. Require the Role CanReadMetrics.
                  |- `GET /management/metrics/banks/BANK_ID`: the records for calls about one bank. Requires the Role CanGetMetricsAtOneBank at that bank.

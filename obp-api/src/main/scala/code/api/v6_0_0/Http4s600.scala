@@ -532,7 +532,7 @@ object Http4s600 {
       _ <- Helper.booleanToFuture(RowLevelAccessRequiresLocalBacking, 400, cc = Some(cc)) { localBackingOkForRowLevel(dynamicEntity) }
       // Wrap the connector call so a thrown RuntimeException (bad schema, etc.)
       // becomes a 400 InvalidJsonFormat — matches v6 Lift's dispatch wrapper.
-      Full(result) <- NewStyle.function.createOrUpdateDynamicEntity(dynamicEntity, Some(cc))
+      case Full(result) <- NewStyle.function.createOrUpdateDynamicEntity(dynamicEntity, Some(cc))
         .recoverWith {
           case e: Throwable if !isOwnApiFailure(e) =>
             val json = org.json4s.native.Serialization.write(
@@ -570,7 +570,7 @@ object Http4s600 {
       // all, is a 404. Left to the update below, the not-found error is caught by the recoverWith and
       // reported as a 400 InvalidJsonFormat.
       _ <- NewStyle.function.getDynamicEntityById(dynamicEntity.bankId, dynamicEntity.dynamicEntityId.getOrElse(""), Some(cc))
-      Full(result) <- NewStyle.function.createOrUpdateDynamicEntity(dynamicEntity, Some(cc))
+      case Full(result) <- NewStyle.function.createOrUpdateDynamicEntity(dynamicEntity, Some(cc))
         .recoverWith {
           case e: Throwable if !isOwnApiFailure(e) =>
             val json = org.json4s.native.Serialization.write(
@@ -752,10 +752,20 @@ object Http4s600 {
             aggregateMetrics <- APIMetrics.apiMetrics.vend.getAllAggregateMetricsFuture(obpQueryParams, true) map {
               APIUtil.unboxFullOrFail(_, callContext, GetAggregateMetricsError)
             }
-            errors <- APIMetrics.apiMetrics.vend.getAggregateMetricsErrorsFuture(obpQueryParams, true) map {
+          } yield JSONFactory600.createAggregateMetricJsonV600(aggregateMetrics)
+        }
+    }
+
+    // Route: GET /obp/v6.0.0/management/aggregate-metrics/errors-and-response-times
+    lazy val getAggregateMetricsErrorsAndResponseTimes: Http4sRoute = Http4sRoute {
+      case req @ GET -> `prefixPath` / "management" / "aggregate-metrics" / "errors-and-response-times" =>
+        EndpointHelpers.executeAndRespond(req) { cc =>
+          for {
+            (obpQueryParams, callContext) <- aggregateMetricsQueryParams(req, cc)
+            rows <- APIMetrics.apiMetrics.vend.getAggregateMetricsErrorsFuture(obpQueryParams, true) map {
               APIUtil.unboxFullOrFail(_, callContext, GetAggregateMetricsError)
             }
-          } yield JSONFactory600.createAggregateMetricJsonV600(aggregateMetrics, errors)
+          } yield JSONFactory600.createAggregateMetricsErrorsAndResponseTimesJsonV600(rows)
         }
     }
 
@@ -1614,6 +1624,7 @@ object Http4s600 {
       updateSystemView,
       getMetrics,
       getAggregateMetrics,
+      getAggregateMetricsErrorsAndResponseTimes,
       getAggregateMetricsByConsumer,
       getConsentCounts,
       getTopAPIs,
@@ -2253,7 +2264,7 @@ object Http4s600 {
                   grant_types = Some(code.consumer.ConsumerGrantTypes.oauth2GrantTypes(consumer)))
               case _ =>
                 // record failed checks so that repeated guessing can be noticed
-                logger.warn(s"verifyOidcClient says: verification failed for client_id '${postedData.client_id}'")
+                logger.warn("verifyOidcClient says: verification failed") // never log the client_id
                 VerifyOidcClientResponseJsonV600(valid = false)
             }
           }
@@ -2730,6 +2741,8 @@ object Http4s600 {
             _ <- Helper.booleanToFuture(s"$InvalidLoginCredentials Authentication provider mismatch.", 401, Some(cc)) {
               decodedProvider.isEmpty || user.provider == decodedProvider
             }
+            // The check passed, so this is a sign-in: count it for GET /management/user-sign-in-counts
+            _ <- Future(code.users.UserCounts.recordSignIn(user.userId, cc.consumer.map(_.consumerId).getOrElse("")))
           } yield JSONFactory200.createUserJSON(user)
         }
     }
@@ -7268,6 +7281,54 @@ object Http4s600 {
       )
       resourceDocs += ResourceDoc(
         implementedInApiVersion,
+        nameOf(getAggregateMetricsErrorsAndResponseTimes),
+        "GET",
+        "/management/aggregate-metrics/errors-and-response-times",
+        "Get Aggregate Metrics Errors and Response Times",
+        s"""Get the errors and the 95th percentile response time of the API calls made in a period.
+        |
+        |- `error_count` - the calls answered with HTTP status 400 or above.
+        |- `percentile_95_response_time` - the response time, in ms, that 95 in every 100 calls were within.
+        |
+        |Both are 0 when there were no calls.
+        |
+        |It covers the same calls as `GET /management/aggregate-metrics`, which gives their count and average response time.
+        |It is a separate endpoint because it puts every call in the period in order of duration.
+        |That takes far longer than counting them, so a client can show the counts without waiting for it.
+        |
+        |**Who may call it.** A User with the Role CanReadAggregateMetrics, or an application whose Consumer holds it as a Scope.
+        |
+        |$dateRangeNote
+        |Without `from_date`, the period starts ${(APIUtil.getPropsValue("MappedMetrics.stable.boundary.seconds", "600").toInt - 1) / 60} minutes before now.
+        |
+        |**Filters.** These are optional and work as they do for `GET /management/aggregate-metrics`:
+        |`consumer_id`, `user_id`, `anon`, `url`, `app_name`, `implemented_by_partial_function`, `implemented_in_version`,
+        |`verb`, `correlation_id`, `http_status_code`, `include_app_names`, `include_url_patterns` and
+        |`include_implemented_by_partial_functions`.
+        |The `exclude_*` parameters are refused, as they are there.
+        |
+        |eg: /management/aggregate-metrics/errors-and-response-times?from_date=$DateWithMsExampleString&to_date=$DateWithMsExampleString&verb=GET
+        |
+        |The answer is cached in the same way as `GET /management/aggregate-metrics`.
+        |See [API Metrics](/glossary#API-Metrics).
+        |""".stripMargin,
+        EmptyBody,
+        AggregateMetricsErrorsAndResponseTimesJsonV600(error_count = 212, percentile_95_response_time = 310),
+        List(
+          AuthenticatedUserIsRequired,
+          UserHasMissingRoles,
+          ExcludeParametersNotSupported,
+          AggregateMetricsDateRangeTooLong,
+          InvalidFilterParameterFormat,
+          GetAggregateMetricsError,
+          UnknownError
+        ),
+        List(apiTagMetric, apiTagAggregateMetrics),
+        Some(canReadAggregateMetrics :: Nil),
+        http4sPartialFunction = Some(getAggregateMetricsErrorsAndResponseTimes)
+      )
+      resourceDocs += ResourceDoc(
+        implementedInApiVersion,
         nameOf(getConsentCounts),
         "GET",
         "/management/consents/counts",
@@ -8676,10 +8737,6 @@ object Http4s600 {
            |- `distinct_consumer_count` - distinct Consumers (apps) that made calls.
            |- `consent_call_count` - calls that arrived under a Consent.
            |- `distinct_consent_count` - distinct Consents exercised in the window.
-           |- `error_count` - calls answered with HTTP status 400 or above.
-           |- `percentile_95_response_time` - the response time, in ms, that 95 in every 100 calls were within.
-           |
-           |For the same figures for each Consumer, use `GET /management/aggregate-metrics/consumers`.
            |
         """.stripMargin,
         EmptyBody,
@@ -14279,45 +14336,45 @@ object Http4s600 {
     }
 
     private def registerBatch7(): Unit = {
-        resourceDocs += ResourceDoc(
-          implementedInApiVersion,
-          nameOf(deleteSystemDynamicEntityCascade),
-          "DELETE",
-          "/management/system-dynamic-entities/cascade/DYNAMIC_ENTITY_ID",
-          "Delete System Level Dynamic Entity Cascade",
-          s"""Delete a DynamicEntity specified by DYNAMIC_ENTITY_ID and all its data records.
-           |
-           |This endpoint performs a cascade delete:
-           |1. Automatically backs up the entity definition and all data records to a ZZ_BAK_ prefixed entity (e.g. my_entity is backed up to ZZ_BAK_my_entity). If a previous ZZ_BAK_ backup exists, it is overwritten.
-           |2. Deletes all data records associated with the dynamic entity
-           |3. Deletes the dynamic entity definition itself
-           |
-           |Note: Entities whose name already starts with ZZ_BAK_ are not backed up again (to avoid infinite backup chains).
-           |
-           |This operation is only allowed for non-personal entities (hasPersonalEntity=false).
-           |For personal entities (hasPersonalEntity=true), you must delete the records and definition separately.
-           |
-           |
-           |
-           |For more information see ${Glossary.getGlossaryItemLink(
-            "Dynamic-Entities"
-          )}/
-           |
-           |${userAuthenticationMessage(true)}
-           |
-           |""",
-          EmptyBody,
-          EmptyBody,
-          List(
-            $AuthenticatedUserIsRequired,
-            UserHasMissingRoles,
-            DynamicEntityHasAuditChain,
-            UnknownError
-          ),
-          apiTagManageDynamicEntity :: apiTagApi :: Nil,
-          Some(canDeleteCascadeDynamicEntityDefinition :: Nil),
-          http4sPartialFunction = Some(deleteSystemDynamicEntityCascade)
-        ).disableAutoValidateRoles() // checked in the handler at SYS: this URL names no bank
+      resourceDocs += ResourceDoc(
+        implementedInApiVersion,
+        nameOf(deleteSystemDynamicEntityCascade),
+        "DELETE",
+        "/management/system-dynamic-entities/cascade/DYNAMIC_ENTITY_ID",
+        "Delete System Level Dynamic Entity Cascade",
+        s"""Delete a DynamicEntity specified by DYNAMIC_ENTITY_ID and all its data records.
+         |
+         |This endpoint performs a cascade delete:
+         |1. Automatically backs up the entity definition and all data records to a ZZ_BAK_ prefixed entity (e.g. my_entity is backed up to ZZ_BAK_my_entity). If a previous ZZ_BAK_ backup exists, it is overwritten.
+         |2. Deletes all data records associated with the dynamic entity
+         |3. Deletes the dynamic entity definition itself
+         |
+         |Note: Entities whose name already starts with ZZ_BAK_ are not backed up again (to avoid infinite backup chains).
+         |
+         |This operation is only allowed for non-personal entities (hasPersonalEntity=false).
+         |For personal entities (hasPersonalEntity=true), you must delete the records and definition separately.
+         |
+         |
+         |
+         |For more information see ${Glossary.getGlossaryItemLink(
+          "Dynamic-Entities"
+        )}/
+         |
+         |${userAuthenticationMessage(true)}
+         |
+         |""",
+        EmptyBody,
+        EmptyBody,
+        List(
+          $AuthenticatedUserIsRequired,
+          UserHasMissingRoles,
+          DynamicEntityHasAuditChain,
+          UnknownError
+        ),
+        apiTagManageDynamicEntity :: apiTagApi :: Nil,
+        Some(canDeleteCascadeDynamicEntityDefinition :: Nil),
+        http4sPartialFunction = Some(deleteSystemDynamicEntityCascade)
+      ).disableAutoValidateRoles() // checked in the handler at SYS: this URL names no bank
       resourceDocs += ResourceDoc(
         implementedInApiVersion,
         nameOf(getCustomerInvestigationReport),

@@ -120,7 +120,7 @@ trait APIMethodsDynamicEndpoint {
           _ <- Helper.booleanToFuture(failMsg = beforeJsonResponse.map(_.message).orNull, failCode = beforeJsonResponse.map(_.code).openOr(400), cc = Option(callContext)) {
             beforeJsonResponse.isEmpty
           }
-          (Full(u), callContext) <- authenticatedAccess(callContext) // Inject operationId into Call Context. It's used by Rate Limiting.
+          case (Full(u), callContext) <- authenticatedAccess(callContext) // Inject operationId into Call Context. It's used by Rate Limiting.
           _ <- NewStyle.function.hasEntitlement(bankId.getOrElse(""), u.userId, role, callContext)
 
           // process after authentication interceptor, get intercept result
@@ -263,6 +263,10 @@ trait APIMethodsDynamicEndpoint {
             case e: Failure =>
               val changedMsgFailure = e.copy(msg = s"$InternalServerError ${e.msg}")
               fullBoxOrException[JValue](changedMsgFailure)
+              ??? // will not execute to here, Because the failure message is thrown by upper line.
+
+            case _ =>
+              fullBoxOrException[JValue](Failure(s"$InternalServerError The dynamic endpoint gave no result"))
               ??? // will not execute to here, Because the failure message is thrown by upper line.
           }
 

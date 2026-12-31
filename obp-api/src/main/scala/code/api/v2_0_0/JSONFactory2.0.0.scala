@@ -718,7 +718,7 @@ object JSONFactory200 extends CustomJsonFormats {
     * @return a v2.0.0 representation of a TransactionType
     */
 
-def createTransactionTypeJSON(transactionType : TransactionType) : TransactionTypeJsonV200 = {
+  def createTransactionTypeJSON(transactionType : TransactionType) : TransactionTypeJsonV200 = {
     new TransactionTypeJsonV200(
       id = transactionType.id,
       bank_id = transactionType.bankId.toString,

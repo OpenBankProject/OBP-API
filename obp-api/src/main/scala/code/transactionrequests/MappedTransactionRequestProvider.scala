@@ -353,8 +353,8 @@ case class MappedTransactionRequest(
 
     val t_to_sepa = if (TransactionRequestTypes.withName(transactionType) == TransactionRequestTypes.SEPA){
       val ibanList: List[String] = for {
-        JObject(child) <- parsedDetails
-        JField("iban", JString(iban)) <- child
+        case JObject(child) <- parsedDetails
+        case JField("iban", JString(iban)) <- child
       } yield
         iban
       val ibanValue = if (ibanList.isEmpty) "" else ibanList.head
@@ -366,8 +366,8 @@ case class MappedTransactionRequest(
     val t_to_counterparty = if (TransactionRequestTypes.withName(transactionType) == TransactionRequestTypes.COUNTERPARTY ||
       TransactionRequestTypes.withName(transactionType) == TransactionRequestTypes.CARD){
       val counterpartyIdList: List[String] = for {
-        JObject(child) <- parsedDetails
-        JField("counterparty_id", JString(counterpartyId)) <- child
+        case JObject(child) <- parsedDetails
+        case JField("counterparty_id", JString(counterpartyId)) <- child
       } yield
         counterpartyId
       val counterpartyIdValue = if (counterpartyIdList.isEmpty) "" else counterpartyIdList.head
@@ -381,15 +381,15 @@ case class MappedTransactionRequest(
     val t_to_simple = if ((TransactionRequestTypes.withName(transactionType) == TransactionRequestTypes.SIMPLE ||
       TransactionRequestTypes.withName(transactionType) == TransactionRequestTypes.OPEN_CORRIDOR_PROMISE) && details.nonEmpty){
       val transactionRequestSimples = for {
-        JObject(child) <- parsedDetails
-        JField("other_bank_routing_scheme", JString(otherBankRoutingScheme)) <- child
-        JField("other_bank_routing_address", JString(otherBankRoutingAddress)) <- child
-        JField("other_branch_routing_scheme", JString(otherBranchRoutingScheme)) <- child
-        JField("other_branch_routing_address", JString(otherBranchRoutingAddress)) <- child
-        JField("other_account_routing_scheme", JString(otherAccountRoutingScheme)) <- child
-        JField("other_account_routing_address", JString(otherAccountRoutingAddress)) <- child
-        JField("other_account_secondary_routing_scheme", JString(otherAccountSecondaryRoutingScheme)) <- child
-        JField("other_account_secondary_routing_address", JString(otherAccountSecondaryRoutingAddress)) <- child
+        case JObject(child) <- parsedDetails
+        case JField("other_bank_routing_scheme", JString(otherBankRoutingScheme)) <- child
+        case JField("other_bank_routing_address", JString(otherBankRoutingAddress)) <- child
+        case JField("other_branch_routing_scheme", JString(otherBranchRoutingScheme)) <- child
+        case JField("other_branch_routing_address", JString(otherBranchRoutingAddress)) <- child
+        case JField("other_account_routing_scheme", JString(otherAccountRoutingScheme)) <- child
+        case JField("other_account_routing_address", JString(otherAccountRoutingAddress)) <- child
+        case JField("other_account_secondary_routing_scheme", JString(otherAccountSecondaryRoutingScheme)) <- child
+        case JField("other_account_secondary_routing_address", JString(otherAccountSecondaryRoutingAddress)) <- child
       } yield
       TransactionRequestSimple (
         otherBankRoutingScheme,
@@ -426,13 +426,13 @@ case class MappedTransactionRequest(
 
     val t_to_agent = if (TransactionRequestTypes.withName(transactionType) == TransactionRequestTypes.AGENT_CASH_WITHDRAWAL && details.nonEmpty) {
       val agentNumberList: List[String] = for {
-        JObject(child) <- parsedDetails
-        JField("agent_number", JString(agentNumber)) <- child
+        case JObject(child) <- parsedDetails
+        case JField("agent_number", JString(agentNumber)) <- child
       } yield
         agentNumber
-     val bankIdList: List[String] = for {
-        JObject(child) <- parsedDetails
-        JField("bank_id", JString(agentNumber)) <- child
+      val bankIdList: List[String] = for {
+        case JObject(child) <- parsedDetails
+        case JField("bank_id", JString(agentNumber)) <- child
       } yield
         agentNumber
       val agentNumberValue = if (agentNumberList.isEmpty) "" else agentNumberList.head

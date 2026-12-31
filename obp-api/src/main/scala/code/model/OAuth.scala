@@ -973,10 +973,10 @@ case class Token(
   /** Generates and stores a verifier the first time it is asked for. */
   def gernerateVerifier : String =
     if (verifier.isEmpty){
-        def fiveRandomNumbers() : String = {
-          def r() = randomInt(9).toString //from zero to 9
-          (1 to 5).map(x => r()).foldLeft("")(_ + _)
-        }
+      def fiveRandomNumbers() : String = {
+        def r() = randomInt(9).toString //from zero to 9
+        (1 to 5).map(x => r()).foldLeft("")(_ + _)
+      }
       val generatedVerifier = fiveRandomNumbers()
       Token.setVerifier(id, generatedVerifier)
       generatedVerifier

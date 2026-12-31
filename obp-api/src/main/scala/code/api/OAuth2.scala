@@ -247,19 +247,9 @@ object OAuth2Login extends MdcLoggable {
       }
 
     /**
-      * Get all JWKS URLs from configuration.
-      * This is a helper method for trying multiple JWKS URLs when validating tokens.
-      * We need more than one JWKS URL if we have multiple OIDC providers configured etc.
-      * @return List of all configured JWKS URLs
-      */
-    protected def getAllJwksUrls: List[String] = {
-      val url: List[String] = Constant.oauth2JwkSetUrl.toList
-      url.flatMap(_.split(",").toList).map(_.trim).filter(_.nonEmpty)
-    }
-
-    /**
-      * Try to validate a JWT token with multiple JWKS URLs.
-      * This is a generic retry mechanism that works for both ID tokens and access tokens.
+      * Validate a JWT against the JWKS URLs bound to the issuer it names (see OAuth2IssuerJwks), never
+      * against the others: a key trusted for one issuer must not vouch for a token naming another.
+      * Works for both ID tokens and access tokens.
       *
       * @param token The JWT token to validate
       * @param tokenType Description of token type for logging (e.g., "ID token", "access token")
@@ -278,12 +268,18 @@ object OAuth2Login extends MdcLoggable {
       val actualIssuer = JwtUtil.getIssuer(token).getOrElse("NO_ISSUER_CLAIM")
       logger.debug(s"tryValidateWithAllJwksUrls - JWT issuer claim: '$actualIssuer'")
 
-      // Get all JWKS URLs
-      val allJwksUrls = getAllJwksUrls
-
-      if (allJwksUrls.isEmpty) {
+      if (OAuth2IssuerJwks.allJwksUrls.isEmpty) {
         logger.debug(s"tryValidateWithAllJwksUrls - No JWKS URLs configured")
         return Failure(Oauth2ThereIsNoUrlOfJwkSet)
+      }
+
+      // Only the JWKS URLs bound to the token's issuer
+      val allJwksUrls = OAuth2IssuerJwks.jwksUrlsFor(JwtUtil.getIssuer(token).getOrElse(""))
+
+      if (allJwksUrls.isEmpty) {
+        logger.warn(s"tryValidateWithAllJwksUrls - No JWKS URL is bound to issuer '$actualIssuer' " +
+          s"(see oauth2.jwk_set.url and ${OAuth2IssuerJwks.issuerMapPropsName})")
+        return Failure(Oauth2CannotMatchIssuerAndJwksUriException + s"No JWKS URL is bound to the issuer $actualIssuer.")
       }
 
       logger.debug(s"tryValidateWithAllJwksUrls - Will try ${allJwksUrls.size} JWKS URL(s): $allJwksUrls")
@@ -383,15 +379,14 @@ object OAuth2Login extends MdcLoggable {
         case string => Some(string)
       }
     }
-    def isIssuer(jwtToken: String, identityProvider: String): Boolean = {
-      JwtUtil.getIssuer(jwtToken).map { issuer =>
-        // Direct match or contains match for backward compatibility
-        issuer == identityProvider || issuer.contains(identityProvider) ||
-        // For URL-based issuers, also try exact match ignoring trailing slash
-        (issuer.endsWith("/") && issuer.dropRight(1) == identityProvider) ||
-        (identityProvider.endsWith("/") && identityProvider.dropRight(1) == issuer)
-      }.getOrElse(false)
-    }
+    /**
+      * Whether the token's (not yet verified) iss claim is one this provider issues. Matched exactly, never by
+      * substring: the issuer decides how a token is treated (an OBP-OIDC token logs in as a local user, a
+      * Keycloak token may name a federated user), and its signature is checked only against the JWKS bound
+      * to that issuer.
+      */
+    protected def issuerIs(jwtToken: String)(matches: String => Boolean): Boolean =
+      JwtUtil.getIssuer(jwtToken).map(_.trim).filter(_.nonEmpty).exists(matches)
     def validateIdToken(idToken: String): Box[IDTokenClaimsSet] = {
       tryValidateWithAllJwksUrls(idToken, "ID token", JwtUtil.validateIdToken)
     }
@@ -422,7 +417,8 @@ object OAuth2Login extends MdcLoggable {
     def getOrCreateResourceUserFuture(jwtToken: String): Future[Box[User]] = {
       val uniqueIdGivenByProvider = JwtUtil.getSubject(jwtToken).getOrElse("")
       val provider = resolveProvider(jwtToken)
-      Users.users.vend.getOrCreateUserByProviderIdFuture(
+      if (issuerNamesAProviderOfThisInstance(jwtToken)) Future.successful(Failure(Oauth2IsNotRecognized))
+      else Users.users.vend.getOrCreateUserByProviderIdFuture(
         provider = provider,
         idGivenByProvider = uniqueIdGivenByProvider,
         consentId = None,
@@ -452,6 +448,10 @@ object OAuth2Login extends MdcLoggable {
         if (Keycloak.isServiceAccountToken(jwtToken)) getClaim(name = "azp", jwtToken = jwtToken).getOrElse("")
         else JwtUtil.getSubject(jwtToken).getOrElse("")
       val provider = resolveProvider(jwtToken)
+      if (issuerNamesAProviderOfThisInstance(jwtToken)) {
+        logger.warn(s"getOrCreateResourceUser says: refused a token whose issuer '$provider' names a provider of this instance")
+        return Failure(Oauth2IsNotRecognized)
+      }
       // Only Keycloak issues the federated form. From any other issuer it would name an arbitrary user_id.
       val federatedRef =
         if (Keycloak.isIssuer(jwtToken)) KeycloakFederatedUserReference.parse(uniqueIdGivenByProvider)
@@ -503,6 +503,18 @@ object OAuth2Login extends MdcLoggable {
           JwtUtil.getIssuer(jwtToken).getOrElse("")
       }
     }
+
+    /**
+      * A token from an issuer other than OBP's own identity providers whose iss is the name of a provider of
+      * this instance: the local provider (the hostname props) or one of the client-credentials providers. Its
+      * users are named after the issuer, so it would otherwise be mapped onto this instance's own users.
+      */
+    def issuerNamesAProviderOfThisInstance(jwtToken: String): Boolean =
+      !(OBPOIDC.isIssuer(jwtToken) || Keycloak.isIssuer(jwtToken)) &&
+        JwtUtil.getIssuer(jwtToken).exists { iss =>
+          List(Constant.localIdentityProvider, OBPOIDC.clientCredentialsProvider, Keycloak.clientCredentialsProvider)
+            .exists(OAuth2IssuerJwks.sameIssuer(_, iss))
+        }
 
     /** A token with no person behind it: OBP-OIDC puts the client id in sub and names no provider. */
     def isClientCredentials(jwtToken: String): Boolean =
@@ -641,10 +653,9 @@ object OAuth2Login extends MdcLoggable {
             logger.debug(s"applyIdTokenRules - Actual JWT issuer: '$actualIssuer'")
             logger.debug(s"applyIdTokenRules - oauth2.jwk_set.url config: '${Constant.oauth2JwkSetUrl}'")
             logger.debug("applyIdTokenRules - Resolution steps:")
-            logger.debug("1. Verify oauth2.jwk_set.url contains URLs that match the JWT issuer")
-            logger.debug("2. Check if JWT issuer claim matches expected identity provider")
-            logger.debug("3. Ensure case-insensitive substring matching works between issuer and JWKS URLs")
-            logger.debug("4. Consider if trailing slashes or URL formatting might be causing mismatch")
+            logger.debug("1. Verify oauth2.jwk_set.url contains the issuer's JWKS URL, under the issuer's URL")
+            logger.debug(s"2. If the keys are fetched from elsewhere, bind them in ${OAuth2IssuerJwks.issuerMapPropsName} (issuer=>jwks url)")
+            logger.debug("3. Check the JWT issuer claim is exactly the expected identity provider's issuer")
           }
           (Failure(msg, t, c), Some(cc))
         case _ =>
@@ -751,7 +762,7 @@ object OAuth2Login extends MdcLoggable {
     override def urlOfJwkSets: Box[String] = checkUrlOfJwkSets(identityProvider = google)
     override protected def allowedAudiencesPropsName: Option[String] = Some("oauth2.google.allowed_audiences")
     override protected def oidcProviderName: Option[String] = Some(google)
-    def isIssuer(jwt: String): Boolean = isIssuer(jwtToken=jwt, identityProvider = google)
+    def isIssuer(jwt: String): Boolean = issuerIs(jwt)(OAuth2IssuerJwks.googleIssuers.contains)
   }
 
   object Yahoo extends OAuth2Util {
@@ -765,7 +776,8 @@ object OAuth2Login extends MdcLoggable {
     override def urlOfJwkSets: Box[String] = checkUrlOfJwkSets(identityProvider = yahoo)
     override protected def allowedAudiencesPropsName: Option[String] = Some("oauth2.yahoo.allowed_audiences")
     override protected def oidcProviderName: Option[String] = Some(yahoo)
-    def isIssuer(jwt: String): Boolean = isIssuer(jwtToken=jwt, identityProvider = yahoo)
+    val yahooIssuer = "https://api.login.yahoo.com"
+    def isIssuer(jwt: String): Boolean = issuerIs(jwt)(OAuth2IssuerJwks.sameIssuer(_, yahooIssuer))
   }
 
   object Azure extends OAuth2Util {
@@ -779,7 +791,7 @@ object OAuth2Login extends MdcLoggable {
     override def urlOfJwkSets: Box[String] = checkUrlOfJwkSets(identityProvider = microsoft)
     override protected def allowedAudiencesPropsName: Option[String] = Some("oauth2.microsoft.allowed_audiences")
     override protected def oidcProviderName: Option[String] = Some(microsoft)
-    def isIssuer(jwt: String): Boolean = isIssuer(jwtToken=jwt, identityProvider = microsoft)
+    def isIssuer(jwt: String): Boolean = issuerIs(jwt)(OAuth2IssuerJwks.isMicrosoftIssuer)
   }
 
   object UnknownProvider extends OAuth2Util {
@@ -791,9 +803,13 @@ object OAuth2Login extends MdcLoggable {
     override def wellKnownOpenidConfiguration: URI = new URI("")
 
     def isIssuer(jwt: String): Boolean = {
-      val url: List[String] = Constant.oauth2JwkSetUrl.toList
-      val jwksUris: List[String] = url.map(_.toLowerCase()).map(_.split(",").toList).flatten
-      jwksUris.exists( url => JwtUtil.validateAccessToken(jwt, url).isDefined)
+      val issuer = JwtUtil.getIssuer(jwt).getOrElse("")
+      if (issuer.toLowerCase.contains(OBPOIDC.obpOidcIssuer))
+        logger.warn(s"UnknownProvider says: issuer '$issuer' is not the configured OBP-OIDC issuer " +
+          s"(${OBPOIDC.issuers.mkString(",")}), so its tokens are treated as a third party's and never log in as " +
+          "local users. If it is your OBP-OIDC, set oauth2.obp_oidc.issuer to it.")
+      !issuerNamesAProviderOfThisInstance(jwt) &&
+        OAuth2IssuerJwks.jwksUrlsFor(issuer).exists(url => JwtUtil.validateAccessToken(jwt, url).isDefined)
     }
     def applyRules(token: String, cc: CallContext): (Box[User], Some[CallContext]) = {
       super.applyAccessTokenRules(token, cc)
@@ -824,7 +840,8 @@ object OAuth2Login extends MdcLoggable {
         APIUtil.getPropsValue(nameOfProperty = "oauth2.keycloak.well_known", "http://localhost:8000/realms/master/.well-known/openid-configuration")
       )
     override def urlOfJwkSets: Box[String] = checkUrlOfJwkSets(identityProvider = keycloakHost)
-    def isIssuer(jwt: String): Boolean = isIssuer(jwtToken=jwt, identityProvider = keycloakHost)
+    // A realm of the configured Keycloak: <oauth2.keycloak.host>/realms/<realm>
+    def isIssuer(jwt: String): Boolean = issuerIs(jwt)(OAuth2IssuerJwks.isUnder(_, keycloakHost, "realms"))
 
     def applyRules(token: String, cc: CallContext): (Box[User], Some[CallContext]) = {
       JwtUtil.getClaim("typ", token) match {
@@ -895,7 +912,16 @@ object OAuth2Login extends MdcLoggable {
         APIUtil.getPropsValue(nameOfProperty = "oauth2.obp_oidc.well_known", s"$obpOidcHost/obp-oidc/.well-known/openid-configuration")
       )
     override def urlOfJwkSets: Box[String] = checkUrlOfJwkSets(identityProvider = obpOidcIssuer)
-    def isIssuer(jwt: String): Boolean = isIssuer(jwtToken=jwt, identityProvider = obpOidcIssuer)
+    /**
+      * The issuer(s) of the OBP-OIDC instance(s) this API trusts: oauth2.obp_oidc.issuer (comma separated), by
+      * default <oauth2.obp_oidc.host>/obp-oidc as OBP-OIDC names itself. Its users are local users, so only
+      * these exact issuers are treated as OBP-OIDC.
+      */
+    def issuers: List[String] =
+      APIUtil.getPropsValue(nameOfProperty = "oauth2.obp_oidc.issuer").toOption
+        .map(_.split(",").toList.map(_.trim).filter(_.nonEmpty)).filter(_.nonEmpty)
+        .getOrElse(List(s"${obpOidcHost.trim.stripSuffix("/")}/obp-oidc"))
+    def isIssuer(jwt: String): Boolean = issuerIs(jwt)(iss => issuers.exists(OAuth2IssuerJwks.sameIssuer(_, iss)))
     // getUserFuture validates OBP-OIDC tokens as ID tokens; a client's token gets the same check.
     override protected def validateClientToken(token: String): Box[Any] = validateIdToken(token)
   }

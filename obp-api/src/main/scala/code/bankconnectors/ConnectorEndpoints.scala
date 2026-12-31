@@ -143,7 +143,7 @@ object ConnectorEndpoints {
   private def callConnectorMethod(connector: ExportedConnector, methodName: String, method: java.lang.reflect.Method, json: JValue, cc: CallContext): Future[Map[String, Any]] = {
     val className = outBoundClassName(methodName)
     for {
-      (Full(user), callContext) <- authenticatedAccess(cc)
+      case (Full(user), callContext) <- authenticatedAccess(cc)
       _ <- NewStyle.function.hasEntitlement("", user.userId, ApiRole.canGetConnectorEndpoint, callContext)
       outBoundType <- NewStyle.function.tryons(s"$InvalidConnectorMethodName There is no $className for the method $methodName.", 400, callContext) {
         Class.forName(className)

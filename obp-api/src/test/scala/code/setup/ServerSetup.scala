@@ -330,6 +330,7 @@ trait ServerSetup extends AnyFeatureSpec with SendServerRequests
     DoobieUtil.runUpdate(sql"DELETE FROM selfservicebank".update.run)
     DoobieUtil.runUpdate(sql"DELETE FROM obporganisationmember".update.run)
     DoobieUtil.runUpdate(sql"DELETE FROM obporganisation".update.run)
+    DoobieUtil.runUpdate(sql"DELETE FROM usersignin".update.run)
     DoobieUtil.runUpdate(sql"DELETE FROM dynamicdataorganisationaccess".update.run)
     DoobieUtil.runUpdate(sql"DELETE FROM mappedbankrouting".update.run)
     DoobieUtil.runUpdate(sql"DELETE FROM onwardroute".update.run)

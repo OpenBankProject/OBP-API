@@ -36,7 +36,7 @@ import code.model.Consumer
 import code.util.Helper.MdcLoggable
 import com.openbankproject.commons.ExecutionContext.Implicits.global
 import com.openbankproject.commons.model.{RegulatedEntityTrait, User}
-import net.liftweb.common.{Box, Failure, Full}
+import net.liftweb.common.{Box, EmptyBox, Failure, Full}
 import net.liftweb.util.Helpers
 
 import java.nio.charset.StandardCharsets
@@ -425,7 +425,7 @@ object BerlinGroupSigning extends MdcLoggable {
       // Header present but unusable: leave the caller's result untouched rather than throwing.
       // Consumer creation is a side effect of a signed request, not the thing being authorised —
       // verifySignedRequest is what rejects a bad certificate.
-      case unusable if unusable.isEmpty =>
+      case unusable: EmptyBox =>
         logger.debug(s"getOrCreateConsumer: unusable TPP-Signature-Certificate: $unusable")
         Future(forwardResult)
       // Dynamic consumer creation/update, when TPP-Signature-Certificate holds a real certificate

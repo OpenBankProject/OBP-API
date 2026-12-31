@@ -145,14 +145,14 @@ object DynamicEndpointCodeGenerator {
    */
   def buildCaseClasses(exampleRequestBody: Option[JValue], successResponseBody: Option[JValue]): (String, String) = {
     val requestBodyCaseClasses = if(exampleRequestBody.exists(it => it.isInstanceOf[JObject] || it.isInstanceOf[JArray])) {
-      val Some(requestBody) = exampleRequestBody
+      val requestBody = exampleRequestBody.get // checked just above
       s"""  // all request case classes
          |  ${JsonUtils.toCaseClasses(requestBody, "Request")}
          |""".stripMargin
     } else ""
 
     val responseBodyCaseClasses = if(successResponseBody.exists(it => it.isInstanceOf[JObject] || it.isInstanceOf[JArray])) {
-      val Some(responseBody) = successResponseBody
+      val responseBody = successResponseBody.get // checked just above
       s"""  // all response case classes
          |  ${JsonUtils.toCaseClasses(responseBody, "Response")}
          |""".stripMargin

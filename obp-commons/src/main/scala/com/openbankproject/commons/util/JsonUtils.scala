@@ -118,8 +118,7 @@ object JsonUtils {
         }
 
       // to avoid regex do check multiple times, make top case to match regex.
-      case (JField(name, jValue), _) if RegexArrayIndex.findFirstIn(name).isDefined => {
-        val RegexArrayIndex(newName, indexStr) = name
+      case (JField(RegexArrayIndex(newName, indexStr), jValue), _) => {
         val index = indexStr.toInt
         jValue match {
           case JString(s) =>
@@ -655,6 +654,7 @@ object JsonUtils {
           }
         }
       case JArray(arr) => JArray(arr.map(deleteField(_, fieldName)))
+      case _ => jValue // a plain value has no fields to delete
     }
 
   /**
@@ -754,6 +754,7 @@ object JsonUtils {
     case _: JArray if isOptional  => "Option[List[Any]]"
     case _: JArray                => "List[Any]"
     case null | JNull | JNothing => throw new IllegalArgumentException(s"Json value must not be null")
+    case other => throw new IllegalArgumentException(s"Json value of type ${other.getClass.getSimpleName} is not supported")
   }
 
   /**
@@ -785,6 +786,7 @@ object JsonUtils {
                 val allItemsHaveSameStructure = tail.map(it => fieldNameToType(it.asInstanceOf[JObject])).forall(headFieldNameToType == _)
                 Validate.isTrue(allItemsHaveSameStructure, s"All the items of Json $fullFieldName should the same structure.")
               case JArray(_) :: tail => Validate.isTrue(tail.forall(_.isInstanceOf[JArray]), s"All the items of Json $fullFieldName should be array type.")
+              case _ => throw new IllegalArgumentException(s"The items of Json $fullFieldName are of a type that is not supported.")
             }
           }
         case v => v  // do nothing, just as place holder
@@ -869,11 +871,13 @@ object JsonUtils {
                 List[Foo]
                */
               nestedItmType.replaceAll("(^|.*\\s+)(.+)\\s*$", "$1List[$2]")
+            case other => throw new IllegalArgumentException(s"Json array items of type ${other.getClass.getSimpleName} are not supported")
           }
         // add type alias for last row
         buildArrayType(jArray).replaceAll("(^|.*\\s+)(.+)\\s*$", s"$$1 type ${typeNamePrefix}RootJsonClass = $$2")
 
       case null | JNull | JNothing => throw new IllegalArgumentException(s"null value json can't generate case class")
+      case other => throw new IllegalArgumentException(s"Json value of type ${other.getClass.getSimpleName} can't generate case class")
     }
 
   }
@@ -913,6 +917,7 @@ object JsonUtils {
           case v: JArray =>
             val nestedItmType = buildArrayType(v)
             s"List[$nestedItmType]"
+          case other => throw new IllegalArgumentException(s"Json array items of type ${other.getClass.getSimpleName} are not supported")
         }
 
         val fieldType = if (isOption) s"Option[${buildArrayType(arr)}]" else buildArrayType(arr)

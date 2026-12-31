@@ -294,7 +294,8 @@ package object bankconnectors extends MdcLoggable {
           .find(_.parameters.exists(it => it.key == "entityName" && it.value == entityName))
       }
       case _ if methodName == "dynamicEndpointProcess" => {
-        val Array(url: String, _, method: HttpMethod, _*) = args
+        // dynamicEndpointProcess is always called with (url, body, method, ...)
+        val Array(url: String, _, method: HttpMethod, _*) = args: @unchecked
         NewStyle.function.getMethodRoutings(Some(methodName))
           .find(routing => {
             routing.parameters.exists(it => it.key == "http_method" && it.value.equalsIgnoreCase(method.value)) &&

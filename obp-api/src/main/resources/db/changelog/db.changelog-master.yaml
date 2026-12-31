@@ -15,15 +15,12 @@
 #             Schemifier's exported DDL rather than a hand-written idea of the schema. Regenerate
 #             it with scripts/GenerateChangelog.java + scripts/normalise_generated_changelog.py;
 #             do not hand-edit it.
-#   oidc-views  hand-written. The three views OBP-OIDC and the Keycloak provider read, which no
-#             other mechanism creates - a fresh database used to come up with OIDC login broken and
-#             nothing saying why. Included after the baseline, since they read its tables.
 #   app-views hand-written. The two views the application's own request paths read, v_consent and
 #             v_account_access_with_views. They were left to the MigrationOf* scripts, which run
 #             only when migration_scripts.enabled AND migration_scripts.execute_all are both true -
 #             both default false - so a deployment from the shipped props template came up with
 #             every table present and 500ed on the first request that touched a consent. Carries
-#             the same oidc-views context, which marks the pass that runs after those scripts.
+#             the after-migrations context, which marks the pass that runs after those scripts.
 #   dedup     hand-written. The DELETEs that make the unique indexes creatable, which a snapshot
 #             cannot see and which therefore have to be carried across by hand. Included first, so
 #             each runs before the createIndex it clears the way for.
@@ -101,26 +98,6 @@ databaseChangeLog:
   - property:
       name: boolean.true
       value: '1'
-      dbms: oracle
-  - property:
-      name: oidc.username.column
-      value: 'au.username::text'
-      dbms: h2
-  - property:
-      name: oidc.username.column
-      value: 'au.username::text'
-      dbms: postgresql
-  - property:
-      name: oidc.username.column
-      value: 'au.username'
-      dbms: mysql,mariadb
-  - property:
-      name: oidc.username.column
-      value: 'au.username'
-      dbms: mssql
-  - property:
-      name: oidc.username.column
-      value: 'au.username'
       dbms: oracle
   # MySQL's TIMESTAMP holds only 1970 to 2038, and the application writes dates outside that range (a
   # customer's face-image time defaults to 1100-01-01). DATETIME(6) holds them at microsecond precision. The
@@ -279,6 +256,6 @@ databaseChangeLog:
   - include:
       file: db/changelog/db.changelog-develop-merge-11.yaml
   - include:
-      file: db/changelog/db.changelog-oidc-views.yaml
-  - include:
       file: db/changelog/db.changelog-app-views.yaml
+  - include:
+      file: db/changelog/db.changelog-user-sign-ins.yaml

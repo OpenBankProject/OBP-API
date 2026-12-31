@@ -58,6 +58,7 @@ SCHEMA_CHANGELOGS = [
     CHANGELOG_DIR / "db.changelog-mysql.yaml",
     CHANGELOG_DIR / "db.changelog-oracle.yaml",
     CHANGELOG_DIR / "db.changelog-sqlserver.yaml",
+    CHANGELOG_DIR / "db.changelog-user-sign-ins.yaml",
 ]
 
 # Changelogs the master includes that are deliberately not checked here, each with its reason.
@@ -65,7 +66,6 @@ SCHEMA_CHANGELOGS = [
 EXEMPT_CHANGELOGS = {
     "db.changelog-dedup.yaml": "DELETEs, guarded by check_changelog_data_migrations.py",
     "db.changelog-dynamic-entity-space.yaml": "data changes and index drops, each guarded by hand",
-    "db.changelog-oidc-views.yaml": "createView with replaceIfExists, idempotent by construction",
     "db.changelog-app-views.yaml": "createView with replaceIfExists, idempotent by construction",
 }
 

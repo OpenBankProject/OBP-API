@@ -335,32 +335,32 @@ object LocalMappedConnectorDataImport extends OBPDataImport with CreateAuthUsers
   protected def createSaveableCrmEvents(data : List[SandboxCrmEventImport]) : Box[List[Saveable[CrmEventType]]] = {
 
 
-      val events = data.map(event => {
-        // TODO Make so we can return any boxed error as below
-        //scheduledDate <- tryo{dateFormat.parse(crmEvent.scheduled_date)} ?~ s"Invalid date format: ${crmEvent.scheduled_date}. Expected pattern $datePattern"
-        //actualDate <- tryo{dateFormat.parse(crmEvent.actual_date)} ?~ s"Invalid date format: ${crmEvent.actual_date}. Expected pattern $datePattern"
-        //val scheduledDate = dateFormat.parse(event.scheduled_date)
-        val actualDate = dateFormat.parse(event.actual_date)
+    val events = data.map(event => {
+      // TODO Make so we can return any boxed error as below
+      //scheduledDate <- tryo{dateFormat.parse(crmEvent.scheduled_date)} ?~ s"Invalid date format: ${crmEvent.scheduled_date}. Expected pattern $datePattern"
+      //actualDate <- tryo{dateFormat.parse(crmEvent.actual_date)} ?~ s"Invalid date format: ${crmEvent.actual_date}. Expected pattern $datePattern"
+      //val scheduledDate = dateFormat.parse(event.scheduled_date)
+      val actualDate = dateFormat.parse(event.actual_date)
 
-        logger.warn(s"Note: We are not saving API User, Result or Scheduled Date")
+      logger.warn(s"Note: We are not saving API User, Result or Scheduled Date")
 
-        val crmEvent = CrmEventCreateParams(
-          bankIdValue = event.bank_id,
-          crmEventIdValue = event.id,
-          // UserId is a long - not set here, same as the Mapper version
-          category = event.category,
-          detail = event.detail,
-          channel = event.channel,
-          actualDate = actualDate,
-          customerName = event.customer.name,
-          customerNumber = event.customer.number
-        )
-
-        logger.debug(s"Saved CrmEvent id: ${crmEvent.crmEventId} customer name: ${crmEvent.customerName}")
-
-        crmEvent
-        }
+      val crmEvent = CrmEventCreateParams(
+        bankIdValue = event.bank_id,
+        crmEventIdValue = event.id,
+        // UserId is a long - not set here, same as the Mapper version
+        category = event.category,
+        detail = event.detail,
+        channel = event.channel,
+        actualDate = actualDate,
+        customerName = event.customer.name,
+        customerNumber = event.customer.number
       )
+
+      logger.debug(s"Saved CrmEvent id: ${crmEvent.crmEventId} customer name: ${crmEvent.customerName}")
+
+      crmEvent
+      }
+    )
 
     Full(events.map(SaveableCrmEvent(_)))
 

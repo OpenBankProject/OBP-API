@@ -82,8 +82,8 @@ object ReflectUtils {
    * @return object value
    */
   def getObject(fullName: String): AnyRef = {
-    val regex = "(.+?)(\\.type)?".r
-    val regex(typeName, _) = fullName
+    // "Foo.type" and "Foo" both name the object Foo
+    val typeName = fullName.stripSuffix(".type")
     val objClazz = Class.forName(typeName + "$")
     val instanceField: Field = objClazz.getDeclaredField("MODULE$")
     instanceField.get(null)

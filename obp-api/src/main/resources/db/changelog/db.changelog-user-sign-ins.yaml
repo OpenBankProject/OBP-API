@@ -1,0 +1,47 @@
+# The sign-ins OBP-API has checked: one row each time an identity provider asks OBP-API to check a
+# User's password and the check succeeds. It is what GET /management/user-sign-in-counts reads.
+#
+# A separate file rather than appended to the baseline: the baseline is generated and regenerating it
+# would drop anything written into it by hand. Each changeset carries a MARK_RAN precondition, so a
+# database that already has the change records it as run.
+databaseChangeLog:
+
+  - changeSet:
+      id: create-table-usersignin
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: usersignin
+      comment: >-
+        One row for each successful sign-in OBP-API has checked: the User, the Consumer that asked
+        (the identity provider), and when.
+      changes:
+        - createTable:
+            tableName: usersignin
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints: {primaryKey: true, nullable: false}
+              - column: {name: userid, type: VARCHAR(100)}
+              - column: {name: consumerid, type: VARCHAR(100)}
+              - column: {name: createdat, type: '${timestamp.type}'}
+
+  - changeSet:
+      id: create-index-usersignin_createdat
+      author: obp
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - indexExists:
+                indexName: usersignin_createdat
+                tableName: usersignin
+      changes:
+        - createIndex:
+            tableName: usersignin
+            indexName: usersignin_createdat
+            columns:
+              - column: {name: createdat}

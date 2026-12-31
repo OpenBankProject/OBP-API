@@ -207,6 +207,7 @@ object ErrorMessages {
   val FilterIsDeletedFormatError = s"OBP-10036: is_deleted parameter can only take two values: TRUE or FALSE!"
   val AggregateMetricsDateRangeTooLong = "OBP-10069: The date range is too long for aggregate metrics. Set from_date and to_date closer together. "
   val InvalidPolicyStatisticsMonths = "OBP-10071: Invalid months. Give from_month and to_month as YYYY-MM. from_month must not be after to_month, and the two may be at most 24 months apart."
+  val InvalidUserCountDates = "OBP-10072: Invalid dates. Give from_date and to_date as YYYY-MM-DD. from_date must not be after to_date, and the range may be at most 366 days."
   val TransactionListTooLong = "OBP-10070:The account has more transactions in this date range than one response can hold. Set dateFrom and dateTo closer together."
 
   val InvalidApiVersionString = "OBP-00027: Invalid API Version string. We could not find the version specified."

@@ -46,11 +46,11 @@ object Nonces extends SimpleInjector {
 }
 
 trait NoncesProvider {
-   def createNonce(id: Option[Long],
-                   consumerKey: Option[String],
-                   tokenKey: Option[String],
-                   timestamp: Option[Date],
-                   value: Option[String]): Box[Nonce]
+  def createNonce(id: Option[Long],
+                  consumerKey: Option[String],
+                  tokenKey: Option[String],
+                  timestamp: Option[Date],
+                  value: Option[String]): Box[Nonce]
   def deleteExpiredNonces(currentDate: Date): Boolean
   def countNonces(consumerKey: String,
                   tokenKey: String,

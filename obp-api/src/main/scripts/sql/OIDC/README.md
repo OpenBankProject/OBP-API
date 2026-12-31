@@ -1,3 +1,9 @@
+# OIDC views: only for an OBP-OIDC that reads the database
+
+OBP-API does not create these views. OBP-OIDC checks users and clients through OBP-API's endpoints by default (USE_VERIFY_ENDPOINTS=true), and the OBP Keycloak provider always does, so neither needs them.
+
+Use these scripts only for an OBP-OIDC that still reads the database (USE_VERIFY_ENDPOINTS=false). They create the views and the database roles, and grant the roles access. OBP-API leaves views that a database already has as they are.
+
     This assumes the use of PostgreSQL as the main DB for OBP API. A minimal example script for MS SQL Server is included.
 
 # TLDR;

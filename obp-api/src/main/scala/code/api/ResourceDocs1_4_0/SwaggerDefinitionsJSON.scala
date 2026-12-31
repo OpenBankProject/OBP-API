@@ -3251,9 +3251,7 @@ object SwaggerDefinitionsJSON {
     distinct_user_count = 41,
     distinct_consumer_count = 12,
     consent_call_count = 1024,
-    distinct_consent_count = 9,
-    error_count = 212,
-    percentile_95_response_time = 310
+    distinct_consent_count = 9
   )
 
   lazy val branchJsonPut = BranchJsonPutV210("gh.29.fi", "OBP",
@@ -6409,6 +6407,7 @@ object SwaggerDefinitionsJSON {
       ConfigPropJsonV600("public_obp_cohort_url", "http://localhost:5183"),
       ConfigPropJsonV600("public_obp_sandbox_populator_url", "http://localhost:5178"),
       ConfigPropJsonV600("public_obp_conformator_url", "http://localhost:5185"),
+      ConfigPropJsonV600("public_obp_hub_url", "http://localhost:5186"),
       ConfigPropJsonV600("public_obp_oidc_url", "http://localhost:9000"),
       ConfigPropJsonV600("public_keycloak_url", "http://localhost:7787"),
       ConfigPropJsonV600("public_obp_hola_url", "http://localhost:48123"),

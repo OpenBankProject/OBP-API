@@ -1879,254 +1879,254 @@ case class OutBoundCreateOrUpdateAttributeDefinition(outboundAdapterCallContext:
   ) extends TopicTrait
 
 
-  case class InBoundDeleteUserAttribute(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: Boolean) extends InBoundTrait[Boolean]
+case class InBoundDeleteUserAttribute(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: Boolean) extends InBoundTrait[Boolean]
 
 
-  case class OutBoundGetAccountAttributesByAccountCanBeSeenOnView(outboundAdapterCallContext: OutboundAdapterCallContext,
-    bankId: BankId,
-    accountId: AccountId,
-    viewId: ViewId) extends TopicTrait
+case class OutBoundGetAccountAttributesByAccountCanBeSeenOnView(outboundAdapterCallContext: OutboundAdapterCallContext,
+  bankId: BankId,
+  accountId: AccountId,
+  viewId: ViewId) extends TopicTrait
 
-  case class InBoundGetAccountAttributesByAccountCanBeSeenOnView(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: List[AccountAttributeCommons]) extends InBoundTrait[List[AccountAttributeCommons]]
+case class InBoundGetAccountAttributesByAccountCanBeSeenOnView(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: List[AccountAttributeCommons]) extends InBoundTrait[List[AccountAttributeCommons]]
 
 
-  case class OutBoundGetAccountAttributesByAccountsCanBeSeenOnView(outboundAdapterCallContext: OutboundAdapterCallContext,
-    accounts: List[BankIdAccountId],
-    viewId: ViewId) extends TopicTrait
+case class OutBoundGetAccountAttributesByAccountsCanBeSeenOnView(outboundAdapterCallContext: OutboundAdapterCallContext,
+  accounts: List[BankIdAccountId],
+  viewId: ViewId) extends TopicTrait
 
-  case class InBoundGetAccountAttributesByAccountsCanBeSeenOnView(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: List[AccountAttributeCommons]) extends InBoundTrait[List[AccountAttributeCommons]]
+case class InBoundGetAccountAttributesByAccountsCanBeSeenOnView(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: List[AccountAttributeCommons]) extends InBoundTrait[List[AccountAttributeCommons]]
 
 
-  case class OutBoundGetTransactionAttributesByTransactionsCanBeSeenOnView(outboundAdapterCallContext: OutboundAdapterCallContext,
-    bankId: BankId,
-    transactionIds: List[TransactionId],
-    viewId: ViewId) extends TopicTrait
+case class OutBoundGetTransactionAttributesByTransactionsCanBeSeenOnView(outboundAdapterCallContext: OutboundAdapterCallContext,
+  bankId: BankId,
+  transactionIds: List[TransactionId],
+  viewId: ViewId) extends TopicTrait
 
-  case class InBoundGetTransactionAttributesByTransactionsCanBeSeenOnView(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: List[TransactionAttributeCommons]) extends InBoundTrait[List[TransactionAttributeCommons]]
+case class InBoundGetTransactionAttributesByTransactionsCanBeSeenOnView(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: List[TransactionAttributeCommons]) extends InBoundTrait[List[TransactionAttributeCommons]]
 
 
-  case class OutBoundGetTransactionAttributesCanBeSeenOnView(outboundAdapterCallContext: OutboundAdapterCallContext,
-    bankId: BankId,
-    transactionId: TransactionId,
-    viewId: ViewId) extends TopicTrait
+case class OutBoundGetTransactionAttributesCanBeSeenOnView(outboundAdapterCallContext: OutboundAdapterCallContext,
+  bankId: BankId,
+  transactionId: TransactionId,
+  viewId: ViewId) extends TopicTrait
 
-  case class InBoundGetTransactionAttributesCanBeSeenOnView(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: List[TransactionAttributeCommons]) extends InBoundTrait[List[TransactionAttributeCommons]]
+case class InBoundGetTransactionAttributesCanBeSeenOnView(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: List[TransactionAttributeCommons]) extends InBoundTrait[List[TransactionAttributeCommons]]
 
 
-  case class OutBoundGetTransactionRequestAttributesFromProvider(outboundAdapterCallContext: OutboundAdapterCallContext,
-    transactionRequestId: TransactionRequestId) extends TopicTrait
+case class OutBoundGetTransactionRequestAttributesFromProvider(outboundAdapterCallContext: OutboundAdapterCallContext,
+  transactionRequestId: TransactionRequestId) extends TopicTrait
 
-  case class InBoundGetTransactionRequestAttributesFromProvider(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: List[TransactionRequestAttributeTraitCommons]) extends InBoundTrait[List[TransactionRequestAttributeTraitCommons]]
+case class InBoundGetTransactionRequestAttributesFromProvider(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: List[TransactionRequestAttributeTraitCommons]) extends InBoundTrait[List[TransactionRequestAttributeTraitCommons]]
 
 
-  case class OutBoundGetTransactionRequestAttributes(outboundAdapterCallContext: OutboundAdapterCallContext,
-    bankId: BankId,
-    transactionRequestId: TransactionRequestId) extends TopicTrait
+case class OutBoundGetTransactionRequestAttributes(outboundAdapterCallContext: OutboundAdapterCallContext,
+  bankId: BankId,
+  transactionRequestId: TransactionRequestId) extends TopicTrait
 
-  case class InBoundGetTransactionRequestAttributes(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: List[TransactionRequestAttributeTraitCommons]) extends InBoundTrait[List[TransactionRequestAttributeTraitCommons]]
+case class InBoundGetTransactionRequestAttributes(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: List[TransactionRequestAttributeTraitCommons]) extends InBoundTrait[List[TransactionRequestAttributeTraitCommons]]
 
 
-  case class OutBoundGetTransactionRequestAttributesCanBeSeenOnView(outboundAdapterCallContext: OutboundAdapterCallContext,
-    bankId: BankId,
-    transactionRequestId: TransactionRequestId,
-    viewId: ViewId) extends TopicTrait
+case class OutBoundGetTransactionRequestAttributesCanBeSeenOnView(outboundAdapterCallContext: OutboundAdapterCallContext,
+  bankId: BankId,
+  transactionRequestId: TransactionRequestId,
+  viewId: ViewId) extends TopicTrait
 
-  case class InBoundGetTransactionRequestAttributesCanBeSeenOnView(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: List[TransactionRequestAttributeTraitCommons]) extends InBoundTrait[List[TransactionRequestAttributeTraitCommons]]
+case class InBoundGetTransactionRequestAttributesCanBeSeenOnView(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: List[TransactionRequestAttributeTraitCommons]) extends InBoundTrait[List[TransactionRequestAttributeTraitCommons]]
 
 
-  case class OutBoundGetTransactionRequestAttributeById(outboundAdapterCallContext: OutboundAdapterCallContext,
-    transactionRequestAttributeId: String) extends TopicTrait
+case class OutBoundGetTransactionRequestAttributeById(outboundAdapterCallContext: OutboundAdapterCallContext,
+  transactionRequestAttributeId: String) extends TopicTrait
 
-  case class InBoundGetTransactionRequestAttributeById(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: TransactionRequestAttributeTraitCommons) extends InBoundTrait[TransactionRequestAttributeTraitCommons]
+case class InBoundGetTransactionRequestAttributeById(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: TransactionRequestAttributeTraitCommons) extends InBoundTrait[TransactionRequestAttributeTraitCommons]
 
 
-  case class OutBoundGetByAttributeNameValues(outboundAdapterCallContext: OutboundAdapterCallContext,
-    bankId: BankId,
-    params: Map[String,
-      List[String]],
-    isPersonal: Boolean) extends TopicTrait
+case class OutBoundGetByAttributeNameValues(outboundAdapterCallContext: OutboundAdapterCallContext,
+  bankId: BankId,
+  params: Map[String,
+    List[String]],
+  isPersonal: Boolean) extends TopicTrait
 
-  case class InBoundGetByAttributeNameValues(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: List[TransactionRequestAttributeTraitCommons]) extends InBoundTrait[List[TransactionRequestAttributeTraitCommons]]
+case class InBoundGetByAttributeNameValues(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: List[TransactionRequestAttributeTraitCommons]) extends InBoundTrait[List[TransactionRequestAttributeTraitCommons]]
 
-  case class OutBoundCreateOrUpdateTransactionRequestAttribute(outboundAdapterCallContext: OutboundAdapterCallContext,
-    bankId: BankId,
-    transactionRequestId: TransactionRequestId,
-    transactionRequestAttributeId: Option[String],
-    name: String,
-    attributeType: TransactionRequestAttributeType.Value,
-    value: String) extends TopicTrait
+case class OutBoundCreateOrUpdateTransactionRequestAttribute(outboundAdapterCallContext: OutboundAdapterCallContext,
+  bankId: BankId,
+  transactionRequestId: TransactionRequestId,
+  transactionRequestAttributeId: Option[String],
+  name: String,
+  attributeType: TransactionRequestAttributeType.Value,
+  value: String) extends TopicTrait
 
-  case class InBoundCreateOrUpdateTransactionRequestAttribute(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: TransactionRequestAttributeTraitCommons) extends InBoundTrait[TransactionRequestAttributeTraitCommons]
+case class InBoundCreateOrUpdateTransactionRequestAttribute(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: TransactionRequestAttributeTraitCommons) extends InBoundTrait[TransactionRequestAttributeTraitCommons]
 
 
-  case class OutBoundCreateTransactionRequestAttributes(outboundAdapterCallContext: OutboundAdapterCallContext,
-    bankId: BankId,
-    transactionRequestId: TransactionRequestId,
-    transactionRequestAttributes: List[TransactionRequestAttributeJsonV400],
-    isPersonal: Boolean) extends TopicTrait
+case class OutBoundCreateTransactionRequestAttributes(outboundAdapterCallContext: OutboundAdapterCallContext,
+  bankId: BankId,
+  transactionRequestId: TransactionRequestId,
+  transactionRequestAttributes: List[TransactionRequestAttributeJsonV400],
+  isPersonal: Boolean) extends TopicTrait
 
-  case class InBoundCreateTransactionRequestAttributes(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: List[TransactionRequestAttributeTraitCommons]) extends InBoundTrait[List[TransactionRequestAttributeTraitCommons]]
+case class InBoundCreateTransactionRequestAttributes(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: List[TransactionRequestAttributeTraitCommons]) extends InBoundTrait[List[TransactionRequestAttributeTraitCommons]]
 
 
-  case class OutBoundDeleteTransactionRequestAttribute(outboundAdapterCallContext: OutboundAdapterCallContext,
-    transactionRequestAttributeId: String) extends TopicTrait
+case class OutBoundDeleteTransactionRequestAttribute(outboundAdapterCallContext: OutboundAdapterCallContext,
+  transactionRequestAttributeId: String) extends TopicTrait
 
-  case class InBoundDeleteTransactionRequestAttribute(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: Boolean) extends InBoundTrait[Boolean]
+case class InBoundDeleteTransactionRequestAttribute(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: Boolean) extends InBoundTrait[Boolean]
 
 
-  case class OutBoundCreateCustomerMessage(outboundAdapterCallContext: OutboundAdapterCallContext,
-    customer: Customer,
-    bankId: BankId,
-    transport: String,
-    message: String,
-    fromDepartment: String,
-    fromPerson: String) extends TopicTrait
+case class OutBoundCreateCustomerMessage(outboundAdapterCallContext: OutboundAdapterCallContext,
+  customer: Customer,
+  bankId: BankId,
+  transport: String,
+  message: String,
+  fromDepartment: String,
+  fromPerson: String) extends TopicTrait
 
-  case class InBoundCreateCustomerMessage(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: CustomerMessageCommons) extends InBoundTrait[CustomerMessageCommons]
+case class InBoundCreateCustomerMessage(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: CustomerMessageCommons) extends InBoundTrait[CustomerMessageCommons]
 
 
-  case class OutBoundGetCustomerMessages(outboundAdapterCallContext: OutboundAdapterCallContext,
-    customer: Customer,
-    bankId: BankId) extends TopicTrait
+case class OutBoundGetCustomerMessages(outboundAdapterCallContext: OutboundAdapterCallContext,
+  customer: Customer,
+  bankId: BankId) extends TopicTrait
 
-  case class InBoundGetCustomerMessages(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: List[CustomerMessageCommons]) extends InBoundTrait[List[CustomerMessageCommons]]
+case class InBoundGetCustomerMessages(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: List[CustomerMessageCommons]) extends InBoundTrait[List[CustomerMessageCommons]]
 
 
-  case class OutBoundCreateStandingOrder(outboundAdapterCallContext: OutboundAdapterCallContext,
-    bankId: String,
-    accountId: String,
-    customerId: String,
-    userId: String,
-    counterpartyId: String,
-    amountValue: BigDecimal,
-    amountCurrency: String,
-    whenFrequency: String,
-    whenDetail: String,
-    dateSigned: Date,
-    dateStarts: Date,
-    dateExpires: Option[Date]) extends TopicTrait
+case class OutBoundCreateStandingOrder(outboundAdapterCallContext: OutboundAdapterCallContext,
+  bankId: String,
+  accountId: String,
+  customerId: String,
+  userId: String,
+  counterpartyId: String,
+  amountValue: BigDecimal,
+  amountCurrency: String,
+  whenFrequency: String,
+  whenDetail: String,
+  dateSigned: Date,
+  dateStarts: Date,
+  dateExpires: Option[Date]) extends TopicTrait
 
-  case class InBoundCreateStandingOrder(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: StandingOrderTraitCommons) extends InBoundTrait[StandingOrderTraitCommons]
+case class InBoundCreateStandingOrder(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: StandingOrderTraitCommons) extends InBoundTrait[StandingOrderTraitCommons]
 
 
-  case class OutBoundValidateUserAuthContextUpdateRequest(outboundAdapterCallContext: OutboundAdapterCallContext,
-    bankId: String,
-    userId: String,
-    key: String,
-    value: String,
-    scaMethod: String) extends TopicTrait
+case class OutBoundValidateUserAuthContextUpdateRequest(outboundAdapterCallContext: OutboundAdapterCallContext,
+  bankId: String,
+  userId: String,
+  key: String,
+  value: String,
+  scaMethod: String) extends TopicTrait
 
-  case class InBoundValidateUserAuthContextUpdateRequest(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: UserAuthContextUpdateCommons) extends InBoundTrait[UserAuthContextUpdateCommons]
+case class InBoundValidateUserAuthContextUpdateRequest(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: UserAuthContextUpdateCommons) extends InBoundTrait[UserAuthContextUpdateCommons]
 
 
-  case class OutBoundCheckAnswer(outboundAdapterCallContext: OutboundAdapterCallContext,
-    authContextUpdateId: String,
-    challenge: String) extends TopicTrait
+case class OutBoundCheckAnswer(outboundAdapterCallContext: OutboundAdapterCallContext,
+  authContextUpdateId: String,
+  challenge: String) extends TopicTrait
 
-  case class InBoundCheckAnswer(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: UserAuthContextUpdateCommons) extends InBoundTrait[UserAuthContextUpdateCommons]
+case class InBoundCheckAnswer(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: UserAuthContextUpdateCommons) extends InBoundTrait[UserAuthContextUpdateCommons]
 
 
-  case class OutBoundGetCustomerAccountLink(outboundAdapterCallContext: OutboundAdapterCallContext,
-    customerId: String,
-    accountId: String) extends TopicTrait
+case class OutBoundGetCustomerAccountLink(outboundAdapterCallContext: OutboundAdapterCallContext,
+  customerId: String,
+  accountId: String) extends TopicTrait
 
-  case class InBoundGetCustomerAccountLink(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: CustomerAccountLinkTraitCommons) extends InBoundTrait[CustomerAccountLinkTraitCommons]
+case class InBoundGetCustomerAccountLink(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: CustomerAccountLinkTraitCommons) extends InBoundTrait[CustomerAccountLinkTraitCommons]
 
 
-  case class OutBoundGetCustomerAccountLinksByCustomerId(outboundAdapterCallContext: OutboundAdapterCallContext,
-    customerId: String) extends TopicTrait
+case class OutBoundGetCustomerAccountLinksByCustomerId(outboundAdapterCallContext: OutboundAdapterCallContext,
+  customerId: String) extends TopicTrait
 
-  case class InBoundGetCustomerAccountLinksByCustomerId(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: List[CustomerAccountLinkTraitCommons]) extends InBoundTrait[List[CustomerAccountLinkTraitCommons]]
+case class InBoundGetCustomerAccountLinksByCustomerId(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: List[CustomerAccountLinkTraitCommons]) extends InBoundTrait[List[CustomerAccountLinkTraitCommons]]
 
 
-  case class OutBoundGetAgentAccountLinksByAgentId(outboundAdapterCallContext: OutboundAdapterCallContext,
-    agnetId: String) extends TopicTrait
+case class OutBoundGetAgentAccountLinksByAgentId(outboundAdapterCallContext: OutboundAdapterCallContext,
+  agnetId: String) extends TopicTrait
 
-  case class InBoundGetAgentAccountLinksByAgentId(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: List[CustomerAccountLinkTraitCommons]) extends InBoundTrait[List[CustomerAccountLinkTraitCommons]]
+case class InBoundGetAgentAccountLinksByAgentId(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: List[CustomerAccountLinkTraitCommons]) extends InBoundTrait[List[CustomerAccountLinkTraitCommons]]
 
 
-  case class OutBoundGetCustomerAccountLinksByBankIdAccountId(outboundAdapterCallContext: OutboundAdapterCallContext,
-    bankId: String,
-    accountId: String) extends TopicTrait
+case class OutBoundGetCustomerAccountLinksByBankIdAccountId(outboundAdapterCallContext: OutboundAdapterCallContext,
+  bankId: String,
+  accountId: String) extends TopicTrait
 
-  case class InBoundGetCustomerAccountLinksByBankIdAccountId(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: List[CustomerAccountLinkTraitCommons]) extends InBoundTrait[List[CustomerAccountLinkTraitCommons]]
+case class InBoundGetCustomerAccountLinksByBankIdAccountId(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: List[CustomerAccountLinkTraitCommons]) extends InBoundTrait[List[CustomerAccountLinkTraitCommons]]
 
 
-  case class OutBoundGetCustomerAccountLinkById(outboundAdapterCallContext: OutboundAdapterCallContext,
-    customerAccountLinkId: String) extends TopicTrait
+case class OutBoundGetCustomerAccountLinkById(outboundAdapterCallContext: OutboundAdapterCallContext,
+  customerAccountLinkId: String) extends TopicTrait
 
-  case class InBoundGetCustomerAccountLinkById(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: CustomerAccountLinkTraitCommons) extends InBoundTrait[CustomerAccountLinkTraitCommons]
+case class InBoundGetCustomerAccountLinkById(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: CustomerAccountLinkTraitCommons) extends InBoundTrait[CustomerAccountLinkTraitCommons]
 
 
-  case class OutBoundDeleteCustomerAccountLinkById(outboundAdapterCallContext: OutboundAdapterCallContext,
-    customerAccountLinkId: String) extends TopicTrait
+case class OutBoundDeleteCustomerAccountLinkById(outboundAdapterCallContext: OutboundAdapterCallContext,
+  customerAccountLinkId: String) extends TopicTrait
 
-  case class InBoundDeleteCustomerAccountLinkById(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: Boolean) extends InBoundTrait[Boolean]
+case class InBoundDeleteCustomerAccountLinkById(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: Boolean) extends InBoundTrait[Boolean]
 
 
-  case class OutBoundCreateCustomerAccountLink(outboundAdapterCallContext: OutboundAdapterCallContext,
-    customerId: String,
-    bankId: String,
-    accountId: String,
-    relationshipType: String) extends TopicTrait
+case class OutBoundCreateCustomerAccountLink(outboundAdapterCallContext: OutboundAdapterCallContext,
+  customerId: String,
+  bankId: String,
+  accountId: String,
+  relationshipType: String) extends TopicTrait
 
-  case class InBoundCreateCustomerAccountLink(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: CustomerAccountLinkTraitCommons) extends InBoundTrait[CustomerAccountLinkTraitCommons]
+case class InBoundCreateCustomerAccountLink(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: CustomerAccountLinkTraitCommons) extends InBoundTrait[CustomerAccountLinkTraitCommons]
 
 
-  case class OutBoundCreateAgentAccountLink(outboundAdapterCallContext: OutboundAdapterCallContext,
-    agentId: String,
-    bankId: String,
-    accountId: String) extends TopicTrait
+case class OutBoundCreateAgentAccountLink(outboundAdapterCallContext: OutboundAdapterCallContext,
+  agentId: String,
+  bankId: String,
+  accountId: String) extends TopicTrait
 
-  case class InBoundCreateAgentAccountLink(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: AgentAccountLinkTraitCommons) extends InBoundTrait[AgentAccountLinkTraitCommons]
+case class InBoundCreateAgentAccountLink(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: AgentAccountLinkTraitCommons) extends InBoundTrait[AgentAccountLinkTraitCommons]
 
 
-  case class OutBoundUpdateCustomerAccountLinkById(outboundAdapterCallContext: OutboundAdapterCallContext,
-    customerAccountLinkId: String,
-    relationshipType: String) extends TopicTrait
+case class OutBoundUpdateCustomerAccountLinkById(outboundAdapterCallContext: OutboundAdapterCallContext,
+  customerAccountLinkId: String,
+  relationshipType: String) extends TopicTrait
 
-  case class InBoundUpdateCustomerAccountLinkById(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: CustomerAccountLinkTraitCommons) extends InBoundTrait[CustomerAccountLinkTraitCommons]
+case class InBoundUpdateCustomerAccountLinkById(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: CustomerAccountLinkTraitCommons) extends InBoundTrait[CustomerAccountLinkTraitCommons]
 
 
-  case class OutBoundGetConsentImplicitSCA(outboundAdapterCallContext: OutboundAdapterCallContext,
-    user: User) extends TopicTrait
+case class OutBoundGetConsentImplicitSCA(outboundAdapterCallContext: OutboundAdapterCallContext,
+  user: User) extends TopicTrait
 
-  case class InBoundGetConsentImplicitSCA(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: ConsentImplicitSCATCommons) extends InBoundTrait[ConsentImplicitSCATCommons]
+case class InBoundGetConsentImplicitSCA(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: ConsentImplicitSCATCommons) extends InBoundTrait[ConsentImplicitSCATCommons]
 
 
-  case class OutBoundCreateOrUpdateCounterpartyLimit(outboundAdapterCallContext: OutboundAdapterCallContext,
-    bankId: String,
-    accountId: String,
-    viewId: String,
-    counterpartyId: String,
-    currency: String,
-    maxSingleAmount: BigDecimal,
-    maxMonthlyAmount: BigDecimal,
-    maxNumberOfMonthlyTransactions: Int,
-    maxYearlyAmount: BigDecimal,
-    maxNumberOfYearlyTransactions: Int,
-    maxTotalAmount: BigDecimal,
-    maxNumberOfTransactions: Int) extends TopicTrait
+case class OutBoundCreateOrUpdateCounterpartyLimit(outboundAdapterCallContext: OutboundAdapterCallContext,
+  bankId: String,
+  accountId: String,
+  viewId: String,
+  counterpartyId: String,
+  currency: String,
+  maxSingleAmount: BigDecimal,
+  maxMonthlyAmount: BigDecimal,
+  maxNumberOfMonthlyTransactions: Int,
+  maxYearlyAmount: BigDecimal,
+  maxNumberOfYearlyTransactions: Int,
+  maxTotalAmount: BigDecimal,
+  maxNumberOfTransactions: Int) extends TopicTrait
 
-  case class InBoundCreateOrUpdateCounterpartyLimit(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: CounterpartyLimitTraitCommons) extends InBoundTrait[CounterpartyLimitTraitCommons]
+case class InBoundCreateOrUpdateCounterpartyLimit(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: CounterpartyLimitTraitCommons) extends InBoundTrait[CounterpartyLimitTraitCommons]
 
 
-  case class OutBoundGetCounterpartyLimit(outboundAdapterCallContext: OutboundAdapterCallContext,
-    bankId: String,
-    accountId: String,
-    viewId: String,
-    counterpartyId: String) extends TopicTrait
+case class OutBoundGetCounterpartyLimit(outboundAdapterCallContext: OutboundAdapterCallContext,
+  bankId: String,
+  accountId: String,
+  viewId: String,
+  counterpartyId: String) extends TopicTrait
 
-  case class InBoundGetCounterpartyLimit(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: CounterpartyLimitTraitCommons) extends InBoundTrait[CounterpartyLimitTraitCommons]
+case class InBoundGetCounterpartyLimit(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: CounterpartyLimitTraitCommons) extends InBoundTrait[CounterpartyLimitTraitCommons]
 
 
-  case class OutBoundDeleteCounterpartyLimit(outboundAdapterCallContext: OutboundAdapterCallContext,
-    bankId: String,
-    accountId: String,
-    viewId: String,
-    counterpartyId: String) extends TopicTrait
+case class OutBoundDeleteCounterpartyLimit(outboundAdapterCallContext: OutboundAdapterCallContext,
+  bankId: String,
+  accountId: String,
+  viewId: String,
+  counterpartyId: String) extends TopicTrait
 
-  case class InBoundDeleteCounterpartyLimit(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: Boolean) extends InBoundTrait[Boolean]
+case class InBoundDeleteCounterpartyLimit(inboundAdapterCallContext: InboundAdapterCallContext, status: Status, data: Boolean) extends InBoundTrait[Boolean]
 
 
 

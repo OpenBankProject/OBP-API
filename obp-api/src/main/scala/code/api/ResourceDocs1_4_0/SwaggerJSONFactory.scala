@@ -149,8 +149,11 @@ object SwaggerJSONFactory extends MdcLoggable {
   case class ListResultSchemaJson(listResult: ListResult[List[_]]) extends ResponseObjectSchemaJson with JsonAble {
 
     override def toJValue(implicit format: Formats): json.JValue = {
-      val ListResult(name, head::_) = listResult
-      val schema = buildSwaggerSchema(TypeShape.of(head.getClass), head)
+      val name = listResult.name
+      // an empty example list says nothing about its items, so they can be anything ({})
+      val schema = listResult.results.headOption
+        .map(head => buildSwaggerSchema(TypeShape.of(head.getClass), head))
+        .getOrElse("{}")
       val definition =
           s"""
             |{
@@ -869,7 +872,7 @@ object SwaggerJSONFactory extends MdcLoggable {
         }
 
       case _ if is(classOf[JObject])      =>
-        val JObject(jFields) = exampleValue
+        val jFields = exampleValue.asInstanceOf[JObject].obj // the case above checked it is a JObject
         val allFields = for {
           JField(name, v) <- jFields
         } yield s""" "$name": ${buildSwaggerSchema(jsonType(v), v)} """
@@ -944,9 +947,7 @@ object SwaggerJSONFactory extends MdcLoggable {
   // The type of a JValue, as JsonUtils.getType gave it: a JLong or a JSet is not one of them.
   private def jsonType(value: JValue): TypeShape = {
     Objects.requireNonNull(value)
-    value match {
-      case JNothing | JNull | _: JInt | _: JDouble | _: JBool | _: JString | _: JObject | _: JArray => TypeShape.of(value.getClass)
-    }
+    TypeShape.of(value.getClass)
   }
 
   /**

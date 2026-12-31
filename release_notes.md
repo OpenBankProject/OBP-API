@@ -3,6 +3,22 @@
 ### Most recent changes at top of file
 ```
 Date          Commit        Action
+30/12/2026    TBD           CHANGED: v6.0.0 aggregate metrics, for CLIENTS. GET /management/aggregate-metrics (v6.0.0)
+                            no longer returns error_count and percentile_95_response_time, which were added on
+                            26/12/2026. Its answer is the same as before that change again.
+                            ADDED: GET /management/aggregate-metrics/errors-and-response-times (v6.0.0) returns
+                            error_count and percentile_95_response_time for the same calls. It takes the same filters
+                            and requires the Role CanReadAggregateMetrics. It is a separate endpoint because it puts
+                            every call in order of duration, which made aggregate metrics take several times longer.
+30/12/2026    TBD           CHANGED: OBP-API no longer creates the OIDC views v_oidc_users, v_oidc_clients and
+                            v_oidc_admin_clients, for OPERATORS. OBP-OIDC checks users and clients through OBP-API's
+                            endpoints by default, and the OBP Keycloak provider always does, so neither needs them.
+                            FIXED: a database whose OIDC views were made by the scripts in
+                            obp-api/src/main/scripts/sql/OIDC stopped OBP-API at start with "cannot change data type
+                            of view column username from character varying(100) to text".
+                            OPERATORS: views a database already has are left as they are, with their GRANTs. An
+                            OBP-OIDC that still reads the database (USE_VERIFY_ENDPOINTS=false) keeps working. For a
+                            new database it needs the views made by hand, with those scripts.
 26/12/2026    TBD           CHANGED: the challenge threshold for payments in ETH, ADA or lovelace, for OPERATORS. OBP
                             no longer uses a fixed threshold of 10000 ETH or 10000000000000 lovelace for them. The
                             threshold in transactionRequests_challenge_threshold_UPPERCASETYPE is converted with the

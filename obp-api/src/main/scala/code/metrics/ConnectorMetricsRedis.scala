@@ -186,7 +186,7 @@ object ConnectorCountsRedis extends MdcLoggable {
         Redis.use(JedisMethod.SET, key, Some(PER_HOUR_TTL), Some("1"))
       case Some(ttl) if ttl > 0 => // Key exists with TTL, increment it
         Redis.use(JedisMethod.INCR, key)
-      case Some(ttl) if ttl <= 0 => // Expired or no expiry (shouldn't happen)
+      case Some(_) => // Expired or no expiry (shouldn't happen)
         Redis.use(JedisMethod.SET, key, Some(PER_HOUR_TTL), Some("1"))
       case None => // Redis unavailable
         logger.warn(s"Redis unavailable when incrementing connector counter: $key")

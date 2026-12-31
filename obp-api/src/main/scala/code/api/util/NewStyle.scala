@@ -1114,7 +1114,7 @@ object NewStyle extends MdcLoggable{
       if(boxResult.isEmpty || interceptResult.isEmpty) {
         boxResult
       } else {
-        val Some(jsonResponse) = interceptResult
+        val jsonResponse = interceptResult.get // not empty: checked above
         throw JsonResponseException(jsonResponse)
       }
     }

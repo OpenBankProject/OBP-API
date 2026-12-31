@@ -80,7 +80,8 @@ object PractiseEndpoint extends DynamicCompileEndpoint {
     import code.api.util.NewStyle
     import code.api.v4_0_0.JSONFactory400
 
-    val Some(resourceDoc) = callContext.resourceDocument
+    val resourceDoc = callContext.resourceDocument
+      .getOrElse(throw new IllegalStateException("The practise endpoint was called without its resource doc"))
     // the request body is available as a String on the CallContext (read by Http4sCallContextBuilder)
     val hasRequestBody = callContext.httpBody.exists(_.nonEmpty)
 

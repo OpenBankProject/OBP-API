@@ -55,7 +55,9 @@ trait DynamicCompileEndpoint {
     override def isDefinedAt(x: Request[IO]): Boolean = true
 
     override def apply(request: Request[IO]): CallContext => IO[Response[IO]] = { cc =>
-      val Some(pathParams) = cc.resourceDocument.map(_.getPathParams(request.uri.path.segments.toList.map(_.encoded)))
+      val pathParams = cc.resourceDocument
+        .map(_.getPathParams(request.uri.path.segments.toList.map(_.encoded)))
+        .getOrElse(Map.empty[String, String])
 
       validateDependencies()
 

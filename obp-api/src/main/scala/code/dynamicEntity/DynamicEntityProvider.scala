@@ -153,7 +153,7 @@ trait DynamicEntityT {
     }
 
     val invalidPropertyMsg: List[Future[String]] = for {
-      JField(propertyName, propertyDef: JObject) <- (definition \ entityName \ "properties").asInstanceOf[JObject].obj
+      case JField(propertyName, propertyDef: JObject) <- (definition \ entityName \ "properties").asInstanceOf[JObject].obj
       propertyTypeName = (propertyDef \ "type").asInstanceOf[JString].s
       propertyValue = entityJson \ propertyName
       typeEnumOption = DynamicEntityFieldType.withNameOption(propertyTypeName)
@@ -645,7 +645,7 @@ object DynamicEntityCommons extends Converter[DynamicEntityT, DynamicEntityCommo
       checkFormat(fieldExample != JNothing, s"$DynamicEntityInstanceValidateFail The property of $fieldName's 'example' field should exist")
       // example type is correct
       if(fieldTypeOp.isDefined) {
-        val Some(dEntityFieldType: DynamicEntityFieldType) = fieldTypeOp
+        val dEntityFieldType = fieldTypeOp.get // checked just above
         checkFormat(dEntityFieldType.isJValueValid(fieldExample),
           s"$DynamicEntityInstanceValidateFail The value of $fieldName's 'example' is wrong, ${dEntityFieldType.wrongTypeMsg}")
       } else if(ReferenceType.referenceTypeNames(bankId).contains(fieldTypeName)) {
