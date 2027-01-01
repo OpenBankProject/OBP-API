@@ -27,14 +27,15 @@ TESOBE (http://www.tesobe.com/)
 
 package code.webhook
 
+import code.util.Inject
+
 import code.api.util.OBPQueryParam
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
 import scala.collection.immutable.List
 import scala.concurrent.Future
 
-object BankAccountNotificationWebhookTrait extends SimpleInjector {
+object BankAccountNotificationWebhookTrait {
   val bankAccountNotificationWebhook = new Inject(() => buildOne) {}
 
   def buildOne: BankAccountNotificationWebhookProvider = MappedBankAccountNotificationWebhookProvider

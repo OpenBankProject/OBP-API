@@ -27,14 +27,15 @@ TESOBE (http://www.tesobe.com/)
 
 package code.users
 
+import code.util.Inject
+
 import java.util.Date
 
 import code.api.util.APIUtil
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
 
-object UserAgreementProvider extends SimpleInjector {
+object UserAgreementProvider {
 
   val userAgreementProvider = new Inject(() => buildOne) {}
 

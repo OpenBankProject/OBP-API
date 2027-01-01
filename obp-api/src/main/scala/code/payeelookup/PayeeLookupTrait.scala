@@ -27,10 +27,11 @@ TESOBE (http://www.tesobe.com/)
 
 package code.payeelookup
 
-import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
+import code.util.Inject
 
-object PayeeLookups extends SimpleInjector {
+import net.liftweb.common.Box
+
+object PayeeLookups {
   val payeeLookup = new Inject(() => buildOne) {}
 
   def buildOne: PayeeLookupProvider = DoobiePayeeLookupProvider

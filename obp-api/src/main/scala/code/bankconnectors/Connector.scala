@@ -27,6 +27,8 @@ TESOBE (http://www.tesobe.com/)
 
 package code.bankconnectors
 
+import code.util.Inject
+
 import org.json4s._
 import scala.language.implicitConversions
 import org.apache.pekko.http.scaladsl.model.HttpMethod
@@ -57,7 +59,6 @@ import net.liftweb.common._
 import com.openbankproject.commons.util.json
 import org.json4s.{Formats, JObject, JValue}
 import net.liftweb.util.Helpers.tryo
-import net.liftweb.util.SimpleInjector
 
 import java.util.Date
 import scala.collection.immutable.{List, Nil}
@@ -79,7 +80,7 @@ Could consider a Map of ("resourceType" -> "provider") - this could tell us whic
  initialise MongoDB etc. resourceType might be sub devided to allow for different account types coming from different internal APIs, MQs.
  */
 
-object Connector extends SimpleInjector {
+object Connector {
   // An object is a class that has exactly one instance. It is created lazily when it is referenced, like a lazy val.
   // As a top-level value, an object is a singleton.
   // As a member of an enclosing class or as a local value, it behaves exactly like a lazy val.

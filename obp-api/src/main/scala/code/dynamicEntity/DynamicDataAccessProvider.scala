@@ -27,8 +27,9 @@ TESOBE (http://www.tesobe.com/)
 
 package code.DynamicData
 
+import code.util.Inject
+
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
 /**
  * Row-level access control for Dynamic Entities.
@@ -37,7 +38,7 @@ import net.liftweb.util.SimpleInjector
  * individual data row is decided by an ACL row in `DynamicDataAccess` rather than by the
  * per-entity owner/community scope. See ideas/DYNAMIC_ENTITY_ROW_LEVEL_ACCESS.md.
  */
-object DynamicDataAccessProvider extends SimpleInjector {
+object DynamicDataAccessProvider {
   val provider = new Inject(() => buildOne) {}
   def buildOne: MappedDynamicDataAccessProvider.type = MappedDynamicDataAccessProvider
 }

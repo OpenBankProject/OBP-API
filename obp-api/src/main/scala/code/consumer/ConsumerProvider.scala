@@ -27,15 +27,16 @@ TESOBE (http://www.tesobe.com/)
 
 package code.consumer
 
+import code.util.Inject
+
 import code.api.util.{APIUtil, CallContext, OBPQueryParam}
 import code.model.{AppType, Consumer, MappedConsumersProvider}
 import com.openbankproject.commons.model.{BankIdAccountId, User, View}
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
 import scala.concurrent.Future
 
-object Consumers extends SimpleInjector {
+object Consumers {
 
   val consumers = new Inject(() => buildOne) {}
 

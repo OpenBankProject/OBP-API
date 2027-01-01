@@ -27,13 +27,14 @@ TESOBE (http://www.tesobe.com/)
 
 package code.metadata.counterparties
 
+import code.util.Inject
+
 import code.api.util.APIUtil
 import com.openbankproject.commons.model.CounterpartyBespoke
-import net.liftweb.util.SimpleInjector
 
 import scala.collection.immutable.List
 
-object CounterpartyBespokes extends SimpleInjector {
+object CounterpartyBespokes {
 
   val counterpartyBespokers = new Inject(() => buildOne) {}
 

@@ -27,20 +27,20 @@ TESOBE (http://www.tesobe.com/)
 
 package code.TransactionTypes
 
+import code.util.Inject
+
 
 import code.api.util.APIUtil
 import code.api.v2_0_0.TransactionTypeJsonV200
 import code.model._
 import com.openbankproject.commons.model.{AmountOfMoney, BankId, TransactionTypeId}
 import net.liftweb.common.{Box, Logger}
-import net.liftweb.util.SimpleInjector
 import code.util.Helper.MdcLoggable
 
 
-// See http://simply.liftweb.net/index-8.2.html for info about "vend" and SimpleInjector
 
 
-object TransactionType extends SimpleInjector {
+object TransactionType {
 
 
   /** A TransactionType categorises each transaction on a bank statement.

@@ -27,17 +27,18 @@ TESOBE (http://www.tesobe.com/)
 
 package code.products
 
+import code.util.Inject
+
 /* For products */
 
 // Need to import these one by one because in same package!
 
 import com.openbankproject.commons.model.{BankId, ProductCode}
 import net.liftweb.common.Logger
-import net.liftweb.util.SimpleInjector
 import code.util.Helper.MdcLoggable
 import com.openbankproject.commons.model.Product
 
-object Products extends SimpleInjector {
+object Products {
 
   val productsProvider = new Inject(() => buildOne) {}
 

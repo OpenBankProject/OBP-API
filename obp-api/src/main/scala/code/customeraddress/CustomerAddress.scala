@@ -27,14 +27,15 @@ TESOBE (http://www.tesobe.com/)
 
 package code.customeraddress
 
+import code.util.Inject
+
 import code.api.util.APIUtil
 import com.openbankproject.commons.model.CustomerAddress
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
 import scala.concurrent.Future
 
-object CustomerAddressX extends SimpleInjector {
+object CustomerAddressX {
 
   val address = new Inject(() => buildOne) {}
 

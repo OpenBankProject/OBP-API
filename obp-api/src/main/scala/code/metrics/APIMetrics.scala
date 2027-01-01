@@ -27,6 +27,8 @@ TESOBE (http://www.tesobe.com/)
 
 package code.metrics
 
+import code.util.Inject
+
 import java.util.{Calendar, Date}
 import code.api.util.{APIUtil, CallContext, OBPQueryParam}
 import code.api.util.APIUtil.{HTTPParam, createQueriesByHttpParamsFuture}
@@ -34,11 +36,10 @@ import code.api.util.ErrorMessages.AggregateMetricsDateRangeTooLong
 import com.openbankproject.commons.ExecutionContext.Implicits.global
 import com.openbankproject.commons.util.ApiVersion
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
 import scala.concurrent.Future
 
-object APIMetrics extends SimpleInjector {
+object APIMetrics {
 
   val apiMetrics = new Inject(() => buildOne) {}
 

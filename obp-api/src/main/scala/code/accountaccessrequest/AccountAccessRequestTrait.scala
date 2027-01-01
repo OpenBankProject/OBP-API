@@ -27,11 +27,12 @@ TESOBE (http://www.tesobe.com/)
 
 package code.accountaccessrequest
 
+import code.util.Inject
+
 import java.util.Date
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
-object AccountAccessRequestTrait extends SimpleInjector {
+object AccountAccessRequestTrait {
   val accountAccessRequest = new Inject(() => buildOne) {}
 
   def buildOne: AccountAccessRequestProvider = MappedAccountAccessRequestProvider

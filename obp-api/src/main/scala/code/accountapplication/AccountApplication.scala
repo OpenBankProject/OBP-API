@@ -27,15 +27,16 @@ TESOBE (http://www.tesobe.com/)
 
 package code.accountapplication
 
+import code.util.Inject
+
 
 import code.api.util.APIUtil
 import com.openbankproject.commons.model.{AccountApplication, ProductCode}
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
 import scala.concurrent.Future
 
-object AccountApplicationX extends SimpleInjector {
+object AccountApplicationX {
 
   val accountApplication = new Inject(() => buildOne) {}
 

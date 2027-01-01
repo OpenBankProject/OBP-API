@@ -27,17 +27,18 @@ TESOBE (http://www.tesobe.com/)
 
 package code.atmattribute
 
+import code.util.Inject
+
 /* For ProductAttribute */
 
 import com.openbankproject.commons.model.{AtmAttributeTrait, AtmId, BankId}
 import com.openbankproject.commons.model.enums.AtmAttributeType
 import net.liftweb.common.{Box, Logger}
-import net.liftweb.util.SimpleInjector
 import code.util.Helper.MdcLoggable
 
 import scala.concurrent.Future
 
-object AtmAttributeX extends SimpleInjector {
+object AtmAttributeX {
 
   val atmAttributeProvider = new Inject(() => buildOne) {}
 

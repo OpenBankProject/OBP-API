@@ -27,6 +27,8 @@ TESOBE (http://www.tesobe.com/)
 
 package code.domainapi
 
+import code.util.Inject
+
 import java.util.Date
 import java.util.concurrent.atomic.AtomicReference
 
@@ -36,7 +38,6 @@ import doobie.implicits._
 import doobie.implicits.javasql._
 import net.liftweb.common.{Box, Empty, Full}
 import net.liftweb.util.Helpers.tryo
-import net.liftweb.util.SimpleInjector
 
 /**
  * A Domain API publishes the dynamic endpoints of one space (a bank, or SYS for the system space) under a
@@ -45,7 +46,7 @@ import net.liftweb.util.SimpleInjector
  * exactly as that call would, with the same authentication, Roles and access checks.
  * See the Glossary item "Domain APIs" and ideas/DOMAIN_APIS.md.
  */
-object DomainApis extends SimpleInjector {
+object DomainApis {
   val domainApiProvider = new Inject(() => buildOne) {}
   def buildOne: DomainApiProvider = DomainApiDbProvider
 }

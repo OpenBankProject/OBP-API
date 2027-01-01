@@ -27,12 +27,13 @@ TESOBE (http://www.tesobe.com/)
 
 package code.socialmedia
 
+import code.util.Inject
+
 import java.util.Date
-import net.liftweb.util.SimpleInjector
 
 
 // TODO Rename to SocialMediaHandle
-object SocialMediaHandle extends SimpleInjector {
+object SocialMediaHandle {
 
   val socialMediaHandleProvider = new Inject(() => buildOne) {}
 

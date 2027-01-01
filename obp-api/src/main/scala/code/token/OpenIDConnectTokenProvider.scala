@@ -27,10 +27,11 @@ TESOBE (http://www.tesobe.com/)
 
 package code.token
 
-import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
+import code.util.Inject
 
-object TokensOpenIDConnect extends SimpleInjector {
+import net.liftweb.common.Box
+
+object TokensOpenIDConnect {
   val tokens = new Inject(() => buildOne) {}
   def buildOne: OpenIDConnectTokensProvider = MappedOpenIDConnectTokensProvider
 }

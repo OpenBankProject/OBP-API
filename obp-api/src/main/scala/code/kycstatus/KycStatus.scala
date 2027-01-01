@@ -27,14 +27,15 @@ TESOBE (http://www.tesobe.com/)
 
 package code.kycstatuses
 
+import code.util.Inject
+
 import java.util.Date
 
 import com.openbankproject.commons.model.KycStatus
-import net.liftweb.util.SimpleInjector
 import net.liftweb.common.Box
 
 
-object KycStatuses extends SimpleInjector {
+object KycStatuses {
 
   val kycStatusProvider = new Inject(() => buildOne) {}
 

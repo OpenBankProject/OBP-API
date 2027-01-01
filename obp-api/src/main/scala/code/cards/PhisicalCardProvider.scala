@@ -27,17 +27,18 @@ TESOBE (http://www.tesobe.com/)
 
 package code.cards
 
+import code.util.Inject
+
 import java.util.Date
 
 import code.api.util.{CallContext, OBPQueryParam}
 import code.model._
 import com.openbankproject.commons.model._
-import net.liftweb.util.SimpleInjector
 import net.liftweb.common.Box
 
 import scala.collection.immutable.List
 
-object PhysicalCard extends SimpleInjector {
+object PhysicalCard {
 
   val physicalCardProvider = new Inject(() => buildOne) {}
 

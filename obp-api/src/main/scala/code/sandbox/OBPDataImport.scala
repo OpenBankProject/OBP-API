@@ -27,6 +27,8 @@ TESOBE (http://www.tesobe.com/)
 
 package code.sandbox
 
+import code.util.Inject
+
 import java.text.SimpleDateFormat
 import java.util.UUID
 
@@ -48,11 +50,10 @@ import code.views.Views
 import com.openbankproject.commons.model.enums.AccountRoutingScheme
 import com.openbankproject.commons.model.{Bank, _}
 import net.liftweb.common._
-import net.liftweb.util.SimpleInjector
 
 import scala.collection.immutable.List
 
-object OBPDataImport extends SimpleInjector {
+object OBPDataImport {
 
   val importer =  new Inject(() => buildOne) {}
 

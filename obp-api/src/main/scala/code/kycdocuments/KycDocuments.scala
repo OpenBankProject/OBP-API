@@ -27,14 +27,15 @@ TESOBE (http://www.tesobe.com/)
 
 package code.kycdocuments
 
+import code.util.Inject
+
 import java.util.Date
 
 import com.openbankproject.commons.model.KycDocument
-import net.liftweb.util.SimpleInjector
 import net.liftweb.common.Box
 
 
-object KycDocuments extends SimpleInjector {
+object KycDocuments {
 
   val kycDocumentProvider = new Inject(() => buildOne) {}
 

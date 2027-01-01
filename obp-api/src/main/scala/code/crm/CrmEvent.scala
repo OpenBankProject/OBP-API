@@ -27,6 +27,8 @@ TESOBE (http://www.tesobe.com/)
 
 package code.crm
 
+import code.util.Inject
+
 /* For crmEvents */
 
 
@@ -36,13 +38,12 @@ import code.model.dataAccess.ResourceUser
 import code.model.dataAccess.ResourceUser
 import net.liftweb.common.Logger
 import net.liftweb.util
-import net.liftweb.util.SimpleInjector
 import code.util.Helper.MdcLoggable
 import java.util.Date
 
 import com.openbankproject.commons.model.{BankId, MetaT}
 
-object CrmEvent extends util.SimpleInjector {
+object CrmEvent {
 
   case class CrmEventId(value : String)
 

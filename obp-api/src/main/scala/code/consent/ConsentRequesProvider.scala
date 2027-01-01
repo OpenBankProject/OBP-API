@@ -27,12 +27,13 @@ TESOBE (http://www.tesobe.com/)
 
 package code.consent
 
+import code.util.Inject
+
 import code.model.Consumer
 import com.openbankproject.commons.model.User
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
-object ConsentRequests extends SimpleInjector {
+object ConsentRequests {
   val consentRequestProvider = new Inject(() => buildOne) {}
   def buildOne: ConsentRequestProvider = MappedConsentRequestProvider
 }

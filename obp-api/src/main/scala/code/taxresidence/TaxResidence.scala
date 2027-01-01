@@ -27,14 +27,15 @@ TESOBE (http://www.tesobe.com/)
 
 package code.taxresidence
 
+import code.util.Inject
+
 import code.api.util.APIUtil
 import com.openbankproject.commons.model.TaxResidence
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
 import scala.concurrent.Future
 
-object TaxResidenceX extends SimpleInjector {
+object TaxResidenceX {
 
   val taxResidence = new Inject(() => buildOne) {}
 

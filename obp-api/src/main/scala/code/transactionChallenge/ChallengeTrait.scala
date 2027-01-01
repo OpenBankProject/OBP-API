@@ -27,16 +27,18 @@ TESOBE (http://www.tesobe.com/)
 
 package code.transactionChallenge
 
+import code.util.Inject
+
 import code.api.util.APIUtil
 import com.openbankproject.commons.model.enums.StrongCustomerAuthentication.SCA
 import com.openbankproject.commons.model.enums.StrongCustomerAuthenticationStatus.SCAStatus
-import net.liftweb.util.{Props, SimpleInjector}
+import net.liftweb.util.Props
 
 
 
 
 
-object Challenges extends SimpleInjector {
+object Challenges {
 
   val ChallengeProvider = new Inject(() => buildOne) {}
 

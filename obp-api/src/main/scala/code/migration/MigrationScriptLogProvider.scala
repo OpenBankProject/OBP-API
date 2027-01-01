@@ -27,10 +27,11 @@ TESOBE (http://www.tesobe.com/)
 
 package code.migration
 
-import net.liftweb.util.SimpleInjector
+import code.util.Inject
 
 
-object MigrationScriptLogProvider extends SimpleInjector {
+
+object MigrationScriptLogProvider {
 
   val migrationScriptLogProvider = new Inject(() => buildOne) {}
 

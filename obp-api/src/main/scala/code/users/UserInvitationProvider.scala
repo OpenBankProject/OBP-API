@@ -27,12 +27,13 @@ TESOBE (http://www.tesobe.com/)
 
 package code.users
 
+import code.util.Inject
+
 import com.openbankproject.commons.model.BankId
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
 
-object UserInvitationProvider extends SimpleInjector {
+object UserInvitationProvider {
 
   val userInvitationProvider = new Inject(() => buildOne) {}
 

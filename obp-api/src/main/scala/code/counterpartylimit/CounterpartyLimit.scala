@@ -27,12 +27,13 @@ TESOBE (http://www.tesobe.com/)
 
 package code.counterpartylimit
 
+import code.util.Inject
+
 import com.openbankproject.commons.model.CounterpartyLimitTrait
-import net.liftweb.util.SimpleInjector
 import net.liftweb.common.Box
 import scala.concurrent.Future
 
-object CounterpartyLimitProvider extends SimpleInjector {
+object CounterpartyLimitProvider {
   val counterpartyLimit = new Inject(() => buildOne) {}
   def buildOne: CounterpartyLimitProviderTrait =  DoobieCounterpartyLimitProvider
 }

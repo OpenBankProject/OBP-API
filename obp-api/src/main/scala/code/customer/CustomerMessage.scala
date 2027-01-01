@@ -27,12 +27,13 @@ TESOBE (http://www.tesobe.com/)
 
 package code.customer
 
+import code.util.Inject
+
 import java.util.Date
 import com.openbankproject.commons.model.{BankId, Customer, CustomerMessage, User}
-import net.liftweb.util.SimpleInjector
 
 
-object CustomerMessages extends SimpleInjector {
+object CustomerMessages {
 
   val customerMessageProvider = new Inject(() => buildOne) {}
 

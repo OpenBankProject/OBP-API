@@ -27,11 +27,12 @@ TESOBE (http://www.tesobe.com/)
 
 package code.chat
 
+import code.util.Inject
+
 import java.util.Date
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
-object ParticipantTrait extends SimpleInjector {
+object ParticipantTrait {
   val participantProvider = new Inject(() => buildOne) {}
   def buildOne: ParticipantProvider = MappedParticipantProvider
 }

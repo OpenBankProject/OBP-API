@@ -27,6 +27,8 @@ TESOBE (http://www.tesobe.com/)
 
 package code.users
 
+import code.util.Inject
+
 import java.util.Date
 
 import code.api.util.{APIUtil, OBPQueryParam}
@@ -34,12 +36,11 @@ import code.entitlement.Entitlement
 import code.model.dataAccess.ResourceUser
 import com.openbankproject.commons.model.{User, UserPrimaryKey}
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
 import scala.collection.immutable.List
 import scala.concurrent.Future
 
-object Users  extends SimpleInjector {
+object Users {
 
   val users = new Inject(() => buildOne) {}
 

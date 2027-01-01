@@ -27,6 +27,8 @@ TESOBE (http://www.tesobe.com/)
 
 package code.customerattribute
 
+import code.util.Inject
+
 /* For CustomerAttribute */
 
 import code.api.util.APIUtil
@@ -34,13 +36,12 @@ import com.openbankproject.commons.dto.CustomerAndAttribute
 import com.openbankproject.commons.model.enums.CustomerAttributeType
 import com.openbankproject.commons.model.{BankId, Customer, CustomerAttribute, CustomerId}
 import net.liftweb.common.{Box, Logger}
-import net.liftweb.util.SimpleInjector
 import code.util.Helper.MdcLoggable
 
 import scala.collection.immutable.List
 import scala.concurrent.Future
 
-object CustomerAttributeX extends SimpleInjector {
+object CustomerAttributeX {
 
   val customerAttributeProvider = new Inject(() => buildOne) {}
 

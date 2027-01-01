@@ -27,19 +27,20 @@ TESOBE (http://www.tesobe.com/)
 
 package code.accountattribute
 
+import code.util.Inject
+
 /* For AccountAttribute */
 
 import code.api.util.APIUtil
 import com.openbankproject.commons.model.enums.AccountAttributeType
 import com.openbankproject.commons.model.{AccountAttribute, AccountId, BankId, BankIdAccountId, ProductAttribute, ProductCode, ViewId}
 import net.liftweb.common.{Box, Logger}
-import net.liftweb.util.SimpleInjector
 import code.util.Helper.MdcLoggable
 
 import scala.collection.immutable.List
 import scala.concurrent.Future
 
-object AccountAttributeX extends SimpleInjector {
+object AccountAttributeX {
 
   val accountAttributeProvider = new Inject(() => buildOne) {}
 

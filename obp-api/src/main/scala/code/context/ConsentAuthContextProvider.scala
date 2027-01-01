@@ -27,16 +27,17 @@ TESOBE (http://www.tesobe.com/)
 
 package code.context
 
+import code.util.Inject
+
 import code.api.util.APIUtil
 import com.openbankproject.commons.model.{BasicUserAuthContext, ConsentAuthContext}
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
 import scala.collection.immutable.List
 import scala.concurrent.Future
 
 
-object ConsentAuthContextProvider extends SimpleInjector {
+object ConsentAuthContextProvider {
 
   val consentAuthContextProvider = new Inject(() => buildOne) {}
 

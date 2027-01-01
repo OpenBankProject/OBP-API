@@ -27,15 +27,16 @@ TESOBE (http://www.tesobe.com/)
 
 package code.standingorders
 
+import code.util.Inject
+
 import java.util.Date
 
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 import com.openbankproject.commons.model.StandingOrderTrait
 import scala.math.BigDecimal
 
 
-object StandingOrders extends SimpleInjector {
+object StandingOrders {
   val provider = new Inject(() => buildOne) {}
   def buildOne: StandingOrderProvider = MappedStandingOrderProvider
 }

@@ -27,6 +27,8 @@ TESOBE (http://www.tesobe.com/)
 
 package code.dynamicentitywebhook
 
+import code.util.Inject
+
 import java.util.Date
 
 import code.api.util.{APIUtil, DoobieUtil}
@@ -36,7 +38,6 @@ import doobie.implicits._
 import doobie.implicits.javasql._
 import net.liftweb.common.{Box, Empty, Full}
 import net.liftweb.util.Helpers.tryo
-import net.liftweb.util.SimpleInjector
 import org.json4s.{DefaultFormats, Formats, JValue}
 import org.json4s.native.Serialization
 
@@ -46,7 +47,7 @@ import org.json4s.native.Serialization
  * record values: a receiver that needs the record fetches it with its own credentials, so the normal
  * access checks apply when it reads. See the Glossary item "Dynamic Entity Webhooks".
  */
-object DynamicEntityWebhooks extends SimpleInjector {
+object DynamicEntityWebhooks {
   val dynamicEntityWebhookProvider = new Inject(() => buildOne) {}
   def buildOne: DynamicEntityWebhookProvider = DynamicEntityWebhookDbProvider
 

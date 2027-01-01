@@ -27,10 +27,11 @@ TESOBE (http://www.tesobe.com/)
 
 package code.UserRefreshes
 
-import code.api.util.APIUtil
-import net.liftweb.util.SimpleInjector
+import code.util.Inject
 
-object UserRefreshes extends SimpleInjector {
+import code.api.util.APIUtil
+
+object UserRefreshes {
 
   val UserRefreshes = new Inject(() => buildOne) {}
 

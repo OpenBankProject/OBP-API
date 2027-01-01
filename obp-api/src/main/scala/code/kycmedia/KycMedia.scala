@@ -27,14 +27,15 @@ TESOBE (http://www.tesobe.com/)
 
 package code.kycmedias
 
+import code.util.Inject
+
 import java.util.Date
 
 import com.openbankproject.commons.model.{KycMedia, User}
-import net.liftweb.util.SimpleInjector
 import net.liftweb.common.Box
 
 
-object KycMedias extends SimpleInjector {
+object KycMedias {
 
   val kycMediaProvider = new Inject(() => buildOne) {}
 

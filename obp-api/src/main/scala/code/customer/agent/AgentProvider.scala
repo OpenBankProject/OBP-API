@@ -27,15 +27,16 @@ TESOBE (http://www.tesobe.com/)
 
 package code.customer.agent
 
+import code.util.Inject
+
 import code.api.util.{CallContext, OBPQueryParam}
 import com.openbankproject.commons.model._
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
 import scala.concurrent.Future
 
 
-object AgentX extends SimpleInjector {
+object AgentX {
 
   val agentProvider = new Inject(() => buildOne) {}
 

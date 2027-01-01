@@ -27,12 +27,13 @@ TESOBE (http://www.tesobe.com/)
 
 package code.routingscheme
 
+import code.util.Inject
+
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
 import scala.concurrent.Future
 
-object RoutingSchemes extends SimpleInjector {
+object RoutingSchemes {
   val routingScheme = new Inject(() => buildOne) {}
 
   def buildOne: RoutingSchemeProvider = MappedRoutingSchemeProvider

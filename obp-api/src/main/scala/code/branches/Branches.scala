@@ -27,6 +27,8 @@ TESOBE (http://www.tesobe.com/)
 
 package code.branches
 
+import code.util.Inject
+
 
 /* For branches */
 
@@ -35,10 +37,9 @@ import code.api.util.OBPQueryParam
 
 import com.openbankproject.commons.model._
 import net.liftweb.common.{Box, Logger}
-import net.liftweb.util.SimpleInjector
 import code.util.Helper.MdcLoggable
 
-object Branches extends SimpleInjector {
+object Branches {
 
 // This is the API Version indpendent case class for Branches.
   // Use this internally

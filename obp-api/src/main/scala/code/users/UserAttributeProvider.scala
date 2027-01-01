@@ -27,18 +27,19 @@ TESOBE (http://www.tesobe.com/)
 
 package code.users
 
+import code.util.Inject
+
 /* For UserAttribute */
 
 import code.api.util.APIUtil
 import code.util.Helper.MdcLoggable
 import com.openbankproject.commons.model.enums.UserAttributeType
 import net.liftweb.common.{Box, Logger}
-import net.liftweb.util.SimpleInjector
 
 import scala.collection.immutable.List
 import scala.concurrent.Future
 
-object UserAttributeProvider extends SimpleInjector {
+object UserAttributeProvider {
 
   val userAttributeProvider = new Inject(() => buildOne) {}
 

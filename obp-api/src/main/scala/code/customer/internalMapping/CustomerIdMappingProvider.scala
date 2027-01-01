@@ -27,12 +27,13 @@ TESOBE (http://www.tesobe.com/)
 
 package code.customer.internalMapping
 
+import code.util.Inject
+
 import com.openbankproject.commons.model.{BankId, CustomerId}
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
 
-object CustomerIdMappingProvider extends SimpleInjector {
+object CustomerIdMappingProvider {
 
   val customerIdMappingProvider = new Inject(() => buildOne) {}
 

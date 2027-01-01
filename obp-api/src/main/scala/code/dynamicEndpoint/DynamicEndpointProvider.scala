@@ -27,13 +27,14 @@ TESOBE (http://www.tesobe.com/)
 
 package code.DynamicEndpoint
 
+import code.util.Inject
+
 import com.openbankproject.commons.util.ReflectUtils
 
 import com.openbankproject.commons.model.{Converter, JsonFieldReName}
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 
-object DynamicEndpointProvider extends SimpleInjector {
+object DynamicEndpointProvider {
 
   val connectorMethodProvider = new Inject(() => buildOne) {}
 

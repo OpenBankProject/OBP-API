@@ -27,17 +27,19 @@ TESOBE (http://www.tesobe.com/)
 
 package code.nonce
 
+import code.util.Inject
+
 import java.util.Date
 
 import code.api.util.APIUtil
 import code.model.{MappedNonceProvider, Nonce}
 import net.liftweb.common.Box
-import net.liftweb.util.{Props, SimpleInjector}
+import net.liftweb.util.Props
 
 import scala.concurrent.Future
 
 
-object Nonces extends SimpleInjector {
+object Nonces {
 
   val nonces = new Inject(() => buildOne) {}
 

@@ -27,13 +27,15 @@ TESOBE (http://www.tesobe.com/)
 
 package code.entitlement
 
+import code.util.Inject
+
 import code.api.util.APIUtil
 import net.liftweb.common.Box
-import net.liftweb.util.{Props, SimpleInjector}
+import net.liftweb.util.Props
 
 import scala.concurrent.Future
 
-object Entitlement extends SimpleInjector {
+object Entitlement {
 
   val entitlement = new Inject(() => buildOne) {}
 

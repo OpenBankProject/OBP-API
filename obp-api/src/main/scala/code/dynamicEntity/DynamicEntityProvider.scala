@@ -27,6 +27,8 @@ TESOBE (http://www.tesobe.com/)
 
 package code.dynamicEntity
 
+import code.util.Inject
+
 import java.util.regex.Pattern
 
 import code.api.util.ErrorMessages.DynamicEntityInstanceValidateFail
@@ -41,14 +43,13 @@ import org.json4s.JsonDSL._
 import org.json4s._
 import com.openbankproject.commons.util.JsonAliases._
 import com.openbankproject.commons.util.ReflectUtils
-import net.liftweb.util.SimpleInjector
 import org.apache.commons.lang3.StringUtils
 
 import scala.collection.immutable.ListMap
 import scala.concurrent.Future
 import scala.util.matching.Regex
 
-object DynamicEntityProvider extends SimpleInjector {
+object DynamicEntityProvider {
 
   val connectorMethodProvider = new Inject(() => buildOne) {}
 

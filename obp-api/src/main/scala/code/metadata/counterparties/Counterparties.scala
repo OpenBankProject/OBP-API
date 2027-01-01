@@ -27,17 +27,19 @@ TESOBE (http://www.tesobe.com/)
 
 package code.metadata.counterparties
 
+import code.util.Inject
+
 import java.util.Date
 
 import code.api.util.APIUtil
 import code.model._
 import com.openbankproject.commons.model._
 import net.liftweb.common.Box
-import net.liftweb.util.{Props, SimpleInjector}
+import net.liftweb.util.Props
 
 import scala.collection.immutable.List
 
-object Counterparties extends SimpleInjector {
+object Counterparties {
 
   val counterparties = new Inject(() => buildOne) {}
 

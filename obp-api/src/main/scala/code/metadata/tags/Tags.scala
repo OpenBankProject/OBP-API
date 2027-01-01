@@ -27,15 +27,17 @@ TESOBE (http://www.tesobe.com/)
 
 package code.metadata.tags
 
+import code.util.Inject
+
 import java.util.Date
 
 import code.api.util.APIUtil
 import code.model._
 import com.openbankproject.commons.model._
 import net.liftweb.common.Box
-import net.liftweb.util.{Props, SimpleInjector}
+import net.liftweb.util.Props
 
-object Tags  extends SimpleInjector {
+object Tags {
 
   val tags = new Inject(() => buildOne) {}
 

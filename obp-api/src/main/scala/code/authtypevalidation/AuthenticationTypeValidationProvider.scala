@@ -27,6 +27,8 @@ TESOBE (http://www.tesobe.com/)
 
 package code.authtypevalidation
 
+import code.util.Inject
+
 /* For CardAttribute */
 
 import org.json4s._
@@ -36,10 +38,9 @@ import net.liftweb.common.Box
 import org.json4s.JsonDSL._
 import com.openbankproject.commons.util.json
 import org.json4s.{Formats, JsonAST}
-import net.liftweb.util.SimpleInjector
 import org.apache.commons.lang3.StringUtils
 
-object AuthenticationTypeValidationProvider extends SimpleInjector {
+object AuthenticationTypeValidationProvider {
 
   val validationProvider = new Inject(() => buildOne) {}
 

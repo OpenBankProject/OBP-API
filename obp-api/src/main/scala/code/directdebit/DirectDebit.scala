@@ -27,14 +27,15 @@ TESOBE (http://www.tesobe.com/)
 
 package code.directdebit
 
+import code.util.Inject
+
 import java.util.Date
 
 import net.liftweb.common.Box
-import net.liftweb.util.SimpleInjector
 import com.openbankproject.commons.model.DirectDebitTrait
 
 
-object DirectDebits extends SimpleInjector {
+object DirectDebits {
   val directDebitProvider = new Inject(() => buildOne) {}
   def buildOne: DirectDebitProvider = MappedDirectDebitProvider
 }
